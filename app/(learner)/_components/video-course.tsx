@@ -40,6 +40,8 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
   const active = activeKey === storageKey
   const number = available.findIndex(({ id }) => id === selected.id) + 1
+  const nextLesson = available[number]
+  const hasSavedSelection = readyKey === storageKey && choice?.key === storageKey && choice.id === selected.id
 
   function choose(lesson: VideoLesson) {
     setChoice({ key: storageKey, id: lesson.id })
@@ -55,6 +57,9 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
   }}>
     <Box component="section" aria-labelledby={`${uid}-playing`}>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>שיעור {number} מתוך {available.length}</Typography>
+      {hasSavedSelection && <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>
+        השיעור האחרון שנבחר בדפדפן הזה
+      </Typography>}
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{ fontSize: { xs: 18, sm: 22 }, mb: 1, fontWeight: 800, scrollMarginBlockStart: 12 }}>
         {selected.title}
@@ -76,6 +81,7 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
             sx={{ bgcolor: 'background.default', color: 'primary.dark', minHeight: 46, '&:hover': { bgcolor: '#deeee3' } }}
             onClick={() => {
             setActiveKey(storageKey)
+            setChoice({ key: storageKey, id: selected.id })
             rememberVideoSelection(storageKey, selected.id)
             window.requestAnimationFrame(() => playerHeading.current?.focus())
           }}>
@@ -93,6 +99,17 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
           צפייה ב-YouTube (נפתח בכרטיסייה חדשה)
         </Link>
       </Typography>}
+      {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
+        mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
+      }}>
+        <Button type="button" variant="outlined" disabled={readyKey !== storageKey}
+          aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
+          לשיעור הבא
+        </Button>
+        <Typography id={`${uid}-next-title`} component="span" variant="body2" color="text.secondary">
+          {nextLesson.title}
+        </Typography>
+      </Stack>}
     </Box>
 
     <Box component="section" aria-labelledby={`${uid}-lessons`}>
