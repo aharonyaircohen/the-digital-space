@@ -5,6 +5,7 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Link from '@mui/material/Link'
 import List from '@mui/material/List'
 import ListItem from '@mui/material/ListItem'
 import ListItemButton from '@mui/material/ListItemButton'
@@ -84,6 +85,12 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
           </Typography>
         </Stack>
       )}
+      {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        הסרטון לא מתנגן?{' '}
+        <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} target="_blank" rel="noopener noreferrer">
+          צפייה ב-YouTube (נפתח בכרטיסייה חדשה)
+        </Link>
+      </Typography>}
     </Paper>
 
     <Box component="section" aria-labelledby={`${uid}-lessons`}>

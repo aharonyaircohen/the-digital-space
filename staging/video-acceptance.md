@@ -22,6 +22,6 @@ treat any database downgrade as a separate backed-up operation.
   selects lessons without leaving the page, a single YouTube player loads only
   after activation, and reload remembers selection for that user/course.
 - Confirm actual playback in the browser for all three fixtures (not just the iframe);
-  these IDs are examples published by YouTube in its IFrame API and embedding help.
+  the first two are documented by YouTube; the third is Blender’s public Big Buck Bunny.
 - Confirm guest and non-enrolled learners do not see the video course or lesson
   data; confirm the enrolled viewer can still open the old document course and PDF.

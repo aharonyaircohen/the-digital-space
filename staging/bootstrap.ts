@@ -4,6 +4,7 @@ import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
 import config from '../payload.config'
 import { isRenderStaging } from './environment'
+import { demoVideoDescription, demoVideos, demoVideoTitle, replaceRetiredDemoVideo, youtubeWatch } from './video-fixtures'
 
 const ownerEmail = 'demo-admin@example.invalid'
 const learnerEmail = 'demo-viewer@example.invalid'
@@ -89,24 +90,21 @@ try {
       ...(position === 20 ? {attachment: media.id} : {}),
     }})
   }
-  const videoTitle = 'קורס וידאו לדוגמה · שלושה שיעורים'
   let videoCourse = (await payload.find({collection: 'courses',
-    where: {title: {equals: videoTitle}}, limit: 1})).docs[0]
+    where: {title: {equals: demoVideoTitle}}, limit: 1})).docs[0]
   videoCourse ??= await payload.create({collection: 'courses', data: {
-    title: videoTitle, state: 'published', format: 'video', description: 'שלושה סרטוני YouTube ציבוריים לבדיקת נגן הקורס.',
+    title: demoVideoTitle, state: 'published', format: 'video', description: demoVideoDescription,
   }})
   if (videoCourse.format !== 'video') throw new Error('Unexpected format for the reserved video fixture')
-  // Public embeds listed by the YouTube IFrame API docs and YouTube Help.
-  for (const [position, lessonTitle, videoId] of [
-    [10, 'פתיחה', 'M7lc1UVf-VE'],
-    [20, 'הדגמה', 'UkWd0azv3fQ'],
-    [30, 'סיכום', 'D6Ac5JpCHmI'],
-  ] as const) {
+  if (await replaceRetiredDemoVideo(payload, videoCourse.id)) {
+    console.log('Staging bootstrap: replaced the retired synthetic video.')
+  }
+  for (const [position, lessonTitle, videoId] of demoVideos) {
     const existing = await payload.find({collection: 'lessons', where: {and: [
       {course: {equals: videoCourse.id}}, {title: {equals: lessonTitle}},
     ]}, limit: 1})
     if (!existing.totalDocs) await payload.create({collection: 'lessons', data: {
-      course: videoCourse.id, title: lessonTitle, position, youtubeUrl: 'https://www.youtube.com/watch?v=' + videoId,
+      course: videoCourse.id, title: lessonTitle, position, youtubeUrl: youtubeWatch(videoId),
     }})
   }
   for (const fixture of [course, videoCourse]) {

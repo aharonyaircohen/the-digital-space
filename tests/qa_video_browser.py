@@ -112,6 +112,9 @@ def run(browser, base):
             r"^https://www\.youtube-nocookie\.com/embed/" + video + r"(?:[?]|$)"))
         bound = player.bounding_box()
         assert bound is not None and bound["x"] >= -1 and bound["x"] + bound["width"] <= 361, bound
+        assert bound["width"] >= 200 and bound["height"] >= 200, bound
+        expect(page.get_by_role("link", name="צפייה ב-YouTube (נפתח בכרטיסייה חדשה)", exact=True)
+               ).to_have_attribute("href", f"https://www.youtube.com/watch?v={video}")
         expect(player.content_frame.get_by_text(PLAYER_NOTE)).to_be_visible()
         if activate:
             assert len(embeds) == seen + 1, "expected exactly one embed load"
