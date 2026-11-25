@@ -1,4 +1,6 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
+import { ValidationError } from 'payload'
+import { youtubeVideoId } from './youtube-url'
 import { isRenderStaging } from '../staging/environment'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
@@ -65,6 +67,8 @@ export const Courses: CollectionConfig = {
   fields: [
     {name: 'title', type: 'text', required: true},
     {name: 'description', type: 'textarea'},
+    {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
+     options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
   ],
 }
@@ -92,9 +96,33 @@ export const Lessons: CollectionConfig = {
         description: 'Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.',
       },
     },
-    {name: 'body', type: 'richText', required: true},
-    {name: 'attachment', type: 'upload', relationTo: 'media'},
+    {name: 'youtubeUrl', type: 'text', label: 'קישור לסרטון YouTube',
+     admin: {description: 'בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.'}},
+    {name: 'body', type: 'richText', admin: {description: 'תוכן לשיעור בקורס טקסט בלבד.'}},
+    {name: 'attachment', type: 'upload', relationTo: 'media',
+     admin: {description: 'קובץ עזר אופציונלי לקורס טקסט בלבד.'}},
   ],
+  hooks: {
+    beforeValidate: [async ({data, originalDoc, req}) => {
+      const value = (field: string) => data && Object.hasOwn(data, field) ? data[field] : originalDoc?.[field]
+      const relation = value('course')
+      const courseId = typeof relation === 'object' && relation !== null ? relation.id : relation
+      if (!courseId) return data // The required relationship field reports the error.
+      const course = await req.payload.findByID({
+        collection: 'courses', id: courseId, req, overrideAccess: true, depth: 0,
+      })
+      const youtubeUrl = value('youtubeUrl')
+      const invalidVideo = (course.format === 'video' || Boolean(youtubeUrl)) && !youtubeVideoId(youtubeUrl)
+      const missingText = course.format !== 'video' && !value('body')?.root?.children?.length
+      if (invalidVideo || missingText) {
+        throw new ValidationError({collection: 'lessons', errors: [
+          ...(invalidVideo ? [{path: 'youtubeUrl', message: 'יש להזין קישור HTTPS תקין לסרטון YouTube.'}] : []),
+          ...(missingText ? [{path: 'body', message: 'יש להזין תוכן לשיעור בקורס טקסט.'}] : []),
+        ]})
+      }
+      return data
+    }],
+  },
 }
 
 export const Enrollments: CollectionConfig = {

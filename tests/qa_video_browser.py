@@ -1,0 +1,175 @@
+"""Loopback Chromium acceptance for video-course behavior, using an intercepted fake player."""
+import argparse
+import os
+import re
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from playwright.sync_api import expect, sync_playwright
+
+from qa_browser import PASSWORD, login_learner, rtl_mobile
+from qa_http import Client, lexical, minimal_pdf, upload
+
+VIDEO = "קורס וידאו · בדיקה סינתטית"
+SECOND_VIDEO = "קורס וידאו נוסף · בדיקה סינתטית"
+PDF = "קורס מסמך · בדיקת רגרסיה"
+PDF_LESSON = "שיעור מסמך לדוגמה"
+TITLES = ["פתיחת קורס וידאו", "שיעור וידאו שני", "שיעור וידאו שלישי"]
+VIDEO_IDS = ["Aa000000001", "Bb000000002", "Cc000000003"]
+PDF_BYTES = minimal_pdf(b"Local PDF regression data")
+PRIVATE_TEXT = "תוכן מסמך דמה מקומי"
+PLAYER_NOTE = "Local frame stub. No real video."
+
+
+def fixture(base):
+    nonce = uuid4().hex[:8]
+    admin_email = f"qa-video-owner-{nonce}@example.invalid"
+    c = Client(base)
+    c.json("/api/users/first-register", {"email": admin_email, "password": PASSWORD})
+    c.login(admin_email, PASSWORD)
+    accounts = [f"qa-video-{i}-{nonce}@example.invalid" for i in range(3)]
+    users = [c.signup(email, PASSWORD)["id"] for email in accounts]
+
+    def course(title, mode):
+        return c.json("/api/courses", {"title": title, "format": mode,
+                 "state": "published"})["doc"]["id"]
+
+    doc_course = course(PDF, "document")
+    course_one = course(VIDEO, "video")
+    course_two = course(SECOND_VIDEO, "video")
+    # Use different source formats accepted by the CMS; do not request actual external content.
+    urls = [f"https://www.youtube.com/watch?v={VIDEO_IDS[0]}",
+            f"https://youtu.be/{VIDEO_IDS[1]}",
+            f"https://www.youtube.com/watch?v={VIDEO_IDS[2]}"]
+    ids = []
+    for i, (title, url) in enumerate(zip(TITLES, urls), 1):
+        lesson = c.json("/api/lessons", {"title": title, "course": course_one,
+              "position": i * 10, "youtubeUrl": url})["doc"]
+        ids.append(lesson["id"])
+    for index, url in enumerate(urls, 1):
+        c.json("/api/lessons", {"title": f"וידאו נוסף {index}", "course": course_two,
+               "position": index * 10, "youtubeUrl": url})
+    pdf = upload(c, doc_course, PDF_BYTES, "regression.pdf")
+    c.json("/api/lessons", {"title": PDF_LESSON, "course": doc_course, "position": 10,
+                            "body": lexical(PRIVATE_TEXT), "attachment": pdf["id"]})
+    for enrolled in users[:2]:
+        for course_id in (course_one, course_two, doc_course):
+            c.json("/api/enrollments", {"course": course_id, "user": enrolled})
+    return accounts, course_one, course_two, ids
+
+
+def run(browser, base):
+    accounts, first, second, lesson_ids = fixture(base)
+    origin = urlsplit(base).netloc
+    embeds = []
+
+    def context():
+        ctx = browser.new_context(viewport={"width": 360, "height": 800},
+                                   is_mobile=True, has_touch=True, accept_downloads=True)
+
+        def loopback(route):
+            url = urlsplit(route.request.url)
+            if url.netloc == origin:
+                return route.continue_()
+            if (url.scheme == "https" and url.hostname == "www.youtube-nocookie.com"
+                    and re.fullmatch(r"/embed/[A-Za-z0-9_-]{11}", url.path)):
+                embeds.append(url.geturl())
+                return route.fulfill(status=200, content_type="text/html", body=f"<p>{PLAYER_NOTE}</p>")
+            route.abort()
+
+        ctx.route("**/*", loopback)
+        return ctx
+
+    ctx = context()
+    page = ctx.new_page()
+    page.set_default_timeout(25000)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    course_url = base + f"/learn/{first}"
+    second_url = base + f"/learn/{second}"
+
+    def course_link(title):
+        page.get_by_role("link", name=title, exact=True).click()
+
+    def confirm_player(video, address, expected_title, activate=True):
+        seen = len(embeds)
+        choices = page.get_by_role("list", name="שיעורי הווידאו")
+        expect(choices.get_by_role("button", name=expected_title, exact=True)).to_have_attribute("aria-pressed","true")
+        expect(page.get_by_role("heading", name=expected_title, exact=True)).to_be_visible()
+        if activate:
+            expect(page.locator("iframe")).to_have_count(0)
+            assert len(embeds) == seen, "external player requested before pressing load"
+            page.get_by_role("button", name="טעינת נגן YouTube", exact=True).click()
+        else:
+            expect(page.get_by_role("button", name="טעינת נגן YouTube", exact=True)).to_have_count(0)
+        expect(page).to_have_url(address)
+        rtl_mobile(page)
+        player = page.locator("iframe")
+        expect(player).to_have_count(1)
+        expect(player).to_be_visible()
+        expect(player).to_have_attribute("title", re.compile(".+"))
+        expect(player).to_have_attribute("src", re.compile(
+            r"^https://www\.youtube-nocookie\.com/embed/" + video + r"(?:[?]|$)"))
+        bound = player.bounding_box()
+        assert bound is not None and bound["x"] >= -1 and bound["x"] + bound["width"] <= 361, bound
+        expect(player.content_frame.get_by_text(PLAYER_NOTE)).to_be_visible()
+        if activate:
+            assert len(embeds) == seen + 1, "expected exactly one embed load"
+
+    login_learner(page, base, accounts[0])
+    course_link(VIDEO)
+    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    page.get_by_role("button", name=re.compile(TITLES[1])).click()
+    confirm_player(VIDEO_IDS[1], course_url, TITLES[1], activate=False)
+    page.reload(wait_until="domcontentloaded")
+    confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
+    # Opening another course must not inherit the first course's selection.
+    page.goto(second_url, wait_until="domcontentloaded")
+    confirm_player(VIDEO_IDS[0], second_url, "וידאו נוסף 1")
+    page.goto(course_url + "/" + str(lesson_ids[0]), wait_until="domcontentloaded")
+    confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
+    print("PASS Chromium 360px RTL: one bounded allowed embed after activation only, lesson switch without URL change, reload state, old bookmark redirected, course isolation")
+
+    # Keep localStorage intact on sign-out: state from the first account must not appear for the second.
+    page.get_by_role("button", name="יציאה").click()
+    expect(page).to_have_url(base + "/login")
+    login_learner(page, base, accounts[1])
+    course_link(VIDEO)
+    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    print("PASS different learner on same browser receives first lesson, not prior learner's selection")
+
+    page.goto(base + "/learn", wait_until="domcontentloaded")
+    course_link(PDF)
+    page.get_by_role("link", name=PDF_LESSON, exact=True).click()
+    expect(page.get_by_text(PRIVATE_TEXT, exact=True)).to_be_visible()
+    expect(page.locator("iframe")).to_have_count(0)
+    rtl_mobile(page)
+    with page.expect_download() as download:
+        page.get_by_role("link", name="הורדת קובץ PDF").click()
+    assert download.value.path().read_bytes() == PDF_BYTES
+
+    unauthenticated = context()
+    reply = unauthenticated.request.get(course_url)
+    assert "/login" in reply.url and TITLES[0] not in reply.text()
+    outsider = context()
+    outsider_page = outsider.new_page()
+    login_learner(outsider_page, base, accounts[2])
+    expect(outsider_page.get_by_role("link", name=VIDEO, exact=True)).to_have_count(0)
+    reply = outsider.request.get(course_url)
+    assert reply.status < 500 and TITLES[0] not in reply.text() and VIDEO_IDS[0] not in reply.text()
+    assert embeds and not errors, errors
+    print("PASS legacy PDF lesson exact bytes and no iframe; anonymous and unenrolled cannot read video lesson data. No real YouTube playback tested.")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("base")
+    p.add_argument("--confirm-disposable-test-db", action="store_true", required=True)
+    a = p.parse_args()
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d{1,5}", a.base), a.base
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
+        try:
+            run(browser, a.base)
+        finally:
+            browser.close()

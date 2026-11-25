@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -19,6 +19,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()
+  if (course.format === 'video') redirect(`/learn/${course.id}`)
   const { payload, user, overrideAccess } = session
   const docs = await visibleDocs(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 1, limit: 1,
@@ -40,7 +41,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
     <Stack spacing={2}>
       <Card component="article" variant="outlined">
         <CardContent sx={{ p: { xs: 2.5, sm: 4 }, '& p:first-of-type': { mt: 0 }, '& p': { lineHeight: 1.8 }, '& pre': { whiteSpace: 'pre-wrap' }, '& img': { maxWidth: '100%' } }}>
-          <RichText data={lesson.body} />
+          {lesson.body && <RichText data={lesson.body} />}
         </CardContent>
       </Card>
       {pdfHref && media && <Card variant="outlined">

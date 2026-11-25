@@ -158,6 +158,7 @@ export interface Course {
   id: number;
   title: string;
   description?: string | null;
+  format: 'document' | 'video';
   state: 'draft' | 'published';
   updatedAt: string;
   createdAt: string;
@@ -174,7 +175,14 @@ export interface Lesson {
    * Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.
    */
   position: number;
-  body: {
+  /**
+   * בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.
+   */
+  youtubeUrl?: string | null;
+  /**
+   * תוכן לשיעור בקורס טקסט בלבד.
+   */
+  body?: {
     root: {
       type: string;
       children: {
@@ -188,7 +196,10 @@ export interface Lesson {
       version: number;
     };
     [k: string]: unknown;
-  };
+  } | null;
+  /**
+   * קובץ עזר אופציונלי לקורס טקסט בלבד.
+   */
   attachment?: (number | null) | Media;
   updatedAt: string;
   createdAt: string;
@@ -340,6 +351,7 @@ export interface UsersSelect<T extends boolean = true> {
 export interface CoursesSelect<T extends boolean = true> {
   title?: T;
   description?: T;
+  format?: T;
   state?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -352,6 +364,7 @@ export interface LessonsSelect<T extends boolean = true> {
   course?: T;
   title?: T;
   position?: T;
+  youtubeUrl?: T;
   body?: T;
   attachment?: T;
   updatedAt?: T;

@@ -61,7 +61,7 @@ try {
   const learner = await ensureUser(payload, learnerEmail, 'learner', viewerPassword)
   let course = (await payload.find({collection: 'courses', where: {title: {equals: title}}, limit: 1})).docs[0]
   course ??= await payload.create({collection: 'courses', data: {
-    title, state: 'published', description: 'תוכן סינתטי לבדיקת מערכת בלבד. לא תוכן קורס אמיתי.',
+    title, state: 'published', format: 'document', description: 'תוכן סינתטי לבדיקת מערכת בלבד. לא תוכן קורס אמיתי.',
   }})
   const mediaDir = process.env.PAYLOAD_MEDIA_DIR as string
   await mkdir(mediaDir, {recursive: true, mode: 0o700})
@@ -89,11 +89,33 @@ try {
       ...(position === 20 ? {attachment: media.id} : {}),
     }})
   }
-  const enrolled = await payload.find({collection: 'enrollments', where: {and: [
-    {course: {equals: course.id}}, {user: {equals: learner.id}},
-  ]}, limit: 1})
-  if (!enrolled.totalDocs) await payload.create({collection: 'enrollments', data: {course: course.id, user: learner.id}})
-  console.log('Staging bootstrap ready: synthetic chapter and pre-created roles.')
+  const videoTitle = 'קורס וידאו לדוגמה · שלושה שיעורים'
+  let videoCourse = (await payload.find({collection: 'courses',
+    where: {title: {equals: videoTitle}}, limit: 1})).docs[0]
+  videoCourse ??= await payload.create({collection: 'courses', data: {
+    title: videoTitle, state: 'published', format: 'video', description: 'שלושה סרטוני YouTube ציבוריים לבדיקת נגן הקורס.',
+  }})
+  if (videoCourse.format !== 'video') throw new Error('Unexpected format for the reserved video fixture')
+  // Public embeds listed by the YouTube IFrame API docs and YouTube Help.
+  for (const [position, lessonTitle, videoId] of [
+    [10, 'פתיחה', 'M7lc1UVf-VE'],
+    [20, 'הדגמה', 'UkWd0azv3fQ'],
+    [30, 'סיכום', 'D6Ac5JpCHmI'],
+  ] as const) {
+    const existing = await payload.find({collection: 'lessons', where: {and: [
+      {course: {equals: videoCourse.id}}, {title: {equals: lessonTitle}},
+    ]}, limit: 1})
+    if (!existing.totalDocs) await payload.create({collection: 'lessons', data: {
+      course: videoCourse.id, title: lessonTitle, position, youtubeUrl: 'https://www.youtube.com/watch?v=' + videoId,
+    }})
+  }
+  for (const fixture of [course, videoCourse]) {
+    const enrolled = await payload.find({collection: 'enrollments', where: {and: [
+      {course: {equals: fixture.id}}, {user: {equals: learner.id}},
+    ]}, limit: 1})
+    if (!enrolled.totalDocs) await payload.create({collection: 'enrollments', data: {course: fixture.id, user: learner.id}})
+  }
+  console.log('Staging bootstrap ready: synthetic document and video courses and pre-created roles.')
 } catch (error) {
   console.error('Staging bootstrap failed; HTTP listener will not start.', error instanceof Error ? error.name : 'Error')
   process.exitCode = 1
