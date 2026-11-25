@@ -5,6 +5,7 @@ import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
+import { logoutLearner } from '../../../auth/learner-logout'
 
 export function LoginForm({ destination = "/learn" }: { destination?: string }) {
   const [ready, setReady] = useState(false)
@@ -57,10 +58,7 @@ export function LogoutButton() {
     setBusy(true)
     setError(false)
     try {
-      const google = await fetch('/auth/google/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
-      if (!google.ok && google.status !== 404) throw new Error('Google logout failed')
-      const response = await fetch('/api/users/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
-      if (!response.ok && response.status !== 401) throw new Error('logout failed')
+      await logoutLearner(path => fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }))
       window.location.replace('/login')
     } catch {
       setError(true)

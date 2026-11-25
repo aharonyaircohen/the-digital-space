@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import config from '../payload.config'
 import { buildGoogleHandlers, type GoogleAuditOutcome } from '../auth/google-handlers'
 import { googleAttemptCookie, googleSessionCookie, store } from '../auth/google-store'
 import { googlePilot } from '../auth/google-config'
+import { logoutLearner } from '../auth/learner-logout'
 import LoginPage from '../app/(learner)/login/page'
 
 const payload = await getPayload({config})
@@ -175,9 +176,65 @@ try {
   await payload.db.pool.query("UPDATE google_learner_sessions SET expires_at=now()-interval '1 second' WHERE session_hash=$1", [hash(hardExpiry)])
   assert.equal((await auth(hardExpiry)).user, null)
 
+  const nativeCookieName = payload.config.cookiePrefix + '-token'
+  const restNativeLogout = (cookie = '') => handleEndpoints({config, request: new Request(origin + '/api/users/logout', {
+    method: 'POST', headers: {cookie, origin},
+  })})
   const logoutCookie = await loginCurrent()
-  assert.equal((await send('logout', '', logoutCookie)).status, 204)
-  assert.equal((await auth(logoutCookie)).user, null)
+  // Real provider handler responses, with a minimal cookie-jar transition between them.
+  // This previously rejected after a successful Google-only logout.
+  const providers: string[] = []
+  await logoutLearner(async path => {
+    providers.push(path)
+    if (path === '/auth/google/logout') {
+      const result = await send('logout', '', logoutCookie)
+      assert.equal(result.status, 204)
+      assert.match(result.headers.getSetCookie()[0], /Max-Age=0/)
+      assert.equal((await auth(logoutCookie)).user, null)
+      return result
+    }
+    const noNativeSession = await restNativeLogout()
+    assert.equal(noNativeSession.status, 400)
+    assert.deepEqual((await noNativeSession.clone().json()).errors, [{message: 'No User'}])
+    return noNativeSession
+  })
+  assert.deepEqual(providers, ['/auth/google/logout', '/api/users/logout'])
+
+  // A live native session still gets revoked, including when a Google cookie coexists.
+  const nativeBrowserSession = await payload.login({collection: 'users', data: {email: adminEmail, password}})
+  const nativeCookie = nativeCookieName + '=' + nativeBrowserSession.token
+  const bothGoogleCookie = await loginCurrent()
+  await logoutLearner(async path => {
+    if (path === '/auth/google/logout') return send('logout', '', bothGoogleCookie + '; ' + nativeCookie)
+    const result = await restNativeLogout(nativeCookie)
+    assert.equal(result.status, 200)
+    assert.match(result.headers.getSetCookie()[0], /payload-token=/)
+    return result
+  })
+  assert.equal((await auth(bothGoogleCookie)).user, null)
+  assert.equal((await auth(nativeCookie)).user, null)
+
+  // Disabling the Google pilot must not block native-only demo logout.
+  process.env.GOOGLE_LEARNER_PILOT = '0'
+  const nativeOnly = await payload.login({collection: 'users', data: {email: adminEmail, password}})
+  const nativeOnlyCookie = nativeCookieName + '=' + nativeOnly.token
+  await logoutLearner(async path => path === '/auth/google/logout'
+    ? send('logout', '', nativeOnlyCookie)
+    : restNativeLogout(nativeOnlyCookie))
+  assert.equal((await auth(nativeOnlyCookie)).user, null)
+  process.env.GOOGLE_LEARNER_PILOT = '1'
+
+  // Misleading errors still block redirect, and a genuine Google failure does not
+  // masquerade as success or conceal that the first cookie was not revoked.
+  for (const response of [
+    Response.json({errors: [{message: 'Unexpected error'}]}, {status: 400}),
+    Response.json({errors: [{message: 'No User'}, {message: 'Other error'}]}, {status: 400}),
+    new Response(null, {status: 500}),
+  ]) {
+    await assert.rejects(logoutLearner(async path => path === '/auth/google/logout'
+      ? new Response(null, {status: 204}) : response), /Native logout failed/)
+  }
+  await assert.rejects(logoutLearner(async () => new Response(null, {status: 503})), /Google logout failed/)
   for (const event of ['callback_invalid', 'callback_retry', 'login_no_access', 'login_ok', 'identity_conflict', 'tester_denied', 'logout_ok']) {
     assert.ok(outcomes.includes(event as GoogleAuditOutcome), event)
   }
