@@ -1,6 +1,6 @@
 # Google learner pilot (disabled by default, local changes not deployed)
 
-Only this staging host accepts the explicit pilot flag. Off by default, without
+Only the Render service `srv-dc3itaq9lscs73b26tl0` at `tdspace.onrender.com` accepts the explicit pilot flag. Off by default, without
 all settings, on any other host, or outside Render staging. No real credentials,
 account data or cloud changes were used for local work.
 
@@ -9,8 +9,8 @@ Later setup, after explicit approval:
   → Web application. Address monitored support contact/authorized domain only if
   Google asks. Google Testing authentication-only exception means the application
   allowlist is authoritative for preview participation.
-- Origin: https://course-hub-private-preview.onrender.com
-- Exact authorized redirect URI: https://course-hub-private-preview.onrender.com/auth/google/callback
+- Origin: https://tdspace.onrender.com
+- Exact authorized redirect URI: https://tdspace.onrender.com/auth/google/callback
 - Application vars to set later: `GOOGLE_LEARNER_PILOT=1`, `GOOGLE_CLIENT_ID`
   (public Web Client ID, no secret required for GIS identity-only), and
   `GOOGLE_PILOT_TESTERS` (explicit list of approved email addresses, comma-separated),
@@ -20,7 +20,7 @@ Later setup, after explicit approval:
   whose verified hosted domain matches. It does not bind existing users by email
   or auto-enroll. Existing account collisions stay on the existing sign-in path
   while separate persisted-account linking is intentionally out of scope.
-- Native admin/demo and course ACL do not change. Do not down-migrate live learner data.
+- The previous preview service must stay Google-disabled; never reuse its origin in the Google Web client. Native admin/demo and course ACL do not change. Do not down-migrate live learner data.
 
 ## Revocation and audit runbook
 

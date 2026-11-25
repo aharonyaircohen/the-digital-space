@@ -3,7 +3,7 @@ export function googlePilot(): GoogleConfig | null {
   if (process.env.GOOGLE_LEARNER_PILOT !== '1' || process.env.RENDER !== 'true' || process.env.PAYLOAD_RENDER_STAGING !== '1') return null
   const host = process.env.RENDER_EXTERNAL_HOSTNAME
   const clientID = process.env.GOOGLE_CLIENT_ID
-  if (host !== 'course-hub-private-preview.onrender.com' || !clientID || !/^[0-9]+-[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientID)) return null
+  if (host !== 'tdspace.onrender.com' || process.env.RENDER_SERVICE_ID !== 'srv-dc3itaq9lscs73b26tl0' || !clientID || !/^[0-9]+-[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientID)) return null
   const allowlist = new Set((process.env.GOOGLE_PILOT_TESTERS || '').split(',').map(s => s.trim().toLowerCase()).filter(s => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)))
   const generation = process.env.GOOGLE_PILOT_SESSION_GENERATION
   if (!allowlist.size || !generation || !/^[A-Za-z0-9_-]{16,64}$/.test(generation)) return null

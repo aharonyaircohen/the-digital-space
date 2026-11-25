@@ -12,7 +12,7 @@ import { googlePilot } from '../auth/google-config'
 import LoginPage from '../app/(learner)/login/page'
 
 const payload = await getPayload({config})
-const origin = 'https://course-hub-private-preview.onrender.com'
+const origin = 'https://tdspace.onrender.com'
 const clientID = '123-fixture.apps.googleusercontent.com'
 const email = 'google-learner@example.invalid'
 const adminEmail = 'google-admin-collision@example.invalid'
@@ -60,8 +60,16 @@ try {
   assert.match(offPage, /כתובת אימייל/)
   // Flip only runtime allowlist for this process after verified loopback DB initialization.
   Object.assign(process.env, {GOOGLE_LEARNER_PILOT: '1', RENDER: 'true', PAYLOAD_RENDER_STAGING: '1',
-    RENDER_EXTERNAL_HOSTNAME: 'course-hub-private-preview.onrender.com', GOOGLE_CLIENT_ID: clientID,
+    RENDER_EXTERNAL_HOSTNAME: 'tdspace.onrender.com', RENDER_SERVICE_ID: 'srv-dc3itaq9lscs73b26tl0', GOOGLE_CLIENT_ID: clientID,
     GOOGLE_PILOT_SESSION_GENERATION: initialGeneration, GOOGLE_PILOT_TESTERS: [email, adminEmail].join(',')})
+  process.env.RENDER_EXTERNAL_HOSTNAME = 'course-hub-private-preview.onrender.com'
+  assert.equal((await send('attempt', '{}')).status, 404, 'Legacy host must not enable Google')
+  process.env.RENDER_EXTERNAL_HOSTNAME = 'tdspace.onrender.com'
+  process.env.RENDER_SERVICE_ID = 'srv-other-service'
+  assert.equal((await send('attempt', '{}')).status, 404, 'Exact hostname alone must not enable Google')
+  delete process.env.RENDER_SERVICE_ID
+  assert.equal((await send('attempt', '{}')).status, 404, 'Missing service ID must fail closed')
+  process.env.RENDER_SERVICE_ID = 'srv-dc3itaq9lscs73b26tl0'
   assert.equal((await send('attempt', '{}', '', 'https://not-preview.example.invalid')).status, 403)
   const onPage = await renderLogin()
   assert.match(onPage, /כניסה באמצעות Google/)
