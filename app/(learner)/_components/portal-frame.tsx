@@ -1,37 +1,44 @@
 import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
-import Chip from '@mui/material/Chip'
 import Container from '@mui/material/Container'
 import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
 
-export function PortalFrame({ children, signedIn = false }: { children: ReactNode; signedIn?: boolean }) {
+export function PortalFrame({ children, signedIn = false, wide = false }: {
+  children: ReactNode; signedIn?: boolean; wide?: boolean
+}) {
   return <>
     <Link href="#learner-main" sx={{
       position: 'absolute', insetInlineStart: 12, top: -100, zIndex: 10,
       '&:focus-visible': { top: 8, bgcolor: 'background.paper', p: 1 },
     }}>דילוג לתוכן</Link>
     <Box component="header" sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-      <Container maxWidth="md">
-        <Stack direction="row" sx={{ py: 2, gap: 1.5, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+      <Container maxWidth={wide ? 'lg' : 'md'}>
+        <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
           <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
             <Box aria-hidden sx={{
-              display: 'grid', placeItems: 'center', width: 40, height: 40,
-              borderRadius: 2, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: 21, fontWeight: 800,
-            }}>מ</Box>
+              display: 'grid', placeItems: 'center', width: 32, height: 32, flexShrink: 0,
+              borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText',
+            }}>
+              <Box sx={{ width: 20, height: 11, border: '1px solid #b6d9bd', borderRadius: '50%', display: 'grid', placeItems: 'center' }}>
+                <Box sx={{ width: 11, height: 5, border: '1px solid #e7f1e6', borderRadius: '50%' }} />
+              </Box>
+            </Box>
             <Typography component="span" sx={{ fontWeight: 800 }}>המרחב הדיגיטלי</Typography>
           </Stack>
-          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Chip label="סביבת פיילוט" size="small" variant="outlined" />
+          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', '& button': { minHeight: 44 } }}>
             {signedIn && <LogoutButton />}
           </Stack>
         </Stack>
       </Container>
     </Box>
-    <Container component="main" id="learner-main" maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
+    <Container component="main" id="learner-main" maxWidth={wide ? 'lg' : 'md'} sx={{ py: { xs: 2.25, sm: 4 } }}>
       {children}
+    </Container>
+    <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
+      <Typography variant="caption" color="text.secondary">סביבת פיילוט</Typography>
     </Container>
   </>
 }

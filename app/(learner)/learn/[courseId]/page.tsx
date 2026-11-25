@@ -18,9 +18,11 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
     const videoId = youtubeVideoId(youtubeUrl)
     return videoId ? [{id, title, videoId}] : []
   })
-  return <PortalFrame signedIn>
-    <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ mb: 2 }}><Link href="/learn">כל הקורסים שלי</Link></Box>
-    <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />
+  return <PortalFrame signedIn wide={course.format === 'video'}>
+    <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ mb: course.format === 'video' ? 1 : 2 }}><Link href="/learn" sx={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>כל הקורסים שלי</Link></Box>
+    {course.format === 'video'
+      ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
+      : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
     {course.format === 'video' ? <VideoCourse courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>
       {lessons.length === 0 ? <Alert severity="info">עדיין לא נוספו שיעורים לקורס.</Alert> : (

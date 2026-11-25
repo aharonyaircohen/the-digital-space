@@ -88,8 +88,9 @@ def run(browser, base):
     course_url = base + f"/learn/{first}"
     second_url = base + f"/learn/{second}"
 
-    def course_link(title):
-        page.get_by_role("link", name=title, exact=True).click()
+    def course_link(title, resume=False):
+        action = "המשך לקורס" if resume else "כניסה לקורס"
+        page.get_by_role("link", name=f"{action}: {title}", exact=True).click()
 
     def confirm_player(video, address, expected_title, activate=True):
         seen = len(embeds)
@@ -99,9 +100,13 @@ def run(browser, base):
         if activate:
             expect(page.locator("iframe")).to_have_count(0)
             assert len(embeds) == seen, "external player requested before pressing load"
-            page.get_by_role("button", name="טעינת נגן YouTube", exact=True).click()
+            watch = page.get_by_role("button", name="לצפייה בשיעור", exact=True)
+            expect(watch).to_be_enabled()
+            watch.focus()
+            expect(watch).to_be_focused()
+            watch.press("Enter")
         else:
-            expect(page.get_by_role("button", name="טעינת נגן YouTube", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="לצפייה בשיעור", exact=True)).to_have_count(0)
         expect(page).to_have_url(address)
         rtl_mobile(page)
         player = page.locator("iframe")
@@ -126,12 +131,28 @@ def run(browser, base):
     confirm_player(VIDEO_IDS[1], course_url, TITLES[1], activate=False)
     page.reload(wait_until="domcontentloaded")
     confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
+    # Return to the normal entry point: the CTA now advertises resume.
+    page.goto(base + "/learn", wait_until="domcontentloaded")
+    course_link(VIDEO, resume=True)
+    confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
     # Opening another course must not inherit the first course's selection.
     page.goto(second_url, wait_until="domcontentloaded")
     confirm_player(VIDEO_IDS[0], second_url, "וידאו נוסף 1")
     page.goto(course_url + "/" + str(lesson_ids[0]), wait_until="domcontentloaded")
     confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
     print("PASS Chromium 360px RTL: one bounded allowed embed after activation only, lesson switch without URL change, reload state, old bookmark redirected, course isolation")
+
+    # Model an unpublished/deleted lesson in this synthetic browser's local resume state.
+    page.evaluate("""(course) => {
+      const key = Object.keys(localStorage).find(k =>
+        k.startsWith('course-hub:video-selection:v1:') && k.endsWith(':' + course));
+      if (!key) throw Error('Expected prior selection key');
+      localStorage.setItem(key, '900000000000000');
+    }""", first)
+    page.goto(base + "/learn", wait_until="domcontentloaded")
+    course_link(VIDEO)
+    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    print("PASS a stale stored lesson displays entry CTA and falls back to the first available lesson")
 
     # Keep localStorage intact on sign-out: state from the first account must not appear for the second.
     page.get_by_role("button", name="יציאה").click()
@@ -157,7 +178,7 @@ def run(browser, base):
     outsider = context()
     outsider_page = outsider.new_page()
     login_learner(outsider_page, base, accounts[2])
-    expect(outsider_page.get_by_role("link", name=VIDEO, exact=True)).to_have_count(0)
+    expect(outsider_page.get_by_role("link", name=re.compile(re.escape(VIDEO)))).to_have_count(0)
     reply = outsider.request.get(course_url)
     assert reply.status < 500 and TITLES[0] not in reply.text() and VIDEO_IDS[0] not in reply.text()
     assert embeds and not errors, errors
