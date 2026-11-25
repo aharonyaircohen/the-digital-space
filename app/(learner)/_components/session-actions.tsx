@@ -51,10 +51,12 @@ export function LoginForm({ destination = "/learn" }: { destination?: string }) 
 }
 
 export function LogoutButton() {
+  const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  useEffect(() => { setReady(true) }, [])
   async function logout() {
-    if (busy) return
+    if (!ready || busy) return
     setBusy(true)
     setError(false)
     try {
@@ -67,7 +69,7 @@ export function LogoutButton() {
     }
   }
   return <>
-    <Button variant="text" size="small" onClick={logout} disabled={busy}>יציאה</Button>
+    <Button type="button" variant="text" size="small" onClick={logout} disabled={!ready || busy}>יציאה</Button>
     {error && <Alert severity="error">היציאה לא הושלמה. כדאי לנסות שוב.</Alert>}
   </>
 }

@@ -1,4 +1,4 @@
-# Learner login hydration regression
+# Learner login and logout hydration regression
 
 From the private repository root, with the lockfile dependencies installed
 (`npm ci --include=dev`, Node 24.22.3) and Python 3 with Playwright:
@@ -24,7 +24,12 @@ there must be exactly one JSON login POST per hydrated case before navigating
 to the requested course. The no-JS note is checked in the document source and
 no-JS submission must not occur.
 
-Only the connection and success response are mocked. Nothing contacts a
+The real **LogoutButton** is also held before hydration (360 CSS px, DPR 2):
+an early click must not appear actionable or send a request, and a later click
+must make one Google logout request and one native request, then navigate to
+the mock sign-in page even when the latter returns Payload's no-user status.
+
+The response/connection flows are mocked. Nothing contacts a
 deployed site, Payload server, database or Google; all input is synthetic. This
 does not verify deployed browser login or admin. The existing Google/Payload
 HTTP suite still tests server-rendered disabled form markup and auth behavior.

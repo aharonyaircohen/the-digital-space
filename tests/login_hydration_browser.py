@@ -59,6 +59,34 @@ with sync_playwright() as playwright:
             assert posts == [f"{base}/api/users/login"], posts
         finally:
             context.close()
+    context = browser.new_context(viewport={"width": 360, "height": 800}, device_scale_factor=2)
+    try:
+        context.route(
+            "**/*",
+            lambda route: route.continue_()
+            if urlsplit(route.request.url).netloc == urlsplit(base).netloc
+            else route.abort(),
+        )
+        page = context.new_page()
+        posts = []
+        page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        learn_page = f"{base}/learn/42?case=logout"
+        page.goto(learn_page, wait_until="commit")
+        logout = page.get_by_role("button", name="יציאה", exact=True)
+        expect(logout).to_be_disabled()
+        bounds = logout.bounding_box()
+        assert bounds is not None
+        page.mouse.click(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2)
+        expect(page).to_have_url(learn_page)
+        assert not posts, "Pre-hydration logout sent a network request"
+        assert page.request.post(f"{base}/__test/release-hydration?case=logout").status == 204
+        expect(logout).to_be_enabled(timeout=10_000)
+        logout.click()
+        expect(page).to_have_url(f"{base}/login")
+        expect(page.get_by_role("heading", name="Mock signed-out destination")).to_be_visible()
+        assert posts == [f"{base}/auth/google/logout", f"{base}/api/users/logout"], posts
+    finally:
+        context.close()
     browser.close()
 
-print("PASS Chromium 360px DPR 1/2 and JS-disabled: no early POST, typed values retained, one JSON submit per hydrated case")
+print("PASS Chromium 360px DPR 1/2 and JS-disabled: no early POST, typed values retained, one JSON submit per hydrated case, outbound logout only after hydration")
