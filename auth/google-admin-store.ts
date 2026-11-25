@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { JWTAuthentication, type AuthStrategy, type Payload } from 'payload'
 import { googleAdminCookie, googleAdminPilot, googleAdminStrategyName, type GoogleAdminConfig } from './google-admin-config'
+import { ownerSubjectDigest } from './google-owner-binding'
 import { opaque, requestCookie } from './google-store'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -13,7 +14,9 @@ export function adminStore(payload: Payload, settings: GoogleAdminConfig) {
   const query = payload.db.pool.query.bind(payload.db.pool)
   return {
     async isProvisioned() {
-      const {rows} = await query("SELECT id FROM users WHERE id=$1 AND role='admin' AND google_owner_principal IS TRUE", [settings.principalID])
+      const {rows} = await query(`SELECT u.id FROM users AS u JOIN google_admin_owner_binding AS b ON b.principal_id=u.id
+        WHERE u.id=$1 AND b.slot=1 AND b.issuer=$2 AND u.role='admin' AND u.google_owner_principal IS TRUE`,
+      [settings.principalID,settings.issuer])
       return rows.length === 1
     },
     async start(browser: string, nonce: string, previous: string | null) {
@@ -36,14 +39,17 @@ export function adminStore(payload: Payload, settings: GoogleAdminConfig) {
         AND generation=$3 AND expires_at>now() RETURNING prior_hash`, [hash(browser),hash(nonce),settings.generation])
       return rows.length ? {priorHash: rows[0].prior_hash} : null
     },
-    async issue(priorHash: string | null) {
-      if (priorHash && /^[a-f0-9]{64}$/.test(priorHash)) await query('DELETE FROM google_admin_sessions WHERE session_hash=$1', [priorHash])
+    async issue(priorHash: string | null, verifiedSubject: string) {
       await query('DELETE FROM google_admin_sessions WHERE expires_at<=now() OR idle_until<=now()')
       const session=opaque()
       const {rowCount} = await query(`INSERT INTO google_admin_sessions(session_hash,user_id,subject_hash,generation,expires_at,idle_until)
-        SELECT $1,id,$2,$3,now()+$4*interval '1 second',now()+$5*interval '1 second' FROM users
-        WHERE id=$6 AND role='admin' AND google_owner_principal IS TRUE`,
-      [hash(session),hash(settings.subject),settings.generation,adminSessionLifetime,idle,settings.principalID])
+        SELECT $1,principal.id,b.subject_hash,$3,now()+$4*interval '1 second',now()+$5*interval '1 second' FROM users AS principal
+        JOIN google_admin_owner_binding AS b ON b.principal_id=principal.id
+        WHERE principal.id=$6 AND principal.role='admin' AND principal.google_owner_principal IS TRUE
+          AND b.slot=1 AND b.issuer=$7 AND b.subject_hash=$2`,
+      [hash(session),ownerSubjectDigest(verifiedSubject),settings.generation,adminSessionLifetime,idle,settings.principalID,settings.issuer])
+      if (rowCount === 1 && priorHash && /^[a-f0-9]{64}$/.test(priorHash))
+        await query('DELETE FROM google_admin_sessions WHERE session_hash=$1 AND user_id=$2', [priorHash, settings.principalID])
       return rowCount === 1 ? session : null
     },
     async revoke(session: string | null) {
@@ -53,10 +59,12 @@ export function adminStore(payload: Payload, settings: GoogleAdminConfig) {
       if (!shape.test(session)) return false
       const {rows} = await query(`UPDATE google_admin_sessions AS session
         SET idle_until=LEAST(session.expires_at,now()+$5*interval '1 second') FROM users AS principal
-        WHERE session.session_hash=$1 AND session.user_id=$2 AND session.subject_hash=$3 AND session.generation=$4
+        JOIN google_admin_owner_binding AS b ON b.principal_id=principal.id
+        WHERE session.session_hash=$1 AND session.user_id=$2 AND b.slot=1 AND b.issuer=$3
+          AND session.subject_hash=b.subject_hash AND session.generation=$4
           AND session.expires_at>now() AND session.idle_until>now() AND principal.id=session.user_id
           AND principal.google_owner_principal IS TRUE AND principal.role='admin' RETURNING session.user_id`,
-      [hash(session),settings.principalID,hash(settings.subject),settings.generation,idle])
+      [hash(session),settings.principalID,settings.issuer,settings.generation,idle])
       return rows.length === 1
     },
   }

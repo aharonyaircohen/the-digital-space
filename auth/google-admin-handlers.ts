@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { JWTPayload } from 'jose'
-import { googleAdminAttemptCookie, googleAdminCookie, isBoundOwner, type GoogleAdminConfig } from './google-admin-config'
+import { googleAdminAttemptCookie, googleAdminCookie, verifiedOwnerSubject, type GoogleAdminConfig } from './google-admin-config'
 import { adminAttemptLifetime, adminSessionLifetime } from './google-admin-store'
 import { opaque, requestCookie } from './google-store'
 
@@ -9,7 +9,7 @@ type AdminStore = {
   start(browser: string, nonce: string, previous: string | null): Promise<void>
   exists(browser: string): Promise<boolean>
   consume(browser: string, nonce: string): Promise<{priorHash: string | null} | null>
-  issue(priorHash: string | null): Promise<string | null>
+  issue(priorHash: string | null, verifiedSubject: string): Promise<string | null>
   revoke(session: string | null): Promise<void>
 }
 const secure = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
@@ -77,8 +77,9 @@ export function buildGoogleAdminHandlers(deps: {
         const claims=await deps.verify(credential,settings.clientID)
         if (typeof claims.nonce!=='string') return deny()
         const attempt=await db.consume(browser,claims.nonce)
-        if (!attempt || !isBoundOwner(claims,settings)) return deny()
-        const session=await db.issue(attempt.priorHash)
+        const subject=verifiedOwnerSubject(claims,settings)
+        if (!attempt || !subject) return deny()
+        const session=await db.issue(attempt.priorHash,subject)
         if (!session) return deny()
         const headers=new Headers({...secure,Location:settings.origin+'/admin'})
         headers.append('Set-Cookie',attemptExpired)

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { getPayload, handleEndpoints } from 'payload'
 import config from '../payload.config'
 import { googleAdminAttemptCookie, googleAdminCookie, googleAdminPilot, stripGoogleAdminCookies } from '../auth/google-admin-config'
+import { googleOwnerProvisionSource, ownerSubjectDigest, provisionGoogleOwner } from '../auth/google-owner-binding'
 import { adminStore } from '../auth/google-admin-store'
 import { buildGoogleAdminHandlers } from '../auth/google-admin-handlers'
 import { googleSessionCookie, store } from '../auth/google-store'
@@ -30,7 +31,6 @@ try {
  assert.equal((await controller.attempt(post('/admin/auth/google/attempt'))).status,404)
  assert.equal((await payload.count({collection:'users'})).totalDocs,0,'Disposable DB only')
  const ops=await payload.create({collection:'users',data:{email:'ops-fixture@example.invalid',role:'admin',password}})
- const owner=await payload.create({collection:'users',data:{email:'owner-principal@example.invalid',role:'admin',password,googleOwnerPrincipal:true}})
  const learner=await payload.create({collection:'users',data:{email:'owner-learner@example.invalid',role:'learner',password,googleSubject:ownerSubject}})
  const course=await payload.create({collection:'courses',data:{title:'Published fixture',state:'published',format:'document'}})
  const hidden=await payload.create({collection:'courses',data:{title:'Hidden fixture',state:'draft',format:'document'}})
@@ -38,10 +38,56 @@ try {
  Object.assign(process.env,{RENDER:'true',PAYLOAD_RENDER_STAGING:'1',RENDER_EXTERNAL_HOSTNAME:'tdspace.onrender.com',
    RENDER_SERVICE_ID:'srv-dc3itaq9lscs73b26tl0',GOOGLE_CLIENT_ID:client,GOOGLE_LEARNER_PILOT:'1',
    GOOGLE_PILOT_TESTERS:learner.email,GOOGLE_PILOT_SESSION_GENERATION:'fixture_learner_generation',
-   GOOGLE_ADMIN_PILOT:'1',GOOGLE_ADMIN_OWNER_SUB:ownerSubject,GOOGLE_ADMIN_OWNER_ISSUER:issuer,
-   GOOGLE_ADMIN_PRINCIPAL_ID:String(ops.id),GOOGLE_ADMIN_SESSION_GENERATION:'fixture_admin_generation'})
+   GOOGLE_ADMIN_PILOT:'0',GOOGLE_ADMIN_PRINCIPAL_ID:String(ops.id),GOOGLE_ADMIN_SESSION_GENERATION:'fixture_admin_generation'})
+ const other=await payload.create({collection:'users',data:{email:'unrelated-learner@example.invalid',role:'learner',password,googleSubject:'fixture-other-subject'}})
+ const unverified=await payload.create({collection:'users',data:{email:'unverified@example.invalid',role:'learner',password}})
+ assert.equal(googleOwnerProvisionSource(),null)
+ const source={sourceID:learner.id,expectedEmail:learner.email}
+ await assert.rejects(provisionGoogleOwner(payload,{...source,sourceID:ops.id}),/Unverified source/)
+ await assert.rejects(provisionGoogleOwner(payload,{...source,sourceID:unverified.id}),/Unverified source/)
+ await assert.rejects(provisionGoogleOwner(payload,{...source,sourceID:other.id}),/Source corroboration mismatch/)
+ assert.equal((await payload.db.pool.query('SELECT 1 FROM google_admin_owner_binding')).rows.length,0)
+ assert.equal((await payload.count({collection:'users'})).totalDocs,4)
+ Object.assign(process.env,{GOOGLE_ADMIN_PROVISION_ON_START:'1',GOOGLE_ADMIN_PROVISION_LEARNER_ID:String(learner.id)})
+ assert.equal(googleOwnerProvisionSource(),null)
+ process.env.GOOGLE_ADMIN_PROVISION_EXPECTED_EMAIL=learner.email
+ assert.deepEqual(googleOwnerProvisionSource(),source)
+ process.env.RENDER_SERVICE_ID='srv-wrong'
+ assert.equal(googleOwnerProvisionSource(),null)
+ process.env.RENDER_SERVICE_ID='srv-dc3itaq9lscs73b26tl0'
+ process.env.GOOGLE_ADMIN_PILOT='1'
+ assert.equal(googleOwnerProvisionSource(),null)
+ assert.equal(googleAdminPilot(),null)
+ process.env.GOOGLE_ADMIN_PILOT='0'
+ const provision=await Promise.all([provisionGoogleOwner(payload,source),provisionGoogleOwner(payload,source)])
+ assert.deepEqual(provision.map(x=>x.status).sort(),['created','unchanged'])
+ assert.equal(provision[0].principalID,provision[1].principalID)
+ const owner=await payload.findByID({collection:'users',id:provision[0].principalID})
+ assert.equal(owner.role,'admin')
+ assert.notEqual(owner.id,ops.id)
+ assert.notEqual(owner.id,learner.id)
+ const binding=(await payload.db.pool.query('SELECT * FROM google_admin_owner_binding')).rows
+ assert.equal(binding.length,1)
+ assert.equal(binding[0].source_learner_id,learner.id)
+ assert.equal(binding[0].issuer,issuer)
+ assert.equal(binding[0].subject_hash,ownerSubjectDigest(ownerSubject))
+ assert.ok(!JSON.stringify(binding).includes(ownerSubject))
+ await assert.rejects(payload.db.pool.query('UPDATE google_admin_owner_binding SET source_learner_id=$1',[other.id]),/immutable/)
+ await assert.rejects(payload.db.pool.query('DELETE FROM google_admin_owner_binding WHERE slot=1'),/immutable/)
+ assert.equal((await payload.db.pool.query('SELECT hash,salt FROM users WHERE id=$1',[owner.id])).rows[0].hash,null)
+ assert.equal((await payload.findByID({collection:'users',id:learner.id})).role,'learner')
+ await assert.rejects(provisionGoogleOwner(payload,{sourceID:other.id,expectedEmail:other.email}),/Existing binding mismatch/)
+ assert.equal((await payload.count({collection:'users'})).totalDocs,5)
+ delete process.env.GOOGLE_ADMIN_PROVISION_ON_START
+ delete process.env.GOOGLE_ADMIN_PROVISION_LEARNER_ID
+ delete process.env.GOOGLE_ADMIN_PROVISION_EXPECTED_EMAIL
+ process.env.GOOGLE_ADMIN_PILOT='1'
  assert.equal((await controller.attempt(post('/admin/auth/google/attempt'))).status,503,'Shared ops principal cannot be bound')
  process.env.GOOGLE_ADMIN_PRINCIPAL_ID=String(owner.id)
+ const direct=adminStore(payload,googleAdminPilot()!)
+ const testSession=await direct.issue(null,ownerSubject)
+ assert.ok(testSession)
+ await direct.revoke(testSession)
  const legacy=await store(payload,'fixture_learner_generation').issue(learner.id)
  const learnerCookie=googleSessionCookie+'='+legacy
  async function login(sub:string,iss=issuer,csrf='fixture-csrf') {
@@ -111,11 +157,11 @@ try {
  process.env.GOOGLE_ADMIN_SESSION_GENERATION='fixture_admin_generation_rotated'
  assert.equal(await me('/admin/api/users/me',reopened),null)
  assert.equal((await me('/api/users/me',learnerCookie)).id,learner.id)
- assert.equal((await payload.count({collection:'users'})).totalDocs,3)
+ assert.equal((await payload.count({collection:'users'})).totalDocs,5)
  if (process.env.OWNER_ADMIN_CHROMIUM_PROOF === '1') {
    process.env.GOOGLE_ADMIN_SESSION_GENERATION='fixture_admin_browser_generation'
    assert.ok(googleAdminPilot())
-   await proveWithChromium({payload,settings:googleAdminPilot()!,learnerCookie,learnerID:learner.id,rest:as})
+   await proveWithChromium({payload,settings:googleAdminPilot()!,learnerCookie,learnerID:learner.id,ownerSubject,rest:as})
  }
  console.log('PASS real PostgreSQL and Payload owner/admin policy, ACL, update context, PDF, both logout paths and rollback')
 } finally {

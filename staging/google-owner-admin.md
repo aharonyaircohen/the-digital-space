@@ -14,24 +14,45 @@ or shared operations admin. The owner receives no second password or inbox.
    scenario; independently test the full Next/Payload admin UI including owner
    login, native admin recovery with the pilot flag off, upload/download, and
    both logout contexts before enabling for the owner.
-2. In a separately authorized private operations step, pin the genuine
-   previously verified Google subject and issuer. Create a distinct internal
-   non-routable Payload admin principal with an unrecoverable random local
-   password, set hidden `googleOwnerPrincipal=true` through trusted Local API,
-   and record its numeric ID for the binding. Never use or alter the shared
-   operations admin and never expose the subject in a message or log. No
-   public REST operation can set the marker. This preprovisioning is not
-   performed on startup or during login.
-3. Before changing the existing Google Web OAuth client separately authorize
-   the added exact redirect `https://tdspace.onrender.com/admin/auth/google/callback`.
-   Keep the existing learner callback and exact JavaScript origin intact.
-   No new identity service, secrets or API scopes are required.
-4. Set `GOOGLE_ADMIN_OWNER_ISSUER=https://accounts.google.com`,
-   `GOOGLE_ADMIN_OWNER_SUB`, `GOOGLE_ADMIN_PRINCIPAL_ID`, and a fresh
-   `GOOGLE_ADMIN_SESSION_GENERATION` (16–64 URL-safe alphanumeric, _ or -);
-   only then opt in with `GOOGLE_ADMIN_PILOT=1`. Do not touch learner variables.
-   Review actual owner sign-in in a clean browser, then owner and learner in
-   the same browser. Local tests contain synthetic identities only.
+2. **Positively pin the source learner.** Have the owner sign in to the ordinary
+   learner route using the already approved Google account. In that same
+   authenticated browser, the trusted operator may check GET /api/users/me:
+   ensure role is learner, strategy is google-learner-session (not native or
+   another person), and capture only its exact numeric user ID after the owner
+   confirms the session is theirs. Independently corroborate the exact
+   owner-approved Google account address against the authenticated learner row
+   (for example, use the separately verified single pilot tester address).
+   Do not forward the raw API response, cookie or token, and do not log or
+   message the address. Do not use email as a lookup or as sole authority.
+3. In a separately approved Render change, keep `GOOGLE_ADMIN_PILOT=0`, set
+   `GOOGLE_ADMIN_PROVISION_ON_START=1`,
+   `GOOGLE_ADMIN_PROVISION_LEARNER_ID=<confirmed numeric ID>` and
+   `GOOGLE_ADMIN_PROVISION_EXPECTED_EMAIL=<independently corroborated exact address>`
+   privately on the exact tdspace service only. A wrong but verified learner
+   row fails closed if its address does not corroborate the intended account. On startup, after the migration, it copies a
+   domain-separated hash of the already verified learner Google subject
+   into an immutable singleton with Google issuer and source ID, and creates
+   one distinct non-routable admin row. That row has no native password.
+   It does not update the source or shared ops principals. A concurrent/cold
+   retry is a no-op only for the same source/subject/principal; any mismatch
+   refuses startup rather than rebind. Logs expose only fixed event/outcome
+   and new/existing internal principal ID; never subject, email, token or
+   password. No independent worker or public route is required.
+4. Confirm Render log outcome `created` or `unchanged`, capture the numeric
+   `principalID` result, confirm normal learner and native ops browser smoke,
+   and **remove all three** provisioning variables, including the address. With the pilot off, confirm
+   the normal health/logs again. A lost receipt can be recovered by one
+   authorized retry with the same exact source ID and corroboration, never another row.
+5. Separately approve registering exact redirect
+   `https://tdspace.onrender.com/admin/auth/google/callback` in the existing
+   Google Web OAuth app. Keep the existing learner callback and JavaScript
+   origin intact. No raw subject or Google client secret needs to be copied.
+6. In a separate activation change use `GOOGLE_ADMIN_PRINCIPAL_ID` from the
+   receipt and a fresh `GOOGLE_ADMIN_SESSION_GENERATION` (16–64 URL-safe
+   characters), and only then opt in with `GOOGLE_ADMIN_PILOT=1`. The verified
+   signed issuer/subject must match the stored immutable binding; no raw
+   subject env is used. Keep learner settings untouched. Verify real owner
+   sign-in in a clean browser and then with an existing learner session.
 
 Browser admin cookie is Secure, HttpOnly, host-only, Path=/admin; the manager
 uses /admin/api. The old /api remains a compatibility route for learner/native
@@ -47,7 +68,9 @@ returns and no Google owner session is accepted. No public recovery password
 bypass is added to the Google UI. Set `GOOGLE_ADMIN_PILOT=0` and rotate only the
 admin session generation for rollback; verify the running revision and use a
 separate browser profile for the existing native ops session. Never reuse an
-admin generation. The DB migration is additive; do not down-migrate live data.
+admin generation. Do not re-enable the one-shot provisioning flag for an
+alternate row. The singleton stays for audit and cannot be replaced by the
+startup path. The DB migration is additive; do not down-migrate live data.
 If application rollback is needed, restore the exact previous revision, not
 the database.
 

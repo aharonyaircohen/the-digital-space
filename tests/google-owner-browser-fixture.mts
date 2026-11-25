@@ -9,8 +9,8 @@ import { buildGoogleAdminHandlers } from '../auth/google-admin-handlers'
 import { adminStore } from '../auth/google-admin-store'
 import { googleAdminCookie, type GoogleAdminConfig } from '../auth/google-admin-config'
 
-export async function proveWithChromium({payload,settings,learnerCookie,learnerID,rest}: {
- payload:Payload;settings:GoogleAdminConfig;learnerCookie:string;learnerID:number;
+export async function proveWithChromium({payload,settings,learnerCookie,learnerID,ownerSubject,rest}: {
+ payload:Payload;settings:GoogleAdminConfig;learnerCookie:string;learnerID:number;ownerSubject:string;
  rest(path:string,cookie:string):Promise<Response>;
 }) {
  const {principalID}=settings
@@ -18,7 +18,7 @@ export async function proveWithChromium({payload,settings,learnerCookie,learnerI
  const admin=buildGoogleAdminHandlers({
   config:()=>({...settings,origin}),
   async store(s){return adminStore(payload,s)},
-  async verify(){return {aud:settings.clientID,iss:settings.issuer,sub:settings.subject,nonce}},
+  async verify(){return {aud:settings.clientID,iss:settings.issuer,sub:ownerSubject,nonce}},
   audit(){},
  })
  const fixture=createServer(async (req,res)=>{
