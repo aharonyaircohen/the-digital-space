@@ -5,6 +5,7 @@ import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
+import { MobileLearnerNav } from './mobile-learner-nav'
 
 export function PortalFrame({ children, signedIn = false, wide = false }: {
   children: ReactNode; signedIn?: boolean; wide?: boolean
@@ -17,7 +18,10 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
     <Box component="header" sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Container maxWidth={wide ? 'lg' : 'md'}>
         <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center' }}>
+          <Link href="/learn" color="inherit" underline="hover" sx={{
+            minHeight: 44, display: 'inline-flex', gap: 1.25, alignItems: 'center',
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
+          }}>
             <Box aria-hidden sx={{
               display: 'grid', placeItems: 'center', width: 32, height: 32, flexShrink: 0,
               borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText',
@@ -27,18 +31,29 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
               </Box>
             </Box>
             <Typography component="span" sx={{ fontWeight: 800 }}>המרחב הדיגיטלי</Typography>
-          </Stack>
-          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', '& button': { minHeight: 44 } }}>
-            {signedIn && <LogoutButton />}
-          </Stack>
+          </Link>
+          {signedIn && <>
+            <MobileLearnerNav />
+            <Stack component="nav" aria-label="ניווט באזור הלימוד" direction="row" sx={{
+              display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
+            }}>
+              <Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
+              <LogoutButton />
+            </Stack>
+          </>}
         </Stack>
       </Container>
     </Box>
-    <Container component="main" id="learner-main" maxWidth={wide ? 'lg' : 'md'} sx={{ py: { xs: 2.25, sm: 4 } }}>
+    <Container component="main" id="learner-main" tabIndex={-1} maxWidth={wide ? 'lg' : 'md'} sx={{ py: { xs: 2.25, sm: 4 } }}>
       {children}
     </Container>
     <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
-      <Typography variant="caption" color="text.secondary">סביבת פיילוט</Typography>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderTop: 1, borderColor: 'divider' }}>
+        <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי · סביבת פיילוט</Typography>
+        <Link href={signedIn ? '/learn' : '/login'} underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center', fontSize: '0.875rem' }}>
+          {signedIn ? 'חזרה לקורסים' : 'כניסה לאזור הלימוד'}
+        </Link>
+      </Stack>
     </Container>
   </>
 }
