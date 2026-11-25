@@ -1,5 +1,6 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { ValidationError } from 'payload'
+import { googleLearnerStrategy } from '../auth/google-store'
 import { youtubeVideoId } from './youtube-url'
 import { isRenderStaging } from '../staging/environment'
 
@@ -37,7 +38,10 @@ const courseChildRead: Access = async ({req}) => {
 
 export const Users: CollectionConfig = {
   slug: 'users',
-  auth: isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax'}} : true,
+  auth: {
+    strategies: [googleLearnerStrategy],
+    ...(isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
+  },
   admin: {useAsTitle: 'email'},
   access: {
     admin, create: admin, delete: admin,
@@ -45,12 +49,15 @@ export const Users: CollectionConfig = {
     update: admin,
   },
   fields: [
+    {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
+     access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
     {name: 'role', type: 'select', required: true, defaultValue: 'learner',
      options: ['admin', 'learner'], saveToJWT: true},
   ],
   hooks: {
     beforeValidate: [async ({data, operation, req}) => {
+      if (operation === 'create' && req.context.googleLearnerProvisioning) return {...data, role: 'learner'}
       if (operation === 'create' && !req.user) {
         const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
         if (totalDocs === 0) return {...data, role: 'admin'}

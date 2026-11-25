@@ -12,10 +12,11 @@ import { PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
-  const session = await learnerSession()
   const ids = await params
-  const course = await enrolledCourse(session, parseId(ids.courseId))
+  const courseId = parseId(ids.courseId)
   const lessonId = parseId(ids.lessonId)
+  const session = await learnerSession(`/learn/${courseId}/${lessonId}`)
+  const course = await enrolledCourse(session, courseId)
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()

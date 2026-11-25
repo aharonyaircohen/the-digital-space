@@ -12,7 +12,8 @@ import { youtubeVideoId } from '../../../collections/youtube-url'
 
 export const metadata: Metadata = { title: 'הקורסים שלי' }
 
-export default async function LearnPage() {
+export default async function LearnPage({searchParams}: {searchParams: Promise<{notice?: string}>}) {
+  const {notice} = await searchParams
   const { payload, user, overrideAccess } = await learnerSession()
   const docs = await visibleDocs(() => payload.find({ collection: 'courses', user, overrideAccess, depth: 0, sort: 'title', pagination: false }))
   const videoCourses = docs.filter(course => course.format === 'video').map(course => course.id)
@@ -32,6 +33,9 @@ export default async function LearnPage() {
   }
   return <PortalFrame signedIn>
     <PageHeading eyebrow="אזור לימוד" title="הקורסים שלי" subtitle="כאן נמצאים הקורסים שקיבלת אליהם גישה." />
+    {notice === 'no_access' && <Alert severity="info" sx={{ mb: 2 }}>
+      אין גישה לקורס בחשבון Google שנבחר. כדי לבחור חשבון אחר, יש לצאת ולהתחבר שוב.
+    </Alert>}
     {docs.length === 0 ? <Alert severity="info">עדיין אין קורסים פתוחים עבורך. אפשר לפנות לצוות לבדיקת ההרשמה.</Alert> : (
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
         {docs.map(course => <Card component="li" variant="outlined" key={course.id} sx={{ p: 1, display: 'flex', flexDirection: 'column' }}>

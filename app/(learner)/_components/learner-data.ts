@@ -3,10 +3,10 @@ import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { Forbidden, getPayload } from 'payload'
 
-export async function learnerSession() {
+export async function learnerSession(requested = '/learn') {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
-  if (!user) redirect('/login')
+  if (!user) redirect(requested === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(requested))
   // The UI is the learner entry point, not an alternate admin panel.
   if (user.role !== 'learner') redirect('/admin')
   return { payload, user, overrideAccess: false as const }
