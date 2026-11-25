@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
+import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
@@ -31,24 +31,70 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
       videoLessonIds.set(courseId, ids)
     }
   }
+  const single = docs.length === 1
+  const denied = notice === 'no_access'
   return <PortalFrame signedIn>
-    <PageHeading eyebrow="אזור לימוד" title="הקורסים שלי" subtitle="כאן נמצאים הקורסים שקיבלת אליהם גישה." />
-    {notice === 'no_access' && <Alert severity="info" sx={{ mb: 2 }}>
-      אין גישה לקורס בחשבון Google שנבחר. כדי לבחור חשבון אחר, יש לצאת ולהתחבר שוב.
-    </Alert>}
-    {docs.length === 0 ? <Alert severity="info">עדיין אין קורסים פתוחים עבורך. אפשר לפנות לצוות לבדיקת ההרשמה.</Alert> : (
-      <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
-        {docs.map(course => <Card component="li" variant="outlined" key={course.id} sx={{ p: 1, display: 'flex', flexDirection: 'column' }}>
-          {course.format === 'video' && <Box aria-hidden sx={{ ...courseArt, borderRadius: 2, height: { xs: 114, sm: 140 } }} />}
-          <CardContent sx={{ px: 1.5, py: 1.75, flex: 1, display: 'flex', flexDirection: 'column', '&:last-child': { pb: 1.5 } }}>
-            <Typography component="h2" variant="h6" sx={{ fontWeight: 800 }}>{course.title}</Typography>
-            {course.description && <Typography color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{course.description}</Typography>}
-            <Box sx={{ mt: 'auto', pt: 1.75 }}>
-              <CourseAction courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={videoLessonIds.get(course.id) ?? []} />
-            </Box>
-          </CardContent>
-        </Card>)}
+    <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
+      <PageHeading eyebrow="אזור הלימוד" title="הקורסים שלי" subtitle={docs.length > 0 ? 'בחרו את הקורס שתרצו לפתוח.' : undefined} />
+    </Box>
+    {denied && (
+      <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">
+        כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.{docs.length > 0 ? ' הקורסים שזמינים בחשבון הנוכחי מופיעים בהמשך.' : ''}
+      </LibraryState>
+    )}
+    {!docs.length && !denied && (
+      <LibraryState title="עדיין אין לך קורסים פתוחים" kind="empty">
+        אם כבר נרשמת לקורס, אפשר לפנות לצוות לבדיקת ההרשמה.
+      </LibraryState>
+    )}
+    {docs.length > 0 && (
+      <Box component="ul" aria-label="קורסים זמינים" sx={{
+        m: 0, p: 0, listStyle: 'none', display: 'grid', gap: { xs: 1.5, sm: 2 }, maxWidth: single ? 680 : undefined,
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: single ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))' },
+      }}>
+        {docs.map(course => {
+          const video = course.format === 'video'
+          const playableIds = videoLessonIds.get(course.id) ?? []
+          return <Card component="li" variant="outlined" key={course.id} sx={{
+            minWidth: 0, borderRadius: 2, display: 'flex', flexDirection: 'column',
+          }}>
+            {single && <Box aria-hidden sx={{
+              ...courseArt, height: { xs: 76, sm: 124 }, opacity: 0.93,
+            }} />}
+            <CardContent sx={{
+              px: { xs: 2.25, sm: single ? 4 : 2.75 }, py: { xs: 2, sm: single ? 3 : 2.5 },
+              flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch',
+              '&:last-child': { pb: { xs: 2.25, sm: single ? 3 : 2.75 } },
+            }}>
+              <Typography component="p" color="text.secondary" sx={{
+                fontWeight: 700, fontSize: '0.8125rem', mb: 0.75,
+              }}>{video ? 'קורס וידאו' : 'קורס טקסט ומסמכים'}</Typography>
+              <Typography component="h2" variant="h6" sx={{
+                fontWeight: 800, lineHeight: 1.23, fontSize: single ? { xs: '1.5rem', sm: '2rem' } : '1.25rem',
+              }}>{course.title}</Typography>
+              {course.description && <Typography color="text.secondary" sx={{
+                mt: 1, whiteSpace: 'pre-wrap', lineHeight: 1.55, maxWidth: '60ch',
+              }}>{course.description}</Typography>}
+              <Box sx={{ mt: 'auto', pt: 2, inlineSize: { xs: '100%', sm: single ? 260 : '100%' }, maxWidth: '100%' }}>
+                <CourseAction courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={playableIds} />
+              </Box>
+            </CardContent>
+          </Card>
+        })}
       </Box>
     )}
   </PortalFrame>
+}
+
+function LibraryState({title, kind, children}: {title: string; kind: 'access' | 'empty'; children: string | string[]}) {
+  return <Card component="section" aria-labelledby="library-state" variant="outlined" sx={{
+    maxWidth: 600, mb: 2, bgcolor: kind === 'access' ? '#f1f6f3' : 'background.paper', borderRadius: 2,
+  }}>
+    <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
+      <Stack spacing={0.75}>
+        <Typography id="library-state" component="h2" variant="h6" sx={{ fontWeight: 800 }}>{title}</Typography>
+        <Typography color="text.secondary">{children}</Typography>
+      </Stack>
+    </CardContent>
+  </Card>
 }
