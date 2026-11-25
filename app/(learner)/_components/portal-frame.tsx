@@ -21,7 +21,7 @@ export function PortalFrame({ children, signedIn = false }: { children: ReactNod
               display: 'grid', placeItems: 'center', width: 40, height: 40,
               borderRadius: 2, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: 21, fontWeight: 800,
             }}>מ</Box>
-            <Typography component="span" sx={{ fontWeight: 800 }}>מרחב למידה</Typography>
+            <Typography component="span" sx={{ fontWeight: 800 }}>המרחב הדיגיטלי</Typography>
           </Stack>
           <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
             <Chip label="סביבת פיילוט" size="small" variant="outlined" />

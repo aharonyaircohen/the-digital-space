@@ -9,6 +9,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
   const session = await learnerSession()
@@ -27,9 +28,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   if (!lesson) notFound()
 
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
-  const owner = media?.course
-  const ownerId = typeof owner === 'object' && owner ? owner.id : owner
-  const pdf = media?.url && media.url.startsWith('/api/media/file/') && ownerId === course.id ? media : null
+  const pdfHref = protectedPdfHref(media, course.id, payload.config.serverURL)
   const adjacent = [
     { lesson: lessons[index - 1], label: 'לשיעור הקודם', key: 'previous' },
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
@@ -44,14 +43,14 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
           <RichText data={lesson.body} />
         </CardContent>
       </Card>
-      {pdf && <Card variant="outlined">
+      {pdfHref && media && <Card variant="outlined">
         <CardContent>
           <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
             <div>
               <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
-              <Typography color="text.secondary"><bdi>{pdf.filename}</bdi></Typography>
+              <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
             </div>
-            <Button href={pdf.url!} variant="outlined" download={pdf.filename || 'lesson.pdf'}>הורדת קובץ PDF</Button>
+            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'}>הורדת קובץ PDF</Button>
           </Stack>
         </CardContent>
       </Card>}

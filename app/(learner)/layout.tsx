@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { LearnerTheme } from './_components/learner-theme'
 
 export const metadata: Metadata = {
-  title: { default: 'מרחב למידה', template: '%s | מרחב למידה' },
+  title: { default: 'המרחב הדיגיטלי', template: '%s | המרחב הדיגיטלי' },
   description: 'אזור הלימוד והקורסים',
 }
 
