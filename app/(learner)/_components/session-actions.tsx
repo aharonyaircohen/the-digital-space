@@ -1,17 +1,19 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 
 export function LoginForm({ destination = "/learn" }: { destination?: string }) {
+  const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => { setReady(true) }, [])
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (!ready || busy) return
     const form = event.currentTarget
     const data = new FormData(form)
     setBusy(true)
@@ -36,13 +38,14 @@ export function LoginForm({ destination = "/learn" }: { destination?: string }) 
     }
   }
 
-  return <Stack component="form" method="post" action="/api/users/login" onSubmit={login} spacing={2}>
+  return <Stack component="form" method="post" onSubmit={login} spacing={2}>
     <TextField label="כתובת אימייל" name="email" type="email" required fullWidth autoComplete="username" slotProps={{ htmlInput: { dir: 'ltr' } }} />
     <TextField label="סיסמה" name="password" type="password" required fullWidth autoComplete="current-password" slotProps={{ htmlInput: { dir: 'ltr' } }} />
     {error && <Alert severity="error">{error}</Alert>}
-    <Button variant="contained" type="submit" size="large" disabled={busy}>
-      {busy ? 'מתחברים…' : 'כניסה לאזור הלימוד'}
+    <Button variant="contained" type="submit" size="large" disabled={!ready || busy}>
+      {!ready ? 'מכינים את הכניסה…' : busy ? 'מתחברים…' : 'כניסה לאזור הלימוד'}
     </Button>
+    <noscript>כדי להתחבר יש להפעיל JavaScript בדפדפן.</noscript>
   </Stack>
 }
 

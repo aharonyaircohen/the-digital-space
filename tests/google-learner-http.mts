@@ -58,6 +58,10 @@ try {
   const offPage = await renderLogin()
   assert.doesNotMatch(offPage, /כניסה באמצעות Google/)
   assert.match(offPage, /כתובת אימייל/)
+  assert.match(offPage, /<button\b[^>]*disabled=""[^>]*type="submit"|<button\b[^>]*type="submit"[^>]*disabled=""/)
+  assert.match(offPage, /מכינים את הכניסה/)
+  assert.match(offPage, /<noscript>/)
+  assert.doesNotMatch(offPage, /action="\/api\/users\/login"/)
   // Flip only runtime allowlist for this process after verified loopback DB initialization.
   Object.assign(process.env, {GOOGLE_LEARNER_PILOT: '1', RENDER: 'true', PAYLOAD_RENDER_STAGING: '1',
     RENDER_EXTERNAL_HOSTNAME: 'tdspace.onrender.com', RENDER_SERVICE_ID: 'srv-dc3itaq9lscs73b26tl0', GOOGLE_CLIENT_ID: clientID,
