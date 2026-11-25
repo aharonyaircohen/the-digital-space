@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import Alert from '@mui/material/Alert'
-import Divider from '@mui/material/Divider'
 import { googlePilot, learnerReturn } from '../../../auth/google-config'
 import { GoogleButton } from '../_components/google-button'
 import Card from '@mui/material/Card'
@@ -21,12 +20,10 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<{
     <Card variant="outlined" sx={{ maxWidth: 480, mx: 'auto' }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
         <PageHeading eyebrow="אזור אישי" title="כניסה ללימוד" subtitle={google ? 'ניתן להיכנס עם חשבון Google שאושר לניסוי.' : 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.'} />
-        {google && <>
+        {google ? <>
           {message && <Alert severity="info" sx={{ mb: 2 }}>{message}</Alert>}
-          <GoogleButton clientID={google.clientID} next={requested} loginURI={google.origin + '/auth/google/callback'} />
-          <Divider sx={{ my: 2 }}>כניסת הדמו הקיימת</Divider>
-        </>}
-        <LoginForm destination={requested} />
+          <GoogleButton clientID={google.clientID} next={requested} loginURI={google.origin + '/auth/google/callback'} learnerLoadingGuard />
+        </> : <LoginForm destination={requested} />}
       </CardContent>
     </Card>
   </PortalFrame>

@@ -14,14 +14,21 @@ type GoogleAPI = {
   } }
 }
 
-export function GoogleButton({ clientID, next, loginURI, attemptPath = '/auth/google/attempt' }: { clientID: string; next: string; loginURI: string; attemptPath?: string }) {
+export function GoogleButton({ clientID, next, loginURI, attemptPath = '/auth/google/attempt', learnerLoadingGuard = false }: { clientID: string; next: string; loginURI: string; attemptPath?: string; learnerLoadingGuard?: boolean }) {
   const target = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(false)
   const [expired, setExpired] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [buttonRendered, setButtonRendered] = useState(false)
   useEffect(() => {
-    if (!ready || !target.current) return
+    if (!learnerLoadingGuard || error || expired || buttonRendered) return
+    const watchdog = window.setTimeout(() => setError(true), 12_000)
+    return () => window.clearTimeout(watchdog)
+  }, [learnerLoadingGuard, error, expired, buttonRendered])
+  const learnerFailed = learnerLoadingGuard && error
+  useEffect(() => {
+    if (!ready || !target.current || learnerFailed) return
     const controller = new AbortController()
     const current = target.current
     // Inactive tabs can throttle timers; check actual elapsed age on visibility/focus.
@@ -46,6 +53,7 @@ export function GoogleButton({ clientID, next, loginURI, attemptPath = '/auth/go
         api.initialize({client_id: clientID, ux_mode: 'redirect', login_uri: loginURI, nonce, auto_select: false})
         current.replaceChildren()
         api.renderButton(current, {type: 'standard', text: 'continue_with', size: 'large', theme: 'outline', locale: 'he'})
+        if (learnerLoadingGuard) setButtonRendered(true)
       } catch {
         if (!controller.signal.aborted) setError(true)
       }
@@ -57,18 +65,21 @@ export function GoogleButton({ clientID, next, loginURI, attemptPath = '/auth/go
       document.removeEventListener('visibilitychange', expireIfStale)
       current.replaceChildren()
     }
-  }, [clientID, next, loginURI, ready, revision, attemptPath])
+  }, [clientID, next, loginURI, ready, revision, attemptPath, learnerLoadingGuard, learnerFailed])
   return <>
     <Script id="google-learner-sign-in" src="https://accounts.google.com/gsi/client?hl=he" strategy="afterInteractive"
       onReady={() => setReady(true)} onError={() => setError(true)} />
-    {error && <Alert severity="warning">הכניסה עם Google אינה זמינה כרגע. אפשר לרענן ולנסות שוב.</Alert>}
+    {error && <Alert severity="warning" action={learnerLoadingGuard ?
+      <Button type="button" onClick={() => window.location.reload()}>ניסיון נוסף</Button> : undefined
+    }>הכניסה עם Google אינה זמינה כרגע. אפשר לרענן ולנסות שוב.</Alert>}
     {expired && !error && <Alert severity="info" action={
-      <Button type="button" onClick={() => { setExpired(false); setRevision(value => value + 1) }}>
+      <Button type="button" onClick={() => { setExpired(false); setButtonRendered(false); setRevision(value => value + 1) }}>
         רענון הכניסה
       </Button>
     }>הזמן לכניסה עם Google חלף.</Alert>}
+    {learnerLoadingGuard && !buttonRendered && !error && !expired && <CircularProgress size={20} aria-label="טוען כניסה עם Google" />}
     <Box ref={target} hidden={error || expired} sx={{ minHeight: 40 }} aria-label="כניסה באמצעות Google">
-      {!ready && <CircularProgress size={20} aria-label="טוען כניסה עם Google" />}
+      {!learnerLoadingGuard && !ready && <CircularProgress size={20} aria-label="טוען כניסה עם Google" />}
     </Box>
   </>
 }
