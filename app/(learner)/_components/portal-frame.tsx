@@ -15,7 +15,7 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
       position: 'absolute', insetInlineStart: 12, top: -100, zIndex: 10,
       '&:focus-visible': { top: 8, bgcolor: 'background.paper', p: 1 },
     }}>דילוג לתוכן</Link>
-    <Box component="header" sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+    <Box component="header" id="learner-top" tabIndex={-1} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Container maxWidth={wide ? 'lg' : 'md'}>
         <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
           <Link href="/learn" color="inherit" underline="hover" sx={{
@@ -34,7 +34,7 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
           </Link>
           {signedIn && <>
             <MobileLearnerNav />
-            <Stack component="nav" aria-label="ניווט באזור הלימוד" direction="row" sx={{
+            <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
               display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
             }}>
               <Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
@@ -50,8 +50,8 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
     <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderTop: 1, borderColor: 'divider' }}>
         <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי · סביבת פיילוט</Typography>
-        <Link href={signedIn ? '/learn' : '/login'} underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center', fontSize: '0.875rem' }}>
-          {signedIn ? 'חזרה לקורסים' : 'כניסה לאזור הלימוד'}
+        <Link href={signedIn ? '/learn' : '#learner-top'} underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center', fontSize: '0.875rem' }}>
+          {signedIn ? 'חזרה לקורסים' : 'לראש העמוד'}
         </Link>
       </Stack>
     </Container>

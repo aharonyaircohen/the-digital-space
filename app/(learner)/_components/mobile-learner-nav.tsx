@@ -13,7 +13,7 @@ export function MobileLearnerNav() {
     event.currentTarget.querySelector('summary')?.focus()
   }
 
-  return <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ display: { xs: 'block', sm: 'none' } }}>
+  return <Box component="nav" aria-label="ניווט ראשי" sx={{ display: { xs: 'block', sm: 'none' } }}>
     {/* Native, uncontrolled details works before any JavaScript. Leave its early open state intact. */}
     <Box component="details" suppressHydrationWarning onKeyDown={closeOnEscape} sx={{ position: 'relative' }}>
       <Box component="summary" sx={{
