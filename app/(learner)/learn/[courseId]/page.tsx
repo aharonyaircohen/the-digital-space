@@ -11,8 +11,9 @@ import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
 export default async function CoursePage({ params }: { params: Promise<{ courseId: string }> }) {
-  const session = await learnerSession()
-  const course = await enrolledCourse(session, parseId((await params).courseId))
+  const id = parseId((await params).courseId)
+  const session = await learnerSession(`/learn/${id}`)
+  const course = await enrolledCourse(session, id)
   const lessons = await orderedLessons(session, course.id)
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
     const videoId = youtubeVideoId(youtubeUrl)

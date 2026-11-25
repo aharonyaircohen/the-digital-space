@@ -6,7 +6,7 @@ import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 
-export function LoginForm() {
+export function LoginForm({ destination = "/learn" }: { destination?: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -28,7 +28,7 @@ export function LoginForm() {
       }
       // Payload stores the authenticated session in its HttpOnly cookie.
       form.reset()
-      window.location.replace('/learn')
+      window.location.replace(destination)
     } catch {
       setError('לא נוצר חיבור לשרת. כדאי לנסות שוב.')
     } finally {
@@ -54,6 +54,8 @@ export function LogoutButton() {
     setBusy(true)
     setError(false)
     try {
+      const google = await fetch('/auth/google/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
+      if (!google.ok && google.status !== 404) throw new Error('Google logout failed')
       const response = await fetch('/api/users/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
       if (!response.ok && response.status !== 401) throw new Error('logout failed')
       window.location.replace('/login')
