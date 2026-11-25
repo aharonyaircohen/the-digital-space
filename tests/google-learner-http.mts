@@ -177,7 +177,7 @@ try {
   assert.equal((await auth(hardExpiry)).user, null)
 
   const nativeCookieName = payload.config.cookiePrefix + '-token'
-  const restNativeLogout = (cookie = '') => handleEndpoints({config, request: new Request(origin + '/api/users/logout', {
+  const restNativeLogout = (cookie = '') => handleEndpoints({config, path: '/admin/api/users/logout', request: new Request(origin + '/api/users/logout', {
     method: 'POST', headers: {cookie, origin},
   })})
   const logoutCookie = await loginCurrent()

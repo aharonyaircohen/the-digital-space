@@ -14,7 +14,7 @@ type GoogleAPI = {
   } }
 }
 
-export function GoogleButton({ clientID, next, loginURI }: { clientID: string; next: string; loginURI: string }) {
+export function GoogleButton({ clientID, next, loginURI, attemptPath = '/auth/google/attempt' }: { clientID: string; next: string; loginURI: string; attemptPath?: string }) {
   const target = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(false)
@@ -36,7 +36,7 @@ export function GoogleButton({ clientID, next, loginURI }: { clientID: string; n
     document.addEventListener('visibilitychange', expireIfStale)
     ;(async () => {
       try {
-        const response = await fetch('/auth/google/attempt', {method: 'POST', credentials: 'same-origin',
+        const response = await fetch(attemptPath, {method: 'POST', credentials: 'same-origin',
           headers: {'Content-Type': 'application/json'}, body: JSON.stringify({next}), signal: controller.signal})
         if (!response.ok) throw new Error('attempt unavailable')
         const {nonce} = await response.json()
@@ -57,7 +57,7 @@ export function GoogleButton({ clientID, next, loginURI }: { clientID: string; n
       document.removeEventListener('visibilitychange', expireIfStale)
       current.replaceChildren()
     }
-  }, [clientID, next, loginURI, ready, revision])
+  }, [clientID, next, loginURI, ready, revision, attemptPath])
   return <>
     <Script id="google-learner-sign-in" src="https://accounts.google.com/gsi/client?hl=he" strategy="afterInteractive"
       onReady={() => setReady(true)} onError={() => setError(true)} />

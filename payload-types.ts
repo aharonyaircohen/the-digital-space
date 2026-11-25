@@ -129,6 +129,7 @@ export interface UserAuthOperations {
  */
 export interface User {
   id: number;
+  googleOwnerPrincipal?: boolean | null;
   googleSubject?: string | null;
   role: 'admin' | 'learner';
   updatedAt: string;
@@ -326,6 +327,7 @@ export interface PayloadMigration {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  googleOwnerPrincipal?: T;
   googleSubject?: T;
   role?: T;
   updatedAt?: T;

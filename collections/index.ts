@@ -1,5 +1,6 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { ValidationError } from 'payload'
+import { googleAdminStrategy } from '../auth/google-admin-store'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { youtubeVideoId } from './youtube-url'
 import { isRenderStaging } from '../staging/environment'
@@ -39,7 +40,7 @@ const courseChildRead: Access = async ({req}) => {
 export const Users: CollectionConfig = {
   slug: 'users',
   auth: {
-    strategies: [googleLearnerStrategy],
+    strategies: [googleAdminStrategy, googleLearnerStrategy],
     ...(isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
   },
   admin: {useAsTitle: 'email'},
@@ -49,6 +50,8 @@ export const Users: CollectionConfig = {
     update: admin,
   },
   fields: [
+    {name: 'googleOwnerPrincipal', type: 'checkbox', defaultValue: false, admin: {hidden: true},
+     access: {create: () => false, update: () => false, read: () => false}},
     {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
