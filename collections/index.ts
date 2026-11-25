@@ -1,0 +1,131 @@
+import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
+import { isRenderStaging } from '../staging/environment'
+
+const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
+const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
+const isPublished: Where = { state: { equals: 'published' } }
+
+async function readableCourses(req: PayloadRequest): Promise<(string | number)[]> {
+  if (!req.user) return []
+  const rows = await req.payload.find({
+    collection: 'enrollments', depth: 0, pagination: false, overrideAccess: true,
+    where: { user: { equals: req.user.id } }, select: { course: true },
+  })
+  return rows.docs
+    .map(({course}) => typeof course === 'object' && course !== null ? (course as {id?: string | number}).id : course)
+    .filter((id): id is string | number => typeof id === 'number' || typeof id === 'string')
+}
+
+const courseRead: Access = async ({req}) => {
+  if (isAdmin(req)) return true
+  const ids = await readableCourses(req)
+  return ids.length ? { and: [{id: {in: ids}}, isPublished] } : false
+}
+
+const courseChildRead: Access = async ({req}) => {
+  if (isAdmin(req)) return true
+  const ids = await readableCourses(req)
+  if (!ids.length) return false
+  const {docs} = await req.payload.find({
+    collection: 'courses', depth: 0, pagination: false, overrideAccess: true,
+    where: {and: [{id: {in: ids}}, isPublished]}, select: {title: true},
+  })
+  return docs.length ? {course: {in: docs.map(({id}) => id)}} : false
+}
+
+export const Users: CollectionConfig = {
+  slug: 'users',
+  auth: isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax'}} : true,
+  admin: {useAsTitle: 'email'},
+  access: {
+    admin, create: admin, delete: admin,
+    read: ({req}) => isAdmin(req) || (req.user ? {id: {equals: req.user.id}} : false),
+    update: admin,
+  },
+  fields: [
+    // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
+    {name: 'role', type: 'select', required: true, defaultValue: 'learner',
+     options: ['admin', 'learner'], saveToJWT: true},
+  ],
+  hooks: {
+    beforeValidate: [async ({data, operation, req}) => {
+      if (operation === 'create' && !req.user) {
+        const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
+        if (totalDocs === 0) return {...data, role: 'admin'}
+      }
+      return data
+    }],
+  },
+}
+
+export const Courses: CollectionConfig = {
+  slug: 'courses',
+  admin: {useAsTitle: 'title'},
+  access: {read: courseRead, create: admin, update: admin, delete: admin},
+  fields: [
+    {name: 'title', type: 'text', required: true},
+    {name: 'description', type: 'textarea'},
+    {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
+  ],
+}
+
+export const Lessons: CollectionConfig = {
+  slug: 'lessons',
+  defaultSort: ['position', 'id'],
+  admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'updatedAt']},
+  access: {read: courseChildRead, create: admin, update: admin, delete: admin},
+  fields: [
+    {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
+    {name: 'title', type: 'text', required: true},
+    {
+      name: 'position',
+      type: 'number',
+      required: true,
+      defaultValue: 100,
+      min: 1,
+      max: 99999,
+      validate: (value: unknown) =>
+        typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 99999
+          ? true
+          : 'Enter a whole number from 1 to 99999.',
+      admin: {
+        description: 'Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.',
+      },
+    },
+    {name: 'body', type: 'richText', required: true},
+    {name: 'attachment', type: 'upload', relationTo: 'media'},
+  ],
+}
+
+export const Enrollments: CollectionConfig = {
+  slug: 'enrollments',
+  access: {read: admin, create: admin, update: admin, delete: admin},
+  indexes: [{fields: ['course', 'user'], unique: true}],
+  fields: [
+    {name: 'course', type: 'relationship', relationTo: 'courses', required: true},
+    {name: 'user', type: 'relationship', relationTo: 'users', required: true,
+     filterOptions: {role: {equals: 'learner'}}},
+  ],
+}
+
+export const Media: CollectionConfig = {
+  slug: 'media',
+  // Render free storage is ephemeral; only a synthetic boot fixture is allowed there.
+  access: {
+    read: courseChildRead,
+    create: ({req}) => !isRenderStaging() && isAdmin(req),
+    update: ({req}) => !isRenderStaging() && isAdmin(req),
+    delete: ({req}) => !isRenderStaging() && isAdmin(req),
+  },
+  upload: {
+    staticDir: process.env.PAYLOAD_MEDIA_DIR || 'media',
+    mimeTypes: ['application/pdf'],
+    modifyResponseHeaders: ({headers}) => {
+      headers.set('Cache-Control', 'private, no-store')
+      headers.set('X-Content-Type-Options', 'nosniff')
+      headers.set('Content-Disposition', 'attachment')
+      return headers
+    },
+  },
+  fields: [{name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true}],
+}

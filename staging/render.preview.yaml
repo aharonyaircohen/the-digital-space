@@ -1,0 +1,38 @@
+# TEMPLATE ONLY: review and apply manually after explicit approval.
+# Assumes this project is the root of an authorized private staging repository.
+services:
+  - type: web
+    name: course-hub-private-preview
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run typecheck && ./node_modules/.bin/next build --webpack
+    startCommand: bash staging/start-render.sh
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: PAYLOAD_RENDER_STAGING
+        value: "1"
+      - key: PAYLOAD_MEDIA_DIR
+        value: /tmp/course-hub-staging-media
+      - key: DATABASE_URL
+        fromDatabase:
+          name: course-hub-private-preview-db
+          property: connectionString
+      - key: PAYLOAD_SECRET
+        generateValue: true
+      - key: STAGING_ADMIN_PASSWORD
+        sync: false
+      - key: STAGING_VIEWER_PASSWORD
+        sync: false
+
+databases:
+  - name: course-hub-private-preview-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    ipAllowList: []

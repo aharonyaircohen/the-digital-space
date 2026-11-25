@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { minimalPDF } from './fixture-pdf.mjs'
+
+const root = process.env.PROOF_BASE_URL || 'http://127.0.0.1:8866'
+const suffix = randomBytes(4).toString('hex')
+const passwords = () => randomBytes(18).toString('base64url') + '-Q8z'
+const adminEmail = 'admin@proof.invalid'
+const adminPassword = process.env.PROOF_ADMIN_PASSWORD
+assert(adminPassword && adminPassword.length >= 16, 'PROOF_ADMIN_PASSWORD is required')
+const learnerEmail = 'learner-' + suffix + '@proof.invalid'
+const learnerPassword = passwords()
+
+async function query(path, {method = 'GET', json, token, form} = {}) {
+  const headers = new Headers()
+  if (json !== undefined) headers.set('content-type', 'application/json')
+  if (token) headers.set('authorization', 'JWT ' + token)
+  return fetch(root + path, { method, headers, body: form || (json === undefined ? undefined : JSON.stringify(json)) })
+}
+
+async function read(path, opts, expected) {
+  const response = await query(path, opts)
+  const body = await response.json()
+  assert.equal(response.status, expected, path + ': ' + (body.errors ? JSON.stringify(body.errors) : response.status))
+  return body
+}
+
+let admin
+const login = await query('/api/users/login', {method: 'POST', json: {email: adminEmail, password: adminPassword}})
+if (login.ok) admin = (await login.json()).token
+else {
+  let html = await query('/admin')
+  assert.equal(html.status, 200, 'admin bootstrap opens')
+  assert.match(await html.text(), /create.first.user|Create your first user/i)
+  admin = (await read('/api/users/first-register', {
+    method: 'POST', json: {email: adminEmail, password: adminPassword},
+  }, 200)).token
+}
+assert(admin, 'real built-in first user admin had JWT')
+const adminPage = await fetch(root + '/admin', {headers: {cookie: 'payload-token=' + admin}})
+assert.equal(adminPage.status, 200, 'real Payload admin dashboard returned 200')
+assert.match(await adminPage.text(), /Dashboard|dashboard/i)
+const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
+const learnerUser = (await make('/api/users', {email: learnerEmail, password: learnerPassword, role: 'learner'})).doc
+const learner = (await read('/api/users/login', {method: 'POST',
+  json: {email: learnerEmail, password: learnerPassword}}, 200)).token
+const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'published'})).doc
+const draft = (await make('/api/courses', {title: 'טיוטה ' + suffix})).doc
+const pdf = minimalPDF()
+const form = new FormData()
+form.set('_payload', JSON.stringify({course: course.id}))
+form.set('file', pdf, 'lesson-' + suffix + '.pdf')
+const mediaResp = await query('/api/media', {method: 'POST', form, token: admin})
+const mediaBody = await mediaResp.json()
+assert.equal(mediaResp.status, 201, JSON.stringify(mediaBody.errors))
+const media = mediaBody.doc
+const body = { root: { children: [{ type: 'paragraph', version: 1, children: [
+  { type: 'text', text: 'שלום', detail: 0, format: 0, mode: 'normal', style: '', version: 1 },
+], direction: null, format: '', indent: 0 }], direction: null, format: '', indent: 0, type: 'root', version: 1 } }
+// Deliberately create lessons in a different order than learners should see.
+const lesson = (await make('/api/lessons', {title: 'סיכום', course: course.id, position: 30, body, attachment: media.id})).doc
+const opener = (await make('/api/lessons', {title: 'פתיחה', course: course.id, position: 10, body})).doc
+const exercise = (await make('/api/lessons', {title: 'תרגול', course: course.id, position: 20, body})).doc
+const defaultLesson = (await make('/api/lessons', {title: 'שיעור טיוטה', course: draft.id, body})).doc
+assert.equal(defaultLesson.position, 100)
+await read('/api/lessons', {method: 'POST', token: admin,
+  json: {title: 'Invalid position', course: course.id, position: 10.5, body}}, 400)
+
+const denied = async (path, opts = {}) =>
+  assert([401, 403, 404].includes((await query(path, opts)).status), 'expected denied ' + path)
+const mediaDownloadPath = new URL(media.url, root).pathname
+await denied('/api/courses/' + course.id)
+await denied('/api/lessons/' + lesson.id, {token: learner})
+await denied(mediaDownloadPath)
+await denied(mediaDownloadPath, {token: learner})
+await denied('/api/courses', {method: 'POST', token: learner, json: {title: 'Rejected'}})
+await denied('/api/users/' + learnerUser.id, {method: 'PATCH', token: learner, json: {role: 'admin'}})
+await make('/api/enrollments', {course: course.id, user: learnerUser.id})
+await make('/api/enrollments', {course: draft.id, user: learnerUser.id})
+await denied('/api/courses/' + draft.id, {token: learner})
+const {docs} = await read('/api/courses', {token: learner}, 200)
+assert.deepEqual(docs.map(doc => doc.id), [course.id])
+assert.equal((await read('/api/lessons/' + lesson.id, {token: learner}, 200)).id, lesson.id)
+const {docs: chapterLessons} = await read('/api/lessons', {token: learner}, 200)
+assert.deepEqual(chapterLessons.map(doc => doc.id), [opener.id, exercise.id, lesson.id])
+const downloaded = await query(mediaDownloadPath, {token: learner})
+assert.equal(downloaded.status, 200)
+assert.match(downloaded.headers.get('content-type') || '', /^application\/pdf/)
+assert.match(downloaded.headers.get('cache-control') || '', /private, no-store/)
+assert.equal(downloaded.headers.get('content-disposition'), 'attachment')
+assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), new Uint8Array(await pdf.arrayBuffer()))
+console.log('PASS real Payload admin HTML, real JWTs, PostgreSQL writes; three ordered lessons and enrolled-only PDF; draft and unauthorized operations denied.')
