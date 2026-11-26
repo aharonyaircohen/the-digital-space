@@ -50,7 +50,7 @@ export function LoginForm({ destination = "/learn" }: { destination?: string }) 
   </Stack>
 }
 
-export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean } = {}) {
+export function LogoutButton({ iconOnly = false, reauthenticate = false }: { iconOnly?: boolean; reauthenticate?: boolean } = {}) {
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
@@ -69,10 +69,10 @@ export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean } = {}) 
     }
   }
   return <>
-    <Button type="button" variant="text" size="small" onClick={logout} disabled={!ready || busy}
+    <Button type="button" variant={reauthenticate ? 'outlined' : 'text'} size="small" onClick={logout} disabled={!ready || busy}
       aria-label={iconOnly ? 'יציאה' : undefined} title={iconOnly ? 'יציאה' : undefined}
-      sx={iconOnly ? {minWidth: 44, minHeight: 44, p: 1} : undefined}>
-      {iconOnly ? <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg> : 'יציאה'}
+      sx={iconOnly ? {minWidth: 44, minHeight: 44, p: 1} : reauthenticate ? {minHeight: 44} : undefined}>
+      {iconOnly ? <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg> : reauthenticate ? 'יציאה וחזרה לכניסה' : 'יציאה'}
     </Button>
     {error && <Alert severity="error">היציאה לא הושלמה. כדאי לנסות שוב.</Alert>}
   </>
