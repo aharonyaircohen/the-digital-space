@@ -1,34 +1,42 @@
 'use client'
 
-import type { KeyboardEvent } from 'react'
+import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import Box from '@mui/material/Box'
-import Link from '@mui/material/Link'
+import Button from '@mui/material/Button'
+import Drawer from '@mui/material/Drawer'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
 import { LogoutButton } from './session-actions'
 
-export function MobileLearnerNav() {
-  function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
-    if (event.key !== 'Escape' || !event.currentTarget.open) return
-    event.preventDefault()
-    event.currentTarget.open = false
-    event.currentTarget.querySelector('summary')?.focus()
-  }
+export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean }) {
+  const pathname = usePathname()
+  const desktop = useMediaQuery(useTheme().breakpoints.up('sm'))
+  const [ready, setReady] = useState(false)
+  const [open, setOpen] = useState(false)
+  useEffect(() => setReady(true), [])
+  useEffect(() => { if (desktop) setOpen(false) }, [desktop])
 
-  return <Box component="nav" aria-label="ניווט ראשי" sx={{ display: { xs: 'block', sm: 'none' } }}>
-    {/* Native, uncontrolled details works before any JavaScript. Leave its early open state intact. */}
-    <Box component="details" suppressHydrationWarning onKeyDown={closeOnEscape} sx={{ position: 'relative' }}>
-      <Box component="summary" sx={{
-        minHeight: 44, px: 1.25, display: 'list-item', alignContent: 'center', cursor: 'pointer',
-        fontWeight: 700, borderRadius: 1.5, color: 'text.primary', whiteSpace: 'nowrap',
-        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
-      }}>תפריט ניווט</Box>
-      <Box component="ul" sx={{
-        m: 0, p: 0.75, listStyle: 'none', position: 'absolute', insetInlineEnd: 0, zIndex: 3,
-        minWidth: 176, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, boxShadow: 3,
-        '& button': { minHeight: 44 },
-      }}>
-        <Box component="li"><Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link></Box>
-        <Box component="li"><LogoutButton /></Box>
-      </Box>
-    </Box>
+  return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
+    <Button variant="outlined" disabled={!ready} aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => setOpen(true)} sx={{ minHeight: 44, minWidth: 44, whiteSpace: 'nowrap' }}>תפריט ניווט</Button>
+    <Drawer anchor="left" open={open && !desktop} onClose={() => setOpen(false)}
+      slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-site-nav-title', dir: 'rtl',
+        sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', gap: 1.5 } } }}>
+      <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+        <Typography component="h2" id="learner-site-nav-title" variant="h6">ניווט ראשי</Typography>
+        <Button autoFocus onClick={() => setOpen(false)} sx={{ minHeight: 44 }}>סגירת תפריט</Button>
+      </Stack>
+      <Stack component="nav" aria-label="ניווט ראשי" sx={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
+        gap: 0.5, alignItems: 'start', '& .MuiButton-root': { minHeight: 44, minWidth: 44 } }}>
+        <Button href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined}>הקורסים שלי</Button>
+        {sampleAvailable && <Button href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
+          תצוגת דוגמה: דממה חיה
+        </Button>}
+        <LogoutButton />
+      </Stack>
+    </Drawer>
   </Box>
 }

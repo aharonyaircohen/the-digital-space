@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { headers } from 'next/headers'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
@@ -7,11 +8,13 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
 import { LearnerThemeControl } from './learner-theme'
+import { learnerPrivatePreviewEnabled } from './preview-config'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
-export function PortalFrame({ children, signedIn = false, wide = false, atLibrary = false, publicPreview = false }: {
+export async function PortalFrame({ children, signedIn = false, wide = false, atLibrary = false, publicPreview = false }: {
   children: ReactNode; signedIn?: boolean; wide?: boolean; atLibrary?: boolean; publicPreview?: boolean
 }) {
+  const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   return <>
     <Link href="#learner-main" sx={{
       position: 'absolute', insetInlineStart: 12, top: -100, zIndex: 10,
@@ -37,7 +40,7 @@ export function PortalFrame({ children, signedIn = false, wide = false, atLibrar
           {publicPreview && <Button href="/login?next=%2Flearn" sx={{ minHeight: 44 }}>כניסה ללימוד</Button>}
           <LearnerThemeControl />
           {signedIn && <>
-            <MobileLearnerNav />
+            <MobileLearnerNav sampleAvailable={sampleAvailable} />
             <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
               display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
             }}>
