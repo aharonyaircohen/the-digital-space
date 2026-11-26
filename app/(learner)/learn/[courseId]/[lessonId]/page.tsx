@@ -55,23 +55,21 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
           </Stack>
         </CardContent>
       </Card>}
-      <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
-        {adjacent.length ? (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
-            {adjacent.map(({ lesson: neighbor, label, key }) => (
-              <Card key={key} variant="outlined">
-                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Button variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
-                    aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
-                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
-                    {neighbor.title}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
-          </Box>
-        ) : <Button variant="outlined" href={`/learn/${course.id}`} sx={{ minHeight: 44 }}>לכל שיעורי הקורס</Button>}
-      </Box>
+      {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
+          {adjacent.map(({ lesson: neighbor, label, key }) => (
+            <Card key={key} variant="outlined">
+              <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                <Button variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
+                  aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
+                <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
+                  {neighbor.title}
+                </Typography>
+              </CardContent>
+            </Card>
+          ))}
+        </Box>
+      </Box>}
     </Stack>
   </PortalFrame>
 }
