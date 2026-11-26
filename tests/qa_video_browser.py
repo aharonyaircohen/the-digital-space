@@ -55,6 +55,14 @@ def fixture(base):
     for enrolled in users[:2]:
         for course_id in (course_one, course_two, doc_course):
             c.json("/api/enrollments", {"course": course_id, "user": enrolled})
+    if os.environ.get("PROOF_LIBRARY_LONG") == "1":
+        long_title="כותרת ארוכה לדוגמה עם הרצאות, משימות לשבוע הבא, עבודה בקבוצה ותרגול יומי בקצב אישי"
+        long_text="תיאור קורס ארוך בעברית עם שורה חדשה ומונח לועזי קיים. " * 6
+        token="פריטבדיקתתוכןארוך" * 27
+        wrapped=c.json("/api/courses",{"title":long_title,"format":"document","state":"published","description":long_text.strip()})["doc"]["id"]
+        unbroken=c.json("/api/courses",{"title":"פריט בדיקה ללא רווחים","format":"document","state":"published","description":token})["doc"]["id"]
+        for extra in (wrapped,unbroken):
+            c.json("/api/enrollments",{"course":extra,"user":users[0]})
     return accounts, course_one, course_two, ids
 
 
@@ -100,13 +108,15 @@ def run(browser, base):
         if activate:
             expect(page.locator("iframe")).to_have_count(0)
             assert len(embeds) == seen, "external player requested before pressing load"
-            watch = page.get_by_role("button", name="לצפייה בשיעור", exact=True)
+            watch = page.get_by_role("button", name="לצפייה בשיעור דרך YouTube", exact=True)
             expect(watch).to_be_enabled()
+            assert watch.get_attribute("aria-describedby") is None
+            expect(page.get_by_text("בלחיצה ייטען נגן חיצוני של YouTube.", exact=True)).to_have_count(0)
             watch.focus()
             expect(watch).to_be_focused()
             watch.press("Enter")
         else:
-            expect(page.get_by_role("button", name="לצפייה בשיעור", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="לצפייה בשיעור דרך YouTube", exact=True)).to_have_count(0)
         expect(page).to_have_url(address)
         rtl_mobile(page)
         player = page.locator("iframe")
@@ -118,14 +128,25 @@ def run(browser, base):
         bound = player.bounding_box()
         assert bound is not None and bound["x"] >= -1 and bound["x"] + bound["width"] <= 361, bound
         assert bound["width"] >= 200 and bound["height"] >= 200, bound
-        expect(page.get_by_role("link", name="צפייה ב-YouTube (נפתח בכרטיסייה חדשה)", exact=True)
+        expect(page.get_by_role("link", name="פתיחה ב־YouTube (לשונית חדשה)", exact=True)
                ).to_have_attribute("href", f"https://www.youtube.com/watch?v={video}")
         expect(player.content_frame.get_by_text(PLAYER_NOTE)).to_be_visible()
         if activate:
             assert len(embeds) == seen + 1, "expected exactly one embed load"
 
+    page.goto(base+"/login",wait_until="networkidle",timeout=90000)
+    expect(page.get_by_role("link",name="לראש העמוד",exact=True)).to_have_count(0)
+    expect(page.locator("#learner-main")).to_have_count(1)
     login_learner(page, base, accounts[0])
+    expect(page.get_by_text("סביבת פיילוט", exact=False)).to_have_count(0)
+    expect(page.locator("footer").get_by_role("link",name="לקורסים שלי")).to_have_count(0)
     course_link(VIDEO)
+    back = page.get_by_role("navigation",name="חזרה",exact=True).get_by_role("link",name="לקורסים שלי",exact=True)
+    expect(back).to_have_attribute("href","/learn")
+    assert back.bounding_box()["height"] >= 44
+    expect(page.get_by_role("button", name="לצפייה בשיעור דרך YouTube", exact=True)).to_be_enabled()
+    if os.environ.get("PROOF_UX_SCREENSHOTS"):
+        page.screenshot(path=os.path.join(os.environ["PROOF_UX_SCREENSHOTS"],"course-mobile.png"),full_page=True)
     resume_label = page.get_by_text("השיעור האחרון שנבחר בדפדפן הזה", exact=True)
     next_lesson = page.get_by_role("button", name="לשיעור הבא", exact=True)
     expect(resume_label).to_have_count(0)
@@ -134,7 +155,7 @@ def run(browser, base):
     next_lesson.click()
     confirm_player(VIDEO_IDS[1], course_url, TITLES[1], activate=False)
     page.reload(wait_until="domcontentloaded")
-    expect(resume_label).to_be_visible()
+    expect(resume_label).to_have_count(0)
     expect(page.get_by_role("heading", name=TITLES[1], exact=True)).to_be_visible()
     expect(next_lesson).to_have_accessible_description(TITLES[2])
     expect(page.locator("iframe")).to_have_count(0)
@@ -170,6 +191,7 @@ def run(browser, base):
     print("PASS a stale stored lesson displays entry CTA and falls back to the first available lesson")
 
     # Keep localStorage intact on sign-out: state from the first account must not appear for the second.
+    page.locator("summary").filter(has_text="תפריט ניווט").click()
     page.get_by_role("button", name="יציאה").click()
     expect(page).to_have_url(base + "/login")
     login_learner(page, base, accounts[1])
@@ -181,6 +203,7 @@ def run(browser, base):
     course_link(PDF)
     page.get_by_role("link", name=PDF_LESSON, exact=True).click()
     expect(page.get_by_text(PRIVATE_TEXT, exact=True)).to_be_visible()
+    expect(page.get_by_role("navigation", name="חזרה",exact=True).get_by_role("link",name="לשיעורי הקורס",exact=True)).to_be_visible()
     expect(page.locator("iframe")).to_have_count(0)
     rtl_mobile(page)
     with page.expect_download() as download:
@@ -196,6 +219,19 @@ def run(browser, base):
     expect(outsider_page.get_by_role("link", name=re.compile(re.escape(VIDEO)))).to_have_count(0)
     reply = outsider.request.get(course_url)
     assert reply.status < 500 and TITLES[0] not in reply.text() and VIDEO_IDS[0] not in reply.text()
+    expect(outsider_page.get_by_role("heading", name="עדיין אין לך קורסים פתוחים", exact=True)).to_be_visible()
+    desk = browser.new_context(viewport={"width":1280,"height":900},storage_state=ctx.storage_state())
+    desk.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == origin else route.abort())
+    wide=desk.new_page()
+    wide.goto(course_url,wait_until="networkidle",timeout=90000)
+    expect(wide.locator("html")).to_have_attribute("dir","rtl")
+    expect(wide.get_by_role("navigation",name="חזרה",exact=True).get_by_role("link",name="לקורסים שלי",exact=True)).to_be_visible()
+    assert wide.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth+1")
+    expect(wide.locator("iframe")).to_have_count(0)
+    expect(wide.get_by_role("button", name="לצפייה בשיעור דרך YouTube", exact=True)).to_be_enabled()
+    if os.environ.get("PROOF_UX_SCREENSHOTS"):
+        wide.screenshot(path=os.path.join(os.environ["PROOF_UX_SCREENSHOTS"],"course-desktop.png"),full_page=True)
+    desk.close()
     assert embeds and not errors, errors
     print("PASS legacy PDF lesson exact bytes and no iframe; anonymous and unenrolled cannot read video lesson data. No real YouTube playback tested.")
 
@@ -207,7 +243,7 @@ if __name__ == "__main__":
     a = p.parse_args()
     assert re.fullmatch(r"http://127\.0\.0\.1:\d{1,5}", a.base), a.base
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
+        browser = pw.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server", "--renderer-process-limit=1"])
         try:
             run(browser, a.base)
         finally:
