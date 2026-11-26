@@ -2,6 +2,7 @@ import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { ValidationError } from 'payload'
 import { googleAdminStrategy } from '../auth/google-admin-store'
 import { googleLearnerStrategy } from '../auth/google-store'
+import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
 import { isRenderStaging } from '../staging/environment'
 
@@ -81,6 +82,25 @@ export const Courses: CollectionConfig = {
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
   ],
+  hooks: {
+    beforeChange: [async ({data, originalDoc, operation, req}) => {
+      if (!needsPublicationCheck(operation, data, originalDoc)) return data
+      const fail = () => new ValidationError({collection: 'courses', errors: [
+        {path: 'state', message: 'Save a draft and add at least one lesson with usable content before publishing.'},
+      ]})
+      if (!originalDoc?.id) throw fail()
+      const format = data.format ?? originalDoc.format
+      for (let page = 1; ; page += 1) {
+        const lessons = await req.payload.find({
+          collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 50, page, sort: 'id',
+          where: {course: {equals: originalDoc.id}},
+          select: {youtubeUrl: true, body: true},
+        })
+        if (hasReadyLesson(format, lessons.docs)) return data
+        if (!lessons.hasNextPage) throw fail()
+      }
+    }],
+  },
 }
 
 export const Lessons: CollectionConfig = {

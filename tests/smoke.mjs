@@ -44,7 +44,13 @@ const make = (path, json, token = admin) => read(path, {method: 'POST', json, to
 const learnerUser = (await make('/api/users', {email: learnerEmail, password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
   json: {email: learnerEmail, password: learnerPassword}}, 200)).token
-const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'published'})).doc
+const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'draft'})).doc
+const publish = (id, expected = 200) => read('/api/courses/' + id, {
+  method: 'PATCH', token: admin, json: {state: 'published'}
+}, expected)
+const emptyPublish = await publish(course.id, 400)
+assert.match(JSON.stringify(emptyPublish.errors), /add at least one lesson/i)
+assert.equal((await read('/api/courses/' + course.id, {token: admin}, 200)).state, 'draft')
 const draft = (await make('/api/courses', {title: 'טיוטה ' + suffix})).doc
 const pdf = minimalPDF()
 const form = new FormData()
@@ -63,6 +69,7 @@ const opener = (await make('/api/lessons', {title: 'פתיחה', course: course.
 const exercise = (await make('/api/lessons', {title: 'תרגול', course: course.id, position: 20, body})).doc
 const defaultLesson = (await make('/api/lessons', {title: 'שיעור טיוטה', course: draft.id, body})).doc
 assert.equal(defaultLesson.position, 100)
+assert.equal((await publish(course.id)).doc.state, 'published')
 await read('/api/lessons', {method: 'POST', token: admin,
   json: {title: 'Invalid position', course: course.id, position: 10.5, body}}, 400)
 
