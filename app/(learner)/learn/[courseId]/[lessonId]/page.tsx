@@ -55,7 +55,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
               <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
               <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
             </div>
-            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'}>הורדת קובץ PDF</Button>
+            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'} sx={{ minHeight: 44, minWidth: 44 }}>הורדת קובץ PDF</Button>
           </Stack>
         </CardContent>
       </Card>}
