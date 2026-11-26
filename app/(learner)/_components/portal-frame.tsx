@@ -12,7 +12,7 @@ import { learnerPrivatePreviewEnabled } from './preview-config'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
 export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; atLibrary?: boolean; publicPreview?: boolean
+  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean
 }) {
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   return <>

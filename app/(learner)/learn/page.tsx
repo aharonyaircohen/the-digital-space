@@ -37,7 +37,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   const single = docs.length === 1
   const privatePreview = learnerPrivatePreviewEnabled((await headers()).get('host'))
   const denied = notice === 'no_access'
-  return <PortalFrame signedIn atLibrary>
+  return <PortalFrame signedIn>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
       <PageHeading title="הקורסים שלי" />
       {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
