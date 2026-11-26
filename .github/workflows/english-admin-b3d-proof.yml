@@ -1,0 +1,61 @@
+name: English admin synthetic browser proof
+on:
+  pull_request:
+    branches: [validation/english-admin-b3d-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  synthetic-learner:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/english-admin-b3d-proof' && github.event.pull_request.base.sha == 'b3d41f887224e0f51c3d847e9387134c2a9f1718'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - name: Check out the same-repository test head, not a merged app tree
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select the current pinned Node version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact app parent, test-only diff and runner tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'b3d41f887224e0f51c3d847e9387134c2a9f1718'
+          actual="$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)"
+          expected="$(printf '%s\n' .github/workflows/english-admin-b3d-proof.yml tests/qa_admin_english_two_courses.py tests/qa_admin_english_two_courses_runner.mjs tests/qa_loopback_tcp.cjs | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          test -x /usr/lib/postgresql/16/bin/initdb
+          command -v google-chrome
+          python3 -m venv "$RUNNER_TEMP/learner-proof-venv"
+      - name: Install existing locked app and pinned test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --include=dev --no-audit --no-fund
+          "$RUNNER_TEMP/learner-proof-venv/bin/python" -m pip install --only-binary=:all: --no-cache-dir --no-deps             playwright==1.56.0 pyee==13.0.0 greenlet==3.2.4 typing-extensions==4.15.0
+          "$RUNNER_TEMP/learner-proof-venv/bin/python" -m pip check
+      - name: Verify app types and run isolated synthetic tests
+        shell: bash
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          PROOF_PG_PORT: '55549'
+          PROOF_APP_PORT: '8949'
+          PROOF_SKIP_SMOKE: '1'
+          PROOF_EXTRA: tests/qa_admin_english_two_courses_runner.mjs
+          NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+          npm_config_offline: 'true'
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/learner-proof-venv/bin:$PATH"
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/tests/qa_loopback_tcp.cjs"
+          export COURSE_CHROMIUM="$(command -v google-chrome)"
+          npm run typecheck
+          bash tests/run-local.sh
