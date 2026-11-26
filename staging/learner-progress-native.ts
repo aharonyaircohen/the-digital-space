@@ -48,7 +48,7 @@ async function scope(client: Client, userId: number, courseId: number, lock = fa
 }
 
 /** Synthetic only: returns the current learner's progress as of one consistent SQL snapshot. */
-export async function readNativeProgress(payload: Payload, headers: Headers, courseId: unknown) {
+export async function readNativeProgressSnapshot(payload: Payload, headers: Headers, courseId: unknown) {
   const db = requireProgressQaDatabase()
   if (!isId(courseId)) return null
   const client = await payload.db.pool.connect()
@@ -63,7 +63,9 @@ export async function readNativeProgress(payload: Payload, headers: Headers, cou
           course_id AS "courseId", lesson_id AS "lessonId" FROM learner_progress_qa.completion
         WHERE enrollment_id=$1 AND user_id=$2 AND course_id=$3`, [context.enrollment.id,actor,courseId]) : null
       await client.query('COMMIT')
-      return context && result ? readProgress(context.enrollment,context.lessons,result.rows) : null
+      if (!context || !result) return null
+      const progress = readProgress(context.enrollment,context.lessons,result.rows)
+      return progress ? { enrollmentId: context.enrollment.id, progress } : null
     } catch (error) {
       await client.query('ROLLBACK')
       throw error
@@ -71,8 +73,12 @@ export async function readNativeProgress(payload: Payload, headers: Headers, cou
   } finally { client.release() }
 }
 
+export async function readNativeProgress(payload: Payload, headers: Headers, courseId: unknown) {
+  return (await readNativeProgressSnapshot(payload,headers,courseId))?.progress ?? null
+}
+
 /** The database rechecks the server resolved grant and lesson version atomically before writing. */
-export async function changeNativeProgress(payload: Payload, headers: Headers, input: Input) {
+export async function changeNativeProgress(payload: Payload, headers: Headers, input: Input, renderedEnrollmentId?: number) {
   const db = requireProgressQaDatabase()
   const {courseId, lessonId, command} = input
   if (!isId(courseId) || !isId(lessonId) || (command !== 'mark' && command !== 'unmark')) return 'unavailable'
@@ -84,7 +90,7 @@ export async function changeNativeProgress(payload: Payload, headers: Headers, i
     try {
     const context = await scope(client,actor,courseId,true)
     const lesson = context?.lessons.find(item => item.id === lessonId)
-    if (!context || !lesson) { await client.query('ROLLBACK'); return 'unavailable' }
+    if (!context || !lesson || (renderedEnrollmentId !== undefined && renderedEnrollmentId !== context.enrollment.id)) { await client.query('ROLLBACK'); return 'unavailable' }
     const result = await client.query<{outcome:string}>(
       'SELECT learner_progress_qa.apply($1::int,$2::int,$3::int,$4::int,$5::timestamptz,$6::bool) AS outcome',
       [actor, context.enrollment.id, courseId, lessonId, lesson.revision, command === 'mark'],
