@@ -3,6 +3,7 @@ import config from '@payload-config'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { Forbidden, getPayload } from 'payload'
+import { learnerRecordId } from './learner-record-id'
 
 export async function learnerSession(requested = '/learn') {
   const payload = await getPayload({ config })
@@ -14,8 +15,9 @@ export async function learnerSession(requested = '/learn') {
 }
 
 export function parseId(text: string) {
-  if (!/^[1-9]\d{0,14}$/.test(text)) notFound()
-  return Number(text)
+  const id = learnerRecordId(text)
+  if (id === null) notFound()
+  return id
 }
 
 // Payload returns Forbidden for a collection whose access rule has no matching grants.
