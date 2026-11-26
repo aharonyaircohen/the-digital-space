@@ -73,8 +73,12 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
       ) : (
           <Stack sx={{ position: 'absolute', inset: 0, p: 2,
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
-          <Button variant="contained" size="large" aria-describedby={`${uid}-watch-help`} disabled={readyKey !== storageKey}
-            sx={{ bgcolor: 'background.default', color: 'primary.dark', minHeight: 46, '&:hover': { bgcolor: '#deeee3' } }}
+          <Button variant="contained" size="large" disabled={readyKey !== storageKey}
+            sx={{
+              bgcolor: 'background.default', color: 'primary.dark', minHeight: 56, px: 2.75,
+              flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
+              '&:hover': { bgcolor: '#deeee3' }, '&.Mui-disabled': { bgcolor: '#e4ece7', color: '#41635b' },
+            }}
             onClick={() => {
             setActiveKey(storageKey)
             setChoice({ key: storageKey, id: selected.id })
@@ -82,10 +86,8 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
             window.requestAnimationFrame(() => playerHeading.current?.focus())
           }}>
             לצפייה בשיעור
+            <Typography component="span" variant="caption" sx={{ fontWeight: 600 }}>דרך YouTube</Typography>
           </Button>
-          <Typography id={`${uid}-watch-help`} variant="body2" sx={{ color: "#f1f6f3" }}>
-            צפייה דרך YouTube
-          </Typography>
           </Stack>
       )}
       </Box>
