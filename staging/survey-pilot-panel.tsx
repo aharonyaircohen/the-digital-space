@@ -1,9 +1,10 @@
 import { headers } from 'next/headers'
-import { revalidatePath } from 'next/cache'
+import config from '@payload-config'
+import { getPayload } from 'payload'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { SurveyAnswerForm, type SurveyAnswerState } from './survey-answer-form'
 import { learnerSession } from '../app/(learner)/_components/learner-data'
 import { readNativeSurveyCards, submitNativeSurvey, surveyNativePilotEnabled } from './survey-pilot-native'
 
@@ -19,29 +20,24 @@ export async function SurveyPilotPanel({ courseId }: { courseId: number }) {
     <Typography>סקר רשות מזוהה · בדיקה בנתוני דמה בלבד</Typography>
     {cards.map(card => {
       const assignment = card.id
-      async function send(form: FormData) {
+      async function send(_previous: SurveyAnswerState, form: FormData): Promise<SurveyAnswerState> {
         'use server'
-        if (!surveyNativePilotEnabled()) return
-        const value = form.get('score')
-        if (typeof value !== 'string' || !/^[1-5]$/.test(value)) return
-        const current = await learnerSession(path)
-        await submitNativeSurvey(current.payload, new Headers(await headers()), { assignmentId: assignment, score: Number(value) })
-        revalidatePath(path)
+        if (!surveyNativePilotEnabled()) return 'unavailable'
+        const scores = form.getAll('score')
+        if (scores.length !== 1 || typeof scores[0] !== 'string' || !/^[1-5]$/.test(scores[0])) return 'invalid'
+        try {
+          const payload = await getPayload({ config })
+          return await submitNativeSurvey(payload, new Headers(await headers()), {
+            assignmentId: assignment, score: Number(scores[0]),
+          })
+        } catch {
+          return 'retry'
+        }
       }
       return <Box key={card.id} sx={{ border: 1, borderColor: 'divider', p: 2, borderRadius: 2 }}>
         <Typography component="h3" variant="subtitle1">{card.label}</Typography>
         {card.submitted ? <Typography role="status">התשובה התקבלה</Typography> :
-          <form action={send}>
-            <Box component="fieldset" sx={{ m: 0, border: 0, p: 0 }}>
-              <legend>{card.question}</legend>
-              <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
-                {[1,2,3,4,5].map(score => <Box component="label" key={score} sx={{ minWidth: 44, minHeight: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <input type="radio" name="score" value={score} required />{score}
-                </Box>)}
-              </Stack>
-            </Box>
-            <Button type="submit" variant="outlined" sx={{ minHeight: 44 }}>שליחת תשובה</Button>
-          </form>}
+          <SurveyAnswerForm action={send} question={card.question} />}
       </Box>
     })}
   </Stack>
