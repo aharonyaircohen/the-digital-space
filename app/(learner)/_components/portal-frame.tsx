@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
@@ -7,8 +8,8 @@ import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
-export function PortalFrame({ children, signedIn = false, wide = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean
+export function PortalFrame({ children, signedIn = false, wide = false, atLibrary = false }: {
+  children: ReactNode; signedIn?: boolean; wide?: boolean; atLibrary?: boolean
 }) {
   return <>
     <Link href="#learner-main" sx={{
@@ -49,19 +50,31 @@ export function PortalFrame({ children, signedIn = false, wide = false }: {
     </Container>
     <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי · סביבת פיילוט</Typography>
-        <Link href={signedIn ? '/learn' : '#learner-top'} underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center', fontSize: '0.875rem' }}>
-          {signedIn ? 'חזרה לקורסים' : 'לראש העמוד'}
-        </Link>
+        <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי</Typography>
+        {signedIn && !atLibrary && <Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center', fontSize: '0.875rem' }}>
+          לקורסים שלי
+        </Link>}
       </Stack>
     </Container>
   </>
 }
 
-export function PageHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string | null }) {
+export function PageHeading({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string | null }) {
   return <Box component="header" sx={{ mb: 3 }}>
-    <Typography variant="subtitle2" color="primary" sx={{ mb: 0.5 }}>{eyebrow}</Typography>
+    {eyebrow && <Typography variant="subtitle2" color="primary" sx={{ mb: 0.5 }}>{eyebrow}</Typography>}
     <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 30, sm: 42 } }}>{title}</Typography>
     {subtitle && <Typography color="text.secondary" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{subtitle}</Typography>}
+  </Box>
+}
+
+export function BackTo({ href, children }: { href: string; children: string }) {
+  return <Box component="nav" aria-label="חזרה" sx={{ mb: 1.5 }}>
+    <Button href={href} variant="outlined" sx={{
+      minHeight: 44, minWidth: 44, px: 1.5, gap: 0.75, maxWidth: '100%', bgcolor: 'background.paper',
+      borderColor: 'divider', lineHeight: 1.35, textAlign: 'start', whiteSpace: 'normal',
+    }}>
+      <Box component="span" dir="ltr" aria-hidden="true" sx={{ fontSize: '1.15em', lineHeight: 1 }}>→</Box>
+      {children}
+    </Button>
   </Box>
 }
