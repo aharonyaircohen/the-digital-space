@@ -1,13 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
-import { createTheme, ThemeProvider } from '@mui/material/styles'
+import { createTheme, ThemeProvider, useColorScheme, type ThemeOptions } from '@mui/material/styles'
+import Box from '@mui/material/Box'
 import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
 import { prefixer } from 'stylis'
 
-const theme = createTheme({
+const learnerOptions: ThemeOptions = {
   direction: 'rtl',
   palette: {
     mode: 'light',
@@ -32,12 +33,61 @@ const theme = createTheme({
       },
     },
   },
+}
+const theme = createTheme(learnerOptions)
+const { palette, ...sharedOptions } = learnerOptions
+const previewTheme = createTheme({
+  ...sharedOptions,
+  cssVariables: { colorSchemeSelector: 'data' },
+  colorSchemes: {
+    light: { palette },
+    dark: { palette: {
+      primary: { main: '#a8d7c1', dark: '#84bca4', contrastText: '#102723' },
+      background: { default: '#121c1c', paper: '#1d2b2a' },
+      text: { primary: '#eff5ec', secondary: '#b7cbc4' },
+      divider: '#475c56',
+    } },
+  },
+  components: {
+    ...sharedOptions.components,
+    MuiCssBaseline: {
+      styleOverrides: {
+        ':focus-visible': { outline: '3px solid light-dark(#936513, #efc573)', outlineOffset: '3px' },
+        'a, p, li, h1, h2, h3, pre': { overflowWrap: 'anywhere' },
+      },
+    },
+  },
 })
+const PreviewThemeEnabled = createContext(false)
+export const themeModeStorageKey = 'tdspace-preview-theme'
 
 const cache = { key: 'mui-rtl', stylisPlugins: [prefixer, rtlPlugin] }
 
-export function LearnerTheme({ children }: { children: ReactNode }) {
+export function LearnerTheme({ children, previewEnabled = false }: { children: ReactNode; previewEnabled?: boolean }) {
   return <AppRouterCacheProvider options={cache}>
-    <ThemeProvider theme={theme}><CssBaseline />{children}</ThemeProvider>
+    <ThemeProvider theme={previewEnabled ? previewTheme : theme} defaultMode="system" modeStorageKey={themeModeStorageKey} disableTransitionOnChange>
+      <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
+    </ThemeProvider>
   </AppRouterCacheProvider>
+}
+
+function ThemeModeSelect() {
+  const { mode, setMode } = useColorScheme()
+  return <Box component="select" aria-label="ערכת צבעים" value={mode ?? 'system'}
+    onChange={event => {
+      const value = event.target.value
+      if (value === 'system' || value === 'light' || value === 'dark') setMode(value)
+    }}
+    sx={{
+      minHeight: 44, minWidth: 44, p: 0.75, font: 'inherit', fontSize: '0.875rem',
+      bgcolor: 'background.paper', color: 'text.primary', border: 1, borderColor: 'divider', borderRadius: 1.25,
+    }}>
+    <option value="system">לפי המכשיר</option>
+    <option value="light">בהיר</option>
+    <option value="dark">כהה</option>
+  </Box>
+}
+
+export function LearnerThemeControl() {
+  return useContext(PreviewThemeEnabled) ? <ThemeModeSelect /> : null
 }
