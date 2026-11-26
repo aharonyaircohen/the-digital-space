@@ -6,7 +6,7 @@ import ListItem from '@mui/material/ListItem'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
-import { PageHeading, PortalFrame } from '../../_components/portal-frame'
+import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
@@ -20,7 +20,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
     return videoId ? [{id, title, videoId}] : []
   })
   return <PortalFrame signedIn wide={course.format === 'video'}>
-    <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ mb: course.format === 'video' ? 1 : 2 }}><Link href="/learn" sx={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>כל הקורסים שלי</Link></Box>
+    <BackTo href="/learn">לקורסים שלי</BackTo>
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
