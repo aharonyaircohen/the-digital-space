@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import { VideoCourse } from '../../_components/video-course'
+import { ProgressPilotPanel } from '../../../../staging/learner-progress-panel'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
 export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
@@ -47,5 +48,6 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         </Paper>
       )}
     </>}
+    <ProgressPilotPanel courseId={course.id} lessons={course.format === 'video' ? videoLessons : lessons} />
   </PortalFrame>
 }
