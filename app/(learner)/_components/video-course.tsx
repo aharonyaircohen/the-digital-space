@@ -41,7 +41,6 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
   const active = activeKey === storageKey
   const number = available.findIndex(({ id }) => id === selected.id) + 1
   const nextLesson = available[number]
-  const hasSavedSelection = readyKey === storageKey && choice?.key === storageKey && choice.id === selected.id
 
   function choose(lesson: VideoLesson) {
     setChoice({ key: storageKey, id: lesson.id })
@@ -57,9 +56,6 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
   }}>
     <Box component="section" aria-labelledby={`${uid}-playing`}>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>שיעור {number} מתוך {available.length}</Typography>
-      {hasSavedSelection && <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>
-        השיעור האחרון שנבחר בדפדפן הזה
-      </Typography>}
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{ fontSize: { xs: 18, sm: 22 }, mb: 1, fontWeight: 800, scrollMarginBlockStart: 12 }}>
         {selected.title}
@@ -87,16 +83,16 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
           }}>
             לצפייה בשיעור
           </Button>
+          <Typography id={`${uid}-watch-help`} variant="body2" sx={{ color: "#f1f6f3" }}>
+            צפייה דרך YouTube
+          </Typography>
           </Stack>
       )}
       </Box>
-      {!active && <Typography id={`${uid}-watch-help`} variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-        בלחיצה ייטען נגן חיצוני של YouTube.
-      </Typography>}
       {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         הסרטון לא מתנגן?{' '}
         <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} target="_blank" rel="noopener noreferrer">
-          צפייה ב-YouTube (נפתח בכרטיסייה חדשה)
+          פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
