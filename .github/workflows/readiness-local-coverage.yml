@@ -1,0 +1,30 @@
+name: Readiness coverage baseline proof
+on:
+  pull_request:
+    branches: [validation/readiness-coverage-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  exact-local-coverage:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/readiness-coverage-baseline-proof' && github.event.pull_request.base.sha == '77ec6071bf658dc7a9971b1d73e94eff45cba1c3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the exact local coverage fixture commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '77ec6071bf658dc7a9971b1d73e94eff45cba1c3'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Use the pinned Node version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Measure the three verified sources and report the remaining denominator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '77ec6071bf658dc7a9971b1d73e94eff45cba1c3'
+          node --test tests/coverage-inventory.test.mjs
+          bash tests/run-local-coverage-baseline.sh
