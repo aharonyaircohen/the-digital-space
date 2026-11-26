@@ -30,7 +30,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
         <Paper variant="outlined">
           <List component="ol" disablePadding aria-labelledby="lesson-outline">
             {lessons.map((lesson, i) => <ListItem divider={i < lessons.length - 1} key={lesson.id} sx={{ px: 2, py: 0.5, gap: 1.5 }}>
-              <Box aria-hidden sx={{ width: 30, height: 30, borderRadius: '50%', placeItems: 'center', display: 'grid', bgcolor: '#e3eeeb', flex: '0 0 auto' }}>{i + 1}</Box>
+              <Box aria-hidden sx={{ width: 30, height: 30, borderRadius: '50%', placeItems: 'center', display: 'grid', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)', flex: '0 0 auto' }}>{i + 1}</Box>
               <Link href={`/learn/${course.id}/${lesson.id}`} sx={{ minHeight: 44, display: 'flex', alignItems: 'center', flex: '1 1 auto', py: 1, fontWeight: 700 }}>{lesson.title}</Link>
             </ListItem>)}
           </List>

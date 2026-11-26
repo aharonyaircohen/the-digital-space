@@ -88,7 +88,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
 
 function LibraryState({title, kind, children}: {title: string; kind: 'access' | 'empty'; children: string | string[]}) {
   return <Card component="section" aria-labelledby="library-state" variant="outlined" sx={{
-    maxWidth: 600, mb: 2, bgcolor: kind === 'access' ? '#f1f6f3' : 'background.paper', borderRadius: 2,
+    maxWidth: 600, mb: 2, bgcolor: kind === 'access' ? 'var(--tds-access-surface, #f1f6f3)' : 'background.paper', borderRadius: 2,
   }}>
     <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
       <Stack spacing={0.75}>

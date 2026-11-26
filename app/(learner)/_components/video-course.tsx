@@ -77,7 +77,7 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
             sx={{
               bgcolor: 'background.default', color: 'primary.dark', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
-              '&:hover': { bgcolor: '#deeee3' }, '&.Mui-disabled': { bgcolor: '#e4ece7', color: '#41635b' },
+              '&:hover': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, #e4ece7)', color: 'var(--tds-lesson-disabled-ink, #41635b)' },
             }}
             onClick={() => {
             setActiveKey(storageKey)
@@ -120,10 +120,10 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
               <ListItemButton component="button" type="button" selected={current} aria-pressed={current} disabled={readyKey !== storageKey}
                 onClick={() => choose(lesson)}
                 sx={{ minHeight: 50, width: '100%', gap: 1, py: 1, textAlign: 'start',
-                  '&.Mui-selected': { bgcolor: '#deeee3' }, '&.Mui-selected:hover': { bgcolor: '#d4e9da' },
+                  '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
                   '&:focus-visible': { outlineOffset: -3 } }}>
                 <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', width: 30, height: 30, flexShrink: 0,
-                  borderRadius: '50%', bgcolor: '#e3eeeb' }}>{index + 1}</Box>
+                  borderRadius: '50%', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)' }}>{index + 1}</Box>
                 <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
                   {lesson.title}
                 </Typography>
