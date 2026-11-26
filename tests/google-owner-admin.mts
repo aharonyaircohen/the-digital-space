@@ -32,7 +32,10 @@ try {
  assert.equal((await payload.count({collection:'users'})).totalDocs,0,'Disposable DB only')
  const ops=await payload.create({collection:'users',data:{email:'ops-fixture@example.invalid',role:'admin',password}})
  const learner=await payload.create({collection:'users',data:{email:'owner-learner@example.invalid',role:'learner',password,googleSubject:ownerSubject}})
- const course=await payload.create({collection:'courses',data:{title:'Published fixture',state:'published',format:'document'}})
+ const course=await payload.create({collection:'courses',data:{title:'Published fixture',state:'draft',format:'document'}})
+ await payload.create({collection:'lessons',data:{title:'Ready owner fixture',course:course.id,
+   body:{root:{type:'root',direction:null,format:'',indent:0,version:1,children:[{type:'paragraph',version:1,children:[{type:'text',version:1,text:'Local test'}]}]}}}})
+ await payload.update({collection:'courses',id:course.id,data:{state:'published'}})
  const hidden=await payload.create({collection:'courses',data:{title:'Hidden fixture',state:'draft',format:'document'}})
  await payload.create({collection:'enrollments',data:{course:course.id,user:learner.id}})
  Object.assign(process.env,{RENDER:'true',PAYLOAD_RENDER_STAGING:'1',RENDER_EXTERNAL_HOSTNAME:'tdspace.onrender.com',

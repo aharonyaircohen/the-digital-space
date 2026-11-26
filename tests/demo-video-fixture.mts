@@ -10,13 +10,15 @@ try {
   const [position, title, replacement] = demoVideos[2]
   const oldUrl = youtubeWatch('D6Ac5JpCHmI')
   const course = await payload.create({collection: 'courses', data: {
-    title: demoVideoTitle, description: demoVideoDescription, format: 'video', state: 'published',
+    title: demoVideoTitle, description: demoVideoDescription, format: 'video', state: 'draft',
   }})
   const lesson = await payload.create({collection: 'lessons', data: {title, position, course: course.id, youtubeUrl: oldUrl}})
   const otherCourse = await payload.create({collection: 'courses', data: {
-    title: 'Other course with same video', format: 'video', state: 'published',
+    title: 'Other course with same video', format: 'video', state: 'draft',
   }})
   const otherLesson = await payload.create({collection: 'lessons', data: {title, position, course: otherCourse.id, youtubeUrl: oldUrl}})
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
+  await payload.update({collection: 'courses', id: otherCourse.id, data: {state: 'published'}})
   const lessonURL = async (id: number) => (await payload.findByID({collection: 'lessons', id})).youtubeUrl
   assert.equal(await replaceRetiredDemoVideo(payload, otherCourse.id), false)
   assert.equal(await replaceRetiredDemoVideo(payload, course.id), true)

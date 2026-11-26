@@ -31,7 +31,7 @@ def run(browser, base, outdir):
     address = f"chapter-admin-{suffix}@example.invalid"
     admin.json("/api/users/first-register", {"email": address, "password": PASSWORD})
     admin.login(address, PASSWORD)
-    chapter = admin.json("/api/courses", {"title": CHAPTER, "state": "published"})["doc"]
+    chapter = admin.json("/api/courses", {"title": CHAPTER, "state": "draft"})["doc"]
     # Deliberately create out of display order.
     lessons = {}
     for position in (30, 10, 20):
@@ -44,9 +44,11 @@ def run(browser, base, outdir):
         assert doc["position"] == position, doc["position"]
         lessons[position] = (doc["id"], urljoin(base, upload_doc["url"]), filename, pdf)
     # Regression: another published course's lesson must not become a next/previous candidate.
-    unrelated = admin.json("/api/courses", {"title": "קורס אחר לצורכי בדיקה", "state": "published"})["doc"]
+    unrelated = admin.json("/api/courses", {"title": "קורס אחר לצורכי בדיקה", "state": "draft"})["doc"]
     admin.json("/api/lessons", {"title": "שיעור מקורס אחר", "position": 15,
                "body": lexical("טקסט בדיקה"), "course": unrelated["id"]})
+    for fixture in (chapter, unrelated):
+        admin.json(f"/api/courses/{fixture['id']}", {"state": "published"}, method="PATCH")
     student_email = f"chapter-member-{suffix}@example.invalid"
     outsider_email = f"chapter-outsider-{suffix}@example.invalid"
     member = admin.signup(student_email, PASSWORD)
@@ -54,12 +56,13 @@ def run(browser, base, outdir):
     admin.json("/api/enrollments", {"course": chapter["id"], "user": member["id"]})
     single_ids = []
     for length in (1, 36):
-        single = admin.json("/api/courses", {"title": f"קורס שיעור יחיד {length}", "state": "published"})["doc"]["id"]
+        single = admin.json("/api/courses", {"title": f"קורס שיעור יחיד {length}", "state": "draft"})["doc"]["id"]
         body = lexical("תוכן סינתטי יחיד לבדיקת ניווט. " * 6)
         body["root"]["children"] *= length
         single_lesson = admin.json("/api/lessons", {
             "title": f"שיעור יחיד {length}", "body": body, "course": single
         })["doc"]["id"]
+        admin.json(f"/api/courses/{single}", {"state": "published"}, method="PATCH")
         admin.json("/api/enrollments", {"course": single, "user": member["id"]})
         single_ids.append((single, single_lesson, length))
 

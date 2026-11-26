@@ -43,8 +43,9 @@ const server = createServer(async (request, response) => {
 try {
   assert.equal((await payload.count({collection: 'users'})).totalDocs, 0, 'Disposable DB only')
   await payload.create({collection: 'users', data: {role: 'admin', email: adminEmail, password}})
-  const course = await payload.create({collection: 'courses', data: {title: 'Synthetic learner course', format: 'video', state: 'published'}})
+  const course = await payload.create({collection: 'courses', data: {title: 'Synthetic learner course', format: 'video', state: 'draft'}})
   const lesson = await payload.create({collection: 'lessons', data: {title: 'Synthetic lesson', course: course.id, position: 10, youtubeUrl: 'https://youtu.be/M7lc1UVf-VE'}})
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const addr = server.address()

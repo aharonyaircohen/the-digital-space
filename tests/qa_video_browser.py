@@ -32,7 +32,7 @@ def fixture(base):
 
     def course(title, mode):
         return c.json("/api/courses", {"title": title, "format": mode,
-                 "state": "published"})["doc"]["id"]
+                 "state": "draft"})["doc"]["id"]
 
     doc_course = course(PDF, "document")
     course_one = course(VIDEO, "video")
@@ -52,6 +52,8 @@ def fixture(base):
     pdf = upload(c, doc_course, PDF_BYTES, "regression.pdf")
     c.json("/api/lessons", {"title": PDF_LESSON, "course": doc_course, "position": 10,
                             "body": lexical(PRIVATE_TEXT), "attachment": pdf["id"]})
+    for ready in (doc_course, course_one, course_two):
+        c.json(f"/api/courses/{ready}", {"state": "published"}, method="PATCH")
     for enrolled in users[:2]:
         for course_id in (course_one, course_two, doc_course):
             c.json("/api/enrollments", {"course": course_id, "user": enrolled})
@@ -59,9 +61,11 @@ def fixture(base):
         long_title="כותרת ארוכה לדוגמה עם הרצאות, משימות לשבוע הבא, עבודה בקבוצה ותרגול יומי בקצב אישי"
         long_text="תיאור קורס ארוך בעברית עם שורה חדשה ומונח לועזי קיים. " * 6
         token="פריטבדיקתתוכןארוך" * 27
-        wrapped=c.json("/api/courses",{"title":long_title,"format":"document","state":"published","description":long_text.strip()})["doc"]["id"]
-        unbroken=c.json("/api/courses",{"title":"פריט בדיקה ללא רווחים","format":"document","state":"published","description":token})["doc"]["id"]
+        wrapped=c.json("/api/courses",{"title":long_title,"format":"document","state":"draft","description":long_text.strip()})["doc"]["id"]
+        unbroken=c.json("/api/courses",{"title":"פריט בדיקה ללא רווחים","format":"document","state":"draft","description":token})["doc"]["id"]
         for extra in (wrapped,unbroken):
+            c.json("/api/lessons", {"title": "שיעור מלאי מקומי", "course": extra, "body": lexical(PRIVATE_TEXT)})
+            c.json(f"/api/courses/{extra}", {"state": "published"}, method="PATCH")
             c.json("/api/enrollments",{"course":extra,"user":users[0]})
     return accounts, course_one, course_two, ids
 
