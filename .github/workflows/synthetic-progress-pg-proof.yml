@@ -1,0 +1,41 @@
+name: Synthetic progress PostgreSQL proof
+on:
+  pull_request:
+    branches: [validation/synthetic-progress-pg-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  isolated-pg:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/synthetic-progress-pg-proof' && github.event.pull_request.base.sha == 'f898a619fbbc303214dd3c6c35907571ddaaf90d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out the exact SQL fixture commit without persisting credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 'f898a619fbbc303214dd3c6c35907571ddaaf90d'
+          persist-credentials: false
+      - name: Start only disposable PostgreSQL and run the exact synthetic tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'f898a619fbbc303214dd3c6c35907571ddaaf90d'
+          test -x "$PG_BIN/initdb"
+          umask 077
+          temp="$(mktemp -d "$RUNNER_TEMP/progress-pg-XXXXXX")"
+          cleanup() {
+            "$PG_BIN/pg_ctl" -D "$temp/data" -m immediate stop >/dev/null 2>&1 || true
+            rm -rf "$temp"
+          }
+          trap cleanup EXIT
+          openssl rand -hex 24 > "$temp/pw"
+          export PGPASSWORD="$(cat "$temp/pw")"
+          "$PG_BIN/initdb" -D "$temp/data" -U progress_fixture --auth=scram-sha-256 --pwfile="$temp/pw" --no-instructions >/dev/null
+          "$PG_BIN/pg_ctl" -D "$temp/data" -l "$temp/server.log" -o "-h 127.0.0.1 -p 55549 -c unix_socket_directories= -c jit=off" -w start >/dev/null
+          db="course_progress_qa_${GITHUB_RUN_ID}"
+          "$PG_BIN/createdb" -h 127.0.0.1 -p 55549 -U progress_fixture "$db"
+          export PROGRESS_QA_DATABASE_URL="postgres://progress_fixture:$PGPASSWORD@127.0.0.1:55549/$db"
+          python3 tests/qa_learner_progress_persistence.py
