@@ -1,0 +1,54 @@
+name: Synthetic progress native browser proof
+on:
+  pull_request:
+    branches: [validation/synthetic-progress-browser-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  isolated-progress-browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/synthetic-progress-browser-proof' && github.event.pull_request.base.sha == '3fb128572527a750fe5a51479dad6b0af78b2681'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out wrapper and verify test-only diff
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Select pinned Node version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact browser fixture and app parent, install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '3fb128572527a750fe5a51479dad6b0af78b2681'
+          test "$(git rev-parse HEAD^^)" = '17f1485892df653a2a1d9b5cf4be4ee6f4f67fd9'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/synthetic-progress-browser-proof.yml tests/qa_loopback_tcp.cjs | LC_ALL=C sort)"
+          install -m 600 tests/qa_loopback_tcp.cjs "$RUNNER_TEMP/progress-loopback.cjs"
+          git checkout --detach '3fb128572527a750fe5a51479dad6b0af78b2681'
+          test -x "$PG_BIN/initdb"
+          command -v google-chrome
+          python3 -m venv "$RUNNER_TEMP/progress-browser-venv"
+          npm ci --include=dev --no-audit --no-fund
+          "$RUNNER_TEMP/progress-browser-venv/bin/python" -m pip install --only-binary=:all: --no-cache-dir --no-deps playwright==1.56.0 pyee==13.0.0 greenlet==3.2.4 typing-extensions==4.15.0
+          "$RUNNER_TEMP/progress-browser-venv/bin/python" -m pip check
+      - name: Typecheck and run real loopback sign-in and progress serially
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/progress-browser-venv/bin:$PATH"
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/progress-loopback.cjs"
+          export PROOF_BROWSER="$(command -v google-chrome)"
+          export npm_config_offline=true
+          npm run typecheck
+          PROOF_APP_PORT=8960 PROOF_PG_PORT=55560 timeout 180s bash tests/run-progress-browser.sh on
+          PROOF_APP_PORT=8961 PROOF_PG_PORT=55561 timeout 120s bash tests/run-progress-browser.sh off
