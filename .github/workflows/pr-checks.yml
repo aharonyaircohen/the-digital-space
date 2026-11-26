@@ -26,6 +26,8 @@ jobs:
         run: npm ci --include=dev --no-audit --no-fund
       - name: Type-check application
         run: npm run typecheck
+      - name: Enforce the declared phase-one coverage floors
+        run: bash .github/scripts/coverage-phase-one.sh
       - name: Smoke-test with disposable PostgreSQL and loopback-only Next
         env:
           PG_BIN: /usr/lib/postgresql/16/bin

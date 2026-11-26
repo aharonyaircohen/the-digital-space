@@ -1,0 +1,9 @@
+# Coverage policy — phase one (DS-20)
+
+This is an executable floor, not application-wide coverage and not required-check enforcement. GitHub's current private Free repository does not provide verified required status check protection. Use the existing review/release process; do not merge a red check.
+
+Phase-one inventory: `collections/youtube-url.ts` and `app/(learner)/_components/protected-media.ts`. Both have positive and negative unit cases. Node 24.22.3 reports 100% lines / 97.67% branches on the two exact base files and 100% branches on the protected-media URL validator. The required job step applies at least 80% lines and branches on those files, plus 90% branches for that validator. It fails if either named source is missing from Node's report. The latter validates safe URL selection, not Payload role enforcement.
+
+Scope still unmeasured: learner/admin components and routes, Payload collections/access/hook logic, and Google/config/cookie/session handlers on the active preview branch. These are deferred work, **not exclusions**. Inventory actual source across those directories at the active baseline, add positive/negative fixtures and broaden the denominator deliberately; where below target, start with a measured non-regression floor and increase toward 80/80 and 90% auth/access branches. Generated (for example Payload types and Next build output), dependency/vendor files and tests are not product coverage. Keep real Next/Postgres HTTP smoke and browser workflows separate.
+
+Local: `bash .github/scripts/coverage-phase-one.sh`. A disposable negative proof removed the two negative-case tests at invocation (filter: '^normalizes'): the two positive tests still passed but overall 58.33% branches made Node exit 1. The gate itself offers no skip control. Never merge a deliberately reduced fixture or count the negative proof as a product regression.
