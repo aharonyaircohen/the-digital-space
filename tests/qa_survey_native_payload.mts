@@ -16,8 +16,12 @@ try {
   assert.equal(ready.rows[0].existing, null)
   await pool.query(await readFile(new URL('../staging/survey-pilot-persistence.sql', import.meta.url), 'utf8'))
   const password = randomBytes(24).toString('hex')
+  const admin = await payload.create({collection:'users',data:{email:'fixture-admin@example.invalid',password,role:'admin'}})
+  assert.equal(admin.role,'admin')
   const owner = await payload.create({collection:'users',data:{email:'learner-one@example.invalid',password,role:'learner'}})
   const outsider = await payload.create({collection:'users',data:{email:'learner-two@example.invalid',password,role:'learner'}})
+  assert.equal(owner.role,'learner')
+  assert.equal(outsider.role,'learner')
   const course = await payload.create({collection:'courses',data:{title:'Synthetic survey course',format:'video',state:'draft'}})
   await payload.create({collection:'lessons',data:{title:'Synthetic lesson',course:course.id,position:1,youtubeUrl:'https://youtu.be/Aa000000001'}})
   await payload.update({collection:'courses',id:course.id,data:{state:'published'}})
@@ -27,6 +31,7 @@ try {
     assert(session.token)
     return new Headers({cookie:'payload-token='+session.token})
   }
+  const adminHeaders = await auth(admin.email)
   const ownerHeaders = await auth(owner.email)
   const outsiderHeaders = await auth(outsider.email)
   const basis = await pool.query(
@@ -40,6 +45,7 @@ try {
   const before = assignments.rows.find((x: {phase:string}) => x.phase === 'before').id
   const after = assignments.rows.find((x: {phase:string}) => x.phase === 'after').id
   assert.equal(await submitNativeSurvey(payload,new Headers(),{assignmentId:before,score:2}),'unavailable')
+  assert.equal(await submitNativeSurvey(payload,adminHeaders,{assignmentId:before,score:2}),'unavailable')
   assert.equal(await submitNativeSurvey(payload,outsiderHeaders,{assignmentId:before,score:2}),'unavailable')
   const result = await Promise.all([2,2].map(score=>submitNativeSurvey(payload,ownerHeaders,{assignmentId:before,score})))
   assert.deepEqual(result.sort(),['duplicate','inserted'])
