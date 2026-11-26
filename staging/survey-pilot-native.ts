@@ -69,19 +69,35 @@ export async function readNativeSurveyCards(payload: Payload, headers: Headers, 
 }
 
 /** Internal aggregate only. Existing Payload admin role is checked server-side; there is no new admin route. */
-export async function readNativeSurveyAggregate(payload: Payload, headers: Headers, basisId: number) {
+export const SYNTHETIC_SURVEY_REPORT_FIXTURE = { course: 'Synthetic survey course', question: 'Synthetic scale', cohort: 1, version: 1 } as const
+
+export function surveyNativeAdminReportEnabled() {
+  return process.env.SURVEY_NATIVE_ADMIN_PROOF === '1' && surveyNativePilotEnabled()
+}
+
+export async function readNativeSurveyAggregate(payload: Payload, headers: Headers) {
   const db = requireSurveyQaDatabase()
-  if (!Number.isInteger(basisId) || basisId < 1 || basisId > 2_147_483_647) return null
+  if (!surveyNativeAdminReportEnabled()) return null
   const client = await payload.db.pool.connect()
   try {
     const identity = await client.query<{name:string; host:string}>('SELECT current_database() AS name, host(inet_server_addr()) AS host')
     if (identity.rows[0]?.name !== db || identity.rows[0]?.host !== '127.0.0.1') throw new Error('Unexpected disposable survey database')
     const { user } = await payload.auth({ headers })
     if (user?.role !== 'admin') return null
-    const result = await client.query(`
-      WITH answers AS (
+    const {course, question, cohort, version} = SYNTHETIC_SURVEY_REPORT_FIXTURE
+    const result = await client.query<{
+      eligible:number;before_count:number;after_count:number;paired_count:number;
+      before_average:number|null;after_average:number|null;paired_before:number|null;paired_after:number|null
+    }>(`
+      WITH selection AS (
+        SELECT b.id,b.eligible_enrollment_ids FROM survey_pilot_qa.basis b
+        JOIN public.courses c ON c.id=b.course_id
+        WHERE c.title=$1 AND c.state='published' AND b.question=$2 AND b.cohort_id=$3 AND b.version=$4
+        LIMIT 2
+      ), answers AS (
         SELECT x.enrollment_id, a.phase, x.score FROM survey_pilot_qa.answer x
-        JOIN survey_pilot_qa.assignment a ON x.assignment_id=a.id WHERE a.basis_id=$1
+        JOIN survey_pilot_qa.assignment a ON x.assignment_id=a.id
+        JOIN selection s ON s.id=a.basis_id AND x.enrollment_id=ANY(s.eligible_enrollment_ids)
       ), pairs AS (
         SELECT p.score AS before_score, q.score AS after_score FROM answers p JOIN answers q
         ON p.enrollment_id=q.enrollment_id AND p.phase='before' AND q.phase='after'
@@ -94,7 +110,7 @@ export async function readNativeSurveyAggregate(payload: Payload, headers: Heade
         (SELECT count(*)::int FROM pairs) AS paired_count,
         (SELECT avg(before_score)::float8 FROM pairs) AS paired_before,
         (SELECT avg(after_score)::float8 FROM pairs) AS paired_after
-      FROM survey_pilot_qa.basis b WHERE b.id=$1`, [basisId])
+      FROM selection b WHERE (SELECT count(*) FROM selection)=1`, [course,question,cohort,version])
     return result.rows[0] ?? null
   } finally { client.release() }
 }
