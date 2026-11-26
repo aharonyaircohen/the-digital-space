@@ -13,13 +13,13 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<{
   const {next, notice} = await searchParams
   const requested = learnerReturn(next)
   const google = googlePilot()
-  const message = notice === 'google_existing' ? 'לא ניתן לחבר את חשבון Google הזה לחשבון קיים דרך הכפתור. אפשר לפנות לצוות.' :
-    notice === 'google_not_enabled' ? 'החשבון שנבחר אינו משתתף בניסוי. אפשר לבחור חשבון אחר.' :
-    notice === 'google_retry' ? 'לא ניתן להשלים את הכניסה עם Google. כדאי לנסות שוב.' : null
+  const message = notice === 'google_existing' ? 'כדי להפעיל את הכניסה עם Google לחשבון הקיים, יש לפנות לצוות.' :
+    notice === 'google_not_enabled' ? 'החשבון שנבחר לא מורשה. אפשר לבחור חשבון Google אחר.' :
+    notice === 'google_retry' ? 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב.' : null
   return <PortalFrame>
     <Card variant="outlined" sx={{ maxWidth: 480, mx: 'auto' }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
-        <PageHeading eyebrow="אזור אישי" title="כניסה ללימוד" subtitle={google ? 'ניתן להיכנס עם חשבון Google שאושר לניסוי.' : 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.'} />
+        <PageHeading title="כניסה ללימוד" subtitle={google ? 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.' : 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.'} />
         {google ? <>
           {message && <Alert severity="info" sx={{ mb: 2 }}>{message}</Alert>}
           <GoogleButton clientID={google.clientID} next={requested} loginURI={google.origin + '/auth/google/callback'} learnerLoadingGuard />
