@@ -1,10 +1,10 @@
 """Exact protected synthetic journey, on a disposable loopback app only."""
 import os
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from playwright.sync_api import expect, sync_playwright
 from qa_browser import login_learner, PASSWORD
-from qa_http import Client
+from qa_http import Client, lexical
 
 base = sys.argv[1]
 origin = urlsplit(base).netloc
@@ -13,13 +13,17 @@ home = "/learn/preview"
 overview = home + "/dmama-haya"
 lesson = overview + "?step=lesson"
 marker = "תצוגת דוגמה · נתונים סינתטיים"
-title = "פתיחת קורס וידאו"
+title = "פתיחה לקורס"
 admin_email = "preview-admin@example.invalid"
 learner_email = "preview-learner@example.invalid"
 c = Client(base)
 c.json("/api/users/first-register", {"email": admin_email, "password": PASSWORD})
 admin = c.login(admin_email, PASSWORD)
 c.signup(learner_email, PASSWORD)
+name = "Synthetic protected course unrelated to the sample"
+ordinary_course = c.json("/api/courses", {"title":name,"format":"document","state":"draft"})["doc"]
+ordinary_lesson = c.json("/api/lessons", {"title":"Synthetic private caption","course":ordinary_course["id"],"body":lexical("Private synthetic body")})["doc"]
+ordinary_target = f"/learn/{ordinary_course['id']}/{ordinary_lesson['id']}"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ["COURSE_CHROMIUM"], args=["--no-sandbox"])
@@ -31,6 +35,12 @@ with sync_playwright() as pw:
         assert manager.status == 307 and manager.headers["location"] == "/admin"
         host = probe.request.get(base + path, headers={"Host": "outside.example.invalid"}, max_redirects=0)
         assert host.status == 404 and marker not in host.text()
+    public = probe.request.get(base + "/courses/dmama-haya", headers={"Host":"outside.example.invalid"},max_redirects=0)
+    assert public.status == 404 and marker not in public.text()
+    ordinary = probe.request.get(base + ordinary_target,max_redirects=0)
+    assert ordinary.status == 307 and ordinary.headers["location"] == "/login?next=" + quote(ordinary_target,safe="")
+    assert name not in ordinary.text()
+    assert probe.request.get(base + "/admin/login", max_redirects=0).status == 200
     probe.close()
 
     for scheme in ("light", "dark"):
@@ -49,10 +59,10 @@ with sync_playwright() as pw:
             page.goto(base + home, wait_until="domcontentloaded")
             expect(page.get_by_text(marker, exact=True)).to_have_count(1)
             expect(page.locator("[data-storyboard-art=hero]")).to_have_count(1)
-            page.get_by_role("link", name="להכיר את דממה חיה").click()
+            page.get_by_role("link", name="לסקירת הקורס").click()
             expect(page.get_by_text(marker, exact=True)).to_have_count(1)
             expect(page.locator("[data-storyboard-art=crop]")).to_have_count(1)
-            page.get_by_role("link", name="לשיעור לדוגמה").click()
+            page.get_by_role("link", name="להתחלת שיעור הדוגמה").click()
             expect(page).to_have_url(base + lesson)
             expect(page.get_by_text(marker, exact=True)).to_have_count(1)
             expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
@@ -89,8 +99,9 @@ with sync_playwright() as pw:
             assert not external
             page.get_by_role("link", name="לסקירת הקורס").click()
             expect(page).to_have_url(base + overview)
-            wrong = page.request.get(base + "/learn/999999999999999")
+            wrong = page.request.get(base + "/learn/99999")
             assert wrong.status == 404 and marker not in wrong.text()
+            assert name not in page.locator("body").inner_text()
             print(f"PASS {scheme} {width}px protected preview journey and independent course denial", flush=True)
             ctx.close()
     browser.close()
