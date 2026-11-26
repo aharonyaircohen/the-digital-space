@@ -6,6 +6,7 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
 import { learnerSession, visibleDocs } from '../_components/learner-data'
@@ -49,7 +50,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
     )}
     {!docs.length && !denied && (
       <LibraryState title="עדיין אין לך קורסים פתוחים" kind="empty">
-        אם כבר נרשמת לקורס, אפשר לפנות לצוות לבדיקת ההרשמה.
+        אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.
       </LibraryState>
     )}
     {docs.length > 0 && (
@@ -99,6 +100,7 @@ function LibraryState({title, kind, children}: {title: string; kind: 'access' | 
       <Stack spacing={0.75}>
         <Typography id="library-state" component="h2" variant="h6" sx={{ fontWeight: 800 }}>{title}</Typography>
         <Typography color="text.secondary">{children}</Typography>
+      {kind === 'empty' && <Box sx={{ mt: 1, '& button': { minHeight: 44 } }}><LogoutButton /></Box>}
       </Stack>
     </CardContent>
   </Card>
