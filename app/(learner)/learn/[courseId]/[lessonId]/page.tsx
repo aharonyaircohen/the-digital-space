@@ -4,11 +4,10 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
-import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
-import { PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
@@ -37,7 +36,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
   return <PortalFrame signedIn>
-    <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ mb: 2 }}><Link href={`/learn/${course.id}`}>חזרה לשיעורי הקורס</Link></Box>
+    <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>
       <Card component="article" variant="outlined">
