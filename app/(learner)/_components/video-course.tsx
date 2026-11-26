@@ -17,10 +17,11 @@ import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from '.
 
 type VideoLesson = { id: number; title: string; videoId: string }
 
-export function VideoCourse({ courseId, learnerId, lessons }: {
+export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
+  initialLessonId?: number
 }) {
   const uid = useId()
   const playerHeading = useRef<HTMLHeadingElement>(null)
@@ -30,13 +31,13 @@ export function VideoCourse({ courseId, learnerId, lessons }: {
   const [readyKey, setReadyKey] = useState<string>()
   // Keep the initial HTML deterministic and never load YouTube during restoration.
   useEffect(() => {
-    const id = readVideoSelection(storageKey)
+    const id = initialLessonId ?? readVideoSelection(storageKey)
     if (id !== null) setChoice({ key: storageKey, id })
     setReadyKey(storageKey)
-  }, [storageKey])
+  }, [storageKey, initialLessonId])
 
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
-  const selected = available.find(({ id }) => choice?.key === storageKey && choice.id === id) ?? available[0]
+  const selected = available.find(({ id }) => id === (choice?.key === storageKey ? choice.id : initialLessonId)) ?? available[0]
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
   const active = activeKey === storageKey
   const number = available.findIndex(({ id }) => id === selected.id) + 1

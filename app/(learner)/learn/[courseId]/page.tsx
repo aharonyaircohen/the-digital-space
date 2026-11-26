@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
@@ -10,21 +11,30 @@ import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
-export default async function CoursePage({ params }: { params: Promise<{ courseId: string }> }) {
+export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
   const id = parseId((await params).courseId)
-  const session = await learnerSession(`/learn/${id}`)
+  const explicit = (await searchParams).lesson
+  // The login return policy accepts a lesson path, not a query string.
+  const requested = typeof explicit === 'string' && /^[1-9]\d{0,14}$/.test(explicit)
+    ? `/learn/${id}/${explicit}` : `/learn/${id}`
+  const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
   const lessons = await orderedLessons(session, course.id)
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
     const videoId = youtubeVideoId(youtubeUrl)
     return videoId ? [{id, title, videoId}] : []
   })
+  const initialLessonId = course.format === 'video' && explicit !== undefined
+    ? (typeof explicit === 'string' ? parseId(explicit) : notFound())
+    : undefined
+  if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
+
   return <PortalFrame signedIn wide={course.format === 'video'}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
-    {course.format === 'video' ? <VideoCourse courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
+    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>
       {lessons.length === 0 ? <Alert severity="info">עדיין לא נוספו שיעורים לקורס.</Alert> : (
         <Paper variant="outlined">

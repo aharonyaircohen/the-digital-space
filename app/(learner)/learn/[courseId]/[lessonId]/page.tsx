@@ -8,6 +8,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { youtubeVideoId } from '../../../../../collections/youtube-url'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
@@ -19,7 +20,10 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()
-  if (course.format === 'video') redirect(`/learn/${course.id}`)
+  if (course.format === 'video') {
+    if (!youtubeVideoId(lessons[index].youtubeUrl)) notFound()
+    redirect(`/learn/${course.id}?lesson=${lessonId}`)
+  }
   const { payload, user, overrideAccess } = session
   const docs = await visibleDocs(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 1, limit: 1,
