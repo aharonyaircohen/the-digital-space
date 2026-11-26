@@ -122,7 +122,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
                 onClick={() => choose(lesson)}
                 sx={{ minHeight: 50, width: '100%', gap: 1, py: 1, textAlign: 'start',
                   '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
-                  '&:focus-visible': { outlineOffset: -3 } }}>
+                  '&:focus-visible': {
+                    outline: '3px solid var(--tds-focus-ring, #936513)',
+                    outlineOffset: -3,
+                  } }}>
                 <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', width: 30, height: 30, flexShrink: 0,
                   borderRadius: '50%', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)' }}>{index + 1}</Box>
                 <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>

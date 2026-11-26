@@ -62,7 +62,10 @@ with sync_playwright() as pw:
           background: getComputedStyle(el).backgroundColor, shadow: getComputedStyle(el).boxShadow,
         })""")
         assert keyboard_ring["focusVisible"], keyboard_ring
-        print(f"OBS {mode} keyboard-selected ring: {keyboard_ring}", flush=True)
+        expected_ring = {"light": "rgb(147, 101, 19)", "dark": "rgb(239, 197, 115)"}[mode]
+        assert keyboard_ring["outline"] == "solid" and keyboard_ring["outlineWidth"] == "3px", keyboard_ring
+        assert keyboard_ring["outlineColor"] == expected_ring, keyboard_ring
+        print(f"PASS {mode}: selected lesson has explicit keyboard focus outline", flush=True)
 
         sample = page.locator("#learner-main").evaluate("""el => {
           const get = (n, key) => getComputedStyle(n)[key].match(/[0-9.]+/g)?.map(Number);
