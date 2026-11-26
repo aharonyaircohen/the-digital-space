@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
-import Alert from '@mui/material/Alert'
+import Typography from '@mui/material/Typography'
 import { requirePrivatePreview } from '../../_components/private-preview-access'
 import { PortalFrame } from '../../_components/portal-frame'
 
@@ -12,7 +12,9 @@ export const metadata: Metadata = {
 export default async function PrivatePreviewLayout({ children }: {children: ReactNode}) {
   await requirePrivatePreview()
   return <PortalFrame signedIn wide>
-    <Alert severity="info" sx={{ mb: 2 }}>תצוגת דוגמה · נתונים סינתטיים</Alert>
+    <Typography component="p" variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      תצוגת דוגמה · נתונים סינתטיים
+    </Typography>
     {children}
   </PortalFrame>
 }

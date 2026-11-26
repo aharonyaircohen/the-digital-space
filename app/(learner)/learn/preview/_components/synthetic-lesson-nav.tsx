@@ -8,7 +8,7 @@ import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
-const lessons = ['פתיחת קורס וידאו', 'שיעור וידאו שני', 'שיעור וידאו שלישי']
+const lessons = ['פתיחה לקורס', 'שיעור וידאו שני', 'שיעור וידאו שלישי']
 
 /** Private storyboard specimen. No account data or external media. */
 export function StoryboardLessonNav() {
@@ -43,7 +43,7 @@ export function StoryboardLessonNav() {
             variant={index === chosen ? 'contained' : 'text'} sx={{ minHeight: 44, justifyContent: 'start', textAlign: 'start',
               '&:focus-visible': {outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: -3},
             }}>
-            {title}{index === chosen ? ' · נבחר' : ''}
+            {title}{index === chosen ? ' · שיעור נוכחי' : ''}
           </Button>
         </li>)}
       </Box>
@@ -61,7 +61,8 @@ export function StoryboardLessonNav() {
           boxShadow: '0 0 0 12px #87a9a01a, 0 0 0 24px #87a9a010' }} />
       </Paper>
       {chosen < lessons.length - 1 && <>
-        <Button disabled={!ready} onClick={() => choose(chosen + 1)} sx={{ mt: 1, minHeight: 44 }}
+        <Button variant="contained" disableElevation disabled={!ready} onClick={() => choose(chosen + 1)}
+          sx={{ mt: 2, mb: 0.5, minHeight: 48 }}
           aria-describedby={next}>לשיעור הבא</Button>
         <Typography id={next} variant="body2" color="text.secondary">{lessons[chosen + 1]}</Typography>
       </>}
@@ -109,5 +110,6 @@ export function StoryboardLessonNav() {
         {renderList('drawer')}
       </Box>
     </Drawer>
+    <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
   </Box>
 }

@@ -40,7 +40,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   return <PortalFrame signedIn atLibrary>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
       <PageHeading title="הקורסים שלי" />
-      {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>תצוגת דוגמה: דממה חיה</Button>}
+      {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
     </Box>
     {denied && (
       <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">

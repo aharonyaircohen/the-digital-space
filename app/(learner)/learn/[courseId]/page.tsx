@@ -30,7 +30,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
 
   return <PortalFrame signedIn wide={course.format === 'video'}>
-    <BackTo href="/learn">לקורסים שלי</BackTo>
+    {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}

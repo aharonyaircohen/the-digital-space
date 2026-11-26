@@ -5,6 +5,9 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import Drawer from '@mui/material/Drawer'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
 import Link from '@mui/material/Link'
 import List from '@mui/material/List'
 import ListItem from '@mui/material/ListItem'
@@ -24,6 +27,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
   initialLessonId?: number
 }) {
   const uid = useId()
+  const lessonsTrigger = useRef<HTMLButtonElement>(null)
+  const restoreLesson = useRef(false)
+  const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
+  const [lessonsOpen, setLessonsOpen] = useState(false)
+  useEffect(() => { if (desktop) setLessonsOpen(false) }, [desktop])
   const playerHeading = useRef<HTMLHeadingElement>(null)
   const storageKey = videoSelectionKey(learnerId, courseId)
   const [choice, setChoice] = useState<{ key: string; id: number }>()
@@ -43,24 +51,63 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
   const number = available.findIndex(({ id }) => id === selected.id) + 1
   const nextLesson = available[number]
 
-  function choose(lesson: VideoLesson) {
+  function choose(lesson: VideoLesson, fromDrawer = false) {
     setChoice({ key: storageKey, id: lesson.id })
     rememberVideoSelection(storageKey, lesson.id)
-    if (lesson.id !== selected?.id) {
+    if (fromDrawer) {
+      restoreLesson.current = lesson.id !== selected?.id
+      setLessonsOpen(false)
+    } else if (lesson.id !== selected?.id) {
       window.requestAnimationFrame(() => playerHeading.current?.focus())
     }
   }
 
+  function lessonList(fromDrawer: boolean) {
+    const label = `${uid}-lessons-${fromDrawer ? 'drawer' : 'desktop'}`
+    return <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+
+        <List component="ol" disablePadding aria-labelledby={label}>
+          {available.map((lesson, index) => {
+            const current = lesson.id === selected.id
+            return <ListItem key={lesson.id} disablePadding divider={index < available.length - 1}>
+              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} disabled={readyKey !== storageKey}
+                onClick={() => choose(lesson, fromDrawer)}
+                sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1, textAlign: 'start',
+                  '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
+                  '&:focus-visible': {
+                    outline: '3px solid var(--tds-focus-ring, #936513)',
+                    outlineOffset: -3,
+                  } }}>
+                <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', width: 30, height: 30, flexShrink: 0,
+                  borderRadius: '50%', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)' }}>{index + 1}</Box>
+                <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
+                  {lesson.title}
+                </Typography>
+                {current && <Chip component="span" size="small" label="שיעור נוכחי" aria-hidden />}
+              </ListItemButton>
+            </ListItem>
+          })}
+        </List>
+
+    </Paper>
+  }
+
   return <Box sx={{
     display: 'grid', gap: { xs: 2, md: 3 }, alignItems: 'start',
-    gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 2.25fr) minmax(0, 1fr)' },
+    gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 2.25fr)' },
+    gridTemplateAreas: { xs: '"player"', md: '"lessons player"' },
   }}>
-    <Box component="section" aria-labelledby={`${uid}-playing`}>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>שיעור {number} מתוך {available.length}</Typography>
+    <Box component="section" sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{ fontSize: { xs: 18, sm: 22 }, mb: 1, fontWeight: 800, scrollMarginBlockStart: 12 }}>
         {selected.title}
       </Typography>
+      <Stack direction="row" sx={{ gap: 1, alignItems: 'center', mb: 1 }}>
+        <Typography variant="body2" color="text.secondary">שיעור {number} מתוך {available.length}</Typography>
+        <Button aria-haspopup="dialog" aria-expanded={lessonsOpen && !desktop} ref={lessonsTrigger}
+          variant="outlined" disabled={readyKey !== storageKey} onClick={() => { restoreLesson.current = false; setLessonsOpen(true) }}
+          sx={{ minHeight: 44, display: { xs: 'inline-flex', md: 'none' } }}>שיעורים</Button>
+      </Stack>
       <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
         aspectRatio: '16 / 9', borderRadius: 2 }}>
       {active ? (
@@ -101,7 +148,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>
-        <Button type="button" variant="outlined" disabled={readyKey !== storageKey}
+        <Button type="button" variant="contained" disableElevation disabled={readyKey !== storageKey}
           aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
           לשיעור הבא
         </Button>
@@ -109,34 +156,30 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
           {nextLesson.title}
         </Typography>
       </Stack>}
+      <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
     </Box>
 
-    <Box component="section" aria-labelledby={`${uid}-lessons`}>
-      <Typography id={`${uid}-lessons`} component="h2" variant="h6" sx={{ mb: 1, fontWeight: 700 }}>שיעורי הווידאו</Typography>
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-        <List component="ol" disablePadding aria-labelledby={`${uid}-lessons`}>
-          {available.map((lesson, index) => {
-            const current = lesson.id === selected.id
-            return <ListItem key={lesson.id} disablePadding divider={index < available.length - 1}>
-              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} disabled={readyKey !== storageKey}
-                onClick={() => choose(lesson)}
-                sx={{ minHeight: 50, width: '100%', gap: 1, py: 1, textAlign: 'start',
-                  '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
-                  '&:focus-visible': {
-                    outline: '3px solid var(--tds-focus-ring, #936513)',
-                    outlineOffset: -3,
-                  } }}>
-                <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', width: 30, height: 30, flexShrink: 0,
-                  borderRadius: '50%', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)' }}>{index + 1}</Box>
-                <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
-                  {lesson.title}
-                </Typography>
-                {current && <Chip component="span" size="small" label="נבחר" aria-hidden />}
-              </ListItemButton>
-            </ListItem>
-          })}
-        </List>
-      </Paper>
+    <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}
+      sx={{ gridArea: 'lessons', display: { xs: 'none', md: 'block' }, minWidth: 0 }}>
+      <Typography id={`${uid}-lessons-desktop`} component="h2" variant="h6" sx={{ mb: 1, fontWeight: 700 }}>שיעורי הווידאו</Typography>
+      {lessonList(false)}
     </Box>
+    <Drawer anchor="left" open={lessonsOpen && !desktop} onClose={() => setLessonsOpen(false)}
+      ModalProps={{ disableRestoreFocus: true }} slotProps={{
+        paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${uid}-lessons-drawer`, dir: 'rtl',
+          sx: { width: 'min(330px, 92vw)', boxSizing: 'border-box', p: 2, overflow: 'hidden', gap: 1 } },
+        transition: { onExited: () => {
+          if (restoreLesson.current || desktop) playerHeading.current?.focus()
+          else lessonsTrigger.current?.focus()
+        } },
+      }}>
+      <Stack direction="row" sx={{ flex: '0 0 auto', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Typography id={`${uid}-lessons-drawer`} component="h2" variant="h6">שיעורי הווידאו</Typography>
+        <Button autoFocus onClick={() => setLessonsOpen(false)} sx={{ minHeight: 44 }}>סגירת שיעורים</Button>
+      </Stack>
+      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+        {lessonList(true)}
+      </Box>
+    </Drawer>
   </Box>
 }

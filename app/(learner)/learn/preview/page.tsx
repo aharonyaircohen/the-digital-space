@@ -12,7 +12,7 @@ export default async function PrivatePreviewHome() {
       <Typography component="h1" sx={{ fontSize: {xs: 46, md: 78}, fontWeight: 800, lineHeight: 1.04 }}>דממה חיה</Typography>
       <Typography variant="h6" color="text.secondary">אימון לשקט נפשי</Typography>
       <Button href="/learn/preview/dmama-haya" variant="contained" sx={{ minHeight: 48, alignSelf: 'flex-start' }}>
-        להכיר את דממה חיה
+        לסקירת הקורס
       </Button>
     </Stack>
     <StoryboardCourseArt />

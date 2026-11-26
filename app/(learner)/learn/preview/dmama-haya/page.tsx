@@ -19,13 +19,13 @@ export default async function PrivatePreviewOverview({ searchParams }: { searchP
   </>
 
   return <Box sx={{ maxWidth: 620, mx: 'auto' }}>
-    <BackTo href="/learn/preview">לחזרה לתצוגת הדוגמה</BackTo>
+    <BackTo href="/learn/preview">לבית הדוגמה</BackTo>
     <Stack spacing={2}>
       <Typography component="h1" variant="h3">דממה חיה</Typography>
       <Typography color="text.secondary">אימון לשקט נפשי</Typography>
       <StoryboardCourseArt compact />
       <Button href={overview + '?step=lesson'} variant="contained" sx={{ minHeight: 44, alignSelf: 'flex-start' }}>
-        לשיעור לדוגמה
+        להתחלת שיעור הדוגמה
       </Button>
     </Stack>
   </Box>
