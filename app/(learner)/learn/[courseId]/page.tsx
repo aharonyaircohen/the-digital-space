@@ -1,3 +1,4 @@
+import { SurveyPilotPanel } from '../../../../staging/survey-pilot-panel'
 import { notFound } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -9,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import { VideoCourse } from '../../_components/video-course'
+import { ProgressPilotPanel } from '../../../../staging/learner-progress-panel'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
 export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
@@ -47,5 +49,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         </Paper>
       )}
     </>}
+    <SurveyPilotPanel courseId={course.id} />
+    <ProgressPilotPanel courseId={course.id} lessons={course.format === 'video' ? videoLessons : lessons} />
   </PortalFrame>
 }

@@ -9,6 +9,7 @@ import { renderBootstrapAllowed } from '../../../../staging/environment'
 import { googleAdminPilot, googleAdminStrategyName } from '../../../../auth/google-admin-config'
 import { GoogleButton } from '../../../(learner)/_components/google-button'
 import { LogoutButton } from '../../../(learner)/_components/session-actions'
+import { SurveyPilotAdminReport } from '../../../../staging/survey-pilot-admin-report'
 import { GoogleAdminLogout } from '../_components/admin-logout'
 
 type Args = {params: Promise<{segments: string[]}>, searchParams: Promise<Record<string, string | string[]>>}
@@ -40,5 +41,7 @@ export default async function Page({params, searchParams}: Args) {
         <LogoutButton /></main>
     }
   }
-  return RootPage({config, params, searchParams, importMap})
+  const cms = await RootPage({config, params, searchParams, importMap})
+  if (segments?.length) return cms
+  return <>{cms}<SurveyPilotAdminReport /></>
 }
