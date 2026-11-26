@@ -118,7 +118,7 @@ with sync_playwright() as w:
                     target(trigger,"lesson list trigger")
                     trigger.focus()
                     trigger.press("Enter")
-                    lessons=page.get_by_role("dialog",name="שיעורי הקורס")
+                    lessons=page.get_by_role("dialog",name="שיעורי הווידאו")
                     close=lessons.get_by_role("button",name="סגירת שיעורים")
                     expect(close).to_be_focused()
                     target(close,"lesson list close")
