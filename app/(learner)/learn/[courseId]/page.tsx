@@ -1,3 +1,4 @@
+import { SurveyPilotPanel } from '../../../../staging/survey-pilot-panel'
 import { notFound } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -47,5 +48,6 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         </Paper>
       )}
     </>}
+    <SurveyPilotPanel courseId={course.id} />
   </PortalFrame>
 }

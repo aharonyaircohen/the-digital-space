@@ -39,3 +39,62 @@ export async function submitNativeSurvey(payload: Payload, headers: Headers, inp
     client.release()
   }
 }
+
+export function surveyNativePilotEnabled() {
+  try { requireSurveyQaDatabase(); return true } catch { return false }
+}
+
+export type SurveyCard = { id: number; label: string; question: string; submitted: boolean }
+export async function readNativeSurveyCards(payload: Payload, headers: Headers, courseId: number): Promise<SurveyCard[]> {
+  const db = requireSurveyQaDatabase()
+  if (!Number.isInteger(courseId) || courseId < 1 || courseId > 2_147_483_647) return []
+  const client = await payload.db.pool.connect()
+  try {
+    const identity = await client.query<{name:string; host:string}>('SELECT current_database() AS name, host(inet_server_addr()) AS host')
+    if (identity.rows[0]?.name !== db || identity.rows[0]?.host !== '127.0.0.1') throw new Error('Unexpected disposable survey database')
+    const { user } = await payload.auth({ headers: stripGoogleAdminCookies(new Headers(headers)) })
+    if (user?.role !== 'learner' || typeof user.id !== 'number') return []
+    const rows = await client.query<{id:number; question:string; phase:'before'|'after'; submitted:boolean}>(`
+      SELECT a.id, b.question, a.phase, EXISTS (
+        SELECT 1 FROM survey_pilot_qa.answer x WHERE x.assignment_id=a.id AND x.enrollment_id=e.id
+      ) AS submitted
+      FROM survey_pilot_qa.assignment a
+      JOIN survey_pilot_qa.basis b ON b.id=a.basis_id
+      JOIN public.courses c ON c.id=b.course_id AND c.state='published'
+      JOIN public.enrollments e ON e.course_id=c.id AND e.id=ANY(b.eligible_enrollment_ids)
+      WHERE a.is_open AND c.id=$1 AND e.user_id=$2
+      ORDER BY b.version,a.phase DESC`, [courseId,user.id])
+    return rows.rows.map(({id,question,phase,submitted})=>({ id, question, label: phase === 'before' ? 'לפני הקורס' : 'אחרי הקורס', submitted }))
+  } finally { client.release() }
+}
+
+/** Internal aggregate only. Existing Payload admin role is checked server-side; there is no new admin route. */
+export async function readNativeSurveyAggregate(payload: Payload, headers: Headers, basisId: number) {
+  const db = requireSurveyQaDatabase()
+  if (!Number.isInteger(basisId) || basisId < 1 || basisId > 2_147_483_647) return null
+  const client = await payload.db.pool.connect()
+  try {
+    const identity = await client.query<{name:string; host:string}>('SELECT current_database() AS name, host(inet_server_addr()) AS host')
+    if (identity.rows[0]?.name !== db || identity.rows[0]?.host !== '127.0.0.1') throw new Error('Unexpected disposable survey database')
+    const { user } = await payload.auth({ headers })
+    if (user?.role !== 'admin') return null
+    const result = await client.query(`
+      WITH answers AS (
+        SELECT x.enrollment_id, a.phase, x.score FROM survey_pilot_qa.answer x
+        JOIN survey_pilot_qa.assignment a ON x.assignment_id=a.id WHERE a.basis_id=$1
+      ), pairs AS (
+        SELECT p.score AS before_score, q.score AS after_score FROM answers p JOIN answers q
+        ON p.enrollment_id=q.enrollment_id AND p.phase='before' AND q.phase='after'
+      )
+      SELECT cardinality(b.eligible_enrollment_ids) AS eligible,
+        (SELECT count(*)::int FROM answers WHERE phase='before') AS before_count,
+        (SELECT avg(score)::float8 FROM answers WHERE phase='before') AS before_average,
+        (SELECT count(*)::int FROM answers WHERE phase='after') AS after_count,
+        (SELECT avg(score)::float8 FROM answers WHERE phase='after') AS after_average,
+        (SELECT count(*)::int FROM pairs) AS paired_count,
+        (SELECT avg(before_score)::float8 FROM pairs) AS paired_before,
+        (SELECT avg(after_score)::float8 FROM pairs) AS paired_after
+      FROM survey_pilot_qa.basis b WHERE b.id=$1`, [basisId])
+    return result.rows[0] ?? null
+  } finally { client.release() }
+}
