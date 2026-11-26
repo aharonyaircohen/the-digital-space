@@ -4,10 +4,10 @@ CREATE SCHEMA survey_pilot_qa;
 REVOKE ALL ON SCHEMA survey_pilot_qa FROM PUBLIC;
 
 CREATE FUNCTION survey_pilot_qa.valid_basis_members(members integer[]) RETURNS boolean
-LANGUAGE sql IMMUTABLE STRICT AS $
+LANGUAGE sql IMMUTABLE STRICT AS $$
   SELECT cardinality(members) > 0 AND cardinality(members) = count(DISTINCT enrollment_id)
     AND bool_and(enrollment_id > 0) FROM unnest(members) AS n(enrollment_id)
-$;
+$$;
 
 CREATE TABLE survey_pilot_qa.basis (
   id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

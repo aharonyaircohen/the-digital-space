@@ -3,6 +3,7 @@ import concurrent.futures
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import threading
 from urllib.parse import urlsplit
@@ -32,11 +33,30 @@ basis = int(run("""INSERT INTO survey_pilot_qa.basis(course_id,cohort_id,version
 before = int(run(f"INSERT INTO survey_pilot_qa.assignment(basis_id,phase,is_open) VALUES ({basis},'before',true) RETURNING id;"))
 after = int(run(f"INSERT INTO survey_pilot_qa.assignment(basis_id,phase) VALUES ({basis},'after') RETURNING id;"))
 
+def rejects(statement, sqlstate=None):
+    out = subprocess.run(base + ["-v", "VERBOSITY=verbose"], input=statement, text=True, capture_output=True, timeout=15)
+    assert out.returncode != 0, "synthetic PostgreSQL accepted a rejected operation"
+    if sqlstate:
+        assert sqlstate in out.stderr, "wrong synthetic PostgreSQL failure category"
+
+rejects(f"UPDATE survey_pilot_qa.basis SET question='changed' WHERE id={basis}", "P0001")
+rejects(f"UPDATE survey_pilot_qa.assignment SET phase='after' WHERE id={before}", "P0001")
+rejects(f"INSERT INTO survey_pilot_qa.assignment(basis_id,phase) VALUES ({basis},'before')", "23505")
+# A second published course may have a valid active grant, but it cannot answer this basis.
+other_basis = int(run("""INSERT INTO survey_pilot_qa.basis(course_id,cohort_id,version,question,eligible_enrollment_ids)
+                         VALUES (11,2,1,'Other sample',ARRAY[22]) RETURNING id;"""))
+other_assignment = int(run(f"INSERT INTO survey_pilot_qa.assignment(basis_id,phase,is_open) VALUES ({other_basis},'before',true) RETURNING id;"))
+rejects("""INSERT INTO survey_pilot_qa.basis(course_id,cohort_id,version,question,eligible_enrollment_ids)
+           VALUES (11,2,2,'Duplicate sample',ARRAY[22,22]);""", "23514")
+
 def submit(assignment,actor,score):
     return run(f"SELECT survey_pilot_qa.submit({assignment},{actor},{score});")
 
 assert submit(after,30,4) == "unavailable"
 assert submit(before,32,3) == "unavailable"
+assert submit(other_assignment,30,3) == "unavailable"
+run("UPDATE courses SET state=\x27draft\x27 WHERE id=11")
+assert submit(other_assignment,32,3) == "unavailable"
 assert submit(before,30,9) == "invalid"
 barrier = threading.Barrier(2)
 def competing(_):
@@ -50,7 +70,31 @@ assert submit(before,30,5) == "unavailable"
 run(f"UPDATE survey_pilot_qa.assignment SET is_open=true WHERE id IN ({before},{after});")
 assert run(f"SELECT id FROM survey_pilot_qa.assignment WHERE basis_id={basis} AND phase='before'") == str(before)
 assert submit(before,30,5) == "duplicate"
-assert submit(after,30,4) == "inserted"
+# The first accepted answer deliberately stays in an open transaction while the
+# other connections attempt closure and grant removal. lock_timeout proves wait,
+# not wall-clock timing between application requests.
+with subprocess.Popen(base, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as first:
+    try:
+        first.stdin.write(f"BEGIN;\nSELECT survey_pilot_qa.submit({after},30,4);\n")
+        first.stdin.flush()
+        assert select.select([first.stdout], [], [], 10)[0], "first transaction did not reach the held point"
+        assert first.stdout.readline().strip() == "inserted"
+        rejects(f"SET lock_timeout='300ms'; UPDATE survey_pilot_qa.assignment SET is_open=false WHERE id={after}", "55P03")
+        rejects("SET lock_timeout='300ms'; DELETE FROM enrollments WHERE id=20", "55P03")
+        first.stdin.write("COMMIT;\n")
+        first.stdin.flush()
+        first.stdin.close()
+        assert first.wait(timeout=10) == 0, "first transaction did not commit"
+    finally:
+        if first.poll() is None:
+            first.kill()
+            first.wait()
+run(f"UPDATE survey_pilot_qa.assignment SET is_open=false WHERE id={after};")
+assert submit(after,30,4) == "unavailable"
+run(f"UPDATE survey_pilot_qa.assignment SET is_open=true WHERE id={after};")
+assert submit(after,30,5) == "duplicate"
+run("DELETE FROM enrollments WHERE id=20")
+assert submit(after,30,4) == "unavailable"
 run("DELETE FROM enrollments WHERE id=21")
 assert submit(after,31,3) == "unavailable"
 assert run(f"""SELECT count(*) FILTER(WHERE assignment_id={before}),
