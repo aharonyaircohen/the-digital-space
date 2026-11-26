@@ -63,6 +63,7 @@ with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=su
             first.kill(); first.wait()
 query("DELETE FROM enrollments WHERE id=1; INSERT INTO enrollments VALUES (4,10,11)")
 assert query(statement(timestamp="2026-01-02",mark=False))=="unavailable"
+assert query("SELECT count(*) FROM learner_progress_qa.completion WHERE enrollment_id=4")=="0"
 assert query(statement(grant=4,timestamp="2026-01-02",mark=False))=="unmarked"
 assert query(statement(grant=4,timestamp="2026-01-02"))=="marked"
 assert query("SELECT string_agg(enrollment_id::text,',' ORDER BY enrollment_id) FROM learner_progress_qa.completion")=="1,4"
