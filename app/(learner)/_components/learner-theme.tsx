@@ -73,7 +73,7 @@ export function LearnerTheme({ children, previewEnabled = false }: { children: R
 
 function ThemeModeSelect() {
   const { mode, setMode } = useColorScheme()
-  return <Box component="select" aria-label="ערכת צבעים" value={mode ?? 'system'}
+  return <Box component="select" aria-label="ערכת צבעים" disabled={mode === undefined} value={mode ?? 'system'}
     onChange={event => {
       const value = event.target.value
       if (value === 'system' || value === 'light' || value === 'dark') setMode(value)
