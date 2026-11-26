@@ -70,7 +70,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
           {available.map((lesson, index) => {
             const current = lesson.id === selected.id
             return <ListItem key={lesson.id} disablePadding divider={index < available.length - 1}>
-              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} disabled={readyKey !== storageKey}
+              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={readyKey !== storageKey}
                 onClick={() => choose(lesson, fromDrawer)}
                 sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1, textAlign: 'start',
                   '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },

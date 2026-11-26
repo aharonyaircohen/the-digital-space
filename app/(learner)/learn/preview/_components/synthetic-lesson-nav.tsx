@@ -39,7 +39,7 @@ export function StoryboardLessonNav() {
       {size !== 'drawer' && <Typography id={label} component="h2" variant="h6">שיעורי הקורס</Typography>}
       <Box component="ol" sx={{ pl: 3 }}>
         {lessons.map((title, index) => <li key={title}>
-          <Button fullWidth disabled={!ready} aria-pressed={index === chosen} onClick={() => size === 'drawer' ? closeDrawer(index) : choose(index)}
+          <Button fullWidth disabled={!ready} aria-pressed={index === chosen} aria-current={index === chosen ? 'step' : undefined} onClick={() => size === 'drawer' ? closeDrawer(index) : choose(index)}
             variant={index === chosen ? 'contained' : 'text'} sx={{ minHeight: 44, justifyContent: 'start', textAlign: 'start',
               '&:focus-visible': {outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: -3},
             }}>
@@ -110,6 +110,5 @@ export function StoryboardLessonNav() {
         {renderList('drawer')}
       </Box>
     </Drawer>
-    <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
   </Box>
 }
