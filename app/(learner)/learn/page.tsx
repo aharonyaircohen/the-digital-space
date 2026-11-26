@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
@@ -7,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
 import { learnerSession, visibleDocs } from '../_components/learner-data'
+import { learnerPrivatePreviewEnabled } from '../_components/preview-config'
 import { PageHeading, PortalFrame } from '../_components/portal-frame'
 import { youtubeVideoId } from '../../../collections/youtube-url'
 
@@ -32,10 +35,12 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
     }
   }
   const single = docs.length === 1
+  const privatePreview = learnerPrivatePreviewEnabled((await headers()).get('host'))
   const denied = notice === 'no_access'
   return <PortalFrame signedIn atLibrary>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
       <PageHeading title="הקורסים שלי" />
+      {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>תצוגת דוגמה: דממה חיה</Button>}
     </Box>
     {denied && (
       <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">

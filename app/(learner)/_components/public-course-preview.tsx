@@ -123,7 +123,7 @@ export function PublicHome({ course }: PreviewProps) {
   )
 }
 
-export function PublicCourseOverview({ course }: PreviewProps) {
+export function PublicCourseOverview({ course, continueLabel = "כניסה ללומדים" }: PreviewProps & {continueLabel?: string}) {
   return (
     <>
       <PreviewStage>
@@ -133,7 +133,7 @@ export function PublicCourseOverview({ course }: PreviewProps) {
           <Typography component="p" color="text.secondary" sx={{ maxWidth: '46ch', fontSize: { xs: '1.12rem', md: '1.27rem' }, lineHeight: 1.75 }}>
             {course.description}
           </Typography>
-          <Button href={course.signInHref} variant="contained" sx={actionStyles}>כניסה ללומדים</Button>
+          <Button href={course.signInHref} variant="contained" sx={actionStyles}>{continueLabel}</Button>
         </Stack>
       </PreviewStage>
       {course.highlights.length > 0 && (
