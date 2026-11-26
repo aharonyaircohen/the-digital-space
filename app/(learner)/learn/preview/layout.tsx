@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function PrivatePreviewLayout({ children }: {children: ReactNode}) {
   await requirePrivatePreview()
   return <PortalFrame signedIn wide>
-    <Alert severity="info" sx={{ mb: 2 }}>תצוגת דוגמה פרטית. הטקסט והאיור להמחשה בלבד.</Alert>
+    <Alert severity="info" sx={{ mb: 2 }}>תצוגת דוגמה · נתונים סינתטיים</Alert>
     {children}
   </PortalFrame>
 }
