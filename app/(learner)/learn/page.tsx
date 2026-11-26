@@ -50,7 +50,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
     )}
     {!docs.length && !denied && (
       <LibraryState title="עדיין אין לך קורסים פתוחים" kind="empty">
-        אם כבר נרשמת לקורס, אפשר לפנות לצוות לבדיקת ההרשמה.
+        אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.
       </LibraryState>
     )}
     {docs.length > 0 && (
@@ -100,7 +100,7 @@ function LibraryState({title, kind, children}: {title: string; kind: 'access' | 
       <Stack spacing={0.75}>
         <Typography id="library-state" component="h2" variant="h6" sx={{ fontWeight: 800 }}>{title}</Typography>
         <Typography color="text.secondary">{children}</Typography>
-      {kind === 'access' && <Box sx={{ mt: 1 }}><LogoutButton reauthenticate /></Box>}
+      <Box sx={{ mt: 1 }}><LogoutButton reauthenticate /></Box>
       </Stack>
     </CardContent>
   </Card>
