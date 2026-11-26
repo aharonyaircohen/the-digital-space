@@ -33,13 +33,13 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   }
   const single = docs.length === 1
   const denied = notice === 'no_access'
-  return <PortalFrame signedIn>
+  return <PortalFrame signedIn atLibrary>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
-      <PageHeading eyebrow="אזור הלימוד" title="הקורסים שלי" subtitle={docs.length > 0 ? 'בחרו את הקורס שתרצו לפתוח.' : undefined} />
+      <PageHeading title="הקורסים שלי" />
     </Box>
     {denied && (
       <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">
-        כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.{docs.length > 0 ? ' הקורסים שזמינים בחשבון הנוכחי מופיעים בהמשך.' : ''}
+        כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.
       </LibraryState>
     )}
     {!docs.length && !denied && (
