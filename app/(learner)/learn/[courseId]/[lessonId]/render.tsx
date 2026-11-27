@@ -40,8 +40,8 @@ export async function renderLesson({ params }: { params: Promise<{ courseId: str
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <PortalFrame signedIn courseSpace={contextual ? { home, title: course.title } : undefined}>
-    <BackTo href={home}>לשיעורי הקורס</BackTo>
+  return <PortalFrame signedIn courseSpace={contextual ? { home, title: course.title, section: 'lesson' } : undefined}>
+    <BackTo href={home}>{contextual ? 'חזרה לדף הקורס' : 'לשיעורי הקורס'}</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>
       <Card component="article" variant="outlined">
