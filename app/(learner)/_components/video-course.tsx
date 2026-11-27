@@ -20,9 +20,10 @@ import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from '.
 
 type VideoLesson = { id: number; title: string; videoId: string }
 
-export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
+export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, courseHome }: {
   courseId: number
   learnerId: number
+  courseHome?: string
   lessons: VideoLesson[]
   initialLessonId?: number
 }) {
@@ -156,7 +157,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
           {nextLesson.title}
         </Typography>
       </Stack>}
-      <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
+      <Button href={courseHome ?? '/learn'} variant="outlined" sx={{ mt: 2, minHeight: 44 }}>{courseHome ? 'חזרה לדף הקורס' : 'לקורסים שלי'}</Button>
     </Box>
 
     <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}

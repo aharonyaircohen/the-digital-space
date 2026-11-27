@@ -12,7 +12,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { LogoutButton } from './session-actions'
 
-export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean }) {
+export function MobileLearnerNav({ sampleAvailable, courseHome }: { sampleAvailable: boolean; courseHome?: string }) {
   const pathname = usePathname()
   const desktop = useMediaQuery(useTheme().breakpoints.up('sm'))
   const [ready, setReady] = useState(false)
@@ -29,11 +29,12 @@ export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean
       slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-site-nav-title', dir: 'rtl',
         sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', gap: 1.5 } } }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-        <Typography component="h2" id="learner-site-nav-title" variant="h6">ניווט ראשי</Typography>
+        <Typography component="h2" id="learner-site-nav-title" variant="h6">{courseHome ? 'ניווט הקורס' : 'ניווט ראשי'}</Typography>
         <Button autoFocus onClick={() => setOpen(false)} sx={{ minHeight: 44 }}>סגירת תפריט</Button>
       </Stack>
-      <Stack component="nav" aria-label="ניווט ראשי" sx={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
+      <Stack component="nav" aria-label={courseHome ? 'ניווט הקורס' : 'ניווט ראשי'} sx={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
         gap: 0.5, alignItems: 'start', '& .MuiButton-root': { minHeight: 44, minWidth: 44 } }}>
+        {courseHome && <Button href={courseHome} aria-current={pathname === courseHome ? 'page' : undefined}>דף הקורס</Button>}
         <Button href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined}>הקורסים שלי</Button>
         {sampleAvailable && <Button href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
           כניסה לדוגמת דממה חיה

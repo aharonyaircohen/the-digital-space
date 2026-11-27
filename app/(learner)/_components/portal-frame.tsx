@@ -11,8 +11,8 @@ import { LearnerThemeControl } from './learner-theme'
 import { learnerPrivatePreviewEnabled } from './preview-config'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
-export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean
+export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false, courseSpace }: {
+  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseSpace?: {home:string; title:string}
 }) {
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   return <>
@@ -23,7 +23,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
     <Box component="header" id="learner-top" tabIndex={-1} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Container maxWidth={wide ? 'lg' : 'md'}>
         <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link href={publicPreview ? "/" : "/learn"} color="inherit" underline="hover" sx={{
+          <Link href={courseSpace?.home ?? (publicPreview ? "/" : "/learn")} color="inherit" underline="hover" sx={{
             minHeight: 44, display: 'inline-flex', gap: 1.25, alignItems: 'center',
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
           }}>
@@ -35,16 +35,17 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
                 <Box sx={{ width: 11, height: 5, border: '1px solid #e7f1e6', borderRadius: '50%' }} />
               </Box>
             </Box>
-            <Typography component="span" sx={{ fontWeight: 800 }}>המרחב הדיגיטלי</Typography>
+            <Typography component="span" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{courseSpace?.title ?? 'המרחב הדיגיטלי'}</Typography>
           </Link>
           {publicPreview && <Button href="/login?next=%2Flearn" sx={{ minHeight: 44 }}>כניסה ללימוד</Button>}
           <Stack direction="row" sx={{ gap: 0.5, alignItems: 'center', marginInlineStart: 'auto' }}>
           <LearnerThemeControl />
           {signedIn && <>
-            <MobileLearnerNav sampleAvailable={sampleAvailable} />
-            <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
+            <MobileLearnerNav sampleAvailable={sampleAvailable && !courseSpace} courseHome={courseSpace?.home} />
+            <Stack component="nav" aria-label={courseSpace ? 'ניווט הקורס' : 'ניווט ראשי'} direction="row" sx={{
               display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
             }}>
+              {courseSpace && <Link href={courseSpace.home} underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>דף הקורס</Link>}
               <Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
               <LogoutButton iconOnly />
             </Stack>
@@ -58,7 +59,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
     </Container>
     <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי</Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{courseSpace?.title ?? 'המרחב הדיגיטלי'}</Typography>
       </Stack>
     </Container>
   </>

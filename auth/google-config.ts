@@ -11,5 +11,9 @@ export function googlePilot(): GoogleConfig | null {
 }
 
 export function learnerReturn(input: unknown) {
+  if (typeof input === 'string' && !/[\r\n]/.test(input)) {
+    const courseSpace = /^\/c\/([1-9]\d{0,9})(?:\/([1-9]\d{0,9}))?$/.exec(input)
+    if (courseSpace?.[0] === input && [courseSpace[1], courseSpace[2]].every(id => id === undefined || Number(id) <= 2147483647)) return input
+  }
   return typeof input === 'string' && /^\/learn(?:\/[1-9]\d{0,14}(?:\/[1-9]\d{0,14})?)?$/.test(input) && !/[\r\n]/.test(input) ? input : '/learn'
 }
