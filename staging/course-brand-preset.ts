@@ -1,4 +1,4 @@
-/** Unwired presentation tokens for #51; no lookup, persistence or route decisions. */
+/** Curated local course-brand tokens. No ACL, lookup, or route decisions. */
 export type CourseBrandPreset = 'platform-neutral' | 'deep-green-ripple' | 'indigo-lines'
 export type CourseBrand = Readonly<{
   preset: CourseBrandPreset
@@ -21,14 +21,16 @@ const lines: CourseBrand = Object.freeze({
   preset: 'indigo-lines', palette: 'muted-indigo', mark: 'linework', cover: 'abstract-geometry',
 })
 
-/** Supply only explicit fixture settings, not a Payload record or request value.
- * Renderers must map these enums to local reviewed assets, never interpolate styles or URLs.
- */
-export function courseBrandForSyntheticFixture(fixture?: SyntheticBrandFixture | null): CourseBrand {
-  if (fixture?.kind !== 'synthetic-course-presentation') return neutral
-  switch (fixture.preset) {
+/** Resolve only a course-owned setting after entitlement; anything else falls back. */
+export function courseBrandForPreset(preset: unknown): CourseBrand {
+  switch (preset) {
     case 'deep-green-ripple': return ripple
     case 'indigo-lines': return lines
     default: return neutral
   }
+}
+
+/** Fixture only; route callers use the already-authorized course's stored preset. */
+export function courseBrandForSyntheticFixture(fixture?: SyntheticBrandFixture | null): CourseBrand {
+  return fixture?.kind === 'synthetic-course-presentation' ? courseBrandForPreset(fixture.preset) : neutral
 }

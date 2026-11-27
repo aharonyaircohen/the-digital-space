@@ -9,12 +9,12 @@ import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
 import { LearnerThemeControl } from './learner-theme'
 import { learnerPrivatePreviewEnabled } from './preview-config'
-import { courseBrandForSyntheticFixture } from '../../../staging/course-brand-preset'
+import type { CourseBrand } from '../../../staging/course-brand-preset'
 import { CourseSpaceMark } from './course-space-brand'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
 export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false, courseSpace }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseSpace?: {home:string; title:string; section: 'home' | 'lesson'}
+  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseSpace?: {home:string; title:string; section: 'home' | 'lesson'; brand: CourseBrand}
 }) {
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   return <>
@@ -29,7 +29,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
             minHeight: 44, display: 'inline-flex', gap: 1.25, alignItems: 'center', maxWidth: '100%',
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
           }}>
-            {courseSpace ? <CourseSpaceMark brand={courseBrandForSyntheticFixture()} /> : <Box aria-hidden sx={{
+            {courseSpace ? <CourseSpaceMark brand={courseSpace.brand} /> : <Box aria-hidden sx={{
               display: 'grid', placeItems: 'center', width: 32, height: 32, flexShrink: 0,
               borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText',
             }}>

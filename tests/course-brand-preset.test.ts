@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {courseBrandForSyntheticFixture as brand} from '../staging/course-brand-preset.ts'
+import {courseBrandForSyntheticFixture as brand, courseBrandForPreset} from '../staging/course-brand-preset.ts'
 
 type Input = Parameters<typeof brand>[0]
 test('absent and non-fixture settings always use the neutral platform preset', () => {
@@ -29,4 +29,14 @@ test('malformed or unrecognized selection cannot enter the returned asset or pal
     mark:'https://example.invalid/asset.svg',palette:'url(https://example.invalid)'} as const
   assert.equal(brand(extra).mark,'linework')
   assert.equal(brand(extra).palette,'muted-indigo')
+})
+
+
+test('resolves separate persisted preset values without inference and falls back for missing or unknown records', () => {
+  const before = courseBrandForPreset('indigo-lines')
+  assert.equal(courseBrandForPreset('deep-green-ripple').mark, 'ripple')
+  assert.equal(courseBrandForPreset('indigo-lines'), before)
+  for (const value of [undefined, null, '', 'platform-neutral', 'unknown', {}, 'https://example.invalid']) {
+    assert.equal(courseBrandForPreset(value).preset, 'platform-neutral')
+  }
 })

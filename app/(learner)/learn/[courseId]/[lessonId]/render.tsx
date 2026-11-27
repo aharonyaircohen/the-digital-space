@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { youtubeVideoId } from '../../../../../collections/youtube-url'
+import { courseBrandForPreset } from '../../../../../staging/course-brand-preset'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export async function renderLesson({ params }: { params: Promise<{ courseId: string; lessonId: string }> }, contextual = false) {
@@ -40,7 +41,7 @@ export async function renderLesson({ params }: { params: Promise<{ courseId: str
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <PortalFrame signedIn courseSpace={contextual ? { home, title: course.title, section: 'lesson' } : undefined}>
+  return <PortalFrame signedIn courseSpace={contextual ? { home, title: course.title, section: 'lesson', brand: courseBrandForPreset(course.spaceBrandPreset) } : undefined}>
     <BackTo href={home}>{contextual ? 'חזרה לדף הקורס' : 'לשיעורי הקורס'}</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>

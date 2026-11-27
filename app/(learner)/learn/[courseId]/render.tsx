@@ -10,7 +10,7 @@ import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import { CourseSpaceCover } from '../../_components/course-space-brand'
-import { courseBrandForSyntheticFixture } from '../../../../staging/course-brand-preset'
+import { courseBrandForPreset } from '../../../../staging/course-brand-preset'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
@@ -23,6 +23,7 @@ export async function renderCourse({ params, searchParams }: { params: Promise<{
     ? `${home}/${explicit}` : home
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
+  const courseBrand = courseBrandForPreset(course.spaceBrandPreset)
   if (contextual && explicit !== undefined && course.format !== 'video') notFound()
   const lessons = await orderedLessons(session, course.id)
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
@@ -36,16 +37,16 @@ export async function renderCourse({ params, searchParams }: { params: Promise<{
 
   if (contextual && explicit === undefined) {
     const first = course.format === 'video' ? videoLessons[0] : lessons[0]
-    return <PortalFrame signedIn courseSpace={{ home, title: course.title, section: 'home' }}>
+    return <PortalFrame signedIn courseSpace={{ home, title: course.title, section: 'home', brand: courseBrand }}>
       <PageHeading title={course.title} subtitle={course.description} />
-      <CourseSpaceCover brand={courseBrandForSyntheticFixture()} />
+      <CourseSpaceCover brand={courseBrand} />
       {first ? <Button href={`${home}/${first.id}`} variant="contained"
         sx={{ minHeight: 44, minWidth: 44 }}>להתחיל ללמוד</Button>
         : <Alert severity="info">אין שיעורים זמינים כרגע.</Alert>}
     </PortalFrame>
   }
 
-  return <PortalFrame signedIn courseSpace={contextual ? {home, title: course.title, section: 'lesson'} : undefined} wide={course.format === 'video'}>
+  return <PortalFrame signedIn courseSpace={contextual ? {home, title: course.title, section: 'lesson', brand: courseBrand} : undefined} wide={course.format === 'video'}>
     {course.format !== 'video' && !contextual && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
