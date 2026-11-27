@@ -9,7 +9,10 @@ mode="${1:?expected on or off}"
 db="course_survey_qa_$(openssl rand -hex 8)"
 export SURVEY_BROWSER_MODE="$mode"
 if [[ "$mode" == on ]]; then export SURVEY_NATIVE_LOCAL_PROOF=1; else unset SURVEY_NATIVE_LOCAL_PROOF; fi
-export SURVEY_APP_SHA="$(git rev-parse HEAD^)" SURVEY_FIXTURE_SHA="$(git rev-parse HEAD)"
+export SURVEY_APP_SHA="$(git rev-parse HEAD^^^)" SURVEY_FIXTURE_SHA="$(git rev-parse HEAD)"
+test "$(git rev-parse HEAD^)" = '74f9687f1cceddf1c639715428a713204397e918'
+test "$(git rev-parse HEAD^^)" = '6cee45d245d610b39f53fcb436b5c7fa77efe541'
+test "$(git rev-parse HEAD^^^)" = '41dc7b1d5ba55b5a783ef029df7a8f61eb22e124'
 app_port="${PROOF_APP_PORT:-8866}"
 export PROOF_BASE_URL="http://127.0.0.1:$app_port"
 umask 077

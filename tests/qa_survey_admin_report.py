@@ -55,7 +55,10 @@ with sync_playwright() as w:
         learner_page = learner.new_page()
         response = learner_page.goto(base + "/admin", wait_until="domcontentloaded")
         assert response is not None and response.status == 200
-        expect(learner_page.get_by_text("Unauthorized", exact=False).first).to_be_visible()
+        assert urlsplit(learner_page.url).netloc == u.netloc
+        assert urlsplit(learner_page.url).scheme == u.scheme
+        assert urlsplit(learner_page.url).path == "/admin/unauthorized"
+        expect(learner_page.get_by_role("heading", name="אין לך הרשאת ניהול", exact=True)).to_be_visible()
         expect(learner_page.get_by_role("heading", name=title)).to_have_count(0)
         response = learner_page.goto(base + f"/learn/{fixture['course']}", wait_until="domcontentloaded")
         assert response is not None and response.status == 200
