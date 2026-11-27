@@ -1,0 +1,76 @@
+name: Inert native course-space brand proof
+on:
+  pull_request:
+    branches: [validation/course-space-brand-native-recheck-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  native-brand:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/course-space-brand-native-recheck-once' && github.event.pull_request.base.sha == '4f9c79035752207d94cce16e1128c59abde60461'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out exact test-only head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Use pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Pin fixture and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^^)" = '4f9c79035752207d94cce16e1128c59abde60461'
+          test "$(git rev-parse HEAD^^^)" = '8a0f14865ba6a910835108514ce5a1eb488f2a56'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/course-space-brand-native-proof.yml'
+          test "$(git diff --name-only HEAD^^ HEAD^)" = 'tests/course-space-brand-native-proof.workflow-draft.yml'
+          git checkout --detach '4f9c79035752207d94cce16e1128c59abde60461'
+          test "$(git rev-parse HEAD)" = '4f9c79035752207d94cce16e1128c59abde60461'
+          test "$(git rev-parse HEAD^)" = '8a0f14865ba6a910835108514ce5a1eb488f2a56'
+          test -x "$PG_BIN/initdb"
+          test -x "$PG_BIN/pg_ctl"
+          command -v google-chrome
+          npm ci --include=dev --no-audit --no-fund
+          test -f node_modules/tsx/package.json
+          python3 -m venv "$RUNNER_TEMP/course-space-browser-venv"
+          "$RUNNER_TEMP/course-space-browser-venv/bin/python" -m pip install --only-binary=:all: --no-cache-dir --no-deps playwright==1.56.0 pyee==13.0.0 greenlet==3.2.4 typing-extensions==4.15.0
+          "$RUNNER_TEMP/course-space-browser-venv/bin/python" -m pip check
+      - name: Full typecheck and exact synthetic native/browser proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/course-space-loopback.cjs" <<'NODE'
+          // Smoke phase only. Block outbound TCP by default; allow process/Unix socket IPC and localhost.
+          const { Socket } = require('node:net')
+          const connect = Socket.prototype.connect
+          const local = new Set(['localhost', '127.0.0.1', '::1', '::ffff:127.0.0.1'])
+          
+          Socket.prototype.connect = function (...args) {
+            const first = Array.isArray(args[0]) ? args[0][0] : args[0]
+            if ((first && typeof first === 'object' && first.path !== undefined) ||
+                (typeof first === 'string' && !/^\d+$/.test(first))) {
+              return connect.apply(this, args)
+            }
+            const host = (first && typeof first === 'object'
+              ? first.host
+              : typeof args[1] === 'string' ? args[1] : null) || 'localhost'
+            if (!local.has(host.toLowerCase())) throw new Error('PR smoke blocked a non-loopback TCP connection')
+            return connect.apply(this, args)
+          }
+          NODE
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/course-space-loopback.cjs"
+          export PATH="$RUNNER_TEMP/course-space-browser-venv/bin:$PATH"
+          export PROOF_BROWSER="$(command -v google-chrome)"
+          export npm_config_offline=true
+          npm run typecheck
+          bash tests/run-course-space-brand-browser.sh
