@@ -30,6 +30,89 @@ def mark(event):
     print(datetime.now(timezone.utc).isoformat(), "SURVEY_REPORT_BROWSER", event, mode,
           "app=" + os.environ["SURVEY_APP_SHA"], "fixture=" + os.environ["SURVEY_FIXTURE_SHA"], flush=True)
 
+# Explicit diagnostic only; normal report acceptance below remains unchanged.
+def original_vs_fresh_admin():
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD^", "HEAD^^"], text=True).splitlines()
+    assert revision == ["6cee45d245d610b39f53fcb436b5c7fa77efe541", "41dc7b1d5ba55b5a783ef029df7a8f61eb22e124"]
+    assert mode == "off", "Original #44 failure scope is report OFF"
+    print("ADMIN_TRANSITION_DIAGNOSTIC app=" + revision[1] + " baseline=" + revision[0] +
+          " fixture=" + os.environ["SURVEY_FIXTURE_SHA"], flush=True)
+
+    def record(label, status, form=None):
+        stamp = datetime.now(timezone.utc).isoformat()
+        print(f"{stamp} ADMIN_TRANSITION {label} status={status} form={form}", flush=True)
+
+    with sync_playwright() as w:
+        browser = w.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
+
+        def context():
+            ctx = browser.new_context(locale="en-US", viewport={"width":1280,"height":900}, service_workers="block")
+            ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+            return ctx
+
+        def status_at(page, path, label, wait_until="domcontentloaded"):
+            response = page.goto(base + path, wait_until=wait_until, timeout=55000)
+            status = response.status if response else None
+            record(label, status)
+            return status
+
+        def native_form(page, label):
+            status = status_at(page, "/admin/login", label)
+            form = False
+            if status == 200:
+                try:
+                    for field in ("email","password"):
+                        expect(page.locator(f'input[name="{field}"]')).to_be_visible(timeout=7000)
+                    form = True
+                except AssertionError:
+                    pass
+            record(label + "-form", status, form)
+            return status, form
+
+        original, fresh = (None, False), (None, False)
+        try:
+            ctx = context()
+            page = ctx.new_page()
+            assert status_at(page,"/admin","original-guest","load") == 200
+            page.wait_for_url("**/admin/login**")
+            expect(page.get_by_role("heading",name="Synthetic survey report")).to_have_count(0)
+            login = ctx.request.post(base + "/api/users/login",data={
+                "email":fixture["email"],"password":fixture["password"],
+            })
+            record("original-learner-login",login.status)
+            assert login.ok and login.json()["user"]["role"] == "learner"
+            assert status_at(page,"/admin","original-learner-admin") == 200
+            expect(page).to_have_url(base + "/admin/unauthorized")
+            expect(page.get_by_role("heading",name="Synthetic survey report")).to_have_count(0)
+            assert status_at(page,f"/learn/{fixture['course']}","original-learner-course","load") == 200
+            expect(page.get_by_role("region",name="התקדמות בקורס",exact=True)).to_have_count(0)
+            ctx.clear_cookies()  # preserve #44 ordering in the same page and context
+            original = native_form(page,"original-after-clear")
+        except Exception as exc:
+            print("ADMIN_TRANSITION original incomplete: " + type(exc).__name__, flush=True)
+        try:
+            new_context = context()
+            fresh = native_form(new_context.new_page(),"fresh-comparison")
+            new_context.close()
+        except Exception as exc:
+            print("ADMIN_TRANSITION fresh incomplete: " + type(exc).__name__, flush=True)
+        finally:
+            browser.close()
+
+    if original == (200,True) and fresh == (200,True):
+        print("ADMIN_TRANSITION_COMPARISON no-failure-observed; not proof of root cause or report acceptance", flush=True)
+        return 0
+    if original[0] == 500 and fresh == (200,True):
+        print("ADMIN_TRANSITION_COMPARISON same-context 500 with fresh success; order/context-dependent signal", flush=True)
+    elif original[0] == fresh[0] == 500:
+        print("ADMIN_TRANSITION_COMPARISON both 500; not specific to retained browser context", flush=True)
+    else:
+        print("ADMIN_TRANSITION_COMPARISON incomplete-or-other-failure; inspect statuses and logs", flush=True)
+    return 1
+
+if os.environ.get("SURVEY_ADMIN_TRANSITION_DIAGNOSTIC") == "1":
+    raise SystemExit(original_vs_fresh_admin())
+
 with sync_playwright() as w:
     browser = w.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
     ctx = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900}, service_workers="block")
