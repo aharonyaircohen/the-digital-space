@@ -32,24 +32,45 @@ def mark(event):
 
 with sync_playwright() as w:
     browser = w.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
-    ctx = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900}, service_workers="block")
-    ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
-    page = ctx.new_page()
+    def context():
+        c = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900}, service_workers="block")
+        c.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
+        return c
+
     title = "Synthetic survey report"
+    email_selector = 'input[name="email"]'
     mark("START")
     try:
-        page.goto(base + "/admin")
-        page.wait_for_url("**/admin/login**")
-        expect(page.get_by_role("heading", name=title)).to_have_count(0)
-        learner_login = ctx.request.post(base + "/api/users/login", data={"email":fixture["email"], "password":fixture["password"]})
+        guest = context().new_page()
+        response = guest.goto(base + "/admin", wait_until="domcontentloaded")
+        assert response is not None and response.status == 200
+        assert urlsplit(guest.url).netloc == u.netloc and urlsplit(guest.url).path == "/admin/login"
+        expect(guest.locator(email_selector)).to_be_visible()
+        expect(guest.get_by_role("heading", name=title)).to_have_count(0)
+        print("REPORT_GUEST login=200 form=visible report=absent", flush=True)
+
+        learner = context()
+        learner_login = learner.request.post(base + "/api/users/login", data={"email":fixture["email"], "password":fixture["password"]})
         assert learner_login.ok and learner_login.json()["user"]["role"] == "learner"
-        page.goto(base + "/admin", wait_until="domcontentloaded")
-        expect(page.get_by_role("heading", name=title)).to_have_count(0)
-        page.goto(base + f"/learn/{fixture['course']}")
-        expect(page.get_by_role("region", name="התקדמות בקורס", exact=True)).to_have_count(0)
-        ctx.clear_cookies()
-        page.goto(base + "/admin/login")
-        page.locator('input[name="email"]').fill(fixture["admin"])
+        learner_page = learner.new_page()
+        response = learner_page.goto(base + "/admin", wait_until="domcontentloaded")
+        assert response is not None and response.status == 200
+        expect(learner_page.get_by_text("Unauthorized", exact=False).first).to_be_visible()
+        expect(learner_page.get_by_role("heading", name=title)).to_have_count(0)
+        response = learner_page.goto(base + f"/learn/{fixture['course']}", wait_until="domcontentloaded")
+        assert response is not None and response.status == 200
+        expect(learner_page.get_by_role("heading", name="Synthetic survey course", exact=True)).to_be_visible()
+        expect(learner_page.get_by_role("region", name="התקדמות בקורס", exact=True)).to_have_count(0)
+        print("REPORT_LEARNER unauthorized=visible course=200 progress=absent", flush=True)
+
+        page = context().new_page()
+        response = page.goto(base + "/admin/login", wait_until="domcontentloaded")
+        status = response.status if response else None
+        print(f"REPORT_FRESH_ADMIN login={status}", flush=True)
+        assert status == 200
+        assert urlsplit(page.url).netloc == u.netloc and urlsplit(page.url).path == "/admin/login"
+        expect(page.locator(email_selector)).to_be_visible()
+        page.locator(email_selector).fill(fixture["admin"])
         page.locator('input[name="password"]').fill(fixture["password"])
         page.locator('button[type="submit"]').click()
         page.wait_for_url(base + "/admin")
