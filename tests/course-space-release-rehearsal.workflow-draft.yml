@@ -1,0 +1,71 @@
+name: Bounded isolated course space release rehearsal
+on:
+  pull_request:
+    branches: [validation/course-release-sql-rehearsal-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/course-release-sql-rehearsal-once' && github.event.pull_request.base.sha == 'ffbcf8047cbc60c69e02dcdf3d60ccc64bebc1b0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PG_BIN: /usr/lib/postgresql/16/bin
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 'b3d41f887224e0f51c3d847e9387134c2a9f1718'
+          path: prior-runtime
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Verify commits and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^^)" = 'ffbcf8047cbc60c69e02dcdf3d60ccc64bebc1b0'
+          test "$(git rev-parse HEAD^^^)" = '8a0f14865ba6a910835108514ce5a1eb488f2a56'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/course-space-release-rehearsal.yml'
+          test "$(git diff --name-only HEAD^^ HEAD^)" = 'tests/course-space-release-rehearsal.workflow-draft.yml'
+          test "$(git -C prior-runtime rev-parse HEAD)" = 'b3d41f887224e0f51c3d847e9387134c2a9f1718'
+          git checkout --detach 'ffbcf8047cbc60c69e02dcdf3d60ccc64bebc1b0'
+          npm ci --include=dev --no-audit --no-fund
+          (cd prior-runtime && npm ci --include=dev --no-audit --no-fund)
+          test -f node_modules/tsx/package.json
+          test -f prior-runtime/node_modules/tsx/package.json
+      - name: Rehearse old, expanded, and rollback processes locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/course-release-loopback.cjs" <<'NODE'
+          // Smoke phase only. Block outbound TCP by default; allow process/Unix socket IPC and localhost.
+          const { Socket } = require('node:net')
+          const connect = Socket.prototype.connect
+          const local = new Set(['localhost', '127.0.0.1', '::1', '::ffff:127.0.0.1'])
+          
+          Socket.prototype.connect = function (...args) {
+            const first = Array.isArray(args[0]) ? args[0][0] : args[0]
+            if ((first && typeof first === 'object' && first.path !== undefined) ||
+                (typeof first === 'string' && !/^\d+$/.test(first))) {
+              return connect.apply(this, args)
+            }
+            const host = (first && typeof first === 'object'
+              ? first.host
+              : typeof args[1] === 'string' ? args[1] : null) || 'localhost'
+            if (!local.has(host.toLowerCase())) throw new Error('PR smoke blocked a non-loopback TCP connection')
+            return connect.apply(this, args)
+          }
+          NODE
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/course-release-loopback.cjs"
+          export npm_config_offline=true
+          npm run typecheck
+          bash tests/run-course-space-release-rehearsal.sh prior-runtime
