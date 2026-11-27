@@ -8,10 +8,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 test -x "$PG_BIN/initdb"
 test -x "$PROOF_BROWSER"
 expected='41dc7b1d5ba55b5a783ef029df7a8f61eb22e124'
-test "$(git rev-parse HEAD^)" = 'bce61de2306f3d03535144b141efe368718075c5'
-test "$(git rev-parse HEAD^^)" = '74f9687f1cceddf1c639715428a713204397e918'
-test "$(git rev-parse HEAD^^^)" = '6cee45d245d610b39f53fcb436b5c7fa77efe541'
-test "$(git rev-parse HEAD^^^^)" = "$expected"
+test "$(git rev-parse HEAD^)" = '5ac5b03a4bea6123940b421ec4c7c8146996706c'
+test "$(git rev-parse HEAD^^)" = 'bce61de2306f3d03535144b141efe368718075c5'
+test "$(git rev-parse HEAD^^^)" = '74f9687f1cceddf1c639715428a713204397e918'
+test "$(git rev-parse HEAD^^^^)" = '6cee45d245d610b39f53fcb436b5c7fa77efe541'
+test "$(git rev-parse HEAD^^^^^)" = "$expected"
 test -z "$(git status --porcelain --untracked-files=no)"
 git diff --exit-code "$expected" HEAD -- app auth collections migrations payload.config.ts staging
 unset SURVEY_NATIVE_LOCAL_PROOF SURVEY_NATIVE_ADMIN_PROOF PROGRESS_NATIVE_LOCAL_PROOF

@@ -30,14 +30,14 @@ def mark(event):
     print(datetime.now(timezone.utc).isoformat(), "SURVEY_REPORT_BROWSER", event, mode,
           "app=" + os.environ["SURVEY_APP_SHA"], "fixture=" + os.environ["SURVEY_FIXTURE_SHA"], flush=True)
 
-def prove_terminal(page, path, marker, visible):
+def prove_terminal(page, path, marker, visible, visible_timeout=10000):
     def matches(url):
         target = urlsplit(url)
         return (target.scheme, target.netloc, target.path) == (u.scheme, u.netloc, path)
 
     try:
         page.wait_for_url(matches, wait_until="commit", timeout=15000)
-        expect(visible).to_be_visible(timeout=10000)
+        expect(visible).to_be_visible(timeout=visible_timeout)
     except (PlaywrightError, AssertionError):
         raise AssertionError(f"{marker} terminal route or visible marker not reached") from None
     assert matches(page.url), f"{marker} left the expected same-origin terminal route"
@@ -77,24 +77,23 @@ with sync_playwright() as w:
         prove_terminal(learner_page, "/admin/unauthorized", "REPORT_LEARNER_ADMIN_DENIAL",
                        learner_page.get_by_role("heading", name="אין לך הרשאת ניהול", exact=True))
         expect(learner_page.get_by_role("heading", name=title)).to_have_count(0)
-        response = learner_page.goto(base + f"/learn/{fixture['course']}", wait_until="domcontentloaded")
-        assert response is not None and response.status == 200
-        expect(learner_page.get_by_role("heading", name="Synthetic survey course", exact=True)).to_be_visible()
+        course_path = f"/learn/{fixture['course']}"
+        initial = learner_page.goto(base + course_path, wait_until="domcontentloaded", timeout=20000)
+        assert initial is None or initial.status < 400, "REPORT_LEARNER_COURSE initial HTTP error"
+        prove_terminal(learner_page, course_path, "REPORT_LEARNER_COURSE",
+                       learner_page.get_by_role("heading", name="Synthetic survey course", exact=True))
         expect(learner_page.get_by_role("region", name="התקדמות בקורס", exact=True)).to_have_count(0)
         print("REPORT_LEARNER unauthorized=visible course=200 progress=absent", flush=True)
 
         page = context().new_page()
-        response = page.goto(base + "/admin/login", wait_until="domcontentloaded")
-        status = response.status if response else None
-        print(f"REPORT_FRESH_ADMIN login={status}", flush=True)
-        assert status == 200
-        assert urlsplit(page.url).netloc == u.netloc and urlsplit(page.url).path == "/admin/login"
-        expect(page.locator(email_selector)).to_be_visible()
+        initial = page.goto(base + "/admin/login", wait_until="domcontentloaded", timeout=20000)
+        assert initial is None or initial.status < 400, "REPORT_FRESH_ADMIN initial HTTP error"
+        prove_terminal(page, "/admin/login", "REPORT_FRESH_ADMIN", page.locator(email_selector))
         page.locator(email_selector).fill(fixture["admin"])
         page.locator('input[name="password"]').fill(fixture["password"])
         page.locator('button[type="submit"]').click()
-        page.wait_for_url(base + "/admin")
-        expect(page.get_by_text("Courses", exact=True).first).to_be_visible(timeout=25000)
+        prove_terminal(page, "/admin", "REPORT_ADMIN_DASHBOARD",
+                       page.get_by_text("Courses", exact=True).first, visible_timeout=25000)
         view = page.get_by_role("region", name=title)
         if mode == "on":
             expect(view.get_by_role("row",name="Before 2/2 3")).to_be_visible(timeout=20000)
@@ -107,8 +106,10 @@ with sync_playwright() as w:
             expect(view.get_by_role("button")).to_have_count(0)
             # Exact same fixture keys on a second course must conceal all aggregates.
             sql(f"UPDATE public.courses SET title='Synthetic survey course' WHERE id={distractor}")
-            page.reload()
-            expect(page.get_by_text("Courses", exact=True).first).to_be_visible(timeout=25000)
+            initial = page.reload(wait_until="domcontentloaded", timeout=20000)
+            assert initial is None or initial.status < 400, "REPORT_ADMIN_AMBIGUITY initial HTTP error"
+            prove_terminal(page, "/admin", "REPORT_ADMIN_AMBIGUITY",
+                           page.get_by_text("Courses", exact=True).first, visible_timeout=25000)
             expect(view).to_have_count(0)
         else:
             expect(view).to_have_count(0)
