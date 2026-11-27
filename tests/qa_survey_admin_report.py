@@ -23,8 +23,6 @@ def sql(query):
         capture_output=True, text=True, check=True, timeout=12,
     ).stdout.strip()
 assert sql("SELECT current_database() || ':' || host(inet_server_addr())") == db.path[1:] + ":127.0.0.1"
-distractor = fixture["distractor"]
-assert type(distractor) is int and 0 < distractor <= 2147483647
 
 def mark(event):
     print(datetime.now(timezone.utc).isoformat(), "SURVEY_REPORT_BROWSER", event, mode,
@@ -32,9 +30,12 @@ def mark(event):
 
 # Explicit diagnostic only; normal report acceptance below remains unchanged.
 def original_vs_fresh_admin():
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD^", "HEAD^^"], text=True).splitlines()
+    is_built = os.environ.get("SURVEY_ADMIN_PRODUCTION_DIAGNOSTIC") == "1"
+    refs = ["HEAD^^", "HEAD^^^"] if is_built else ["HEAD^", "HEAD^^"]
+    revision = subprocess.check_output(["git", "rev-parse", *refs], text=True).splitlines()
     assert revision == ["6cee45d245d610b39f53fcb436b5c7fa77efe541", "41dc7b1d5ba55b5a783ef029df7a8f61eb22e124"]
     assert mode == "off", "Original #44 failure scope is report OFF"
+    print("ADMIN_TRANSITION_SERVER " + ("production-build-pilots-off" if is_built else "next-dev"), flush=True)
     print("ADMIN_TRANSITION_DIAGNOSTIC app=" + revision[1] + " baseline=" + revision[0] +
           " fixture=" + os.environ["SURVEY_FIXTURE_SHA"], flush=True)
 
@@ -111,7 +112,14 @@ def original_vs_fresh_admin():
     return 1
 
 if os.environ.get("SURVEY_ADMIN_TRANSITION_DIAGNOSTIC") == "1":
+    course = fixture["course"]
+    assert type(course) is int and 0 < course <= 2147483647
+    assert isinstance(fixture["email"],str) and fixture["email"].endswith("@example.invalid")
+    assert isinstance(fixture["password"],str) and fixture["password"]
     raise SystemExit(original_vs_fresh_admin())
+
+distractor = fixture["distractor"]
+assert type(distractor) is int and 0 < distractor <= 2147483647
 
 with sync_playwright() as w:
     browser = w.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
