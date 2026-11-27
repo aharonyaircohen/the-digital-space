@@ -5,13 +5,18 @@ import { notFound, redirect } from 'next/navigation'
 import { Forbidden, getPayload } from 'payload'
 import { learnerRecordId } from './learner-record-id'
 
-export async function learnerSession(requested = '/learn') {
+export async function readLearnerIdentity() {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: stripGoogleAdminCookies(new Headers(await headers())) })
+  return { payload, user, overrideAccess: false as const }
+}
+
+export async function learnerSession(requested = '/learn') {
+  const { payload, user, overrideAccess } = await readLearnerIdentity()
   if (!user) redirect(requested === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(requested))
   // The UI is the learner entry point, not an alternate admin panel.
   if (user.role !== 'learner') redirect('/admin')
-  return { payload, user, overrideAccess: false as const }
+  return { payload, user, overrideAccess }
 }
 
 export function parseId(text: string) {
@@ -43,12 +48,17 @@ export async function orderedLessons(session: LearnerSession, courseId: number) 
   return lessons.sort((a, b) => (a.position ?? 100) - (b.position ?? 100) || a.id - b.id)
 }
 
-export async function enrolledCourse(session: LearnerSession, id: number) {
+export async function visibleEnrolledCourse(session: LearnerSession, id: number) {
   const { payload, user, overrideAccess } = session
   const docs = await visibleDocs(() => payload.find({
     collection: 'courses', user, overrideAccess, depth: 0, limit: 1,
     where: { id: { equals: id } },
   }))
-  if (!docs[0]) notFound()
-  return docs[0]
+  return docs[0] ?? null
+}
+
+export async function enrolledCourse(session: LearnerSession, id: number) {
+  const course = await visibleEnrolledCourse(session, id)
+  if (!course) notFound()
+  return course
 }
