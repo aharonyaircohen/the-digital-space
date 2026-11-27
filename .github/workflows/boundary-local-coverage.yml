@@ -1,0 +1,34 @@
+name: Exact boundary coverage baseline proof
+on:
+  pull_request:
+    branches: [validation/boundary-coverage-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  exact-local-coverage:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/boundary-coverage-baseline-proof' && github.event.pull_request.base.sha == '82e02dd84e1efe23fda4db37ca4e00e6f876345d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify exact same-repository wrapper ancestry
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select exact Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Measure six exact source paths and supplemental staging separately
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '82e02dd84e1efe23fda4db37ca4e00e6f876345d'
+          test "$(git rev-parse HEAD^^)" = '6e9eb12a56a00c641cbad10f38b210176f2b9b73'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/boundary-local-coverage.yml'
+          git checkout --detach '82e02dd84e1efe23fda4db37ca4e00e6f876345d'
+          test "$(git rev-parse HEAD)" = '82e02dd84e1efe23fda4db37ca4e00e6f876345d'
+          node --test tests/coverage-inventory.test.mjs
+          bash tests/run-local-coverage-baseline.sh
