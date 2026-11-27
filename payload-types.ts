@@ -160,6 +160,7 @@ export interface Course {
   id: number;
   title: string;
   description?: string | null;
+  spaceBrandPreset?: ('platform-neutral' | 'deep-green-ripple' | 'indigo-lines') | null;
   format: 'document' | 'video';
   state: 'draft' | 'published';
   updatedAt: string;
@@ -355,6 +356,7 @@ export interface UsersSelect<T extends boolean = true> {
 export interface CoursesSelect<T extends boolean = true> {
   title?: T;
   description?: T;
+  spaceBrandPreset?: T;
   format?: T;
   state?: T;
   updatedAt?: T;

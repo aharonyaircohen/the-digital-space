@@ -78,6 +78,17 @@ export const Courses: CollectionConfig = {
   fields: [
     {name: 'title', type: 'text', required: true},
     {name: 'description', type: 'textarea'},
+    {
+      name: 'spaceBrandPreset',
+      type: 'select',
+      label: 'Course space brand preset',
+      options: [
+        {label: 'Digital Space (neutral)', value: 'platform-neutral'},
+        {label: 'Deep green ripple', value: 'deep-green-ripple'},
+        {label: 'Indigo lines', value: 'indigo-lines'},
+      ],
+      admin: {description: 'Optional. Leave blank to use Digital Space branding.'},
+    },
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},

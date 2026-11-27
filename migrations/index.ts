@@ -5,6 +5,8 @@ import * as migration_20261125_201907_google_owner_admin from './20261125_201907
 
 import * as migration_20261125_203105_google_owner_binding from './20261125_203105_google_owner_binding';
 
+import * as migration_20261127_202207_add_course_space_brand_preset from './20261127_202207_add_course_space_brand_preset';
+
 export const migrations = [
   {
     up: migration_20261125_145835_initial_course_schema.up,
@@ -30,5 +32,10 @@ export const migrations = [
     up: migration_20261125_203105_google_owner_binding.up,
     down: migration_20261125_203105_google_owner_binding.down,
     name: '20261125_203105_google_owner_binding',
+  },
+  {
+    up: migration_20261127_202207_add_course_space_brand_preset.up,
+    down: migration_20261127_202207_add_course_space_brand_preset.down,
+    name: '20261127_202207_add_course_space_brand_preset',
   },
 ];
