@@ -1,0 +1,67 @@
+name: Bounded synthetic browser proof (one run)
+on:
+  pull_request:
+    branches: [validation/combined-browser-isolated-v2-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  synthetic-browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/combined-browser-isolated-v2-once' && github.event.pull_request.base.sha == 'bce61de2306f3d03535144b141efe368718075c5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out test-only head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Check out exact prior built OFF diagnostic separately
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '127969f2ebe69779f6f137c46fa50ae362f26430'
+          path: diagnostic-built
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Use pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Verify immutable inputs and install locked dependencies once
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^^)" = 'bce61de2306f3d03535144b141efe368718075c5'
+          test "$(git rev-parse HEAD^^^)" = '74f9687f1cceddf1c639715428a713204397e918'
+          test "$(git rev-parse HEAD^^^^)" = '6cee45d245d610b39f53fcb436b5c7fa77efe541'
+          test "$(git rev-parse HEAD^^^^^)" = '41dc7b1d5ba55b5a783ef029df7a8f61eb22e124'
+          test "$(git -C diagnostic-built rev-parse HEAD)" = '127969f2ebe69779f6f137c46fa50ae362f26430'
+          test "$(git -C diagnostic-built rev-parse HEAD^^^)" = '41dc7b1d5ba55b5a783ef029df7a8f61eb22e124'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/combined-browser-isolated-v2.yml'
+          cmp package-lock.json diagnostic-built/package-lock.json
+          test -x "$PG_BIN/initdb"
+          command -v google-chrome
+          python3 -m venv "$RUNNER_TEMP/combined-browser-venv"
+          npm ci --include=dev --no-audit --no-fund
+          "$RUNNER_TEMP/combined-browser-venv/bin/python" -m pip install --only-binary=:all: --no-cache-dir --no-deps playwright==1.56.0 pyee==13.0.0 greenlet==3.2.4 typing-extensions==4.15.0
+          "$RUNNER_TEMP/combined-browser-venv/bin/python" -m pip check
+          ln -s "$PWD/node_modules" diagnostic-built/node_modules
+      - name: Typecheck, built OFF acceptance, then separate reciprocal synthetic browser suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/combined-browser-venv/bin:$PATH"
+          export NODE_OPTIONS="--require=$PWD/tests/qa_loopback_tcp.cjs"
+          export PROOF_BROWSER="$(command -v google-chrome)"
+          export npm_config_offline=true
+          git -C diagnostic-built status --porcelain --untracked-files=no
+          git checkout --detach 'bce61de2306f3d03535144b141efe368718075c5'
+          npm run typecheck
+          bash diagnostic-built/tests/run-built-admin-transition.sh
+          bash tests/run-combined-synthetic-pilots.sh
