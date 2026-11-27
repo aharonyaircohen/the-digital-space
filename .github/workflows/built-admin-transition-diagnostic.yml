@@ -1,0 +1,56 @@
+name: Built-app original-vs-fresh admin transition diagnosis
+on:
+  pull_request:
+    branches: [validation/built-admin-transition-diagnostic-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  isolated-progress-browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/built-admin-transition-diagnostic-proof' && github.event.pull_request.base.sha == '127969f2ebe69779f6f137c46fa50ae362f26430'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PG_BIN: /usr/lib/postgresql/16/bin
+    steps:
+      - name: Check out wrapper and verify test-only diff
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 5
+          persist-credentials: false
+      - name: Select pinned Node version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact browser fixture and app parent, install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '127969f2ebe69779f6f137c46fa50ae362f26430'
+          test "$(git rev-parse HEAD^^)" = '9df04d1f28d8f99441378ff52e72da132883b832'
+          test "$(git rev-parse HEAD^^^)" = '6cee45d245d610b39f53fcb436b5c7fa77efe541'
+          test "$(git rev-parse HEAD^^^^)" = '41dc7b1d5ba55b5a783ef029df7a8f61eb22e124'
+          test "$(git diff --name-only HEAD^^ HEAD^ | LC_ALL=C sort)" = "$(printf '%s\n' tests/qa_survey_admin_report.py tests/run-built-admin-transition.sh tests/seed-built-admin-transition.mts | LC_ALL=C sort)"
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/built-admin-transition-diagnostic.yml tests/qa_loopback_tcp.cjs | LC_ALL=C sort)"
+          install -m 600 tests/qa_loopback_tcp.cjs "$RUNNER_TEMP/combined-loopback.cjs"
+          git checkout --detach '127969f2ebe69779f6f137c46fa50ae362f26430'
+          test -x "$PG_BIN/initdb"
+          command -v google-chrome
+          python3 -m venv "$RUNNER_TEMP/combined-browser-venv"
+          npm ci --include=dev --no-audit --no-fund
+          "$RUNNER_TEMP/combined-browser-venv/bin/python" -m pip install --only-binary=:all: --no-cache-dir --no-deps playwright==1.56.0 pyee==13.0.0 greenlet==3.2.4 typing-extensions==4.15.0
+          "$RUNNER_TEMP/combined-browser-venv/bin/python" -m pip check
+      - name: Typecheck then build and start exact app on disposable migrated PG
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/combined-browser-venv/bin:$PATH"
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/combined-loopback.cjs"
+          export PROOF_BROWSER="$(command -v google-chrome)"
+          export npm_config_offline=true
+          npm run typecheck
+          bash tests/run-built-admin-transition.sh
