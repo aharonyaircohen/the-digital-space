@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {courseBrandForSyntheticFixture as brand, courseBrandForPreset} from '../staging/course-brand-preset.ts'
+import {courseBrandForSyntheticFixture as brand, courseBrandForPreset} from '../staging/course-brand-preset'
 
 type Input = Parameters<typeof brand>[0]
 test('absent and non-fixture settings always use the neutral platform preset', () => {
