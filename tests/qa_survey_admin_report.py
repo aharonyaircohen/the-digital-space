@@ -3,7 +3,7 @@ import json, os, subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import sync_playwright, expect, Error as PlaywrightError
 
 base = os.environ["PROOF_BASE_URL"]
 u = urlsplit(base)
@@ -30,6 +30,26 @@ def mark(event):
     print(datetime.now(timezone.utc).isoformat(), "SURVEY_REPORT_BROWSER", event, mode,
           "app=" + os.environ["SURVEY_APP_SHA"], "fixture=" + os.environ["SURVEY_FIXTURE_SHA"], flush=True)
 
+def prove_terminal(page, path, marker, visible):
+    def matches(url):
+        target = urlsplit(url)
+        return (target.scheme, target.netloc, target.path) == (u.scheme, u.netloc, path)
+
+    try:
+        page.wait_for_url(matches, wait_until="commit", timeout=15000)
+        expect(visible).to_be_visible(timeout=10000)
+    except (PlaywrightError, AssertionError):
+        raise AssertionError(f"{marker} terminal route or visible marker not reached") from None
+    assert matches(page.url), f"{marker} left the expected same-origin terminal route"
+    # A client-side redirect may use Flight rather than a document response.
+    # Independently verify the terminal HTTP resource with the same cookies, without following redirects.
+    try:
+        response = page.request.get(page.url, max_redirects=0, timeout=10000)
+    except PlaywrightError:
+        raise AssertionError(f"{marker} terminal HTTP request failed") from None
+    print(f"{marker} terminal_http={response.status} visible=true", flush=True)
+    assert response.status == 200 and matches(response.url), f"{marker} terminal HTTP mismatch"
+
 with sync_playwright() as w:
     browser = w.chromium.launch(executable_path=os.environ.get("PROOF_BROWSER"), args=["--no-proxy-server"])
     def context():
@@ -42,10 +62,9 @@ with sync_playwright() as w:
     mark("START")
     try:
         guest = context().new_page()
-        response = guest.goto(base + "/admin", wait_until="domcontentloaded")
-        assert response is not None and response.status == 200
-        assert urlsplit(guest.url).netloc == u.netloc and urlsplit(guest.url).path == "/admin/login"
-        expect(guest.locator(email_selector)).to_be_visible()
+        initial = guest.goto(base + "/admin", wait_until="domcontentloaded", timeout=20000)
+        assert initial is None or initial.status < 400, "REPORT_GUEST initial HTTP error"
+        prove_terminal(guest, "/admin/login", "REPORT_GUEST", guest.locator(email_selector))
         expect(guest.get_by_role("heading", name=title)).to_have_count(0)
         print("REPORT_GUEST login=200 form=visible report=absent", flush=True)
 
@@ -53,12 +72,10 @@ with sync_playwright() as w:
         learner_login = learner.request.post(base + "/api/users/login", data={"email":fixture["email"], "password":fixture["password"]})
         assert learner_login.ok and learner_login.json()["user"]["role"] == "learner"
         learner_page = learner.new_page()
-        response = learner_page.goto(base + "/admin", wait_until="domcontentloaded")
-        assert response is not None and response.status == 200
-        assert urlsplit(learner_page.url).netloc == u.netloc
-        assert urlsplit(learner_page.url).scheme == u.scheme
-        assert urlsplit(learner_page.url).path == "/admin/unauthorized"
-        expect(learner_page.get_by_role("heading", name="אין לך הרשאת ניהול", exact=True)).to_be_visible()
+        initial = learner_page.goto(base + "/admin", wait_until="domcontentloaded", timeout=20000)
+        assert initial is None or initial.status < 400, "REPORT_LEARNER_ADMIN_DENIAL initial HTTP error"
+        prove_terminal(learner_page, "/admin/unauthorized", "REPORT_LEARNER_ADMIN_DENIAL",
+                       learner_page.get_by_role("heading", name="אין לך הרשאת ניהול", exact=True))
         expect(learner_page.get_by_role("heading", name=title)).to_have_count(0)
         response = learner_page.goto(base + f"/learn/{fixture['course']}", wait_until="domcontentloaded")
         assert response is not None and response.status == 200
