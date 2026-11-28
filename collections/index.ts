@@ -1,12 +1,13 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
-import { googleBindingEndpoints, passwordLoginAllowed } from '../auth/user-access'
+import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
+import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources } from '../students/enroll'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
@@ -49,8 +50,8 @@ export const Users: CollectionConfig = {
   admin: {
     useAsTitle: 'email',
     components: {
-      beforeListTable: ['./app/(payload)/admin/_components/learner-admin#CreateLearner'],
-      edit: { beforeDocumentControls: ['./app/(payload)/admin/_components/learner-admin#GoogleBinding'] },
+      beforeListTable: ['./app/(payload)/admin/_components/learner-admin#CreateLearner', './app/(payload)/admin/_components/students#StudentsLink'],
+      edit: {beforeDocumentControls: ['./app/(payload)/admin/_components/learner-admin#GoogleBinding']},
     },
   },
   endpoints: googleBindingEndpoints,
@@ -64,7 +65,20 @@ export const Users: CollectionConfig = {
      access: {create: () => false, update: () => false, read: () => false}},
     {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
-    {name: 'name', type: 'text', label: 'שם'},
+    {name: 'name', type: 'text', label: 'שם', maxLength: 120,
+     admin: {description: 'שם חובה בחשבון לומד.'}},
+    {name: 'phone', type: 'text', label: 'טלפון', maxLength: 64},
+    {name: 'marketingConsent', type: 'checkbox', label: 'הסכמה לדיוור', defaultValue: false},
+    {name: 'marketingConsentAt', type: 'date', label: 'מועד הסכמה לדיוור', admin: {readOnly: true},
+     access: {create: () => false, update: () => false}},
+    {name: 'source', type: 'select', label: 'מקור', defaultValue: 'manual',
+     options: studentSources.map((value, i) => ({value, label: ['ידני', 'ייבוא CSV', 'ייבוא Smoove', 'תשלום', 'אחר'][i]}))},
+    {name: 'externalIds', type: 'group', label: 'מזהים חיצוניים', fields: externalIdKeys.map((name, i) => ({
+      name, type: 'text', label: ['Smoove', 'Brevo', 'לקוח במערכת תשלומים'][i], index: true, maxLength: 160,
+    }))},
+    {name: 'notes', type: 'textarea', label: 'הערות'},
+    {name: 'manageLearnerEnrollments', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
     {name: 'googleBoundAt', type: 'date', admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
@@ -73,10 +87,17 @@ export const Users: CollectionConfig = {
      options: ['admin', 'learner'], saveToJWT: true},
   ],
   hooks: {
+    beforeOperation: [restrictProductionRecovery],
+    beforeChange: [({data, originalDoc}) => {
+      const previous = originalDoc?.marketingConsent === true
+      const consent = data.marketingConsent === undefined ? previous : data.marketingConsent === true
+      return {...data, marketingConsent: consent, marketingConsentAt: consentTimestamp(previous, consent,
+        originalDoc?.marketingConsentAt ?? null, () => new Date().toISOString())}
+    }],
     beforeLogin: [({user}) => {
       if (!passwordLoginAllowed(user)) throw new APIError('Invalid login credentials', 401, null, true)
     }],
-    beforeValidate: [async ({data, operation, req}) => {
+    beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {
           throw new APIError('Initial user creation requires the production bootstrap command.', 403, null, true)
@@ -87,13 +108,19 @@ export const Users: CollectionConfig = {
         const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
         if (totalDocs === 0) return {...data, role: 'admin'}
       }
-      if (operation === 'create' && req.user?.role === 'admin' && data?.role !== 'admin') {
-        const name = typeof data?.name === 'string' ? data.name.trim() : ''
-        if (!name) throw new APIError('יש להזין שם ללומד', 400, null, true)
-        const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : data?.email
-        return {...data, name, email, role: 'learner',
-          password: appEnvironment() === 'production' || !data?.password
-            ? randomBytes(32).toString('base64url') : data.password}
+      if (typeof data?.email === 'string') data.email = normalizeStudentEmail(data.email)
+      const role = data?.role ?? originalDoc?.role ?? 'learner'
+      if (role === 'learner') {
+        const name = Object.hasOwn(data ?? {}, 'name') ? data?.name : originalDoc?.name
+        const needsName = operation === 'create' || originalDoc?.role !== 'learner' ||
+          Object.hasOwn(data ?? {}, 'name')
+        if (needsName && (!name || typeof name !== 'string' || !name.trim())) {
+          throw new APIError('יש להזין שם ללומד', 400, null, true)
+        }
+        if (typeof data?.name === 'string') data.name = data.name.trim()
+        if (operation === 'create' && req.user?.role === 'admin' && (appEnvironment() === 'production' || !data?.password)) {
+          return {...data, role: 'learner', password: randomBytes(32).toString('base64url')}
+        }
       }
       return data
     }],
@@ -106,10 +133,16 @@ export const Courses: CollectionConfig = {
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
     {name: 'title', type: 'text', required: true},
+    {name: 'slug', type: 'text', unique: true, label: 'מזהה קורס לייבוא', maxLength: 100,
+     hooks: {beforeValidate: [({value}) => typeof value === 'string' ? value.trim().toLowerCase() || null : value]},
+     validate: (value: unknown) => !value || (typeof value === 'string' && /^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
+       ? true : 'יש להשתמש באותיות לטיניות קטנות, ספרות ומקפים, ולכלול אות אחת לפחות.'},
     {name: 'description', type: 'textarea'},
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
+    {name: 'manageCourseEnrollments', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#CourseEnrollments'}}},
   ],
   hooks: {
     beforeChange: [async ({data, originalDoc, operation, req}) => {

@@ -13,7 +13,7 @@ try {
     email: 'bootstrap-admin@example.invalid', password: 'synthetic-password-only-1', role: 'admin',
   }})
   const learner = await payload.create({collection: 'users', data: {
-    email: 'bootstrap-learner@example.invalid', password: 'synthetic-password-only-2', role: 'learner',
+    email: 'bootstrap-learner@example.invalid', password: 'synthetic-password-only-2', name: 'Proof learner', role: 'learner',
   }})
   await bootstrapSyntheticCourses(payload, learner.id, process.env.PAYLOAD_MEDIA_DIR!)
   const courses = await payload.find({collection: 'courses', pagination: false, depth: 0})

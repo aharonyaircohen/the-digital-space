@@ -5,7 +5,7 @@ import { importMap } from '../importMap'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
-import { publicBootstrapAllowed } from '../../../../staging/environment'
+import { appEnvironment, publicBootstrapAllowed } from '../../../../staging/environment'
 import { LogoutButton } from '../../../(learner)/_components/session-actions'
 
 type Args = {params: Promise<{segments: string[]}>, searchParams: Promise<Record<string, string | string[]>>}
@@ -15,6 +15,10 @@ export const generateMetadata = ({params, searchParams}: Args): Promise<Metadata
 export default async function Page({params, searchParams}: Args) {
   const {segments} = await params
   if (!publicBootstrapAllowed(segments)) notFound()
+  if (appEnvironment() === 'production' && segments?.some(segment => ['forgot-password', 'reset-password'].includes(segment))) {
+    const {user} = await (await getPayload({config})).auth({headers: await headers()})
+    if (user && user.role !== 'admin') notFound()
+  }
   const route = segments?.length === 1 ? segments[0] : ''
   if (route === 'login' || route === 'unauthorized' || route === 'logout') {
     const {user} = await (await getPayload({config})).auth({headers: await headers()})

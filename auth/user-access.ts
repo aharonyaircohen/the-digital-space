@@ -54,3 +54,22 @@ export const googleBindingEndpoints: Endpoint[] = [
   {path: '/:id/google-binding', method: 'get', handler: binding},
   {path: '/:id/google-binding', method: 'post', handler: binding},
 ]
+
+export const blockedRecoveryMessage = 'Password recovery is unavailable'
+
+export const restrictProductionRecovery: NonNullable<NonNullable<import('payload').CollectionConfig['hooks']>['beforeOperation']>[number] =
+  async ({args, operation, req}) => {
+    if (appEnvironment() !== 'production' || (operation !== 'forgotPassword' && operation !== 'resetPassword')) return args
+    const deny = () => new APIError(blockedRecoveryMessage, 404, null, true)
+    if (req.user && req.user.role !== 'admin') throw deny()
+    const data = args.data as {email?: string; token?: string}
+    const value = operation === 'forgotPassword'
+      ? typeof data.email === 'string' && data.email.trim().toLowerCase()
+      : typeof data.token === 'string' && data.token
+    if (!value || value.length > 254) throw deny()
+    const {rowCount} = await req.payload.db.pool.query(operation === 'forgotPassword'
+      ? "SELECT 1 FROM users WHERE email=$1 AND role='admin' AND NOT disabled"
+      : "SELECT 1 FROM users WHERE reset_password_token=$1 AND role='admin' AND NOT disabled", [value])
+    if (!rowCount) throw deny()
+    return args
+  }
