@@ -1,14 +1,24 @@
 import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 
-execFileSync('npm', ['exec', '--', 'payload', 'run', 'tests/google-learner-db.ts'], {
-  stdio: 'inherit',
-  timeout: 45_000,
-  env: {
-    ...process.env,
-    APP_ENV: 'production',
-    NODE_ENV: 'production',
-    SERVER_URL: 'https://test.example.invalid',
-    GOOGLE_CLIENT_ID: 'production-test-fixture',
-    GOOGLE_CLIENT_SECRET: 'production-test-fixture-secret',
-  },
-})
+// The dev-smoke DB uses schema push. Test OAuth against committed migrations,
+// which also provision the raw session tables that schema push does not manage.
+const database = new URL(process.env.DATABASE_URL)
+const name = 'google_learner_proof'
+execFileSync(path.join(process.env.PG_BIN, 'createdb'), [
+  '-h', database.hostname, '-p', database.port, '-U', decodeURIComponent(database.username), name,
+], {stdio: 'inherit', env: {...process.env, PGPASSWORD: decodeURIComponent(database.password)}})
+database.pathname = '/' + name
+const env = {
+  ...process.env,
+  APP_ENV: 'production',
+  NODE_ENV: 'production',
+  DATABASE_URL: database.href,
+  SERVER_URL: 'https://test.example.invalid',
+  GOOGLE_CLIENT_ID: 'production-test-fixture',
+  GOOGLE_CLIENT_SECRET: 'production-test-fixture-secret',
+}
+const run = (args, settings = env) => execFileSync('npm', args, {stdio: 'inherit', env: settings, timeout: 45_000})
+run(['run', 'migrate'])
+run(['run', 'create-admin'], {...env, ADMIN_EMAIL: 'admin@proof.invalid', ADMIN_PASSWORD: process.env.PROOF_ADMIN_PASSWORD})
+run(['exec', '--', 'payload', 'run', 'tests/google-learner-db.ts'])
