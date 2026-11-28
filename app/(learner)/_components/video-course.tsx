@@ -15,16 +15,19 @@ import ListItemButton from '@mui/material/ListItemButton'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import type { ProgressSummary } from '../../../progress/domain'
+import { LessonProgress } from './lesson-progress'
 import { courseArt } from './course-art'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
 
 type VideoLesson = { id: number; title: string; videoId: string }
 
-export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
+export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress }: {
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
   initialLessonId?: number
+  progress: ProgressSummary
 }) {
   const uid = useId()
   const lessonsTrigger = useRef<HTMLButtonElement>(null)
@@ -37,6 +40,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
   const [choice, setChoice] = useState<{ key: string; id: number }>()
   const [activeKey, setActiveKey] = useState<string>()
   const [readyKey, setReadyKey] = useState<string>()
+  const [summary, setSummary] = useState(progress)
   // Keep the initial HTML deterministic and never load YouTube during restoration.
   useEffect(() => {
     const id = initialLessonId ?? readVideoSelection(storageKey)
@@ -145,6 +149,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId }: {
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
+      {readyKey === storageKey && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary} onSummary={setSummary} />}
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>

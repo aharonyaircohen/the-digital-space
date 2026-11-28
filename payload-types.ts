@@ -72,6 +72,8 @@ export interface Config {
     lessons: Lesson;
     enrollments: Enrollment;
     media: Media;
+    'lesson-progress': LessonProgress;
+    'domain-events': DomainEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -84,6 +86,8 @@ export interface Config {
     lessons: LessonsSelect<false> | LessonsSelect<true>;
     enrollments: EnrollmentsSelect<false> | EnrollmentsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    'lesson-progress': LessonProgressSelect<false> | LessonProgressSelect<true>;
+    'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -190,6 +194,7 @@ export interface Lesson {
   id: number;
   course: number | Course;
   title: string;
+  state: 'published' | 'draft';
   /**
    * Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.
    */
@@ -257,6 +262,46 @@ export interface Enrollment {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lesson-progress".
+ */
+export interface LessonProgress {
+  id: number;
+  user: number | User;
+  lesson: number | Lesson;
+  status: 'not_started' | 'in_progress' | 'completed';
+  firstViewedAt?: string | null;
+  completedAt?: string | null;
+  lastViewedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "domain-events".
+ */
+export interface DomainEvent {
+  id: number;
+  type: 'lesson_completed' | 'course_completed';
+  userId: number;
+  courseId: number;
+  payload:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  idempotencyKey: string;
+  attempts: number;
+  lastError?: string | null;
+  processedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -298,6 +343,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'lesson-progress';
+        value: number | LessonProgress;
+      } | null)
+    | ({
+        relationTo: 'domain-events';
+        value: number | DomainEvent;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -402,6 +455,7 @@ export interface CoursesSelect<T extends boolean = true> {
 export interface LessonsSelect<T extends boolean = true> {
   course?: T;
   title?: T;
+  state?: T;
   position?: T;
   youtubeUrl?: T;
   body?: T;
@@ -438,6 +492,36 @@ export interface MediaSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lesson-progress_select".
+ */
+export interface LessonProgressSelect<T extends boolean = true> {
+  user?: T;
+  lesson?: T;
+  status?: T;
+  firstViewedAt?: T;
+  completedAt?: T;
+  lastViewedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "domain-events_select".
+ */
+export interface DomainEventsSelect<T extends boolean = true> {
+  type?: T;
+  userId?: T;
+  courseId?: T;
+  payload?: T;
+  idempotencyKey?: T;
+  attempts?: T;
+  lastError?: T;
+  processedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

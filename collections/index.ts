@@ -77,6 +77,8 @@ export const Users: CollectionConfig = {
       name, type: 'text', label: ['Smoove', 'Brevo', 'לקוח במערכת תשלומים'][i], index: true, maxLength: 160,
     }))},
     {name: 'notes', type: 'textarea', label: 'הערות'},
+    {name: 'learnerProgressReport', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/progress-report#LearnerProgressReport'}}},
     {name: 'manageLearnerEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
@@ -141,6 +143,8 @@ export const Courses: CollectionConfig = {
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
+    {name: 'courseProgressReport', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
     {name: 'manageCourseEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#CourseEnrollments'}}},
   ],
@@ -153,7 +157,7 @@ export const Courses: CollectionConfig = {
       for (let page = 1; ; page += 1) {
         const lessons = await req.payload.find({
           collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 50, page, sort: 'id',
-          where: {course: {equals: originalDoc.id}},
+          where: {and: [{course: {equals: originalDoc.id}}, {state: {equals: 'published'}}]},
           select: {youtubeUrl: true, body: true},
         })
         if (hasReadyLesson(format, lessons.docs)) return data
@@ -167,10 +171,15 @@ export const Lessons: CollectionConfig = {
   slug: 'lessons',
   defaultSort: ['position', 'id'],
   admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'updatedAt']},
-  access: {read: courseChildRead, create: admin, update: admin, delete: admin},
+  access: {read: async args => {
+    const scope = await courseChildRead(args)
+    return typeof scope === 'object' ? {and: [scope, isPublished]} : scope
+  }, create: admin, update: admin, delete: admin},
   fields: [
     {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
     {name: 'title', type: 'text', required: true},
+    {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
+     options: [{value: 'published', label: 'מפורסם'}, {value: 'draft', label: 'טיוטה'}]},
     {
       name: 'position',
       type: 'number',
@@ -197,7 +206,7 @@ export const Lessons: CollectionConfig = {
       const value = (field: string) => data && Object.hasOwn(data, field) ? data[field] : originalDoc?.[field]
       const relation = value('course')
       const courseId = typeof relation === 'object' && relation !== null ? relation.id : relation
-      if (!courseId) return data // The required relationship field reports the error.
+      if (!courseId || value('state') === 'draft') return data
       const course = await req.payload.findByID({
         collection: 'courses', id: courseId, req, overrideAccess: true, depth: 0,
       })

@@ -1,7 +1,8 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { csvByteLimit, csvFields, encodeStudentCsv, readStudentCsv, studentCsvRows, type CsvMapping } from './csv'
 import { createEnrollStudent, StudentInputError, validCourseId, type StudentInput } from './enroll'
-import { studentRepository, studentTransaction } from './postgres'
+import { studentRepository } from './postgres'
+import { inTransaction } from '../database/transaction'
 
 const route = '/students'
 const privateHeaders = {'Cache-Control': 'no-store'}
@@ -106,7 +107,7 @@ const post: Endpoint['handler'] = async req => {
     if (data.action === 'enroll' || data.action === 'unenroll') {
       const learner = id(data.learnerId)
       const course = id(data.courseId)
-      await studentTransaction(pool, async db => {
+      await inTransaction(pool, async db => {
         const exists = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' FOR UPDATE", [learner])
         if (!exists.rowCount) throw bad('לומד לא נמצא.')
         const repository = studentRepository(db, true)
@@ -142,7 +143,7 @@ const post: Endpoint['handler'] = async req => {
     }
     const errors = results.filter(row => 'error' in row).length
     if (data.action === 'preview' || errors || !valid.length) return json({confirmed: false, errors, rows: results})
-    return json(await studentTransaction(pool, async db => {
+    return json(await inTransaction(pool, async db => {
       const writeStudent = createEnrollStudent(studentRepository(db, true))
       const counts = {create: 0, update: 0, unchanged: 0, enroll: 0}
       for (const {input} of valid.sort((a, b) => a.input.email < b.input.email ? -1 : a.input.email > b.input.email ? 1 : 0)) {

@@ -1,7 +1,9 @@
+import { LearnerProgressReport as LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
 import { LearnerEnrollments as LearnerEnrollments_4376bc89fd0989811037614de2d35749 } from '../../../app/(payload)/admin/_components/student-enrollments'
 import { CreateLearner as CreateLearner_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { StudentsLink as StudentsLink_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { GoogleBinding as GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
+import { CourseProgressReport as CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
 import { CourseEnrollments as CourseEnrollments_4376bc89fd0989811037614de2d35749 } from '../../../app/(payload)/admin/_components/student-enrollments'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -32,10 +34,12 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "./app/(payload)/admin/_components/progress-report#LearnerProgressReport": LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426,
   "./app/(payload)/admin/_components/student-enrollments#LearnerEnrollments": LearnerEnrollments_4376bc89fd0989811037614de2d35749,
   "./app/(payload)/admin/_components/learner-admin#CreateLearner": CreateLearner_3986fbf88c55bd2d6eee5b78fe101267,
   "./app/(payload)/admin/_components/students#StudentsLink": StudentsLink_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/learner-admin#GoogleBinding": GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267,
+  "./app/(payload)/admin/_components/progress-report#CourseProgressReport": CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426,
   "./app/(payload)/admin/_components/student-enrollments#CourseEnrollments": CourseEnrollments_4376bc89fd0989811037614de2d35749,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,

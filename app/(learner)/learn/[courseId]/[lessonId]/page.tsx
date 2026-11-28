@@ -9,6 +9,8 @@ import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { youtubeVideoId } from '../../../../../collections/youtube-url'
+import { LessonProgress } from '../../../_components/lesson-progress'
+import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
@@ -32,6 +34,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const lesson = docs[0]
   if (!lesson) notFound()
 
+  const progress = readCourseProgress(await learnerCourseProgress(payload.db.pool, user.id, [course.id]), course.id)
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
   const pdfHref = protectedPdfHref(media, course.id, payload.config.serverURL)
   const adjacent = [
@@ -59,6 +62,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
           </Stack>
         </CardContent>
       </Card>}
+      <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
       {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
           {adjacent.map(({ lesson: neighbor, label, key }) => (

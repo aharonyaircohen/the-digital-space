@@ -8,6 +8,8 @@ import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
+import { learnerCourseProgress, readCourseProgress } from '../../../../progress/postgres'
+import { ProgressMeter } from '../../_components/progress-meter'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
@@ -19,7 +21,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     ? `/learn/${id}/${explicit}` : `/learn/${id}`
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
-  const lessons = await orderedLessons(session, course.id)
+  const [lessons, progressRows] = await Promise.all([
+    orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
+  ])
+  const progress = readCourseProgress(progressRows, course.id)
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
     const videoId = youtubeVideoId(youtubeUrl)
     return videoId ? [{id, title, videoId}] : []
@@ -29,12 +34,14 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     : undefined
   if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
 
+  const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
   return <PortalFrame signedIn wide={course.format === 'video'}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
-    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
+    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
+      <ProgressMeter summary={progress} />
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>
       {lessons.length === 0 ? <Alert severity="info">עדיין לא נוספו שיעורים לקורס.</Alert> : (
         <Paper variant="outlined">
