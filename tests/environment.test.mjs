@@ -9,6 +9,7 @@ import {
   proofDistDir,
   publicBootstrapAllowed,
   readAppConfig,
+  readMediaStorage,
 } from '../staging/environment.ts'
 
 const production = {
@@ -16,7 +17,10 @@ const production = {
   DATABASE_URL: 'postgresql://app:example@database.internal/course_hub',
   PAYLOAD_SECRET: 'x'.repeat(32),
   SERVER_URL: 'https://courses.example.com',
-  PAYLOAD_MEDIA_DIR: '/var/data/media',
+  R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+  R2_BUCKET: 'private-media',
+  R2_ACCESS_KEY_ID: 'fixture-key',
+  R2_SECRET_ACCESS_KEY: 'fixture-secret',
 }
 
 test('production ignores demo and benchmark flags even on the former demo host', () => {
@@ -42,12 +46,12 @@ test('production ignores demo and benchmark flags even on the former demo host',
   assert.equal(publicBootstrapAllowed(['users', 'reset-password'], env), true)
 })
 
-test('production fails before boot when database, secret, URL or media configuration is missing', () => {
+test('production fails before boot when database, secret, URL or R2 configuration is missing', () => {
   for (const [name, message] of [
     ['DATABASE_URL', /DATABASE_URL/],
     ['PAYLOAD_SECRET', /PAYLOAD_SECRET/],
     ['SERVER_URL', /SERVER_URL/],
-    ['PAYLOAD_MEDIA_DIR', /PAYLOAD_MEDIA_DIR/],
+    ...['R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'].map(name => [name, new RegExp(name)]),
   ]) {
     assert.throws(() => readAppConfig({ ...production, [name]: undefined }), message)
   }
@@ -80,4 +84,31 @@ test('local and legacy Render staging keep their separate behavior', () => {
   assert.equal(readAppConfig(staging).serverURL, 'https://tdspace.onrender.com')
   assert.equal(isTdspaceStaging(staging), true)
   assert.equal(publicBootstrapAllowed(['users', 'reset-password'], staging), false)
+})
+
+test('R2 is opt-in outside production and uses the private Cloudflare endpoint', () => {
+  assert.deepEqual(readMediaStorage({ APP_ENV: 'local' }), { kind: 'disk', directory: 'media' })
+  assert.deepEqual(readMediaStorage({
+    APP_ENV: 'staging', PAYLOAD_MEDIA_DIR: '/tmp/demo-media',
+  }), { kind: 'disk', directory: '/tmp/demo-media' })
+  assert.throws(() => readMediaStorage({ R2_BUCKET: 'private-media' }), /R2_ACCOUNT_ID/)
+  const env = { ...production, R2_PUBLIC_URL: 'https://public.example.com' }
+  for (const APP_ENV of ['local', 'staging', 'production']) {
+    const config = readMediaStorage({ ...env, APP_ENV })
+    assert.deepEqual(config, {
+      kind: 'r2',
+      endpoint: 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com',
+      bucket: 'private-media',
+      accessKeyId: 'fixture-key',
+      secretAccessKey: 'fixture-secret',
+    })
+  }
+})
+
+test('S3 fixture endpoints are restricted to local development loopback', () => {
+  const env = { ...production, APP_ENV: 'local', R2_LOCAL_ENDPOINT: 'http://127.0.0.1:9581' }
+  assert.equal(readMediaStorage(env).endpoint, env.R2_LOCAL_ENDPOINT)
+  assert.throws(() => readMediaStorage({ ...env, R2_LOCAL_ENDPOINT: 'http://outside.example:9581' }), /loopback/)
+  assert.match(readMediaStorage({ ...env, NODE_ENV: 'production' }).endpoint, /cloudflarestorage\.com$/)
+  assert.match(readMediaStorage({ ...env, APP_ENV: 'production' }).endpoint, /cloudflarestorage\.com$/)
 })

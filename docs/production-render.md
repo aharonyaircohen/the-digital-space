@@ -1,9 +1,10 @@
 # Deploy the production service on Render
 
-1. After the production PR lands on `main`, create a Render Blueprint for this repository and set its Blueprint path to `render.production.yaml`. Review the paid Starter web service, Basic-256mb PostgreSQL database and 1 GB disk. Use new production resources and keep the free tdspace Blueprint on its existing path.
-2. Set `PAYLOAD_SECRET` to a new random value of at least 32 characters and set `SERVER_URL` to the production HTTPS origin, such as the Render service URL or a configured custom domain. Render supplies `DATABASE_URL` from the new database and `PORT` from the web runtime. The Blueprint sets Node 24, `APP_ENV=production`, and `PAYLOAD_MEDIA_DIR=/var/data/media` on the mounted disk. See [the environment example](../.env.example) for all variables.
-3. Deploy `main` manually. Render runs a locked npm install and build, runs `npm run migrate` in the pre-deploy phase, and starts the app only after migrations succeed. Verify `GET /api/health` returns 200. This checks PostgreSQL connectivity and returns 503 if the database cannot answer.
-4. Open the deployed service's Render shell and run the one-time admin bootstrap. Supply a unique email and a strong password when prompted. The command requires a migrated database with an empty users table and refuses a repeat run without changing existing users.
+1. In Cloudflare R2, create a private production bucket. Leave public development URLs and custom public domains disabled. Create an R2 API token with **Object Read & Write** restricted to that bucket, and record the account ID, bucket name, access key ID, and secret access key. Uploads and downloads pass through same-origin Payload routes, so the bucket needs no browser CORS policy.
+2. After the production PR lands on `main`, create a Render Blueprint for this repository and set its Blueprint path to `render.production.yaml`. Review the paid Starter web service and Basic-256mb PostgreSQL database. Use new production resources and keep the free tdspace Blueprint on its existing path.
+3. Set `PAYLOAD_SECRET` to a new random value of at least 32 characters and set `SERVER_URL` to the production HTTPS origin, such as the Render service URL or a configured custom domain. Render supplies `DATABASE_URL` from the new database and `PORT` from the web runtime. Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` using the private bucket credentials. The Blueprint sets Node 24 and `APP_ENV=production`. See [the environment example](../.env.example) for all variables.
+4. Deploy `main` manually. Render runs a locked npm install and build, runs `npm run migrate` in the pre-deploy phase, and starts the app only after migrations succeed. Verify `GET /api/health` returns 200. This checks PostgreSQL connectivity and returns 503 if the database cannot answer.
+5. Open the deployed service's Render shell and run the one-time admin bootstrap. Supply a unique email and a strong password when prompted. The command requires a migrated database with an empty users table and refuses a repeat run without changing existing users.
 
    ```bash
    (
@@ -15,6 +16,16 @@
    )
    ```
 
-5. Sign in at `/admin/login` using native Payload credentials. Verify the production service uses the intended origin, migrations, and disk. Confirm the synthetic preview and Google login endpoints return 404.
+6. Sign in at `/admin/login` using native Payload credentials. Verify the production service uses the intended origin and migrations, and verify an uploaded PDF downloads only through the authorized app path. Confirm the synthetic preview and Google login endpoints return 404.
 
-Open operational questions include the canonical domain, email delivery for password resets, and media backup and restore policy. The attached disk limits the service to one instance. Multi-instance deployments would require shared media storage.
+Open operational questions include the canonical domain, email delivery for password resets, and media backup and restore policy.
+
+## Move existing disk media before cutover
+
+Keep the old deployment and its disk or a backup available. Pause upload edits and deletions during the copy. From a checkout of the R2 version that can reach the existing database and source directory, set the destination bucket credentials and `PAYLOAD_MEDIA_DIR` to the old upload directory. Set the app environment and other config for that database. Run:
+
+```bash
+npm run media:migrate-to-r2
+```
+
+The command follows media rows in PostgreSQL, preserves object names and content types, and never modifies local files or database rows. It conditionally creates missing objects, verifies existing bytes when the local source is available, and exits on a missing source and object or a mismatch. Rerun while the source remains available to verify the copy. Then deploy the R2 version, test enrolled and denied downloads, and retire the old disk only after confirming the backup and cutover.
