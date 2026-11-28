@@ -1,5 +1,5 @@
-import { inTransaction, type Connection, type Pool } from '../database/transaction'
-import { createEnrollStudent, StudentInputError, type StudentInput, type StudentRepository, type StudentWrite } from './enroll'
+import { inTransaction, type Connection, type Pool } from '../database/transaction.ts'
+import { createEnrollStudent, StudentInputError, type StudentInput, type StudentRepository, type StudentWrite } from './enroll.ts'
 
 export function studentRepository(db: Pick<Connection, 'query'>, write: boolean): StudentRepository {
   const columns = `id, role, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",

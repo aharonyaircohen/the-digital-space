@@ -8,6 +8,7 @@ import * as migration_20261128_160604_google_learner_auth from './20261128_16060
 import * as migration_20261128_162713_student_management from './20261128_162713_student_management';
 import * as migration_20261128_164743_learner_progress from './20261128_164743_learner_progress';
 import * as migration_20261128_172046_course_surveys from './20261128_172046_course_surveys';
+import * as migration_20261128_174131_integrations from './20261128_174131_integrations';
 
 export const migrations = [
   {
@@ -58,6 +59,11 @@ export const migrations = [
   {
     up: migration_20261128_172046_course_surveys.up,
     down: migration_20261128_172046_course_surveys.down,
-    name: '20261128_172046_course_surveys'
+    name: '20261128_172046_course_surveys',
+  },
+  {
+    up: migration_20261128_174131_integrations.up,
+    down: migration_20261128_174131_integrations.down,
+    name: '20261128_174131_integrations'
   },
 ];

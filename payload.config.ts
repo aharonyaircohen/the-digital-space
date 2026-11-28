@@ -12,6 +12,8 @@ import { LessonProgressRecords, DomainEvents } from './progress/collections'
 import { progressEndpoints } from './progress/endpoints'
 import { SurveyResponses } from './surveys/collection'
 import { surveyEndpoints } from './surveys/endpoints'
+import { WebhookInbox } from './integrations/collections'
+import { integrationEndpoints } from './integrations/endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -24,8 +26,8 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -39,7 +41,11 @@ export default buildConfig({
       for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
       }
+      const inbox = adapter.rawTables.webhook_inbox.columns
+      inbox.error = {...inbox.error, type: 'text'}
+      inbox.receivedAt = {...inbox.receivedAt, default: sql`now()`}
       const outbox = adapter.rawTables.domain_events.columns
+      outbox.nextAttemptAt = {...outbox.nextAttemptAt, default: sql`now()`}
       outbox.lastError = {...outbox.lastError, type: 'text'}
       for (const name of ['userId', 'courseId', 'attempts']) {
         outbox[name] = {...outbox[name], type: 'integer'}
@@ -51,6 +57,9 @@ export default buildConfig({
         table: schema.tables.domain_events,
         extraConfig: table => ({
           pending: index('domain_events_processed_at_idx').on(table.processedAt).where(sql`${table.processedAt} IS NULL`),
+          due: index('domain_events_due_idx').on(table.nextAttemptAt, table.id).where(
+            sql`${table.processedAt} IS NULL AND ${table.status} IN ('pending','failed')`,
+          ),
         }),
       })
       return schema

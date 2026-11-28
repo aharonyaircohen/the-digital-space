@@ -12,7 +12,8 @@
     "start": "next start --hostname 0.0.0.0",
     "create-admin": "payload run deployment/create-admin.ts",
     "migrate": "payload migrate",
-    "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts"
+    "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts",
+    "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts"
   },
   "keywords": [],
   "author": "",
@@ -37,6 +38,7 @@
     "jose": "5.10.0",
     "next": "16.4.5",
     "payload": "3.94.2",
+    "pg": "8.20.0",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "stylis": "4.4.0"
