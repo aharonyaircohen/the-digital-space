@@ -3,7 +3,7 @@ WORKDIR /app
 COPY ops/backup-runtime/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM postgres:16-bookworm
+FROM postgres:16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules

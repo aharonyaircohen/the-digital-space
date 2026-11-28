@@ -9,6 +9,7 @@ import * as migration_20261128_162713_student_management from './20261128_162713
 import * as migration_20261128_164743_learner_progress from './20261128_164743_learner_progress';
 import * as migration_20261128_172046_course_surveys from './20261128_172046_course_surveys';
 import * as migration_20261128_174131_integrations from './20261128_174131_integrations';
+import * as migration_20261128_190855_unique_smoove_id from './20261128_190855_unique_smoove_id';
 
 export const migrations = [
   {
@@ -64,6 +65,11 @@ export const migrations = [
   {
     up: migration_20261128_174131_integrations.up,
     down: migration_20261128_174131_integrations.down,
-    name: '20261128_174131_integrations'
+    name: '20261128_174131_integrations',
+  },
+  {
+    up: migration_20261128_190855_unique_smoove_id.up,
+    down: migration_20261128_190855_unique_smoove_id.down,
+    name: '20261128_190855_unique_smoove_id'
   },
 ];

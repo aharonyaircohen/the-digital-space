@@ -41,12 +41,13 @@ test('creates once, normalizes email and deduplicates courses; rerun is a no-op'
 test('updates profile and adds only missing enrollments while retaining omitted data', async () => {
   const db = fixture()
   await db.enroll({...base, phone: '+97255', externalIds: {smooveId: 's1', brevoId: 'b1'}})
-  const result = await db.enroll({...base, name: 'נועה כהן', courseIds: [2, 3], source: 'csv_import', externalIds: {smooveId: 's2'}})
+  await assert.rejects(db.enroll({...base, source: 'csv_import', externalIds: {smooveId: 's2'}}), /אינו ניתן להחלפה/)
+  const result = await db.enroll({...base, name: 'נועה כהן', courseIds: [2, 3], source: 'csv_import', externalIds: {smooveId: 's1'}})
   assert.deepEqual(result, {action: 'update', studentId: 1, addedCourseIds: [3]})
   const student = db.students.get('learner@example.com')
   assert.equal(student.name, 'נועה כהן')
   assert.equal(student.phone, '+97255')
-  assert.deepEqual(student.externalIds, {smooveId: 's2', brevoId: 'b1'})
+  assert.deepEqual(student.externalIds, {smooveId: 's1', brevoId: 'b1'})
   assert.deepEqual(db.enrollments.get(1), [1, 2, 3])
 })
 

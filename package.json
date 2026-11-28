@@ -15,7 +15,9 @@
     "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts",
     "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts",
     "backup:restore-check": "node --env-file-if-exists=.env ops/backup-cli.ts restore-check",
-    "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create"
+    "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create",
+    "pilot:seed": "payload run staging/pilot-seed.ts",
+    "pilot:smoke": "node --env-file-if-exists=.env staging/pilot-smoke.mjs"
   },
   "keywords": [],
   "author": "",

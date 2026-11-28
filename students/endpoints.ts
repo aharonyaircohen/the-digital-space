@@ -1,7 +1,8 @@
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
-import { csvByteLimit, csvFields, encodeStudentCsv, readStudentCsv, studentCsvRows, type CsvMapping } from './csv'
+import { csvByteLimit, csvFields, encodeStudentCsv, studentCsvRows, type CsvMapping } from './csv'
 import { createEnrollStudent, StudentInputError, validCourseId, type StudentInput } from './enroll'
 import { studentRepository } from './postgres'
+import { inspectSmoove, smooveRows } from './smoove'
 import { inTransaction } from '../database/transaction'
 
 const route = '/students'
@@ -118,7 +119,7 @@ const post: Endpoint['handler'] = async req => {
       return json({ok: true})
     }
     if (typeof data.csv !== 'string' || Buffer.byteLength(data.csv) > csvByteLimit) throw bad('נדרש קובץ CSV בנפח של עד 2MB.')
-    if (data.action === 'columns') return json({columns: readStudentCsv(data.csv).columns})
+    if (data.action === 'columns') return json(inspectSmoove(data.csv))
     if (data.action !== 'preview' && data.action !== 'confirm') throw bad('פעולה לא מוכרת.')
     const {rows: known} = await pool.query('SELECT id,slug FROM courses')
     const courseMap = new Map<string, number>()
@@ -126,16 +127,23 @@ const post: Endpoint['handler'] = async req => {
       courseMap.set(String(course.id), course.id)
       if (course.slug) courseMap.set(course.slug, course.id)
     }
-    const parsed = studentCsvRows(data.csv, data.mapping as CsvMapping, courseMap)
+    const parsed = data.preset === 'smoove'
+      ? smooveRows(data.csv, data.tags, new Map(known.filter(course => course.slug).map(course => [course.slug, course.id])))
+      : studentCsvRows(data.csv, data.mapping as CsvMapping, courseMap)
     const previewStudent = createEnrollStudent(studentRepository(pool, false))
     const results = []
     const valid: {row: number; input: StudentInput}[] = []
+    const matched = new Set<number>()
     for (const row of parsed) {
       if ('error' in row) { results.push(row); continue }
       try {
         const result = await previewStudent(row.input, {preview: true, coursesVerified: true})
+        if (result.studentId !== null && matched.has(result.studentId)) {
+          throw new StudentInputError('יותר משורה אחת משויכת לאותו חשבון.')
+        }
+        if (result.studentId !== null) matched.add(result.studentId)
         valid.push(row)
-        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length})
+        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length, warning: [row.warning, result.warning].filter(Boolean).join(' ') || undefined})
       } catch (error) {
         if (!(error instanceof StudentInputError)) throw error
         results.push({row: row.row, error: error.message})
@@ -144,10 +152,17 @@ const post: Endpoint['handler'] = async req => {
     const errors = results.filter(row => 'error' in row).length
     if (data.action === 'preview' || errors || !valid.length) return json({confirmed: false, errors, rows: results})
     return json(await inTransaction(pool, async db => {
-      const writeStudent = createEnrollStudent(studentRepository(db, true))
+      const repository = studentRepository(db, true)
+      if (valid.some(({input}) => input.externalIds?.smooveId)) await repository.lockSmoove!()
+      const writeStudent = createEnrollStudent(repository)
+      const touched = new Set<number>()
       const counts = {create: 0, update: 0, unchanged: 0, enroll: 0}
       for (const {input} of valid.sort((a, b) => a.input.email < b.input.email ? -1 : a.input.email > b.input.email ? 1 : 0)) {
         const result = await writeStudent(input)
+        if (result.studentId !== null && touched.has(result.studentId)) {
+          throw new StudentInputError('יותר משורה אחת משויכת לאותו חשבון.')
+        }
+        if (result.studentId !== null) touched.add(result.studentId)
         counts[result.action]++
         counts.enroll += result.addedCourseIds.length
       }

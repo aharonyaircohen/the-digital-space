@@ -8,11 +8,11 @@ const courses = new Map([['2', 2], ['intro', 7]])
 
 test('accepts UTF-8 BOM and Hebrew, quoted commas, and semicolon lists of slugs and IDs', () => {
   for (const bom of ['', '\uFEFF']) {
-    const csv = bom + header + '\r\n"נועה, לוי", LEARNER@example.com , Intro ; 2 ;intro ,כן,+97255,s1\r\n'
+    const csv = bom + header + '\r\n"נועה, לוי", LEARNER@example.com , Intro ; 2 ;intro ,כן,+972501234567,s1\r\n'
     assert.equal(readStudentCsv(csv).columns[0], 'שם')
     assert.deepEqual(studentCsvRows(csv, mapping, courses), [{row: 2, input: {
       email: 'learner@example.com', name: 'נועה, לוי', courseIds: [2, 7], source: 'csv_import',
-      marketingConsent: true, phone: '+97255', externalIds: {smooveId: 's1'},
+      marketingConsent: true, phone: '+972501234567', externalIds: {smooveId: 's1'},
     }}])
   }
 })

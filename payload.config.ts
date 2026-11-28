@@ -1,7 +1,7 @@
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { index } from 'drizzle-orm/pg-core'
+import { index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -55,6 +55,13 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
+      extendTable({
+        table: schema.tables.users,
+        extraConfig: table => ({
+          smooveIdUnique: uniqueIndex('users_smoove_id_unique_idx').on(table.externalIds_smooveId)
+            .where(sql`${table.externalIds_smooveId} IS NOT NULL`),
+        }),
+      })
       extendTable({
         table: schema.tables.domain_events,
         extraConfig: table => ({

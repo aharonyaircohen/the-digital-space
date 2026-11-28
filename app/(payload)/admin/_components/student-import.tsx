@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { CsvMapping } from '../../../../students/csv'
+import { decodeStudentCsv } from '../../../../students/csv-encoding'
 import { studentEndpoint, studentRequest } from './student-api'
 
 const fields = [
@@ -9,13 +10,18 @@ const fields = [
   ['marketingConsent', 'הסכמה לדיוור'], ['courses', 'קורסים'], ['smooveId', 'מזהה Smoove'],
 ] as const
 const actions = {create: 'יצירה', update: 'עדכון', unchanged: 'ללא שינוי'}
-type Result = {row: number; email?: string; action?: keyof typeof actions; enroll?: number; error?: string}
+type Result = {row: number; email?: string; action?: keyof typeof actions; enroll?: number; error?: string; warning?: string}
 type Preview = {confirmed: false; errors: number; rows: Result[]}
 type Confirmed = {confirmed: true; counts: Record<'create' | 'update' | 'unchanged' | 'enroll', number>}
 
 export function StudentImport({onImported}: {onImported: () => void}) {
   const [csv, setCsv] = useState('')
   const [columns, setColumns] = useState<string[]>([])
+  const [smoove, setSmoove] = useState<{tags: string[]} | null>(null)
+  const [preset, setPreset] = useState(false)
+  const [tags, setTags] = useState<Record<string,string>>({})
+  const [tagPage, setTagPage] = useState(0)
+  const [encoding, setEncoding] = useState('')
   const [mapping, setMapping] = useState<CsvMapping>({})
   const [preview, setPreview] = useState<Preview>()
   const [completed, setCompleted] = useState<Confirmed>()
@@ -29,6 +35,11 @@ export function StudentImport({onImported}: {onImported: () => void}) {
     setColumns([])
     setCsv('')
     setMapping({})
+    setSmoove(null)
+    setPreset(false)
+    setTags({})
+    setTagPage(0)
+    setEncoding('')
     setError('')
     if (!file) return
     if (file.size > 2 * 1024 * 1024) {
@@ -37,8 +48,8 @@ export function StudentImport({onImported}: {onImported: () => void}) {
     }
     setBusy(true)
     try {
-      const text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer())
-      const result = await studentRequest<{columns: string[]}>(undefined, {action: 'columns', csv: text})
+      const {text, encoding} = decodeStudentCsv(await file.arrayBuffer())
+      const result = await studentRequest<{columns: string[]; smoove: {tags: string[]} | null}>(undefined, {action: 'columns', csv: text})
       const automatic: CsvMapping = {}
       for (const [name, label] of fields) {
         const index = result.columns.findIndex(column => column.toLowerCase() === name.toLowerCase() || column === label)
@@ -47,6 +58,9 @@ export function StudentImport({onImported}: {onImported: () => void}) {
       setCsv(text)
       setColumns(result.columns)
       setMapping(automatic)
+      setEncoding(encoding)
+      setSmoove(result.smoove)
+      setPreset(!!result.smoove)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'לא ניתן לקרוא את הקובץ.')
     } finally { setBusy(false) }
@@ -58,7 +72,8 @@ export function StudentImport({onImported}: {onImported: () => void}) {
     setCompleted(undefined)
     if (action === 'preview') setPreview(undefined)
     try {
-      const result = await studentRequest<Preview | Confirmed>(undefined, {action, csv, mapping})
+      const result = await studentRequest<Preview | Confirmed>(undefined, {action, csv, mapping, ...(preset ? {preset:'smoove',
+        tags:Object.entries(tags).filter(([,slug])=>slug.trim()).map(([tag,slug])=>({tag,slug}))} : {})})
       if (result.confirmed) {
         setCompleted(result)
         setPreview(undefined)
@@ -75,11 +90,31 @@ export function StudentImport({onImported}: {onImported: () => void}) {
   return <details style={{marginBlock: '1rem'}}>
     <summary>ייבוא לומדים מ-CSV</summary>
     <p><a href={studentEndpoint + '?view=template'}>הורדת תבנית CSV</a></p>
-    <p>עד 5,000 שורות בקידוד UTF-8. בעמודת הקורסים אפשר להזין מזהים או שמות קצרים ולהפריד ביניהם בנקודה־פסיק (;).</p>
+    <p>עד 5,000 שורות בקידוד UTF-8 או Windows-1255. בעמודת הקורסים אפשר להזין מזהים או שמות קצרים ולהפריד ביניהם בנקודה־פסיק (;).</p>
     <label>קובץ CSV{' '}<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => load(event.target.files?.[0])} /></label>
     {columns.length > 0 && <fieldset style={{marginBlock: '1rem', padding: '1rem'}} disabled={busy}>
       <legend>מיפוי עמודות</legend>
-      <div style={{display: 'flex', flexWrap: 'wrap', gap: '1rem'}}>
+      <p>קידוד מזוהה: {encoding}</p>
+      {smoove && <label><input type="checkbox" checked={preset} onChange={event => {
+        setPreview(undefined)
+        setCompleted(undefined)
+        setPreset(event.target.checked)
+      }} /> שימוש במיפוי של ייצוא Smoove שזוהה</label>}
+      {preset && smoove && smoove.tags.length > 0 && <div>
+        <table>
+        <thead><tr><th>רשימה או תגית</th><th>Slug של קורס</th></tr></thead>
+        <tbody>{smoove.tags.slice(tagPage * 50, (tagPage + 1) * 50).map(tag => <tr key={tag}><td>{tag}</td><td>
+          <input dir="ltr" aria-label={`Slug של קורס עבור ${tag}`} value={Object.hasOwn(tags,tag) ? tags[tag] : ''} onChange={event => {
+            setPreview(undefined)
+            setCompleted(undefined)
+            setTags({...tags, [tag]:event.target.value})
+          }} />
+        </td></tr>)}</tbody>
+        </table>
+        {tagPage > 0 && <button type="button" onClick={() => setTagPage(tagPage - 1)}>תגיות קודמות</button>}{' '}
+        {(tagPage + 1) * 50 < smoove.tags.length && <button type="button" onClick={() => setTagPage(tagPage + 1)}>תגיות נוספות</button>}
+      </div>}
+      {!preset && <div style={{display: 'flex', flexWrap: 'wrap', gap: '1rem'}}>
         {fields.map(([field, label]) => <label key={field}>{label}{' '}
           <select value={mapping[field] ?? ''} onChange={event => {
             setPreview(undefined)
@@ -90,8 +125,8 @@ export function StudentImport({onImported}: {onImported: () => void}) {
             {columns.map((column, index) => <option key={index} value={index}>{index + 1}. {column || 'ללא כותרת'}</option>)}
           </select>
         </label>)}
-      </div>
-      <button type="button" style={{marginTop: '0.75rem'}} disabled={mapping.name === undefined || mapping.email === undefined}
+      </div>}
+      <button type="button" style={{marginTop: '0.75rem'}} disabled={!preset && (mapping.name === undefined || mapping.email === undefined)}
         onClick={() => run('preview')}>תצוגה מקדימה</button>
     </fieldset>}
     {busy && <p role="status">מעבדים את הקובץ…</p>}
@@ -105,9 +140,9 @@ export function StudentImport({onImported}: {onImported: () => void}) {
       return <section aria-label="תצוגה מקדימה">
         <p>יצירה: {counts.create} · עדכון: {counts.update} · הרשמות חדשות: {counts.enroll} · שגיאות: {preview.errors}</p>
         <table>
-          <thead><tr><th>שורה</th><th>אימייל</th><th>פעולה</th><th>הרשמות חדשות</th><th>שגיאה</th></tr></thead>
+          <thead><tr><th>שורה</th><th>אימייל</th><th>פעולה</th><th>הרשמות חדשות</th><th>הערה או שגיאה</th></tr></thead>
           <tbody>{preview.rows.slice((page - 1) * 50, page * 50).map(row => <tr key={row.row}>
-            <td>{row.row}</td><td>{row.email}</td><td>{row.action && actions[row.action]}</td><td>{row.enroll}</td><td>{row.error}</td>
+            <td>{row.row}</td><td>{row.email}</td><td>{row.action && actions[row.action]}</td><td>{row.enroll}</td><td>{row.error ?? row.warning}</td>
           </tr>)}</tbody>
         </table>
         {page > 1 && <button type="button" onClick={() => setPage(page - 1)}>הקודם</button>}{' '}

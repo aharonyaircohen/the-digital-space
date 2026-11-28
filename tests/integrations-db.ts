@@ -15,7 +15,7 @@ try {
     title:'Integration proof', slug:'integration-proof', format:'video', state:'draft',
   }})
   const body = {provider:'payment', externalEventId:'payment:one', email:'intake@example.invalid', name:'Intake proof',
-    courseSlug:course.slug, phone:'+972500000000', marketingConsent:false, source:'payment_webhook'}
+    courseSlug:course.slug, phone:'050-000 0000', marketingConsent:false, source:'payment_webhook'}
   const intake = (data: object) => intakeWebhook(db, Buffer.from(JSON.stringify(data)))
   const duplicates = await Promise.all(Array.from({length: 6}, () => intake(body)))
   assert.equal(duplicates.filter(status => status === 'processed').length, 1)
@@ -23,7 +23,7 @@ try {
   assert.equal(await intake({...body, name:'Should not update'}), 'duplicate')
   const {rows: [learner]} = await db.query(`SELECT u.id,u.name,u.phone,count(e.id)::int AS enrollments
     FROM users u JOIN enrollments e ON e.user_id=u.id WHERE u.email=$1 AND e.course_id=$2 GROUP BY u.id`, [body.email, course.id])
-  assert.deepEqual(learner, {id:learner.id, name:body.name, phone:body.phone, enrollments:1})
+  assert.deepEqual(learner, {id:learner.id, name:body.name, phone:'+972500000000', enrollments:1})
   assert.equal(await intake({...body, provider:'smoove'}), 'processed')
   const replayBody = {...body, externalEventId:'payment:transient', email:'replay@example.invalid'}
   // Simulate a DB failure between committing the inbox row and starting enrollment.

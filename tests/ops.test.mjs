@@ -104,3 +104,22 @@ test('backup CLI logs safe config failures before connecting', async () => {
   assert.equal(record.step, 'config')
   assert.doesNotMatch(result.stderr, /PRIVATE/)
 })
+
+test('default retention keeps seven and never prunes a backup set with fewer than seven', () => {
+  const prefix = 'postgres/production/'
+  const objects = Array.from({length:8}, (_,i) => ({
+    Key:prefix + `2025-01-0${i+1}T00-00-00-000Z-00000000-0000-0000-0000-000000000000.dump`,
+    LastModified:new Date(`2025-01-0${i+1}`),
+  }))
+  const now = Date.parse('2026-11-28')
+  assert.deepEqual(expiredBackups(objects.slice(0,6),prefix,objects[5].Key,now),[])
+  assert.deepEqual(expiredBackups(objects,prefix,objects[7].Key,now),[objects[0].Key])
+})
+
+test('restore guard rejects libpq connection host and hostaddr overrides', async () => {
+  const {assertRestoreTarget} = await import('../ops/backup-config.ts')
+  for (const param of ['host=primary.example.invalid','hostaddr=192.0.2.1']) {
+    const target = 'postgres://user@scratch.example.invalid/restore?' + param
+    assert.throws(() => assertRestoreTarget(target, []), {code:'CONFIG_INVALID',step:'config'})
+  }
+})
