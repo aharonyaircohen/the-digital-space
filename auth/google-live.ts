@@ -1,3 +1,4 @@
+import { requestId } from '../ops/log'
 import { getPayload } from 'payload'
 import config from '../payload.config'
 import { googleCallbackPath, googleConfig } from './google-config'
@@ -22,5 +23,8 @@ export const googleHandlers = buildGoogleHandlers({
     return result.id_token
   },
   async store() { return store(await getPayload({config})) },
-  audit(outcome) { console.info(JSON.stringify({event: 'google_learner_auth', outcome})) },
+  audit(outcome, request) {
+    console.info(JSON.stringify({time: new Date().toISOString(), event: 'google_learner_auth', outcome,
+      requestId: requestId(request.headers)}))
+  },
 })

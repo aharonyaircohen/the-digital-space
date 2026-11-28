@@ -30,7 +30,7 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
       // Keep the row lock until the bounded delivery attempt and state update finish.
       const {rows: [event]} = await db.query<Event>(`
         SELECT id,type,user_id,course_id,attempts FROM domain_events
-        WHERE processed_at IS NULL AND status IN ('pending','failed') AND next_attempt_at <= now()
+        WHERE processed_at IS NULL AND status IN ('pending','failed') AND next_attempt_at <= statement_timestamp()::timestamptz(3)
         ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`)
       if (!event) return false
       const finish = (status: string, attempted = false) => db.query(`

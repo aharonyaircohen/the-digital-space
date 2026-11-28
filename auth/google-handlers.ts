@@ -13,7 +13,7 @@ type Store = {
 type Dependencies = {
   config(): GoogleConfig | null
   store(): Promise<Store>
-  audit(outcome: string): void
+  audit(outcome: string, request: Request): void
   exchange(code: string, verifier: string, config: GoogleConfig): Promise<string>
   verify(credential: string, aud: string): Promise<JWTPayload>
 }
@@ -50,7 +50,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
         }).toString()
         return redirect(authorize.href, [secureCookie(googleAttemptCookie, browser, attemptLifetime)])
       } catch {
-        deps.audit('attempt_failed')
+        deps.audit('attempt_failed', req)
         return redirect(cfg.origin + '/login?notice=google_retry', [expiredAttempt])
       }
     },
@@ -58,7 +58,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
       const cfg = deps.config()
       if (!cfg) return missing()
       const fail = (outcome: string, notice = 'google_retry') => {
-        deps.audit(outcome)
+        deps.audit(outcome, req)
         return redirect(cfg.origin + '/login?notice=' + notice, [expiredAttempt])
       }
       try {
@@ -80,7 +80,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
         if ('reason' in learner) return fail(learner.reason, 'google_denied')
         const next = learnerReturn(attempt.next)
         const canAccess = next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
-        deps.audit(canAccess ? 'login_ok' : 'login_no_access')
+        deps.audit(canAccess ? 'login_ok' : 'login_no_access', req)
         return redirect(cfg.origin + (canAccess ? next : '/learn?notice=no_access'), [
           expiredAttempt, secureCookie(googleSessionCookie, learner.session, sessionLifetime),
         ])
@@ -92,9 +92,9 @@ export function buildGoogleHandlers(deps: Dependencies) {
       if (req.headers.get('origin') !== cfg.origin) return invalid()
       try {
         await (await deps.store()).revoke(requestCookie(req, googleSessionCookie))
-        deps.audit('logout_ok')
+        deps.audit('logout_ok', req)
         return new Response(null, {status: 204, headers: {...privateHeaders, 'Set-Cookie': secureCookie(googleSessionCookie, '', 0)}})
-      } catch { deps.audit('logout_failed'); return new Response(null, {status: 503, headers: privateHeaders}) }
+      } catch { deps.audit('logout_failed', req); return new Response(null, {status: 503, headers: privateHeaders}) }
     },
   }
 }
