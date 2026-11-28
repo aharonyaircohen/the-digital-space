@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node tests/smoke.mjs",
     "dev": "next dev --hostname 127.0.0.1 --port 8866",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test tests/*.test.mjs",
+    "build": "next build --webpack"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +26,7 @@
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "graphql": "16.13.1",
+    "jose": "5.10.0",
     "next": "16.4.5",
     "payload": "3.94.2",
     "react": "19.2.9",

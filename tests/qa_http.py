@@ -114,8 +114,8 @@ def run(base, bootstrap):
     assert learner.login(learner_email, password)["user"]["id"] == member["id"]
     assert outsider.login(outsider_email, password)["user"]["id"] == outsider_user["id"]
     print("PASS distinct real Payload admin and learner sessions, plus an anonymous client")
-    c1 = admin.json("/api/courses", {"title": "דממה חיה · בדיקה", "state": "published"})["doc"]
-    c2 = admin.json("/api/courses", {"title": "קורס בדיקה אחר", "state": "published"})["doc"]
+    c1 = admin.json("/api/courses", {"title": "דממה חיה · בדיקה", "state": "draft"})["doc"]
+    c2 = admin.json("/api/courses", {"title": "קורס בדיקה אחר", "state": "draft"})["doc"]
     draft = admin.json("/api/courses", {"title": "טיוטה לבדיקה", "state": "draft"})["doc"]
     docs = []
     for course, marker in [(c1, b"Living Silence test attachment"),
@@ -127,6 +127,8 @@ def run(base, bootstrap):
         attachment_url = asset.get("url") or "/api/media/file/" + quote(asset["filename"])
         assert_file(admin, attachment_url, pdf)
         docs.append((course, lesson, asset, attachment_url, pdf))
+    for fixture in (c1, c2):
+        admin.json(f"/api/courses/{fixture['id']}", {"state": "published"}, method="PATCH")
     print("PASS admin authored three courses/lessons and uploaded real PDFs; exact bytes served")
     for course, lesson, asset, url, pdf in docs:
         for no_access in (learner, outsider, logged_out):

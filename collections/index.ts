@@ -1,5 +1,8 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
-import { ValidationError } from 'payload'
+import { APIError, ValidationError } from 'payload'
+import { googleAdminStrategy } from '../auth/google-admin-store'
+import { googleLearnerStrategy } from '../auth/google-store'
+import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
 import { isRenderStaging } from '../staging/environment'
 
@@ -37,7 +40,10 @@ const courseChildRead: Access = async ({req}) => {
 
 export const Users: CollectionConfig = {
   slug: 'users',
-  auth: isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax'}} : true,
+  auth: {
+    strategies: [googleAdminStrategy, googleLearnerStrategy],
+    ...(isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
+  },
   admin: {useAsTitle: 'email'},
   access: {
     admin, create: admin, delete: admin,
@@ -45,12 +51,17 @@ export const Users: CollectionConfig = {
     update: admin,
   },
   fields: [
+    {name: 'googleOwnerPrincipal', type: 'checkbox', defaultValue: false, admin: {hidden: true},
+     access: {create: () => false, update: () => false, read: () => false}},
+    {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
+     access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
     {name: 'role', type: 'select', required: true, defaultValue: 'learner',
      options: ['admin', 'learner'], saveToJWT: true},
   ],
   hooks: {
     beforeValidate: [async ({data, operation, req}) => {
+      if (operation === 'create' && req.context.googleLearnerProvisioning) return {...data, role: 'learner'}
       if (operation === 'create' && !req.user) {
         const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
         if (totalDocs === 0) return {...data, role: 'admin'}
@@ -71,6 +82,23 @@ export const Courses: CollectionConfig = {
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
   ],
+  hooks: {
+    beforeChange: [async ({data, originalDoc, operation, req}) => {
+      if (!needsPublicationCheck(operation, data, originalDoc)) return data
+      const fail = () => new APIError('Save a draft and add at least one lesson with usable content before publishing.', 400, null, true)
+      if (!originalDoc?.id) throw fail()
+      const format = data.format ?? originalDoc.format
+      for (let page = 1; ; page += 1) {
+        const lessons = await req.payload.find({
+          collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 50, page, sort: 'id',
+          where: {course: {equals: originalDoc.id}},
+          select: {youtubeUrl: true, body: true},
+        })
+        if (hasReadyLesson(format, lessons.docs)) return data
+        if (!lessons.hasNextPage) throw fail()
+      }
+    }],
+  },
 }
 
 export const Lessons: CollectionConfig = {

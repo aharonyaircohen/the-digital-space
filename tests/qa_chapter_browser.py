@@ -31,7 +31,7 @@ def run(browser, base, outdir):
     address = f"chapter-admin-{suffix}@example.invalid"
     admin.json("/api/users/first-register", {"email": address, "password": PASSWORD})
     admin.login(address, PASSWORD)
-    chapter = admin.json("/api/courses", {"title": CHAPTER, "state": "published"})["doc"]
+    chapter = admin.json("/api/courses", {"title": CHAPTER, "state": "draft"})["doc"]
     # Deliberately create out of display order.
     lessons = {}
     for position in (30, 10, 20):
@@ -44,14 +44,28 @@ def run(browser, base, outdir):
         assert doc["position"] == position, doc["position"]
         lessons[position] = (doc["id"], urljoin(base, upload_doc["url"]), filename, pdf)
     # Regression: another published course's lesson must not become a next/previous candidate.
-    unrelated = admin.json("/api/courses", {"title": "קורס אחר לצורכי בדיקה", "state": "published"})["doc"]
+    unrelated = admin.json("/api/courses", {"title": "קורס אחר לצורכי בדיקה", "state": "draft"})["doc"]
     admin.json("/api/lessons", {"title": "שיעור מקורס אחר", "position": 15,
                "body": lexical("טקסט בדיקה"), "course": unrelated["id"]})
+    for fixture in (chapter, unrelated):
+        admin.json(f"/api/courses/{fixture['id']}", {"state": "published"}, method="PATCH")
     student_email = f"chapter-member-{suffix}@example.invalid"
     outsider_email = f"chapter-outsider-{suffix}@example.invalid"
     member = admin.signup(student_email, PASSWORD)
     admin.signup(outsider_email, PASSWORD)
     admin.json("/api/enrollments", {"course": chapter["id"], "user": member["id"]})
+    single_ids = []
+    for length in (1, 36):
+        single = admin.json("/api/courses", {"title": f"קורס שיעור יחיד {length}", "state": "draft"})["doc"]["id"]
+        body = lexical("תוכן סינתטי יחיד לבדיקת ניווט. " * 6)
+        body["root"]["children"] *= length
+        single_lesson = admin.json("/api/lessons", {
+            "title": f"שיעור יחיד {length}", "body": body, "course": single
+        })["doc"]["id"]
+        admin.json(f"/api/courses/{single}", {"state": "published"}, method="PATCH")
+        admin.json("/api/enrollments", {"course": single, "user": member["id"]})
+        single_ids.append((single, single_lesson, length))
+
 
     def mobile():
         return browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True,
@@ -63,7 +77,7 @@ def run(browser, base, outdir):
     errors = []
     learner.on("pageerror", lambda error: errors.append(str(error)))
     login_learner(learner, base, student_email)
-    learner.get_by_role("link", name=CHAPTER, exact=True).click()
+    learner.get_by_role("link", name=f"כניסה לקורס: {CHAPTER}", exact=True).click()
     overview = learner.get_by_role("list", name="סדר השיעורים")
     expect(overview).to_be_visible(timeout=20000)
     expect(overview.get_by_role("link")).to_have_text([LESSONS[i][0] for i in sorted(LESSONS)])
@@ -114,6 +128,28 @@ def run(browser, base, outdir):
     prev(nav).click()
     inspect_lesson(10)
     print("PASS actual Chromium: next/back, no previous at first/no next at last, exact middle PDF, no unrelated course lesson", flush=True)
+    for width in (360, 1280):
+        learner.set_viewport_size({"width": width, "height": 800})
+        for course_id, lesson_id, length in single_ids:
+            learner.goto(f"{base}/learn/{course_id}/{lesson_id}", wait_until="domcontentloaded")
+            expect(learner.get_by_role("heading", name=f"שיעור יחיד {length}", exact=True)).to_be_visible()
+            learner.keyboard.press("Tab")
+            skip = learner.get_by_role("link", name="דילוג לתוכן", exact=True)
+            expect(skip).to_be_focused()
+            skip.press("Enter")
+            expect(learner.locator("#learner-main")).to_be_focused()
+            expect(learner.get_by_role("navigation", name="מעבר בין שיעורים")).to_have_count(0)
+            parent = learner.get_by_role("link", name="לשיעורי הקורס", exact=True)
+            expect(parent).to_have_count(1)
+            assert learner.locator(f'a[href="/learn/{course_id}"]').count() == 1
+            if length > 1:
+                assert learner.evaluate("document.documentElement.scrollHeight > innerHeight")
+                learner.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            parent.focus()
+            expect(parent).to_be_focused()
+            parent.press("Enter")
+            expect(learner).to_have_url(f"{base}/learn/{course_id}")
+    print("PASS short and long single lessons have one usable keyboard return at 360/1280", flush=True)
     learner.close()
 
     outsider_ctx = mobile()

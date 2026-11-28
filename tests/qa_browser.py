@@ -68,14 +68,15 @@ def run(browser, base):
     user_two = f"outsider-{suffix}@example.invalid"
     member = json_response(create(base + "/api/users", data={"email":user_one,"password":PASSWORD,"role":"learner"}), [201])["doc"]
     json_response(create(base + "/api/users", data={"email":user_two,"password":PASSWORD,"role":"learner"}), [201])
-    course = json_response(create(base + "/api/courses", data={"title":COURSE_NAME,"description":DUMMY,"state":"published"}), [201])["doc"]
-    json_response(create(base + "/api/courses", data={"title":OTHER_NAME,"state":"published"}), [201])
+    course = json_response(create(base + "/api/courses", data={"title":COURSE_NAME,"description":DUMMY,"state":"draft"}), [201])["doc"]
+    json_response(create(base + "/api/courses", data={"title":OTHER_NAME,"state":"draft"}), [201])
     asset = json_response(create(base + "/api/media", multipart={
         "_payload": json.dumps({"course":course["id"]}),
         "file":{"name":FILENAME,"mimeType":"application/pdf","buffer":PDF_BYTES},
     }), [201])["doc"]
     lesson = json_response(create(base + "/api/lessons", data={"title":LESSON_NAME,"course":course["id"],
                            "body":lexical(DUMMY),"attachment":asset["id"]}), [201])["doc"]
+    json_response(admin_ctx.request.patch(f"{base}/api/courses/{course['id']}", data={"state":"published"}), [200])
     lesson_route = f"/learn/{course['id']}/{lesson['id']}"
     media_url = asset["url"]
 
@@ -133,10 +134,11 @@ def run_authorized(browser, base):
     client.json("/api/users/first-register", {"email": owner, "password": PASSWORD})
     client.login(owner, PASSWORD)
     student = client.signup(member, PASSWORD)
-    course = client.json("/api/courses", {"title": COURSE_NAME, "state": "published"})["doc"]
+    course = client.json("/api/courses", {"title": COURSE_NAME, "state": "draft"})["doc"]
     media = upload(client, course["id"], PDF_BYTES, FILENAME)
     client.json("/api/lessons", {"title": LESSON_NAME, "course": course["id"],
                                 "body": lexical(DUMMY), "attachment": media["id"]})
+    client.json(f"/api/courses/{course['id']}", {"state":"published"}, method="PATCH")
     client.json("/api/enrollments", {"course": course["id"], "user": student["id"]})
     ctx = browser.new_context(viewport={"width": 360, "height": 800}, device_scale_factor=2,
                               is_mobile=True, has_touch=True, accept_downloads=True)

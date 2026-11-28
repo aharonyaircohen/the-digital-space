@@ -4,22 +4,26 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
-import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
-import { PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { youtubeVideoId } from '../../../../../collections/youtube-url'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
-  const session = await learnerSession()
   const ids = await params
-  const course = await enrolledCourse(session, parseId(ids.courseId))
+  const courseId = parseId(ids.courseId)
   const lessonId = parseId(ids.lessonId)
+  const session = await learnerSession(`/learn/${courseId}/${lessonId}`)
+  const course = await enrolledCourse(session, courseId)
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()
-  if (course.format === 'video') redirect(`/learn/${course.id}`)
+  if (course.format === 'video') {
+    if (!youtubeVideoId(lessons[index].youtubeUrl)) notFound()
+    redirect(`/learn/${course.id}?lesson=${lessonId}`)
+  }
   const { payload, user, overrideAccess } = session
   const docs = await visibleDocs(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 1, limit: 1,
@@ -36,7 +40,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
   return <PortalFrame signedIn>
-    <Box component="nav" aria-label="ניווט באזור הלימוד" sx={{ mb: 2 }}><Link href={`/learn/${course.id}`}>חזרה לשיעורי הקורס</Link></Box>
+    <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>
       <Card component="article" variant="outlined">
@@ -51,27 +55,25 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
               <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
               <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
             </div>
-            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'}>הורדת קובץ PDF</Button>
+            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'} sx={{ minHeight: 44, minWidth: 44 }}>הורדת קובץ PDF</Button>
           </Stack>
         </CardContent>
       </Card>}
-      <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
-        {adjacent.length ? (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
-            {adjacent.map(({ lesson: neighbor, label, key }) => (
-              <Card key={key} variant="outlined">
-                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                  <Button variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
-                    aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
-                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
-                    {neighbor.title}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
-          </Box>
-        ) : <Button variant="outlined" href={`/learn/${course.id}`} sx={{ minHeight: 44 }}>לכל שיעורי הקורס</Button>}
-      </Box>
+      {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
+          {adjacent.map(({ lesson: neighbor, label, key }) => (
+            <Card key={key} variant="outlined">
+              <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                <Button variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
+                  aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
+                <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
+                  {neighbor.title}
+                </Typography>
+              </CardContent>
+            </Card>
+          ))}
+        </Box>
+      </Box>}
     </Stack>
   </PortalFrame>
 }

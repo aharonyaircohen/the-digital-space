@@ -6,8 +6,8 @@ import config from '../payload.config'
 const payload = await getPayload({config})
 try {
   assert.equal((await payload.count({collection: 'courses'})).totalDocs, 0, 'Use a fresh test database')
-  const doc = await payload.create({collection: 'courses', data: {title: 'Document', state: 'published', format: 'document'}})
-  const video = await payload.create({collection: 'courses', data: {title: 'Video', state: 'published', format: 'video'}})
+  const doc = await payload.create({collection: 'courses', data: {title: 'Document', state: 'draft', format: 'document'}})
+  const video = await payload.create({collection: 'courses', data: {title: 'Video', state: 'draft', format: 'video'}})
   await payload.create({collection: 'users', data: {
     email: 'fixture-admin@example.invalid', role: 'admin', password: 'local-throwaway-test-password',
   }})
@@ -39,6 +39,8 @@ try {
   assert.equal(middle.body, null)
   await assert.rejects(payload.update({collection: 'lessons', id: middle.id, data: {youtubeUrl: null}}), ValidationError)
   await payload.update({collection: 'lessons', id: middle.id, data: {position: 5}})
+  await payload.update({collection: 'courses', id: doc.id, data: {state: 'published'}})
+  await payload.update({collection: 'courses', id: video.id, data: {state: 'published'}})
   const view = (user?: typeof learner) => payload.find({
     collection: 'lessons', overrideAccess: false, user, depth: 0, pagination: false,
     where: {course: {equals: video.id}}, select: {title: true, youtubeUrl: true},

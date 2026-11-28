@@ -12,9 +12,10 @@ export function protectedPdfHref(media: MediaDocument | null, courseId: number, 
   const { filename, url } = media
   if (!filename || !url || media.mimeType !== 'application/pdf' || /[\\/]/.test(filename)) return null
   const expected = '/api/media/file/' + encodeURIComponent(filename)
+  const adminRoute = '/admin' + expected
   const origin = serverURL?.replace(/\/$/, '')
   // Payload returns a root-relative route locally, but prefixes configured serverURL on Render.
   // Use only the authenticated same-origin API route; retain no arbitrary stored URL/query.
-  if (url !== expected && (!origin || url !== origin + expected)) return null
+  if (![expected, adminRoute, ...(origin ? [origin + expected, origin + adminRoute] : [])].includes(url)) return null
   return expected
 }

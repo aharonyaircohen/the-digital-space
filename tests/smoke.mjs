@@ -44,7 +44,18 @@ const make = (path, json, token = admin) => read(path, {method: 'POST', json, to
 const learnerUser = (await make('/api/users', {email: learnerEmail, password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
   json: {email: learnerEmail, password: learnerPassword}}, 200)).token
-const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'published'})).doc
+const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'draft'})).doc
+const publish = (id, expected = 200) => read('/api/courses/' + id, {
+  method: 'PATCH', token: admin, json: {state: 'published'}
+}, expected)
+const emptyPublish = await publish(course.id, 400)
+assert.match(JSON.stringify(emptyPublish.errors), /add at least one lesson/i)
+assert.equal((await read('/api/courses/' + course.id, {token: admin}, 200)).state, 'draft')
+await make('/api/enrollments', {course: course.id, user: learnerUser.id})
+assert([401, 403, 404].includes((await query('/api/courses/' + course.id, {token: learner})).status))
+await read('/api/courses', {method: 'POST', token: admin,
+  json: {title: 'Direct published ' + suffix, state: 'published'}}, 400)
+
 const draft = (await make('/api/courses', {title: 'טיוטה ' + suffix})).doc
 const pdf = minimalPDF()
 const form = new FormData()
@@ -75,7 +86,7 @@ await denied(mediaDownloadPath)
 await denied(mediaDownloadPath, {token: learner})
 await denied('/api/courses', {method: 'POST', token: learner, json: {title: 'Rejected'}})
 await denied('/api/users/' + learnerUser.id, {method: 'PATCH', token: learner, json: {role: 'admin'}})
-await make('/api/enrollments', {course: course.id, user: learnerUser.id})
+assert.equal((await publish(course.id)).doc.state, 'published')
 await make('/api/enrollments', {course: draft.id, user: learnerUser.id})
 await denied('/api/courses/' + draft.id, {token: learner})
 const {docs} = await read('/api/courses', {token: learner}, 200)

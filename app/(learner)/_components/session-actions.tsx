@@ -1,17 +1,20 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
+import { logoutLearner } from '../../../auth/learner-logout'
 
-export function LoginForm() {
+export function LoginForm({ destination = "/learn" }: { destination?: string }) {
+  const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => { setReady(true) }, [])
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (!ready || busy) return
     const form = event.currentTarget
     const data = new FormData(form)
     setBusy(true)
@@ -28,7 +31,7 @@ export function LoginForm() {
       }
       // Payload stores the authenticated session in its HttpOnly cookie.
       form.reset()
-      window.location.replace('/learn')
+      window.location.replace(destination)
     } catch {
       setError('לא נוצר חיבור לשרת. כדאי לנסות שוב.')
     } finally {
@@ -36,26 +39,28 @@ export function LoginForm() {
     }
   }
 
-  return <Stack component="form" method="post" action="/api/users/login" onSubmit={login} spacing={2}>
+  return <Stack component="form" method="post" onSubmit={login} spacing={2}>
     <TextField label="כתובת אימייל" name="email" type="email" required fullWidth autoComplete="username" slotProps={{ htmlInput: { dir: 'ltr' } }} />
     <TextField label="סיסמה" name="password" type="password" required fullWidth autoComplete="current-password" slotProps={{ htmlInput: { dir: 'ltr' } }} />
     {error && <Alert severity="error">{error}</Alert>}
-    <Button variant="contained" type="submit" size="large" disabled={busy}>
-      {busy ? 'מתחברים…' : 'כניסה לאזור הלימוד'}
+    <Button variant="contained" type="submit" size="large" disabled={!ready || busy}>
+      {!ready ? 'מכינים את הכניסה…' : busy ? 'מתחברים…' : 'כניסה לאזור הלימוד'}
     </Button>
+    <noscript>כדי להתחבר יש להפעיל JavaScript בדפדפן.</noscript>
   </Stack>
 }
 
-export function LogoutButton() {
+export function LogoutButton({ iconOnly = false, reauthenticate = false }: { iconOnly?: boolean; reauthenticate?: boolean } = {}) {
+  const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  useEffect(() => { setReady(true) }, [])
   async function logout() {
-    if (busy) return
+    if (!ready || busy) return
     setBusy(true)
     setError(false)
     try {
-      const response = await fetch('/api/users/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
-      if (!response.ok && response.status !== 401) throw new Error('logout failed')
+      await logoutLearner(path => fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }))
       window.location.replace('/login')
     } catch {
       setError(true)
@@ -64,7 +69,11 @@ export function LogoutButton() {
     }
   }
   return <>
-    <Button variant="text" size="small" onClick={logout} disabled={busy}>יציאה</Button>
+    <Button type="button" variant={reauthenticate ? 'outlined' : 'text'} size="small" onClick={logout} disabled={!ready || busy}
+      aria-label={iconOnly ? 'יציאה' : undefined} title={iconOnly ? 'יציאה' : undefined}
+      sx={iconOnly ? {minWidth: 44, minHeight: 44, p: 1} : reauthenticate ? {minHeight: 44} : undefined}>
+      {iconOnly ? <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg> : reauthenticate ? 'יציאה וחזרה לכניסה' : 'יציאה'}
+    </Button>
     {error && <Alert severity="error">היציאה לא הושלמה. כדאי לנסות שוב.</Alert>}
   </>
 }

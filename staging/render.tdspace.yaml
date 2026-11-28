@@ -1,0 +1,40 @@
+# New branded demo only. Select this custom path on the tdspace-preview branch.
+# Reuse the same Frankfurt synthetic preview database; never declare/manage it here.
+services:
+  - type: web
+    name: tdspace
+    runtime: node
+    branch: tdspace-preview
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run typecheck && ./node_modules/.bin/next build --webpack
+    startCommand: bash staging/start-render.sh
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: PAYLOAD_RENDER_STAGING
+        value: "1"
+      - key: PAYLOAD_MEDIA_DIR
+        value: /tmp/course-hub-staging-media
+      - key: GOOGLE_LEARNER_PILOT
+        value: "0"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: course-hub-private-preview-db
+          property: connectionString
+      - key: PAYLOAD_SECRET
+        generateValue: true
+      - key: STAGING_ADMIN_PASSWORD
+        fromService:
+          type: web
+          name: course-hub-private-preview
+          envVarKey: STAGING_ADMIN_PASSWORD
+      - key: STAGING_VIEWER_PASSWORD
+        fromService:
+          type: web
+          name: course-hub-private-preview
+          envVarKey: STAGING_VIEWER_PASSWORD

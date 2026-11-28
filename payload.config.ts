@@ -14,6 +14,7 @@ const serverURL = validateConnection(connectionString)
 export default buildConfig({
   secret,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
+  routes: { api: '/admin/api' },
   admin: { user: Users.slug, importMap: { baseDir } },
   collections: [Users, Courses, Lessons, Enrollments, Media],
   editor: lexicalEditor(),

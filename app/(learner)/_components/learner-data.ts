@@ -1,20 +1,23 @@
+import { stripGoogleAdminCookies } from '../../../auth/google-admin-config'
 import config from '@payload-config'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { Forbidden, getPayload } from 'payload'
+import { learnerRecordId } from './learner-record-id'
 
-export async function learnerSession() {
+export async function learnerSession(requested = '/learn') {
   const payload = await getPayload({ config })
-  const { user } = await payload.auth({ headers: await headers() })
-  if (!user) redirect('/login')
+  const { user } = await payload.auth({ headers: stripGoogleAdminCookies(new Headers(await headers())) })
+  if (!user) redirect(requested === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(requested))
   // The UI is the learner entry point, not an alternate admin panel.
   if (user.role !== 'learner') redirect('/admin')
   return { payload, user, overrideAccess: false as const }
 }
 
 export function parseId(text: string) {
-  if (!/^[1-9]\d{0,14}$/.test(text)) notFound()
-  return Number(text)
+  const id = learnerRecordId(text)
+  if (id === null) notFound()
+  return id
 }
 
 // Payload returns Forbidden for a collection whose access rule has no matching grants.
