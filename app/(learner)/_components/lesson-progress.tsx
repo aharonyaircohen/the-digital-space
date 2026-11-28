@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -20,6 +21,7 @@ async function saveProgress(courseId: number, lessonId: number, action: Progress
 export function LessonProgress({courseId, lessonId, initial, onSummary}: {
   courseId: number; lessonId: number; initial: ProgressSummary; onSummary?: (summary: ProgressSummary) => void
 }) {
+  const router = useRouter()
   const [summary, setSummary] = useState(initial)
   const [complete, setComplete] = useState(initial.completedLessonIds.includes(lessonId))
   const [busy, setBusy] = useState(true)
@@ -50,7 +52,13 @@ export function LessonProgress({courseId, lessonId, initial, onSummary}: {
     setError(false)
     try {
       const result = await saveProgress(courseId, lessonId, complete ? 'undo' : 'complete')
-      if (active.current) apply(result)
+      if (active.current) {
+        apply(result)
+        if (result.offerAfterSurvey) {
+          router.push(`/learn/${courseId}#survey-after`)
+          router.refresh()
+        }
+      }
     } catch {
       setError(true)
     } finally {

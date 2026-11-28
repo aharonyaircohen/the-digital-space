@@ -74,6 +74,7 @@ export interface Config {
     media: Media;
     'lesson-progress': LessonProgress;
     'domain-events': DomainEvent;
+    'survey-responses': SurveyResponse;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -88,6 +89,7 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     'lesson-progress': LessonProgressSelect<false> | LessonProgressSelect<true>;
     'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
+    'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -183,6 +185,17 @@ export interface Course {
   description?: string | null;
   format: 'document' | 'video';
   state: 'draft' | 'published';
+  surveyEnabled?: boolean | null;
+  surveyRequired?: boolean | null;
+  surveyQuestions?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -281,7 +294,7 @@ export interface LessonProgress {
  */
 export interface DomainEvent {
   id: number;
-  type: 'lesson_completed' | 'course_completed';
+  type: 'lesson_completed' | 'course_completed' | 'survey_before_submitted' | 'survey_after_submitted';
   userId: number;
   courseId: number;
   payload:
@@ -297,6 +310,36 @@ export interface DomainEvent {
   attempts: number;
   lastError?: string | null;
   processedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-responses".
+ */
+export interface SurveyResponse {
+  id: number;
+  user: number | User;
+  course: number | Course;
+  stage: 'before' | 'after';
+  questions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  answers?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -351,6 +394,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'domain-events';
         value: number | DomainEvent;
+      } | null)
+    | ({
+        relationTo: 'survey-responses';
+        value: number | SurveyResponse;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -445,6 +492,9 @@ export interface CoursesSelect<T extends boolean = true> {
   description?: T;
   format?: T;
   state?: T;
+  surveyEnabled?: T;
+  surveyRequired?: T;
+  surveyQuestions?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -520,6 +570,19 @@ export interface DomainEventsSelect<T extends boolean = true> {
   attempts?: T;
   lastError?: T;
   processedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-responses_select".
+ */
+export interface SurveyResponsesSelect<T extends boolean = true> {
+  user?: T;
+  course?: T;
+  stage?: T;
+  questions?: T;
+  answers?: T;
   updatedAt?: T;
   createdAt?: T;
 }

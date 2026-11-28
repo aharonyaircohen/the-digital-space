@@ -24,7 +24,7 @@ export const DomainEvents: CollectionConfig = {
   admin: {hidden: true},
   access,
   fields: [
-    {name: 'type', type: 'select', options: ['lesson_completed', 'course_completed'], required: true},
+    {name: 'type', type: 'select', options: ['lesson_completed', 'course_completed', 'survey_before_submitted', 'survey_after_submitted'], required: true},
     {name: 'userId', type: 'number', required: true, index: true},
     {name: 'courseId', type: 'number', required: true, index: true},
     {name: 'payload', type: 'json', required: true},

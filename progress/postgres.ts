@@ -1,3 +1,4 @@
+import { readLearnerSurvey } from '../surveys/postgres'
 import { inTransaction, type Pool } from '../database/transaction'
 import { completionEventCandidates, summarizeProgress, transitionProgress, type ProgressAction, type ProgressStatus } from './domain'
 
@@ -53,6 +54,8 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
     if (!grant.rowCount) return null
+    const survey = await readLearnerSurvey(db, actor.id, courseId)
+    if (survey?.showBefore) return null
     const {rows: lessonRows} = await db.query<{id: number; position: number | string}>(`
       SELECT id, position FROM lessons WHERE course_id=$1 AND state='published' ORDER BY id FOR SHARE`, [courseId])
     if (!lessonRows.some(lesson => lesson.id === lessonId)) return null
@@ -65,7 +68,7 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const at = new Date().toISOString()
     const next = transitionProgress(previous, action, at)
     const before = summarizeProgress(lessons, progress)
-    if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before}
+    if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before, offerAfterSurvey: false}
 
     await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,updated_at)
       VALUES($1,$2,$3,$4,$5,$6,$7)
@@ -81,7 +84,7 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
       [type, actor.id, courseId, idempotencyKey,
         JSON.stringify({lessonId, completedLessons: summary.completed, totalLessons: summary.total}), at])
     }
-    return {status: next.status, summary}
+    return {status: next.status, summary, offerAfterSurvey: action === 'complete' && !before.complete && summary.complete && !!survey && !survey.afterSubmitted}
   })
 }
 

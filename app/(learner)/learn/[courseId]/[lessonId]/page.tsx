@@ -1,3 +1,4 @@
+import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import Box from '@mui/material/Box'
@@ -22,6 +23,8 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()
+  const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
+  if (survey?.showBefore) redirect(`/learn/${course.id}`)
   if (course.format === 'video') {
     if (!youtubeVideoId(lessons[index].youtubeUrl)) notFound()
     redirect(`/learn/${course.id}?lesson=${lessonId}`)

@@ -10,6 +10,8 @@ import { applyPasswordSessionPolicy } from './auth/user-access'
 import { studentEndpoints } from './students/endpoints'
 import { LessonProgressRecords, DomainEvents } from './progress/collections'
 import { progressEndpoints } from './progress/endpoints'
+import { SurveyResponses } from './surveys/collection'
+import { surveyEndpoints } from './surveys/endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -22,8 +24,8 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -32,6 +34,9 @@ export default buildConfig({
     beforeSchemaInit: [({adapter, schema}) => {
       // Progress cannot outlive its lesson or learner.
       for (const column of Object.values(adapter.rawTables.lesson_progress.columns)) {
+        if (column.reference) column.reference.onDelete = 'cascade'
+      }
+      for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
       }
       const outbox = adapter.rawTables.domain_events.columns

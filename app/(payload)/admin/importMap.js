@@ -3,6 +3,8 @@ import { LearnerEnrollments as LearnerEnrollments_4376bc89fd0989811037614de2d357
 import { CreateLearner as CreateLearner_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { StudentsLink as StudentsLink_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { GoogleBinding as GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
+import { SurveyQuestionsField as SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
+import { CourseSurveyReport as CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
 import { CourseProgressReport as CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
 import { CourseEnrollments as CourseEnrollments_4376bc89fd0989811037614de2d35749 } from '../../../app/(payload)/admin/_components/student-enrollments'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -39,6 +41,8 @@ export const importMap = {
   "./app/(payload)/admin/_components/learner-admin#CreateLearner": CreateLearner_3986fbf88c55bd2d6eee5b78fe101267,
   "./app/(payload)/admin/_components/students#StudentsLink": StudentsLink_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/learner-admin#GoogleBinding": GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267,
+  "./app/(payload)/admin/_components/course-survey#SurveyQuestionsField": SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2,
+  "./app/(payload)/admin/_components/course-survey#CourseSurveyReport": CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2,
   "./app/(payload)/admin/_components/progress-report#CourseProgressReport": CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426,
   "./app/(payload)/admin/_components/student-enrollments#CourseEnrollments": CourseEnrollments_4376bc89fd0989811037614de2d35749,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
