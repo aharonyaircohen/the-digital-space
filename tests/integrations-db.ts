@@ -33,6 +33,10 @@ try {
   const replayed = await Promise.all(Array.from({length:4}, () => intake(replayBody)))
   assert.deepEqual(replayed.sort(), ['duplicate','duplicate','duplicate','processed'])
   assert.equal((await db.query('SELECT count(*)::int AS count FROM enrollments e JOIN users u ON e.user_id=u.id WHERE u.email=$1', [replayBody.email])).rows[0].count, 1)
+  const invalidReplay = {...body, externalEventId:'payment:transient-invalid', courseSlug:'unknown-replay-course'}
+  await assert.rejects(intakeWebhook(interruptedPool as unknown as typeof db, Buffer.from(JSON.stringify(invalidReplay))), /transient fixture/)
+  assert.equal(await intake(invalidReplay), 'failed')
+  assert.equal(await intake(invalidReplay), 'duplicate')
   assert.equal(await intake({...body, externalEventId:'payment:invalid', email:null}), 'failed')
   assert.equal(await intake({...body, externalEventId:'payment:missing', courseSlug:'integration-not-ready'}), 'failed')
   assert.equal(await intake({...body, externalEventId:'payment:missing'}), 'duplicate')
@@ -93,6 +97,11 @@ try {
   assert.equal(await workOutbox(db, brevo, reject), 2)
   assert.deepEqual(await read(retryable), {status:'failed', attempts:1, last_error:'brevo_http_429', processed_at:null, delayed:true})
   assert.ok((await db.query(`SELECT next_attempt_at - updated_at >= interval '600 seconds' AS honored FROM domain_events WHERE id=$1`, [retryable])).rows[0].honored)
+  const capped = await enqueue('integration:capped')
+  assert.equal(await workOutbox(db, brevo, async () => new Response(null, {status:429, headers:{'Retry-After':'86400'}})), 1)
+  const {rows: [delay]} = await db.query(`SELECT extract(epoch FROM next_attempt_at - updated_at)::float AS seconds
+    FROM domain_events WHERE id=$1`, [capped])
+  assert.ok(delay.seconds >= 3600 && delay.seconds < 3601)
   const dead = await read(permanent)
   assert.equal(dead.status, 'dead')
   assert.equal(dead.attempts, 8)

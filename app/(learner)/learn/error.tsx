@@ -1,12 +1,17 @@
 'use client'
 
+import { useEffect } from 'react'
+import { captureException } from '@sentry/nextjs'
 import { usePathname } from 'next/navigation'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
-export default function LearnerLoadError() {
+export default function LearnerLoadError({error}: {error: Error}) {
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) captureException(error, {tags: {category: 'request'}})
+  }, [error])
   const pathname = usePathname()
 
   return <Box component="main" dir="rtl" sx={{ maxWidth: 620, mx: 'auto', px: 2, py: 4 }}>

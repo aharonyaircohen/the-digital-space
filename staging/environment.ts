@@ -1,3 +1,4 @@
+import { sentryDsn, validateHealthToken } from '../ops/config.ts'
 import { readIntegrations } from '../integrations/config.ts'
 type Environment = Readonly<Record<string, string | undefined>>
 type AppEnvironment = 'local' | 'staging' | 'production'
@@ -120,5 +121,7 @@ export function readAppConfig(env: Environment = process.env) {
   }
 
   readIntegrations(env)
+  sentryDsn(env.SENTRY_DSN)
+  validateHealthToken(env.HEALTH_TOKEN)
   return { mode, databaseURL, secret, serverURL, mediaStorage: readMediaStorage(env) }
 }

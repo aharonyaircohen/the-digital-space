@@ -1,3 +1,5 @@
+import { requestId } from '../ops/log'
+import { payloadRequestContext } from '../ops/payload-log'
 import config from '../payload.config'
 import { REST_DELETE, REST_GET, REST_OPTIONS, REST_PATCH, REST_POST, REST_PUT } from '@payloadcms/next/routes'
 import { appEnvironment, publicBootstrapAllowed } from '../staging/environment'
@@ -9,7 +11,7 @@ export function payloadRest() {
     async (request: Request, context: Parameters<ReturnType<typeof REST_GET>>[1]) => {
       const {slug} = await context.params
       if (!publicBootstrapAllowed(slug)) return new Response(null, {status: 404})
-      const response = await handler(request, context)
+      const response = await payloadRequestContext.run(requestId(request.headers), () => handler(request, context))
       if (appEnvironment() === 'production' && request.method === 'POST' && slug?.join('/') === 'users/forgot-password'
         && response.status === 404) {
         const body = await response.clone().json().catch(() => null)

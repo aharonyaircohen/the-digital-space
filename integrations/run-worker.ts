@@ -1,23 +1,22 @@
 import pg from 'pg'
+import { jobStep } from '../ops/job-error.ts'
+import { runJob } from '../ops/job.ts'
 import { readIntegrations } from './config.ts'
 import { workOutbox } from './worker.ts'
 
 async function run() {
-  const {brevo} = readIntegrations()
-  if (!process.env.DATABASE_URL || !['postgres:', 'postgresql:'].includes(new URL(process.env.DATABASE_URL).protocol)) {
-    throw new Error('DATABASE_URL must point to PostgreSQL')
-  }
-  const pool = new pg.Pool({connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000})
+  const {brevo, connectionString} = await jobStep('config', () => {
+    const connectionString = process.env.DATABASE_URL
+    if (!connectionString || !['postgres:', 'postgresql:'].includes(new URL(connectionString).protocol)) {
+      throw new Error('DATABASE_URL must point to PostgreSQL')
+    }
+    return {...readIntegrations(), connectionString}
+  })
+  const pool = new pg.Pool({connectionString, connectionTimeoutMillis: 5000})
   try {
-    const handled = await workOutbox(pool, brevo)
-    console.log('Outbox rows handled:', handled)
+    await workOutbox(pool, brevo)
   } finally {
     await pool.end()
   }
 }
-try {
-  await run()
-} catch {
-  console.error('Outbox pass failed')
-  process.exitCode = 1
-}
+await runJob('outbox', run)

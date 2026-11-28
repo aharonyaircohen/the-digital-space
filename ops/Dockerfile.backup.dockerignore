@@ -1,0 +1,7 @@
+**
+!ops/
+!ops/**
+!staging/
+!staging/environment.ts
+!integrations/
+!integrations/config.ts

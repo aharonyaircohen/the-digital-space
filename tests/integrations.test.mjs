@@ -119,6 +119,6 @@ test('enabled sync without credentials stops app config and worker startup', () 
     env:{...settings, DATABASE_URL:''}, encoding:'utf8',
   })
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /Outbox pass failed/)
+  assert.match(result.stderr, /outbox_failed/)
   assert.doesNotMatch(result.stdout, /Outbox rows handled/)
 })

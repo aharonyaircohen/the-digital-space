@@ -1,12 +1,23 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { appEnvironment } from './staging/environment'
+import { opsLog } from './ops/log'
 
-// Reject these URLs before an App Router layout can start streaming a 200.
-export function proxy() {
-  if (appEnvironment() === 'production') return new NextResponse(null, { status: 404 })
-  return NextResponse.next()
+const gated = ['/admin/create-first-user', '/courses/dmama-haya', '/learn/preview']
+
+export function proxy(request: NextRequest) {
+  const id = crypto.randomUUID()
+  const headers = new Headers(request.headers)
+  headers.set('x-request-id', id)
+  const blocked = appEnvironment() === 'production' && gated.some(path => {
+    const incoming = request.nextUrl.pathname
+    return incoming === path || (path === '/learn/preview' && incoming.startsWith(path + '/'))
+  })
+  const response = blocked ? new NextResponse(null, {status: 404}) : NextResponse.next({request: {headers}})
+  response.headers.set('x-request-id', id)
+  opsLog('http_request', id, blocked ? 404 : undefined)
+  return response
 }
 
 export const config = {
-  matcher: ['/admin/create-first-user', '/courses/dmama-haya', '/learn/preview/:path*'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 }

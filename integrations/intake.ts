@@ -96,6 +96,9 @@ export async function intakeWebhook(pool: Pool, body: Uint8Array) {
   const {rows: [existing]} = await pool.query<{id: number; status: string}>(
     'SELECT id,status FROM webhook_inbox WHERE provider=$1 AND external_event_id=$2', [provider, externalId],
   )
-  if (existing?.status === 'pending' && await processInbox(pool, existing.id, {pendingOnly: true}) === 'processed') return 'processed'
+  if (existing?.status === 'pending') {
+    const result = await processInbox(pool, existing.id, {pendingOnly: true})
+    if (result !== 'unchanged') return result
+  }
   return 'duplicate'
 }
