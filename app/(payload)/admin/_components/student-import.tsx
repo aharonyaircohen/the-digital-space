@@ -20,6 +20,7 @@ export function StudentImport({onImported}: {onImported: () => void}) {
   const [smoove, setSmoove] = useState<{tags: string[]} | null>(null)
   const [preset, setPreset] = useState(false)
   const [tags, setTags] = useState<Record<string,string>>({})
+  const [tagPage, setTagPage] = useState(0)
   const [encoding, setEncoding] = useState('')
   const [mapping, setMapping] = useState<CsvMapping>({})
   const [preview, setPreview] = useState<Preview>()
@@ -37,6 +38,7 @@ export function StudentImport({onImported}: {onImported: () => void}) {
     setSmoove(null)
     setPreset(false)
     setTags({})
+    setTagPage(0)
     setEncoding('')
     setError('')
     if (!file) return
@@ -98,16 +100,20 @@ export function StudentImport({onImported}: {onImported: () => void}) {
         setCompleted(undefined)
         setPreset(event.target.checked)
       }} /> שימוש במיפוי של ייצוא Smoove שזוהה</label>}
-      {preset && smoove && smoove.tags.length > 0 && <table>
+      {preset && smoove && smoove.tags.length > 0 && <div>
+        <table>
         <thead><tr><th>רשימה או תגית</th><th>Slug של קורס</th></tr></thead>
-        <tbody>{smoove.tags.map(tag => <tr key={tag}><td>{tag}</td><td>
+        <tbody>{smoove.tags.slice(tagPage * 50, (tagPage + 1) * 50).map(tag => <tr key={tag}><td>{tag}</td><td>
           <input dir="ltr" aria-label={`Slug של קורס עבור ${tag}`} value={Object.hasOwn(tags,tag) ? tags[tag] : ''} onChange={event => {
             setPreview(undefined)
             setCompleted(undefined)
             setTags({...tags, [tag]:event.target.value})
           }} />
         </td></tr>)}</tbody>
-      </table>}
+        </table>
+        {tagPage > 0 && <button type="button" onClick={() => setTagPage(tagPage - 1)}>תגיות קודמות</button>}{' '}
+        {(tagPage + 1) * 50 < smoove.tags.length && <button type="button" onClick={() => setTagPage(tagPage + 1)}>תגיות נוספות</button>}
+      </div>}
       {!preset && <div style={{display: 'flex', flexWrap: 'wrap', gap: '1rem'}}>
         {fields.map(([field, label]) => <label key={field}>{label}{' '}
           <select value={mapping[field] ?? ''} onChange={event => {

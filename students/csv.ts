@@ -42,7 +42,7 @@ export function parseConsent(value: string) {
 }
 
 export function phoneWarning(phone: string) {
-  return phone.trim() && !normalizePhone(phone) ? 'מספר הטלפון נשמר כפי שהופיע בקובץ. לא זוהה פורמט בינלאומי תקין.' : undefined
+  return phone.trim() && !normalizePhone(phone) ? `מספר הטלפון נשמר ללא המרה: ${phone}` : undefined
 }
 
 export type CsvRow = {row: number; input: StudentInput; warning?: string} | {row: number; error: string}

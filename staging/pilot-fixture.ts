@@ -4,7 +4,7 @@ import { S3Client } from '@aws-sdk/client-s3'
 import type { Payload } from 'payload'
 import { inTransaction } from '../database/transaction'
 import { enrollStudent } from '../students/postgres'
-import { readMediaStorage } from './environment'
+import { appEnvironment, readMediaStorage } from './environment'
 import { syntheticPdf, textBody } from './bootstrap-synthetic-courses'
 import { copyMediaObject } from '../storage/copy-media'
 import { r2ClientConfig } from '../storage/s3'
@@ -14,6 +14,7 @@ const title = 'קורס פיילוט סינתטי · בדיקת המערכת'
 const filename = 'course-hub-pilot-synthetic.pdf'
 
 export async function seedPilotFixture(payload: Payload) {
+  if (appEnvironment() === 'production') throw new Error('Pilot fixtures are disabled in production')
   return inTransaction(payload.db.pool, async db => {
     // Serialize fixture creation while the Local API and enrollment service commit their own writes.
     await db.query('SELECT pg_advisory_xact_lock(193410823, 162409900)')

@@ -2,11 +2,11 @@ import { parseConsent, phoneWarning, readStudentCsv, type CsvRow } from './csv.t
 import { normalizeStudent, StudentInputError } from './enroll.ts'
 
 const aliases = {
-  email: ['email','e-mail','email address','דוא״ל','דואל','דואר אלקטרוני','כתובת דואר אלקטרוני','אימייל','כתובת מייל','מייל'],
+  email: ['email','e-mail','email address','דוא״ל','כתובת דוא״ל','דואל','דואר אלקטרוני','כתובת דואר אלקטרוני','אימייל','כתובת מייל','מייל'],
   first: ['first name','firstname','שם פרטי'],
   last: ['last name','lastname','surname','שם משפחה'],
   phone: ['phone','mobile','cell phone','mobile phone','phone number','טלפון','טלפון נייד','נייד','סלולרי','מספר טלפון'],
-  id: ['contact id','contactid','smoove id','smooveid','id','subscriber id','מזהה','מזהה איש קשר','מספר איש קשר','מזהה smoove','מזהה סמוב'],
+  id: ['contact id','contactid','smoove id','smooveid','id','subscriber id','מזהה','מזהה איש קשר','מספר איש קשר',"מס' איש קשר",'מזהה smoove','מזהה סמוב'],
   consent: ['marketing consent','marketingconsent','opt in','opt-in','consent','הסכמה לדיוור','אישור דיוור','מאושר לדיוור'],
   status: ['status','contact status','subscription status','סטטוס','סטטוס איש קשר','מצב דיוור','סטטוס דיוור'],
   blocked: ['blocked','unsubscribed','opt out','opt-out','removed','חסום','חסומים','הוסר','הסרה','הוסר מדיוור','לא פעיל לדיוור'],
@@ -18,10 +18,11 @@ const normalized = (value: string) => value.trim().normalize('NFKC').toLowerCase
 const splitTags = (value: string) => value.split(/[;,|]/).map(tag => tag.trim()).filter(Boolean)
 
 export function detectSmoove(columns: string[]): SmoovePreset | null {
-  const clean = columns.map(normalized)
+  const headerKey = (value: string) => normalized(value).replace(/_/g, ' ')
+  const clean = columns.map(headerKey)
   const preset: SmoovePreset = {}
   for (const [key, values] of Object.entries(aliases)) {
-    const index = clean.findIndex(column => (values as readonly string[]).some(value => normalized(value) === column))
+    const index = clean.findIndex(column => (values as readonly string[]).some(value => headerKey(value) === column))
     if (index >= 0) preset[key as Key] = index
   }
   return preset.first !== undefined && preset.email !== undefined && preset.id !== undefined ? preset : null

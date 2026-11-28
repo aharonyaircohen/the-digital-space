@@ -51,7 +51,7 @@ test('preserves existing consent except for explicit unsubscribe or blocked stat
   assert.equal(rows[0].input.name, 'Noa Test')
   assert.equal(rows[0].input.email, 'noa@example.invalid')
   assert.equal(rows[0].input.phone, '  invalid raw  ')
-  assert.ok(rows[0].warning)
+  assert.match(rows[0].warning, /invalid raw/)
   assert.equal(rows[0].input.smooveOptOut, true)
   assert.equal(rows[0].input.marketingConsent, false)
   assert.equal(rows[0].input.externalIds.smooveId, 'abc')
