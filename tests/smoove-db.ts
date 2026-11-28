@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { getPayload, type PayloadRequest } from 'payload'
 import config from '../payload.config'
 import { studentEndpoints } from '../students/endpoints'
+import { enrollStudent } from '../students/postgres'
 import { store } from '../auth/google-store'
 
 const payload = await getPayload({config})
@@ -45,8 +46,9 @@ try {
   assert.equal((await get()).marketingConsentAt,null)
   const invalid = row + '\nOther,Proof,other-smoove@example.invalid,,fixture-42,yes,active,Pilot'
   assert.equal((await run('confirm',invalid)).confirmed,false)
-  const other = await payload.create({collection:'users',data:{email:'conflicting-smoove@example.invalid',name:'Conflict',role:'learner',disabled:false}})
-  const conflict = await run('preview',row.replace(user.email,other.email))
+  const conflictEmail = 'conflicting-smoove@example.invalid'
+  await enrollStudent(payload.db.pool, {email:conflictEmail,name:'Conflict',courseIds:[],source:'manual'})
+  const conflict = await run('preview',row.replace(user.email,conflictEmail))
   assert.match(conflict.rows[0].error,/רשומות שונות/)
   const {rows:[membership]} = await payload.db.pool.query('SELECT count(*)::int AS count FROM enrollments WHERE course_id=$1 AND user_id=$2',[course.id,user.id])
   assert.equal(membership.count,1)

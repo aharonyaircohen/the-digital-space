@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { minimalPDF } from './fixture-pdf.mjs'
 
@@ -165,3 +166,7 @@ if (token) {
     migrations:'unverified_or_stale', outbox:null, r2:'ok'})
 }
 console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')
+if (webhookSecret) {
+  execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
+    env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})
+}
