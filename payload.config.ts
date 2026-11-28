@@ -4,13 +4,9 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
 import { Courses, Lessons, Enrollments, Media, Users } from './collections'
-import { validateConnection } from './staging/environment'
+import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
-const { PAYLOAD_SECRET: secret, DATABASE_URL: connectionString } = process.env
-if (!secret || secret.length < 32 || !connectionString) {
-  throw new Error('Set a local test database URL and a unique PAYLOAD_SECRET (32+ characters)')
-}
-const serverURL = validateConnection(connectionString)
+const { databaseURL, mode, secret, serverURL } = readAppConfig()
 export default buildConfig({
   secret,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
@@ -18,7 +14,12 @@ export default buildConfig({
   admin: { user: Users.slug, importMap: { baseDir } },
   collections: [Users, Courses, Lessons, Enrollments, Media],
   editor: lexicalEditor(),
-  db: postgresAdapter({ pool: { connectionString }, push: !serverURL, migrationDir: path.join(baseDir, 'migrations') }),
+  db: postgresAdapter({
+    pool: { connectionString: databaseURL, ...(mode === 'production' ? { connectionTimeoutMillis: 5_000 } : {}) },
+    push: mode === 'local',
+    disableCreateDatabase: mode === 'production',
+    migrationDir: path.join(baseDir, 'migrations'),
+  }),
   typescript: { outputFile: path.join(baseDir, 'payload-types.ts') },
   upload: { limits: { fileSize: 8 * 1024 * 1024 }, abortOnLimit: true },
   i18n: { fallbackLanguage: 'en' },

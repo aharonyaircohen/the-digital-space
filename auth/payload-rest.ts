@@ -1,6 +1,6 @@
 import config from '../payload.config'
 import { REST_DELETE, REST_GET, REST_OPTIONS, REST_PATCH, REST_POST, REST_PUT } from '@payloadcms/next/routes'
-import { renderBootstrapAllowed } from '../staging/environment'
+import { publicBootstrapAllowed } from '../staging/environment'
 import { stripGoogleAdminCookies } from './google-admin-config'
 
 export function learnerPayloadRequest(request: Request) {
@@ -23,7 +23,7 @@ export function payloadRest(legacyLearnerAPI: boolean) {
   const wrap = (handler: ReturnType<typeof REST_GET>) =>
     async (request: Request, context: Parameters<ReturnType<typeof REST_GET>>[1]) => {
       const {slug} = await context.params
-      if (!renderBootstrapAllowed(slug)) return new Response(null,{status:404})
+      if (!publicBootstrapAllowed(slug)) return new Response(null,{status:404})
       const scoped = legacyLearnerAPI ? learnerPayloadRequest(request) : request
       return handler(scoped,context)
     }

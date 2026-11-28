@@ -1,5 +1,6 @@
 // Render's diagnostic forward runner. Use a bounded watchdog around the full process.
 import type { Payload, SanitizedConfig } from 'payload'
+import { isRenderStaging, localBenchmarkEnabled } from './environment'
 
 const start = Date.now()
 let phase = 'mode'
@@ -18,8 +19,8 @@ function sqlState(err: unknown): string {
 }
 let payload: Payload | undefined
 try {
-  const render = process.env.PAYLOAD_RENDER_STAGING === '1' && process.env.RENDER === 'true'
-  const local = process.env.PAYLOAD_MIGRATION_TEST === '1' && process.env.PAYLOAD_LOCAL_BENCHMARK === '1'
+  const render = isRenderStaging() && process.env.RENDER === 'true'
+  const local = process.env.PAYLOAD_MIGRATION_TEST === '1' && localBenchmarkEnabled()
   if (process.env.NODE_ENV !== 'production' || !(render || local)) throw new Error('Explicit staging or isolated local test only')
   if (process.env.PAYLOAD_DROP_DATABASE === 'true') throw new Error('Refusing destructive mode')
   const db = new URL(process.env.DATABASE_URL || '')

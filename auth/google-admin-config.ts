@@ -1,3 +1,4 @@
+import { isTdspaceStaging } from '../staging/environment'
 import { googleOwnerIssuer, validGoogleSubject } from './google-owner-binding'
 export const googleAdminCookie = '__Secure-tds-google-admin'
 export const googleAdminAttemptCookie = '__Secure-tds-google-admin-attempt'
@@ -6,9 +7,7 @@ export const googleAdminStrategyName = 'google-owner-admin-session'
 export type GoogleAdminConfig = {origin: string; clientID: string; issuer: string; principalID: number; generation: string}
 
 export function googleAdminPilot(): GoogleAdminConfig | null {
-  if (process.env.GOOGLE_ADMIN_PILOT !== '1' || process.env.GOOGLE_ADMIN_PROVISION_ON_START === '1' || process.env.RENDER !== 'true' ||
-      process.env.PAYLOAD_RENDER_STAGING !== '1' || process.env.RENDER_EXTERNAL_HOSTNAME !== host ||
-      process.env.RENDER_SERVICE_ID !== 'srv-dc3itaq9lscs73b26tl0') return null
+  if (process.env.GOOGLE_ADMIN_PILOT !== '1' || process.env.GOOGLE_ADMIN_PROVISION_ON_START === '1' || !isTdspaceStaging()) return null
   const {GOOGLE_CLIENT_ID: clientID, GOOGLE_ADMIN_PRINCIPAL_ID: id,
     GOOGLE_ADMIN_SESSION_GENERATION: generation} = process.env
   if (!clientID || !/^[0-9]+-[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientID) ||

@@ -1,22 +1,13 @@
-// This starter experience ships disabled. It only carries a synthetic allowlisted DTO.
-const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/
+import { isTdspaceStaging, localPreviewEnabled } from '../../../staging/environment'
+
+const loopbackHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/
 
 export function learnerPublicPreviewEnabled(host: string | null) {
-  return process.env.NODE_ENV === 'development' &&
-    !process.env.RENDER && !process.env.PAYLOAD_RENDER_STAGING &&
-    process.env.TDSPACE_LOCAL_PUBLIC_PREVIEW === '1' &&
-    typeof host === 'string' && localHost.test(host)
+  return localPreviewEnabled() && typeof host === 'string' && loopbackHost.test(host)
 }
 
-// Hosted availability is limited to the existing tdspace demo. Every data route
-// still requires the existing learner session; this predicate is not authorization.
 export function learnerPrivatePreviewEnabled(host: string | null) {
-  return learnerPublicPreviewEnabled(host) ||
-    process.env.RENDER === 'true' &&
-    process.env.PAYLOAD_RENDER_STAGING === '1' &&
-    process.env.RENDER_SERVICE_ID === 'srv-dc3itaq9lscs73b26tl0' &&
-    process.env.RENDER_EXTERNAL_HOSTNAME === 'tdspace.onrender.com' &&
-    host === 'tdspace.onrender.com'
+  return learnerPublicPreviewEnabled(host) || (isTdspaceStaging() && host === process.env.RENDER_EXTERNAL_HOSTNAME)
 }
 
 export const previewCourse = {
