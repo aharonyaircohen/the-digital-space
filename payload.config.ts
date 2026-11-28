@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { postgresAdapter } from '@payloadcms/db-postgres'
+import { index } from 'drizzle-orm/pg-core'
+import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
 import { Courses, Lessons, Enrollments, Media, Users } from './collections'
@@ -33,6 +34,20 @@ export default buildConfig({
       for (const column of Object.values(adapter.rawTables.lesson_progress.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
       }
+      const outbox = adapter.rawTables.domain_events.columns
+      outbox.lastError = {...outbox.lastError, type: 'text'}
+      for (const name of ['userId', 'courseId', 'attempts']) {
+        outbox[name] = {...outbox[name], type: 'integer'}
+      }
+      return schema
+    }],
+    afterSchemaInit: [({schema, extendTable}) => {
+      extendTable({
+        table: schema.tables.domain_events,
+        extraConfig: table => ({
+          pending: index('domain_events_processed_at_idx').on(table.processedAt).where(sql`${table.processedAt} IS NULL`),
+        }),
+      })
       return schema
     }],
     disableCreateDatabase: mode === 'production',

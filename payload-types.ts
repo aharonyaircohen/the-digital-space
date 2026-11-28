@@ -293,6 +293,9 @@ export interface DomainEvent {
     | number
     | boolean
     | null;
+  idempotencyKey: string;
+  attempts: number;
+  lastError?: string | null;
   processedAt?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -513,6 +516,9 @@ export interface DomainEventsSelect<T extends boolean = true> {
   userId?: T;
   courseId?: T;
   payload?: T;
+  idempotencyKey?: T;
+  attempts?: T;
+  lastError?: T;
   processedAt?: T;
   updatedAt?: T;
   createdAt?: T;

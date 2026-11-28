@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {completionEvents, progressTotals, summarizeProgress, transitionProgress} from '../progress/domain.ts'
+import {completionEventCandidates, progressTotals, summarizeProgress, transitionProgress} from '../progress/domain.ts'
 
 const at = '2026-11-28T10:00:00.000Z'
 const later = '2026-11-28T11:00:00.000Z'
@@ -36,17 +36,37 @@ test('view, complete, re-view and undo preserve timestamps and explicit state', 
   assert.equal(transitionProgress(undefined, 'undo', later), undefined)
 })
 
-test('completion events are emitted once per transition including deliberate re-completion', () => {
-  const actions = ['view', 'complete', 'complete', 'view', 'undo', 'undo', 'complete']
-  const events = []
-  let previous
-  for (const action of actions) {
+function recordCompletions(actions) {
+  const courseId = 8
+  const userId = 42
+  const statuses = new Map()
+  const outbox = new Set()
+  const courseComplete = ids => ids.every(id => statuses.get(id)?.status === 'completed')
+  return actions.map(({lessonId, action, published}) => {
+    const wasComplete = courseComplete(published)
+    const previous = statuses.get(lessonId)
     const next = transitionProgress(previous, action, at)
-    events.push(completionEvents(previous?.status ?? 'not_started', next?.status ?? 'not_started',
-      previous?.status === 'completed', next?.status === 'completed'))
-    previous = next
-  }
-  assert.deepEqual(events, [[], ['lesson_completed', 'course_completed'], [], [], [], [],
-    ['lesson_completed', 'course_completed']])
-  assert.deepEqual(completionEvents('in_progress', 'completed', false, false), ['lesson_completed'])
+    statuses.set(lessonId, next)
+    const candidates = completionEventCandidates({userId, courseId, lessonId},
+      previous?.status ?? 'not_started', next?.status ?? 'not_started', wasComplete, courseComplete(published))
+    return candidates.flatMap(({idempotencyKey}) => {
+      if (outbox.has(idempotencyKey)) return []
+      outbox.add(idempotencyKey)
+      return [idempotencyKey]
+    })
+  })
+}
+
+test('duplicate completions and undo followed by redo do not add outbox events', () => {
+  const actions = ['view', 'complete', 'complete', 'view', 'undo', 'undo', 'complete']
+  assert.deepEqual(recordCompletions(actions.map(action => ({lessonId: 5, action, published: [5]}))),
+    [[], ['lesson_completed:42:5', 'course_completed:42:8'], [], [], [], [], []])
+})
+
+test('a newly published lesson gets its first event without repeating course completion', () => {
+  assert.deepEqual(recordCompletions([
+    {lessonId: 5, action: 'complete', published: [5]},
+    {lessonId: 6, action: 'complete', published: [5, 6]},
+    {lessonId: 6, action: 'complete', published: [5, 6]},
+  ]), [['lesson_completed:42:5', 'course_completed:42:8'], ['lesson_completed:42:6'], []])
 })

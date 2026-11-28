@@ -1182,13 +1182,13 @@
         },
         "user_id": {
           "name": "user_id",
-          "type": "numeric",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
         "course_id": {
           "name": "course_id",
-          "type": "numeric",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
@@ -1197,6 +1197,25 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "processed_at": {
           "name": "processed_at",
@@ -1250,17 +1269,17 @@
           "method": "btree",
           "with": {}
         },
-        "domain_events_processed_at_idx": {
-          "name": "domain_events_processed_at_idx",
+        "domain_events_idempotency_key_idx": {
+          "name": "domain_events_idempotency_key_idx",
           "columns": [
             {
-              "expression": "processed_at",
+              "expression": "idempotency_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1291,6 +1310,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "domain_events_processed_at_idx": {
+          "name": "domain_events_processed_at_idx",
+          "columns": [
+            {
+              "expression": "processed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"domain_events\".\"processed_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2141,6 +2176,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "7e69a72c-4014-4365-ba08-fdc3dd3a272d",
+  "id": "a04b1f80-2998-4470-9224-8ba7896cb9bc",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

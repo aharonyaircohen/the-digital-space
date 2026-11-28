@@ -28,6 +28,9 @@ export const DomainEvents: CollectionConfig = {
     {name: 'userId', type: 'number', required: true, index: true},
     {name: 'courseId', type: 'number', required: true, index: true},
     {name: 'payload', type: 'json', required: true},
-    {name: 'processedAt', type: 'date', index: true},
+    {name: 'idempotencyKey', type: 'text', required: true, unique: true},
+    {name: 'attempts', type: 'number', required: true, defaultValue: 0, min: 0},
+    {name: 'lastError', type: 'textarea'},
+    {name: 'processedAt', type: 'date'},
   ],
 }

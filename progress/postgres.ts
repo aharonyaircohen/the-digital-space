@@ -1,5 +1,5 @@
 import { inTransaction, type Pool } from '../database/transaction'
-import { completionEvents, summarizeProgress, transitionProgress, type ProgressAction, type ProgressStatus } from './domain'
+import { completionEventCandidates, summarizeProgress, transitionProgress, type ProgressAction, type ProgressStatus } from './domain'
 
 type ProgressData = {
   lesson_id: number
@@ -73,9 +73,12 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
         completed_at=excluded.completed_at, last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at`,
     [actor.id, lessonId, next.status, next.firstViewedAt, next.completedAt, next.lastViewedAt, at])
     const summary = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
-    for (const type of completionEvents(previous?.status ?? 'not_started', next.status, before.complete, summary.complete)) {
-      await db.query(`INSERT INTO domain_events(type,user_id,course_id,payload,created_at,updated_at)
-        VALUES($1,$2,$3,$4,$5,$5)`, [type, actor.id, courseId,
+    const candidates = completionEventCandidates({userId: actor.id, courseId, lessonId},
+      previous?.status ?? 'not_started', next.status, before.complete, summary.complete)
+    for (const {type, idempotencyKey} of candidates) {
+      await db.query(`INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload,created_at,updated_at)
+        VALUES($1,$2,$3,$4,$5,$6,$6) ON CONFLICT (idempotency_key) DO NOTHING`,
+      [type, actor.id, courseId, idempotencyKey,
         JSON.stringify({lessonId, completedLessons: summary.completed, totalLessons: summary.total}), at])
     }
     return {status: next.status, summary}

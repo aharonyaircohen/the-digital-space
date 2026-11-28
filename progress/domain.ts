@@ -45,7 +45,13 @@ export function transitionProgress(previous: LessonProgress | undefined, action:
   }
 }
 
-export function completionEvents(before: ProgressStatus, after: ProgressStatus, wasComplete: boolean, isComplete: boolean): CompletionEvent[] {
+export function completionEventCandidates(
+  {userId, courseId, lessonId}: {userId: number; courseId: number; lessonId: number},
+  before: ProgressStatus, after: ProgressStatus, wasComplete: boolean, isComplete: boolean,
+): {type: CompletionEvent; idempotencyKey: string}[] {
   if (before === 'completed' || after !== 'completed') return []
-  return !wasComplete && isComplete ? ['lesson_completed', 'course_completed'] : ['lesson_completed']
+  const lesson = {type: 'lesson_completed' as const, idempotencyKey: `lesson_completed:${userId}:${lessonId}`}
+  return !wasComplete && isComplete
+    ? [lesson, {type: 'course_completed', idempotencyKey: `course_completed:${userId}:${courseId}`}]
+    : [lesson]
 }
