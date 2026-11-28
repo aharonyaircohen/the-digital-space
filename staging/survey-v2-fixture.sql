@@ -37,7 +37,7 @@ CREATE TABLE survey_v2_qa.answer (
   enrollment_id integer,
   phase text,
   score integer NOT NULL CHECK (score BETWEEN 1 AND 5),
-  option_id integer CHECK (phase='during' AND option_id>0),
+  option_id integer CHECK (option_id IS NULL OR (phase='during' AND option_id>0)),
   PRIMARY KEY (basis_id,phase,enrollment_id),
   FOREIGN KEY (basis_id,phase) REFERENCES survey_v2_qa.assignment(basis_id,phase),
   FOREIGN KEY (basis_id,enrollment_id) REFERENCES survey_v2_qa.member(basis_id,enrollment_id)
