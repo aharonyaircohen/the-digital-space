@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -28,12 +28,18 @@ export function LessonProgress({courseId, lessonId, initial, onSummary}: {
   const [error, setError] = useState(false)
   const sending = useRef(false)
   const active = useRef(false)
+  const onSummaryRef = useRef(onSummary)
+
+  // A new inline callback must not restart the lesson view POST.
+  useLayoutEffect(() => {
+    onSummaryRef.current = onSummary
+  }, [onSummary])
 
   const apply = useCallback((result: ProgressResult) => {
     setSummary(result.summary)
     setComplete(result.status === 'completed')
-    onSummary?.(result.summary)
-  }, [onSummary])
+    onSummaryRef.current?.(result.summary)
+  }, [])
 
   useEffect(() => {
     active.current = true
