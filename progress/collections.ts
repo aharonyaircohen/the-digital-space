@@ -26,6 +26,7 @@ export const DomainEvents: CollectionConfig = {
   labels: {singular: 'אירוע למסירה', plural: 'אירועים למסירה'},
   defaultSort: '-createdAt',
   admin: {useAsTitle: 'idempotencyKey',
+    components: {beforeListTable: ['./app/(payload)/admin/_components/retry-integration#RequeueSkipped']},
     defaultColumns: ['type', 'status', 'attempts', 'nextAttemptAt', 'lastError', 'processedAt']},
   access: integrationAccess,
   fields: [

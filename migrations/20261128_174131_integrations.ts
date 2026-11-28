@@ -21,7 +21,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   ALTER TABLE "domain_events" ADD COLUMN "next_attempt_at" timestamp(3) with time zone DEFAULT now() NOT NULL;
   UPDATE "domain_events" SET "status"='delivered' WHERE "processed_at" IS NOT NULL;
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "webhook_inbox_id" integer;
-  CREATE UNIQUE INDEX "webhook_inbox_external_event_id_idx" ON "webhook_inbox" USING btree ("external_event_id");
+  CREATE UNIQUE INDEX "provider_external_event_id_idx" ON "webhook_inbox" USING btree ("provider","external_event_id");
   CREATE INDEX "webhook_inbox_status_idx" ON "webhook_inbox" USING btree ("status");
   CREATE INDEX "webhook_inbox_updated_at_idx" ON "webhook_inbox" USING btree ("updated_at");
   CREATE INDEX "webhook_inbox_created_at_idx" ON "webhook_inbox" USING btree ("created_at");

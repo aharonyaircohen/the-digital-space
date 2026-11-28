@@ -24,6 +24,15 @@ try {
   const {rows: [learner]} = await db.query(`SELECT u.id,u.name,u.phone,count(e.id)::int AS enrollments
     FROM users u JOIN enrollments e ON e.user_id=u.id WHERE u.email=$1 AND e.course_id=$2 GROUP BY u.id`, [body.email, course.id])
   assert.deepEqual(learner, {id:learner.id, name:body.name, phone:body.phone, enrollments:1})
+  assert.equal(await intake({...body, provider:'smoove'}), 'processed')
+  const replayBody = {...body, externalEventId:'payment:transient', email:'replay@example.invalid'}
+  // Simulate a DB failure between committing the inbox row and starting enrollment.
+  const interruptedPool = {query:db.query.bind(db), connect:async () => { throw new Error('transient fixture') }}
+  await assert.rejects(intakeWebhook(interruptedPool as unknown as typeof db, Buffer.from(JSON.stringify(replayBody))), /transient fixture/)
+  assert.equal((await db.query("SELECT status FROM webhook_inbox WHERE external_event_id='payment:transient'")).rows[0].status, 'pending')
+  const replayed = await Promise.all(Array.from({length:4}, () => intake(replayBody)))
+  assert.deepEqual(replayed.sort(), ['duplicate','duplicate','duplicate','processed'])
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM enrollments e JOIN users u ON e.user_id=u.id WHERE u.email=$1', [replayBody.email])).rows[0].count, 1)
   assert.equal(await intake({...body, externalEventId:'payment:invalid', email:null}), 'failed')
   assert.equal(await intake({...body, externalEventId:'payment:missing', courseSlug:'integration-not-ready'}), 'failed')
   assert.equal(await intake({...body, externalEventId:'payment:missing'}), 'duplicate')
@@ -80,9 +89,10 @@ try {
   assert.equal((await read(first)).status, 'delivered')
   const retryable = await enqueue('integration:retry')
   const permanent = await enqueue('integration:dead', 7)
-  const reject: typeof fetch = async () => new Response('PII is not logged', {status:429})
+  const reject: typeof fetch = async () => new Response('PII is not logged', {status:429, headers:{'Retry-After':'600'}})
   assert.equal(await workOutbox(db, brevo, reject), 2)
   assert.deepEqual(await read(retryable), {status:'failed', attempts:1, last_error:'brevo_http_429', processed_at:null, delayed:true})
+  assert.ok((await db.query(`SELECT next_attempt_at - updated_at >= interval '600 seconds' AS honored FROM domain_events WHERE id=$1`, [retryable])).rows[0].honored)
   const dead = await read(permanent)
   assert.equal(dead.status, 'dead')
   assert.equal(dead.attempts, 8)
@@ -91,6 +101,24 @@ try {
   assert.equal(await retryOutbox(db, first), false)
   assert.equal(await workOutbox(db, undefined, async () => { assert.fail('Unexpected external request') }), 1)
   assert.equal((await read(permanent)).status, 'skipped_not_configured')
+  for (const status of [400, 401]) {
+    const id = await enqueue('integration:permanent:' + status)
+    assert.equal(await workOutbox(db, brevo, async () => new Response(null, {status})), 1)
+    const event = await read(id)
+    assert.equal(event.status, 'dead')
+    assert.equal(event.attempts, 1)
+    assert.equal(event.last_error, 'brevo_http_' + status)
+    assert.ok(event.processed_at)
+  }
+  const bulk = async (user: unknown, requestOrigin: string) => retry({payload, user,
+    headers:new Headers({origin:requestOrigin}), url:origin + '/admin/api/integration-retry?kind=skipped',
+  } as PayloadRequest)
+  await assert.rejects(bulk({role:'learner'}, origin), {status:403})
+  await assert.rejects(bulk({role:'admin', disabled:true}, origin), {status:403})
+  await assert.rejects(bulk({role:'admin'}, 'https://foreign.invalid'), {status:403})
+  assert.deepEqual(await (await bulk({role:'admin'}, origin)).json(), {status:'queued', count:1})
+  assert.equal((await read(permanent)).status, 'pending')
+  assert.equal((await read(first)).status, 'delivered')
   console.log('PASS PostgreSQL enrollment idempotency, admin retry, concurrent outbox claims, and backoff/dead/skip transitions.')
 } finally {
   await payload.destroy()

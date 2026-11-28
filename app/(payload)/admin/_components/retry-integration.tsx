@@ -34,3 +34,31 @@ export function RetryIntegration() {
     <span role="status">{message}</span>
   </div>
 }
+
+export function RequeueSkipped() {
+  const {user} = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  if (user?.role !== 'admin' || user.disabled) return null
+
+  async function requeue() {
+    if (!window.confirm('להחזיר לתור את כל האירועים שדולגו כש-Brevo לא הוגדר?')) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await fetch('/admin/api/integration-retry?kind=skipped', {method: 'POST'})
+      if (!response.ok) throw new Error('Retry unavailable')
+      const {count} = await response.json()
+      setMessage(`אירועים שהוחזרו לתור: ${count}. אפשר לרענן את הרשימה.`)
+    } catch {
+      setMessage('לא ניתן להחזיר את האירועים לתור כרגע.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div dir="rtl">
+    <button type="button" onClick={requeue} disabled={busy}>החזרה לתור של אירועים שדולגו עקב חוסר הגדרה</button>
+    <span role="status">{message}</span>
+  </div>
+}

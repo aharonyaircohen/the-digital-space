@@ -1,7 +1,7 @@
 import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { processInbox } from './intake'
-import { retryOutbox } from './worker'
+import { requeueUnconfigured, retryOutbox } from './worker'
 
 const retry: Endpoint['handler'] = async req => {
   const forbidden = () => new APIError('Forbidden', 403, null, true)
@@ -11,11 +11,17 @@ const retry: Endpoint['handler'] = async req => {
   if (req.headers.get('origin') !== origin) throw forbidden()
   const kind = url.searchParams.get('kind')
   const id = learnerRecordId(url.searchParams.get('id') ?? '')
-  if (id === null || (kind !== 'inbox' && kind !== 'outbox')) throw new APIError('Invalid retry request', 400, null, true)
+  if (kind !== 'skipped' && (id === null || (kind !== 'inbox' && kind !== 'outbox'))) {
+    throw new APIError('Invalid retry request', 400, null, true)
+  }
   try {
+    if (kind === 'skipped') {
+      const count = await requeueUnconfigured(req.payload.db.pool)
+      return Response.json({status: 'queued', count}, {headers: {'Cache-Control': 'no-store'}})
+    }
     const result = kind === 'inbox'
-      ? await processInbox(req.payload.db.pool, id)
-      : await retryOutbox(req.payload.db.pool, id) ? 'queued' : 'unchanged'
+      ? await processInbox(req.payload.db.pool, id!)
+      : await retryOutbox(req.payload.db.pool, id!) ? 'queued' : 'unchanged'
     return Response.json({status: result}, {headers: {'Cache-Control': 'no-store'}})
   } catch {
     // Keep database details and the stored enrollment payload out of logs and responses.

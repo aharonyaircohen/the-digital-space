@@ -1646,9 +1646,15 @@
         }
       },
       "indexes": {
-        "webhook_inbox_external_event_id_idx": {
-          "name": "webhook_inbox_external_event_id_idx",
+        "provider_external_event_id_idx": {
+          "name": "provider_external_event_id_idx",
           "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "external_event_id",
               "isExpression": false,

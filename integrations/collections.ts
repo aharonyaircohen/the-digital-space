@@ -11,11 +11,12 @@ export const WebhookInbox: CollectionConfig = {
   labels: {singular: 'אירוע נכנס', plural: 'אירועים נכנסים'},
   access: integrationAccess,
   defaultSort: '-receivedAt',
+  indexes: [{fields: ['provider', 'externalEventId'], unique: true}],
   admin: {useAsTitle: 'externalEventId',
     defaultColumns: ['provider', 'externalEventId', 'status', 'error', 'receivedAt', 'processedAt']},
   fields: [
     {name: 'provider', type: 'text', required: true},
-    {name: 'externalEventId', type: 'text', required: true, unique: true},
+    {name: 'externalEventId', type: 'text', required: true},
     {name: 'payload', type: 'json', required: true},
     {name: 'status', type: 'select', options: ['pending', 'failed', 'processed'], defaultValue: 'pending', required: true, index: true},
     {name: 'error', type: 'textarea'},

@@ -42,9 +42,10 @@ export function enrollmentInput(payload: unknown) {
   return {input, courseId: courseId as number | undefined, slug}
 }
 
-export async function processInbox(pool: Pool, id: number) {
+export async function processInbox(pool: Pool, id: number, {pendingOnly = false} = {}) {
   return inTransaction(pool, async db => {
-    const {rows: [row]} = await db.query("SELECT payload FROM webhook_inbox WHERE id=$1 AND status IN ('pending','failed') FOR UPDATE", [id])
+    const {rows: [row]} = await db.query(`SELECT payload FROM webhook_inbox WHERE id=$1
+      AND (status='pending' OR (NOT $2 AND status='failed')) FOR UPDATE`, [id, pendingOnly])
     if (!row) return 'unchanged'
     await db.query('SAVEPOINT enroll')
     try {
@@ -80,11 +81,21 @@ export async function intakeWebhook(pool: Pool, body: Uint8Array) {
     payload = {invalidBodyBase64: bytes.toString('base64')}
     serialized = JSON.stringify(payload)
   }
-  const {id, provider} = eventIdentity(payload)
+  const identity = eventIdentity(payload)
+  const provider = identity.provider ?? 'unknown'
+  const {id} = identity
   const externalId = id ?? 'invalid:' + createHash('sha256').update(body).digest('hex')
   const {rows: [row]} = await pool.query<{id: number}>(`
     INSERT INTO webhook_inbox(provider,external_event_id,payload)
-    VALUES($1,$2,$3) ON CONFLICT (external_event_id) DO NOTHING RETURNING id`,
-  [provider ?? 'unknown', externalId, serialized])
-  return row ? processInbox(pool, row.id) : 'duplicate'
+    VALUES($1,$2,$3) ON CONFLICT (provider,external_event_id) DO NOTHING RETURNING id`,
+  [provider, externalId, serialized])
+  if (row) {
+    const result = await processInbox(pool, row.id, {pendingOnly: true})
+    return result === 'unchanged' ? 'duplicate' : result
+  }
+  const {rows: [existing]} = await pool.query<{id: number; status: string}>(
+    'SELECT id,status FROM webhook_inbox WHERE provider=$1 AND external_event_id=$2', [provider, externalId],
+  )
+  if (existing?.status === 'pending' && await processInbox(pool, existing.id, {pendingOnly: true}) === 'processed') return 'processed'
+  return 'duplicate'
 }

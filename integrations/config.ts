@@ -38,6 +38,7 @@ export function readIntegrations(env: Environment = process.env) {
   }
   if (flag && flag !== 'true' && flag !== 'false') throw new Error('BREVO_SYNC_ENABLED must be true or false')
   if (apiKey && !/^\S+$/.test(apiKey)) throw new Error('BREVO_API_KEY must not contain whitespace')
+  if (flag === 'true' && !apiKey) throw new Error('BREVO_API_KEY is required with BREVO_SYNC_ENABLED=true')
   const lists = readLists(env.BREVO_EVENT_LISTS)
   const brevo: BrevoConfig | undefined = flag === 'true' && apiKey ? {apiKey, lists} : undefined
   return {webhookSecret, brevo}

@@ -48,6 +48,8 @@ services:
     runtime: node
     branch: main
     region: frankfurt
+    plan: starter
+    autoDeployTrigger: "off"
     schedule: "*/5 * * * *"
     buildCommand: npm ci --omit=dev
     startCommand: npm run outbox:work

@@ -53,11 +53,11 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
         return true
       }
       const attempts = event.attempts + 1
-      const dead = attempts >= maxAttempts
+      const dead = error.permanent || attempts >= maxAttempts
       await db.query(`
         UPDATE domain_events SET status=$2, attempts=$3, last_error=$4,
-          next_attempt_at=now()+($5 * interval '1 second'), processed_at=CASE WHEN $6 THEN now() ELSE NULL END,
-          updated_at=now() WHERE id=$1`, [event.id, dead ? 'dead' : 'failed', attempts, error, backoffSeconds(attempts), dead])
+          next_attempt_at=clock_timestamp()+($5 * interval '1 second'), processed_at=CASE WHEN $6 THEN now() ELSE NULL END,
+          updated_at=now() WHERE id=$1`, [event.id, dead ? 'dead' : 'failed', attempts, error.code, Math.max(backoffSeconds(attempts), error.retryAfter ?? 0), dead])
       return true
     })
     if (!found) break
@@ -71,4 +71,12 @@ export async function retryOutbox(pool: Pool, id: number) {
       next_attempt_at=now(), processed_at=NULL, updated_at=now()
     WHERE id=$1 AND status IN ('failed','dead','skipped_not_configured')`, [id])
   return !!rowCount
+}
+
+export async function requeueUnconfigured(pool: Pool) {
+  const {rowCount} = await pool.query(`
+    UPDATE domain_events SET status='pending', attempts=0, last_error=NULL,
+      next_attempt_at=now(), processed_at=NULL, updated_at=now()
+    WHERE status='skipped_not_configured'`)
+  return rowCount ?? 0
 }
