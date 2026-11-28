@@ -1,0 +1,87 @@
+name: Isolated approved QA
+on:
+  pull_request:
+    types: [opened]
+    branches: [validation/isolated-qa]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-approved-qa
+  cancel-in-progress: false
+jobs:
+  approved:
+    if: github.run_attempt == 1 && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && startsWith(github.event.pull_request.title, '[skip render] ') && (github.head_ref == 'test/isolated-qa-survey-v2' || github.head_ref == 'test/isolated-qa-coverage')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PG_BIN: /usr/lib/postgresql/16/bin
+      NEXT_TELEMETRY_DISABLED: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+    steps:
+      - name: Read request commit and trusted base
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: controller
+      - name: Validate exact allowlisted request before checkout
+        id: request
+        working-directory: controller
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ ]]
+          git show "$BASE:tests/isolated-qa/validate.sh" > "$RUNNER_TEMP/validate-isolated-qa.sh"
+          bash "$RUNNER_TEMP/validate-isolated-qa.sh"
+      - name: Checkout only the approved fixture commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ steps.request.outputs.fixture }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: fixture
+      - name: Use pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Execute selected fixed recipe
+        working-directory: fixture
+        shell: bash
+        env:
+          FIXTURE: ${{ steps.request.outputs.fixture }}
+          RECIPE: ${{ steps.request.outputs.recipe }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$FIXTURE"
+          cat > "$RUNNER_TEMP/survey-loopback.cjs" <<'NODE'
+          const {Socket} = require('node:net')
+          const connect = Socket.prototype.connect
+          const local = new Set(['localhost','127.0.0.1','::1','::ffff:127.0.0.1'])
+          Socket.prototype.connect = function (...args) {
+            const first = Array.isArray(args[0]) ? args[0][0] : args[0]
+            if ((first && typeof first === 'object' && first.path !== undefined) ||
+                (typeof first === 'string' && !/^\d+$/.test(first))) return connect.apply(this,args)
+            const host = (first && typeof first === 'object' ? first.host :
+              typeof args[1] === 'string' ? args[1] : null) || 'localhost'
+            if (!local.has(host.toLowerCase())) throw Error('Synthetic SQL runner blocked non-loopback socket')
+            return connect.apply(this,args)
+          }
+          NODE
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/survey-loopback.cjs"
+          export npm_config_offline=true
+          case "$RECIPE" in
+            survey-v2)
+              env -u NODE_OPTIONS npm_config_offline=false npm ci --ignore-scripts --include=dev --no-audit --no-fund
+              bash ../controller/tests/isolated-qa/survey-v2.sh
+              ;;
+            coverage)
+              bash ../controller/tests/isolated-qa/coverage.sh
+              ;;
+            *) exit 1 ;;
+          esac
