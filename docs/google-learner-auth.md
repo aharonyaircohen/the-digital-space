@@ -1,0 +1,9 @@
+# Configure learner sign-in with Google
+
+1. In Google Cloud Console, configure the OAuth consent screen and choose the audience that covers the intended learner accounts. For an external audience, publish the app when ready for general learner access.
+2. Create a **Web application** OAuth client. Add each exact callback URI to **Authorized redirect URIs**, for example `https://courses.example.com/auth/google/callback` for production and `https://staging.example.com/auth/google/callback` for staging. Separate clients per environment make credential rotation independent. The flow uses server redirects and needs no browser JavaScript origin entry.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SERVER_URL` in each hosted environment. Use that environment’s canonical HTTPS origin for `SERVER_URL`. The secret stays server-side. Deploy the database migration before starting the app.
+4. In Payload, open **Users** and choose **יצירת לומד לכניסה עם Google**. Enter the learner’s name and invited email, then add their course enrollment. In the learner record, confirm the binding status and use **ניתוק Google** if the learner needs to bind a different account. Unbinding revokes that account’s existing Google sessions.
+5. Check sign-in using an invited learner and an uninvited account in each hosted environment. Admins continue to use native email and password at `/admin/login`.
+
+Existing learner subjects are retained. Older bindings have no recorded timestamp. The migration clears pending Google attempts and learner sessions, so affected learners sign in again. Verify a working native admin account before upgrading a staging instance that used the old Google admin pilot. Local and staging password-based learner login remains available for testing. A production deployment with missing Google settings displays a sign-in unavailable message to learners.

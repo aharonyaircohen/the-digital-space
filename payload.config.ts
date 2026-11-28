@@ -5,11 +5,13 @@ import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
 import { Courses, Lessons, Enrollments, Media, Users } from './collections'
 import { mediaStoragePlugin } from './storage/s3'
+import { applyPasswordSessionPolicy } from './auth/user-access'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
   secret,
+  onInit: applyPasswordSessionPolicy,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
   admin: { user: Users.slug, importMap: { baseDir } },

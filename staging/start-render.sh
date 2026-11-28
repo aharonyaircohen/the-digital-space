@@ -16,7 +16,4 @@ else
   exit "$rc"
 fi
 ./node_modules/.bin/tsx staging/bootstrap.ts
-if [[ "${GOOGLE_ADMIN_PROVISION_ON_START:-0}" == "1" ]]; then
-  timeout -k 5s 120s node --import tsx staging/provision-google-owner.ts
-fi
 exec ./node_modules/.bin/next start --hostname 0.0.0.0 --port "${PORT:?}"

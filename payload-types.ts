@@ -131,6 +131,9 @@ export interface User {
   id: number;
   googleOwnerPrincipal?: boolean | null;
   googleSubject?: string | null;
+  name?: string | null;
+  disabled: boolean;
+  googleBoundAt?: string | null;
   role: 'admin' | 'learner';
   updatedAt: string;
   createdAt: string;
@@ -331,6 +334,9 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   googleOwnerPrincipal?: T;
   googleSubject?: T;
+  name?: T;
+  disabled?: T;
+  googleBoundAt?: T;
   role?: T;
   updatedAt?: T;
   createdAt?: T;

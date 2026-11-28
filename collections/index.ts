@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
-import { googleAdminStrategy } from '../auth/google-admin-store'
+import { randomBytes } from 'node:crypto'
+import { googleBindingEndpoints, passwordLoginAllowed } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
@@ -42,10 +43,17 @@ const courseChildRead: Access = async ({req}) => {
 export const Users: CollectionConfig = {
   slug: 'users',
   auth: {
-    strategies: [googleAdminStrategy, googleLearnerStrategy],
+    strategies: [googleLearnerStrategy],
     ...(appEnvironment() !== 'local' ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
   },
-  admin: {useAsTitle: 'email'},
+  admin: {
+    useAsTitle: 'email',
+    components: {
+      beforeListTable: ['./app/(payload)/admin/_components/learner-admin#CreateLearner'],
+      edit: { beforeDocumentControls: ['./app/(payload)/admin/_components/learner-admin#GoogleBinding'] },
+    },
+  },
+  endpoints: googleBindingEndpoints,
   access: {
     admin, create: admin, delete: admin,
     read: ({req}) => isAdmin(req) || (req.user ? {id: {equals: req.user.id}} : false),
@@ -56,11 +64,18 @@ export const Users: CollectionConfig = {
      access: {create: () => false, update: () => false, read: () => false}},
     {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
+    {name: 'name', type: 'text', label: 'שם'},
+    {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name: 'googleBoundAt', type: 'date', admin: {hidden: true},
+     access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
     {name: 'role', type: 'select', required: true, defaultValue: 'learner',
      options: ['admin', 'learner'], saveToJWT: true},
   ],
   hooks: {
+    beforeLogin: [({user}) => {
+      if (!passwordLoginAllowed(user)) throw new APIError('Invalid login credentials', 401, null, true)
+    }],
     beforeValidate: [async ({data, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {
@@ -68,10 +83,17 @@ export const Users: CollectionConfig = {
         }
         return {...data, role: 'admin'}
       }
-      if (operation === 'create' && req.context.googleLearnerProvisioning) return {...data, role: 'learner'}
       if (operation === 'create' && !req.user) {
         const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
         if (totalDocs === 0) return {...data, role: 'admin'}
+      }
+      if (operation === 'create' && req.user?.role === 'admin' && data?.role !== 'admin') {
+        const name = typeof data?.name === 'string' ? data.name.trim() : ''
+        if (!name) throw new APIError('יש להזין שם ללומד', 400, null, true)
+        const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : data?.email
+        return {...data, name, email, role: 'learner',
+          password: appEnvironment() === 'production' || !data?.password
+            ? randomBytes(32).toString('base64url') : data.password}
       }
       return data
     }],

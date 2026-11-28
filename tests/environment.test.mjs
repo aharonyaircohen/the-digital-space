@@ -74,6 +74,7 @@ test('local and legacy Render staging keep their separate behavior', () => {
   const staging = {
     ...production,
     APP_ENV: undefined,
+    SERVER_URL: undefined,
     DATABASE_URL: 'postgresql://app:example@dpg-abc-a/course_hub',
     PAYLOAD_RENDER_STAGING: '1',
     PAYLOAD_MEDIA_DIR: '/tmp/staging-media',

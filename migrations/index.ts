@@ -4,6 +4,7 @@ import * as migration_20261125_182533_add_google_learner_subject from './2026112
 import * as migration_20261125_201907_google_owner_admin from './20261125_201907_google_owner_admin';
 import * as migration_20261125_203105_google_owner_binding from './20261125_203105_google_owner_binding';
 import * as migration_20261128_154853_r2_media_storage from './20261128_154853_r2_media_storage';
+import * as migration_20261128_160604_google_learner_auth from './20261128_160604_google_learner_auth';
 
 export const migrations = [
   {
@@ -34,6 +35,11 @@ export const migrations = [
   {
     up: migration_20261128_154853_r2_media_storage.up,
     down: migration_20261128_154853_r2_media_storage.down,
-    name: '20261128_154853_r2_media_storage'
+    name: '20261128_154853_r2_media_storage',
+  },
+  {
+    up: migration_20261128_160604_google_learner_auth.up,
+    down: migration_20261128_160604_google_learner_auth.down,
+    name: '20261128_160604_google_learner_auth'
   },
 ];

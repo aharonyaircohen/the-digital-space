@@ -23,7 +23,7 @@ async function ensureUser(payload: Payload, email: string, role: 'admin' | 'lear
   if (role === 'admin' && (await payload.count({collection: 'users'})).totalDocs !== 0) {
     throw new Error('Refusing to add a bootstrap admin to a non-empty unrecognized database')
   }
-  return payload.create({collection: 'users', data: {email, role, password}, overrideAccess: true})
+  return payload.create({collection: 'users', data: {email, disabled: false, name: role === 'learner' ? 'Demo learner' : undefined, role, password}, overrideAccess: true})
 }
 
 let payload: Payload | undefined

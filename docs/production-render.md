@@ -16,7 +16,7 @@
    )
    ```
 
-6. Sign in at `/admin/login` using native Payload credentials. Verify the production service uses the intended origin and migrations, and verify an uploaded PDF downloads only through the authorized app path. Confirm the synthetic preview and Google login endpoints return 404.
+6. Sign in at `/admin/login` using native Payload credentials. Verify the production service uses the intended origin and migrations, and verify an uploaded PDF downloads only through the authorized app path. Confirm synthetic preview endpoints return 404. Set up and verify learner sign-in with Google for the production and staging origins. [Google setup](google-learner-auth.md)
 
 Open operational questions include the canonical domain, email delivery for password resets, and media backup and restore policy.
 

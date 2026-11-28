@@ -20,8 +20,6 @@ services:
         value: "1"
       - key: PAYLOAD_MEDIA_DIR
         value: /tmp/course-hub-staging-media
-      - key: GOOGLE_LEARNER_PILOT
-        value: "0"
       - key: DATABASE_URL
         fromDatabase:
           name: course-hub-private-preview-db
