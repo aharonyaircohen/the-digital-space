@@ -1,0 +1,61 @@
+name: Exact synthetic survey V2 SQL recovery proof
+on:
+  pull_request:
+    branches: [validation/survey-v2-sql-recovery-base]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  survey-v2-sql:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'test/survey-v2-sql-recovery-once' && github.event.pull_request.base.sha == '142c247f5f3576e0791c367bc74ab3b7845e3155'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PG_BIN: /usr/lib/postgresql/16/bin
+      NEXT_TELEMETRY_DISABLED: '1'
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+    steps:
+      - name: Read exact test-only head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Use pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Validate ancestry and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^^)" = '142c247f5f3576e0791c367bc74ab3b7845e3155'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/survey-v2-sql-recovery.yml'
+          test "$(git diff --name-only HEAD^^ HEAD^)" = "$(printf '%s\n' tests/run-survey-v2-sql-recovery.sh tests/survey-v2-sql-recovery.workflow-draft.yml)"
+          install -m 600 tests/run-survey-v2-sql-recovery.sh "$RUNNER_TEMP/survey-v2-sql-recovery.sh"
+          git checkout --detach '142c247f5f3576e0791c367bc74ab3b7845e3155'
+          test "$(git rev-parse HEAD)" = '142c247f5f3576e0791c367bc74ab3b7845e3155'
+          npm ci --include=dev --no-audit --no-fund
+          test -f node_modules/tsx/package.json
+      - name: Run exact disposable PostgreSQL survey fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/survey-loopback.cjs" <<'NODE'
+          const {Socket} = require('node:net')
+          const connect = Socket.prototype.connect
+          const local = new Set(['localhost','127.0.0.1','::1','::ffff:127.0.0.1'])
+          Socket.prototype.connect = function (...args) {
+            const first = Array.isArray(args[0]) ? args[0][0] : args[0]
+            if ((first && typeof first === 'object' && first.path !== undefined) ||
+                (typeof first === 'string' && !/^\d+$/.test(first))) return connect.apply(this,args)
+            const host = (first && typeof first === 'object' ? first.host :
+              typeof args[1] === 'string' ? args[1] : null) || 'localhost'
+            if (!local.has(host.toLowerCase())) throw Error('Synthetic SQL runner blocked non-loopback socket')
+            return connect.apply(this,args)
+          }
+          NODE
+          export NODE_OPTIONS="--require=$RUNNER_TEMP/survey-loopback.cjs"
+          export npm_config_offline=true
+          bash "$RUNNER_TEMP/survey-v2-sql-recovery.sh"
