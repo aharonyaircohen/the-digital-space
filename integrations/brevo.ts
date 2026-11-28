@@ -1,3 +1,4 @@
+import { normalizePhone } from '../students/phone.ts'
 import type { BrevoConfig, EventType } from './config.ts'
 
 export type Contact = {email: string; name: string; phone: string | null; courses: string; progress: number; consent: boolean}
@@ -24,9 +25,10 @@ export function retryAfterSeconds(value: string | null, now = Date.now()) {
 type DeliveryError = {code: string; permanent: boolean; retryAfter?: number}
 
 export async function deliverBrevo(config: BrevoConfig, event: EventType, contact: Contact, send: typeof fetch = fetch): Promise<DeliveryError | null> {
+  const phone = normalizePhone(contact.phone)
   const attributes = {
     FIRSTNAME: contact.name, COURSES: contact.courses.slice(0, 255),
-    ...(contact.phone && /^\+[1-9]\d{1,14}$/.test(contact.phone) ? {PHONE: contact.phone} : {}),
+    ...(phone ? {PHONE: phone} : {}),
     COURSE_PROGRESS: contact.progress, [milestones[event]]: true,
   }
   const lists = contactLists(config, event, contact.consent)

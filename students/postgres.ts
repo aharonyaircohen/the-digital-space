@@ -4,15 +4,24 @@ import { createEnrollStudent, StudentInputError, type StudentInput, type Student
 export function studentRepository(db: Pick<Connection, 'query'>, write: boolean): StudentRepository {
   const columns = `id, role, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
     marketing_consent_at AS "marketingConsentAt", external_ids_smoove_id, external_ids_brevo_id, external_ids_payment_customer_id`
+  async function find(where: string, value: string, duplicateError: string) {
+    const {rows} = await db.query(`SELECT ${columns} FROM users WHERE ${where} LIMIT 2 ${write ? 'FOR UPDATE' : ''}`, [value])
+    if (rows.length > 1) throw new StudentInputError(duplicateError)
+    const row = rows[0]
+    return row && {...row, marketingConsentAt: row.marketingConsentAt?.toISOString() ?? null, externalIds: {
+      smooveId: row.external_ids_smoove_id, brevoId: row.external_ids_brevo_id, paymentCustomerId: row.external_ids_payment_customer_id,
+    }}
+  }
   return {
+    async lockSmoove() {
+      if (write) await db.query('SELECT pg_advisory_xact_lock(167832944, 173680452)')
+    },
     async findByEmail(email) {
       if (write) await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['student-email:' + email])
-      const {rows} = await db.query(`SELECT ${columns} FROM users WHERE lower(btrim(email))=$1 LIMIT 2 ${write ? 'FOR UPDATE' : ''}`, [email])
-      if (rows.length > 1) throw new StudentInputError('לאימייל יש יותר מחשבון אחד.')
-      const row = rows[0]
-      return row && {...row, marketingConsentAt: row.marketingConsentAt?.toISOString() ?? null, externalIds: {
-        smooveId: row.external_ids_smoove_id, brevoId: row.external_ids_brevo_id, paymentCustomerId: row.external_ids_payment_customer_id,
-      }}
+      return find('lower(btrim(email))=$1', email, 'לאימייל יש יותר מחשבון אחד.')
+    },
+    findBySmooveId(id) {
+      return find('external_ids_smoove_id=$1', id, 'מזהה Smoove מופיע ביותר מחשבון אחד.')
     },
     async findCourseIds(ids) {
       const {rows} = await db.query('SELECT id FROM courses WHERE id=ANY($1::int[])', [ids])

@@ -100,7 +100,7 @@ test('Brevo sends only E.164 phone numbers and omits empty list IDs', async () =
       })
     assert.equal(result, null)
     assert.ok(!('listIds' in sent))
-    assert.equal(sent.attributes.PHONE, phone === '+972500000000' ? phone : undefined)
+    assert.equal(sent.attributes.PHONE, phone === '+972500000000' || phone === '050 000 0000' ? '+972500000000' : undefined)
   }
 })
 test('Retry-After accepts delay seconds and HTTP dates', () => {

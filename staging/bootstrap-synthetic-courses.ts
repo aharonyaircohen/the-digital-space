@@ -19,12 +19,12 @@ const pdf = Buffer.from([
 const beforeXref = pdf.toString('ascii')
 const offsets = ['1 0 obj', '2 0 obj', '3 0 obj'].map((line) =>
   String(beforeXref.indexOf(line)).padStart(10, '0') + ' 00000 n \n')
-const pdfBytes = Buffer.concat([pdf, Buffer.from(
+export const syntheticPdf = Buffer.concat([pdf, Buffer.from(
   'xref\n0 4\n0000000000 65535 f \n' + offsets.join('') +
   'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n' + pdf.length + '\n%%EOF\n'
 )])
 
-function textBody(text: string) {
+export function textBody(text: string) {
   return {root: {type: 'root', direction: null, indent: 0, version: 1, format: '' as const, children: [{
     type: 'paragraph', version: 1, indent: 0, direction: 'rtl' as const, format: '',
     children: [{type: 'text', version: 1, detail: 0, format: 0, mode: 'normal', style: '', text}],
@@ -50,20 +50,20 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
     ]}, limit: 1})).docs[0]
     if (media) {
       if (storage.kind === 'disk') {
-        await writeFile(path.join(mediaDir, filename), pdfBytes, {mode: 0o600})
+        await writeFile(path.join(mediaDir, filename), syntheticPdf, {mode: 0o600})
       } else {
         const client = new S3Client(r2ClientConfig(storage))
         try {
           await copyMediaObject(client, {
-            bucket: storage.bucket, key: filename, size: pdfBytes.length, contentType: 'application/pdf',
-          }, pdfBytes)
+            bucket: storage.bucket, key: filename, size: syntheticPdf.length, contentType: 'application/pdf',
+          }, syntheticPdf)
         } finally {
           client.destroy()
         }
       }
     } else {
       media = await payload.create({req, collection: 'media', data: {course: course.id},
-        file: {name: filename, data: pdfBytes, size: pdfBytes.length, mimetype: 'application/pdf'},
+        file: {name: filename, data: syntheticPdf, size: syntheticPdf.length, mimetype: 'application/pdf'},
       })
       if (media.filename !== filename) throw new Error('Unexpected synthetic fixture filename')
     }

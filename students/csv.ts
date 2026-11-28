@@ -1,3 +1,4 @@
+import { normalizePhone } from './phone.ts'
 import { parse } from 'csv-parse/sync'
 import { normalizeStudent, StudentInputError, validCourseId, type StudentInput } from './enroll.ts'
 
@@ -33,18 +34,24 @@ export function validateMapping(mapping: CsvMapping, columnCount: number) {
   }
 }
 
-function parseConsent(value: string) {
+export function parseConsent(value: string) {
   if (!value) return undefined
   if (['true', '1', 'yes', 'כן'].includes(value.toLowerCase())) return true
   if (['false', '0', 'no', 'לא'].includes(value.toLowerCase())) return false
   throw new StudentInputError('ערך ההסכמה לדיוור אינו תקין.')
 }
 
+export function phoneWarning(phone: string) {
+  return phone.trim() && !normalizePhone(phone) ? 'מספר הטלפון נשמר כפי שהופיע בקובץ. לא זוהה פורמט בינלאומי תקין.' : undefined
+}
+
+export type CsvRow = {row: number; input: StudentInput; warning?: string} | {row: number; error: string}
+
 export function studentCsvRows(csv: string, mapping: CsvMapping, courses: Map<string, number>) {
   const {columns, rows} = readStudentCsv(csv)
   validateMapping(mapping, columns.length)
   const emails = new Set<string>()
-  return rows.map(({record, info}): {row: number; input: StudentInput} | {row: number; error: string} => {
+  return rows.map(({record, info}): CsvRow => {
     const row = info.lines
     try {
       if (record.length !== columns.length) throw new StudentInputError('מספר העמודות בשורה אינו תואם לכותרת.')
@@ -55,16 +62,17 @@ export function studentCsvRows(csv: string, mapping: CsvMapping, courses: Map<st
         if (id === undefined || !validCourseId(id)) throw new StudentInputError('קורס לא מוכר: ' + reference)
         return id
       })
-      const phone = get('phone')
+      const phone = mapping.phone === undefined ? '' : record[mapping.phone]
       const smooveId = get('smooveId')
       const input = normalizeStudent({
         name: get('name'), email: get('email'), courseIds, source: 'csv_import',
         marketingConsent: parseConsent(get('marketingConsent')),
-        ...(phone ? {phone} : {}), ...(smooveId ? {externalIds: {smooveId}} : {}),
+        ...(phone.trim() ? {phone} : {}), ...(smooveId ? {externalIds: {smooveId}} : {}),
       })
       if (emails.has(input.email)) throw new StudentInputError('אימייל כפול בקובץ.')
       emails.add(input.email)
-      return {row, input}
+      const warning = phoneWarning(phone)
+      return {row, input, ...(warning ? {warning} : {})}
     } catch (error) {
       if (!(error instanceof StudentInputError)) throw error
       return {row, error: error.message}

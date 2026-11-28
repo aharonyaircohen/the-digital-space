@@ -1,3 +1,5 @@
+import { normalizePhone } from './phone.ts'
+
 export const studentSources = ['manual', 'csv_import', 'smoove_import', 'payment_webhook', 'other'] as const
 export type StudentSource = typeof studentSources[number]
 export const externalIdKeys = ['smooveId', 'brevoId', 'paymentCustomerId'] as const
@@ -10,6 +12,7 @@ export type StudentInput = {
   source: StudentSource
   phone?: string | null
   marketingConsent?: boolean
+  smooveOptOut?: boolean
   externalIds?: ExternalIds
 }
 type Student = {
@@ -25,6 +28,8 @@ type Student = {
 export type StudentWrite = Omit<Student, 'id' | 'role'> & {email: string}
 
 export interface StudentRepository {
+  lockSmoove?(): Promise<void>
+  findBySmooveId?(id: string): Promise<Student | undefined>
   findByEmail(email: string): Promise<Student | undefined>
   findCourseIds(ids: number[]): Promise<number[]>
   enrollmentIds(studentId: number): Promise<number[]>
@@ -52,7 +57,7 @@ export function normalizeStudent(input: StudentInput): StudentInput {
   if (!studentSources.includes(input.source)) throw new StudentInputError('מקור הלומד אינו תקין.')
   if (input.courseIds.some(id => !validCourseId(id))) throw new StudentInputError('מזהה קורס אינו תקין.')
   if (input.marketingConsent !== undefined && typeof input.marketingConsent !== 'boolean') throw new StudentInputError('ערך הסכמה לדיוור אינו תקין.')
-  const phone = input.phone?.trim() || null
+  const phone = input.phone?.trim() ? normalizePhone(input.phone) ?? input.phone : null
   if (phone && phone.length > 64) throw new StudentInputError('מספר הטלפון ארוך מדי.')
   const externalIds: ExternalIds = {}
   for (const key of externalIdKeys) {
@@ -64,6 +69,11 @@ export function normalizeStudent(input: StudentInput): StudentInput {
   return {...input, email, name, ...(input.phone !== undefined ? {phone} : {}), courseIds: [...new Set(input.courseIds)].sort((a, b) => a - b), externalIds}
 }
 
+export function smooveConsent(imported?: boolean, optOut?: boolean, existing?: boolean) {
+  if (optOut) return false
+  return imported === true || existing === true
+}
+
 export function createEnrollStudent(repository: StudentRepository, now = () => new Date().toISOString()) {
   return async function enrollStudent(raw: StudentInput, options: {preview?: boolean; coursesVerified?: boolean} = {}) {
     const input = normalizeStudent(raw)
@@ -72,9 +82,20 @@ export function createEnrollStudent(repository: StudentRepository, now = () => n
       const unknown = input.courseIds.filter(id => !found.has(id))
       if (unknown.length) throw new StudentInputError('מזהי קורס לא מוכרים: ' + unknown.join(', '))
     }
-    const existing = await repository.findByEmail(input.email)
+    const smooveId = input.externalIds?.smooveId
+    if (smooveId && !options.preview) await repository.lockSmoove?.()
+    const byEmail = await repository.findByEmail(input.email)
+    const bySmoove = input.source === 'smoove_import' && smooveId ? await repository.findBySmooveId?.(smooveId) : undefined
+    if (input.source === 'smoove_import' && smooveId && byEmail &&
+        ((bySmoove && byEmail.id !== bySmoove.id) ||
+          (byEmail.externalIds.smooveId && byEmail.externalIds.smooveId !== smooveId))) {
+      throw new StudentInputError('האימייל ומזהה Smoove משויכים לרשומות שונות.')
+    }
+    const existing = byEmail ?? bySmoove
     if (existing && existing.role !== 'learner') throw new StudentInputError('האימייל משויך לחשבון ניהול.')
-    const nextConsent = input.marketingConsent ?? existing?.marketingConsent ?? false
+    const nextConsent = input.smooveOptOut !== undefined
+      ? smooveConsent(input.marketingConsent, input.smooveOptOut, existing?.marketingConsent)
+      : input.marketingConsent ?? existing?.marketingConsent ?? false
     const student: StudentWrite = {
       email: input.email,
       name: input.name,
