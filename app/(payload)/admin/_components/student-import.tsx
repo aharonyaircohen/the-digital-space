@@ -102,9 +102,9 @@ export function StudentImport({onImported}: {onImported: () => void}) {
       }} /> שימוש במיפוי של ייצוא Smoove שזוהה</label>}
       {preset && smoove && smoove.tags.length > 0 && <div>
         <table>
-        <thead><tr><th>רשימה או תגית</th><th>Slug של קורס</th></tr></thead>
+        <thead><tr><th>רשימה או תגית</th><th>מזהה קורס (slug)</th></tr></thead>
         <tbody>{smoove.tags.slice(tagPage * 50, (tagPage + 1) * 50).map(tag => <tr key={tag}><td>{tag}</td><td>
-          <input dir="ltr" aria-label={`Slug של קורס עבור ${tag}`} value={Object.hasOwn(tags,tag) ? tags[tag] : ''} onChange={event => {
+          <input dir="ltr" aria-label={`מזהה קורס (slug) עבור ${tag}`} value={Object.hasOwn(tags,tag) ? tags[tag] : ''} onChange={event => {
             setPreview(undefined)
             setCompleted(undefined)
             setTags({...tags, [tag]:event.target.value})
