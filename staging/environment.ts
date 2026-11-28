@@ -35,6 +35,30 @@ export function mediaDirectory(env: Environment = process.env) {
   return env.PAYLOAD_MEDIA_DIR || 'media'
 }
 
+export function readMediaStorage(env: Environment = process.env) {
+  const mode = appEnvironment(env)
+  const required = ['R2_ACCOUNT_ID', 'R2_BUCKET', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'] as const
+  const [accountId, bucket, accessKeyId, secretAccessKey] = required.map(name => env[name]?.trim() || '')
+  if (mode !== 'production' && ![accountId, bucket, accessKeyId, secretAccessKey].some(Boolean)) {
+    return { kind: 'disk' as const, directory: mediaDirectory(env) }
+  }
+  const missing = required.filter(name => !env[name]?.trim())
+  if (missing.length) throw new Error('Missing R2 settings: ' + missing.join(', '))
+  if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error('R2_ACCOUNT_ID must be a Cloudflare account ID')
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error('R2_BUCKET must be a valid bucket name')
+
+  let endpoint = `https://${accountId.toLowerCase()}.r2.cloudflarestorage.com`
+  if (mode === 'local' && env.NODE_ENV !== 'production' && env.R2_LOCAL_ENDPOINT) {
+    const local = parseURL(env.R2_LOCAL_ENDPOINT, 'R2_LOCAL_ENDPOINT')
+    if (local.protocol !== 'http:' || local.hostname !== '127.0.0.1' || !local.port || local.href !== local.origin + '/') {
+      throw new Error('R2_LOCAL_ENDPOINT must be an HTTP IPv4 loopback origin with a port')
+    }
+    endpoint = local.origin
+  }
+  // R2_PUBLIC_URL is intentionally unused for protected course materials.
+  return { kind: 'r2' as const, bucket, endpoint, accessKeyId, secretAccessKey }
+}
+
 export function publicBootstrapAllowed(path: string[] = [], env: Environment = process.env) {
   const mode = appEnvironment(env)
   if (mode === 'local') return true
@@ -72,7 +96,6 @@ export function readAppConfig(env: Environment = process.env) {
       throw new Error('SERVER_URL or NEXT_PUBLIC_SERVER_URL must be an HTTPS origin')
     }
     if (env.PAYLOAD_DROP_DATABASE === 'true') throw new Error('PAYLOAD_DROP_DATABASE is disabled in production')
-    if (!env.PAYLOAD_MEDIA_DIR?.startsWith('/')) throw new Error('PAYLOAD_MEDIA_DIR must be an absolute path in production')
     serverURL = origin.origin
   } else if (mode === 'staging') {
     const host = env.RENDER_EXTERNAL_HOSTNAME || ''
@@ -91,5 +114,5 @@ export function readAppConfig(env: Environment = process.env) {
     if (db.hostname !== '127.0.0.1') throw new Error('Local mode requires IPv4 loopback PostgreSQL')
   }
 
-  return { mode, databaseURL, secret, serverURL }
+  return { mode, databaseURL, secret, serverURL, mediaStorage: readMediaStorage(env) }
 }

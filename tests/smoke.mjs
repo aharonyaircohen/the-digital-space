@@ -79,7 +79,9 @@ await read('/api/lessons', {method: 'POST', token: admin,
 
 const denied = async (path, opts = {}) =>
   assert([401, 403, 404].includes((await query(path, opts)).status), 'expected denied ' + path)
-const mediaDownloadPath = new URL(media.url, root).pathname
+const mediaURL = new URL(media.url, root)
+assert.equal(mediaURL.origin, new URL(root).origin)
+const mediaDownloadPath = mediaURL.pathname
 await denied('/api/courses/' + course.id)
 await denied('/api/lessons/' + lesson.id, {token: learner})
 await denied(mediaDownloadPath)
@@ -100,4 +102,17 @@ assert.match(downloaded.headers.get('content-type') || '', /^application\/pdf/)
 assert.match(downloaded.headers.get('cache-control') || '', /private, no-store/)
 assert.equal(downloaded.headers.get('content-disposition'), 'attachment')
 assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), new Uint8Array(await pdf.arrayBuffer()))
+if (process.env.R2_LOCAL_ENDPOINT) {
+  const legacyPath = '/api/media/file/' + encodeURIComponent(media.filename)
+  await denied(legacyPath)
+  const range = await fetch(root + legacyPath, {
+    headers: { authorization: 'JWT ' + learner, range: 'bytes=0-4' },
+    redirect: 'manual',
+  })
+  assert.equal(range.status, 206)
+  assert.equal(await range.text(), '%PDF-')
+  const direct = await fetch(process.env.R2_LOCAL_ENDPOINT + '/' + process.env.R2_BUCKET + '/' + encodeURIComponent(media.filename))
+  assert.equal(direct.status, 403)
+  await direct.text()
+}
 console.log('PASS real Payload admin HTML, real JWTs, PostgreSQL writes; three ordered lessons and enrolled-only PDF; draft and unauthorized operations denied.')

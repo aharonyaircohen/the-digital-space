@@ -4,9 +4,10 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
 import { Courses, Lessons, Enrollments, Media, Users } from './collections'
+import { mediaStoragePlugin } from './storage/s3'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
-const { databaseURL, mode, secret, serverURL } = readAppConfig()
+const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
   secret,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
@@ -14,6 +15,7 @@ export default buildConfig({
   admin: { user: Users.slug, importMap: { baseDir } },
   collections: [Users, Courses, Lessons, Enrollments, Media],
   editor: lexicalEditor(),
+  plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
     pool: { connectionString: databaseURL, ...(mode === 'production' ? { connectionTimeoutMillis: 5_000 } : {}) },
     push: mode === 'local',

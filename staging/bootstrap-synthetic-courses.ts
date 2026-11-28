@@ -1,7 +1,11 @@
 // Shared with disposable local integration tests. The hosted entry retains its own Render gate.
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { S3Client } from '@aws-sdk/client-s3'
 import { createLocalReq, type Payload } from 'payload'
+import { appEnvironment, readMediaStorage } from './environment'
+import { copyMediaObject } from '../storage/copy-media'
+import { r2ClientConfig } from '../storage/s3'
 import { demoVideoDescription, demoVideos, demoVideoTitle, replaceRetiredDemoVideo, youtubeWatch } from './video-fixtures'
 
 const title = 'קורס הדגמה פרטי · שלושה שיעורים'
@@ -28,6 +32,8 @@ function textBody(text: string) {
 }
 
 export async function bootstrapSyntheticCourses(payload: Payload, learnerId: number, mediaDir: string) {
+  if (appEnvironment() === 'production') throw new Error('Synthetic fixtures are disabled in production')
+  const storage = readMediaStorage()
   const tx = await payload.db.beginTransaction()
   if (tx === null) throw new Error('Staging fixtures require a database transaction')
   let videoCourseId: number
@@ -38,12 +44,23 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
     course ??= await payload.create({req, collection: 'courses', data: {
       title, state: 'draft', format: 'document', description: 'תוכן סינתטי לבדיקת מערכת בלבד. לא תוכן קורס אמיתי.',
     }})
-    await mkdir(mediaDir, {recursive: true, mode: 0o700})
+    if (storage.kind === 'disk') await mkdir(mediaDir, {recursive: true, mode: 0o700})
     let media = (await payload.find({req, collection: 'media', where: {and: [
       {filename: {equals: filename}}, {course: {equals: course.id}},
     ]}, limit: 1})).docs[0]
     if (media) {
-      await writeFile(path.join(mediaDir, filename), pdfBytes, {mode: 0o600})
+      if (storage.kind === 'disk') {
+        await writeFile(path.join(mediaDir, filename), pdfBytes, {mode: 0o600})
+      } else {
+        const client = new S3Client(r2ClientConfig(storage))
+        try {
+          await copyMediaObject(client, {
+            bucket: storage.bucket, key: filename, size: pdfBytes.length, contentType: 'application/pdf',
+          }, pdfBytes)
+        } finally {
+          client.destroy()
+        }
+      }
     } else {
       media = await payload.create({req, collection: 'media', data: {course: course.id},
         file: {name: filename, data: pdfBytes, size: pdfBytes.length, mimetype: 'application/pdf'},
