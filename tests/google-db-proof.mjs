@@ -22,3 +22,4 @@ const run = (args, settings = env) => execFileSync('npm', args, {stdio: 'inherit
 run(['run', 'migrate'])
 run(['run', 'create-admin'], {...env, ADMIN_EMAIL: 'admin@proof.invalid', ADMIN_PASSWORD: process.env.PROOF_ADMIN_PASSWORD})
 run(['exec', '--', 'payload', 'run', 'tests/google-learner-db.ts'])
+run(['exec', '--', 'payload', 'run', 'tests/students-db.ts'])

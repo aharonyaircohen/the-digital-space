@@ -131,7 +131,20 @@ export interface User {
   id: number;
   googleOwnerPrincipal?: boolean | null;
   googleSubject?: string | null;
+  /**
+   * שם חובה בחשבון לומד.
+   */
   name?: string | null;
+  phone?: string | null;
+  marketingConsent?: boolean | null;
+  marketingConsentAt?: string | null;
+  source?: ('manual' | 'csv_import' | 'smoove_import' | 'payment_webhook' | 'other') | null;
+  externalIds?: {
+    smooveId?: string | null;
+    brevoId?: string | null;
+    paymentCustomerId?: string | null;
+  };
+  notes?: string | null;
   disabled: boolean;
   googleBoundAt?: string | null;
   role: 'admin' | 'learner';
@@ -162,6 +175,7 @@ export interface User {
 export interface Course {
   id: number;
   title: string;
+  slug?: string | null;
   description?: string | null;
   format: 'document' | 'video';
   state: 'draft' | 'published';
@@ -335,6 +349,18 @@ export interface UsersSelect<T extends boolean = true> {
   googleOwnerPrincipal?: T;
   googleSubject?: T;
   name?: T;
+  phone?: T;
+  marketingConsent?: T;
+  marketingConsentAt?: T;
+  source?: T;
+  externalIds?:
+    | T
+    | {
+        smooveId?: T;
+        brevoId?: T;
+        paymentCustomerId?: T;
+      };
+  notes?: T;
   disabled?: T;
   googleBoundAt?: T;
   role?: T;
@@ -362,6 +388,7 @@ export interface UsersSelect<T extends boolean = true> {
  */
 export interface CoursesSelect<T extends boolean = true> {
   title?: T;
+  slug?: T;
   description?: T;
   format?: T;
   state?: T;

@@ -12,10 +12,10 @@ try {
     email: 'fixture-admin@example.invalid', role: 'admin', password: 'local-throwaway-test-password',
   }})
   const learner = await payload.create({collection: 'users', data: {
-    email: 'fixture@example.invalid', role: 'learner', password: 'local-throwaway-test-password',
+    email: 'fixture@example.invalid', name: 'Proof learner', role: 'learner', password: 'local-throwaway-test-password',
   }})
   const otherLearner = await payload.create({collection: 'users', data: {
-    email: 'fixture-other@example.invalid', role: 'learner', password: 'local-throwaway-test-password',
+    email: 'fixture-other@example.invalid', name: 'Proof learner', role: 'learner', password: 'local-throwaway-test-password',
   }})
   await payload.create({collection: 'enrollments', data: {course: video.id, user: learner.id}})
   const create = (course: number, title: string, position: number, youtubeUrl?: string) => payload.create({

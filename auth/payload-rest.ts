@@ -1,7 +1,8 @@
 import config from '../payload.config'
 import { REST_DELETE, REST_GET, REST_OPTIONS, REST_PATCH, REST_POST, REST_PUT } from '@payloadcms/next/routes'
-import { publicBootstrapAllowed } from '../staging/environment'
+import { appEnvironment, publicBootstrapAllowed } from '../staging/environment'
 import { mediaDisposition } from './media-disposition'
+import { blockedRecoveryMessage } from './user-access'
 
 export function payloadRest() {
   const wrap = (handler: ReturnType<typeof REST_GET>) =>
@@ -9,6 +10,11 @@ export function payloadRest() {
       const {slug} = await context.params
       if (!publicBootstrapAllowed(slug)) return new Response(null, {status: 404})
       const response = await handler(request, context)
+      if (appEnvironment() === 'production' && request.method === 'POST' && slug?.join('/') === 'users/forgot-password'
+        && response.status === 404) {
+        const body = await response.clone().json().catch(() => null)
+        if (body?.errors?.[0]?.message === blockedRecoveryMessage) return Response.json({message: 'Success'})
+      }
       if (request.method !== 'GET' || slug?.length !== 3 || slug[0] !== 'media' || slug[1] !== 'file'
         || ![200, 206, 304].includes(response.status)) return response
       const headers = new Headers(response.headers)

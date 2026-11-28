@@ -6,6 +6,7 @@ import { buildConfig } from 'payload'
 import { Courses, Lessons, Enrollments, Media, Users } from './collections'
 import { mediaStoragePlugin } from './storage/s3'
 import { applyPasswordSessionPolicy } from './auth/user-access'
+import { studentEndpoints } from './students/endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -14,7 +15,11 @@ export default buildConfig({
   onInit: applyPasswordSessionPolicy,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
-  admin: { user: Users.slug, importMap: { baseDir } },
+  admin: {
+    user: Users.slug, importMap: {baseDir},
+    components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
+  },
+  endpoints: studentEndpoints,
   collections: [Users, Courses, Lessons, Enrollments, Media],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
