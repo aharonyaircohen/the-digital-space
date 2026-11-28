@@ -1,5 +1,5 @@
 import { surveyCourseFields } from '../surveys/collection'
-import { lockSurveyEdits } from '../surveys/postgres'
+import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
@@ -34,13 +34,9 @@ const courseRead: Access = async ({req}) => {
 
 const courseChildRead: Access = async ({req}) => {
   if (isAdmin(req)) return true
-  const ids = await readableCourses(req)
-  if (!ids.length) return false
-  const {docs} = await req.payload.find({
-    collection: 'courses', depth: 0, pagination: false, overrideAccess: true,
-    where: {and: [{id: {in: ids}}, isPublished]}, select: {title: true},
-  })
-  return docs.length ? {course: {in: docs.map(({id}) => id)}} : false
+  if (req.user?.role !== 'learner' || req.user.disabled) return false
+  const ids = await readableLessonCourses(req.payload.db.pool, req.user.id)
+  return ids.length ? {course: {in: ids}} : false
 }
 
 export const Users: CollectionConfig = {

@@ -4,7 +4,7 @@ import config from '../payload.config'
 import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
 import { defaultQuestions, type Stage } from '../surveys/domain'
-import { readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
+import { readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -36,8 +36,10 @@ try {
   assert.equal(await submit('before', null, true), 'forbidden')
   assert.equal(await submit('after', [4]), 'forbidden')
   assert.equal(await progress('view'), null)
+  assert.deepEqual(await readableLessonCourses(db, actor.id), [])
   assert.deepEqual(await Promise.all(Array.from({length: 4}, () => submit('before', [2]))), Array(4).fill('ok'))
   assert.equal(await submit('before', [5]), 'ok')
+  assert.deepEqual(await readableLessonCourses(db, actor.id), [course.id])
   await assert.rejects(payload.update({collection: 'courses', id: course.id,
     data: {surveyQuestions: [{...defaultQuestions[0], label: 'Different label'}]}}), /לא ניתן לכבות/)
   await assert.rejects(payload.update({collection: 'courses', id: course.id, data: {surveyEnabled: false}}), /לא ניתן לכבות/)

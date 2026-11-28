@@ -67,6 +67,18 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
   })
 }
 
+export async function readableLessonCourses(db: Reader, userId: number) {
+  const {rows} = await db.query<{id: number}>(`
+    SELECT c.id FROM enrollments e JOIN courses c ON c.id=e.course_id
+    WHERE e.user_id=$1 AND c.state='published' AND (
+      EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
+      OR (c.survey_enabled IS NOT TRUE AND NOT EXISTS (
+        SELECT 1 FROM survey_responses r WHERE r.course_id=c.id AND r.answers IS NOT NULL
+      ))
+    )`, [userId])
+  return rows.map(row => row.id)
+}
+
 export const readLearnerSurvey = learnerState
 
 export async function lockSurveyEdits(req: PayloadRequest, original: {id: number}, data: Record<string, unknown>) {

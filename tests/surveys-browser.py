@@ -40,6 +40,7 @@ with sync_playwright() as p:
         return course_id, lesson_id
 
     course_id, lesson_id = create_course(True)
+    api(learner, f"/api/lessons/{lesson_id}", expected=403)
     page = learner.new_page()
     page.goto(base + f"/learn/{course_id}/{lesson_id}", wait_until="domcontentloaded")
     before = page.get_by_role("region", name="סקר לפני תחילת הקורס")
@@ -52,7 +53,8 @@ with sync_playwright() as p:
         before.get_by_role("button", name="שליחת הסקר").click()
     assert before_request.value.ok, before_request.value.text()
     page.get_by_role("link", name="שיעור לבדיקה").click()
-    with page.expect_response("**/api/progress-action") as completion:
+    with page.expect_response(lambda r: r.url.endswith("/api/progress-action")
+                              and r.request.post_data_json["action"] == "complete") as completion:
         page.get_by_role("button", name="סימנתי כהושלם", exact=True).click()
     assert completion.value.json()["offerAfterSurvey"]
     after = page.get_by_role("region", name="סקר לאחר סיום הקורס")
