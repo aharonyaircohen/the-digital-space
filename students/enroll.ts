@@ -96,11 +96,11 @@ export function createEnrollStudent(repository: StudentRepository, now = () => n
       throw new StudentInputError('מזהה Smoove כבר משויך לחשבון אחר.')
     }
     const existing = byEmail ?? (input.source === 'smoove_import' ? bySmoove : undefined)
+    if (existing && existing.role !== 'learner') throw new StudentInputError('האימייל משויך לחשבון ניהול.')
     if (existing?.externalIds.smooveId &&
         smooveId !== undefined && existing.externalIds.smooveId !== smooveId) {
       throw new StudentInputError('מזהה Smoove קיים אינו ניתן להחלפה בייבוא זה.')
     }
-    if (existing && existing.role !== 'learner') throw new StudentInputError('האימייל משויך לחשבון ניהול.')
     const nextConsent = input.smooveOptOut !== undefined
       ? smooveConsent(input.marketingConsent, input.smooveOptOut, existing?.marketingConsent)
       : input.marketingConsent ?? existing?.marketingConsent ?? false
