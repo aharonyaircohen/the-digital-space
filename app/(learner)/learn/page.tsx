@@ -12,6 +12,8 @@ import { courseArt } from '../_components/course-art'
 import { learnerSession, visibleDocs } from '../_components/learner-data'
 import { learnerPrivatePreviewEnabled } from '../_components/preview-config'
 import { PageHeading, PortalFrame } from '../_components/portal-frame'
+import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
+import { ProgressMeter } from '../_components/progress-meter'
 import { youtubeVideoId } from '../../../collections/youtube-url'
 
 export const metadata: Metadata = { title: 'הקורסים שלי' }
@@ -35,6 +37,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
       videoLessonIds.set(courseId, ids)
     }
   }
+  const progress = await learnerCourseProgress(payload.db.pool, user.id, docs.map(course => course.id))
   const single = docs.length === 1
   const privatePreview = learnerPrivatePreviewEnabled((await headers()).get('host'))
   const denied = notice === 'no_access'
@@ -59,6 +62,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
         gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: single ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))' },
       }}>
         {docs.map(course => {
+          const summary = readCourseProgress(progress, course.id)
           const video = course.format === 'video'
           const playableIds = videoLessonIds.get(course.id) ?? []
           return <Card component="li" variant="outlined" key={course.id} sx={{
@@ -82,7 +86,8 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
                 mt: 1, whiteSpace: 'pre-wrap', lineHeight: 1.55, maxWidth: '60ch',
               }}>{course.description}</Typography>}
               <Box sx={{ mt: 'auto', pt: 2, inlineSize: { xs: '100%', sm: single ? 260 : '100%' }, maxWidth: '100%' }}>
-                <CourseAction courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={playableIds} />
+                <ProgressMeter summary={summary} />
+                <CourseAction resumeLessonId={summary.resumeLessonId} courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={summary.complete ? [] : playableIds} />
               </Box>
             </CardContent>
           </Card>

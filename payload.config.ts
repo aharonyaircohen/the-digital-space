@@ -7,6 +7,8 @@ import { Courses, Lessons, Enrollments, Media, Users } from './collections'
 import { mediaStoragePlugin } from './storage/s3'
 import { applyPasswordSessionPolicy } from './auth/user-access'
 import { studentEndpoints } from './students/endpoints'
+import { LessonProgressRecords, DomainEvents } from './progress/collections'
+import { progressEndpoints } from './progress/endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -19,13 +21,20 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
-  endpoints: studentEndpoints,
-  collections: [Users, Courses, Lessons, Enrollments, Media],
+  endpoints: [...studentEndpoints, ...progressEndpoints],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
     pool: { connectionString: databaseURL, ...(mode === 'production' ? { connectionTimeoutMillis: 5_000 } : {}) },
     push: mode === 'local',
+    beforeSchemaInit: [({adapter, schema}) => {
+      // Progress cannot outlive its lesson or learner.
+      for (const column of Object.values(adapter.rawTables.lesson_progress.columns)) {
+        if (column.reference) column.reference.onDelete = 'cascade'
+      }
+      return schema
+    }],
     disableCreateDatabase: mode === 'production',
     migrationDir: path.join(baseDir, 'migrations'),
   }),

@@ -1,23 +1,5 @@
-import type { Payload } from 'payload'
+import { inTransaction, type Connection, type Pool } from '../database/transaction'
 import { createEnrollStudent, StudentInputError, type StudentInput, type StudentRepository, type StudentWrite } from './enroll'
-
-type Pool = Payload['db']['pool']
-type Connection = import('pg').PoolClient
-
-export async function studentTransaction<T>(pool: Pool, work: (connection: Connection) => Promise<T>) {
-  const connection = await pool.connect()
-  try {
-    await connection.query('BEGIN')
-    const result = await work(connection)
-    await connection.query('COMMIT')
-    return result
-  } catch (error) {
-    await connection.query('ROLLBACK').catch(() => {})
-    throw error
-  } finally {
-    connection.release()
-  }
-}
 
 export function studentRepository(db: Pick<Connection, 'query'>, write: boolean): StudentRepository {
   const columns = `id, role, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
@@ -63,5 +45,5 @@ export function studentRepository(db: Pick<Connection, 'query'>, write: boolean)
 }
 
 export function enrollStudent(pool: Pool, input: StudentInput) {
-  return studentTransaction(pool, connection => createEnrollStudent(studentRepository(connection, true))(input))
+  return inTransaction(pool, connection => createEnrollStudent(studentRepository(connection, true))(input))
 }

@@ -6,20 +6,21 @@ import Box from '@mui/material/Box'
 import NextLink, { useLinkStatus } from 'next/link'
 import { readVideoSelection, videoSelectionKey } from './video-selection'
 
-export function CourseAction({ courseId, learnerId, title, availableLessonIds }: {
+export function CourseAction({ courseId, learnerId, title, availableLessonIds, resumeLessonId }: {
   courseId: number
   learnerId: number
   title: string
   availableLessonIds: number[]
+  resumeLessonId: number | null
 }) {
   const key = videoSelectionKey(learnerId, courseId)
   const [saved, setSaved] = useState<{ key: string; lessonId: number | null }>()
   useEffect(() => {
     setSaved({ key, lessonId: readVideoSelection(key) })
   }, [key])
-  const label = saved?.key === key && saved.lessonId !== null && availableLessonIds.includes(saved.lessonId)
+  const label = resumeLessonId !== null ? 'המשך מאיפה שעצרתי' : saved?.key === key && saved.lessonId !== null && availableLessonIds.includes(saved.lessonId)
     ? 'המשך לקורס' : 'כניסה לקורס'
-  return <Button component={NextLink} prefetch={false} variant="contained" href={`/learn/${courseId}`} fullWidth
+  return <Button component={NextLink} prefetch={false} variant="contained" href={resumeLessonId !== null ? `/learn/${courseId}/${resumeLessonId}` : `/learn/${courseId}`} fullWidth
     aria-label={`${label}: ${title}`} sx={{ minHeight: 46 }}>
     {label}<CourseNavigationStatus />
   </Button>

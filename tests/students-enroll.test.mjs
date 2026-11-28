@@ -71,3 +71,12 @@ test('consent timestamp is set on opt-in, preserved on retry and cleared on opt-
   await db.enroll({...base, marketingConsent: true})
   assert.equal(student().marketingConsentAt, '2026-11-29T12:00:00.000Z')
 })
+
+test('an enrollment import that omits consent preserves an existing opt-in and its timestamp', async () => {
+  const db = fixture()
+  await db.enroll({...base, marketingConsent: true})
+  db.time('2026-11-29T12:00:00.000Z')
+  await db.enroll({...base, source: 'csv_import', name: 'נועה כהן', courseIds: [3]})
+  assert.equal(db.students.get('learner@example.com').marketingConsent, true)
+  assert.equal(db.students.get('learner@example.com').marketingConsentAt, '2026-11-28T12:00:00.000Z')
+})

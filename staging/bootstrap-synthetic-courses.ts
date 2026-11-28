@@ -76,7 +76,7 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
         {course: {equals: course.id}}, {title: {equals: lessonTitle}},
       ]}, limit: 1})
       if (!existing.totalDocs) await payload.create({req, collection: 'lessons', data: {
-        course: course.id, title: lessonTitle, position, body: textBody(body),
+        course: course.id, title: lessonTitle, position, state: 'published', body: textBody(body),
         ...(position === 20 ? {attachment: media.id} : {}),
       }})
     }
@@ -92,7 +92,7 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
         {course: {equals: videoCourse.id}}, {title: {equals: lessonTitle}},
       ]}, limit: 1})
       if (!existing.totalDocs) await payload.create({req, collection: 'lessons', data: {
-        course: videoCourse.id, title: lessonTitle, position, youtubeUrl: youtubeWatch(videoId),
+        course: videoCourse.id, title: lessonTitle, position, state: 'published', youtubeUrl: youtubeWatch(videoId),
       }})
     }
     if (createDocument) await payload.update({req, collection: 'courses', id: course.id, data: {state: 'published'}})
