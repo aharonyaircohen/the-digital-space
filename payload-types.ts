@@ -75,6 +75,7 @@ export interface Config {
     'lesson-progress': LessonProgress;
     'domain-events': DomainEvent;
     'survey-responses': SurveyResponse;
+    'webhook-inbox': WebhookInbox;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -90,6 +91,7 @@ export interface Config {
     'lesson-progress': LessonProgressSelect<false> | LessonProgressSelect<true>;
     'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
     'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
+    'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -185,6 +187,9 @@ export interface Course {
   description?: string | null;
   format: 'document' | 'video';
   state: 'draft' | 'published';
+  /**
+   * הפעלת הסקר בקורס עם לומדים רשומים תציג גם להם את סקר הפתיחה לפני הגישה הבאה לשיעורים, אפילו אם כבר התחילו את הקורס.
+   */
   surveyEnabled?: boolean | null;
   surveyRequired?: boolean | null;
   surveyQuestions?:
@@ -310,6 +315,8 @@ export interface DomainEvent {
   attempts: number;
   lastError?: string | null;
   processedAt?: string | null;
+  status: 'pending' | 'failed' | 'delivered' | 'dead' | 'skipped_not_configured' | 'skipped_ineligible';
+  nextAttemptAt: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -340,6 +347,30 @@ export interface SurveyResponse {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "webhook-inbox".
+ */
+export interface WebhookInbox {
+  id: number;
+  provider: string;
+  externalEventId: string;
+  payload:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  status: 'pending' | 'failed' | 'processed';
+  error?: string | null;
+  receivedAt: string;
+  processedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -398,6 +429,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'survey-responses';
         value: number | SurveyResponse;
+      } | null)
+    | ({
+        relationTo: 'webhook-inbox';
+        value: number | WebhookInbox;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -570,6 +605,8 @@ export interface DomainEventsSelect<T extends boolean = true> {
   attempts?: T;
   lastError?: T;
   processedAt?: T;
+  status?: T;
+  nextAttemptAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -583,6 +620,21 @@ export interface SurveyResponsesSelect<T extends boolean = true> {
   stage?: T;
   questions?: T;
   answers?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "webhook-inbox_select".
+ */
+export interface WebhookInboxSelect<T extends boolean = true> {
+  provider?: T;
+  externalEventId?: T;
+  payload?: T;
+  status?: T;
+  error?: T;
+  receivedAt?: T;
+  processedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

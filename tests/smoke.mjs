@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { minimalPDF } from './fixture-pdf.mjs'
 
 const root = process.env.PROOF_BASE_URL || 'http://127.0.0.1:8866'
@@ -116,3 +116,37 @@ if (process.env.R2_LOCAL_ENDPOINT) {
   await direct.text()
 }
 console.log('PASS real Payload admin HTML, real JWTs, PostgreSQL writes; three ordered lessons and enrolled-only PDF; draft and unauthorized operations denied.')
+
+const webhookPath = '/api/webhooks/enroll'
+const webhookSecret = process.env.WEBHOOK_SECRET
+if (!webhookSecret) {
+  assert.equal((await query(webhookPath, {method:'POST', json:{}})).status, 404)
+} else {
+  const enrollment = {provider:'payment', externalEventId:'smoke:' + suffix,
+    name:'Webhook proof', email:'webhook-' + suffix + '@proof.invalid', courseId:course.id}
+  async function signed(data, {age = 0, wrongKey = false} = {}) {
+    const body = JSON.stringify(data)
+    const timestamp = String(Math.floor(Date.now() / 1000) - age)
+    const digest = createHmac('sha256', wrongKey ? 'wrong' : webhookSecret).update(timestamp + '.').update(body).digest('hex')
+    return fetch(root + webhookPath, {method:'POST', body, headers:{
+      'Content-Type':'application/json', 'X-Webhook-Timestamp':timestamp, 'X-Webhook-Signature':'sha256=' + digest,
+    }})
+  }
+  assert.equal((await signed(enrollment, {wrongKey:true})).status, 401)
+  assert.equal((await signed(enrollment, {age:301})).status, 401)
+  const before = await read('/api/webhook-inbox', {token:admin}, 200)
+  assert.equal(before.totalDocs, 0)
+  const initial = await signed(enrollment)
+  assert.equal(initial.status, 200)
+  assert.equal((await initial.json()).status, 'processed')
+  const replay = await signed({...enrollment, name:'Must not update'})
+  assert.equal(replay.status, 200)
+  assert.equal((await replay.json()).status, 'duplicate')
+  assert.equal((await signed({...enrollment, externalEventId:'missing:' + suffix, courseId:2147483647})).status, 422)
+  const after = await read('/api/webhook-inbox', {token:admin}, 200)
+  assert.deepEqual(after.docs.map(doc => doc.status).sort(), ['failed', 'processed'])
+  await denied('/api/webhook-inbox', {token:learner})
+  await denied('/api/domain-events', {token:learner})
+  await denied('/api/webhook-inbox/' + after.docs[0].id, {method:'DELETE', token:admin})
+  console.log('PASS enrollment webhook HTTP signature, replay, validation, idempotency and inbox access.')
+}

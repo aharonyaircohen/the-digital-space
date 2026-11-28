@@ -1,3 +1,4 @@
+import { readIntegrations } from '../integrations/config.ts'
 type Environment = Readonly<Record<string, string | undefined>>
 type AppEnvironment = 'local' | 'staging' | 'production'
 
@@ -118,5 +119,6 @@ export function readAppConfig(env: Environment = process.env) {
     if (db.hostname !== '127.0.0.1') throw new Error('Local mode requires IPv4 loopback PostgreSQL')
   }
 
+  readIntegrations(env)
   return { mode, databaseURL, secret, serverURL, mediaStorage: readMediaStorage(env) }
 }

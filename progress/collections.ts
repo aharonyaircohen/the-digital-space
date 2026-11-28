@@ -1,4 +1,6 @@
 import type { CollectionConfig } from 'payload'
+import { integrationAccess, retryField } from '../integrations/collections'
+import { eventTypes } from '../integrations/config'
 import { progressStatuses } from './domain'
 
 const deny = () => false
@@ -21,10 +23,13 @@ export const LessonProgressRecords: CollectionConfig = {
 
 export const DomainEvents: CollectionConfig = {
   slug: 'domain-events',
-  admin: {hidden: true},
-  access,
+  labels: {singular: 'אירוע למסירה', plural: 'אירועים למסירה'},
+  defaultSort: '-createdAt',
+  admin: {useAsTitle: 'idempotencyKey',
+    defaultColumns: ['type', 'status', 'attempts', 'nextAttemptAt', 'lastError', 'processedAt']},
+  access: integrationAccess,
   fields: [
-    {name: 'type', type: 'select', options: ['lesson_completed', 'course_completed', 'survey_before_submitted', 'survey_after_submitted'], required: true},
+    {name: 'type', type: 'select', options: [...eventTypes], required: true},
     {name: 'userId', type: 'number', required: true, index: true},
     {name: 'courseId', type: 'number', required: true, index: true},
     {name: 'payload', type: 'json', required: true},
@@ -32,5 +37,9 @@ export const DomainEvents: CollectionConfig = {
     {name: 'attempts', type: 'number', required: true, defaultValue: 0, min: 0},
     {name: 'lastError', type: 'textarea'},
     {name: 'processedAt', type: 'date'},
+    {name: 'status', type: 'select', options: ['pending', 'failed', 'delivered', 'dead', 'skipped_not_configured', 'skipped_ineligible'],
+      defaultValue: 'pending', required: true},
+    {name: 'nextAttemptAt', type: 'date', required: true, defaultValue: () => new Date().toISOString()},
+    retryField,
   ],
 }

@@ -40,4 +40,4 @@ jobs:
           test -x "$PG_BIN/initdb"
           export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
           PROOF_EXTRA=tests/r2-migration-proof.mjs bash tests/run-local.sh
-          PROOF_PG_PORT=55550 PROOF_APP_PORT=8950 PROOF_EXTRA=tests/google-db-proof.mjs bash tests/run-r2-smoke.sh
+          WEBHOOK_SECRET="$(openssl rand -hex 32)" PROOF_PG_PORT=55550 PROOF_APP_PORT=8950 PROOF_EXTRA=tests/google-db-proof.mjs bash tests/run-r2-smoke.sh
