@@ -120,7 +120,7 @@ export function createEnrollStudent(repository: StudentRepository, now = () => n
     const missing = input.courseIds.filter(id => !currentIds.has(id))
     const action: 'create' | 'update' | 'unchanged' = !existing ? 'create' : changed ? 'update' : 'unchanged'
     if (options.preview) return {action, studentId: existing?.id ?? null, addedCourseIds: missing,
-      ...(!byEmail && bySmoove?.email ? {warning: `matched by Smoove ID to ${bySmoove.email}; login email kept`} : {})}
+      ...(!byEmail && bySmoove?.email ? {warning: `נמצאה התאמה לפי מזהה Smoove לחשבון ${bySmoove.email}. כתובת הכניסה נשארה כפי שהיא.`} : {})}
     const studentId = changed ? await repository.saveStudent(existing?.id, student) : existing.id
     const addedCourseIds = missing.length ? await repository.addEnrollments(studentId, missing) : []
     return {action, studentId, addedCourseIds}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -18,6 +18,7 @@ import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
 import { LessonProgress } from './lesson-progress'
 import { courseArt } from './course-art'
+import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
 
 type VideoLesson = { id: number; title: string; videoId: string }
@@ -34,22 +35,22 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const restoreLesson = useRef(false)
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
   const [lessonsOpen, setLessonsOpen] = useState(false)
+  // Close the user's open drawer when the external media query switches to desktop.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
   useEffect(() => { if (desktop) setLessonsOpen(false) }, [desktop])
   const playerHeading = useRef<HTMLHeadingElement>(null)
   const storageKey = videoSelectionKey(learnerId, courseId)
   const [choice, setChoice] = useState<{ key: string; id: number }>()
   const [activeKey, setActiveKey] = useState<string>()
-  const [readyKey, setReadyKey] = useState<string>()
+  const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
-  // Keep the initial HTML deterministic and never load YouTube during restoration.
-  useEffect(() => {
-    const id = initialLessonId ?? readVideoSelection(storageKey)
-    if (id !== null) setChoice({ key: storageKey, id })
-    setReadyKey(storageKey)
-  }, [storageKey, initialLessonId])
+  // Restore after hydration without loading YouTube or mutating storage.
+  const restored = useSyncExternalStore(subscribeToHydration,
+    () => initialLessonId ?? readVideoSelection(storageKey),
+    () => initialLessonId ?? null)
 
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
-  const selected = available.find(({ id }) => id === (choice?.key === storageKey ? choice.id : initialLessonId)) ?? available[0]
+  const selected = available.find(({ id }) => id === (choice?.key === storageKey ? choice.id : restored)) ?? available[0]
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
   const active = activeKey === storageKey
   const number = available.findIndex(({ id }) => id === selected.id) + 1
@@ -74,7 +75,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           {available.map((lesson, index) => {
             const current = lesson.id === selected.id
             return <ListItem key={lesson.id} disablePadding divider={index < available.length - 1}>
-              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={readyKey !== storageKey}
+              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
                 onClick={() => choose(lesson, fromDrawer)}
                 sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1, textAlign: 'start',
                   '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
@@ -109,7 +110,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       <Stack direction="row" sx={{ gap: 1, alignItems: 'center', mb: 1 }}>
         <Typography variant="body2" color="text.secondary">שיעור {number} מתוך {available.length}</Typography>
         <Button aria-haspopup="dialog" aria-expanded={lessonsOpen && !desktop} ref={lessonsTrigger}
-          variant="outlined" disabled={readyKey !== storageKey} onClick={() => { restoreLesson.current = false; setLessonsOpen(true) }}
+          variant="outlined" disabled={!ready} onClick={() => { restoreLesson.current = false; setLessonsOpen(true) }}
           sx={{ minHeight: 44, display: { xs: 'inline-flex', md: 'none' } }}>שיעורים</Button>
       </Stack>
       <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
@@ -125,7 +126,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       ) : (
           <Stack sx={{ position: 'absolute', inset: 0, p: 2,
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
-          <Button variant="contained" size="large" disabled={readyKey !== storageKey}
+          <Button variant="contained" size="large" disabled={!ready}
             sx={{
               bgcolor: 'background.default', color: 'primary.dark', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
@@ -149,11 +150,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
-      {readyKey === storageKey && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary} onSummary={setSummary} />}
+      {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary} onSummary={setSummary} />}
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>
-        <Button type="button" variant="contained" disableElevation disabled={readyKey !== storageKey}
+        <Button type="button" variant="contained" disableElevation disabled={!ready}
           aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
           לשיעור הבא
         </Button>
@@ -180,6 +181,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography id={`${uid}-lessons-drawer`} component="h2" variant="h6">שיעורי הווידאו</Typography>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the close control only after the user opens the modal. */}
         <Button autoFocus onClick={() => setLessonsOpen(false)} sx={{ minHeight: 44 }}>סגירת שיעורים</Button>
       </Stack>
       <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}>

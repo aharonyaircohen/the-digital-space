@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useHydrated } from '../../../_components/use-hydrated'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Drawer from '@mui/material/Drawer'
@@ -18,8 +19,7 @@ export function StoryboardLessonNav() {
   const restoreTo = useRef<'trigger' | 'lesson'>('trigger')
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState(0)
-  const [ready, setReady] = useState(false)
-  useEffect(() => setReady(true), [])
+  const ready = useHydrated()
 
   function choose(index: number) {
     setChosen(index)
@@ -104,6 +104,7 @@ export function StoryboardLessonNav() {
     >
       <Stack direction="row" sx={{flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
         <Typography id={id + '-list-drawer'} component="h2" variant="h6">שיעורי הקורס</Typography>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the close control only after the user opens the modal. */}
         <Button autoFocus onClick={() => closeDrawer()} sx={{minHeight: 44}}>סגירת שיעורים</Button>
       </Stack>
       <Box data-storyboard-drawer-scroll sx={{flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain'}}>

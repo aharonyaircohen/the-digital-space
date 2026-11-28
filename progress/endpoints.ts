@@ -5,8 +5,8 @@ import { progressActions, progressTotals, type ProgressAction } from './domain'
 import { writeProgress } from './postgres'
 
 const privateHeaders = {'Cache-Control': 'no-store'}
-const noAccess = () => new APIError('Forbidden', 403, null, true)
-const bad = () => new APIError('Invalid progress request', 400, null, true)
+const noAccess = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+const bad = () => new APIError('בקשת ההתקדמות אינה תקינה.', 400, null, true)
 
 const change: Endpoint['handler'] = async req => {
   if (req.user?.role !== 'learner' || req.user.disabled) throw noAccess()

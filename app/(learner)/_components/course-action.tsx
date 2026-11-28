@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import NextLink, { useLinkStatus } from 'next/link'
+import { subscribeToHydration } from './use-hydrated'
 import { readVideoSelection, videoSelectionKey } from './video-selection'
 
 export function CourseAction({ courseId, learnerId, title, availableLessonIds, resumeLessonId }: {
@@ -14,11 +15,8 @@ export function CourseAction({ courseId, learnerId, title, availableLessonIds, r
   resumeLessonId: number | null
 }) {
   const key = videoSelectionKey(learnerId, courseId)
-  const [saved, setSaved] = useState<{ key: string; lessonId: number | null }>()
-  useEffect(() => {
-    setSaved({ key, lessonId: readVideoSelection(key) })
-  }, [key])
-  const label = resumeLessonId !== null ? 'המשך מאיפה שעצרתי' : saved?.key === key && saved.lessonId !== null && availableLessonIds.includes(saved.lessonId)
+  const saved = useSyncExternalStore(subscribeToHydration, () => readVideoSelection(key), () => null)
+  const label = resumeLessonId !== null ? 'המשך מאיפה שעצרתי' : saved !== null && availableLessonIds.includes(saved)
     ? 'המשך לקורס' : 'כניסה לקורס'
   return <Button component={NextLink} prefetch={false} variant="contained" href={resumeLessonId !== null ? `/learn/${courseId}/${resumeLessonId}` : `/learn/${courseId}`} fullWidth
     aria-label={`${label}: ${title}`} sx={{ minHeight: 46 }}>

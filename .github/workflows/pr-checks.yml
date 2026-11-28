@@ -24,6 +24,8 @@ jobs:
           node-version: '24.22.3'
       - name: Install the committed dependency lock
         run: npm ci --include=dev --no-audit --no-fund
+      - name: Lint application
+        run: npm run lint
       - name: Type-check application
         run: npm run typecheck
       - name: Run unit tests

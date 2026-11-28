@@ -1,4 +1,5 @@
 // Smoke phase only. Block outbound TCP by default; allow process/Unix socket IPC and localhost.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Node preloads this CommonJS guard synchronously via --require.
 const { Socket } = require('node:net')
 const connect = Socket.prototype.connect
 const local = new Set(['localhost', '127.0.0.1', '::1', '::ffff:127.0.0.1'])

@@ -1,3 +1,4 @@
+import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -78,5 +79,5 @@ export default buildConfig({
   }),
   typescript: { outputFile: path.join(baseDir, 'payload-types.ts') },
   upload: { limits: { fileSize: 8 * 1024 * 1024 }, abortOnLimit: true },
-  i18n: { fallbackLanguage: 'en' },
+  i18n: { fallbackLanguage: 'he', supportedLanguages: {he} },
 })

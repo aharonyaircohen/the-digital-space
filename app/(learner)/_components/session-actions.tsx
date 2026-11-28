@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import { useHydrated } from './use-hydrated'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
@@ -8,10 +9,9 @@ import TextField from '@mui/material/TextField'
 import { logoutLearner } from '../../../auth/learner-logout'
 
 export function LoginForm({ destination = "/learn" }: { destination?: string }) {
-  const [ready, setReady] = useState(false)
+  const ready = useHydrated()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { setReady(true) }, [])
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!ready || busy) return
@@ -51,10 +51,9 @@ export function LoginForm({ destination = "/learn" }: { destination?: string }) 
 }
 
 export function LogoutButton({ iconOnly = false, reauthenticate = false }: { iconOnly?: boolean; reauthenticate?: boolean } = {}) {
-  const [ready, setReady] = useState(false)
+  const ready = useHydrated()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  useEffect(() => { setReady(true) }, [])
   async function logout() {
     if (!ready || busy) return
     setBusy(true)

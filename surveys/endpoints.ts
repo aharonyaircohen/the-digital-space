@@ -5,8 +5,8 @@ import { surveyLearner, surveyReport, validStage } from './domain'
 import { readSurveyReport, submitSurvey } from './postgres'
 
 const headers = {'Cache-Control': 'no-store'}
-const forbidden = () => new APIError('Forbidden', 403, null, true)
-const invalid = () => new APIError('Invalid survey request', 400, null, true)
+const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+const invalid = () => new APIError('בקשת הסקר אינה תקינה.', 400, null, true)
 
 const submit: Endpoint['handler'] = async req => {
   if (!req.user || !surveyLearner(req.user)) throw forbidden()
@@ -43,7 +43,7 @@ const report: Endpoint['handler'] = async req => {
   const id = learnerRecordId(params.get('id') ?? '')
   if (id === null) throw invalid()
   const data = await readSurveyReport(req.payload.db.pool, id)
-  if (!data) throw new APIError('Course not found', 404, null, true)
+  if (!data) throw new APIError('הקורס לא נמצא.', 404, null, true)
   const {questions, rows, locked} = data
   if (params.get('export') === 'csv') {
     const columns = ['שם', 'דוא״ל', ...questions.flatMap(({label, kind}) => [

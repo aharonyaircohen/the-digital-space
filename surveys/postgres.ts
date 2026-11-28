@@ -4,7 +4,7 @@ import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
 import {
   defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner,
-  type Answer, type Question, type ReportRow, type Stage,
+  type Question, type ReportRow, type Stage,
 } from './domain'
 
 type Survey = {survey_enabled: boolean; survey_required: boolean; questions: Question[] | null; locked: boolean}

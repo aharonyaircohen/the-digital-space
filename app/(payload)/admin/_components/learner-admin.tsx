@@ -1,9 +1,11 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useDocumentInfo, useFormFields } from '@payloadcms/ui'
 import { useEffect, useState, type FormEvent } from 'react'
 
 export function CreateLearner() {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
@@ -21,7 +23,7 @@ export function CreateLearner() {
       if (!response.ok) throw new Error('Could not create learner')
       const {doc} = await response.json()
       if (!Number.isSafeInteger(doc?.id)) throw new Error('Missing learner ID')
-      window.location.assign('/admin/collections/users/' + doc.id)
+      router.push('/admin/collections/users/' + doc.id)
     } catch {
       setError(true)
       setBusy(false)
@@ -42,16 +44,16 @@ type Binding = {bound: boolean; boundAt: string | null}
 export function GoogleBinding() {
   const {id} = useDocumentInfo()
   const role = useFormFields(([fields]) => fields.role?.value)
+  return id && role === 'learner' ? <BindingControls key={id} endpoint={'/admin/api/users/' + id + '/google-binding'} /> : null
+}
+
+function BindingControls({endpoint}: {endpoint: string}) {
   const [binding, setBinding] = useState<Binding>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const endpoint = id && role === 'learner' ? '/admin/api/users/' + id + '/google-binding' : null
 
   useEffect(() => {
-    if (!endpoint) return
     const controller = new AbortController()
-    setBinding(undefined)
-    setError(false)
     fetch(endpoint, {cache: 'no-store', signal: controller.signal})
       .then(response => {
         if (!response.ok) throw new Error('Could not read binding')
@@ -63,7 +65,7 @@ export function GoogleBinding() {
   }, [endpoint])
 
   async function unbind() {
-    if (!endpoint || !window.confirm('לנתק את חשבון Google ולסיים את ההתחברויות הפעילות שלו?')) return
+    if (!window.confirm('לנתק את חשבון Google ולסיים את ההתחברויות הפעילות שלו?')) return
     setBusy(true)
     setError(false)
     try {
@@ -77,7 +79,6 @@ export function GoogleBinding() {
     }
   }
 
-  if (!endpoint) return null
   return <div dir="rtl">
     {binding && <span>{binding.bound
       ? 'Google מקושר · ' + (binding.boundAt ? new Date(binding.boundAt).toLocaleString('he-IL') : 'מועד הקישור לא ידוע')
