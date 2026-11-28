@@ -28,12 +28,32 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "survey_responses_created_at_idx" ON "survey_responses" USING btree ("created_at");
   CREATE UNIQUE INDEX "user_course_stage_idx" ON "survey_responses" USING btree ("user_id","course_id","stage");
   ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_survey_responses_fk" FOREIGN KEY ("survey_responses_id") REFERENCES "public"."survey_responses"("id") ON DELETE cascade ON UPDATE no action;
-  CREATE INDEX "payload_locked_documents_rels_survey_responses_id_idx" ON "payload_locked_documents_rels" USING btree ("survey_responses_id");`)
+  CREATE INDEX "payload_locked_documents_rels_survey_responses_id_idx" ON "payload_locked_documents_rels" USING btree ("survey_responses_id");
+  -- Submission holds a course row lock. The volatile trigger reads a fresh
+  -- snapshot after an UPDATE waited for a concurrent response to commit.
+  CREATE FUNCTION public.lock_course_survey_after_response() RETURNS trigger
+  LANGUAGE plpgsql VOLATILE AS $$
+  BEGIN
+    IF (NEW.survey_questions IS DISTINCT FROM OLD.survey_questions
+        OR (OLD.survey_enabled IS TRUE AND NEW.survey_enabled IS NOT TRUE))
+      AND EXISTS (SELECT 1 FROM public.survey_responses WHERE course_id = OLD.id AND answers IS NOT NULL)
+    THEN
+      RAISE EXCEPTION 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.'
+        USING ERRCODE = '23514', CONSTRAINT = 'courses_survey_response_lock';
+    END IF;
+    RETURN NEW;
+  END;
+  $$;
+  CREATE TRIGGER courses_survey_response_lock
+    BEFORE UPDATE OF survey_questions, survey_enabled ON public.courses
+    FOR EACH ROW EXECUTE FUNCTION public.lock_course_survey_after_response();`)
 }
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "survey_responses_id";
+  DROP TRIGGER courses_survey_response_lock ON public.courses;
+  DROP FUNCTION public.lock_course_survey_after_response();
   DROP TABLE "survey_responses";
   DROP TYPE "public"."enum_survey_responses_stage";
   DELETE FROM "domain_events" WHERE "type" IN ('survey_before_submitted', 'survey_after_submitted');

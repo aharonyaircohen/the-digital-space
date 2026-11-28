@@ -73,9 +73,10 @@ export function studentCsvRows(csv: string, mapping: CsvMapping, courses: Map<st
 }
 
 function cell(value: unknown) {
+  if (typeof value === 'number') return String(value)
   const raw = value == null ? '' : String(value)
   // Excel and other spreadsheet apps evaluate cells beginning with these characters.
-  const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(raw) ? "'" + raw : raw
+  const safe = typeof value === 'string' && /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(raw) ? "'" + raw : raw
   return '"' + safe.replaceAll('"', '""') + '"'
 }
 

@@ -2415,6 +2415,30 @@
   "roles": {},
   "policies": {},
   "views": {},
+  "customTriggers": {
+    "courses_survey_response_lock": {
+      "table": "public.courses",
+      "function": "public.lock_course_survey_after_response",
+      "sql": [
+        "CREATE FUNCTION public.lock_course_survey_after_response() RETURNS trigger",
+        "  LANGUAGE plpgsql VOLATILE AS $$",
+        "  BEGIN",
+        "    IF (NEW.survey_questions IS DISTINCT FROM OLD.survey_questions",
+        "        OR (OLD.survey_enabled IS TRUE AND NEW.survey_enabled IS NOT TRUE))",
+        "      AND EXISTS (SELECT 1 FROM public.survey_responses WHERE course_id = OLD.id AND answers IS NOT NULL)",
+        "    THEN",
+        "      RAISE EXCEPTION 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.'",
+        "        USING ERRCODE = '23514', CONSTRAINT = 'courses_survey_response_lock';",
+        "    END IF;",
+        "    RETURN NEW;",
+        "  END;",
+        "  $$;",
+        "  CREATE TRIGGER courses_survey_response_lock",
+        "    BEFORE UPDATE OF survey_questions, survey_enabled ON public.courses",
+        "    FOR EACH ROW EXECUTE FUNCTION public.lock_course_survey_after_response();"
+      ]
+    }
+  },
   "_meta": {
     "schemas": {},
     "tables": {},

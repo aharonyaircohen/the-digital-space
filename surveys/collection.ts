@@ -17,7 +17,8 @@ export const SurveyResponses: CollectionConfig = {
 }
 
 export const surveyCourseFields: Field[] = [
-  {name: 'surveyEnabled', type: 'checkbox', label: 'הפעלת סקר בקורס', defaultValue: false},
+  {name: 'surveyEnabled', type: 'checkbox', label: 'הפעלת סקר בקורס', defaultValue: false,
+    admin: {description: 'הפעלת הסקר בקורס עם לומדים רשומים תציג גם להם את סקר הפתיחה לפני הגישה הבאה לשיעורים, אפילו אם כבר התחילו את הקורס.'}},
   {name: 'surveyRequired', type: 'checkbox', label: 'חובה לפני תחילת הקורס', defaultValue: true},
   {name: 'surveyQuestions', type: 'json', label: 'שאלות הסקר', defaultValue: defaultQuestions,
     admin: {components: {Field: './app/(payload)/admin/_components/course-survey#SurveyQuestionsField'}},

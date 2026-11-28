@@ -33,3 +33,8 @@ test('rejects over 5,000 rows and exports a BOM with formula-safe quoted cells',
   assert.equal(encodeStudentCsv(['שם', 'הערה'], [['נועה', '=1+1'], ['"דנה"', '  @also']]),
     '\uFEFF"שם","הערה"\r\n"נועה","\'=1+1"\r\n"""דנה""","\'  @also"\r\n')
 })
+
+test('exports signed and fractional numbers while escaping learner text', () => {
+  assert.equal(encodeStudentCsv(['שינוי', 'ממוצע', 'תשובה'], [[-1, 0.5, '=cmd']]),
+    "\uFEFF\"שינוי\",\"ממוצע\",\"תשובה\"\r\n-1,0.5,\"'=cmd\"\r\n")
+})
