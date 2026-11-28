@@ -46,7 +46,7 @@ const report: Endpoint['handler'] = async req => {
   const scopeFilter = scope === 'course' ? 'c.id=$1' : 'u.id=$1'
   const label = scope === 'course' ? "concat_ws(' · ',u.name,u.email)" : 'c.title'
   const {rows} = await req.payload.db.pool.query(`WITH selected AS (
-    SELECT e.user_id, e.course_id, c.state, ${label} AS label
+    SELECT e.user_id, e.course_id, ${label} AS label
     FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
     WHERE u.role='learner' AND ${scopeFilter}
     ORDER BY label, e.user_id, e.course_id LIMIT $2 OFFSET $3
@@ -56,7 +56,7 @@ const report: Endpoint['handler'] = async req => {
       SELECT count(*)::int AS total, count(*) FILTER (WHERE p.status='completed')::int AS completed,
         max(p.updated_at) AS last_activity
       FROM lessons l LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=s.user_id
-      WHERE s.state='published' AND l.course_id=s.course_id AND l.state='published'
+      WHERE l.course_id=s.course_id AND l.state='published'
     ) a ORDER BY s.label,s.user_id,s.course_id`, [id, exporting ? null : 51, exporting ? 0 : (page - 1) * 50])
   const mapped = rows.map(row => ({
     id: scope === 'course' ? row.user_id : row.course_id, label: row.label,

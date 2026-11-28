@@ -74,8 +74,8 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     [actor.id, lessonId, next.status, next.firstViewedAt, next.completedAt, next.lastViewedAt, at])
     const summary = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
     for (const type of completionEvents(previous?.status ?? 'not_started', next.status, before.complete, summary.complete)) {
-      await db.query(`INSERT INTO domain_events(type,user_id,course_id,payload,created_at)
-        VALUES($1,$2,$3,$4,$5)`, [type, actor.id, courseId,
+      await db.query(`INSERT INTO domain_events(type,user_id,course_id,payload,created_at,updated_at)
+        VALUES($1,$2,$3,$4,$5,$5)`, [type, actor.id, courseId,
         JSON.stringify({lessonId, completedLessons: summary.completed, totalLessons: summary.total}), at])
     }
     return {status: next.status, summary}
