@@ -66,8 +66,8 @@ def run(browser, base):
     create = admin_ctx.request.post
     user_one = f"learner-{suffix}@example.invalid"
     user_two = f"outsider-{suffix}@example.invalid"
-    member = json_response(create(base + "/api/users", data={"email":user_one,"password":PASSWORD,"role":"learner"}), [201])["doc"]
-    json_response(create(base + "/api/users", data={"email":user_two,"password":PASSWORD,"role":"learner"}), [201])
+    member = json_response(create(base + "/api/users", data={"email":user_one,"name":"Enrolled learner","password":PASSWORD,"role":"learner"}), [201])["doc"]
+    json_response(create(base + "/api/users", data={"email":user_two,"name":"Unenrolled learner","password":PASSWORD,"role":"learner"}), [201])
     course = json_response(create(base + "/api/courses", data={"title":COURSE_NAME,"description":DUMMY,"state":"draft"}), [201])["doc"]
     json_response(create(base + "/api/courses", data={"title":OTHER_NAME,"state":"draft"}), [201])
     asset = json_response(create(base + "/api/media", multipart={

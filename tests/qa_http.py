@@ -58,7 +58,7 @@ class Client:
         return body
 
     def signup(self, email, password, role="learner"):
-        return self.json("/api/users", {"email": email, "password": password, "role": role})["doc"]
+        return self.json("/api/users", {"email": email, "name": "QA user", "password": password, "role": role})["doc"]
 
     def login(self, email, password):
         return self.json("/api/users/login", {"email": email, "password": password})
