@@ -1,0 +1,40 @@
+name: PR checks
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  typecheck-and-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Check out the PR merge candidate without persisting credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Select the same Node version as the demo build
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Install the committed dependency lock
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Type-check application
+        run: npm run typecheck
+      - name: Smoke-test with disposable PostgreSQL and loopback-only Next
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          PROOF_PG_PORT: '55549'
+          PROOF_APP_PORT: '8949'
+          NEXT_IGNORE_INCORRECT_LOCKFILE: '1'
+          npm_config_offline: 'true'
+        run: |
+          set -euo pipefail
+          test -x "$PG_BIN/initdb"
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
+          bash tests/run-local.sh
