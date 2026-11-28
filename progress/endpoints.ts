@@ -10,7 +10,11 @@ const bad = () => new APIError('Invalid progress request', 400, null, true)
 
 const change: Endpoint['handler'] = async req => {
   if (req.user?.role !== 'learner' || req.user.disabled) throw noAccess()
-  if (req.headers.get('origin') !== (req.payload.config.serverURL || new URL(req.url!).origin)) throw noAccess()
+  const url = new URL(req.url!)
+  // Next can canonicalize loopback requests to localhost internally while the
+  // browser uses the incoming Host. Hosted deployments have an explicit origin.
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  if (req.headers.get('origin') !== origin) throw noAccess()
   if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw bad()
   const reader = req.body.getReader()
   let text = ''
