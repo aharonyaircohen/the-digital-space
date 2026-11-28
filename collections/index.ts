@@ -1,3 +1,5 @@
+import { surveyCourseFields } from '../surveys/collection'
+import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
@@ -32,13 +34,9 @@ const courseRead: Access = async ({req}) => {
 
 const courseChildRead: Access = async ({req}) => {
   if (isAdmin(req)) return true
-  const ids = await readableCourses(req)
-  if (!ids.length) return false
-  const {docs} = await req.payload.find({
-    collection: 'courses', depth: 0, pagination: false, overrideAccess: true,
-    where: {and: [{id: {in: ids}}, isPublished]}, select: {title: true},
-  })
-  return docs.length ? {course: {in: docs.map(({id}) => id)}} : false
+  if (req.user?.role !== 'learner' || req.user.disabled) return false
+  const ids = await readableLessonCourses(req.payload.db.pool, req.user.id)
+  return ids.length ? {course: {in: ids}} : false
 }
 
 export const Users: CollectionConfig = {
@@ -143,6 +141,7 @@ export const Courses: CollectionConfig = {
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
+    ...surveyCourseFields,
     {name: 'courseProgressReport', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
     {name: 'manageCourseEnrollments', type: 'ui',
@@ -150,6 +149,7 @@ export const Courses: CollectionConfig = {
   ],
   hooks: {
     beforeChange: [async ({data, originalDoc, operation, req}) => {
+      if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
       const fail = () => new APIError('Save a draft and add at least one lesson with usable content before publishing.', 400, null, true)
       if (!originalDoc?.id) throw fail()

@@ -1,0 +1,67 @@
+import { APIError, type Endpoint } from 'payload'
+import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
+import { encodeStudentCsv } from '../students/csv'
+import { surveyLearner, surveyReport, validStage } from './domain'
+import { readSurveyReport, submitSurvey } from './postgres'
+
+const headers = {'Cache-Control': 'no-store'}
+const forbidden = () => new APIError('Forbidden', 403, null, true)
+const invalid = () => new APIError('Invalid survey request', 400, null, true)
+
+const submit: Endpoint['handler'] = async req => {
+  if (!req.user || !surveyLearner(req.user)) throw forbidden()
+  const url = new URL(req.url!)
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  if (req.headers.get('origin') !== origin) throw forbidden()
+  if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw invalid()
+  const reader = req.body.getReader()
+  const decoder = new TextDecoder()
+  let size = 0
+  let text = ''
+  for (;;) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    size += chunk.value.byteLength
+    if (size > 256 * 1024) { await reader.cancel(); throw invalid() }
+    text += decoder.decode(chunk.value, {stream: true})
+  }
+  let body
+  try { body = JSON.parse(text + decoder.decode()) } catch { throw invalid() }
+  const id = typeof body?.courseId === 'number' ? learnerRecordId(String(body.courseId)) : null
+  if (id === null || !validStage(body.stage)) throw invalid()
+  const outcome = await submitSurvey(req.payload.db.pool, req.user, id, body.stage, {
+    skip: body.skip === true, answers: body.answers, version: body.version,
+  })
+  if (outcome === 'forbidden') throw forbidden()
+  if (outcome === 'invalid') throw invalid()
+  return Response.json({outcome}, {status: outcome === 'stale' ? 409 : 200, headers})
+}
+
+const report: Endpoint['handler'] = async req => {
+  if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
+  const params = new URL(req.url!).searchParams
+  const id = learnerRecordId(params.get('id') ?? '')
+  if (id === null) throw invalid()
+  const data = await readSurveyReport(req.payload.db.pool, id)
+  if (!data) throw new APIError('Course not found', 404, null, true)
+  const {questions, rows, locked} = data
+  if (params.get('export') === 'csv') {
+    const columns = ['שם', 'דוא״ל', ...questions.flatMap(({label, kind}) => [
+      `לפני: ${label}`, `אחרי: ${label}`, ...(kind === 'scale' ? [`שינוי: ${label}`] : []),
+    ])]
+    const values = rows.map(row => [row.name, row.email, ...questions.flatMap(({kind}, i) => {
+      const a = row.before?.[i]
+      const b = row.after?.[i]
+      return [a, b, ...(kind === 'scale' ? [typeof a === 'number' && typeof b === 'number' ? b - a : null] : [])]
+    })])
+    return new Response(encodeStudentCsv(columns, values), {
+      headers: {...headers, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="course-survey.csv"'},
+    })
+  }
+  return Response.json({locked, ...surveyReport(questions, rows)}, {headers})
+}
+
+export const surveyEndpoints: Endpoint[] = [
+  {path: '/survey-submit', method: 'post', handler: submit},
+  {path: '/survey-report', method: 'get', handler: report},
+]

@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { setTimeout } from 'node:timers/promises'
+import { getPayload, type PayloadRequest } from 'payload'
+import { surveyEndpoints } from '../surveys/endpoints'
+import config from '../payload.config'
+import { writeProgress } from '../progress/postgres'
+import { enrollStudent } from '../students/postgres'
+import { defaultQuestions, type Stage } from '../surveys/domain'
+import { readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
+
+const payload = await getPayload({config})
+const db = payload.db.pool
+const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
+const lockError = {code: '23514', constraint: 'courses_survey_response_lock'}
+try {
+  const course = await payload.create({collection: 'courses', data: {
+    title: 'Survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
+  }})
+  assert.equal(course.surveyRequired, true)
+  const lesson = await payload.create({collection: 'lessons', data: {
+    course: course.id, title: 'Survey lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  const learner = async (email: string, enrolled: boolean) => ({
+    id: (await enrollStudent(db, {email: email + '@example.invalid', name: email, source: 'manual',
+      courseIds: enrolled ? [course.id] : []})).studentId!, role: 'learner',
+  })
+  const actor = await learner('survey-enrolled', true)
+  const optional = await learner('survey-skippable', true)
+  const outsider = await learner('survey-unenrolled', false)
+  const form = (await readLearnerSurvey(db, actor.id, course.id))!
+  const submit = (stage: Stage, answers: unknown, skip = false) =>
+    submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.version})
+  const progress = (action: 'view' | 'complete' | 'undo') => writeProgress(db, actor, course.id, lesson.id, action)
+  assert.equal(await submit('before', [2, '=cmd']), 'forbidden')
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
+  assert.equal(await submitSurvey(db, outsider, course.id, 'before', {...form, skip: false, answers: [2, '']}), 'forbidden')
+  assert.equal(await submitSurvey(db, {...actor, role: 'admin'}, course.id, 'before', {...form, skip: false, answers: [2, '']}), 'forbidden')
+  assert.equal(await submitSurvey(db, actor, course.id, 'before', {skip: false, version: 'old', answers: [2, '']}), 'stale')
+  assert.equal(await submit('before', [10, '']), 'invalid')
+  assert.equal(await submit('before', null, true), 'forbidden')
+  assert.equal(await submit('after', [1, '']), 'forbidden')
+  assert.equal(await progress('view'), null)
+  assert.deepEqual(await readableLessonCourses(db, actor.id), [])
+  assert.deepEqual(await Promise.all(Array.from({length: 4}, () => submit('before', [2, '=cmd']))), Array(4).fill('ok'))
+  assert.equal(await submit('before', [5, '']), 'ok')
+  assert.deepEqual(await readableLessonCourses(db, actor.id), [course.id])
+  await assert.rejects(payload.update({collection: 'courses', id: course.id,
+    data: {surveyQuestions: [{...defaultQuestions[0], label: 'Different label'}]}}), /לא ניתן לכבות/)
+  await assert.rejects(payload.update({collection: 'courses', id: course.id, data: {surveyEnabled: false}}), /לא ניתן לכבות/)
+  await payload.update({collection: 'courses', id: course.id, data: {surveyRequired: false}})
+  assert.equal(await submitSurvey(db, optional, course.id, 'before', {skip: true, answers: null, version: null}), 'ok')
+  assert.equal(await submitSurvey(db, optional, course.id, 'before', {skip: true, answers: null, version: null}), 'ok')
+  assert.equal((await readLearnerSurvey(db, optional.id, course.id))?.showBefore, false)
+  assert.equal((await progress('complete'))?.offerAfterSurvey, true)
+  await progress('undo')
+  assert.equal((await readLearnerSurvey(db, actor.id, course.id))?.showAfter, true)
+  assert.deepEqual(await Promise.all(Array.from({length: 4}, () => submit('after', [1, '']))), Array(4).fill('ok'))
+  assert.equal((await readLearnerSurvey(db, actor.id, course.id))?.showAfter, false)
+  await progress('complete')
+  const report = await readSurveyReport(db, course.id)
+  assert.deepEqual(report?.rows.map(({before, after}) => [before, after]), [[[2, '=cmd'], [1, null]], [null, null]])
+  const reportHandler = surveyEndpoints.find(endpoint => endpoint.path === '/survey-report')!.handler
+  const requestReport = async (user: unknown, exportCsv: boolean) => reportHandler({
+    payload, user, url: `https://test.example.invalid/admin/api/survey-report?id=${course.id}${exportCsv ? '&export=csv' : ''}`,
+  } as PayloadRequest)
+  const admin = {role: 'admin', disabled: false}
+  for (const exportCsv of [false, true]) {
+    for (const user of [actor, null, {...admin, disabled: true}]) {
+      await assert.rejects(requestReport(user, exportCsv), {status: 403})
+    }
+  }
+  const json = await requestReport(admin, false)
+  assert.equal(json.status, 200)
+  assert.equal((await json.json()).questions[0].paired.delta, -1)
+  const csv = await requestReport(admin, true)
+  assert.equal(csv.status, 200)
+  assert.match(csv.headers.get('content-type') ?? '', /^text\/csv/)
+  const bytes = Buffer.from(await csv.arrayBuffer())
+  assert.deepEqual(bytes.subarray(0, 3), Buffer.from([0xef, 0xbb, 0xbf]))
+  assert.match(bytes.toString('utf8'), /,2,1,-1,"'=cmd",""\r\n/)
+  const {rows: events} = await db.query("SELECT idempotency_key, payload FROM domain_events WHERE course_id=$1 AND type IN ('survey_before_submitted','survey_after_submitted') ORDER BY id", [course.id])
+  assert.deepEqual(events, [
+    {idempotency_key: `survey_before_submitted:${actor.id}:${course.id}`, payload: {}},
+    {idempotency_key: `survey_after_submitted:${actor.id}:${course.id}`, payload: {}},
+  ])
+  await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
+  assert.equal(await submit('after', [1, '']), 'forbidden')
+  const race = await payload.create({collection: 'courses', data: {
+    title: 'First survey response race', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
+  }})
+  const writer = await db.connect()
+  const editor = await db.connect()
+  try {
+    const {rows: [{pid}]} = await editor.query('SELECT pg_backend_pid() as pid')
+    await writer.query('BEGIN')
+    // Match submitSurvey's course row lock and keep the first response uncommitted.
+    await writer.query('SELECT id FROM courses WHERE id=$1 FOR NO KEY UPDATE', [race.id])
+    await writer.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers)
+      VALUES ($1,$2,'before',$3,$4)`, [optional.id, race.id, JSON.stringify(questions), '[2,""]'])
+    const queuedEdit = assert.rejects(
+      editor.query("UPDATE courses SET survey_questions='[]' WHERE id=$1", [race.id]), lockError,
+    )
+    // Attach a rejection handler before waiting for the editor to block.
+    void queuedEdit.catch(() => {})
+    let blocked = false
+    for (let attempt = 0; attempt < 300 && !blocked; attempt++) {
+      const {rows: [row]} = await writer.query('SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS blocked', [pid])
+      blocked = row.blocked
+      if (!blocked) await setTimeout(10)
+    }
+    assert.ok(blocked, 'Admin edit must already be waiting when the response commits')
+    await writer.query('COMMIT')
+    await queuedEdit
+    await assert.rejects(editor.query('UPDATE courses SET survey_enabled=false WHERE id=$1', [race.id]), lockError)
+  } finally {
+    await writer.query('ROLLBACK')
+    writer.release()
+    editor.release()
+  }
+  console.log('PASS PostgreSQL survey gating, immutable question set, concurrent submissions and admin edits, report handler access, CSV and once-ever outbox keys.')
+} finally {
+  await payload.destroy()
+}

@@ -1,3 +1,5 @@
+import { readLearnerSurvey } from '../../../../surveys/postgres'
+import { CourseSurvey } from '../../_components/course-survey'
 import { notFound } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -21,6 +23,12 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     ? `/learn/${id}/${explicit}` : `/learn/${id}`
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
+  const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
+  if (survey?.showBefore) return <PortalFrame signedIn>
+    <BackTo href="/learn">לקורסים שלי</BackTo>
+    <PageHeading eyebrow="קורס" title={course.title} />
+    <CourseSurvey courseId={course.id} stage="before" {...survey} />
+  </PortalFrame>
   const [lessons, progressRows] = await Promise.all([
     orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
   ])
@@ -40,6 +48,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
+    {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" {...survey} />}
     {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>
