@@ -67,9 +67,10 @@ export const restrictProductionRecovery: NonNullable<NonNullable<import('payload
       ? typeof data.email === 'string' && data.email.trim().toLowerCase()
       : typeof data.token === 'string' && data.token
     if (!value || value.length > 254) throw deny()
-    const {rowCount} = await req.payload.db.pool.query(operation === 'forgotPassword'
-      ? "SELECT 1 FROM users WHERE email=$1 AND role='admin' AND NOT disabled"
-      : "SELECT 1 FROM users WHERE reset_password_token=$1 AND role='admin' AND NOT disabled", [value])
-    if (!rowCount) throw deny()
+    const account = await req.payload.db.findOne({collection: 'users', req, where: {and: [
+      {role: {equals: 'admin'}}, {disabled: {equals: false}},
+      operation === 'forgotPassword' ? {email: {equals: value}} : {resetPasswordToken: {equals: value}},
+    ]}})
+    if (!account) throw deny()
     return args
   }
