@@ -57,5 +57,50 @@ test('retention removes only old recognized backup objects and preserves the new
     {Key:key('04', 'media/'), LastModified:new Date('2026-10-04')},
     {Key:prefix + 'unrecognized.dump', LastModified:new Date('2026-10-05')},
   ]
-  assert.deepEqual(expiredBackups(objects, prefix, key('02'), now), [key('01')])
+  assert.deepEqual(expiredBackups(objects, prefix, key('02'), now, 1), [key('01')])
+})
+
+test('restore guard checks normalized target against both URLs and archive metadata', async () => {
+  const {assertRestoreTarget,databaseIdentity,backupSettings} = await import('../ops/backup-config.ts')
+  const source = 'postgres://user:pw@DB.EXAMPLE.invalid/application'
+  const same = 'postgresql://other@db.example.invalid:5432/%61pplication?sslmode=require'
+  assert.throws(() => assertRestoreTarget(same, [source]), {code:'RESTORE_SOURCE_MATCH'})
+  assert.throws(() => assertRestoreTarget(same, [undefined,source]), {code:'RESTORE_SOURCE_MATCH'})
+  assert.throws(() => assertRestoreTarget(same, [], databaseIdentity(source)), {code:'RESTORE_SOURCE_MATCH'})
+  assert.doesNotThrow(() => assertRestoreTarget('postgres://db.example.invalid/scratch', [source]))
+  assert.throws(() => backupSettings({DATABASE_URL:source, BACKUP_R2_ACCOUNT_ID:'invalid', BACKUP_R2_BUCKET:'backup',
+    BACKUP_R2_ACCESS_KEY_ID:'a', BACKUP_R2_SECRET_ACCESS_KEY:'b', BACKUP_R2_PREFIX:'backup/'}, false),
+    {code:'CONFIG_INVALID',step:'config'})
+})
+
+test('ops stack allowlist preserves only known basenames and functions and disables session tracking', async () => {
+  const {telemetryOptions} = await import('../ops/sentry.ts')
+  const {validateHealthToken} = await import('../ops/config.ts')
+  assert.throws(() => validateHealthToken('short'), /HEALTH_TOKEN/)
+  assert.doesNotThrow(() => validateHealthToken('x'.repeat(32)))
+  assert.doesNotThrow(() => validateHealthToken(undefined))
+  assert.equal(telemetryOptions.autoSessionTracking, false)
+  assert.deepEqual(telemetryOptions.integrations([{name:'BrowserSession'},{name:'ProcessSession'},{name:'Other'}]), [{name:'Other'}])
+  const cleaned = scrubError({exception:{values:[{value:'PRIVATE',stacktrace:{frames:[
+    {filename:'/home/PRIVATE/ops/backup-db.ts',function:'pgCommand'},
+    {filename:'/home/PRIVATE/ops/backup-db.ts',function:'PRIVATE'},
+  ]}}]}})
+  const frames = cleaned.exception.values[0].stacktrace.frames
+  assert.equal(frames[0].filename, 'backup-db.ts')
+  assert.equal(frames[0].function, 'pgCommand')
+  assert.doesNotMatch(JSON.stringify(cleaned), /PRIVATE/)
+})
+
+test('backup CLI logs safe config failures before connecting', async () => {
+  const {spawnSync} = await import('node:child_process')
+  const result = spawnSync(process.execPath, ['ops/backup-cli.ts','create'], {encoding:'utf8', env:{
+    DATABASE_URL:'postgres://postgres:PRIVATE@db.example.invalid/source',
+    BACKUP_R2_ACCOUNT_ID:'PRIVATE', BACKUP_R2_BUCKET:'backup', BACKUP_R2_ACCESS_KEY_ID:'key',
+    BACKUP_R2_SECRET_ACCESS_KEY:'PRIVATE', BACKUP_R2_PREFIX:'backup/',
+  }})
+  assert.equal(result.status, 1)
+  const record = JSON.parse(result.stderr)
+  assert.equal(record.code, 'CONFIG_INVALID')
+  assert.equal(record.step, 'config')
+  assert.doesNotMatch(result.stderr, /PRIVATE/)
 })

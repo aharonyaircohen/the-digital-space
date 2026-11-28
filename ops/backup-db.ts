@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import pg from 'pg'
+import { JobError } from './job-error.ts'
 
 const execute = promisify(execFile)
 
@@ -22,16 +23,16 @@ function connection(connectionString: string) {
 
 async function pgCommand(name: string, url: URL, args: string[], major: number) {
   const binary = process.env.PG_BIN ? path.join(process.env.PG_BIN, name) : name
-  const {stdout} = await execute(binary, ['--version'])
+  const {stdout} = await execute(binary, ['--version'], {env: {PATH: process.env.PATH} as unknown as NodeJS.ProcessEnv})
   if (!new RegExp(`PostgreSQL\\) ${major}(?:\\.|\\s|$)`).test(stdout)) {
-    throw new Error('PostgreSQL tooling major version must match the database')
+    throw new JobError('PG_VERSION_MISMATCH', name === 'pg_dump' ? 'dump' : 'restore')
   }
   // Pass PostgreSQL credentials in the child environment instead of command arguments.
   await execute(binary, args, {
-    env: {...process.env, PGCONNECT_TIMEOUT: '5', PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
+    env: {PATH: process.env.PATH, PGCONNECT_TIMEOUT: '5', PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
       PGHOST: url.hostname, PGPORT: url.port || '5432', PGUSER: decodeURIComponent(url.username),
       PGPASSWORD: decodeURIComponent(url.password), PGSSLMODE: url.searchParams.get('sslmode') || 'prefer',
-      ...(url.searchParams.has('sslrootcert') ? {PGSSLROOTCERT: url.searchParams.get('sslrootcert')!} : {})},
+      ...(url.searchParams.has('sslrootcert') ? {PGSSLROOTCERT: url.searchParams.get('sslrootcert')!} : {})} as unknown as NodeJS.ProcessEnv,
     timeout: 30 * 60 * 1000,
   })
 }

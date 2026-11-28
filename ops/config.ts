@@ -16,3 +16,9 @@ export function releaseSha(env: Environment) {
   const sha = env.RENDER_GIT_COMMIT || env.SENTRY_RELEASE
   return sha && /^[a-f0-9]{40}$/i.test(sha) ? sha : undefined
 }
+
+export function validateHealthToken(token: string | undefined) {
+  if (token !== undefined && (token.length < 32 || /\s/.test(token))) {
+    throw new Error('HEALTH_TOKEN must have at least 32 characters and no whitespace')
+  }
+}

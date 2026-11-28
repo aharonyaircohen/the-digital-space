@@ -10,8 +10,10 @@ export function backupObjects<T extends {Key?: string; LastModified?: Date}>(obj
   })
 }
 
-export function expiredBackups(objects: {Key?: string; LastModified?: Date}[], prefix: string, newest: string, now = Date.now()) {
-  return backupObjects(objects, prefix)
+export function expiredBackups(objects: {Key?: string; LastModified?: Date}[], prefix: string, newest: string, now = Date.now(), keep = 7) {
+  const ordered = backupObjects(objects, prefix)
+    .sort((a,b) => b.LastModified!.getTime() - a.LastModified!.getTime() || b.Key!.localeCompare(a.Key!))
+  return ordered.slice(keep)
     .filter(item => item.Key !== newest && item.LastModified!.getTime() < now - retentionDays * dayMs)
     .map(item => item.Key!)
 }
