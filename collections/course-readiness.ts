@@ -1,4 +1,4 @@
-import { youtubeVideoId } from './youtube-url'
+import { youtubeVideoId } from './youtube-url.ts'
 
 type Content = { youtubeUrl?: string | null; body?: {root?: {children?: unknown[]}} | null }
 type Format = 'video' | 'document'
