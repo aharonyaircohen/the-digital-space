@@ -5,6 +5,15 @@ import { seedPilotFixture } from '../staging/pilot-fixture'
 
 const payload = await getPayload({config, disableOnInit:true})
 try {
+  const countPilot = () => payload.count({collection:'courses', where:{slug:{equals:'pilot-synthetic-course'}}})
+  delete process.env.PILOT_SEED_CONFIRM
+  assert.equal((await countPilot()).totalDocs,0)
+  await assert.rejects(seedPilotFixture(payload), /Pilot seed refused/)
+  process.env.PILOT_SEED_CONFIRM = 'wrong-database'
+  await assert.rejects(seedPilotFixture(payload), /Pilot seed refused/)
+  assert.equal((await countPilot()).totalDocs,0)
+  const {rows:[database]} = await payload.db.pool.query('SELECT current_database() AS name')
+  process.env.PILOT_SEED_CONFIRM = database.name
   const [a,b] = await Promise.all([seedPilotFixture(payload),seedPilotFixture(payload)])
   assert.deepEqual(a,b)
   const course = await payload.findByID({collection:'courses',id:a.courseId})

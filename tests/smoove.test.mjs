@@ -33,6 +33,8 @@ test('normalizes Israeli dialing forms while preserving valid international numb
   for (const [value,expected] of [
     ['050-123 4567','+972501234567'], ['972 50-123-4567','+972501234567'],
     ['+972-50-1234567','+972501234567'], ['03 123 4567','+97231234567'],
+    ['00972 (050).123-4567','+972501234567'], ['+9720501234567','+972501234567'],
+    ['9720501234567','+972501234567'], ['\u200f050.123.4567\u200e','+972501234567'],
     ['077-1234567','+972771234567'], ['+441234567890','+441234567890'],
     ['+972123','not-valid'], ['050-abc','not-valid'], ['+01234','not-valid'],
   ]) assert.equal(normalizePhone(value), expected === 'not-valid' ? null : expected, value)
@@ -47,10 +49,10 @@ test('preserves existing consent except for explicit unsubscribe or blocked stat
   const csv = 'First Name,Last Name,Email,Phone,Contact ID,Marketing Consent,Status,Blocked,Tags\n' +
     'Noa,Test,NOA@example.invalid,  invalid raw  ,abc,true,blocked,no,VIP;unmapped\n' +
     'Dana,Test,d@example.invalid,050-1234567,def,no,active,yes,VIP'
-  const rows = smooveRows(csv,[{tag:' vip ',slug:'course-slug'}],new Map([['course-slug',7]]))
+  const rows = smooveRows(csv,[{tag:' vip ',slug:'course-slug'}],new Map([['COURSE-SLUG',7]]))
   assert.equal(rows[0].input.name, 'Noa Test')
   assert.equal(rows[0].input.email, 'noa@example.invalid')
-  assert.equal(rows[0].input.phone, '  invalid raw  ')
+  assert.equal(rows[0].input.phone, 'invalid raw')
   assert.match(rows[0].warning, /invalid raw/)
   assert.equal(rows[0].input.smooveOptOut, true)
   assert.equal(rows[0].input.marketingConsent, false)
@@ -58,4 +60,18 @@ test('preserves existing consent except for explicit unsubscribe or blocked stat
   assert.deepEqual(rows[0].input.courseIds,[7])
   assert.equal(rows[1].input.phone, '+972501234567')
   assert.equal(rows[1].input.smooveOptOut,true)
+})
+
+test('any non-benign opt-out signal revokes consent even in a second flag column', () => {
+  const header = 'First Name,Email,Contact ID,Status,Blocked,Unsubscribed,Marketing Consent\n'
+  for (const value of ['2026-01-05','free text','unknown','לא מנוי','inactive']) {
+    const [row] = smooveRows(header + `Test,a@example.invalid,42,subscribed,false,${value},yes`,[],new Map())
+    assert.equal(row.input.smooveOptOut,true,value)
+    assert.equal(smooveConsent(row.input.marketingConsent,row.input.smooveOptOut,true),false)
+    if (['2026-01-05','free text','unknown'].includes(value)) assert.match(row.warning,/לא מזוהה/)
+  }
+  for (const value of ['false','0','no','לא','active','subscribed','פעיל','מנוי']) {
+    const [row] = smooveRows(header + `Test,a@example.invalid,42,active,,${value},yes`,[],new Map())
+    assert.equal(row.input.smooveOptOut,false,value)
+  }
 })

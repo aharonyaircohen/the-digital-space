@@ -143,7 +143,7 @@ const post: Endpoint['handler'] = async req => {
         }
         if (result.studentId !== null) matched.add(result.studentId)
         valid.push(row)
-        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length, warning: row.warning})
+        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length, warning: [row.warning, result.warning].filter(Boolean).join(' ') || undefined})
       } catch (error) {
         if (!(error instanceof StudentInputError)) throw error
         results.push({row: row.row, error: error.message})

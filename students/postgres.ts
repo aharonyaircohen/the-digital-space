@@ -2,7 +2,7 @@ import { inTransaction, type Connection, type Pool } from '../database/transacti
 import { createEnrollStudent, StudentInputError, type StudentInput, type StudentRepository, type StudentWrite } from './enroll.ts'
 
 export function studentRepository(db: Pick<Connection, 'query'>, write: boolean): StudentRepository {
-  const columns = `id, role, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
+  const columns = `id, role, email, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
     marketing_consent_at AS "marketingConsentAt", external_ids_smoove_id, external_ids_brevo_id, external_ids_payment_customer_id`
   async function find(where: string, value: string, duplicateError: string) {
     const {rows} = await db.query(`SELECT ${columns} FROM users WHERE ${where} LIMIT 2 ${write ? 'FOR UPDATE' : ''}`, [value])

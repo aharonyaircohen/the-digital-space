@@ -18,6 +18,15 @@ export async function seedPilotFixture(payload: Payload) {
   return inTransaction(payload.db.pool, async db => {
     // Serialize fixture creation while the Local API and enrollment service commit their own writes.
     await db.query('SELECT pg_advisory_xact_lock(193410823, 162409900)')
+    const {rows: [target]} = await db.query(`
+      SELECT current_database() AS name,
+        EXISTS(SELECT 1 FROM users WHERE email NOT ILIKE '%@example.invalid'
+          AND id IS DISTINCT FROM (SELECT min(id) FROM users WHERE role='admin'))
+        OR EXISTS(SELECT 1 FROM courses WHERE slug IS DISTINCT FROM $1) AS occupied
+    `, [slug])
+    if (target.occupied && process.env.PILOT_SEED_CONFIRM !== target.name) {
+      throw new Error('Pilot seed refused: database contains non-pilot records. Set PILOT_SEED_CONFIRM to the connected database name to proceed.')
+    }
     const found = (await payload.find({collection:'courses', where:{slug:{equals:slug}}, limit:1})).docs[0]
     if (found && (found.title !== title || found.format !== 'document')) throw new Error('Pilot fixture slug is already in use')
     const course = found ?? await payload.create({collection:'courses', data:{

@@ -18,6 +18,7 @@ export type StudentInput = {
 type Student = {
   id: number
   role: string
+  email?: string
   name: string
   source: StudentSource
   phone: string | null
@@ -57,7 +58,7 @@ export function normalizeStudent(input: StudentInput): StudentInput {
   if (!studentSources.includes(input.source)) throw new StudentInputError('מקור הלומד אינו תקין.')
   if (input.courseIds.some(id => !validCourseId(id))) throw new StudentInputError('מזהה קורס אינו תקין.')
   if (input.marketingConsent !== undefined && typeof input.marketingConsent !== 'boolean') throw new StudentInputError('ערך הסכמה לדיוור אינו תקין.')
-  const phone = input.phone?.trim() ? normalizePhone(input.phone) ?? input.phone : null
+  const phone = input.phone?.trim() ? normalizePhone(input.phone) ?? input.phone.trim() : null
   if (phone && phone.length > 64) throw new StudentInputError('מספר הטלפון ארוך מדי.')
   const externalIds: ExternalIds = {}
   for (const key of externalIdKeys) {
@@ -85,13 +86,20 @@ export function createEnrollStudent(repository: StudentRepository, now = () => n
     const smooveId = input.externalIds?.smooveId
     if (smooveId && !options.preview) await repository.lockSmoove?.()
     const byEmail = await repository.findByEmail(input.email)
-    const bySmoove = input.source === 'smoove_import' && smooveId ? await repository.findBySmooveId?.(smooveId) : undefined
+    const bySmoove = smooveId ? await repository.findBySmooveId?.(smooveId) : undefined
     if (input.source === 'smoove_import' && smooveId && byEmail &&
         ((bySmoove && byEmail.id !== bySmoove.id) ||
           (byEmail.externalIds.smooveId && byEmail.externalIds.smooveId !== smooveId))) {
       throw new StudentInputError('האימייל ומזהה Smoove משויכים לרשומות שונות.')
     }
-    const existing = byEmail ?? bySmoove
+    if (input.source !== 'smoove_import' && bySmoove && bySmoove.id !== byEmail?.id) {
+      throw new StudentInputError('מזהה Smoove כבר משויך לחשבון אחר.')
+    }
+    const existing = byEmail ?? (input.source === 'smoove_import' ? bySmoove : undefined)
+    if (existing?.externalIds.smooveId &&
+        smooveId !== undefined && existing.externalIds.smooveId !== smooveId) {
+      throw new StudentInputError('מזהה Smoove קיים אינו ניתן להחלפה בייבוא זה.')
+    }
     if (existing && existing.role !== 'learner') throw new StudentInputError('האימייל משויך לחשבון ניהול.')
     const nextConsent = input.smooveOptOut !== undefined
       ? smooveConsent(input.marketingConsent, input.smooveOptOut, existing?.marketingConsent)
@@ -111,7 +119,8 @@ export function createEnrollStudent(repository: StudentRepository, now = () => n
     const currentIds = existing && input.courseIds.length ? new Set(await repository.enrollmentIds(existing.id)) : new Set<number>()
     const missing = input.courseIds.filter(id => !currentIds.has(id))
     const action: 'create' | 'update' | 'unchanged' = !existing ? 'create' : changed ? 'update' : 'unchanged'
-    if (options.preview) return {action, studentId: existing?.id ?? null, addedCourseIds: missing}
+    if (options.preview) return {action, studentId: existing?.id ?? null, addedCourseIds: missing,
+      ...(!byEmail && bySmoove?.email ? {warning: `matched by Smoove ID to ${bySmoove.email}; login email kept`} : {})}
     const studentId = changed ? await repository.saveStudent(existing?.id, student) : existing.id
     const addedCourseIds = missing.length ? await repository.addEnrollments(studentId, missing) : []
     return {action, studentId, addedCourseIds}
