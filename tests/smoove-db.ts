@@ -32,7 +32,7 @@ try {
   const renamed = 'Noa,Updated,changed@example.invalid,not-a-phone,fixture-42,no,active,Pilot'
   const preview = await run('preview',renamed)
   assert.equal(preview.rows[0].action,'update')
-  assert.ok(preview.rows[0].warning.includes('matched by Smoove ID to ' + user.email + '; login email kept'))
+  assert.ok(preview.rows[0].warning.includes('נמצאה התאמה לפי מזהה Smoove לחשבון ' + user.email + '. כתובת הכניסה נשארה כפי שהיא.'))
   assert.deepEqual((await run('confirm',renamed)).counts,{create:0,update:1,unchanged:0,enroll:0})
   const get = () => payload.findByID({collection:'users',id:user.id})
   const updated = await get()

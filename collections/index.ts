@@ -41,6 +41,7 @@ const courseChildRead: Access = async ({req}) => {
 
 export const Users: CollectionConfig = {
   slug: 'users',
+  labels: {singular: 'משתמש', plural: 'משתמשים'},
   auth: {
     strategies: [googleLearnerStrategy],
     ...(appEnvironment() !== 'local' ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
@@ -84,7 +85,7 @@ export const Users: CollectionConfig = {
      access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
     {name: 'role', type: 'select', required: true, defaultValue: 'learner',
-     options: ['admin', 'learner'], saveToJWT: true},
+     label: 'תפקיד', options: [{value:'admin',label:'מנהל'}, {value:'learner',label:'לומד'}], saveToJWT: true},
   ],
   hooks: {
     beforeOperation: [restrictProductionRecovery],
@@ -95,12 +96,12 @@ export const Users: CollectionConfig = {
         originalDoc?.marketingConsentAt ?? null, () => new Date().toISOString())}
     }],
     beforeLogin: [({user}) => {
-      if (!passwordLoginAllowed(user)) throw new APIError('Invalid login credentials', 401, null, true)
+      if (!passwordLoginAllowed(user)) throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
     }],
     beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {
-          throw new APIError('Initial user creation requires the production bootstrap command.', 403, null, true)
+          throw new APIError('ליצירת מנהל הייצור הראשון יש להריץ את פקודת האתחול.', 403, null, true)
         }
         return {...data, role: 'admin'}
       }
@@ -129,18 +130,19 @@ export const Users: CollectionConfig = {
 
 export const Courses: CollectionConfig = {
   slug: 'courses',
+  labels: {singular: 'קורס', plural: 'קורסים'},
   admin: {useAsTitle: 'title'},
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
-    {name: 'title', type: 'text', required: true},
+    {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'slug', type: 'text', unique: true, label: 'מזהה קורס לייבוא', maxLength: 100,
      hooks: {beforeValidate: [({value}) => typeof value === 'string' ? value.trim().toLowerCase() || null : value]},
      validate: (value: unknown) => !value || (typeof value === 'string' && /^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
        ? true : 'יש להשתמש באותיות לטיניות קטנות, ספרות ומקפים, ולכלול אות אחת לפחות.'},
-    {name: 'description', type: 'textarea'},
+    {name: 'description', type: 'textarea', label: 'תיאור'},
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
-    {name: 'state', type: 'select', options: ['draft', 'published'], defaultValue: 'draft', required: true},
+    {name: 'state', type: 'select', label: 'מצב פרסום', options: [{value:'draft',label:'טיוטה'}, {value:'published',label:'מפורסם'}], defaultValue: 'draft', required: true},
     ...surveyCourseFields,
     {name: 'courseProgressReport', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
@@ -151,7 +153,7 @@ export const Courses: CollectionConfig = {
     beforeChange: [async ({data, originalDoc, operation, req}) => {
       if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
-      const fail = () => new APIError('Save a draft and add at least one lesson with usable content before publishing.', 400, null, true)
+      const fail = () => new APIError('לפני הפרסום יש לשמור טיוטה ולהוסיף לפחות שיעור מפורסם אחד עם תוכן תקין.', 400, null, true)
       if (!originalDoc?.id) throw fail()
       const format = data.format ?? originalDoc.format
       for (let page = 1; ; page += 1) {
@@ -169,6 +171,7 @@ export const Courses: CollectionConfig = {
 
 export const Lessons: CollectionConfig = {
   slug: 'lessons',
+  labels: {singular: 'שיעור', plural: 'שיעורים'},
   defaultSort: ['position', 'id'],
   admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'updatedAt']},
   access: {read: async args => {
@@ -176,12 +179,13 @@ export const Lessons: CollectionConfig = {
     return typeof scope === 'object' ? {and: [scope, isPublished]} : scope
   }, create: admin, update: admin, delete: admin},
   fields: [
-    {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
-    {name: 'title', type: 'text', required: true},
+    {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},
+    {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
      options: [{value: 'published', label: 'מפורסם'}, {value: 'draft', label: 'טיוטה'}]},
     {
       name: 'position',
+      label: 'מיקום בסדר השיעורים',
       type: 'number',
       required: true,
       defaultValue: 100,
@@ -190,15 +194,15 @@ export const Lessons: CollectionConfig = {
       validate: (value: unknown) =>
         typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 99999
           ? true
-          : 'Enter a whole number from 1 to 99999.',
+          : 'יש להזין מספר שלם בין 1 ל-99,999.',
       admin: {
-        description: 'Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.',
+        description: 'הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.',
       },
     },
     {name: 'youtubeUrl', type: 'text', label: 'קישור לסרטון YouTube',
      admin: {description: 'בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.'}},
-    {name: 'body', type: 'richText', admin: {description: 'תוכן לשיעור בקורס טקסט בלבד.'}},
-    {name: 'attachment', type: 'upload', relationTo: 'media',
+    {name: 'body', type: 'richText', label: 'תוכן שיעור', admin: {description: 'תוכן לשיעור בקורס טקסט בלבד.'}},
+    {name: 'attachment', type: 'upload', label: 'קובץ מצורף', relationTo: 'media',
      admin: {description: 'קובץ עזר אופציונלי לקורס טקסט בלבד.'}},
   ],
   hooks: {
@@ -226,17 +230,19 @@ export const Lessons: CollectionConfig = {
 
 export const Enrollments: CollectionConfig = {
   slug: 'enrollments',
+  labels: {singular: 'הרשמה', plural: 'הרשמות'},
   access: {read: admin, create: admin, update: admin, delete: admin},
   indexes: [{fields: ['course', 'user'], unique: true}],
   fields: [
-    {name: 'course', type: 'relationship', relationTo: 'courses', required: true},
-    {name: 'user', type: 'relationship', relationTo: 'users', required: true,
+    {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true},
+    {name: 'user', type: 'relationship', label: 'לומד', relationTo: 'users', required: true,
      filterOptions: {role: {equals: 'learner'}}},
   ],
 }
 
 export const Media: CollectionConfig = {
   slug: 'media',
+  labels: {singular: 'קובץ מדיה', plural: 'קובצי מדיה'},
   // Render free storage is ephemeral; only a synthetic boot fixture is allowed there.
   access: {
     read: courseChildRead,
@@ -254,5 +260,5 @@ export const Media: CollectionConfig = {
       return headers
     },
   },
-  fields: [{name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true}],
+  fields: [{name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true}],
 }

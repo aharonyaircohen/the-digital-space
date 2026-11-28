@@ -19,20 +19,20 @@ export function applyPasswordSessionPolicy(payload: Payload) {
 }
 
 const binding: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin') throw new APIError('Forbidden', 403, null, true)
+  if (req.user?.role !== 'admin') throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
   const id = Number(req.routeParams?.id)
-  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) throw new APIError('Learner not found', 404, null, true)
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) throw new APIError('הלומד לא נמצא.', 404, null, true)
   const pool = req.payload.db.pool
   const headers = {'Cache-Control': 'no-store'}
   if (req.method === 'POST') {
     const origin = req.payload.config.serverURL || new URL(req.url!).origin
-    if (req.headers.get('origin') !== origin) throw new APIError('Forbidden', 403, null, true)
+    if (req.headers.get('origin') !== origin) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
     const connection = await pool.connect()
     try {
       await connection.query('BEGIN')
       const result = await connection.query(`UPDATE users SET google_subject=NULL, google_bound_at=NULL, updated_at=now()
         WHERE id=$1 AND role='learner' RETURNING id`, [id])
-      if (!result.rowCount) throw new APIError('Learner not found', 404, null, true)
+      if (!result.rowCount) throw new APIError('הלומד לא נמצא.', 404, null, true)
       await connection.query('DELETE FROM google_learner_sessions WHERE user_id=$1', [id])
       await connection.query('COMMIT')
     } catch (error) {
@@ -46,7 +46,7 @@ const binding: Endpoint['handler'] = async req => {
   }
   const {rows} = await pool.query(`SELECT google_subject IS NOT NULL AS bound, google_bound_at AS "boundAt"
     FROM users WHERE id=$1 AND role='learner'`, [id])
-  if (!rows[0]) throw new APIError('Learner not found', 404, null, true)
+  if (!rows[0]) throw new APIError('הלומד לא נמצא.', 404, null, true)
   return Response.json(rows[0], {headers})
 }
 
@@ -55,7 +55,7 @@ export const googleBindingEndpoints: Endpoint[] = [
   {path: '/:id/google-binding', method: 'post', handler: binding},
 ]
 
-export const blockedRecoveryMessage = 'Password recovery is unavailable'
+export const blockedRecoveryMessage = 'שחזור סיסמה אינו זמין לחשבון זה.'
 
 export const restrictProductionRecovery: NonNullable<NonNullable<import('payload').CollectionConfig['hooks']>['beforeOperation']>[number] =
   async ({args, operation, req}) => {

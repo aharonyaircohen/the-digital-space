@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useAuth } from '@payloadcms/ui'
 import { useEffect, useState } from 'react'
 import { RecordPicker } from './student-enrollments'
@@ -15,7 +16,7 @@ const date = new Intl.DateTimeFormat('he-IL')
 
 export function StudentsLink() {
   const {user} = useAuth()
-  return user?.role === 'admin' ? <p><a href="/admin/students">ניהול לומדים וייבוא CSV</a></p> : null
+  return user?.role === 'admin' ? <p><Link href="/admin/students">ניהול לומדים וייבוא CSV</Link></p> : null
 }
 
 export function StudentsView() {
@@ -48,7 +49,7 @@ export function StudentsView() {
   filter.set('view', 'export')
   return <main dir="rtl" style={{padding: '2rem', overflowX: 'auto'}}>
     <h1>ניהול לומדים</h1>
-    <p><a href="/admin/collections/users">חזרה למשתמשים</a></p>
+    <p><Link href="/admin/collections/users">חזרה למשתמשים</Link></p>
     <StudentImport onImported={() => { setPage(1); setRevision(value => value + 1) }} />
     <fieldset style={{marginBlock: '1rem', padding: '1rem'}}>
       <legend>סינון לומדים</legend>

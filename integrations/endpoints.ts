@@ -4,7 +4,7 @@ import { processInbox } from './intake'
 import { requeueUnconfigured, retryOutbox } from './worker'
 
 const retry: Endpoint['handler'] = async req => {
-  const forbidden = () => new APIError('Forbidden', 403, null, true)
+  const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
   if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
   const url = new URL(req.url!)
   const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
@@ -12,7 +12,7 @@ const retry: Endpoint['handler'] = async req => {
   const kind = url.searchParams.get('kind')
   const id = learnerRecordId(url.searchParams.get('id') ?? '')
   if (kind !== 'skipped' && (id === null || (kind !== 'inbox' && kind !== 'outbox'))) {
-    throw new APIError('Invalid retry request', 400, null, true)
+    throw new APIError('בקשת הניסיון החוזר אינה תקינה.', 400, null, true)
   }
   try {
     if (kind === 'skipped') {

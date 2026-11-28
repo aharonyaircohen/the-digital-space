@@ -39,11 +39,11 @@ try {
   await payload.update({collection: 'users', id, data: {disabled: false}})
   assert.equal(await store(payload).userID(login.session), null)
 
-  await assert.rejects(payload.forgotPassword({collection: 'users', data: {email: student.email}, disableEmail: true}), /Password recovery is unavailable/)
+  await assert.rejects(payload.forgotPassword({collection: 'users', data: {email: student.email}, disableEmail: true}), /שחזור סיסמה אינו זמין/)
   assert.ok(await payload.forgotPassword({collection: 'users', data: {email: 'admin@proof.invalid'}, disableEmail: true}))
   await payload.db.pool.query("UPDATE users SET reset_password_token=$1, reset_password_expiration=now()+interval '1 hour' WHERE id=$2",
     ['pre-existing-learner-reset-token', id])
-  await assert.rejects(payload.resetPassword({collection: 'users', overrideAccess: false, data: {token: 'pre-existing-learner-reset-token', password: 'new-proof-password'}}), /Password recovery is unavailable/)
+  await assert.rejects(payload.resetPassword({collection: 'users', overrideAccess: false, data: {token: 'pre-existing-learner-reset-token', password: 'new-proof-password'}}), /שחזור סיסמה אינו זמין/)
   console.log('PASS PostgreSQL normalized concurrent enrollment, consent transitions, Google session deletion and admin-only recovery.')
 } finally {
   await payload.destroy()

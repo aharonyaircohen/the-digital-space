@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { useHydrated } from './use-hydrated'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -15,9 +16,10 @@ import { LogoutButton } from './session-actions'
 export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean }) {
   const pathname = usePathname()
   const desktop = useMediaQuery(useTheme().breakpoints.up('sm'))
-  const [ready, setReady] = useState(false)
+  const ready = useHydrated()
   const [open, setOpen] = useState(false)
-  useEffect(() => setReady(true), [])
+  // Close the user's open drawer when the external media query switches to desktop.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
   useEffect(() => { if (desktop) setOpen(false) }, [desktop])
 
   return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
@@ -30,6 +32,7 @@ export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean
         sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', gap: 1.5 } } }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
         <Typography component="h2" id="learner-site-nav-title" variant="h6">ניווט ראשי</Typography>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the close control only after the user opens the modal. */}
         <Button autoFocus onClick={() => setOpen(false)} sx={{ minHeight: 44 }}>סגירת תפריט</Button>
       </Stack>
       <Stack component="nav" aria-label="ניווט ראשי" sx={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',

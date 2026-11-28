@@ -1,6 +1,6 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
-export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
+export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
   CREATE TYPE "public"."enum_domain_events_status" AS ENUM('pending', 'failed', 'delivered', 'dead', 'skipped_not_configured', 'skipped_ineligible');
   CREATE TYPE "public"."enum_webhook_inbox_status" AS ENUM('pending', 'failed', 'processed');
@@ -30,7 +30,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "payload_locked_documents_rels_webhook_inbox_id_idx" ON "payload_locked_documents_rels" USING btree ("webhook_inbox_id");`)
 }
 
-export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "webhook_inbox_id";
   DROP TABLE "webhook_inbox";

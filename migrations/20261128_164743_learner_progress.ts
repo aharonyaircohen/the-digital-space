@@ -1,6 +1,6 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
-export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
+export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
    CREATE TYPE "public"."enum_lessons_state" AS ENUM('published', 'draft');
   CREATE TYPE "public"."enum_lesson_progress_status" AS ENUM('not_started', 'in_progress', 'completed');
@@ -53,7 +53,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "payload_locked_documents_rels_domain_events_id_idx" ON "payload_locked_documents_rels" USING btree ("domain_events_id");`)
 }
 
-export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "lesson_progress_id";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "domain_events_id";

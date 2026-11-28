@@ -1,6 +1,6 @@
 import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
-export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
+export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
   CREATE TYPE "public"."enum_survey_responses_stage" AS ENUM('before', 'after');
   ALTER TYPE "public"."enum_domain_events_type" ADD VALUE 'survey_before_submitted';
@@ -49,7 +49,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
     FOR EACH ROW EXECUTE FUNCTION public.lock_course_survey_after_response();`)
 }
 
-export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "survey_responses_id";
   DROP TRIGGER courses_survey_response_lock ON public.courses;

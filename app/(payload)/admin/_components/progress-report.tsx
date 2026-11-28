@@ -17,7 +17,6 @@ function ProgressReport({scope, id}: {scope: 'course' | 'learner'; id: string | 
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
     fetch(endpoint + '?' + query + '&page=' + page, {cache: 'no-store', signal: controller.signal})
       .then(response => {
         if (!response.ok) throw new Error('Unable to load progress')
@@ -28,6 +27,11 @@ function ProgressReport({scope, id}: {scope: 'course' | 'learner'; id: string | 
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [query, page])
+
+  function goToPage(next: number) {
+    setLoading(true)
+    setPage(next)
+  }
 
   return <fieldset dir="rtl" style={{marginBlock: '1rem', padding: '1rem', overflowX: 'auto'}}>
     <legend>{scope === 'course' ? 'התקדמות הלומדים בקורס' : 'התקדמות בקורסים'}</legend>
@@ -46,8 +50,8 @@ function ProgressReport({scope, id}: {scope: 'course' | 'learner'; id: string | 
       </tr>)}</tbody>
     </table>}
     {!rows.length && !loading && !error && <p>אין הרשמות להצגה.</p>}
-    {page > 1 && <button type="button" disabled={loading} onClick={() => setPage(page - 1)}>הקודם</button>}{' '}
-    {more && <button type="button" disabled={loading} onClick={() => setPage(page + 1)}>הבא</button>}
+    {page > 1 && <button type="button" disabled={loading} onClick={() => goToPage(page - 1)}>הקודם</button>}{' '}
+    {more && <button type="button" disabled={loading} onClick={() => goToPage(page + 1)}>הבא</button>}
   </fieldset>
 }
 

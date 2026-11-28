@@ -24,7 +24,7 @@ try {
   process.env.APP_ENV = 'local'
   const oldLogin = await payload.login({collection: 'users', data: {email, password: oldPassword}})
   process.env.APP_ENV = 'production'
-  await assert.rejects(payload.login({collection: 'users', data: {email, password: oldPassword}}), /Invalid login credentials/)
+  await assert.rejects(payload.login({collection: 'users', data: {email, password: oldPassword}}), /האימייל או הסיסמה שגויים|Invalid login credentials/)
   assert.equal((await payload.auth({headers: new Headers({authorization: 'JWT ' + oldLogin.token})})).user, null)
 
   const sessions = store(payload)

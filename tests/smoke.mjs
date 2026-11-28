@@ -32,7 +32,7 @@ if (login.ok) admin = (await login.json()).token
 else {
   let html = await query('/admin')
   assert.equal(html.status, 200, 'admin bootstrap opens')
-  assert.match(await html.text(), /create.first.user|Create your first user/i)
+  assert.match(await html.text(), /create.first.user|יצירת משתמש ראשון/i)
   admin = (await read('/api/users/first-register', {
     method: 'POST', json: {email: adminEmail, password: adminPassword},
   }, 200)).token
@@ -40,7 +40,7 @@ else {
 assert(admin, 'real built-in first user admin had JWT')
 const adminPage = await fetch(root + '/admin', {headers: {cookie: 'payload-token=' + admin}})
 assert.equal(adminPage.status, 200, 'real Payload admin dashboard returned 200')
-assert.match(await adminPage.text(), /Dashboard|dashboard/i)
+assert.match(await adminPage.text(), /לוח מחוונים/)
 const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
 const learnerUser = (await make('/api/users', {email: learnerEmail, name: 'Smoke learner', password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
@@ -50,7 +50,7 @@ const publish = (id, expected = 200) => read('/api/courses/' + id, {
   method: 'PATCH', token: admin, json: {state: 'published'}
 }, expected)
 const emptyPublish = await publish(course.id, 400)
-assert.match(JSON.stringify(emptyPublish.errors), /add at least one lesson/i)
+assert.match(JSON.stringify(emptyPublish.errors), /לפחות שיעור מפורסם אחד/)
 assert.equal((await read('/api/courses/' + course.id, {token: admin}, 200)).state, 'draft')
 await make('/api/enrollments', {course: course.id, user: learnerUser.id})
 assert([401, 403, 404].includes((await query('/api/courses/' + course.id, {token: learner})).status))

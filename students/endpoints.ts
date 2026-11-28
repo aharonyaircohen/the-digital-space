@@ -11,7 +11,7 @@ const json = (body: unknown) => Response.json(body, {headers: privateHeaders})
 const bad = (message: string) => new APIError(message, 400, null, true)
 
 function requireAdmin(req: PayloadRequest) {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('Forbidden', 403, null, true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
 }
 
 function id(value: unknown) {
@@ -101,7 +101,7 @@ async function readBody(req: PayloadRequest) {
 const post: Endpoint['handler'] = async req => {
   requireAdmin(req)
   const origin = req.payload.config.serverURL || new URL(req.url!).origin
-  if (req.headers.get('origin') !== origin) throw new APIError('Forbidden', 403, null, true)
+  if (req.headers.get('origin') !== origin) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
   const data = await readBody(req)
   const pool = req.payload.db.pool
   try {

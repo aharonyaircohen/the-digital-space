@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -29,11 +29,11 @@ export function LessonProgress({courseId, lessonId, initial, onSummary}: {
   const sending = useRef(false)
   const active = useRef(false)
 
-  function apply(result: ProgressResult) {
+  const apply = useCallback((result: ProgressResult) => {
     setSummary(result.summary)
     setComplete(result.status === 'completed')
     onSummary?.(result.summary)
-  }
+  }, [onSummary])
 
   useEffect(() => {
     active.current = true
@@ -43,7 +43,7 @@ export function LessonProgress({courseId, lessonId, initial, onSummary}: {
       .catch(() => { if (!controller.signal.aborted) setError(true) })
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => { active.current = false; controller.abort() }
-  }, [courseId, lessonId])
+  }, [courseId, lessonId, apply])
 
   async function toggle() {
     if (busy || sending.current) return

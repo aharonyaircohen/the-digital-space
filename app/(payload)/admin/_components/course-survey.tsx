@@ -7,25 +7,23 @@ import { defaultQuestions, scores, type Question, type surveyReport } from '../.
 type Report = ReturnType<typeof surveyReport> & {locked: boolean}
 
 function useSurveyReport(id: string | number | undefined) {
-  const [result, setResult] = useState<Report>()
-  const [error, setError] = useState(false)
+  const [loaded, setLoaded] = useState<{url: string; result?: Report}>()
   const url = '/admin/api/survey-report?id=' + encodeURIComponent(String(id))
 
   useEffect(() => {
     if (!id) return
     const controller = new AbortController()
-    setResult(undefined)
-    setError(false)
     fetch(url, {signal: controller.signal, cache: 'no-store'})
       .then(response => {
         if (!response.ok) throw new Error('Report unavailable')
         return response.json()
       })
-      .then(setResult)
-      .catch(() => { if (!controller.signal.aborted) setError(true) })
+      .then(result => { if (!controller.signal.aborted) setLoaded({url, result}) })
+      .catch(() => { if (!controller.signal.aborted) setLoaded({url}) })
     return () => controller.abort()
   }, [id, url])
-  return {result, url, error}
+  const current = loaded?.url === url ? loaded : undefined
+  return {result: current?.result, url, error: !!current && !current.result}
 }
 
 export function SurveyQuestionsField({path, readOnly}: {path: string; readOnly?: boolean}) {
