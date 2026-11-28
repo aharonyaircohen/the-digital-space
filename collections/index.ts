@@ -4,7 +4,8 @@ import { googleAdminStrategy } from '../auth/google-admin-store'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
-import { isRenderStaging } from '../staging/environment'
+import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
+import { firstAdminCapability } from '../auth/first-admin'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
@@ -42,7 +43,7 @@ export const Users: CollectionConfig = {
   slug: 'users',
   auth: {
     strategies: [googleAdminStrategy, googleLearnerStrategy],
-    ...(isRenderStaging() ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
+    ...(appEnvironment() !== 'local' ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
   },
   admin: {useAsTitle: 'email'},
   access: {
@@ -61,6 +62,12 @@ export const Users: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [async ({data, operation, req}) => {
+      if (operation === 'create' && !req.user && appEnvironment() === 'production') {
+        if (req.context.firstAdmin !== firstAdminCapability) {
+          throw new APIError('Initial user creation requires the production bootstrap command.', 403, null, true)
+        }
+        return {...data, role: 'admin'}
+      }
       if (operation === 'create' && req.context.googleLearnerProvisioning) return {...data, role: 'learner'}
       if (operation === 'create' && !req.user) {
         const {totalDocs} = await req.payload.count({collection: 'users', overrideAccess: true, req})
@@ -174,7 +181,7 @@ export const Media: CollectionConfig = {
     delete: ({req}) => !isRenderStaging() && isAdmin(req),
   },
   upload: {
-    staticDir: process.env.PAYLOAD_MEDIA_DIR || 'media',
+    staticDir: mediaDirectory(),
     mimeTypes: ['application/pdf'],
     modifyResponseHeaders: ({headers}) => {
       headers.set('Cache-Control', 'private, no-store')

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "${PAYLOAD_RENDER_STAGING:-}" == 1 && "${RENDER:-}" == true ]] || exit 1
+node --input-type=module -e '
+  import { isRenderStaging } from "./staging/environment.ts"
+  if (!isRenderStaging() || process.env.RENDER !== "true") process.exit(1)
+'
 export NODE_ENV=production
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_MEDIA_DIR=/tmp/course-hub-staging-media

@@ -1,3 +1,4 @@
+import { isTdspaceStaging } from '../staging/environment'
 import {createHash} from 'node:crypto'
 import type {Payload} from 'payload'
 
@@ -22,8 +23,7 @@ const ownerEmail = (value: unknown) => {
 
 export function googleOwnerProvisionSource(env = process.env): OwnerSource | null {
   if (env.GOOGLE_ADMIN_PROVISION_ON_START !== '1' ||
-      env.GOOGLE_ADMIN_PILOT === '1' || env.RENDER !== 'true' || env.PAYLOAD_RENDER_STAGING !== '1' ||
-      env.RENDER_EXTERNAL_HOSTNAME !== 'tdspace.onrender.com' || env.RENDER_SERVICE_ID !== 'srv-dc3itaq9lscs73b26tl0') return null
+      env.GOOGLE_ADMIN_PILOT === '1' || !isTdspaceStaging(env)) return null
   const source = env.GOOGLE_ADMIN_PROVISION_LEARNER_ID
   const expectedEmail=ownerEmail(env.GOOGLE_ADMIN_PROVISION_EXPECTED_EMAIL)
   return source && /^[1-9]\d{0,9}$/.test(source) && Number(source) <= 2147483647 && expectedEmail

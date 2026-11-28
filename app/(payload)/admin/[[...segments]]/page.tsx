@@ -5,7 +5,7 @@ import { importMap } from '../importMap'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
-import { renderBootstrapAllowed } from '../../../../staging/environment'
+import { publicBootstrapAllowed } from '../../../../staging/environment'
 import { googleAdminPilot, googleAdminStrategyName } from '../../../../auth/google-admin-config'
 import { GoogleButton } from '../../../(learner)/_components/google-button'
 import { LogoutButton } from '../../../(learner)/_components/session-actions'
@@ -17,7 +17,7 @@ export const generateMetadata = ({params, searchParams}: Args): Promise<Metadata
 
 export default async function Page({params, searchParams}: Args) {
   const {segments} = await params
-  if (!renderBootstrapAllowed(segments)) notFound()
+  if (!publicBootstrapAllowed(segments)) notFound()
   const route = segments?.length === 1 ? segments[0] : ''
   if (route === 'login' || route === 'unauthorized' || route === 'logout') {
     const {user} = await (await getPayload({config})).auth({headers: await headers()})
