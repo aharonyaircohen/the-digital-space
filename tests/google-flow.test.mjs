@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { googleConfig } from '../auth/google-config.ts'
+import { buildGoogleHandlers } from '../auth/google-handlers.ts'
+import { oauthProof } from '../auth/google-tokens.ts'
+import { mediaDisposition } from '../auth/media-disposition.ts'
+
+const origin = 'https://courses.example.com'
+const config = {origin, clientID: 'client-fixture', clientSecret: 'secret-fixture'}
+
+function fixture({reason, wrongNonce = false} = {}) {
+  const attempts = new Map()
+  const audit = []
+  let signIns = 0
+  let verifiedNonce
+  const handlers = buildGoogleHandlers({
+    config: () => config,
+    audit: outcome => audit.push(outcome),
+    async exchange(code, verifier) {
+      assert.equal(code, 'fixture-code')
+      assert.match(verifier, /^[\w-]{43}$/)
+      return 'fixture-token'
+    },
+    async verify(_, aud) {
+      return { aud, sub: 'learner-sub', email: 'learner@example.com', email_verified: true,
+        nonce: wrongNonce ? 'bogus' : verifiedNonce }
+    },
+    async store() {
+      return {
+        async createAttempt(browser, state, next) { attempts.set(browser, {state, next}) },
+        async consumeAttempt(browser, state) {
+          const attempt = attempts.get(browser)
+          if (attempt?.state !== state) return null
+          attempts.delete(browser)
+          return {next: attempt.next, previousHash: null}
+        },
+        async signIn() {
+          signIns++
+          return reason ? {reason} : {id: 7, session: 'fixture-session'}
+        },
+        async canReadCourse(id, course) { return id === 7 && course === 42 },
+      }
+    },
+  })
+
+  async function start() {
+    const response = await handlers.attempt(new Request(origin + '/auth/google/attempt?next=/learn/42', {
+      method: 'POST', headers: {origin},
+    }))
+    assert.equal(response.status, 303)
+    const url = new URL(response.headers.get('location'))
+    assert.equal(url.origin, 'https://accounts.google.com')
+    assert.equal(url.searchParams.get('redirect_uri'), origin + '/auth/google/callback')
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+    verifiedNonce = url.searchParams.get('nonce')
+    const state = url.searchParams.get('state')
+    assert.equal(url.searchParams.get('code_challenge'), oauthProof(state, config.clientSecret).challenge)
+    const header = response.headers.get('Set-Cookie')
+    assert.match(header, /Secure; HttpOnly; SameSite=Lax/)
+    return {state, cookie: header.split(';')[0]}
+  }
+
+  const callback = (state, cookie) => handlers.callback(new Request(
+    origin + '/auth/google/callback?' + new URLSearchParams({code: 'fixture-code', state}), {headers: {cookie}},
+  ))
+  return {handlers, start, callback, audit, signIns: () => signIns}
+}
+
+test('OAuth is configured on any staging or production HTTPS origin', () => {
+  const env = {GOOGLE_CLIENT_ID: config.clientID, GOOGLE_CLIENT_SECRET: config.clientSecret, SERVER_URL: origin}
+  assert.deepEqual(googleConfig({...env, APP_ENV: 'production'}), config)
+  assert.deepEqual(googleConfig({...env, APP_ENV: 'staging'}), config)
+  assert.equal(googleConfig({...env, APP_ENV: 'production', GOOGLE_CLIENT_SECRET: undefined}), null)
+  assert.equal(googleConfig({...env, APP_ENV: 'staging', SERVER_URL: 'http://example.com'}), null)
+  assert.equal(googleConfig({...env, APP_ENV: 'local'}), null)
+})
+
+test('an OAuth attempt requires same-origin POST and a callback consumes state only once', async () => {
+  const proof = fixture()
+  const response = await proof.handlers.attempt(new Request(origin + '/auth/google/attempt', {
+    method: 'POST', headers: {origin: 'https://foreign.example.com'},
+  }))
+  assert.equal(response.status, 403)
+  const {state, cookie} = await proof.start()
+  assert.equal((await proof.callback('x'.repeat(43), cookie)).headers.get('location'), origin + '/login?notice=google_retry')
+  assert.equal(proof.signIns(), 0)
+  const success = await proof.callback(state, cookie)
+  assert.equal(success.headers.get('location'), origin + '/learn/42')
+  assert.ok(success.headers.getSetCookie().some(value => value.startsWith('__Host-tds-google-session=fixture-session;')))
+  assert.equal((await proof.callback(state, cookie)).headers.get('location'), origin + '/login?notice=google_retry')
+  assert.deepEqual(proof.audit, ['state_invalid', 'login_ok', 'state_invalid'])
+  assert.equal(proof.signIns(), 1)
+})
+
+test('invalid nonce fails before identity resolution, and refusal logs reason without issuing a session', async () => {
+  for (const [options, reason, notice] of [
+    [{wrongNonce: true}, 'token_invalid', 'google_retry'],
+    [{reason: 'unverified'}, 'unverified', 'google_denied'],
+    [{reason: 'inactive_or_admin'}, 'inactive_or_admin', 'google_denied'],
+    [{reason: 'already_bound'}, 'already_bound', 'google_denied'],
+    [{reason: 'unknown_email'}, 'unknown_email', 'google_denied'],
+  ]) {
+    const proof = fixture(options)
+    const {state, cookie} = await proof.start()
+    const response = await proof.callback(state, cookie)
+    assert.equal(response.headers.get('location'), origin + '/login?notice=' + notice)
+    assert.equal(response.headers.getSetCookie().length, 1)
+    assert.deepEqual(proof.audit, [reason])
+    if (options.wrongNonce) assert.equal(proof.signIns(), 0)
+  }
+})
+
+test('Hebrew media filename uses RFC 5987 and header-safe ASCII fallback', () => {
+  assert.equal(mediaDisposition('שיעור 1.pdf'), "attachment; filename=\"_____ 1.pdf\"; filename*=UTF-8''%D7%A9%D7%99%D7%A2%D7%95%D7%A8%201.pdf")
+  assert.doesNotMatch(mediaDisposition('a"\r\n.pdf'), /[\r\n]/)
+})

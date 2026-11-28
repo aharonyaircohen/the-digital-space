@@ -41,7 +41,7 @@ const adminPage = await fetch(root + '/admin', {headers: {cookie: 'payload-token
 assert.equal(adminPage.status, 200, 'real Payload admin dashboard returned 200')
 assert.match(await adminPage.text(), /Dashboard|dashboard/i)
 const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
-const learnerUser = (await make('/api/users', {email: learnerEmail, password: learnerPassword, role: 'learner'})).doc
+const learnerUser = (await make('/api/users', {email: learnerEmail, name: 'Smoke learner', password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
   json: {email: learnerEmail, password: learnerPassword}}, 200)).token
 const course = (await make('/api/courses', {title: 'בדיקה ' + suffix, state: 'draft'})).doc
@@ -100,7 +100,7 @@ const downloaded = await query(mediaDownloadPath, {token: learner})
 assert.equal(downloaded.status, 200)
 assert.match(downloaded.headers.get('content-type') || '', /^application\/pdf/)
 assert.match(downloaded.headers.get('cache-control') || '', /private, no-store/)
-assert.equal(downloaded.headers.get('content-disposition'), 'attachment')
+assert.ok(downloaded.headers.get('content-disposition')?.includes("filename*=UTF-8''" + encodeURIComponent(media.filename)))
 assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), new Uint8Array(await pdf.arrayBuffer()))
 if (process.env.R2_LOCAL_ENDPOINT) {
   const legacyPath = '/api/media/file/' + encodeURIComponent(media.filename)

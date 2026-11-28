@@ -26,7 +26,7 @@ try {
     if (rows.length) throw new Error('First-admin bootstrap requires an empty users table.')
     await payload.create({
       collection: 'users',
-      data: { email, password, role: 'admin' },
+      data: { email, password, disabled: false, role: 'admin' },
       context: { firstAdmin: firstAdminCapability },
       overrideAccess: true,
     })

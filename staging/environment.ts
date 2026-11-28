@@ -78,6 +78,14 @@ function parseURL(value: string | undefined, name: string) {
   throw new Error(name + ' must be a valid URL')
 }
 
+function httpsOrigin(value: string | undefined) {
+  const origin = parseURL(value, 'SERVER_URL or NEXT_PUBLIC_SERVER_URL')
+  if (origin.protocol !== 'https:' || origin.username || origin.password || origin.href !== origin.origin + '/') {
+    throw new Error('SERVER_URL or NEXT_PUBLIC_SERVER_URL must be an HTTPS origin')
+  }
+  return origin.origin
+}
+
 export function readAppConfig(env: Environment = process.env) {
   const mode = appEnvironment(env)
   const databaseURL = env.DATABASE_URL
@@ -91,12 +99,8 @@ export function readAppConfig(env: Environment = process.env) {
 
   let serverURL: string | undefined
   if (mode === 'production') {
-    const origin = parseURL(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL, 'SERVER_URL or NEXT_PUBLIC_SERVER_URL')
-    if (origin.protocol !== 'https:' || origin.username || origin.password || origin.href !== origin.origin + '/') {
-      throw new Error('SERVER_URL or NEXT_PUBLIC_SERVER_URL must be an HTTPS origin')
-    }
+    serverURL = httpsOrigin(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL)
     if (env.PAYLOAD_DROP_DATABASE === 'true') throw new Error('PAYLOAD_DROP_DATABASE is disabled in production')
-    serverURL = origin.origin
   } else if (mode === 'staging') {
     const host = env.RENDER_EXTERNAL_HOSTNAME || ''
     if (env.RENDER !== 'true' || !/^[a-z0-9][a-z0-9-]+\.onrender\.com$/.test(host)
@@ -106,7 +110,7 @@ export function readAppConfig(env: Environment = process.env) {
     if (!env.PAYLOAD_MEDIA_DIR?.startsWith('/tmp/')) {
       throw new Error('Set a dedicated /tmp path for synthetic staging media')
     }
-    serverURL = 'https://' + host
+    serverURL = env.SERVER_URL ? httpsOrigin(env.SERVER_URL) : 'https://' + host
   } else {
     if (env.NODE_ENV === 'production' && !localBenchmarkEnabled(env)) {
       throw new Error('A production build requires APP_ENV=production, staging, or an explicit local benchmark')
