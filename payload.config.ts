@@ -1,3 +1,4 @@
+import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { index } from 'drizzle-orm/pg-core'
@@ -19,6 +20,7 @@ const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
   secret,
+  logger: payloadLogger,
   onInit: applyPasswordSessionPolicy,
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },

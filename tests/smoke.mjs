@@ -150,3 +150,18 @@ if (!webhookSecret) {
   await denied('/api/webhook-inbox/' + after.docs[0].id, {method:'DELETE', token:admin})
   console.log('PASS enrollment webhook HTTP signature, replay, validation, idempotency and inbox access.')
 }
+
+const health = await query('/api/health')
+assert.equal(health.status, 200)
+assert.equal((await health.json()).status, 'ok')
+assert.match(health.headers.get('x-request-id') ?? '', /^[a-f0-9-]{36}$/i)
+const deepUrl = root + '/api/health/deep'
+const token = process.env.HEALTH_TOKEN
+assert.equal((await fetch(deepUrl)).status, token ? 401 : 404)
+if (token) {
+  const deep = await fetch(deepUrl, {headers:{authorization:'Bearer ' + token}})
+  assert.equal(deep.status, 503, 'Dev schema push has no current migration ledger')
+  assert.deepEqual(await deep.json(), {status:'degraded', database:'ok',
+    migrations:'unverified_or_stale', outbox:null, r2:'ok'})
+}
+console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')

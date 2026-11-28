@@ -31,6 +31,10 @@ export async function startS3Fixture(port = 0) {
       response.writeHead(204).end()
       return
     }
+    if (request.method === 'HEAD' && /^\/[^/]+\/?$/.test(key)) {
+      response.writeHead(200).end()
+      return
+    }
     const object = objects.get(key)
     if (!object) {
       error(404, 'NoSuchKey')

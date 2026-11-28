@@ -13,7 +13,9 @@
     "create-admin": "payload run deployment/create-admin.ts",
     "migrate": "payload migrate",
     "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts",
-    "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts"
+    "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts",
+    "backup:restore-check": "node --env-file-if-exists=.env ops/backup-cli.ts restore-check",
+    "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +24,7 @@
   "private": true,
   "dependencies": {
     "@aws-sdk/client-s3": "3.1179.0",
+    "@aws-sdk/lib-storage": "3.1179.0",
     "@emotion/cache": "11.14.0",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
@@ -32,6 +35,9 @@
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "@payloadcms/storage-s3": "3.94.2",
+    "@sentry/core": "11.20.0",
+    "@sentry/nextjs": "11.20.0",
+    "@sentry/node": "11.20.0",
     "csv-parse": "6.1.0",
     "drizzle-orm": "0.45.2",
     "graphql": "16.13.1",

@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { runJob } from '../ops/job.ts'
 import { readIntegrations } from './config.ts'
 import { workOutbox } from './worker.ts'
 
@@ -9,15 +10,9 @@ async function run() {
   }
   const pool = new pg.Pool({connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000})
   try {
-    const handled = await workOutbox(pool, brevo)
-    console.log('Outbox rows handled:', handled)
+    await workOutbox(pool, brevo)
   } finally {
     await pool.end()
   }
 }
-try {
-  await run()
-} catch {
-  console.error('Outbox pass failed')
-  process.exitCode = 1
-}
+await runJob('outbox', run)
