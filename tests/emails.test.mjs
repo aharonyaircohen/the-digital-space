@@ -6,7 +6,8 @@ import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} 
 import {brevoProvider, classifyNetworkError, emailProvider, logProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
-import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendDisplayStatus, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
+import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendDisplayStatus, testSendFailedMessage, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnknownMessage, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
+import {EmailTestSends} from '../emails/collections.ts'
 
 const secret = 'synthetic-link-secret-0123456789abcdef'
 const at = iso => new Date(iso)
@@ -288,22 +289,31 @@ test('test send rate-limits an admin to 5 in 10 minutes and prefixes the subject
 test('test send records unknown for ambiguous outcomes and failed only for clear rejections', async () => {
   const config = {enabled: true, extraRecipients: []}
   const input = {templateId: 12, to: admin.email, admin}
+  assert.equal(testSendFailedMessage, 'השליחה נכשלה. אפשר לנסות שוב.')
+  assert.equal(testSendUnknownMessage, 'לא ברור אם המייל נשלח (תקלת תקשורת). בדקו את תיבת הדואר לפני שמנסים שוב.')
   const outcomes = [
-    ['timeout', {ok: false, code: 'timeout', outcome: 'unknown'}, 'unknown'],
-    ['http_500', {ok: false, code: 'http_500', outcome: 'unknown'}, 'unknown'],
-    ['http_429', {ok: false, code: 'http_429', outcome: 'retry'}, 'unknown'],
-    ['http_400', {ok: false, code: 'http_400', outcome: 'rejected'}, 'failed'],
+    ['timeout', {ok: false, code: 'timeout', outcome: 'unknown'}, 'unknown', testSendUnknownMessage],
+    ['http_500', {ok: false, code: 'http_500', outcome: 'unknown'}, 'unknown', testSendUnknownMessage],
+    ['http_429', {ok: false, code: 'http_429', outcome: 'retry'}, 'unknown', testSendUnknownMessage],
+    ['connect_failed', {ok: false, code: 'connect_failed', outcome: 'retry'}, 'unknown', testSendUnknownMessage],
+    ['http_400', {ok: false, code: 'http_400', outcome: 'rejected'}, 'failed', testSendFailedMessage],
   ]
-  for (const [code, result, expected] of outcomes) {
+  for (const [code, result, expected, message] of outcomes) {
     const store = memoryStore()
     const provider = {name: 'fake', dryRun: false, async send() { return result }}
-    assert.equal((await sendTestEmail({config, store, provider, input})).status, 502)
+    const response = await sendTestEmail({config, store, provider, input})
+    assert.equal(response.status, 502)
+    assert.equal(response.message, message, code)
+    if (expected === 'unknown') assert.notEqual(response.message, testSendFailedMessage, code)
     assert.equal(store.audits.length, 1, `${code} still counts toward the rate limit`)
     assert.equal(store.audits[0].status, expected, code)
   }
   const store = memoryStore()
   const throwing = {name: 'fake', dryRun: false, async send() { throw new Error('synthetic provider failure') }}
-  assert.equal((await sendTestEmail({config, store, provider: throwing, input})).status, 502)
+  const thrown = await sendTestEmail({config, store, provider: throwing, input})
+  assert.equal(thrown.status, 502)
+  assert.equal(thrown.message, testSendUnknownMessage)
+  assert.notEqual(thrown.message, testSendFailedMessage)
   assert.equal(store.audits[0].status, 'unknown', 'a thrown send may have reached the provider')
 })
 
@@ -319,4 +329,48 @@ test('stale pending test sends display as unresolved at read time only', () => {
     assert.equal(testSendDisplayStatus(status, stale, now), status)
   }
   assert.equal(testSendDisplayStatus('pending', 'not-a-date', now), 'pending')
+})
+
+test('test-send collection keeps stored status filterable and shows unresolved in a virtual column', async () => {
+  const fields = EmailTestSends.fields
+  const status = fields.find(field => field.name === 'status')
+  const displayStatus = fields.find(field => field.name === 'displayStatus')
+  assert.ok(status, 'the stored status field exists')
+  assert.ok(displayStatus, 'the display field exists')
+  assert.deepEqual(status.options.map(option => option.value), ['pending', 'sent', 'failed', 'unknown'])
+  assert.equal(status.options.some(option => option.value === 'unresolved'), false)
+  assert.notEqual(status.virtual, true, 'the stored status is not virtual')
+  assert.notEqual(status.admin.disableListFilter, true, 'the stored status stays filterable')
+  assert.doesNotMatch(status.admin.description, /«לא הוכרע»/)
+  assert.equal(displayStatus.virtual, true)
+  assert.equal(displayStatus.admin.readOnly, true)
+  assert.equal(displayStatus.admin.disableListFilter, true)
+  assert.deepEqual(displayStatus.options.map(option => option.value), ['pending', 'sent', 'failed', 'unknown', 'unresolved'])
+  assert.deepEqual(displayStatus.options.map(option => option.label), ['בשליחה', 'נשלח', 'נכשל', 'לא ידוע', 'לא הוכרע'])
+  assert.ok(EmailTestSends.admin.defaultColumns.includes('displayStatus'))
+  assert.equal(EmailTestSends.admin.defaultColumns.includes('status'), false)
+  assert.equal(EmailTestSends.hooks?.afterRead, undefined, 'no read hook overwrites the stored status')
+
+  const hook = displayStatus.hooks.afterRead[0]
+  const now = Date.now()
+  const fresh = new Date(now - testSendUnresolvedAfterMs + 60_000).toISOString()
+  const stale = new Date(now - testSendUnresolvedAfterMs - 60_000).toISOString()
+  async function read(doc) {
+    const value = await hook({value: doc.displayStatus, siblingData: doc, data: doc})
+    // The collection afterRead hook was removed: status must survive unchanged.
+    return {...doc, status: doc.status, displayStatus: value}
+  }
+  const stalePending = await read({id: 1, status: 'pending', createdAt: stale})
+  assert.equal(stalePending.displayStatus, 'unresolved')
+  assert.equal(stalePending.status, 'pending')
+  const freshPending = await read({id: 2, status: 'pending', createdAt: fresh})
+  assert.equal(freshPending.displayStatus, 'pending')
+  assert.equal(freshPending.status, 'pending')
+  for (const status of ['sent', 'failed', 'unknown']) {
+    const row = await read({id: 3, status, createdAt: stale})
+    assert.equal(row.displayStatus, status)
+    assert.equal(row.status, status)
+  }
+  // createdAt lives on the document; the hook must still work if siblingData omits it.
+  assert.equal(await hook({siblingData: {status: 'pending'}, data: {status: 'pending', createdAt: stale}}), 'unresolved')
 })

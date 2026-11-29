@@ -61,7 +61,7 @@ The admin email preview has a **שליחת ניסיון** button. It renders the
 | `EMAIL_TEST_SEND_ENABLED` | `true` turns the button and route on. Default `false` (unset is off). Independent of `EMAIL_SENDING_ENABLED`. When off, the route returns 404 and merging this feature sends nothing. |
 | `EMAIL_TEST_RECIPIENTS` | Optional comma-separated extra recipients. The signed-in admin's address is always allowed when the flag is on. |
 
-Rate limit: 5 test sends per admin per 10 minutes (pending, sent, failed and unknown all count). The audit status is `sent` on success, `failed` only for a clear provider rejection, and `unknown` for a timeout, network error, 5xx or thrown error; a `pending` row older than 5 minutes is shown as «לא הוכרע» (`unresolved`) at read time only and is never written. `EMAIL_PROVIDER=log` (the default) is a dry run and shows «נשלח (סימולציה)». A real test, including one to ron.coen@gmail.com, needs Aharon's approval and the flag set in the Render dashboard; this change does not set it.
+Rate limit: 5 test sends per admin per 10 minutes (pending, sent, failed and unknown all count). The audit status is `sent` on success, `failed` only for a clear provider rejection, and `unknown` for a timeout, network error, 5xx or thrown error; a `pending` row older than 5 minutes appears as «לא הוכרע» (`unresolved`) in a separate read-only display column, not as a stored or filterable status, and is never written. `EMAIL_PROVIDER=log` (the default) is a dry run and shows «נשלח (סימולציה)». A real test, including one to ron.coen@gmail.com, needs Aharon's approval and the flag set in the Render dashboard; this change does not set it.
 
 ## Rollout
 

@@ -24,6 +24,8 @@ export function readTestSendConfig(env: Record<string, string | undefined> = pro
 export const testSendSubjectPrefix = '[ניסיון] '
 export const testSendRateLimit = {max: 5, windowMs: 10 * 60 * 1000}
 export const testSendUnresolvedAfterMs = 5 * 60 * 1000
+export const testSendFailedMessage = 'השליחה נכשלה. אפשר לנסות שוב.'
+export const testSendUnknownMessage = 'לא ברור אם המייל נשלח (תקלת תקשורת). בדקו את תיבת הדואר לפני שמנסים שוב.'
 
 export type TestSendStoredStatus = 'pending' | 'sent' | 'failed' | 'unknown'
 export type TestSendDisplayStatus = TestSendStoredStatus | 'unresolved'
@@ -178,12 +180,12 @@ export async function sendTestEmail(opts: {
   } catch {
     // The provider may have sent it before throwing: only a clear rejection is a failure.
     await opts.store.finalizeAttempt(attemptId, 'unknown', null)
-    return {status: 502, message: 'השליחה נכשלה. אפשר לנסות שוב.'}
+    return {status: 502, message: testSendUnknownMessage}
   }
   if (!result.ok) {
-    const status = result.outcome === 'rejected' ? 'failed' : 'unknown'
-    await opts.store.finalizeAttempt(attemptId, status, null)
-    return {status: 502, message: 'השליחה נכשלה. אפשר לנסות שוב.'}
+    const rejected = result.outcome === 'rejected'
+    await opts.store.finalizeAttempt(attemptId, rejected ? 'failed' : 'unknown', null)
+    return {status: 502, message: rejected ? testSendFailedMessage : testSendUnknownMessage}
   }
   await opts.store.finalizeAttempt(attemptId, 'sent', result.messageId)
   return {

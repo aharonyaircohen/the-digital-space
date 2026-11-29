@@ -625,6 +625,7 @@ export interface EmailSend {
   updatedAt: string;
   createdAt: string;
 }
+export type TestSendDisplayStatus = 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
 /**
  * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
  *
@@ -636,7 +637,8 @@ export interface EmailTestSend {
   courseEmail?: (number | null) | CourseEmail;
   admin?: (number | null) | User;
   recipient: string;
-  status: 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
+  status: 'pending' | 'sent' | 'failed' | 'unknown';
+  displayStatus?: TestSendDisplayStatus | null;
   providerMessageId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1096,6 +1098,7 @@ export interface EmailTestSendsSelect<T extends boolean = true> {
   admin?: T;
   recipient?: T;
   status?: T;
+  displayStatus?: T;
   providerMessageId?: T;
   updatedAt?: T;
   createdAt?: T;
