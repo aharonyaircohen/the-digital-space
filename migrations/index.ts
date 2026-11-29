@@ -17,6 +17,7 @@ import * as migration_20261129_174305_course_emails from './20261129_174305_cour
 import * as migration_20261129_221000_survey_model from './20261129_221000_survey_model';
 import * as migration_20261129_230000_survey_response_lock from './20261129_230000_survey_response_lock';
 import * as migration_20261129_233500_consent_marketing_opt_in from './20261129_233500_consent_marketing_opt_in';
+import * as migration_20261130_000500_email_test_sends from './20261130_000500_email_test_sends';
 
 export const migrations = [
   {
@@ -113,5 +114,10 @@ export const migrations = [
     up: migration_20261129_233500_consent_marketing_opt_in.up,
     down: migration_20261129_233500_consent_marketing_opt_in.down,
     name: '20261129_233500_consent_marketing_opt_in',
+  },
+  {
+    up: migration_20261130_000500_email_test_sends.up,
+    down: migration_20261130_000500_email_test_sends.down,
+    name: '20261130_000500_email_test_sends'
   },
 ];
