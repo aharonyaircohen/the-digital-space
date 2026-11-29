@@ -5,6 +5,32 @@ import {useEffect} from 'react'
 export function LandingExperience() {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const scrollBehavior = (): ScrollBehavior => reduced.matches ? 'auto' : 'smooth'
+    const goToHash = (hash: string) => {
+      if (!hash || hash === '#') return
+      const id = decodeURIComponent(hash.slice(1))
+      if (id === 'top') {
+        window.scrollTo({top: 0, behavior: scrollBehavior()})
+        return
+      }
+      document.getElementById(id)?.scrollIntoView({behavior: scrollBehavior(), block: 'start'})
+    }
+    // Same-hash clicks do not scroll natively; always send #top links to y=0.
+    const onTopClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = (event.target as Element | null)?.closest('a[href="#top"]')
+      if (!link || (link as HTMLAnchorElement).target === '_blank') return
+      event.preventDefault()
+      window.scrollTo({top: 0, behavior: scrollBehavior()})
+      window.history.pushState(null, '', '#top')
+    }
+    document.addEventListener('click', onTopClick)
+    // Client-side navigations can arrive with a hash but skip the browser's hash scroll.
+    let secondFrame = 0
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => goToHash(window.location.hash))
+    })
+
     const ribbon = document.querySelector('.ribbon')
     let observer: IntersectionObserver | undefined
     if ('IntersectionObserver' in window && !reduced.matches) {
@@ -86,6 +112,9 @@ export function LandingExperience() {
     return () => {
       observer?.disconnect()
       window.removeEventListener('scroll', onScroll)
+      document.removeEventListener('click', onTopClick)
+      window.cancelAnimationFrame(firstFrame)
+      if (secondFrame) window.cancelAnimationFrame(secondFrame)
       copy?.removeEventListener('click', onCopy)
       nativeShare?.removeEventListener('click', onNative)
     }
