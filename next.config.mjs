@@ -17,6 +17,7 @@ if (dsn && !release) {
 }
 export default withPayload({
   env: {NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
+  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//]}},
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),

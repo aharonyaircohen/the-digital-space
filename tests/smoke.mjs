@@ -152,6 +152,27 @@ if (!webhookSecret) {
   console.log('PASS enrollment webhook HTTP signature, replay, validation, idempotency and inbox access.')
 }
 
+const growAdmin = '/admin/api/grow-admin'
+const growConnection = growAdmin + '?kind=course&id=' + course.id
+await read(growConnection, {}, 403)
+await read(growConnection, {token:learner}, 403)
+assert.deepEqual(await read(growConnection, {token:admin}, 200), {connected:false})
+const rotate = () => fetch(root + growAdmin, {
+  method:'POST',headers:{'Content-Type':'application/json',authorization:'JWT ' + admin,origin:root},
+  body:JSON.stringify({action:'rotate',id:course.id}),
+})
+const rotation = await rotate()
+assert.equal(rotation.status,200)
+const {url:growURL} = await rotation.json()
+assert.match(new URL(growURL).pathname,/^\/api\/webhooks\/grow\/[a-f0-9]{64}$/)
+const another = await (await rotate()).json()
+assert.notEqual(another.url,growURL)
+assert.deepEqual(await read(growConnection, {token:admin}, 200), {connected:true})
+assert.equal((await read('/api/courses/' + course.id,{token:admin},200)).growWebhookTokenHash,undefined)
+const growDisabled = await query('/api/webhooks/grow/' + 'a'.repeat(64), {method:'POST'})
+assert.equal(growDisabled.status,404)
+assert.deepEqual(await growDisabled.json(),{status:'not_found'})
+
 const health = await query('/api/health')
 assert.equal(health.status, 200)
 assert.equal((await health.json()).status, 'ok')

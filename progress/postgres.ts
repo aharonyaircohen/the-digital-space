@@ -30,7 +30,7 @@ export async function learnerCourseProgress(pool: Pool, userId: number, courseId
       FROM enrollments e JOIN courses c ON c.id=e.course_id AND c.state='published'
       JOIN lessons l ON l.course_id=c.id AND l.state='published'
       LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
-      WHERE e.user_id=$1 AND e.course_id=ANY($2::int[])`, [userId, courseIds])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=ANY($2::int[])`, [userId, courseIds])
   const byCourse = new Map<number, typeof rows>()
   for (const row of rows) {
     const group = byCourse.get(row.course_id) ?? []
@@ -52,7 +52,7 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return null
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null

@@ -2,7 +2,7 @@ import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { check, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -16,6 +16,8 @@ import { SurveyResponses } from './surveys/collection'
 import { surveyEndpoints } from './surveys/endpoints'
 import { WebhookInbox } from './integrations/collections'
 import { integrationEndpoints } from './integrations/endpoints'
+import { Payments } from './grow/collection'
+import { growEndpoints } from './grow/endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -29,8 +31,8 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -44,6 +46,8 @@ export default buildConfig({
       for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
       }
+      const enrollments = adapter.rawTables.enrollments.columns
+      enrollments.revokedReason = {...enrollments.revokedReason, type:'text'}
       const inbox = adapter.rawTables.webhook_inbox.columns
       inbox.error = {...inbox.error, type: 'text'}
       inbox.receivedAt = {...inbox.receivedAt, default: sql`now()`}
@@ -66,6 +70,7 @@ export default buildConfig({
       extendTable({
         table: schema.tables.domain_events,
         extraConfig: table => ({
+          progressReferences: check('domain_events_progress_references', sql`${table.type}::text = 'grow_approve_transaction' OR (${table.userId} IS NOT NULL AND ${table.courseId} IS NOT NULL)`),
           pending: index('domain_events_processed_at_idx').on(table.processedAt).where(sql`${table.processedAt} IS NULL`),
           due: index('domain_events_due_idx').on(table.nextAttemptAt, table.id).where(
             sql`${table.processedAt} IS NULL AND ${table.status} IN ('pending','failed')`,

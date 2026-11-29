@@ -16,7 +16,7 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<{
   const requested = learnerReturn(next)
   const google = googleConfig()
   const passwordAllowed = appEnvironment() !== 'production'
-  const message = notice === 'google_denied' ? 'החשבון לא נמצא — פנה למנהל הקורס' :
+  const message = notice === 'google_denied' ? 'לא מצאנו הרשמה לכתובת הזו. אם שילמת עם כתובת אחרת, פנה אלינו ונעדכן.' :
     notice === 'google_retry' ? 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב.' : null
   return <PortalFrame>
     <Card variant="outlined" sx={{ maxWidth: 480, mx: 'auto' }}>

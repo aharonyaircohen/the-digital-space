@@ -1,3 +1,4 @@
+import { processGrowPayment } from '../grow/intake.ts'
 import { createHash } from 'node:crypto'
 import { inTransaction, type Pool } from '../database/transaction.ts'
 import { createEnrollStudent, externalIdKeys, studentSources, StudentInputError, validCourseId, type StudentInput } from '../students/enroll.ts'
@@ -17,7 +18,7 @@ function eventIdentity(value: unknown) {
   const provider = data?.provider
   return {
     id: identifier(id) && !id.toLowerCase().startsWith('invalid:') ? id : null,
-    provider: providerName(provider) ? provider.toLowerCase() : null,
+    provider: providerName(provider) && provider.toLowerCase() !== 'grow' ? provider.toLowerCase() : null,
   }
 }
 
@@ -44,9 +45,13 @@ export function enrollmentInput(payload: unknown) {
 
 export async function processInbox(pool: Pool, id: number, {pendingOnly = false} = {}) {
   return inTransaction(pool, async db => {
-    const {rows: [row]} = await db.query(`SELECT payload FROM webhook_inbox WHERE id=$1
+    const {rows: [row]} = await db.query(`SELECT id,provider,payload FROM webhook_inbox WHERE id=$1
       AND (status='pending' OR (NOT $2 AND status='failed')) FOR UPDATE`, [id, pendingOnly])
     if (!row) return 'unchanged'
+    if (row.provider === 'grow') {
+      if (!row.payload?.grow) return 'unchanged'
+      return processGrowPayment(db,row)
+    }
     await db.query('SAVEPOINT enroll')
     try {
       const {input, courseId, slug} = enrollmentInput(row.payload)

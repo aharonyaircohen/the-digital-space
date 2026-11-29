@@ -1,3 +1,4 @@
+import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
 import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
@@ -19,7 +20,7 @@ async function readableCourses(req: PayloadRequest): Promise<(string | number)[]
   if (!req.user) return []
   const rows = await req.payload.find({
     collection: 'enrollments', depth: 0, pagination: false, overrideAccess: true,
-    where: { user: { equals: req.user.id } }, select: { course: true },
+    where: { and: [{user:{equals:req.user.id}},{revokedAt:{exists:false}}] }, select: { course: true },
   })
   return rows.docs
     .map(({course}) => typeof course === 'object' && course !== null ? (course as {id?: string | number}).id : course)
@@ -81,6 +82,11 @@ export const Users: CollectionConfig = {
     {name: 'manageLearnerEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name:'loginEmailChangedAt',type:'date',label:'מועד שינוי כתובת הכניסה',admin:{readOnly:true},
+      access:{create:()=>false,update:()=>false}},
+    {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'כתובת הכניסה שונתה על ידי',admin:{readOnly:true},
+      access:{create:()=>false,update:()=>false}},
+    {name:'growLoginEmail',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/grow-admin#LearnerLoginEmail'}}},
     {name: 'googleBoundAt', type: 'date', admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
@@ -144,6 +150,7 @@ export const Courses: CollectionConfig = {
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', label: 'מצב פרסום', options: [{value:'draft',label:'טיוטה'}, {value:'published',label:'מפורסם'}], defaultValue: 'draft', required: true},
     ...surveyCourseFields,
+    ...growCourseFields,
     {name: 'courseProgressReport', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
     {name: 'manageCourseEnrollments', type: 'ui',
@@ -234,6 +241,8 @@ export const Enrollments: CollectionConfig = {
   access: {read: admin, create: admin, update: admin, delete: admin},
   indexes: [{fields: ['course', 'user'], unique: true}],
   fields: [
+    {name:'revokedAt',type:'date',label:'מועד ביטול גישה',admin:{readOnly:true}},
+    {name:'revokedReason',type:'text',label:'סיבת ביטול גישה',admin:{readOnly:true}},
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true},
     {name: 'user', type: 'relationship', label: 'לומד', relationTo: 'users', required: true,
      filterOptions: {role: {equals: 'learner'}}},

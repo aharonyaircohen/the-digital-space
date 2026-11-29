@@ -44,7 +44,7 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return 'forbidden'
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR NO KEY UPDATE OF c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR NO KEY UPDATE OF c`, [actor.id, courseId])
     if (!grant.rowCount) return 'forbidden'
     const survey = await learnerState(db, actor.id, courseId)
     if (!survey) return 'forbidden'
@@ -70,7 +70,7 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
 export async function readableLessonCourses(db: Reader, userId: number) {
   const {rows} = await db.query<{id: number}>(`
     SELECT c.id FROM enrollments e JOIN courses c ON c.id=e.course_id
-    WHERE e.user_id=$1 AND c.state='published' AND (
+    WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' AND (
       EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
       OR (c.survey_enabled IS NOT TRUE AND NOT EXISTS (
         SELECT 1 FROM survey_responses r WHERE r.course_id=c.id AND r.answers IS NOT NULL
@@ -102,7 +102,7 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
       LEFT JOIN survey_responses a ON a.user_id=u.id AND a.course_id=$1 AND a.stage='after'
       WHERE u.role='learner' AND (
         b.answers IS NOT NULL OR a.answers IS NOT NULL OR EXISTS (
-          SELECT 1 FROM enrollments e WHERE e.course_id=$1 AND e.user_id=u.id
+          SELECT 1 FROM enrollments e WHERE e.revoked_at IS NULL AND e.course_id=$1 AND e.user_id=u.id
         )
       ) ORDER BY u.name, u.email, u.id`, [courseId])
     return {questions: survey.questions ?? defaultQuestions, locked: survey.locked, rows}

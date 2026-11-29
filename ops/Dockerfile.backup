@@ -11,6 +11,7 @@ COPY ops/backup-runtime/package.json ./
 COPY ops ./ops
 COPY staging/environment.ts ./staging/environment.ts
 COPY integrations/config.ts ./integrations/config.ts
+COPY grow/config.ts ./grow/config.ts
 USER postgres
 ENTRYPOINT []
 CMD ["node", "ops/backup-cli.ts", "create"]

@@ -2,7 +2,7 @@ import { inTransaction, type Connection, type Pool } from '../database/transacti
 import { createEnrollStudent, StudentInputError, type StudentInput, type StudentRepository, type StudentWrite } from './enroll.ts'
 
 export function studentRepository(db: Pick<Connection, 'query'>, write: boolean): StudentRepository {
-  const columns = `id, role, email, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
+  const columns = `id, role, disabled, email, name, coalesce(source,'manual') AS source, phone, coalesce(marketing_consent,false) AS "marketingConsent",
     marketing_consent_at AS "marketingConsentAt", external_ids_smoove_id, external_ids_brevo_id, external_ids_payment_customer_id`
   async function find(where: string, value: string, duplicateError: string) {
     const {rows} = await db.query(`SELECT ${columns} FROM users WHERE ${where} LIMIT 2 ${write ? 'FOR UPDATE' : ''}`, [value])
@@ -28,7 +28,7 @@ export function studentRepository(db: Pick<Connection, 'query'>, write: boolean)
       return rows.map(row => row.id)
     },
     async enrollmentIds(id) {
-      const {rows} = await db.query('SELECT course_id FROM enrollments WHERE user_id=$1', [id])
+      const {rows} = await db.query('SELECT course_id FROM enrollments WHERE user_id=$1 AND revoked_at IS NULL', [id])
       return rows.map(row => row.course_id)
     },
     async saveStudent(id, student: StudentWrite) {
@@ -47,7 +47,7 @@ export function studentRepository(db: Pick<Connection, 'query'>, write: boolean)
     },
     async addEnrollments(id, ids) {
       const {rows} = await db.query(`INSERT INTO enrollments(user_id, course_id)
-        SELECT $1, unnest($2::int[]) ON CONFLICT (course_id,user_id) DO NOTHING RETURNING course_id`, [id, ids])
+        SELECT $1, unnest($2::int[]) ON CONFLICT (course_id,user_id) DO UPDATE SET revoked_at=NULL,revoked_reason=NULL,updated_at=now() WHERE enrollments.revoked_at IS NOT NULL RETURNING course_id`, [id, ids])
       return rows.map(row => row.course_id)
     },
   }

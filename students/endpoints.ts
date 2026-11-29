@@ -51,9 +51,9 @@ const get: Endpoint['handler'] = async req => {
     if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('עמוד אינו תקין.')
     const {rows} = await db.query(kind === 'course'
       ? `SELECT e.user_id AS id, concat_ws(' · ',u.name,u.email) AS label FROM enrollments e
-          JOIN users u ON u.id=e.user_id AND u.role='learner' WHERE e.course_id=$1 ORDER BY u.name,u.id LIMIT 51 OFFSET $2`
+          JOIN users u ON u.id=e.user_id AND u.role='learner' WHERE e.revoked_at IS NULL AND e.course_id=$1 ORDER BY u.name,u.id LIMIT 51 OFFSET $2`
       : `SELECT e.course_id AS id, c.title AS label FROM enrollments e JOIN courses c ON c.id=e.course_id
-          WHERE e.user_id=$1 ORDER BY c.title,c.id LIMIT 51 OFFSET $2`, [id(params.get('id')), (page - 1) * 50])
+          WHERE e.revoked_at IS NULL AND e.user_id=$1 ORDER BY c.title,c.id LIMIT 51 OFFSET $2`, [id(params.get('id')), (page - 1) * 50])
     return json({rows: rows.slice(0, 50), more: rows.length > 50})
   }
   const course = params.has('course') ? id(params.get('course')) : null
@@ -62,10 +62,10 @@ const get: Endpoint['handler'] = async req => {
   const page = Number(params.get('page') || 1)
   if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('עמוד אינו תקין.')
   const {rows} = await db.query(`SELECT u.id, u.name, u.email,
-    (SELECT count(*)::int FROM enrollments e WHERE e.user_id=u.id) AS "courseCount",
+    (SELECT count(*)::int FROM enrollments e WHERE e.revoked_at IS NULL AND e.user_id=u.id) AS "courseCount",
     u.google_subject IS NOT NULL AS "googleBound", u.disabled, coalesce(u.marketing_consent,false) AS "marketingConsent", u.created_at AS "createdAt"
     FROM users u WHERE u.role='learner' AND (position(lower($1) in lower(coalesce(u.name,'')))>0 OR position(lower($1) in lower(u.email))>0)
-      AND ($2::int IS NULL OR EXISTS(SELECT 1 FROM enrollments e WHERE e.user_id=u.id AND e.course_id=$2))
+      AND ($2::int IS NULL OR EXISTS(SELECT 1 FROM enrollments e WHERE e.revoked_at IS NULL AND e.user_id=u.id AND e.course_id=$2))
       AND ($3::boolean IS NULL OR coalesce(u.marketing_consent,false)=$3)
     ORDER BY u.created_at DESC,u.id DESC LIMIT $4 OFFSET $5`,
   [search, course, consent ? consent === 'true' : null, view === 'export' ? null : 51, view === 'export' ? 0 : (page - 1) * 50])
@@ -114,7 +114,7 @@ const post: Endpoint['handler'] = async req => {
         const repository = studentRepository(db, true)
         if (!(await repository.findCourseIds([course])).length) throw bad('קורס לא נמצא.')
         if (data.action === 'enroll') await repository.addEnrollments(learner, [course])
-        else await db.query('DELETE FROM enrollments WHERE user_id=$1 AND course_id=$2', [learner, course])
+        else await db.query("UPDATE enrollments SET revoked_at=now(),revoked_reason='manual',updated_at=now() WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL", [learner, course])
       })
       return json({ok: true})
     }
