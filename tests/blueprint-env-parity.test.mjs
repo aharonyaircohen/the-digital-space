@@ -101,11 +101,14 @@ function readReader(file) {
   return requiredBlueprintKeys(envKeysReadIn(readFileSync(join(root, file), 'utf8')))
 }
 
-// Config readers and the Blueprint services that run them. Web runs the Grow and
-// integrations readers (webhook routes); the outbox worker runs email, Grow, and
-// integrations readers (run-worker.ts).
+// Config readers and the Blueprint services that use them. The outbox worker calls
+// readEmailConfig (run-worker.ts). Web does not call readEmailConfig itself, but its
+// admin preview calls senderSettings and its unsubscribe route calls linkSecret from
+// the same emails/config.ts, so both services need the file's keys: do not derive
+// these services by searching only for readEmailConfig, which would miss web. Web and
+// outbox both use the Grow and integrations readers (webhook routes / run-worker.ts).
 const readers = [
-  {file: 'emails/config.ts', name: 'readEmailConfig', services: ['tdspace-outbox']},
+  {file: 'emails/config.ts', name: 'readEmailConfig', services: ['tdspace', 'tdspace-outbox']},
   {file: 'grow/config.ts', name: 'readGrowConfig', services: ['tdspace', 'tdspace-outbox']},
   {file: 'integrations/config.ts', name: 'readIntegrations', services: ['tdspace', 'tdspace-outbox']},
 ].map(reader => ({...reader, keys: readReader(reader.file)}))
@@ -212,6 +215,28 @@ services:
   assert.ok(issues.some(issue => issue.includes('tdspace:GROW_ENABLED must be sync: false')))
   assert.ok(issues.some(issue => issue.includes('tdspace-outbox:BREVO_SYNC_ENABLED must be sync: false')))
   assert.ok(issues.some(issue => issue.includes('tdspace:WEBHOOK_SECRET missing')))
+  assert.ok(issues.some(issue => issue.includes('tdspace:EMAIL_FROM_ADDRESS missing')))
   assert.ok(issues.some(issue => issue.includes('tdspace-outbox:EMAIL_SENDING_ENABLED missing')))
   assert.equal(issues.some(issue => issue.includes('NODE_ENV')), false)
+})
+
+test('omitting a web email key fails parity on tdspace', () => {
+  // Web's admin preview calls senderSettings (EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME,
+  // EMAIL_REPLY_TO) and its unsubscribe route calls linkSecret (EMAIL_LINK_SECRET).
+  const webEmailKeys = ['EMAIL_LINK_SECRET', 'EMAIL_FROM_ADDRESS', 'EMAIL_FROM_NAME', 'EMAIL_REPLY_TO']
+  for (const omitted of webEmailKeys) {
+    const listed = webEmailKeys.filter(key => key !== omitted)
+      .map(key => `      - key: ${key}\n        sync: false`)
+      .join('\n')
+    const broken = parseBlueprintEnv(`
+services:
+  - type: web
+    name: tdspace
+    envVars:
+${listed}
+`)
+    const issues = findBlueprintParityIssues(broken)
+    assert.ok(issues.includes(`tdspace:${omitted} missing (read by readEmailConfig)`),
+      `${omitted} must be required on web`)
+  }
 })
