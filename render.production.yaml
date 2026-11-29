@@ -1,6 +1,10 @@
+# WARNING: The live tdspace web service is PRODUCTION.
+# Never sync staging/render.tdspace.yaml (branch tdspace-preview) into this
+# workspace until its service is renamed, for example to tdspace-staging.
+# Only sync this Blueprint after confirming tdspace is the production service.
 services:
   - type: web
-    name: course-hub-production
+    name: tdspace
     runtime: node
     branch: main
     region: frankfurt
@@ -21,7 +25,7 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: course-hub-production-db
+          name: tdspace-db
           property: connectionString
       - key: PAYLOAD_SECRET
         sync: false
@@ -44,11 +48,13 @@ services:
         sync: false
       - key: HEALTH_TOKEN
         sync: false
+      - key: GROW_ENABLED
+        value: "false"
       - key: SENTRY_DSN
         sync: false
 
   - type: cron
-    name: course-hub-outbox
+    name: tdspace-outbox
     runtime: node
     branch: main
     region: frankfurt
@@ -66,7 +72,7 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: course-hub-production-db
+          name: tdspace-db
           property: connectionString
       - key: BREVO_SYNC_ENABLED
         value: "false"
@@ -74,11 +80,13 @@ services:
         sync: false
       - key: BREVO_EVENT_LISTS
         value: '{}'
+      - key: GROW_ENABLED
+        value: "false"
       - key: SENTRY_DSN
         sync: false
 
   - type: cron
-    name: course-hub-postgres-backup
+    name: tdspace-postgres-backup
     runtime: docker
     dockerfilePath: ./ops/Dockerfile.backup
     branch: main
@@ -91,7 +99,7 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: course-hub-production-db
+          name: tdspace-db
           property: connectionString
       - key: BACKUP_R2_ACCOUNT_ID
         sync: false
@@ -107,7 +115,7 @@ services:
         sync: false
 
 databases:
-  - name: course-hub-production-db
+  - name: tdspace-db
     region: frankfurt
     plan: basic-256mb
     postgresMajorVersion: "16"

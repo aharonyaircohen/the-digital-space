@@ -1,3 +1,4 @@
+import { readGrowConfig } from '../grow/config.ts'
 export const eventTypes = ['lesson_completed', 'course_completed', 'survey_before_submitted', 'survey_after_submitted'] as const
 export type EventType = typeof eventTypes[number]
 type Environment = Readonly<Record<string, string | undefined>>
@@ -30,6 +31,7 @@ function readLists(raw: string | undefined): BrevoConfig['lists'] {
 }
 
 export function readIntegrations(env: Environment = process.env) {
+  readGrowConfig(env)
   const webhookSecret = env.WEBHOOK_SECRET || undefined
   const flag = env.BREVO_SYNC_ENABLED || undefined
   const apiKey = env.BREVO_API_KEY || undefined

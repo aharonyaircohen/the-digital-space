@@ -46,9 +46,11 @@ try {
   const columns = await db.query(`SELECT column_name,data_type,is_nullable FROM information_schema.columns
     WHERE table_schema='public' AND table_name='domain_events' AND column_name IN ('user_id','course_id','attempts','last_error','idempotency_key')`)
   assert.deepEqual(Object.fromEntries(columns.rows.map(row => [row.column_name, [row.data_type, row.is_nullable]])), {
-    user_id: ['integer', 'NO'], course_id: ['integer', 'NO'], attempts: ['integer', 'NO'],
+    user_id: ['integer', 'YES'], course_id: ['integer', 'YES'], attempts: ['integer', 'NO'],
     last_error: ['text', 'YES'], idempotency_key: ['character varying', 'NO'],
   })
+  await assert.rejects(db.query(`INSERT INTO domain_events(type,idempotency_key,payload)
+    VALUES('course_completed','invalid-null-reference','{}')`), {code:'23514'})
   const {rows: pendingIndexes} = await db.query("SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='domain_events_processed_at_idx'")
   assert.match(pendingIndexes[0].indexdef, /\(processed_at\) WHERE \(processed_at IS NULL\)/)
   await db.query('UPDATE domain_events SET processed_at=now(), attempts=1 WHERE user_id=$1', [actor.id])

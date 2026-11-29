@@ -76,6 +76,7 @@ export interface Config {
     'domain-events': DomainEvent;
     'survey-responses': SurveyResponse;
     'webhook-inbox': WebhookInbox;
+    payments: Payment;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -92,6 +93,7 @@ export interface Config {
     'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
     'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
+    payments: PaymentsSelect<false> | PaymentsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -154,6 +156,8 @@ export interface User {
   };
   notes?: string | null;
   disabled: boolean;
+  loginEmailChangedAt?: string | null;
+  loginEmailChangedBy?: (number | null) | User;
   googleBoundAt?: string | null;
   role: 'admin' | 'learner';
   updatedAt: string;
@@ -201,6 +205,10 @@ export interface Course {
     | number
     | boolean
     | null;
+  growWebhookTokenHash?: string | null;
+  growPageUrl?: string | null;
+  growExpectedSum?: number | null;
+  growPageId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -214,7 +222,7 @@ export interface Lesson {
   title: string;
   state: 'published' | 'draft';
   /**
-   * Learners see lower numbers first. Use 10, 20, 30 to leave room for new lessons.
+   * הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.
    */
   position: number;
   /**
@@ -273,6 +281,8 @@ export interface Media {
  */
 export interface Enrollment {
   id: number;
+  revokedAt?: string | null;
+  revokedReason?: string | null;
   course: number | Course;
   user: number | User;
   updatedAt: string;
@@ -299,9 +309,14 @@ export interface LessonProgress {
  */
 export interface DomainEvent {
   id: number;
-  type: 'lesson_completed' | 'course_completed' | 'survey_before_submitted' | 'survey_after_submitted';
-  userId: number;
-  courseId: number;
+  type:
+    | 'lesson_completed'
+    | 'course_completed'
+    | 'survey_before_submitted'
+    | 'survey_after_submitted'
+    | 'grow_approve_transaction';
+  userId?: number | null;
+  courseId?: number | null;
   payload:
     | {
         [k: string]: unknown;
@@ -376,6 +391,66 @@ export interface WebhookInbox {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payments".
+ */
+export interface Payment {
+  id: number;
+  provider: string;
+  inbox?: (number | null) | WebhookInbox;
+  transactionId?: string | null;
+  asmachta?: string | null;
+  statusCode?: string | null;
+  statusText?: string | null;
+  sum?: number | null;
+  paymentsNum?: number | null;
+  allPaymentsNum?: number | null;
+  paymentType?: string | null;
+  transactionTypeId?: string | null;
+  payerName?: string | null;
+  payerEmail?: string | null;
+  payerPhone?: string | null;
+  loginEmail?: string | null;
+  course?: (number | null) | Course;
+  user?: (number | null) | User;
+  pageId?: string | null;
+  outcome:
+    | 'enrolled'
+    | 'already_enrolled'
+    | 'needs_review'
+    | 'not_paid'
+    | 'failed'
+    | 'refunded_access_kept'
+    | 'refunded_access_revoked';
+  reviewReason?:
+    | (
+        | 'missing_email'
+        | 'unknown_course'
+        | 'sum_mismatch'
+        | 'page_mismatch'
+        | 'learner_disabled'
+        | 'admin_email'
+        | 'invalid_body'
+        | 'invalid_learner'
+      )
+    | null;
+  approveStatus: 'not_configured' | 'queued' | 'retrying' | 'sent' | 'failed';
+  approvalData?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  paidAt?: string | null;
+  refundedAt?: string | null;
+  refundedBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -433,6 +508,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'webhook-inbox';
         value: number | WebhookInbox;
+      } | null)
+    | ({
+        relationTo: 'payments';
+        value: number | Payment;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -497,6 +576,8 @@ export interface UsersSelect<T extends boolean = true> {
       };
   notes?: T;
   disabled?: T;
+  loginEmailChangedAt?: T;
+  loginEmailChangedBy?: T;
   googleBoundAt?: T;
   role?: T;
   updatedAt?: T;
@@ -530,6 +611,10 @@ export interface CoursesSelect<T extends boolean = true> {
   surveyEnabled?: T;
   surveyRequired?: T;
   surveyQuestions?: T;
+  growWebhookTokenHash?: T;
+  growPageUrl?: T;
+  growExpectedSum?: T;
+  growPageId?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -553,6 +638,8 @@ export interface LessonsSelect<T extends boolean = true> {
  * via the `definition` "enrollments_select".
  */
 export interface EnrollmentsSelect<T extends boolean = true> {
+  revokedAt?: T;
+  revokedReason?: T;
   course?: T;
   user?: T;
   updatedAt?: T;
@@ -635,6 +722,39 @@ export interface WebhookInboxSelect<T extends boolean = true> {
   error?: T;
   receivedAt?: T;
   processedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payments_select".
+ */
+export interface PaymentsSelect<T extends boolean = true> {
+  provider?: T;
+  inbox?: T;
+  transactionId?: T;
+  asmachta?: T;
+  statusCode?: T;
+  statusText?: T;
+  sum?: T;
+  paymentsNum?: T;
+  allPaymentsNum?: T;
+  paymentType?: T;
+  transactionTypeId?: T;
+  payerName?: T;
+  payerEmail?: T;
+  payerPhone?: T;
+  loginEmail?: T;
+  course?: T;
+  user?: T;
+  pageId?: T;
+  outcome?: T;
+  reviewReason?: T;
+  approveStatus?: T;
+  approvalData?: T;
+  paidAt?: T;
+  refundedAt?: T;
+  refundedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }

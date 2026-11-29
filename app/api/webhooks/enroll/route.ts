@@ -4,30 +4,16 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { readIntegrations } from '../../../../integrations/config'
 import { intakeWebhook } from '../../../../integrations/intake'
+import { readWebhookBody } from '../../../../integrations/webhook-body'
 import { validWebhookSignature } from '../../../../integrations/signature'
 
-const maxBytes = 64 * 1024
 const reply = (status: number, result: string) => Response.json({status: result}, {status, headers: {'Cache-Control': 'no-store'}})
 
 export async function POST(request: Request) {
   const {webhookSecret} = readIntegrations()
   if (!webhookSecret) return reply(404, 'disabled')
-  const reader = request.body?.getReader()
-  const chunks: Uint8Array[] = []
-  let length = 0
-  if (reader) {
-    for (;;) {
-      const {done, value} = await reader.read()
-      if (done) break
-      length += value.byteLength
-      if (length > maxBytes) {
-        await reader.cancel()
-        return reply(413, 'body_too_large')
-      }
-      chunks.push(value)
-    }
-  }
-  const body = Buffer.concat(chunks)
+  const {body, oversized} = await readWebhookBody(request)
+  if (oversized) return reply(413, 'body_too_large')
   if (!validWebhookSignature(webhookSecret, request.headers.get('x-webhook-timestamp'), request.headers.get('x-webhook-signature'), body)) {
     opsLog('webhook_rejected', requestId(request.headers), 401)
     return reply(401, 'unauthorized')

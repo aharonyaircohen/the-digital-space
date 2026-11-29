@@ -30,9 +30,9 @@ export const DomainEvents: CollectionConfig = {
     defaultColumns: ['type', 'status', 'attempts', 'nextAttemptAt', 'lastError', 'processedAt']},
   access: integrationAccess,
   fields: [
-    {name: 'type', label: 'סוג אירוע', type: 'select', options: eventTypes.map((value,i) => ({value,label:['שיעור הושלם','קורס הושלם','נשלח סקר פתיחה','נשלח סקר סיום'][i]})), required: true},
-    {name: 'userId', label: 'מזהה לומד', type: 'number', required: true, index: true},
-    {name: 'courseId', label: 'מזהה קורס', type: 'number', required: true, index: true},
+    {name: 'type', label: 'סוג אירוע', type: 'select', options: [...eventTypes.map((value,i) => ({value,label:['שיעור הושלם','קורס הושלם','נשלח סקר פתיחה','נשלח סקר סיום'][i]})), {value:'grow_approve_transaction',label:'אישור תשלום ל-Grow'}], required: true},
+    {name: 'userId', label: 'מזהה לומד', type: 'number', index: true},
+    {name: 'courseId', label: 'מזהה קורס', type: 'number', index: true},
     {name: 'payload', label: 'נתוני האירוע', type: 'json', required: true},
     {name: 'idempotencyKey', label: 'מזהה חד-פעמי', type: 'text', required: true, unique: true},
     {name: 'attempts', label: 'מספר ניסיונות', type: 'number', required: true, defaultValue: 0, min: 0},

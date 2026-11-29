@@ -18,6 +18,7 @@ export type StudentInput = {
 type Student = {
   id: number
   role: string
+  disabled?: boolean
   email?: string
   name: string
   source: StudentSource
@@ -26,7 +27,7 @@ type Student = {
   marketingConsentAt: string | null
   externalIds: ExternalIds
 }
-export type StudentWrite = Omit<Student, 'id' | 'role'> & {email: string}
+export type StudentWrite = Omit<Student, 'id' | 'role' | 'disabled'> & {email: string}
 
 export interface StudentRepository {
   lockSmoove?(): Promise<void>

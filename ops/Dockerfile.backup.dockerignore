@@ -5,3 +5,5 @@
 !staging/environment.ts
 !integrations/
 !integrations/config.ts
+!grow/
+!grow/config.ts

@@ -52,7 +52,7 @@ const report: Endpoint['handler'] = async req => {
   const {rows} = await req.payload.db.pool.query(`WITH selected AS (
     SELECT e.user_id, e.course_id, ${label} AS label
     FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
-    WHERE u.role='learner' AND ${scopeFilter}
+    WHERE e.revoked_at IS NULL AND u.role='learner' AND ${scopeFilter}
     ORDER BY label, e.user_id, e.course_id LIMIT $2 OFFSET $3
   )
   SELECT s.user_id, s.course_id, s.label, a.total, a.completed, a.last_activity

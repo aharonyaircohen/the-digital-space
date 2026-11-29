@@ -61,7 +61,7 @@ export function store(payload: Payload) {
     },
     async canReadCourse(id: number, course: number) {
       const {rows} = await pool.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-        WHERE e.user_id=$1 AND c.id=$2 AND c.state='published' LIMIT 1`, [id, course])
+        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.id=$2 AND c.state='published' LIMIT 1`, [id, course])
       return rows.length > 0
     },
     async revoke(session: string | null) {
