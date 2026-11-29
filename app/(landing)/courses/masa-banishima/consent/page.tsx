@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
-import {consentSubmitPath, landingAsset, landingPath, landingTitle, safetyWording} from '../../../../../landing/site'
+import {consentSubmitPath, landingAsset, landingPath, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
 
 export const metadata: Metadata = {
   title: {absolute: `אישור לפני תשלום | ${landingTitle}`},
@@ -25,7 +25,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
       <section className="consent-card frame">
         <p className="label"><span className="pin"></span> לפני התשלום</p>
         <h1>אישור והרשמה לתשלום</h1>
-        <p className="consent-lead">אחרי האישור תועברו לדף התשלום. היכנסו אחר כך עם חשבון Google באותה כתובת אימייל.</p>
+        <p className="consent-lead">אחרי האישור תועברו לדף התשלום, אלא אם הזנתם קוד מלגה מלא. היכנסו אחר כך עם חשבון Google באותה כתובת אימייל.</p>
         {error ? <p className="consent-error" role="alert">{error}</p> : null}
         <form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">
           <label className="consent-safety">
@@ -43,6 +43,10 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
           </label>
           <label>טלפון <span className="consent-optional">(רשות)</span>
             <input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30} />
+          </label>
+          <label>{scholarshipFieldLabel} <span className="consent-optional">(רשות)</span>
+            <input type="text" name="scholarshipCode" autoComplete="off" dir="ltr" maxLength={40} spellCheck={false} />
+            <span className="consent-hint">{scholarshipFieldHint}</span>
           </label>
           <button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button>
         </form>

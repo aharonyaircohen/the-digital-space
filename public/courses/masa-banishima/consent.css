@@ -13,3 +13,5 @@
 .consent-safety input{flex:none;width:1.2rem;height:1.2rem;margin-block-start:.2rem;accent-color:var(--gold)}
 .consent-optional{font-weight:400;color:#b9c7b9}
 .consent-form .button{justify-self:start;margin-block-start:.4rem}
+.consent-hint{font-weight:400;color:#b9c7b9;font-size:.92rem}
+.welcome-whatsapp{margin-block-start:1.2rem}

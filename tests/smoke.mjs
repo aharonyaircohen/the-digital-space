@@ -217,7 +217,7 @@ assert.equal(missingSafety.status, 303)
 assert.match(missingSafety.headers.get('location') ?? '', /error=/)
 
 const payUrl = 'https://example.invalid/pay-' + suffix
-await make('/api/courses', {title:'מסע בנשימה', slug:'masa-banishima', growPageUrl:payUrl})
+const landingCourse = (await make('/api/courses', {title:'מסע בנשימה', slug:'masa-banishima', growPageUrl:payUrl})).doc
 const acceptedConsent = await postConsent({
   safety:'on', firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid', phone:'050-0000001',
 })
@@ -236,6 +236,95 @@ assert.equal(exportCsv.status, 200)
 assert.match(exportCsv.headers.get('content-type') ?? '', /text\/csv/)
 assert.match(await exportCsv.text(), /אימייל/)
 console.log('PASS public landing, consent record and payments CSV export.')
+
+const welcomePage = await query('/courses/masa-banishima/welcome')
+assert.equal(welcomePage.status, 200)
+const welcomeHtml = await welcomePage.text()
+assert.match(welcomeHtml, /noindex/)
+assert.match(welcomeHtml, /ההרשמה הושלמה/)
+assert.match(welcomeHtml, /chat\.whatsapp\.com\/F1vtwpZK33Z3ZZc3bA03Ie/)
+assert.match(welcomeHtml, /לעמוד הכניסה|\/auth\/google\/attempt/)
+assert.match(welcomeHtml, /תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי\./)
+assert.match(consentHtml, /קוד מלגה \(הנחה מלאה\)/)
+assert.match(consentHtml, /name="scholarshipCode"/)
+assert.match(consentHtml, /קוד להנחה חלקית/)
+
+await denied('/api/coupons', {token:learner})
+const couponCode = 'FULL-' + suffix.toUpperCase()
+const coupon = (await make('/api/coupons', {
+  code: couponCode.toLowerCase(), course: landingCourse.id, maxUses: 1, active: true,
+})).doc
+assert.equal(coupon.code, couponCode)
+
+const couponEmail = 'coupon-' + suffix + '@example.invalid'
+const invalidCoupon = await postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:couponEmail, scholarshipCode:'NO-SUCH-' + suffix,
+})
+assert.equal(invalidCoupon.status, 303)
+assert.match(invalidCoupon.headers.get('location') ?? '', /\/courses\/masa-banishima\/consent\?error=/)
+const invalidLocation = new URL(invalidCoupon.headers.get('location'), 'http://local.invalid')
+assert.match(invalidLocation.searchParams.get('error') ?? '', /קוד המלגה/)
+const noConsent = await read('/admin/api/course-consents?where[email][equals]=' + encodeURIComponent(couponEmail), {token:admin}, 200)
+assert.equal(noConsent.totalDocs, 0)
+
+const redeem = await postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:couponEmail, phone:'050-0000002', scholarshipCode: couponCode.toLowerCase(),
+})
+assert.equal(redeem.status, 303)
+assert.equal(new URL(redeem.headers.get('location') ?? '', 'http://local.invalid').pathname, '/courses/masa-banishima/welcome')
+
+const couponConsents = await read('/admin/api/course-consents?where[email][equals]=' + encodeURIComponent(couponEmail), {token:admin}, 200)
+assert.equal(couponConsents.totalDocs, 1)
+const payments = await read('/admin/api/payments?where[loginEmail][equals]=' + encodeURIComponent(couponEmail), {token:admin}, 200)
+assert.equal(payments.totalDocs, 1)
+assert.equal(payments.docs[0].provider, 'coupon')
+assert.equal(Number(payments.docs[0].sum), 0)
+assert.equal(payments.docs[0].asmachta, 'קופון')
+assert.equal(payments.docs[0].outcome, 'enrolled')
+const learners = await read('/admin/api/users?where[email][equals]=' + encodeURIComponent(couponEmail), {token:admin}, 200)
+assert.equal(learners.totalDocs, 1)
+assert.equal(learners.docs[0].source, 'coupon')
+const enrollments = await read('/admin/api/enrollments?where[user][equals]=' + learners.docs[0].id, {token:admin}, 200)
+assert.equal(enrollments.docs.some(row => (row.course?.id ?? row.course) === landingCourse.id), true)
+const used = await read('/api/coupons/' + coupon.id, {token:admin}, 200)
+assert.equal(used.uses, 1)
+
+const again = await postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:couponEmail, scholarshipCode: couponCode,
+})
+assert.equal(again.status, 303)
+assert.equal(new URL(again.headers.get('location') ?? '', 'http://local.invalid').pathname, '/courses/masa-banishima/welcome')
+const usedAgain = await read('/api/coupons/' + coupon.id, {token:admin}, 200)
+assert.equal(usedAgain.uses, 1)
+const paymentsAgain = await read('/admin/api/payments?where[loginEmail][equals]=' + encodeURIComponent(couponEmail), {token:admin}, 200)
+assert.equal(paymentsAgain.totalDocs, 1)
+
+const exhaustedEmail = 'coupon-ex-' + suffix + '@example.invalid'
+const exhausted = await postConsent({
+  safety:'on', firstName:'עמית', lastName:'בדיקה', email:exhaustedEmail, scholarshipCode: couponCode,
+})
+assert.equal(exhausted.status, 303)
+const exhaustedError = new URL(exhausted.headers.get('location') ?? '', 'http://local.invalid').searchParams.get('error') ?? ''
+assert.match(exhaustedError, /מוצה/)
+
+const openCoupon = (await make('/api/coupons', {
+  code: 'GRANT-' + suffix.toUpperCase(), course: landingCourse.id, maxUses: 1, active: true,
+})).doc
+const adminDenied = await postConsent({
+  safety:'on', firstName:'מנהל', lastName:'בדיקה', email:adminEmail, scholarshipCode: openCoupon.code,
+})
+assert.equal(adminDenied.status, 303)
+assert.match(new URL(adminDenied.headers.get('location') ?? '', 'http://local.invalid').searchParams.get('error') ?? '', /כתובת זו/)
+const openAfter = await read('/api/coupons/' + openCoupon.id, {token:admin}, 200)
+assert.equal(openAfter.uses, 0)
+
+const csvAfter = await query('/admin/api/payments-export', {token:admin})
+assert.equal(csvAfter.status, 200)
+const csvBody = await csvAfter.text()
+assert.match(csvBody, new RegExp(couponEmail.replace('.', '\\.')))
+assert.match(csvBody, /קופון/)
+assert.doesNotMatch(csvBody, new RegExp(couponCode, 'i'))
+console.log('PASS full-discount coupon enrollment, welcome page and CSV export.')
 
 const health = await query('/api/health')
 assert.equal(health.status, 200)

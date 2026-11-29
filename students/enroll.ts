@@ -1,6 +1,6 @@
 import { normalizePhone } from './phone.ts'
 
-export const studentSources = ['manual', 'csv_import', 'smoove_import', 'payment_webhook', 'other'] as const
+export const studentSources = ['manual', 'csv_import', 'smoove_import', 'payment_webhook', 'other', 'coupon'] as const
 export type StudentSource = typeof studentSources[number]
 export const externalIdKeys = ['smooveId', 'brevoId', 'paymentCustomerId'] as const
 export type ExternalIds = Partial<Record<typeof externalIdKeys[number], string | null>>

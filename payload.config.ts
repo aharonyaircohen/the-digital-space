@@ -19,6 +19,7 @@ import { integrationEndpoints } from './integrations/endpoints'
 import { Payments } from './grow/collection'
 import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
+import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
@@ -34,7 +35,7 @@ export default buildConfig({
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -77,6 +78,18 @@ export default buildConfig({
           due: index('domain_events_due_idx').on(table.nextAttemptAt, table.id).where(
             sql`${table.processedAt} IS NULL AND ${table.status} IN ('pending','failed')`,
           ),
+        }),
+      })
+      extendTable({
+        table: schema.tables.coupons,
+        extraConfig: table => ({
+          courseCode: uniqueIndex('coupons_course_code_idx').on(table.course, table.code),
+        }),
+      })
+      extendTable({
+        table: schema.tables.coupon_redemptions,
+        extraConfig: table => ({
+          courseEmail: uniqueIndex('coupon_redemptions_course_email_idx').on(table.course, table.email),
         }),
       })
       return schema
