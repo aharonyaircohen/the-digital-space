@@ -95,14 +95,17 @@ export const EmailTestSends: CollectionConfig = {
   admin: {
     hidden: true,
     useAsTitle: 'recipient',
-    defaultColumns: ['courseEmail', 'admin', 'recipient', 'createdAt'],
+    defaultColumns: ['courseEmail', 'admin', 'recipient', 'status', 'createdAt'],
     description: 'יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.',
   },
   access: {read: admin, create: deny, update: deny, delete: deny},
   fields: [
-    {name: 'courseEmail', type: 'relationship', relationTo: 'course-emails', label: 'תבנית', required: true, index: true},
-    {name: 'admin', type: 'relationship', relationTo: 'users', label: 'מנהל', required: true, index: true},
+    {name: 'courseEmail', type: 'relationship', relationTo: 'course-emails', label: 'תבנית', index: true},
+    {name: 'admin', type: 'relationship', relationTo: 'users', label: 'מנהל', index: true},
     {name: 'recipient', type: 'email', label: 'נמען', required: true},
+    {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'pending', index: true, options: [
+      {value: 'pending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל'},
+    ]},
     {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק', admin: {readOnly: true}},
   ],
 }

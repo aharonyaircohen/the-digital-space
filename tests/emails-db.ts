@@ -354,11 +354,57 @@ try {
   assert.equal(testSent.message, 'נשלח (סימולציה)')
   assert.equal((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n, sendsBefore, 'test send must not write email-sends')
   const {rows: [testAudit]} = await db.query(
-    'SELECT course_email_id, admin_id, recipient FROM email_test_sends WHERE course_email_id=$1', [draftForTest.id])
+    'SELECT course_email_id, admin_id, recipient, status FROM email_test_sends WHERE course_email_id=$1', [draftForTest.id])
   assert.equal(Number(testAudit.course_email_id), Number(draftForTest.id))
   assert.equal(Number(testAudit.admin_id), one)
   assert.equal(testAudit.recipient, 'email-one@example.invalid')
+  assert.equal(testAudit.status, 'sent')
   assert.equal((await db.query('SELECT count(*)::int AS n FROM email_test_sends WHERE course_email_id=$1', [draftForTest.id])).rows[0].n, 1)
+
+  // Concurrent sends by one admin reserve slots atomically: exactly five get through, the rest get 429.
+  const concurrentAdmin = {id: two, email: 'email-two@example.invalid', name: 'Email Two Fixture'}
+  const concurrentInput = {templateId: Number(draftForTest.id), to: concurrentAdmin.email, admin: concurrentAdmin}
+  const enabled = {enabled: true, extraRecipients: []}
+  const calls = await Promise.all(Array.from({length: 7}, () =>
+    sendTestEmail({config: enabled, store: testStore, provider: logProvider, input: concurrentInput})))
+  assert.deepEqual(calls.map(call => call.status).sort((a, b) => a - b), [200, 200, 200, 200, 200, 429, 429])
+  const {rows: concurrentRows} = await db.query('SELECT status, provider_message_id FROM email_test_sends WHERE admin_id=$1', [two])
+  assert.equal(concurrentRows.length, 5)
+  assert.ok(concurrentRows.every(row => row.status === 'sent'))
+  assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: logProvider, input: concurrentInput})).status, 429)
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM email_test_sends WHERE admin_id=$1', [two])).rows[0].n, 5,
+    'a 429 must not insert a sixth row')
+
+  // Failed, ambiguous and thrown provider outcomes all consume a slot and leave failed audit rows.
+  const failingAdminId = await learner('email-test-fail')
+  const failingProvider: EmailProvider = {name: 'fake-fail', dryRun: false,
+    async send() { return {ok: false, code: 'http_500', outcome: 'unknown'} }}
+  const throwingProvider: EmailProvider = {name: 'fake-throw', dryRun: false,
+    async send() { throw new Error('synthetic provider failure') }}
+  const failingInput = {templateId: Number(draftForTest.id), to: 'email-test-fail@example.invalid',
+    admin: {id: failingAdminId, email: 'email-test-fail@example.invalid'}}
+  for (let n = 0; n < 4; n++) {
+    assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: failingProvider, input: failingInput})).status, 502)
+  }
+  assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: throwingProvider, input: failingInput})).status, 502)
+  assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: logProvider, input: failingInput})).status, 429)
+  const {rows: failedRows} = await db.query('SELECT status, provider_message_id FROM email_test_sends WHERE admin_id=$1', [failingAdminId])
+  assert.equal(failedRows.length, 5)
+  assert.ok(failedRows.every(row => row.status === 'failed' && row.provider_message_id === null))
+
+  // Deleting the draft template keeps the audit row and clears its relation instead of blocking the delete.
+  const disposable = await make({key: 'test-send-delete', title: 'Disposable test draft', trigger: 'enrollment', status: 'draft'})
+  const deleteAdminId = await learner('email-test-delete')
+  await sendTestEmail({config: enabled, store: testStore, provider: logProvider, input: {
+    templateId: Number(disposable.id), to: 'email-test-delete@example.invalid',
+    admin: {id: deleteAdminId, email: 'email-test-delete@example.invalid'},
+  }})
+  await payload.delete({collection: 'course-emails', id: disposable.id, overrideAccess: true})
+  const {rows: [keptAudit]} = await db.query(
+    'SELECT course_email_id, status FROM email_test_sends WHERE course_email_id IS NULL AND admin_id=$1 ORDER BY created_at DESC LIMIT 1',
+    [deleteAdminId])
+  assert.equal(keptAudit.course_email_id, null)
+  assert.equal(keptAudit.status, 'sent')
 
   // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
@@ -377,7 +423,7 @@ try {
     writer.release()
   }
   assert.ok((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n > 0)
-  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback, cycle-2 drafts and draft test-send audit.')
+  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback, cycle-2 drafts, draft test-send audit, atomic concurrent rate limiting, failed attempts counted and null-on-delete audit.')
 } finally {
   await payload.destroy()
 }

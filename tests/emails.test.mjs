@@ -6,7 +6,7 @@ import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} 
 import {brevoProvider, classifyNetworkError, emailProvider, logProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
-import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendProvider, testSendSubjectPrefix} from '../emails/test-send.ts'
+import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendProvider, testSendRateLimit, testSendSubjectPrefix} from '../emails/test-send.ts'
 
 const secret = 'synthetic-link-secret-0123456789abcdef'
 const at = iso => new Date(iso)
@@ -181,8 +181,16 @@ function memoryStore({recent = 0, missing = false} = {}) {
   return {
     audits,
     async loadTemplate(id) { return !missing && id === template.id ? template : null },
-    async countRecentByAdmin() { return recent + audits.length },
-    async insertAudit(row) { audits.push(row) },
+    async reserveAttempt(attempt) {
+      if (recent + audits.length >= testSendRateLimit.max) return null
+      audits.push({...attempt, status: 'pending', providerMessageId: null})
+      return audits.length
+    },
+    async finalizeAttempt(id, status, providerMessageId) {
+      const row = audits[id - 1]
+      row.status = status
+      row.providerMessageId = providerMessageId
+    },
   }
 }
 
@@ -190,7 +198,10 @@ test('test send defaults off and validates its settings independently of course 
   assert.deepEqual(readTestSendConfig({}), {enabled: false, extraRecipients: []})
   assert.deepEqual(readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'false'}), {enabled: false, extraRecipients: []})
   assert.throws(() => readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'yes'}), /true or false/)
-  assert.throws(() => readTestSendConfig({EMAIL_TEST_RECIPIENTS: 'not-an-email'}), /EMAIL_TEST_RECIPIENTS/)
+  // With the flag off the admin preview still calls this: malformed recipients never throw.
+  assert.deepEqual(readTestSendConfig({EMAIL_TEST_RECIPIENTS: 'not-an-email'}), {enabled: false, extraRecipients: []})
+  assert.deepEqual(readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'false', EMAIL_TEST_RECIPIENTS: 'not-an-email'}), {enabled: false, extraRecipients: []})
+  assert.throws(() => readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'true', EMAIL_TEST_RECIPIENTS: 'not-an-email'}), /EMAIL_TEST_RECIPIENTS/)
   const on = readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'true', EMAIL_TEST_RECIPIENTS: ' A@Example.invalid ,b@example.invalid'})
   assert.deepEqual(on, {enabled: true, extraRecipients: ['a@example.invalid', 'b@example.invalid']})
   assert.equal(testSendProvider({}).dryRun, true)
@@ -231,7 +242,7 @@ test('test send is 404 when the flag is off and does not write email-sends', asy
   assert.equal(sent.message, 'נשלח (סימולציה)')
   assert.equal(sent.providerMessageId, null)
   assert.equal(store.audits.length, 1)
-  assert.deepEqual(store.audits[0], {templateId: 12, adminId: 9, recipient: 'admin@example.invalid', providerMessageId: null})
+  assert.deepEqual(store.audits[0], {templateId: 12, adminId: 9, recipient: 'admin@example.invalid', status: 'sent', providerMessageId: null})
   assert.equal('insertEmailSend' in store, false)
 })
 
@@ -259,5 +270,17 @@ test('test send rate-limits an admin to 5 in 10 minutes and prefixes the subject
   const failed = {name: 'log', dryRun: true, async send() { return {ok: false, code: 'http_500', outcome: 'unknown'} }}
   const afterFail = memoryStore()
   assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
-  assert.equal(afterFail.audits.length, 0)
+  assert.equal(afterFail.audits.length, 1, 'failed and ambiguous attempts are counted')
+  assert.equal(afterFail.audits[0].status, 'failed')
+  const throwing = {name: 'log', dryRun: true, async send() { throw new Error('synthetic provider failure') }}
+  const afterThrow = memoryStore()
+  assert.equal((await sendTestEmail({config, store: afterThrow, provider: throwing, input})).status, 502)
+  assert.equal(afterThrow.audits.length, 1, 'thrown provider errors are counted too')
+  assert.equal(afterThrow.audits[0].status, 'failed')
+  for (let n = 1; n < testSendRateLimit.max; n++) {
+    assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
+  }
+  assert.equal(afterFail.audits.length, testSendRateLimit.max)
+  assert.equal((await sendTestEmail({config, store: afterFail, provider, input})).status, 429, 'five failures block the next send')
+  assert.equal(afterFail.audits.length, testSendRateLimit.max, 'a 429 does not add a sixth row')
 })

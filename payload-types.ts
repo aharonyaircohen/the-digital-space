@@ -633,9 +633,10 @@ export interface EmailSend {
  */
 export interface EmailTestSend {
   id: number;
-  courseEmail: number | CourseEmail;
-  admin: number | User;
+  courseEmail?: (number | null) | CourseEmail;
+  admin?: (number | null) | User;
   recipient: string;
+  status: 'pending' | 'sent' | 'failed';
   providerMessageId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -1094,6 +1095,7 @@ export interface EmailTestSendsSelect<T extends boolean = true> {
   courseEmail?: T;
   admin?: T;
   recipient?: T;
+  status?: T;
   providerMessageId?: T;
   updatedAt?: T;
   createdAt?: T;
