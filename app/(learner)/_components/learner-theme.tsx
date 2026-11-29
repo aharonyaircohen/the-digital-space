@@ -11,24 +11,77 @@ import { prefixer } from 'stylis'
 const learnerOptions: ThemeOptions = {
   direction: 'rtl',
   palette: {
-    mode: 'light',
-    primary: { main: '#184f48', dark: '#123b36', contrastText: '#ffffff' },
-    background: { default: '#fbfaf5', paper: '#ffffff' },
-    text: { primary: '#172e2c', secondary: '#526b66' },
-    divider: '#dce5dd',
+    mode: 'dark',
+    primary: { main: '#f1b875', dark: '#d49a58', contrastText: '#1a140a' },
+    background: { default: '#101b18', paper: '#efe9db' },
+    text: { primary: '#f6eddc', secondary: '#b9c7b9' },
+    divider: 'rgba(195,218,201,.18)',
+    error: { main: '#e08a6a' },
   },
-  shape: { borderRadius: 14 },
+  shape: { borderRadius: 16 },
   typography: {
-    fontFamily: 'system-ui, Arial, sans-serif',
-    h1: { fontWeight: 800, lineHeight: 1.15 },
-    h2: { fontWeight: 700 },
-    button: { fontWeight: 700, textTransform: 'none' },
+    fontFamily: 'var(--font-body)',
+    h1: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h1)' },
+    h2: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h2)' },
+    h3: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h3)' },
+    h6: { fontFamily: 'var(--font-heading)', fontWeight: 500 },
+    body1: { fontSize: 'var(--fs-body)', lineHeight: 1.75 },
+    button: { fontWeight: 700, textTransform: 'none', fontFamily: 'var(--font-body)' },
   },
   components: {
-    MuiButton: { defaultProps: { disableElevation: true } },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: {
+        root: { minHeight: 44, borderRadius: 'var(--r-pill)' },
+        contained: { backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
+        outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: {
+          backgroundColor: 'var(--paper)', color: 'var(--ink)', backgroundImage: 'none',
+          borderColor: 'var(--line-paper)',
+        },
+      },
+    },
+    MuiCard: {
+      styleOverrides: {
+        root: { backgroundColor: 'var(--paper)', color: 'var(--ink)', backgroundImage: 'none' },
+      },
+    },
+    MuiFormLabel: {
+      styleOverrides: {
+        root: { color: 'var(--ink)', '&.Mui-focused': { color: 'var(--ink)' } },
+      },
+    },
+    MuiFormHelperText: {
+      styleOverrides: { root: { color: 'var(--ink-muted)' } },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: { color: 'var(--ink-muted)', '&.Mui-focused': { color: 'var(--ink)' } },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          color: 'var(--ink)',
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper)' },
+          '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--focus-on-paper)' },
+        },
+      },
+    },
+    MuiSelect: {
+      styleOverrides: { icon: { color: 'var(--ink)' } },
+    },
     MuiCssBaseline: {
       styleOverrides: {
-        ':focus-visible': { outline: '3px solid #936513', outlineOffset: '3px' },
+        'html, body': {
+          backgroundColor: 'var(--night)', color: 'var(--on-night)', fontFamily: 'var(--font-body)',
+        },
+        ':focus-visible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
         'a, p, li, h1, h2, h3, pre': { overflowWrap: 'anywhere' },
       },
     },

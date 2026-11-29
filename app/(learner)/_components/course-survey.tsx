@@ -24,7 +24,7 @@ import {
 } from './course-survey-form'
 
 const fieldId = (stage: Stage, index: number) => `survey-field-${stage}-${index}`
-const labelStyle = {color: 'text.primary', fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.5}
+const labelStyle = {color: 'var(--ink)', fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.5}
 const fieldsetStyle = {border: 0, p: 0, m: 0, minWidth: 0}
 const focusRing = {
   '&.Mui-focusVisible, &:has(input:focus-visible)': {
@@ -36,9 +36,9 @@ function Pill({score, selected}: {score: number; selected: boolean}) {
   return <Box aria-hidden="true" sx={{
     width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: '22px',
     display: 'grid', placeItems: 'center', fontSize: '0.95rem', fontWeight: 700,
-    border: '1px solid', borderColor: selected ? 'primary.main' : 'divider',
-    bgcolor: selected ? 'primary.main' : 'background.paper',
-    color: selected ? 'primary.contrastText' : 'text.primary',
+    border: '1px solid', borderColor: selected ? 'var(--gold)' : 'var(--line-paper)',
+    bgcolor: selected ? 'var(--gold)' : 'var(--paper-2)',
+    color: selected ? 'var(--on-gold)' : 'var(--ink)',
   }}>{score}</Box>
 }
 
@@ -174,7 +174,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
                   slotProps={{input: {'aria-label': String(score), 'aria-describedby': describedBy, 'aria-invalid': !!invalid[i]}}}
                   sx={{p: 0, m: 0, '& .MuiRadio-icon': {m: 0}, ...focusRing}} />)}
               </RadioGroup>
-              <Box id={endsId} sx={{display: 'flex', justifyContent: 'space-between', gap: 1, color: 'text.secondary'}}>
+              <Box id={endsId} sx={{display: 'flex', justifyContent: 'space-between', gap: 1, color: 'var(--ink-muted)'}}>
                 <Typography component="span" variant="caption">{range.min} – {question.low}</Typography>
                 <Typography component="span" variant="caption">{range.max} – {question.high}</Typography>
               </Box>
@@ -213,7 +213,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       <Box sx={{position: {xs: 'sticky', sm: 'static'}, bottom: 0, zIndex: 1, mt: 1,
         mx: {xs: -2, sm: 0}, px: {xs: 2, sm: 0}, py: 1.5,
         pb: {xs: 'calc(12px + env(safe-area-inset-bottom))', sm: 1.5},
-        bgcolor: 'background.paper', borderTop: {xs: '1px solid', sm: 0}, borderColor: 'divider'}}>
+        bgcolor: 'background.paper', borderTop: {xs: '1px solid', sm: 0}, borderColor: 'var(--line-paper)'}}>
         <Stack direction="row" sx={{flexWrap: 'wrap', gap: 1}}>
           <Button type="submit" variant="contained" disabled={busy} sx={{minHeight: 44, flex: '1 1 auto'}}
             endIcon={busy ? <CircularProgress size={18} color="inherit" aria-hidden="true" /> : undefined}>
