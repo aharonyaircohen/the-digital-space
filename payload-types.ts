@@ -468,6 +468,7 @@ export interface Payment {
       )
     | null;
   approveStatus: 'not_configured' | 'queued' | 'retrying' | 'sent' | 'failed';
+  consentStatus?: string | null;
   approvalData?:
     | {
         [k: string]: unknown;
@@ -959,6 +960,7 @@ export interface PaymentsSelect<T extends boolean = true> {
   outcome?: T;
   reviewReason?: T;
   approveStatus?: T;
+  consentStatus?: T;
   approvalData?: T;
   paidAt?: T;
   refundedAt?: T;
