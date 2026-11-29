@@ -10,10 +10,14 @@ const resolve: Endpoint['handler'] = async req => {
   if (req.headers.get('origin') !== origin) throw forbidden()
   const id = learnerRecordId(url.searchParams.get('id') ?? '')
   const resolution = url.searchParams.get('resolution')
-  if (id === null || (resolution !== 'sent' && resolution !== 'resend')) throw new APIError('הבקשה אינה תקינה.', 400, null, true)
+  const confirmation = url.searchParams.get('confirmNotDelivered')
+  if (id === null || (resolution !== 'sent' && resolution !== 'resend') || (confirmation !== null && confirmation !== '1')) {
+    throw new APIError('הבקשה אינה תקינה.', 400, null, true)
+  }
   try {
-    const changed = await resolveEmailSend(req.payload.db.pool, id, resolution)
-    return Response.json({status: changed ? 'resolved' : 'unchanged'}, {headers: {'Cache-Control': 'no-store'}})
+    const status = await resolveEmailSend(req.payload.db.pool, id,
+      {resolution, adminId: Number(req.user.id), confirmedNotDelivered: confirmation === '1'})
+    return Response.json({status}, {status: status === 'confirmation_required' ? 409 : 200, headers: {'Cache-Control': 'no-store'}})
   } catch {
     return Response.json({status: 'unavailable'}, {status: 503, headers: {'Cache-Control': 'no-store'}})
   }

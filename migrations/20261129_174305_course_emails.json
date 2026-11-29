@@ -3164,6 +3164,37 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "first_attempted_at": {
+          "name": "first_attempted_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dedupe_until": {
+          "name": "dedupe_until",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_by_id": {
+          "name": "resolved_by_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resend_confirmed_not_delivered": {
+          "name": "resend_confirmed_not_delivered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -3230,6 +3261,21 @@
           "columns": [
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "email_sends_resolved_by_idx": {
+          "name": "email_sends_resolved_by_idx",
+          "columns": [
+            {
+              "expression": "resolved_by_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -3325,6 +3371,19 @@
           "tableTo": "courses",
           "columnsFrom": [
             "course_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "email_sends_resolved_by_id_users_id_fk": {
+          "name": "email_sends_resolved_by_id_users_id_fk",
+          "tableFrom": "email_sends",
+          "tableTo": "users",
+          "columnsFrom": [
+            "resolved_by_id"
           ],
           "columnsTo": [
             "id"
@@ -4583,6 +4642,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "d7edc597-17d5-4e0b-a041-a5d1cf052478",
+  "id": "7358cc51-23ad-401d-815d-d98da648e514",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

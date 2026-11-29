@@ -590,6 +590,14 @@ export interface EmailSend {
   providerMessageId?: string | null;
   lastError?: string | null;
   idempotencyKey?: string | null;
+  firstAttemptedAt?: string | null;
+  /**
+   * שליחה חוזרת שלא אושרה חייבת לצאת עד המועד הזה, כל עוד Brevo עוד מונע כפילות. אחרת היא חוזרת למצב «לא ידוע».
+   */
+  dedupeUntil?: string | null;
+  resolvedBy?: (number | null) | User;
+  resolvedAt?: string | null;
+  resendConfirmedNotDelivered?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1016,6 +1024,11 @@ export interface EmailSendsSelect<T extends boolean = true> {
   providerMessageId?: T;
   lastError?: T;
   idempotencyKey?: T;
+  firstAttemptedAt?: T;
+  dedupeUntil?: T;
+  resolvedBy?: T;
+  resolvedAt?: T;
+  resendConfirmedNotDelivered?: T;
   updatedAt?: T;
   createdAt?: T;
 }

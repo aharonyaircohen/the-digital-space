@@ -76,6 +76,12 @@ export const EmailSends: CollectionConfig = {
     {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק'},
     {name: 'lastError', type: 'text', label: 'שגיאה אחרונה'},
     {name: 'idempotencyKey', type: 'text', label: 'מפתח מניעת כפילות', admin: {readOnly: true}},
+    {name: 'firstAttemptedAt', type: 'date', label: 'ניסיון ראשון', admin: {readOnly: true, ...dateTime}},
+    {name: 'dedupeUntil', type: 'date', label: 'שליחה חוזרת ללא אישור עד', admin: {readOnly: true, ...dateTime,
+      description: 'שליחה חוזרת שלא אושרה חייבת לצאת עד המועד הזה, כל עוד Brevo עוד מונע כפילות. אחרת היא חוזרת למצב «לא ידוע».'}},
+    {name: 'resolvedBy', type: 'relationship', relationTo: 'users', label: 'טופל על ידי', admin: {readOnly: true}},
+    {name: 'resolvedAt', type: 'date', label: 'טופל ב־', admin: {readOnly: true, ...dateTime}},
+    {name: 'resendConfirmedNotDelivered', type: 'checkbox', label: 'אושר שלא נמסר (נבדק ביומן Brevo)', defaultValue: false, admin: {readOnly: true}},
     {name: 'resolve', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-send-resolve#EmailSendResolve'}}},
   ],
 }

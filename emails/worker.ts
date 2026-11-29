@@ -8,6 +8,10 @@ import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Tri
 export const sendBatch = 200
 export const maxSendAttempts = 3
 export const stuckSendingMinutes = 15
+// Brevo deduplicates a repeated idempotency key for 30 minutes. An admin may release an unknown
+// delivery without confirming it was not delivered only while the retry can still reach Brevo inside
+// that window; 5 minutes of margin cover the cron interval and clock skew.
+export const dedupeWindowMinutes = 25
 export function retryDelaySeconds(attempts: number) {
   return 300 * attempts
 }
@@ -15,7 +19,9 @@ export function retryDelaySeconds(attempts: number) {
 type Template = {id: number; course_id: number; key: string; trigger: Trigger; send_at: Date | null; send_until: Date | null;
   not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string}
 type Candidate = {user_id: number; created_at: Date; email: string; name: string | null; send_id: number | null}
-type Claim = {id: number; attempts: number; idempotency_key: string}
+// Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
+type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
+  subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; deadline: Date | null}
 type Stats = {due: number; sent: number; failed: number; unknown: number; expired: number; skipped: number}
 export type EmailRunSummary = {disabled?: boolean; heldAsUnknown: number; templates: Record<string, Stats>; dryRun: boolean}
 
@@ -25,8 +31,16 @@ function timing(template: Template): Timing {
 
 // Rechecked atomically when a delivery is claimed, using the database clock at that moment:
 // the template is approved and its window open, the course is published, and the learner is
-// active, enrolled, not revoked and not unsubscribed. $1 = template id, $2 = user id.
+// active, enrolled, not revoked, not unsubscribed and (when set) allowlisted. $1 = template id,
+// $2 = user id, $3 = allowlist or null.
 const deadline = `COALESCE(t.send_until, CASE WHEN t.trigger='scheduled' THEN t.send_at + interval '${defaultWindowHours} hours' END, 'infinity'::timestamptz)`
+const allowed = `($3::text[] IS NULL OR lower(btrim(u.email)) = ANY($3::text[]))`
+const claimed = `u.email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title,
+  NULLIF(${deadline}, 'infinity'::timestamptz) AS deadline`
+// Reads the claimed row's recipient and template in the same statement as the claim. Within one
+// statement every subquery sees the same snapshot, so these are the values the claim rechecked.
+const fromClaim = `SELECT k.id, k.attempts, k.idempotency_key, ${claimed}
+  FROM k JOIN course_emails t ON t.id=k.course_email_id JOIN courses c ON c.id=t.course_id JOIN users u ON u.id=k.user_id`
 const eligible = `
   FROM course_emails t
   JOIN courses c ON c.id=t.course_id AND c.state='published'
@@ -36,13 +50,18 @@ const eligible = `
     AND (t.trigger='enrollment' OR t.send_at <= clock_timestamp())
     AND clock_timestamp() < ${deadline}
     AND e.created_at < ${deadline}
-    AND (t.trigger<>'enrollment' OR t.not_before IS NULL OR e.created_at >= t.not_before)`
+    AND (t.trigger<>'enrollment' OR t.not_before IS NULL OR e.created_at >= t.not_before)
+    AND ${allowed}`
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
   const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', last_error='interrupted', updated_at=now()
     WHERE status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
-  return rowCount ?? 0
+  // An unconfirmed admin resend that did not go out while Brevo could still deduplicate it is
+  // ambiguous again: hold it until an admin confirms the original was not delivered.
+  const {rowCount: lapsed} = await pool.query(`UPDATE email_sends SET status='unknown', last_error='resend_window_passed', updated_at=now()
+    WHERE status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
+  return (rowCount ?? 0) + (lapsed ?? 0)
 }
 
 // Sends every approved, open course email to each eligible enrollment at most once. The
@@ -87,31 +106,50 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
     for (const candidate of candidates) {
       if (!qualifies(when, candidate.created_at, now)) continue
       stats.due++
-      const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, template.course_id)
-      const rendered = renderEmail(
-        {subject: template.subject, body: template.body, ctaLabel: template.cta_label, ctaUrl: template.cta_url},
-        {firstName: firstName(candidate.name), courseTitle: template.course_title, courseUrl: courseUrl(serverURL, template.course_id), unsubscribeUrl: link},
-      )
-      if (provider.dryRun) continue
+      if (provider.dryRun) {
+        renderEmail({subject: template.subject, body: template.body, ctaLabel: template.cta_label, ctaUrl: template.cta_url},
+          {firstName: firstName(candidate.name), courseTitle: template.course_title, courseUrl: courseUrl(serverURL, template.course_id),
+            unsubscribeUrl: unsubscribeUrl(serverURL, linkSecret, candidate.user_id, template.course_id)})
+        continue
+      }
+      // The claim rechecks eligibility, approval, the window and the allowlist, and returns the
+      // recipient, template content and deadline as they are now. Delivery uses only those values.
       const {rows: [claim]} = candidate.send_id === null
         ? await pool.query<Claim>(`
-          INSERT INTO email_sends(course_email_id, user_id, course_id, status, attempts, next_attempt_at)
-          SELECT t.id, e.user_id, t.course_id, 'sending', 1, now() ${eligible}
-          ON CONFLICT (course_email_id, user_id) DO NOTHING RETURNING id, attempts, idempotency_key`,
-        [template.id, candidate.user_id])
+          WITH k AS (
+            INSERT INTO email_sends(course_email_id, user_id, course_id, status, attempts, next_attempt_at, first_attempted_at)
+            SELECT t.id, e.user_id, t.course_id, 'sending', 1, now(), now() ${eligible}
+            ON CONFLICT (course_email_id, user_id) DO NOTHING RETURNING id, attempts, idempotency_key, course_email_id, user_id)
+          ${fromClaim}`,
+        [template.id, candidate.user_id, config.allowlist])
         : await pool.query<Claim>(`
-          UPDATE email_sends s SET status='sending', attempts=s.attempts+1, updated_at=now()
-          WHERE s.id=$3 AND s.course_email_id=$1 AND s.user_id=$2 AND s.status='failed' AND s.attempts < $4
-            AND s.next_attempt_at <= clock_timestamp() AND EXISTS (SELECT 1 ${eligible})
-          RETURNING id, attempts, idempotency_key`, [template.id, candidate.user_id, candidate.send_id, maxSendAttempts])
+          WITH k AS (
+            UPDATE email_sends s SET status='sending', attempts=s.attempts+1, first_attempted_at=COALESCE(s.first_attempted_at, now()), updated_at=now()
+            WHERE s.id=$4 AND s.course_email_id=$1 AND s.user_id=$2 AND s.status='failed' AND s.attempts < $5
+              AND s.next_attempt_at <= clock_timestamp() AND (s.dedupe_until IS NULL OR clock_timestamp() < s.dedupe_until)
+              AND EXISTS (SELECT 1 ${eligible})
+            RETURNING id, attempts, idempotency_key, course_email_id, user_id)
+          ${fromClaim}`,
+        [template.id, candidate.user_id, config.allowlist, candidate.send_id, maxSendAttempts])
       if (!claim) continue
       remaining--
-      if (end && clock() >= end) {
+      const content = {subject: claim.subject, body: claim.body, ctaLabel: claim.cta_label, ctaUrl: claim.cta_url}
+      if (!claim.allowed || contentProblems(content).length) {
+        // Unreachable while the claim enforces both, but nothing went to the provider: release the claim.
+        stats.skipped++
+        await pool.query(`UPDATE email_sends SET status='failed', attempts=attempts-1, last_error='blocked_at_claim', next_attempt_at=now(), updated_at=now()
+          WHERE id=$1`, [claim.id])
+        continue
+      }
+      if (claim.deadline && clock() >= claim.deadline) {
         stats.expired++
         await pool.query(`UPDATE email_sends SET status='expired', last_error='window_closed', updated_at=now() WHERE id=$1`, [claim.id])
         continue
       }
-      const result = await provider.send({...rendered, to: {email: candidate.email.trim(), name: candidate.name ?? ''},
+      const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, template.course_id)
+      const rendered = renderEmail(content,
+        {firstName: firstName(claim.name), courseTitle: claim.course_title, courseUrl: courseUrl(serverURL, template.course_id), unsubscribeUrl: link})
+      const result = await provider.send({...rendered, to: {email: claim.email.trim(), name: claim.name ?? ''},
         unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key})
       if (result.ok) {
         stats.sent++
@@ -132,15 +170,32 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
   return summary
 }
 
-// Admin reconciliation for held deliveries. 'sent' records a delivery confirmed in the provider log;
-// 'resend' releases it for one more attempt with the same idempotency key.
-export async function resolveEmailSend(pool: Pool, id: number, resolution: 'sent' | 'resend') {
-  const {rowCount} = resolution === 'sent'
-    ? await pool.query(`UPDATE email_sends SET status='sent', sent_at=COALESCE(sent_at, now()), last_error='confirmed_by_admin', updated_at=now()
-      WHERE id=$1 AND status IN ('unknown','dead')`, [id])
-    : await pool.query(`UPDATE email_sends SET status='failed', attempts=0, next_attempt_at=now(), last_error='released_by_admin', updated_at=now()
-      WHERE id=$1 AND status IN ('unknown','dead')`, [id])
-  return (rowCount ?? 0) > 0
+// Admin reconciliation for held deliveries. 'sent' records a delivery confirmed in the provider log.
+// 'resend' releases it for one more attempt with the same idempotency key. Releasing an 'unknown'
+// delivery needs the admin's confirmation that the Brevo log shows it was NOT delivered, unless Brevo
+// can still deduplicate the key (within dedupeWindowMinutes of the first attempt); such an unconfirmed
+// release lapses back to 'unknown' if it is not retried inside that window. Every resolution records
+// the admin and the time. 'dead' deliveries were refused by the provider, so they need no confirmation.
+export type Resolution = {resolution: 'sent' | 'resend'; adminId: number; confirmedNotDelivered?: boolean}
+export type ResolveResult = 'resolved' | 'unchanged' | 'confirmation_required'
+export async function resolveEmailSend(pool: Pool, id: number, {resolution, adminId, confirmedNotDelivered = false}: Resolution): Promise<ResolveResult> {
+  if (resolution === 'sent') {
+    const {rowCount} = await pool.query(`UPDATE email_sends SET status='sent', sent_at=COALESCE(sent_at, now()), last_error='confirmed_by_admin',
+      resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead')`, [id, adminId])
+    return (rowCount ?? 0) > 0 ? 'resolved' : 'unchanged'
+  }
+  const window = `s.first_attempted_at + interval '${dedupeWindowMinutes} minutes'`
+  const {rows: [row]} = await pool.query<{released: boolean; held: boolean}>(`
+    WITH target AS (SELECT id, status, first_attempted_at FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') FOR UPDATE),
+    released AS (
+      UPDATE email_sends s SET status='failed', attempts=0, next_attempt_at=now(), last_error='released_by_admin',
+        resolved_by_id=$2, resolved_at=now(), resend_confirmed_not_delivered=$3,
+        dedupe_until=CASE WHEN target.status='unknown' AND NOT $3 THEN ${window} END, updated_at=now()
+      FROM target WHERE s.id=target.id
+        AND (target.status='dead' OR $3 OR (s.first_attempted_at IS NOT NULL AND now() < ${window}))
+      RETURNING s.id)
+    SELECT EXISTS (SELECT 1 FROM released) AS released, EXISTS (SELECT 1 FROM target) AS held`, [id, adminId, confirmedNotDelivered])
+  return row.released ? 'resolved' : row.held ? 'confirmation_required' : 'unchanged'
 }
 
 type HealthReader = {query: (text: string) => Promise<{rows: Array<{unknown: number; stuck: number}>}>}

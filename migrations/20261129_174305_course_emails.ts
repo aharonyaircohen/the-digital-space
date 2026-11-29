@@ -44,6 +44,11 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     "provider_message_id" varchar,
     "last_error" varchar,
     "idempotency_key" varchar DEFAULT gen_random_uuid() NOT NULL,
+    "first_attempted_at" timestamp(3) with time zone,
+    "dedupe_until" timestamp(3) with time zone,
+    "resolved_by_id" integer,
+    "resolved_at" timestamp(3) with time zone,
+    "resend_confirmed_not_delivered" boolean DEFAULT false,
     "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
     "created_at" timestamp(3) with time zone DEFAULT now() NOT NULL
   );
@@ -54,6 +59,9 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
   ALTER TABLE "email_sends" ADD CONSTRAINT "email_sends_course_id_courses_id_fk"
     FOREIGN KEY ("course_id") REFERENCES "public"."courses"("id") ON DELETE restrict ON UPDATE no action;
+  ALTER TABLE "email_sends" ADD CONSTRAINT "email_sends_resolved_by_id_users_id_fk"
+    FOREIGN KEY ("resolved_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+  CREATE INDEX "email_sends_resolved_by_idx" ON "email_sends" USING btree ("resolved_by_id");
   CREATE INDEX "email_sends_course_email_idx" ON "email_sends" USING btree ("course_email_id");
   CREATE INDEX "email_sends_user_idx" ON "email_sends" USING btree ("user_id");
   CREATE INDEX "email_sends_course_idx" ON "email_sends" USING btree ("course_id");
@@ -77,8 +85,10 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 }
 
 // Rolling back must never erase who was emailed or who unsubscribed. Refuse while either exists;
-// export or deliberately clear that data first.
+// export or deliberately clear that data first. Payload runs this inside one transaction; the locks
+// stop the worker or an unsubscribe from writing history between the check and the drop.
 export async function down({ db }: MigrateDownArgs): Promise<void> {
+  await db.execute(sql`LOCK TABLE "email_sends", "enrollments" IN ACCESS EXCLUSIVE MODE`)
   const {rows: [history]} = await db.execute(sql`
     SELECT (SELECT count(*) FROM email_sends)::int AS sends,
       (SELECT count(*) FROM enrollments WHERE emails_unsubscribed_at IS NOT NULL)::int AS unsubscribes`)
