@@ -2,6 +2,7 @@ import {APIError, type Endpoint} from 'payload'
 import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
 import {consentLabelsForPayments} from './payment-consent'
+import {latestMarketingOptInByEmail, normalizeMarketingEmail} from './marketing-opt-in'
 
 type PayerRow = {
   provider: string
@@ -26,15 +27,28 @@ export async function buildPayersCsv(pool: Pool) {
     WHERE p.provider IN ('grow', 'coupon') AND p.paid_at IS NOT NULL AND p.refunded_at IS NULL
       AND p.outcome IN ('enrolled', 'already_enrolled')
     ORDER BY p.paid_at DESC, p.id DESC`) as {rows: PayerRow[]}
-  const labels = await consentLabelsForPayments(pool, rows.map(row => ({
+  const payments = rows.map(row => ({
     provider: row.provider,
     courseId: row.course_id,
     loginEmail: row.login_email,
     payerEmail: row.payer_email,
     paidAt: row.paid_at,
-  })))
+  }))
+  const labels = await consentLabelsForPayments(pool, payments)
+  const emails = [...new Set(rows.flatMap(row => [row.login_email, row.payer_email].map(normalizeMarketingEmail).filter(Boolean)))]
+  const marketing = await latestMarketingOptInByEmail(pool, emails)
+  const marketingLabel = (row: PayerRow) => {
+    const login = normalizeMarketingEmail(row.login_email)
+    const payer = normalizeMarketingEmail(row.payer_email)
+    // Use the login/account email's latest status first. Only if that email has no consent
+    // record and is not unsubscribed may we fall back to the payer email's latest status.
+    const loginRecord = login ? marketing.get(login) : undefined
+    const payerRecord = payer ? marketing.get(payer) : undefined
+    const matching = loginRecord ?? (payer && payer !== login ? payerRecord : undefined)
+    return matching?.optedIn ? `כן, ${matching.email}` : 'לא'
+  }
   return encodeStudentCsv(
-    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה'],
+    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה', 'הסכמה לדיוור'],
     rows.map((row, index) => [
       row.paid_at ? new Date(row.paid_at).toISOString() : '',
       row.course ?? '',
@@ -45,6 +59,7 @@ export async function buildPayersCsv(pool: Pool) {
       outcomeLabels[row.outcome] ?? row.outcome,
       row.provider === 'coupon' ? 'קופון' : (row.asmachta ?? ''),
       labels[index],
+      marketingLabel(row),
     ]),
   )
 }
