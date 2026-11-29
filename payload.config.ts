@@ -21,6 +21,7 @@ import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
+import { CourseEmails, EmailSends } from './emails/collections'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -35,7 +36,7 @@ export default buildConfig({
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -60,6 +61,8 @@ export default buildConfig({
       for (const name of ['userId', 'courseId', 'attempts']) {
         outbox[name] = {...outbox[name], type: 'integer'}
       }
+      const sends = adapter.rawTables.email_sends.columns
+      sends.attempts = {...sends.attempts, type: 'integer'}
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {

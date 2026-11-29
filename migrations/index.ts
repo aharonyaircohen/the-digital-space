@@ -13,6 +13,7 @@ import * as migration_20261128_190855_unique_smoove_id from './20261128_190855_u
 import * as migration_20261129_080808_grow_payments from './20261129_080808_grow_payments';
 import * as migration_20261129_151200_course_consents from './20261129_151200_course_consents';
 import * as migration_20261129_161500_coupons from './20261129_161500_coupons';
+import * as migration_20261129_171429_course_emails from './20261129_171429_course_emails';
 
 export const migrations = [
   {
@@ -78,16 +79,21 @@ export const migrations = [
   {
     up: migration_20261129_080808_grow_payments.up,
     down: migration_20261129_080808_grow_payments.down,
-    name: '20261129_080808_grow_payments'
+    name: '20261129_080808_grow_payments',
   },
   {
     up: migration_20261129_151200_course_consents.up,
     down: migration_20261129_151200_course_consents.down,
-    name: '20261129_151200_course_consents'
+    name: '20261129_151200_course_consents',
   },
   {
     up: migration_20261129_161500_coupons.up,
     down: migration_20261129_161500_coupons.down,
-    name: '20261129_161500_coupons'
+    name: '20261129_161500_coupons',
   },
-]
+  {
+    up: migration_20261129_171429_course_emails.up,
+    down: migration_20261129_171429_course_emails.down,
+    name: '20261129_171429_course_emails'
+  },
+];

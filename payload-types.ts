@@ -81,6 +81,8 @@ export interface Config {
     coupons: Coupon;
     'coupon-redemptions': CouponRedemption;
     'coupon-guesses': CouponGuess;
+    'course-emails': CourseEmail;
+    'email-sends': EmailSend;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -102,6 +104,8 @@ export interface Config {
     coupons: CouponsSelect<false> | CouponsSelect<true>;
     'coupon-redemptions': CouponRedemptionsSelect<false> | CouponRedemptionsSelect<true>;
     'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
+    'course-emails': CourseEmailsSelect<false> | CourseEmailsSelect<true>;
+    'email-sends': EmailSendsSelect<false> | EmailSendsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -291,6 +295,7 @@ export interface Enrollment {
   id: number;
   revokedAt?: string | null;
   revokedReason?: string | null;
+  emailsUnsubscribedAt?: string | null;
   course: number | Course;
   user: number | User;
   updatedAt: string;
@@ -523,6 +528,67 @@ export interface CouponGuess {
   createdAt: string;
 }
 /**
+ * מיילים שהפורטל שולח ללומדים. רק מייל במצב «מאושר» נשלח, ורק כשהשליחה מופעלת בשרת. כל לומד מקבל כל מייל פעם אחת לכל היותר.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-emails".
+ */
+export interface CourseEmail {
+  id: number;
+  course: number | Course;
+  /**
+   * מזהה קבוע וייחודי בקורס, למשל day-1.
+   */
+  key: string;
+  title: string;
+  status: 'draft' | 'approved' | 'paused';
+  trigger: 'enrollment' | 'scheduled';
+  /**
+   * למייל מתוזמן. מי שנרשם אחרי המועד מקבל את המייל עד סוף חלון השליחה.
+   */
+  sendAt?: string | null;
+  /**
+   * ריק: 12 שעות אחרי מועד השליחה. במייל הרשמה, ריק: ללא הגבלה.
+   */
+  sendUntil?: string | null;
+  /**
+   * במייל הרשמה: הרשמות לפני המועד הזה לא יקבלו אותו.
+   */
+  notBefore?: string | null;
+  subject: string;
+  /**
+   * טקסט רגיל. שורה ריקה מפרידה פסקאות. שדות: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. סימון [[...]] מסמן פרט חסר וחוסם אישור.
+   */
+  body: string;
+  ctaLabel?: string | null;
+  /**
+   * למשל {{courseUrl}}, או קישור זום.
+   */
+  ctaUrl?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * רשומה אחת לכל לומד ומייל. «בשליחה» שנתקע מחייב בדיקה ידנית; המערכת לא שולחת אותו שוב.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-sends".
+ */
+export interface EmailSend {
+  id: number;
+  courseEmail: number | CourseEmail;
+  user: number | User;
+  course: number | Course;
+  status: 'sending' | 'sent' | 'failed' | 'dead';
+  attempts: number;
+  nextAttemptAt?: string | null;
+  sentAt?: string | null;
+  providerMessageId?: string | null;
+  lastError?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -601,6 +667,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'coupon-guesses';
         value: number | CouponGuess;
+      } | null)
+    | ({
+        relationTo: 'course-emails';
+        value: number | CourseEmail;
+      } | null)
+    | ({
+        relationTo: 'email-sends';
+        value: number | EmailSend;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -729,6 +803,7 @@ export interface LessonsSelect<T extends boolean = true> {
 export interface EnrollmentsSelect<T extends boolean = true> {
   revokedAt?: T;
   revokedReason?: T;
+  emailsUnsubscribedAt?: T;
   course?: T;
   user?: T;
   updatedAt?: T;
@@ -897,6 +972,43 @@ export interface CouponRedemptionsSelect<T extends boolean = true> {
 export interface CouponGuessesSelect<T extends boolean = true> {
   ip?: T;
   email?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-emails_select".
+ */
+export interface CourseEmailsSelect<T extends boolean = true> {
+  course?: T;
+  key?: T;
+  title?: T;
+  status?: T;
+  trigger?: T;
+  sendAt?: T;
+  sendUntil?: T;
+  notBefore?: T;
+  subject?: T;
+  body?: T;
+  ctaLabel?: T;
+  ctaUrl?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-sends_select".
+ */
+export interface EmailSendsSelect<T extends boolean = true> {
+  courseEmail?: T;
+  user?: T;
+  course?: T;
+  status?: T;
+  attempts?: T;
+  nextAttemptAt?: T;
+  sentAt?: T;
+  providerMessageId?: T;
+  lastError?: T;
   updatedAt?: T;
   createdAt?: T;
 }
