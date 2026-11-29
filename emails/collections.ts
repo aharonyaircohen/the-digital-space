@@ -87,3 +87,23 @@ export const EmailSends: CollectionConfig = {
     {name: 'resolve', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-send-resolve#EmailSendResolve'}}},
   ],
 }
+
+export const EmailTestSends: CollectionConfig = {
+  slug: 'email-test-sends',
+  labels: {singular: 'שליחת ניסיון', plural: 'יומן שליחות ניסיון'},
+  defaultSort: '-createdAt',
+  admin: {
+    hidden: true,
+    useAsTitle: 'recipient',
+    defaultColumns: ['courseEmail', 'admin', 'recipient', 'createdAt'],
+    description: 'יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.',
+  },
+  access: {read: admin, create: deny, update: deny, delete: deny},
+  fields: [
+    {name: 'courseEmail', type: 'relationship', relationTo: 'course-emails', label: 'תבנית', required: true, index: true},
+    {name: 'admin', type: 'relationship', relationTo: 'users', label: 'מנהל', required: true, index: true},
+    {name: 'recipient', type: 'email', label: 'נמען', required: true},
+    {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק', admin: {readOnly: true}},
+  ],
+}
+

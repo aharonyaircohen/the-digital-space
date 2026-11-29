@@ -7,6 +7,7 @@ import { unsubscribeUrl, verifyUnsubscribe } from '../emails/links'
 import { seedDraftEmail } from '../emails/seed-draft'
 import { masaCycle2Emails } from '../emails/masa-cycle2'
 import { logProvider, type EmailProvider, type SendResult } from '../emails/provider'
+import { sendTestEmail, testSendStore } from '../emails/test-send'
 import { dedupeWindowMinutes, emailHealth, holdInterruptedSends, maxSendAttempts, resolveEmailSend, unsubscribeEnrollment, workEmails } from '../emails/worker'
 import { down as courseEmailsDown } from '../migrations/20261129_174305_course_emails'
 import { enrollStudent } from '../students/postgres'
@@ -339,6 +340,26 @@ try {
     seeder.release()
   }
 
+  // A draft template can be test-sent: an audit row is written and email-sends is left untouched.
+  const draftForTest = await make({key: 'test-send-draft', title: 'Test send draft', trigger: 'enrollment', status: 'draft'})
+  const sendsBefore = (await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n
+  const testStore = testSendStore(db)
+  const testAdmin = {id: one, email: 'email-one@example.invalid', name: 'Email One Fixture'}
+  const testInput = {templateId: Number(draftForTest.id), to: testAdmin.email, admin: testAdmin}
+  assert.equal((await sendTestEmail({config: {enabled: false, extraRecipients: []}, store: testStore, provider: logProvider, input: testInput})).status, 404)
+  assert.equal((await sendTestEmail({config: {enabled: true, extraRecipients: []}, store: testStore, provider: logProvider,
+    input: {...testInput, to: 'other@example.invalid'}})).status, 403)
+  const testSent = await sendTestEmail({config: {enabled: true, extraRecipients: []}, store: testStore, provider: logProvider, input: testInput})
+  assert.equal(testSent.status, 200)
+  assert.equal(testSent.message, 'נשלח (סימולציה)')
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n, sendsBefore, 'test send must not write email-sends')
+  const {rows: [testAudit]} = await db.query(
+    'SELECT course_email_id, admin_id, recipient FROM email_test_sends WHERE course_email_id=$1', [draftForTest.id])
+  assert.equal(Number(testAudit.course_email_id), Number(draftForTest.id))
+  assert.equal(Number(testAudit.admin_id), one)
+  assert.equal(testAudit.recipient, 'email-one@example.invalid')
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM email_test_sends WHERE course_email_id=$1', [draftForTest.id])).rows[0].n, 1)
+
   // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
   const rollBack = (before?: (tx: {execute: (query: unknown) => Promise<unknown>}) => Promise<unknown>) =>
@@ -356,7 +377,7 @@ try {
     writer.release()
   }
   assert.ok((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n > 0)
-  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback and cycle-2 drafts.')
+  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback, cycle-2 drafts and draft test-send audit.')
 } finally {
   await payload.destroy()
 }
