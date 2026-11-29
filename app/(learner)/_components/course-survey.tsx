@@ -133,7 +133,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
     {copy.intro && <Typography sx={{mt: 1, whiteSpace: 'pre-wrap'}}>{copy.intro}</Typography>}
     <Stack component="form" spacing={2} onSubmit={submit} noValidate sx={{mt: 2}}>
       {progress.show && <Box>
-        <Typography component="p" role="status" sx={{fontSize: '0.875rem', color: 'text.secondary'}}>{progress.label}</Typography>
+        <Typography component="p" role="status" sx={{fontSize: '0.875rem', color: 'var(--ink-muted)'}}>{progress.label}</Typography>
         <LinearProgress variant="determinate" value={progress.percent} aria-label={progress.label} sx={{mt: 0.75, height: 8, borderRadius: 4}} />
       </Box>}
       {missing.length > 0 && <Alert severity="error" tabIndex={-1} role="alert" sx={{'& ul': {m: 0, pr: 2}}}>

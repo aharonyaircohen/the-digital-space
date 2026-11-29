@@ -66,7 +66,7 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
         gap: 0.25, alignItems: 'stretch', '& .MuiButton-root': { minHeight: 44, minWidth: 44, justifyContent: 'flex-start', textAlign: 'start', whiteSpace: 'normal' } }}>
         <Button href="/learn" aria-current={isCurrentCoursesHome(pathname) ? 'page' : undefined}>הקורסים שלי</Button>
         {courses.map(course => <Button key={course.id} href={`/learn/${course.id}`} aria-current={isCurrentCourse(pathname, course.id) ? 'page' : undefined}
-          sx={{ paddingInlineStart: 2, color: 'text.secondary' }}>{course.title}</Button>)}
+          sx={{ paddingInlineStart: 2, color: 'var(--ink-muted)' }}>{course.title}</Button>)}
         {sampleAvailable && <Button href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
           כניסה לדוגמת דממה חיה
         </Button>}

@@ -8,6 +8,11 @@ import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
 import { prefixer } from 'stylis'
 
+/** MUI's ButtonBase reset (`outline: 0`) beats the global :focus-visible rule; restate the ring on the class MUI adds. */
+const focusVisibleRing = {
+  '&.Mui-focusVisible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
+} as const
+
 /** Colors and focus for warm paper surfaces sitting on the night frame. */
 const paperSurfaceStyles = {
   backgroundColor: 'var(--paper)',
@@ -58,11 +63,13 @@ const learnerOptions: ThemeOptions = {
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: { minHeight: 44, borderRadius: 'var(--r-pill)' },
+        root: { minHeight: 44, borderRadius: 'var(--r-pill)', ...focusVisibleRing },
         contained: { backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
         outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
       },
     },
+    MuiIconButton: { styleOverrides: { root: focusVisibleRing } },
+    MuiButtonBase: { styleOverrides: { root: focusVisibleRing } },
     MuiPaper: { styleOverrides: { root: paperSurfaceStyles } },
     MuiCard: { styleOverrides: { root: paperSurfaceStyles } },
     MuiDrawer: { styleOverrides: { paper: paperSurfaceStyles } },
@@ -101,6 +108,8 @@ const learnerOptions: ThemeOptions = {
       styleOverrides: {
         'html, body': {
           backgroundColor: 'var(--night)', color: 'var(--on-night)', fontFamily: 'var(--font-body)',
+          '--mui-palette-text-primary': 'var(--on-night)',
+          '--mui-palette-text-secondary': 'var(--on-night-muted)',
         },
         ':focus-visible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
         'a, p, li, h1, h2, h3, pre': { overflowWrap: 'anywhere' },
@@ -108,7 +117,8 @@ const learnerOptions: ThemeOptions = {
     },
   },
 }
-const theme = createTheme(learnerOptions)
+// cssVariables so sx={{ color: 'text.secondary' }} emits var(--mui-palette-text-*), which paper remaps to ink.
+const theme = createTheme({ ...learnerOptions, cssVariables: true })
 const { palette, ...sharedOptions } = learnerOptions
 const previewTheme = createTheme({
   ...sharedOptions,
@@ -147,11 +157,14 @@ export const themeModeStorageKey = 'tdspace-preview-theme'
 const cache = { key: 'mui-rtl', stylisPlugins: [prefixer, rtlPlugin] }
 
 export function LearnerTheme({ children, previewEnabled = false }: { children: ReactNode; previewEnabled?: boolean }) {
-  return <AppRouterCacheProvider options={cache}>
-    <ThemeProvider theme={previewEnabled ? previewTheme : theme} defaultMode="system" modeStorageKey={themeModeStorageKey} disableTransitionOnChange>
-      <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
-    </ThemeProvider>
-  </AppRouterCacheProvider>
+  const provider = previewEnabled
+    ? <ThemeProvider theme={previewTheme} defaultMode="system" modeStorageKey={themeModeStorageKey} disableTransitionOnChange>
+        <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
+      </ThemeProvider>
+    : <ThemeProvider theme={theme} defaultMode="dark" disableTransitionOnChange>
+        <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
+      </ThemeProvider>
+  return <AppRouterCacheProvider options={cache}>{provider}</AppRouterCacheProvider>
 }
 
 function ColorModeIcon({ mode }: {mode: 'system' | 'light' | 'dark'}) {

@@ -27,6 +27,7 @@ function Fixture() {
           <Typography data-testid="course-type" component="p" color="text.secondary">קורס טקסט ומסמכים</Typography>
           <Typography data-testid="course-title" component="h2" variant="h6">קורס ראשון לדוגמה</Typography>
           <Typography data-testid="course-description" color="text.secondary">תיאור סינתטי של הקורס לצילום המסך.</Typography>
+          <Typography data-testid="survey-progress" component="p" role="status" sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>נענו 0 מתוך 5</Typography>
           <Button data-testid="paper-text-button" variant="text">דילוג והמשך לקורס</Button>
           <Link href="#lesson" underline="hover" data-testid="paper-link">שיעור ראשון לדוגמה</Link>
         </CardContent>

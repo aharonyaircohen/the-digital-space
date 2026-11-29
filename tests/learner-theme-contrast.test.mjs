@@ -152,6 +152,12 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
     assert.ok(contrast(descriptionColor, paperBg) >= 4.5, `description ${descriptionColor} on ${paperBg} is ${contrast(descriptionColor, paperBg).toFixed(2)}`)
     assert.ok(contrast(typeColor, paperBg) >= 4.5, `course type ${typeColor} on ${paperBg} is ${contrast(typeColor, paperBg).toFixed(2)}`)
 
+    const surveyProgress = document.querySelector('[data-testid="survey-progress"]')
+    assert.ok(surveyProgress, 'survey progress label')
+    const surveyColor = isInkFamily(computed(surveyProgress).color, computed(courseCard))
+    const surveyContrast = contrast(surveyColor, paperBg)
+    assert.ok(surveyContrast >= 4.5, `survey progress ${surveyColor} on ${paperBg} is ${surveyContrast.toFixed(2)}:1`)
+
     const paperButton = document.querySelector('[data-testid="paper-text-button"]')
     const paperLink = document.querySelector('[data-testid="paper-link"]')
     const buttonColor = isInkFamily(computed(paperButton).color, computed(courseCard))
@@ -217,19 +223,31 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
 
     const paperLinkFocus = document.querySelector('[data-testid="paper-link"]')
     const paperButtonFocus = document.querySelector('[data-testid="paper-text-button"]')
+    const nightButton = document.querySelector('[data-testid="night-button"]')
     paperLinkFocus.focus({ focusVisible: true })
     paperButtonFocus.focus({ focusVisible: true })
-    // happy-dom may not apply :focus-visible; the inherited --focus token was already asserted above.
+    // happy-dom may not apply :focus-visible; add the class MUI uses for keyboard focus.
+    paperButtonFocus.classList.add('Mui-focusVisible')
+    nightButton.classList.add('Mui-focusVisible')
     assert.match(styleText, /:focus-visible[^{]*\{[^}]*var\(--focus\)/, 'night and paper focus rings share var(--focus)')
-    const linkOutline = computed(paperLinkFocus).outlineColor
-    const buttonOutline = computed(paperButtonFocus).outlineColor
-    for (const color of [linkOutline, buttonOutline]) {
-      const usable = color && !['transparent', 'initial', 'none', 'currentcolor', 'invert', 'rgb(0, 0, 0)', 'rgba(0, 0, 0, 0)'].includes(color.toLowerCase())
-      if (usable) {
-        assert.ok(contrast(color, paperBg) >= 3, `focus-visible outline ${color}`)
-        assert.notEqual(resolveColor(computed(courseCard), color).toLowerCase(), gold.toLowerCase())
-      }
-    }
+    assert.match(styleText, /Mui-focusVisible[^{]*\{[^}]*var\(--focus\)/, 'Mui-focusVisible restates var(--focus) on buttons')
+
+    const terra = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#8c482b')
+    const paperRing = computed(paperButtonFocus)
+    assert.notEqual(paperRing.outlineStyle, 'none', `paper button outline-style is ${paperRing.outlineStyle}`)
+    assert.ok(paperRing.outlineStyle && paperRing.outlineStyle !== '', 'paper button has an outline-style')
+    const paperRingColor = resolveColor(paperStyles, paperRing.outlineColor)
+    assert.equal(paperRingColor.toLowerCase(), terra.toLowerCase(), `paper button ring is terra (got ${paperRingColor})`)
+    const paperRingContrast = contrast(paperRingColor, paperBg)
+    assert.ok(paperRingContrast >= 3, `paper button ring ${paperRingColor} on ${paperBg} is ${paperRingContrast.toFixed(2)}:1`)
+
+    const nightFrame = document.querySelector('[data-testid="night-frame"]')
+    const nightStyles = computed(nightFrame)
+    const nightRing = computed(nightButton)
+    assert.notEqual(nightRing.outlineStyle, 'none', `night button outline-style is ${nightRing.outlineStyle}`)
+    assert.ok(nightRing.outlineStyle && nightRing.outlineStyle !== '', 'night button has an outline-style')
+    const nightRingColor = resolveColor(nightStyles, nightRing.outlineColor)
+    assert.equal(nightRingColor.toLowerCase(), gold.toLowerCase(), `night button ring is gold (got ${nightRingColor})`)
 
     const nightLink = document.querySelector('[data-testid="night-link"]')
     const nightFocus = resolveColor(computed(nightLink.parentElement), cssVar(computed(document.body), '--focus') || cssVar(computed(document.documentElement), '--focus'))
