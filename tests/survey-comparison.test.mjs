@@ -65,7 +65,11 @@ test('a skipped opening response is treated as missing opening', () => {
 
 const stableKeys = ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep']
 // Synthetic legacy snapshot: the approved wording/ranges, before keys were added.
-const legacyOpeningQuestions = masaOpeningQuestions.map(({key, ...question}) => question)
+const legacyOpeningQuestions = masaOpeningQuestions.map(question => {
+  const copy = {...question}
+  delete copy.key
+  return copy
+})
 const closingScaleAnswers = masaClosingQuestions.map((question, index) => question.kind === 'scale' ? index : null)
 const legacyOpeningAnswers = masaOpeningQuestions.map((question, index) => question.kind === 'scale' ? 10 - index : 'הערה')
 
