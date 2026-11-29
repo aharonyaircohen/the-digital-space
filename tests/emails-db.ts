@@ -5,7 +5,8 @@ import type { EmailConfig } from '../emails/config'
 import { unsubscribeUrl, verifyUnsubscribe } from '../emails/links'
 import { masaCycle2Emails } from '../emails/masa-cycle2'
 import { logProvider, type EmailProvider, type SendResult } from '../emails/provider'
-import { maxSendAttempts, unsubscribeEnrollment, workEmails } from '../emails/worker'
+import { emailHealth, holdInterruptedSends, maxSendAttempts, resolveEmailSend, unsubscribeEnrollment, workEmails } from '../emails/worker'
+import { down as courseEmailsDown } from '../migrations/20261129_174305_course_emails'
 import { enrollStudent } from '../students/postgres'
 
 const payload = await getPayload({config})
@@ -94,25 +95,91 @@ try {
   assert.deepEqual(lateCatchUp.sent, ['email-catch-up@example.invalid:opening'])
   assert.ok(catchUp)
 
-  // Transient failures retry after a delay up to the cap; permanent failures stop at once.
+  // Clearly-not-accepted failures (429, connect refused) retry after a delay up to the cap and never
+  // before next_attempt_at; rejections stop at once.
   await make({key: 'flaky', title: 'Flaky', trigger: 'enrollment', status: 'approved'})
-  const flaky = fakeProvider(to => to.startsWith('email-one') ? {ok: false, code: 'http_400', permanent: true} : {ok: false, code: 'http_503', permanent: false})
+  const flaky = fakeProvider(to => to.startsWith('email-one') ? {ok: false, code: 'http_400', outcome: 'rejected'} : {ok: false, code: 'http_429', outcome: 'retry'})
   await workEmails(db, settings, flaky.provider)
-  const statuses = async () => Object.fromEntries((await db.query(`SELECT u.email, s.status, s.attempts, s.last_error FROM email_sends s JOIN users u ON u.id=s.user_id
-    JOIN course_emails t ON t.id=s.course_email_id WHERE t.key='flaky' AND t.course_id=$1`, [course.id])).rows.map(row => [row.email, row]))
-  assert.equal((await statuses())['email-one@example.invalid'].status, 'dead')
-  assert.equal((await statuses())['email-two@example.invalid'].status, 'failed')
+  const statuses = async (key: string) => Object.fromEntries((await db.query(`SELECT u.email, s.id, s.status, s.attempts, s.last_error, s.idempotency_key
+    FROM email_sends s JOIN users u ON u.id=s.user_id JOIN course_emails t ON t.id=s.course_email_id WHERE t.key=$2 AND t.course_id=$1`, [course.id, key])).rows.map(row => [row.email, row]))
+  assert.equal((await statuses('flaky'))['email-one@example.invalid'].status, 'dead')
+  assert.equal((await statuses('flaky'))['email-two@example.invalid'].status, 'failed')
   const immediate = fakeProvider()
   await workEmails(db, settings, immediate.provider)
   assert.ok(!immediate.sent.some(item => item.endsWith(':flaky')), 'retries wait for next_attempt_at')
+  // Even a run that believes it is later cannot claim a retry before the database clock reaches next_attempt_at.
+  const futureRun = fakeProvider()
+  await workEmails(db, settings, futureRun.provider, new Date(Date.now() + 2 * hour))
+  assert.ok(!futureRun.sent.some(item => item.endsWith(':flaky')), 'the retry claim checks next_attempt_at against the current time')
   for (let attempt = 2; attempt <= maxSendAttempts + 1; attempt++) {
     await db.query("UPDATE email_sends SET next_attempt_at=now()-interval '1 second' WHERE status='failed'")
     await workEmails(db, settings, flaky.provider)
   }
-  const final = (await statuses())['email-two@example.invalid']
-  assert.deepEqual({status: final.status, attempts: final.attempts, last_error: final.last_error}, {status: 'dead', attempts: maxSendAttempts, last_error: 'http_503'})
+  const final = (await statuses('flaky'))['email-two@example.invalid']
+  assert.deepEqual({status: final.status, attempts: final.attempts, last_error: final.last_error}, {status: 'dead', attempts: maxSendAttempts, last_error: 'http_429'})
   assert.equal(flaky.sent.filter(item => item === 'email-one@example.invalid:flaky').length, 1)
 
+  // Ambiguous outcomes are held as unknown: never retried, flagged in health, resolved by an admin.
+  await make({key: 'ambiguous', title: 'Ambiguous', trigger: 'enrollment', status: 'approved'})
+  const ambiguous = fakeProvider(to => to.startsWith('email-one') ? {ok: false, code: 'timeout', outcome: 'unknown'} : {ok: false, code: 'http_502', outcome: 'unknown'})
+  await workEmails(db, settings, ambiguous.provider)
+  const held = await statuses('ambiguous')
+  assert.equal(held['email-one@example.invalid'].status, 'unknown')
+  assert.equal(held['email-two@example.invalid'].last_error, 'http_502')
+  await db.query("UPDATE email_sends SET next_attempt_at=now()-interval '1 hour' WHERE status='unknown'")
+  const noResend = fakeProvider()
+  await workEmails(db, settings, noResend.provider)
+  assert.ok(!noResend.sent.some(item => item.endsWith(':ambiguous')), 'unknown outcomes are never resent automatically')
+  assert.ok((await emailHealth(db)).unknown >= 2)
+  assert.equal(await resolveEmailSend(db, held['email-one@example.invalid'].id, 'sent'), true)
+  assert.equal(await resolveEmailSend(db, held['email-one@example.invalid'].id, 'resend'), false, 'a confirmed send cannot be released')
+  assert.equal(await resolveEmailSend(db, held['email-two@example.invalid'].id, 'resend'), true)
+  const released = fakeProvider()
+  const keys: string[] = []
+  released.provider.send = async email => { released.sent.push(`${email.to.email}:${email.tags[1]}`); keys.push(email.idempotencyKey); return {ok: true, messageId: 'synthetic'} }
+  await workEmails(db, settings, released.provider)
+  assert.ok(released.sent.includes('email-two@example.invalid:ambiguous'))
+  assert.ok(!released.sent.includes('email-one@example.invalid:ambiguous'))
+  assert.ok(keys.includes(held['email-two@example.invalid'].idempotency_key), 'a released send keeps its idempotency key')
+  const resolved = await statuses('ambiguous')
+  assert.deepEqual([resolved['email-one@example.invalid'].status, resolved['email-two@example.invalid'].status], ['sent', 'sent'])
+  // A delivery interrupted mid-send is held as unknown after the stuck threshold, and health reports it until then.
+  await db.query("UPDATE email_sends SET status='sending', updated_at=now()-interval '1 hour' WHERE id=$1", [resolved['email-one@example.invalid'].id])
+  assert.equal((await emailHealth(db)).stuck, 1)
+  assert.equal(await holdInterruptedSends(db), 1)
+  assert.equal((await statuses('ambiguous'))['email-one@example.invalid'].last_error, 'interrupted')
+  await db.query("UPDATE email_sends SET status='sent' WHERE status='unknown'")
+  assert.deepEqual(await emailHealth(db), {unknown: 0, stuck: 0})
+
+  // Eligibility and approval are rechecked when each delivery is claimed, not only when candidates are listed.
+  await make({key: 'recheck', title: 'Recheck', trigger: 'enrollment', status: 'approved'})
+  const recheck = fakeProvider()
+  recheck.provider.send = async email => {
+    recheck.sent.push(email.to.email)
+    if (recheck.sent.length === 1) await db.query(`UPDATE enrollments SET emails_unsubscribed_at=now() WHERE course_id=$1
+      AND user_id=(SELECT id FROM users WHERE email='email-two@example.invalid')`, [course.id])
+    if (recheck.sent.length === 2) await db.query("UPDATE course_emails SET status='paused' WHERE key='recheck' AND course_id=$1", [course.id])
+    return {ok: true, messageId: 'synthetic'}
+  }
+  await workEmails(db, settings, recheck.provider)
+  assert.equal(recheck.sent.length, 2, 'pausing the template stops the rest of the run')
+  assert.ok(!recheck.sent.includes('email-two@example.invalid'), 'an unsubscribe during the run is honored at claim')
+  await db.query("UPDATE enrollments SET emails_unsubscribed_at=NULL WHERE course_id=$1", [course.id])
+
+  // The window is checked against the current time at claim and again at send.
+  const closing = Date.now()
+  await make({key: 'closing', title: 'Closing', trigger: 'scheduled', status: 'approved',
+    sendAt: new Date(closing - hour).toISOString(), sendUntil: new Date(closing + 5 * 60_000).toISOString()})
+  const late2 = fakeProvider()
+  await workEmails(db, settings, late2.provider, new Date(closing), () => new Date(closing + 10 * 60_000))
+  assert.deepEqual(late2.sent.filter(item => item.endsWith(':closing')), [])
+  const expired = (await db.query("SELECT DISTINCT s.status FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id WHERE t.key='closing' AND t.course_id=$1", [course.id])).rows
+  assert.deepEqual(expired, [{status: 'expired'}])
+  await db.query("UPDATE course_emails SET send_until=now()-interval '1 second' WHERE key='closing' AND course_id=$1", [course.id])
+  await db.query("DELETE FROM email_sends WHERE course_email_id=(SELECT id FROM course_emails WHERE key='closing' AND course_id=$1)", [course.id])
+  const staleRun = fakeProvider()
+  await workEmails(db, settings, staleRun.provider, new Date(closing - 30 * 60_000))
+  assert.deepEqual(staleRun.sent.filter(item => item.endsWith(':closing')), [], 'a run started before the deadline cannot claim after it')
   // The cycle-2 seed data is valid for the collection as drafts.
   for (const email of masaCycle2Emails) {
     await payload.create({collection: 'course-emails', overrideAccess: true, data: {course: course.id, key: 'seed-' + email.key, title: email.title,
@@ -121,7 +188,10 @@ try {
   }
   assert.equal((await payload.count({collection: 'course-emails', where: {key: {like: 'seed-'}}, overrideAccess: true})).totalDocs, masaCycle2Emails.length)
   assert.equal((await db.query("SELECT count(*)::int AS n FROM course_emails WHERE course_id=$1 AND status='approved' AND key LIKE 'seed-%'", [course.id])).rows[0].n, 0)
-  console.log('PASS course emails: once-only delivery, late enrollees, windows, unsubscribe, allowlist, dry run, retries and cycle-2 drafts.')
+  // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
+  await assert.rejects(courseEmailsDown({db: payload.db.drizzle, payload, req: {} } as never), /Refusing to roll back course emails/)
+  assert.ok((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n > 0)
+  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, guarded rollback and cycle-2 drafts.')
 } finally {
   await payload.destroy()
 }

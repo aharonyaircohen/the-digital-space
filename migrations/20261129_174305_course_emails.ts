@@ -4,7 +4,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
   CREATE TYPE "public"."enum_course_emails_status" AS ENUM('draft', 'approved', 'paused');
   CREATE TYPE "public"."enum_course_emails_trigger" AS ENUM('enrollment', 'scheduled');
-  CREATE TYPE "public"."enum_email_sends_status" AS ENUM('sending', 'sent', 'failed', 'dead');
+  CREATE TYPE "public"."enum_email_sends_status" AS ENUM('sending', 'sent', 'failed', 'dead', 'unknown', 'expired');
 
   CREATE TABLE "course_emails" (
     "id" serial PRIMARY KEY NOT NULL,
@@ -43,6 +43,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     "sent_at" timestamp(3) with time zone,
     "provider_message_id" varchar,
     "last_error" varchar,
+    "idempotency_key" varchar DEFAULT gen_random_uuid() NOT NULL,
     "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
     "created_at" timestamp(3) with time zone DEFAULT now() NOT NULL
   );
@@ -75,7 +76,15 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   `)
 }
 
+// Rolling back must never erase who was emailed or who unsubscribed. Refuse while either exists;
+// export or deliberately clear that data first.
 export async function down({ db }: MigrateDownArgs): Promise<void> {
+  const {rows: [history]} = await db.execute(sql`
+    SELECT (SELECT count(*) FROM email_sends)::int AS sends,
+      (SELECT count(*) FROM enrollments WHERE emails_unsubscribed_at IS NOT NULL)::int AS unsubscribes`)
+  if (Number(history?.sends) > 0 || Number(history?.unsubscribes) > 0) {
+    throw new Error('Refusing to roll back course emails: email-sends history or unsubscribe records exist.')
+  }
   await db.execute(sql`
   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_course_emails_fk";
   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_email_sends_fk";

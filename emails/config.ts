@@ -40,6 +40,7 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
   if (!server || !/^https?:\/\//.test(server)) throw new Error('SERVER_URL is required with EMAIL_SENDING_ENABLED=true')
   config.serverURL = server.replace(/\/+$/, '')
   if (provider === 'brevo') {
+    if (!config.serverURL.startsWith('https://')) throw new Error('SERVER_URL must be an https:// origin with EMAIL_PROVIDER=brevo')
     const apiKey = env.BREVO_API_KEY || undefined
     if (!apiKey || !/^\S+$/.test(apiKey)) throw new Error('BREVO_API_KEY is required with EMAIL_PROVIDER=brevo')
     const email = env.EMAIL_FROM_ADDRESS?.trim()

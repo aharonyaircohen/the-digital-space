@@ -3157,6 +3157,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -4560,7 +4567,9 @@
         "sending",
         "sent",
         "failed",
-        "dead"
+        "dead",
+        "unknown",
+        "expired"
       ]
     }
   },
@@ -4574,6 +4583,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "ff12ed59-d271-4a28-9b5a-4aa21d88ab17",
+  "id": "d7edc597-17d5-4e0b-a041-a5d1cf052478",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

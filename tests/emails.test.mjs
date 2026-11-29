@@ -3,7 +3,7 @@ import test from 'node:test'
 import {readEmailConfig} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
 import {masaCycle2Emails, masaSurveyAfterOpensAt} from '../emails/masa-cycle2.ts'
-import {brevoProvider, emailProvider} from '../emails/provider.ts'
+import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
 
@@ -22,6 +22,8 @@ test('email sending defaults off and validates its settings', () => {
   const base = {EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid', EMAIL_PROVIDER: 'brevo'}
   assert.throws(() => readEmailConfig(base), /BREVO_API_KEY/)
   assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k'}), /EMAIL_FROM_ADDRESS/)
+  assert.throws(() => readEmailConfig({...base, SERVER_URL: 'http://x.invalid', BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test'}), /https/)
+  assert.equal(readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'http://127.0.0.1:8866'}).provider, 'log', 'http is allowed for the dry run only')
   const live = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test', EMAIL_ALLOWLIST: ' A@Example.invalid ,b@example.invalid'})
   assert.deepEqual(live.allowlist, ['a@example.invalid', 'b@example.invalid'])
   assert.throws(() => readEmailConfig({EMAIL_ALLOWLIST: 'not-an-email'}), /ALLOWLIST/)
@@ -106,21 +108,32 @@ test('cycle 2 schedule matches the agreed dates and keeps placeholders for missi
   assert.equal(masaSurveyAfterOpensAt.getTime(), byKey['closing-survey'].sendAt.getTime())
 })
 
-test('Brevo adapter sends RTL content with unsubscribe headers and classifies failures', async () => {
+test('Brevo adapter sends RTL content with idempotency and unsubscribe headers and classifies outcomes', async () => {
   const config = {enabled: true, provider: 'brevo', apiKey: 'synthetic-key', from: {email: 'course@example.invalid', name: 'Course'}, allowlist: null}
   const calls = []
   const ok = brevoProvider(config, async (url, init) => { calls.push({url, init}); return new Response(JSON.stringify({messageId: '<m1@x>'}), {status: 201}) })
-  const email = {...renderEmail({subject: 's', body: 'b'}, sampleVars()), to: {email: 'learner@example.invalid', name: 'L'}, unsubscribeUrl: 'https://x.invalid/u', tags: ['day-1']}
+  const email = {...renderEmail({subject: 's', body: 'b'}, sampleVars()), to: {email: 'learner@example.invalid', name: 'L'}, unsubscribeUrl: 'https://x.invalid/u', tags: ['day-1'],
+    idempotencyKey: '00000000-0000-4000-8000-000000000001'}
   assert.deepEqual(await ok.send(email), {ok: true, messageId: '<m1@x>'})
   const sent = JSON.parse(calls[0].init.body)
   assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email')
   assert.equal(calls[0].init.headers['api-key'], 'synthetic-key')
+  assert.equal(sent.headers.idempotencyKey, email.idempotencyKey)
   assert.equal(sent.headers['List-Unsubscribe'], '<https://x.invalid/u>')
   assert.equal(sent.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
   assert.match(sent.htmlContent, /dir="rtl"/)
-  const status = code => brevoProvider(config, async () => new Response('{}', {status: code}))
-  assert.deepEqual(await status(429).send(email), {ok: false, code: 'http_429', permanent: false})
-  assert.deepEqual(await status(400).send(email), {ok: false, code: 'http_400', permanent: true})
-  const offline = brevoProvider(config, async () => { throw new Error('offline fixture') })
-  assert.deepEqual(await offline.send(email), {ok: false, code: 'network_error', permanent: false})
+  const status = (code, body = {}) => brevoProvider(config, async () => new Response(JSON.stringify(body), {status: code}))
+  assert.deepEqual(await status(429).send(email), {ok: false, code: 'http_429', outcome: 'retry'})
+  assert.deepEqual(await status(400).send(email), {ok: false, code: 'http_400', outcome: 'rejected'})
+  assert.deepEqual(await status(500).send(email), {ok: false, code: 'http_500', outcome: 'unknown'})
+  assert.deepEqual(await status(503).send(email), {ok: false, code: 'http_503', outcome: 'unknown'})
+  assert.deepEqual(await status(400, {code: 'duplicate_parameter'}).send(email), {ok: true, messageId: null, note: 'duplicate_idempotency_key'})
+  const failing = error => brevoProvider(config, async () => { throw error })
+  const refused = Object.assign(new TypeError('fetch failed'), {cause: Object.assign(new Error('refused'), {code: 'ECONNREFUSED'})})
+  assert.deepEqual(await failing(refused).send(email), {ok: false, code: 'connect_failed', outcome: 'retry'})
+  const timeout = Object.assign(new Error('timed out'), {name: 'TimeoutError'})
+  assert.deepEqual(await failing(timeout).send(email), {ok: false, code: 'timeout', outcome: 'unknown'})
+  const reset = Object.assign(new TypeError('fetch failed'), {cause: Object.assign(new Error('reset'), {code: 'ECONNRESET'})})
+  assert.deepEqual(await failing(reset).send(email), {ok: false, code: 'network_error', outcome: 'unknown'})
+  assert.equal(classifyNetworkError(new Error('anything')).outcome, 'unknown')
 })

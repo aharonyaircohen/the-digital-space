@@ -59,7 +59,7 @@ export const EmailSends: CollectionConfig = {
   labels: {singular: 'שליחת מייל', plural: 'יומן שליחת מיילים'},
   defaultSort: '-createdAt',
   admin: {defaultColumns: ['courseEmail', 'user', 'status', 'attempts', 'sentAt', 'lastError'],
-    description: 'רשומה אחת לכל לומד ומייל. «בשליחה» שנתקע מחייב בדיקה ידנית; המערכת לא שולחת אותו שוב.'},
+    description: 'רשומה אחת לכל לומד ומייל. «לא ידוע» פירושו שייתכן שהמייל נשלח (פסק זמן, ניתוק או שגיאת שרת אצל הספק). המערכת לא שולחת אותו שוב: בודקים ביומן של Brevo ומסמנים «נשלח» או «שליחה מחדש».'},
   access: {read: admin, create: deny, update: deny, delete: deny},
   indexes: [{fields: ['courseEmail', 'user'], unique: true}],
   fields: [
@@ -68,11 +68,14 @@ export const EmailSends: CollectionConfig = {
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'קורס', required: true, index: true},
     {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'sending', index: true, options: [
       {value: 'sending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל, ינוסה שוב'}, {value: 'dead', label: 'נכשל סופית'},
+      {value: 'unknown', label: 'לא ידוע, דורש בדיקה'}, {value: 'expired', label: 'חלון השליחה נסגר'},
     ]},
     {name: 'attempts', type: 'number', label: 'ניסיונות', required: true, defaultValue: 0, min: 0},
     {name: 'nextAttemptAt', type: 'date', label: 'ניסיון הבא'},
     {name: 'sentAt', type: 'date', label: 'נשלח ב־'},
     {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק'},
     {name: 'lastError', type: 'text', label: 'שגיאה אחרונה'},
+    {name: 'idempotencyKey', type: 'text', label: 'מפתח מניעת כפילות', admin: {readOnly: true}},
+    {name: 'resolve', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-send-resolve#EmailSendResolve'}}},
   ],
 }

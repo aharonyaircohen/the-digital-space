@@ -15,7 +15,21 @@ Every email is right-to-left and ends with a course-specific unsubscribe footer.
 
 ## Delivery
 
-The `tdspace-outbox` cron (every 5 minutes) runs the email pass after the outbox. Delivery is at most once. The `(course_email_id, user_id)` unique index is the idempotency key, and the row is committed as `sending` before the provider call. A row stuck in `sending` (a crash mid-send) is never retried automatically, so check it in the provider log. HTTP 429, 5xx responses and network errors retry after 5 and then 10 minutes, up to 3 attempts. Other failures are final (`dead`). Each pass sends at most 200 emails. Logs carry only template keys and counts.
+The `tdspace-outbox` cron (every 5 minutes) runs the email pass after the outbox. Delivery is at most once.
+
+- **Claim.** The `(course_email_id, user_id)` unique index is the idempotency key. Each delivery is claimed with one statement that also rechecks, against the database clock at that moment, that the template is approved and its window open, the course is published, and the learner is active, enrolled, not revoked and not unsubscribed. A retry claim also requires `next_attempt_at` to have passed. The window is checked again just before the provider call. If it has closed, the row becomes `expired` and nothing is sent.
+- **Outcomes.** Success sets `sent`. A clearly-not-accepted failure (HTTP 429, or a connection refused or DNS failure before the request was sent) retries after 5 and then 10 minutes, up to 3 attempts, then goes `dead`. Other 4xx responses go `dead` at once. **Any ambiguous outcome is held as `unknown` and never retried automatically:** a timeout, a dropped connection, or a 5xx response after Brevo may have accepted the message. A row stuck in `sending` for 15 minutes (a crash mid-send) also becomes `unknown`.
+- **Reconciliation.** Open the row in **יומן שליחת מיילים** and look the recipient up in Brevo's transactional log. Then choose **סימון כנשלח** (`sent`, `confirmed_by_admin`) or **שליחה מחדש** (released for one more attempt). The deep health check (`/api/health/deep`) returns 503 while any `unknown` row or stuck `sending` row exists, and reports their counts under `emails`.
+- **Brevo idempotency.** Every row has a UUID `idempotency_key`, sent as `headers.idempotencyKey` in the request body. Brevo documents a 30-minute TTL: a repeat with the same key returns `400 duplicate_parameter` and is not sent, and the worker records that as `sent` (`duplicate_idempotency_key`). An admin resend keeps the same key, so it is safe within 30 minutes of the original attempt. After that Brevo no longer deduplicates, which is why ambiguous outcomes are held by default. The mechanism is documented by Brevo (developers.brevo.com, "Idempotency"), but it has not been verified against this account. Check it in the first allowlisted test.
+- Each pass sends at most 200 emails. Logs carry only template keys and counts.
+
+## Brevo contact sync must stay off
+
+The separate Brevo contact sync (`BREVO_SYNC_ENABLED`, `BREVO_EVENT_LISTS`, see `docs/integrations.md`) adds contacts to Brevo lists. It is `false` in production (`tdspace-outbox` has `BREVO_SYNC_ENABLED=false` and `BREVO_EVENT_LISTS={}`; the web service sets neither, checked 29.11.2026). Keep it off while the portal sends course emails. If it is ever turned on, its lists must not trigger Brevo automations that email learners, or they will get duplicate emails.
+
+## Rollback
+
+The migration's `down` refuses while any `email-sends` row or unsubscribe record exists, so a rollback cannot erase delivery history or unsubscribes. Export and deliberately clear that data first if a rollback is really needed.
 
 ## Settings (web and cron)
 

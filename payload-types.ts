@@ -573,7 +573,7 @@ export interface CourseEmail {
   createdAt: string;
 }
 /**
- * רשומה אחת לכל לומד ומייל. «בשליחה» שנתקע מחייב בדיקה ידנית; המערכת לא שולחת אותו שוב.
+ * רשומה אחת לכל לומד ומייל. «לא ידוע» פירושו שייתכן שהמייל נשלח (פסק זמן, ניתוק או שגיאת שרת אצל הספק). המערכת לא שולחת אותו שוב: בודקים ביומן של Brevo ומסמנים «נשלח» או «שליחה מחדש».
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-sends".
@@ -583,12 +583,13 @@ export interface EmailSend {
   courseEmail: number | CourseEmail;
   user: number | User;
   course: number | Course;
-  status: 'sending' | 'sent' | 'failed' | 'dead';
+  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired';
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
   providerMessageId?: string | null;
   lastError?: string | null;
+  idempotencyKey?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1014,6 +1015,7 @@ export interface EmailSendsSelect<T extends boolean = true> {
   sentAt?: T;
   providerMessageId?: T;
   lastError?: T;
+  idempotencyKey?: T;
   updatedAt?: T;
   createdAt?: T;
 }
