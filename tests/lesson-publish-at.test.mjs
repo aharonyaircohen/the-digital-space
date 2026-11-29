@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lessonIsReleased, learnerReleasedWhere } from '../collections/lesson-visibility.ts'
+import { formatLessonPublishAt } from '../app/(payload)/admin/_components/lesson-publish-at-format.ts'
 
 const at = new Date('2026-12-08T19:00:00.000Z')
 
@@ -33,4 +34,20 @@ test('learner access predicate uses the supplied database clock', () => {
       ] },
     ],
   })
+})
+
+test('admin publishAt badge formats in Asia/Jerusalem regardless of host TZ', () => {
+  const instant = '2026-12-08T19:00:00.000Z'
+  const expected = 'יפורסם ב-8.12.2026, 21:00 שעון ישראל'
+  const realTZ = process.env.TZ
+  try {
+    process.env.TZ = 'UTC'
+    assert.equal(formatLessonPublishAt(instant), expected)
+    process.env.TZ = 'America/New_York'
+    assert.equal(formatLessonPublishAt(new Date(instant)), expected)
+  } finally {
+    if (realTZ === undefined) delete process.env.TZ
+    else process.env.TZ = realTZ
+  }
+  assert.match(formatLessonPublishAt(instant), /שעון ישראל/)
 })

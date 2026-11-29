@@ -1,8 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-
-const scheduled = new Intl.DateTimeFormat('he-IL', {dateStyle: 'short', timeStyle: 'short'})
+import { formatLessonPublishAt } from './lesson-publish-at-format'
 
 function subscribe(onStoreChange: () => void) {
   const id = setInterval(onStoreChange, 30_000)
@@ -21,5 +20,5 @@ export function LessonPublishAtCell({
   if (rowData?.state !== 'published' || !cellData) return '—'
   const at = cellData instanceof Date ? cellData : new Date(cellData)
   if (!Number.isFinite(at.getTime()) || at.getTime() <= clock) return '—'
-  return <span dir="rtl">יפורסם ב-{scheduled.format(at)}</span>
+  return <span dir="rtl">{formatLessonPublishAt(at)}</span>
 }

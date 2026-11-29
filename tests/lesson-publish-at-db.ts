@@ -4,6 +4,7 @@ import {getPayload} from 'payload'
 import config from '../payload.config'
 import {learnerCourseProgress, readCourseProgress, writeProgress} from '../progress/postgres'
 import {enrollStudent} from '../students/postgres'
+import {minimalPDF} from './fixture-pdf.mjs'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -78,7 +79,101 @@ try {
   const listed = await visibleTo(learner)
   assert.equal(listed.docs.some(doc => doc.id === future.id), true)
 
-  console.log('PASS lesson publishAt: null and past are visible, future is withheld from learners and progress, then appears after release.')
+  // Finding 1: media metadata/download access follows lesson release + shared-attachment rule.
+  const pdfData = Buffer.from(await minimalPDF().arrayBuffer())
+  const mediaFile = {data: pdfData, mimetype: 'application/pdf', name: `s6-${stamp}-${nonce}.pdf`, size: pdfData.length}
+  const scheduledMedia = await payload.create({collection: 'media', overrideAccess: true, data: {course: courseId}, file: mediaFile})
+  const scheduledAttachmentLesson = await lesson('S6 scheduled attachment ' + stamp, 50, {
+    publishAt: new Date(Date.now() + hour).toISOString(), attachment: scheduledMedia.id,
+  })
+
+  const hiddenMediaFind = await payload.find({
+    collection: 'media', user: learner, overrideAccess: false, depth: 0, limit: 10,
+    where: {id: {equals: scheduledMedia.id}},
+  })
+  assert.equal(hiddenMediaFind.docs.length, 0)
+  assert.equal(JSON.stringify(hiddenMediaFind).includes(String(scheduledMedia.filename)), false)
+  assert.equal(JSON.stringify(hiddenMediaFind).includes(String(scheduledMedia.url)), false)
+  await assert.rejects(
+    payload.findByID({collection: 'media', id: scheduledMedia.id, user: learner, overrideAccess: false, depth: 0}),
+    err => {
+      const status = (err as {status?: number}).status
+      return status === 403 || status === 404
+    },
+  )
+
+  await payload.update({collection: 'lessons', id: scheduledAttachmentLesson.id, data: {publishAt: new Date(Date.now() - 1000).toISOString()}})
+  const releasedMediaFind = await payload.find({
+    collection: 'media', user: learner, overrideAccess: false, depth: 0, limit: 10,
+    where: {id: {equals: scheduledMedia.id}},
+  })
+  assert.equal(releasedMediaFind.docs.length, 1)
+  const releasedMediaById = await payload.findByID({collection: 'media', id: scheduledMedia.id, user: learner, overrideAccess: false, depth: 0})
+  assert.equal(releasedMediaById.id, scheduledMedia.id)
+
+  const sharedData = Buffer.from(await minimalPDF().arrayBuffer())
+  const sharedFile = {data: sharedData, mimetype: 'application/pdf', name: `s6-shared-${stamp}-${nonce}.pdf`, size: sharedData.length}
+  const sharedMedia = await payload.create({collection: 'media', overrideAccess: true, data: {course: courseId}, file: sharedFile})
+  await payload.update({collection: 'lessons', id: ready.id, data: {attachment: sharedMedia.id}})
+  const sharedScheduled = await lesson('S6 shared scheduled ' + stamp, 60, {
+    publishAt: new Date(Date.now() + hour).toISOString(), attachment: sharedMedia.id,
+  })
+  const sharedFind = await payload.find({
+    collection: 'media', user: learner, overrideAccess: false, depth: 0, limit: 10,
+    where: {id: {equals: sharedMedia.id}},
+  })
+  assert.equal(sharedFind.docs.length, 1)
+  const sharedById = await payload.findByID({collection: 'media', id: sharedMedia.id, user: learner, overrideAccess: false, depth: 0})
+  assert.equal(sharedById.id, sharedMedia.id)
+  const hiddenSharedLesson = await payload.find({
+    collection: 'lessons', user: learner, overrideAccess: false, depth: 0, limit: 1,
+    where: {id: {equals: sharedScheduled.id}},
+  })
+  assert.equal(hiddenSharedLesson.docs.length, 0)
+
+  // Finding 2: do not complete course while published lessons are still scheduled.
+  const defCourse = await payload.create({collection: 'courses', data: {title: 'S6 defer ' + stamp, format: 'video', state: 'draft'}})
+  const defCourseId = defCourse.id as number
+  const defLesson = (title: string, position: number, extra: Record<string, unknown> = {}) =>
+    payload.create({collection: 'lessons', overrideAccess: true,
+      data: {course: defCourseId, title, position, state: 'published', youtubeUrl: video, ...extra}})
+  const defReleased = await defLesson('S6 defer released ' + stamp, 10)
+  const defScheduled = await defLesson('S6 defer scheduled ' + stamp, 20, {publishAt: new Date(Date.now() + hour).toISOString()})
+  await payload.update({collection: 'courses', id: defCourseId, data: {state: 'published'}})
+  const defEnrolled = await enrollStudent(db, {
+    email: `s6-defer-${stamp}-${nonce}@example.invalid`, name: 'לומד דחייה S6', source: 'manual', courseIds: [defCourseId],
+  })
+  assert.ok(defEnrolled.studentId)
+  const defActor = {id: defEnrolled.studentId, role: 'learner' as const}
+  const beforeComplete = await writeProgress(db, defActor, defCourseId, defReleased.id as number, 'complete')
+  assert.equal(beforeComplete?.status, 'completed')
+  assert.equal(beforeComplete?.summary.total, 1)
+  assert.equal(beforeComplete?.summary.completed, 1)
+  assert.equal(beforeComplete?.summary.percent, 100)
+  assert.equal(beforeComplete?.summary.complete, false)
+  assert.equal(beforeComplete?.offerAfterSurvey, false)
+  const defEvents = async () => (await db.query(
+    "SELECT type, idempotency_key FROM domain_events WHERE user_id=$1 AND course_id=$2 ORDER BY id",
+    [defActor.id, defCourseId],
+  )).rows
+  assert.deepEqual((await defEvents()).map(row => row.type), ['lesson_completed'])
+  const deferredRead = readCourseProgress(await learnerCourseProgress(db, defActor.id, [defCourseId]), defCourseId)
+  assert.equal(deferredRead.total, 1)
+  assert.equal(deferredRead.complete, false)
+
+  await payload.update({collection: 'lessons', id: defScheduled.id, data: {publishAt: new Date(Date.now() - 1000).toISOString()}})
+  const afterRelease = readCourseProgress(await learnerCourseProgress(db, defActor.id, [defCourseId]), defCourseId)
+  assert.equal(afterRelease.total, 2)
+  assert.equal(afterRelease.complete, false)
+  const finish = await writeProgress(db, defActor, defCourseId, defScheduled.id as number, 'complete')
+  assert.equal(finish?.summary.complete, true)
+  assert.equal(finish?.summary.total, 2)
+  const afterEvents = await defEvents()
+  assert.deepEqual(afterEvents.filter(row => row.type === 'course_completed').map(row => row.idempotency_key),
+    [`course_completed:${defActor.id}:${defCourseId}`])
+  assert.deepEqual(afterEvents.map(row => row.type), ['lesson_completed', 'lesson_completed', 'course_completed'])
+
+  console.log('PASS lesson publishAt: null and past are visible, future is withheld from learners/progress/media, and course completion defers until scheduled lessons release.')
 } finally {
   await payload.destroy()
 }

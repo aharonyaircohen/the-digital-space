@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
-import { databaseNow, learnerReleasedWhere } from './lesson-visibility'
+import { databaseNow, learnerReleasedWhere, releasedToLearnersSql } from './lesson-visibility'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
@@ -39,6 +39,23 @@ const courseChildRead: Access = async ({req}) => {
   if (req.user?.role !== 'learner' || req.user.disabled) return false
   const ids = await readableLessonCourses(req.payload.db.pool, req.user.id)
   return ids.length ? {course: {in: ids}} : false
+}
+
+const mediaRead: Access = async ({req}) => {
+  if (isAdmin(req)) return true
+  if (req.user?.role !== 'learner' || req.user.disabled) return false
+  const courseIds = await readableLessonCourses(req.payload.db.pool, req.user.id)
+  if (!courseIds.length) return false
+  const {rows} = await req.payload.db.pool.query<{id: number | string}>(`
+    SELECT DISTINCT l.attachment_id AS id
+      FROM lessons l
+      WHERE l.course_id = ANY($1::int[])
+        AND l.attachment_id IS NOT NULL
+        AND ${releasedToLearnersSql}
+  `, [courseIds])
+  const ids = rows.map(row => row.id).filter((id): id is number | string => id !== null && id !== undefined)
+  // An enrolled learner with no released attachments should get an empty list, not 403.
+  return {id: {in: ids.length ? ids : [0]}}
 }
 
 export const Users: CollectionConfig = {
@@ -270,7 +287,7 @@ export const Media: CollectionConfig = {
   labels: {singular: 'קובץ מדיה', plural: 'קובצי מדיה'},
   // Render free storage is ephemeral; only a synthetic boot fixture is allowed there.
   access: {
-    read: courseChildRead,
+    read: mediaRead,
     create: ({req}) => !isRenderStaging() && isAdmin(req),
     update: ({req}) => !isRenderStaging() && isAdmin(req),
     delete: ({req}) => !isRenderStaging() && isAdmin(req),

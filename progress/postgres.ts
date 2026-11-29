@@ -23,6 +23,18 @@ export function readCourseProgress(rows: Awaited<ReturnType<typeof learnerCourse
   return rows.get(courseId) ?? summarizeProgress([], [])
 }
 
+async function scheduledPublishedCourseIds(pool: Pick<Pool, 'query'>, courseIds: number[]) {
+  if (!courseIds.length) return new Set<number>()
+  const {rows} = await pool.query<{course_id: number}>(`
+    SELECT DISTINCT course_id FROM lessons
+      WHERE course_id = ANY($1::int[])
+        AND state = 'published'
+        AND publish_at IS NOT NULL
+        AND publish_at > now()
+  `, [courseIds])
+  return new Set(rows.map(row => row.course_id))
+}
+
 export async function learnerCourseProgress(pool: Pool, userId: number, courseIds: number[]) {
   const result = new Map<number, ReturnType<typeof summarizeProgress>>()
   if (!courseIds.length) return result
@@ -38,9 +50,11 @@ export async function learnerCourseProgress(pool: Pool, userId: number, courseId
     group.push(row)
     byCourse.set(row.course_id, group)
   }
+  const deferred = await scheduledPublishedCourseIds(pool, courseIds)
   for (const [courseId, group] of byCourse) {
-    result.set(courseId, summarizeProgress(group.map(row => ({id: row.lesson_id, position: Number(row.position), published: true})),
-      group.filter(row => row.status).map(fromDatabase)))
+    const summary = summarizeProgress(group.map(row => ({id: row.lesson_id, position: Number(row.position), published: true})),
+      group.filter(row => row.status).map(fromDatabase))
+    result.set(courseId, deferred.has(courseId) ? {...summary, complete: false} : summary)
   }
   return result
 }
@@ -68,7 +82,9 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const previous = progress.find(row => row.lessonId === lessonId)
     const at = new Date().toISOString()
     const next = transitionProgress(previous, action, at)
-    const before = summarizeProgress(lessons, progress)
+    const deferred = await scheduledPublishedCourseIds(db, [courseId])
+    const beforeRaw = summarizeProgress(lessons, progress)
+    const before = deferred.has(courseId) ? {...beforeRaw, complete: false} : beforeRaw
     if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before, offerAfterSurvey: false}
 
     await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,updated_at)
@@ -76,7 +92,8 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
       ON CONFLICT(user_id,lesson_id) DO UPDATE SET status=excluded.status, first_viewed_at=excluded.first_viewed_at,
         completed_at=excluded.completed_at, last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at`,
     [actor.id, lessonId, next.status, next.firstViewedAt, next.completedAt, next.lastViewedAt, at])
-    const summary = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
+    const summaryRaw = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
+    const summary = deferred.has(courseId) ? {...summaryRaw, complete: false} : summaryRaw
     const candidates = completionEventCandidates({userId: actor.id, courseId, lessonId},
       previous?.status ?? 'not_started', next.status, before.complete, summary.complete)
     for (const {type, idempotencyKey} of candidates) {
