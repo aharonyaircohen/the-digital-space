@@ -597,6 +597,10 @@ export interface EmailSend {
   dedupeUntil?: string | null;
   resolvedBy?: (number | null) | User;
   resolvedAt?: string | null;
+  /**
+   * מסומן מרגע שהמשלוח היה «לא ידוע», גם אם ניסיון חוזר נכשל אחר כך. שליחה מחדש אחרי חלון מניעת הכפילות דורשת אישור שלא נמסר.
+   */
+  deliveryUncertain: boolean;
   resendConfirmedNotDelivered?: boolean | null;
   updatedAt: string;
   createdAt: string;
@@ -1028,6 +1032,7 @@ export interface EmailSendsSelect<T extends boolean = true> {
   dedupeUntil?: T;
   resolvedBy?: T;
   resolvedAt?: T;
+  deliveryUncertain?: T;
   resendConfirmedNotDelivered?: T;
   updatedAt?: T;
   createdAt?: T;

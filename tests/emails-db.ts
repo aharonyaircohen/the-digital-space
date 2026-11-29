@@ -184,6 +184,7 @@ try {
   await db.query("UPDATE email_sends SET status='sent' WHERE status='unknown'")
   assert.deepEqual(await emailHealth(db), {unknown: 0, stuck: 0})
 
+
   // Eligibility and approval are rechecked when each delivery is claimed, not only when candidates are listed.
   await make({key: 'recheck', title: 'Recheck', trigger: 'enrollment', status: 'approved'})
   const recheck = fakeProvider()
@@ -257,6 +258,49 @@ try {
   assert.equal(await resolveEmailSend(db, deadRow.id, {resolution: 'resend', adminId}), 'resolved')
   assert.equal((await audit(deadRow.id)).dedupe_until, null)
   await db.query("UPDATE email_sends SET status='dead' WHERE id=$1", [deadRow.id])
+  // Uncertainty survives retry failures: an unknown delivery released inside the dedupe window
+  // without confirmation that then goes dead (Brevo rejects it, or retries run out) is still
+  // unresolved. Outside the window it needs the confirmation again, and health keeps flagging it.
+  await make({key: 'sticky', title: 'Sticky', trigger: 'enrollment', status: 'approved'})
+  const stickyOutcome: Record<string, SendResult> = {}
+  const sticky: EmailProvider = {name: 'fake', dryRun: false, async send(email) {
+    if (email.tags[1] !== 'sticky') return {ok: true, messageId: 'synthetic'}
+    return stickyOutcome[email.to.email] ?? {ok: false, code: 'timeout', outcome: 'unknown'}
+  }}
+  const stickySettings = {...settings, allowlist: ['email-one@example.invalid', 'email-two@example.invalid']}
+  const uncertain = async (id: number) => (await db.query('SELECT status, delivery_uncertain, dedupe_until FROM email_sends WHERE id=$1', [id])).rows[0]
+  await workEmails(db, stickySettings, sticky)
+  const stickyRows = await statuses('sticky')
+  const [rejectedId, exhaustedId] = [stickyRows['email-one@example.invalid'].id, stickyRows['email-two@example.invalid'].id]
+  assert.deepEqual([(await uncertain(rejectedId)).status, (await uncertain(rejectedId)).delivery_uncertain], ['unknown', true])
+  for (const id of [rejectedId, exhaustedId]) {
+    assert.equal(await resolveEmailSend(db, id, {resolution: 'resend', adminId}), 'resolved', 'in-window resend relies on the idempotency key')
+    const released = await uncertain(id)
+    assert.equal(released.delivery_uncertain, true, 'an unconfirmed in-window resend keeps the uncertainty')
+    assert.ok(released.dedupe_until)
+  }
+  stickyOutcome['email-one@example.invalid'] = {ok: false, code: 'http_400', outcome: 'rejected'}
+  stickyOutcome['email-two@example.invalid'] = {ok: false, code: 'http_429', outcome: 'retry'}
+  await workEmails(db, stickySettings, sticky)
+  for (let attempt = 2; attempt <= maxSendAttempts; attempt++) {
+    await db.query("UPDATE email_sends SET next_attempt_at=now()-interval '1 second' WHERE id=$1 AND status='failed'", [exhaustedId])
+    await workEmails(db, stickySettings, sticky)
+  }
+  for (const id of [rejectedId, exhaustedId]) {
+    const dead = await uncertain(id)
+    assert.deepEqual([dead.status, dead.delivery_uncertain], ['dead', true], 'dead after unknown stays uncertain')
+  }
+  assert.equal((await audit(exhaustedId)).last_error, 'http_429')
+  assert.equal((await emailHealth(db)).unknown, 2, 'health counts dead-after-unknown rows as unresolved')
+  await db.query("UPDATE email_sends SET first_attempted_at=now()-interval '1 hour' WHERE id = ANY($1)", [[rejectedId, exhaustedId]])
+  for (const id of [rejectedId, exhaustedId]) {
+    assert.equal(await resolveEmailSend(db, id, {resolution: 'resend', adminId}), 'confirmation_required',
+      'a resend outside the window still needs the not-delivered confirmation')
+    assert.equal((await uncertain(id)).status, 'dead')
+    assert.equal(await resolveEmailSend(db, id, {resolution: 'sent', adminId}), 'resolved')
+    assert.equal((await uncertain(id)).delivery_uncertain, false, 'marking it sent resolves the uncertainty')
+  }
+  assert.deepEqual(await emailHealth(db), {unknown: 0, stuck: 0})
   // The cycle-2 seed data is valid for the collection as drafts.
   for (const email of masaCycle2Emails) {
     await payload.create({collection: 'course-emails', overrideAccess: true, data: {course: course.id, key: 'seed-' + email.key, title: email.title,
@@ -282,7 +326,7 @@ try {
     writer.release()
   }
   assert.ok((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n > 0)
-  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, locked guarded rollback and cycle-2 drafts.')
+  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback and cycle-2 drafts.')
 } finally {
   await payload.destroy()
 }

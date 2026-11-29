@@ -81,6 +81,8 @@ export const EmailSends: CollectionConfig = {
       description: 'שליחה חוזרת שלא אושרה חייבת לצאת עד המועד הזה, כל עוד Brevo עוד מונע כפילות. אחרת היא חוזרת למצב «לא ידוע».'}},
     {name: 'resolvedBy', type: 'relationship', relationTo: 'users', label: 'טופל על ידי', admin: {readOnly: true}},
     {name: 'resolvedAt', type: 'date', label: 'טופל ב־', admin: {readOnly: true, ...dateTime}},
+    {name: 'deliveryUncertain', type: 'checkbox', label: 'ייתכן שהמשלוח המקורי נמסר', defaultValue: false, required: true, admin: {readOnly: true,
+      description: 'מסומן מרגע שהמשלוח היה «לא ידוע», גם אם ניסיון חוזר נכשל אחר כך. שליחה מחדש אחרי חלון מניעת הכפילות דורשת אישור שלא נמסר.'}},
     {name: 'resendConfirmedNotDelivered', type: 'checkbox', label: 'אושר שלא נמסר (נבדק ביומן Brevo)', defaultValue: false, admin: {readOnly: true}},
     {name: 'resolve', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-send-resolve#EmailSendResolve'}}},
   ],

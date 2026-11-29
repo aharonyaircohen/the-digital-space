@@ -3188,6 +3188,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "delivery_uncertain": {
+          "name": "delivery_uncertain",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "resend_confirmed_not_delivered": {
           "name": "resend_confirmed_not_delivered",
           "type": "boolean",
@@ -4642,6 +4649,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "7358cc51-23ad-401d-815d-d98da648e514",
+  "id": "b09f1d1b-ca66-48ec-a9f7-65877f80ac61",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

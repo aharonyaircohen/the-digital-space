@@ -55,11 +55,11 @@ const eligible = `
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
-  const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', last_error='interrupted', updated_at=now()
+  const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='interrupted', updated_at=now()
     WHERE status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
   // An unconfirmed admin resend that did not go out while Brevo could still deduplicate it is
   // ambiguous again: hold it until an admin confirms the original was not delivered.
-  const {rowCount: lapsed} = await pool.query(`UPDATE email_sends SET status='unknown', last_error='resend_window_passed', updated_at=now()
+  const {rowCount: lapsed} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now()
     WHERE status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
   return (rowCount ?? 0) + (lapsed ?? 0)
 }
@@ -157,7 +157,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
           [claim.id, result.messageId, result.note ?? null])
       } else if (result.outcome === 'unknown') {
         stats.unknown++
-        await pool.query(`UPDATE email_sends SET status='unknown', last_error=$2, updated_at=now() WHERE id=$1`, [claim.id, result.code])
+        await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error=$2, updated_at=now() WHERE id=$1`, [claim.id, result.code])
       } else {
         stats.failed++
         const dead = result.outcome === 'rejected' || claim.attempts >= maxSendAttempts
@@ -174,25 +174,30 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
 // 'resend' releases it for one more attempt with the same idempotency key. Releasing an 'unknown'
 // delivery needs the admin's confirmation that the Brevo log shows it was NOT delivered, unless Brevo
 // can still deduplicate the key (within dedupeWindowMinutes of the first attempt); such an unconfirmed
-// release lapses back to 'unknown' if it is not retried inside that window. Every resolution records
-// the admin and the time. 'dead' deliveries were refused by the provider, so they need no confirmation.
+// release lapses back to 'unknown' if it is not retried inside that window. delivery_uncertain is set
+// whenever a row becomes 'unknown' and survives later retry failures: a 'dead' row whose original
+// delivery is still unresolved is not safe, so it needs the same confirmation outside the window.
+// Only 'sent' or a confirmed resend clears it. Every resolution records
+// the admin and the time. A 'dead' row without delivery_uncertain was refused by the provider every
+// time, so it needs no confirmation.
 export type Resolution = {resolution: 'sent' | 'resend'; adminId: number; confirmedNotDelivered?: boolean}
 export type ResolveResult = 'resolved' | 'unchanged' | 'confirmation_required'
 export async function resolveEmailSend(pool: Pool, id: number, {resolution, adminId, confirmedNotDelivered = false}: Resolution): Promise<ResolveResult> {
   if (resolution === 'sent') {
     const {rowCount} = await pool.query(`UPDATE email_sends SET status='sent', sent_at=COALESCE(sent_at, now()), last_error='confirmed_by_admin',
-      resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead')`, [id, adminId])
+      delivery_uncertain=false, resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead')`, [id, adminId])
     return (rowCount ?? 0) > 0 ? 'resolved' : 'unchanged'
   }
   const window = `s.first_attempted_at + interval '${dedupeWindowMinutes} minutes'`
   const {rows: [row]} = await pool.query<{released: boolean; held: boolean}>(`
-    WITH target AS (SELECT id, status, first_attempted_at FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') FOR UPDATE),
+    WITH target AS (SELECT id, status, delivery_uncertain OR status='unknown' AS uncertain FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') FOR UPDATE),
     released AS (
       UPDATE email_sends s SET status='failed', attempts=0, next_attempt_at=now(), last_error='released_by_admin',
         resolved_by_id=$2, resolved_at=now(), resend_confirmed_not_delivered=$3,
-        dedupe_until=CASE WHEN target.status='unknown' AND NOT $3 THEN ${window} END, updated_at=now()
+        delivery_uncertain=target.uncertain AND NOT $3,
+        dedupe_until=CASE WHEN target.uncertain AND NOT $3 THEN ${window} END, updated_at=now()
       FROM target WHERE s.id=target.id
-        AND (target.status='dead' OR $3 OR (s.first_attempted_at IS NOT NULL AND now() < ${window}))
+        AND (NOT target.uncertain OR $3 OR (s.first_attempted_at IS NOT NULL AND now() < ${window}))
       RETURNING s.id)
     SELECT EXISTS (SELECT 1 FROM released) AS released, EXISTS (SELECT 1 FROM target) AS held`, [id, adminId, confirmedNotDelivered])
   return row.released ? 'resolved' : row.held ? 'confirmation_required' : 'unchanged'
@@ -201,7 +206,7 @@ export async function resolveEmailSend(pool: Pool, id: number, {resolution, admi
 type HealthReader = {query: (text: string) => Promise<{rows: Array<{unknown: number; stuck: number}>}>}
 export async function emailHealth(db: HealthReader) {
   const {rows: [row]} = await db.query(`
-    SELECT count(*) FILTER (WHERE status='unknown')::int AS unknown,
+    SELECT count(*) FILTER (WHERE status='unknown' OR (status='dead' AND delivery_uncertain))::int AS unknown,
       count(*) FILTER (WHERE status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes')::int AS stuck
     FROM email_sends`)
   return row

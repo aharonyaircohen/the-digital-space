@@ -7,11 +7,12 @@ export function EmailSendResolve() {
   const {user} = useAuth()
   const {id} = useDocumentInfo()
   const status = useFormFields(([fields]) => fields.status?.value)
+  const deliveryUncertain = useFormFields(([fields]) => fields.deliveryUncertain?.value === true)
   const [busy, setBusy] = useState(false)
   const [checked, setChecked] = useState(false)
   const [message, setMessage] = useState('')
   if (!id || user?.role !== 'admin' || user.disabled || !['unknown', 'dead'].includes(String(status))) return null
-  const unknown = status === 'unknown'
+  const unknown = status === 'unknown' || deliveryUncertain
 
   async function resolve(resolution: 'sent' | 'resend') {
     const question = resolution === 'sent'

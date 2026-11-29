@@ -49,6 +49,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     "resolved_by_id" integer,
     "resolved_at" timestamp(3) with time zone,
     "resend_confirmed_not_delivered" boolean DEFAULT false,
+    "delivery_uncertain" boolean DEFAULT false NOT NULL,
     "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
     "created_at" timestamp(3) with time zone DEFAULT now() NOT NULL
   );
