@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {getPayload} from 'payload'
 import config from '../payload.config'
 import {recordConsentAndPaymentUrl} from '../landing/consent'
+import {buildPayersCsv} from '../landing/export'
 import {marketingOptInVersion, marketingOptInWording} from '../landing/marketing-opt-in'
 import {redeemFullDiscountCoupon} from '../landing/redeem'
 import {intakeGrow} from '../grow/intake'
@@ -17,8 +18,11 @@ async function consentRow(email: string) {
     marketing_opt_in: boolean
     marketing_wording_version: string
     marketing_wording: string
+    email: string
   }>(
-    'SELECT marketing_opt_in, marketing_wording_version, marketing_wording FROM course_consents WHERE email=$1 ORDER BY id DESC LIMIT 1',
+    `SELECT marketing_opt_in, marketing_wording_version, marketing_wording, email
+     FROM course_consents WHERE lower(btrim(email))=lower(btrim($1::text))
+     ORDER BY id DESC LIMIT 1`,
     [email],
   )
   return row
@@ -30,6 +34,32 @@ async function userConsent(email: string) {
     [email],
   )
   return row
+}
+
+async function insertOptInConsent(courseId: number, email: string) {
+  await db.query(
+    `INSERT INTO course_consents
+      (first_name, last_name, email, course_id, slug, wording_version, wording,
+       marketing_opt_in, marketing_wording_version, marketing_wording)
+     VALUES ('דנה', 'בדיקה', $1, $2, 'masa-banishima', 'v1', 'synthetic wording', true, $3, $4)`,
+    [email, courseId, marketingOptInVersion, marketingOptInWording],
+  )
+}
+
+async function insertPaid(fields: {
+  transactionId: string
+  courseId: number
+  loginEmail: string
+  payerEmail: string
+  asmachta: string
+}) {
+  await db.query(
+    `INSERT INTO payments (
+       provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id,
+       outcome, approve_status, paid_at)
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, $4, $5, 'enrolled', 'not_configured', now())`,
+    [fields.transactionId, fields.asmachta, fields.payerEmail, fields.loginEmail, fields.courseId],
+  )
 }
 
 try {
@@ -48,8 +78,10 @@ try {
   const stayedFalse = `d2-stayed-false-${stamp}@example.invalid`
   const tickedNew = `d2-ticked-${stamp}@example.invalid`
   const untickedNew = `d2-unticked-${stamp}@example.invalid`
+  const someoneElse = `d2-someone-${stamp}@example.invalid`
   await enrollStudent(db, {email: keptTrue, name: 'קיים מאושר', marketingConsent: true, source: 'manual', courseIds: []})
   await enrollStudent(db, {email: stayedFalse, name: 'קיים לא מאושר', marketingConsent: false, source: 'manual', courseIds: []})
+  await enrollStudent(db, {email: someoneElse, name: 'חשבון של מישהו אחר', marketingConsent: false, source: 'manual', courseIds: []})
 
   const untreated = await recordConsentAndPaymentUrl({...fields, email: stayedFalse, marketingOptIn: false})
   assert.equal(untreated.ok, true)
@@ -81,8 +113,15 @@ try {
   const tickedAgain = await recordConsentAndPaymentUrl({...fields, email: tickedNew, marketingOptIn: true})
   assert.equal(tickedAgain.ok, true)
   const tickedUser = await userConsent(tickedNew)
-  assert.equal(tickedUser.marketing_consent, true)
-  assert.ok(tickedUser.marketing_consent_at)
+  assert.equal(tickedUser.marketing_consent, false)
+  assert.equal(tickedUser.marketing_consent_at, null)
+
+  const onBehalf = await recordConsentAndPaymentUrl({...fields, email: someoneElse, marketingOptIn: true})
+  assert.equal(onBehalf.ok, true)
+  assert.equal((await consentRow(someoneElse)).marketing_opt_in, true)
+  const someoneUser = await userConsent(someoneElse)
+  assert.equal(someoneUser.marketing_consent, false)
+  assert.equal(someoneUser.marketing_consent_at, null)
 
   const defaultRow = await recordConsentAndPaymentUrl({...fields, email: untickedNew, marketingOptIn: false})
   assert.equal(defaultRow.ok, true)
@@ -95,6 +134,8 @@ try {
   )
   const couponOff = `d2-coupon-off-${stamp}@example.invalid`
   const couponOn = `d2-coupon-on-${stamp}@example.invalid`
+  const couponAlready = `d2-coupon-already-${stamp}@example.invalid`
+  const couponInvalid = `d2-coupon-invalid-${stamp}@example.invalid`
   await enrollStudent(db, {email: couponOff, name: 'קופון שמור', marketingConsent: true, source: 'manual', courseIds: []})
   const offRedeem = await redeemFullDiscountCoupon(
     {...fields, email: couponOff, scholarshipCode: 'D2FULL', marketingOptIn: false, phone: null},
@@ -112,8 +153,37 @@ try {
   )
   assert.equal(onRedeem.ok, true)
   assert.equal((await consentRow(couponOn)).marketing_opt_in, true)
-  assert.equal((await userConsent(couponOn)).marketing_consent, true)
-  assert.ok((await userConsent(couponOn)).marketing_consent_at)
+  const couponOnUser = await userConsent(couponOn)
+  assert.equal(couponOnUser.marketing_consent, false)
+  assert.equal(couponOnUser.marketing_consent_at, null)
+
+  await enrollStudent(db, {
+    email: couponAlready,
+    name: 'כבר רשום לקופון',
+    marketingConsent: false,
+    source: 'manual',
+    courseIds: [couponCourse],
+  })
+  const alreadyRedeem = await redeemFullDiscountCoupon(
+    {...fields, email: couponAlready, scholarshipCode: 'D2FULL', marketingOptIn: true, phone: null},
+    new Headers(),
+    db,
+  )
+  assert.equal(alreadyRedeem.ok, true)
+  if (alreadyRedeem.ok) assert.equal(alreadyRedeem.already, true)
+  assert.equal((await consentRow(couponAlready)).marketing_opt_in, true)
+  const alreadyUser = await userConsent(couponAlready)
+  assert.equal(alreadyUser.marketing_consent, false)
+  assert.equal(alreadyUser.marketing_consent_at, null)
+
+  const invalidRedeem = await redeemFullDiscountCoupon(
+    {...fields, email: couponInvalid, scholarshipCode: 'NOT-A-CODE', marketingOptIn: true, phone: null},
+    new Headers(),
+    db,
+  )
+  assert.equal(invalidRedeem.ok, false)
+  assert.equal(await consentRow(couponInvalid), undefined)
+  assert.equal(await userConsent(couponInvalid), undefined)
 
   process.env.GROW_ENABLED = 'true'
   process.env.GROW_PAGE_CODE = 'synthetic-page'
@@ -122,19 +192,74 @@ try {
   await db.query('UPDATE courses SET grow_webhook_token_hash=$2, grow_expected_sum=5 WHERE id=$1', [course.id, growHash(token)])
   const growOn = `d2-grow-on-${stamp}@example.invalid`
   const growOff = `d2-grow-off-${stamp}@example.invalid`
-  await recordConsentAndPaymentUrl({...fields, email: growOn, marketingOptIn: true})
-  const notify = (id: string, email: string) => Buffer.from(JSON.stringify({data:{
+  const growPayer = `d2-grow-payer-${stamp}@example.invalid`
+  const growLearner = `d2-grow-learner-${stamp}@example.invalid`
+  const growSame = `d2-grow-same-${stamp}@example.invalid`
+  const notify = (id: string, payerEmail: string, loginEmail?: string) => Buffer.from(JSON.stringify({data:{
     transactionId: id, transactionToken: 'fixture-token', asmachta: 'd2-ref', sum: '5.00', statusCode: '2',
-    payerEmail: email, payerPhone: '050-0000000', fullName: 'לומד לדוגמה', paymentsNum: '1', allPaymentsNum: '1',
+    payerEmail, payerPhone: '050-0000000', fullName: 'לומד לדוגמה', paymentsNum: '1', allPaymentsNum: '1',
+    ...(loginEmail ? {dynamicFields: [{label: 'כתובת Gmail לכניסה', value: loginEmail}]} : {}),
   }}))
-  assert.equal(await intakeGrow(db, token, notify('d2-grow-on', growOn), 'application/json'), 'processed')
+  await recordConsentAndPaymentUrl({...fields, email: growOn, marketingOptIn: true})
+  assert.equal(await intakeGrow(db, token, notify('d2-grow-on-' + stamp, growOn), 'application/json'), 'processed')
   assert.equal((await userConsent(growOn)).marketing_consent, true)
   assert.ok((await userConsent(growOn)).marketing_consent_at)
-  assert.equal(await intakeGrow(db, token, notify('d2-grow-off', growOff), 'application/json'), 'processed')
+  assert.equal(await intakeGrow(db, token, notify('d2-grow-off-' + stamp, growOff), 'application/json'), 'processed')
   assert.equal((await userConsent(growOff)).marketing_consent, false)
   assert.equal((await userConsent(growOff)).marketing_consent_at, null)
 
-  console.log('PASS marketing opt-in stored on consents, user field ticks only when checked.')
+  await recordConsentAndPaymentUrl({...fields, email: growPayer, marketingOptIn: true})
+  assert.equal(await intakeGrow(db, token, notify('d2-grow-split-' + stamp, growPayer, growLearner), 'application/json'), 'processed')
+  const splitLearner = await userConsent(growLearner)
+  assert.equal(splitLearner.marketing_consent, false)
+  assert.equal(splitLearner.marketing_consent_at, null)
+  assert.equal(await userConsent(growPayer), undefined)
+
+  const mixedConsentEmail = `  D2-Grow-Same-${stamp}@Example.INVALID  `
+  await insertOptInConsent(course.id, mixedConsentEmail)
+  assert.equal(await intakeGrow(db, token, notify('d2-grow-case-' + stamp, growSame.toUpperCase()), 'application/json'), 'processed')
+  const sameUser = await userConsent(growSame)
+  assert.equal(sameUser.marketing_consent, true)
+  assert.ok(sameUser.marketing_consent_at)
+
+  const csvLogin = `d2-csv-login-${stamp}@example.invalid`
+  const csvPayer = `d2-csv-payer-${stamp}@example.invalid`
+  const csvLoginStored = `  D2-Csv-Login-${stamp}@Example.INVALID  `
+  const csvOtherLogin = `d2-csv-other-${stamp}@example.invalid`
+  const csvPayerOnly = `d2-csv-payonly-${stamp}@example.invalid`
+  const csvNone = `d2-csv-none-${stamp}@example.invalid`
+  await insertOptInConsent(course.id, csvLoginStored)
+  await insertOptInConsent(course.id, csvPayer)
+  await insertOptInConsent(course.id, csvPayerOnly)
+  await insertPaid({
+    transactionId: `d2-csv-both-${stamp}`,
+    courseId: course.id,
+    loginEmail: csvLogin,
+    payerEmail: csvPayer,
+    asmachta: `d2-csv-both-${stamp}`,
+  })
+  await insertPaid({
+    transactionId: `d2-csv-payer-${stamp}`,
+    courseId: course.id,
+    loginEmail: csvOtherLogin,
+    payerEmail: csvPayerOnly,
+    asmachta: `d2-csv-payer-${stamp}`,
+  })
+  await insertPaid({
+    transactionId: `d2-csv-none-${stamp}`,
+    courseId: course.id,
+    loginEmail: csvNone,
+    payerEmail: csvNone,
+    asmachta: `d2-csv-none-${stamp}`,
+  })
+  const csv = await buildPayersCsv(db)
+  assert.match(csv, /הסכמה לדיוור/)
+  assert.match(csv, new RegExp(`d2-csv-both-${stamp}.*"כן, ${csvLoginStored.trim().replaceAll('.', '\\.')}"`))
+  assert.doesNotMatch(csv, new RegExp(`d2-csv-both-${stamp}.*כן, ${csvPayer.replaceAll('.', '\\.')}`))
+  assert.match(csv, new RegExp(`d2-csv-payer-${stamp}.*"כן, ${csvPayerOnly.replaceAll('.', '\\.')}"`))
+  assert.match(csv, new RegExp(`d2-csv-none-${stamp}.*,לא\\s*$`, 'm'))
+
+  console.log('PASS marketing evidence is stored on consents; account flag only binds to the enrolled address.')
 } finally {
   await payload.destroy()
 }

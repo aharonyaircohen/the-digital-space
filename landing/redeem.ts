@@ -3,7 +3,7 @@ import {inTransaction, type Pool} from '../database/transaction.ts'
 import {createEnrollStudent, StudentInputError} from '../students/enroll.ts'
 import {studentRepository} from '../students/postgres.ts'
 import {landingSlug, safetyWording, safetyWordingVersion, welcomePath} from './site.ts'
-import {marketingOptInVersion, marketingOptInWording, optInLearnersByEmail} from './marketing-opt-in.ts'
+import {marketingOptInVersion, marketingOptInWording} from './marketing-opt-in.ts'
 import {isValidCouponCode} from './coupon-code.ts'
 import {COUPON_ERRORS} from './coupon-errors.ts'
 import {clientIpFromHeaders, countRecentGuesses, isGuessLimited, lockCouponGuessKeys, recordCouponGuess} from './coupon-rate.ts'
@@ -43,10 +43,6 @@ async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: nu
   )
 }
 
-async function optInIfRequested(db: PoolClient, fields: ConsentFields) {
-  if (fields.marketingOptIn) await optInLearnersByEmail(db, [fields.email])
-}
-
 export async function redeemFullDiscountCoupon(
   fields: ConsentFields & {scholarshipCode: string},
   headers: Headers,
@@ -71,6 +67,14 @@ export async function redeemFullDiscountCoupon(
       )
       const courseId = course.rows[0]?.id
       if (!courseId) return fail('unavailable')
+
+      // Coupon redemption stores evidence only; it never promotes the account flag.
+      let consentWritten = false
+      const writeConsent = async () => {
+        if (consentWritten) return
+        await insertConsent(db, fields, courseId)
+        consentWritten = true
+      }
 
       const found = await db.query<CouponRow>(
         `SELECT id, course_id, code, max_uses, uses, active, expires_at
@@ -103,12 +107,12 @@ export async function redeemFullDiscountCoupon(
         [courseId, fields.email],
       )
       if (prior.rows[0]) {
-        await optInIfRequested(db, fields)
+        await writeConsent()
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
       if (existing && (await repository.enrollmentIds(existing.id)).includes(courseId)) {
-        await optInIfRequested(db, fields)
+        await writeConsent()
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
@@ -123,10 +127,10 @@ export async function redeemFullDiscountCoupon(
         source: 'coupon',
         courseIds: [courseId],
         ...(fields.phone ? {phone: fields.phone} : {}),
-        ...(fields.marketingOptIn ? {marketingConsent: true} : {}),
       }, {coursesVerified: true})
       if (result.studentId == null) throw new Error('Missing coupon student ID')
       if (!result.addedCourseIds.length) {
+        await writeConsent()
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
@@ -167,7 +171,7 @@ export async function redeemFullDiscountCoupon(
          VALUES ($1,$2,$3,$4,$5)`,
         [coupon.id, courseId, fields.email, payment.rows[0].id, result.studentId],
       )
-      await insertConsent(db, fields, courseId)
+      await writeConsent()
       return {ok: true as const, welcomeUrl: welcomePath}
     })
   } catch (error) {

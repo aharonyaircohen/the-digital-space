@@ -2,7 +2,7 @@ import {APIError, type Endpoint} from 'payload'
 import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
 import {consentLabelsForPayments} from './payment-consent'
-import {marketingOptInByCourseEmail, normalizeMarketingEmails} from './marketing-opt-in'
+import {marketingOptInByCourseEmail, normalizeMarketingEmail} from './marketing-opt-in'
 
 type PayerRow = {
   provider: string
@@ -36,14 +36,20 @@ export async function buildPayersCsv(pool: Pool) {
   }))
   const labels = await consentLabelsForPayments(pool, payments)
   const courseIds = [...new Set(rows.map(row => row.course_id).filter((id): id is number => id != null))]
-  const emails = [...new Set(rows.flatMap(row => normalizeMarketingEmails([row.login_email, row.payer_email])))]
+  const emails = [...new Set(rows.flatMap(row => [row.login_email, row.payer_email].map(normalizeMarketingEmail).filter(Boolean)))]
   const marketing = await marketingOptInByCourseEmail(pool, courseIds, emails)
   const marketingLabel = (row: PayerRow) => {
     const courseId = row.course_id
     if (courseId == null) return 'לא'
-    const optedIn = normalizeMarketingEmails([row.login_email, row.payer_email])
-      .some(email => marketing.get(`${courseId}|${email}`))
-    return optedIn ? 'כן' : 'לא'
+    const login = normalizeMarketingEmail(row.login_email)
+    const payer = normalizeMarketingEmail(row.payer_email)
+    // The login address is the account being enrolled, so prefer its consent.
+    const matching = (login ? marketing.get(`${courseId}|${login}`) : undefined)?.optedIn
+      ? marketing.get(`${courseId}|${login}`)
+      : (payer ? marketing.get(`${courseId}|${payer}`) : undefined)?.optedIn
+        ? marketing.get(`${courseId}|${payer}`)
+        : undefined
+    return matching ? `כן, ${matching.email}` : 'לא'
   }
   return encodeStudentCsv(
     ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה', 'הסכמה לדיוור'],
