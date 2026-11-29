@@ -5,7 +5,7 @@ import { surveyEndpoints } from '../surveys/endpoints'
 import config from '../payload.config'
 import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
-import { defaultQuestions, type Stage } from '../surveys/domain'
+import { defaultQuestions, surveyReport, type Stage } from '../surveys/domain'
 import { readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
 
 const payload = await getPayload({config})
@@ -29,7 +29,7 @@ try {
   const outsider = await learner('survey-unenrolled', false)
   const form = (await readLearnerSurvey(db, actor.id, course.id))!
   const submit = (stage: Stage, answers: unknown, skip = false) =>
-    submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.version})
+    submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.versions[stage]})
   const progress = (action: 'view' | 'complete' | 'undo') => writeProgress(db, actor, course.id, lesson.id, action)
   assert.equal(await submit('before', [2, '=cmd']), 'forbidden')
   await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
@@ -101,6 +101,43 @@ try {
   assert.equal((await db.query("SELECT count(*)::int AS n FROM domain_events WHERE idempotency_key=$1", [`survey_after_submitted:${optional.id}:${course.id}`])).rows[0].n, 1)
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
   assert.equal(await submit('after', [1, '']), 'forbidden')
+
+  const split = await payload.create({collection: 'courses', data: {
+    title: 'Split survey proof', format: 'document', state: 'published', surveyEnabled: true, surveyRequired: false,
+    surveyBeforeTitle: 'פתיחה מותאמת', surveyBeforeSubmitLabel: 'שליחה והמשך',
+    surveyQuestions: [
+      {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+      {kind: 'text', label: 'עוד משהו', required: false},
+    ],
+    surveyQuestionsAfter: [
+      {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+      {kind: 'choice', label: 'המשך', options: ['כן', 'לא'], placeholder: 'בחירה', required: false},
+    ],
+  }})
+  const splitLearner = {id: (await enrollStudent(db, {email: 'survey-split@example.invalid', name: 'survey-split', source: 'manual',
+    courseIds: [split.id]})).studentId!, role: 'learner'}
+  const splitForm = (await readLearnerSurvey(db, splitLearner.id, split.id))!
+  assert.equal(splitForm.envelopes.before.title, 'פתיחה מותאמת')
+  assert.equal(splitForm.envelopes.before.submitLabel, 'שליחה והמשך')
+  assert.equal(await submitSurvey(db, splitLearner, split.id, 'before', {skip: false, answers: [0, 'הערה'], version: splitForm.versions.before}), 'ok')
+  assert.equal(await submitSurvey(db, splitLearner, split.id, 'after', {skip: false, answers: [10, 'כן'], version: splitForm.versions.after}), 'ok')
+  const splitReport = await readSurveyReport(db, split.id)
+  const splitJson = surveyReport(splitReport!.beforeQuestions, splitReport!.rows, splitReport!.afterQuestions)
+  const scale = splitJson.questions[0]
+  assert.equal(scale.kind, 'scale')
+  assert.ok('paired' in scale && scale.kind === 'scale')
+  if (!('paired' in scale) || scale.kind !== 'scale') throw new Error('expected paired scale')
+  assert.deepEqual(scale.paired, {before: 0, after: 10, delta: 10})
+  assert.equal(scale.scores[0], 0)
+  const beforeText = splitJson.questions[1]
+  const afterChoice = splitJson.questions[2]
+  assert.ok(beforeText && 'answers' in beforeText && beforeText.answers?.[0])
+  assert.ok(afterChoice && 'answers' in afterChoice && afterChoice.answers?.[0])
+  assert.equal(beforeText.answers?.[0]?.before, 'הערה')
+  assert.equal(afterChoice.answers?.[0]?.after, 'כן')
+  await assert.rejects(payload.update({collection: 'courses', id: split.id,
+    data: {surveyQuestionsAfter: [{kind: 'scale', label: 'אחר', low: 'א', high: 'ב'}]}}), /לא ניתן לכבות/)
+
   const race = await payload.create({collection: 'courses', data: {
     title: 'First survey response race', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
   }})

@@ -1,7 +1,7 @@
 import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { encodeStudentCsv } from '../students/csv'
-import { surveyLearner, surveyReport, validStage } from './domain'
+import { pairQuestions, surveyLearner, surveyReport, validStage, type ReportRow } from './domain'
 import { readSurveyReport, submitSurvey } from './postgres'
 
 const headers = {'Cache-Control': 'no-store'}
@@ -44,21 +44,40 @@ const report: Endpoint['handler'] = async req => {
   if (id === null) throw invalid()
   const data = await readSurveyReport(req.payload.db.pool, id)
   if (!data) throw new APIError('הקורס לא נמצא.', 404, null, true)
-  const {questions, rows, locked} = data
+  const beforeQuestions = data.beforeQuestions ?? data.questions
+  const afterQuestions = data.afterQuestions ?? beforeQuestions
+  const {rows, locked} = data
   if (params.get('export') === 'csv') {
-    const columns = ['שם', 'דוא״ל', ...questions.flatMap(({label, kind}) => [
-      `לפני: ${label}`, `אחרי: ${label}`, ...(kind === 'scale' ? [`שינוי: ${label}`] : []),
-    ])]
-    const values = rows.map(row => [row.name, row.email, ...questions.flatMap(({kind}, i) => {
-      const a = row.before?.[i]
-      const b = row.after?.[i]
-      return [a, b, ...(kind === 'scale' ? [typeof a === 'number' && typeof b === 'number' ? b - a : null] : [])]
-    })])
+    const {pairs, beforeOnly, afterOnly} = pairQuestions(beforeQuestions, afterQuestions)
+    const columns = ['שם', 'דוא״ל']
+    const accessors: ((row: ReportRow) => unknown)[] = []
+    for (const pair of pairs) {
+      const question = beforeQuestions[pair.beforeIndex]
+      columns.push(`לפני: ${question.label}`, `אחרי: ${question.label}`)
+      accessors.push(row => row.before?.[pair.beforeIndex], row => row.after?.[pair.afterIndex])
+      if (question.kind === 'scale') {
+        columns.push(`שינוי: ${question.label}`)
+        accessors.push(row => {
+          const a = row.before?.[pair.beforeIndex]
+          const b = row.after?.[pair.afterIndex]
+          return typeof a === 'number' && typeof b === 'number' ? b - a : null
+        })
+      }
+    }
+    for (const index of beforeOnly) {
+      columns.push(`לפני: ${beforeQuestions[index].label}`)
+      accessors.push(row => row.before?.[index])
+    }
+    for (const index of afterOnly) {
+      columns.push(`אחרי: ${afterQuestions[index].label}`)
+      accessors.push(row => row.after?.[index])
+    }
+    const values = rows.map(row => [row.name, row.email, ...accessors.map(read => read(row))])
     return new Response(encodeStudentCsv(columns, values), {
       headers: {...headers, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="course-survey.csv"'},
     })
   }
-  return Response.json({locked, ...surveyReport(questions, rows)}, {headers})
+  return Response.json({locked, ...surveyReport(beforeQuestions, rows, afterQuestions)}, {headers})
 }
 
 export const surveyEndpoints: Endpoint[] = [

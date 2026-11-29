@@ -221,6 +221,23 @@ export interface Course {
     | number
     | boolean
     | null;
+  surveyQuestionsAfter?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  surveyBeforeTitle?: string | null;
+  surveyBeforeIntro?: string | null;
+  surveyBeforeThanks?: string | null;
+  surveyBeforeSubmitLabel?: string | null;
+  surveyAfterTitle?: string | null;
+  surveyAfterIntro?: string | null;
+  surveyAfterThanks?: string | null;
+  surveyAfterSubmitLabel?: string | null;
   growWebhookTokenHash?: string | null;
   growPageUrl?: string | null;
   growExpectedSum?: number | null;
@@ -792,6 +809,15 @@ export interface CoursesSelect<T extends boolean = true> {
   surveyRequired?: T;
   surveyAfterOpensAt?: T;
   surveyQuestions?: T;
+  surveyQuestionsAfter?: T;
+  surveyBeforeTitle?: T;
+  surveyBeforeIntro?: T;
+  surveyBeforeThanks?: T;
+  surveyBeforeSubmitLabel?: T;
+  surveyAfterTitle?: T;
+  surveyAfterIntro?: T;
+  surveyAfterThanks?: T;
+  surveyAfterSubmitLabel?: T;
   growWebhookTokenHash?: T;
   growPageUrl?: T;
   growExpectedSum?: T;
