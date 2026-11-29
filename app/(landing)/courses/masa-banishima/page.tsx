@@ -58,11 +58,11 @@ export default function MasaBanishimaLanding() {
             <div className="hero-copy">
               <p className="hero-name">מסע בנשימה</p>
               <div className="hero-questions">
-                <p>מה אם העומס הרגשי קשור קשר ישיר לנשימה?</p>
-                <p>מה אם אימון נשימה יכול ללמד את המוח שקט מחדש?</p>
+                <p>מה אם השקט כבר נמצא שם, מתחת לרעש?</p>
+                <p>מה אם הנשימה היא הדרך להיכנס אליו?</p>
               </div>
-              <h1 id="title">ללמוד לעבוד עם הנשימה כדי לשחרר עומס רגשי ולהשקיט את המחשבות</h1>
-              <p className="hero-sub">מתרגלים עבודת נשימה בהנחיית יאיר, בשבעה ערבים רצופים במפגשים חיים אונליין.</p>
+              <h1 id="title">כניסה לשקט דרך הנשימה</h1>
+              <p className="hero-sub">תהליך חווייתי מדורג ומעמיק של עבודת נשימה, בשבעה ערבים רצופים במפגשים חיים אונליין.</p>
               <a className="button primary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
               <a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>
               <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a>
