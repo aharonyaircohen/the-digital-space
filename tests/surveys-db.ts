@@ -103,7 +103,8 @@ try {
   assert.equal(await submit('after', [1, '']), 'forbidden')
 
   const split = await payload.create({collection: 'courses', data: {
-    title: 'Split survey proof', format: 'document', state: 'published', surveyEnabled: true, surveyRequired: false,
+    title: 'Split survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyRequired: false,
+    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
     surveyBeforeTitle: 'פתיחה מותאמת', surveyBeforeSubmitLabel: 'שליחה והמשך',
     surveyQuestions: [
       {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
@@ -114,6 +115,10 @@ try {
       {kind: 'choice', label: 'המשך', options: ['כן', 'לא'], placeholder: 'בחירה', required: false},
     ],
   }})
+  await payload.create({collection: 'lessons', data: {
+    course: split.id, title: 'Split lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  await payload.update({collection: 'courses', id: split.id, data: {state: 'published'}})
   const splitLearner = {id: (await enrollStudent(db, {email: 'survey-split@example.invalid', name: 'survey-split', source: 'manual',
     courseIds: [split.id]})).studentId!, role: 'learner'}
   const splitForm = (await readLearnerSurvey(db, splitLearner.id, split.id))!
