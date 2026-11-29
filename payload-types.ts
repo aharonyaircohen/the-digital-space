@@ -636,7 +636,7 @@ export interface EmailTestSend {
   courseEmail?: (number | null) | CourseEmail;
   admin?: (number | null) | User;
   recipient: string;
-  status: 'pending' | 'sent' | 'failed';
+  status: 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
   providerMessageId?: string | null;
   updatedAt: string;
   createdAt: string;

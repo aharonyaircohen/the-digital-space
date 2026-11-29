@@ -1,5 +1,6 @@
 import { APIError, type Access, type CollectionConfig } from 'payload'
 import { contentProblems } from './render'
+import { testSendDisplayStatus, type TestSendStoredStatus } from './test-send'
 
 type AdminUser = {role?: string; disabled?: boolean} | null
 const admin: Access = ({req}) => (req.user as AdminUser)?.role === 'admin' && !(req.user as AdminUser)?.disabled
@@ -99,13 +100,24 @@ export const EmailTestSends: CollectionConfig = {
     description: 'יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.',
   },
   access: {read: admin, create: deny, update: deny, delete: deny},
+  hooks: {
+    afterRead: [({doc}) => {
+      if (!doc) return doc
+      // Stale pending means the process died mid-send. Display it as unresolved at read time only;
+      // the stored status stays pending and unresolved is never written to the database.
+      return {...doc, status: testSendDisplayStatus(doc.status as TestSendStoredStatus, doc.createdAt as string)}
+    }],
+  },
   fields: [
     {name: 'courseEmail', type: 'relationship', relationTo: 'course-emails', label: 'תבנית', index: true},
     {name: 'admin', type: 'relationship', relationTo: 'users', label: 'מנהל', index: true},
     {name: 'recipient', type: 'email', label: 'נמען', required: true},
-    {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'pending', index: true, options: [
-      {value: 'pending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל'},
-    ]},
+    {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'pending', index: true,
+      admin: {description: '«לא הוכרע» מוצג ל־pending ישן (מעל 5 דקות) בזמן הקריאה בלבד; לעולם אינו נשמר.'},
+      options: [
+        {value: 'pending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל'},
+        {value: 'unknown', label: 'לא ידוע'}, {value: 'unresolved', label: 'לא הוכרע'},
+      ]},
     {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק', admin: {readOnly: true}},
   ],
 }

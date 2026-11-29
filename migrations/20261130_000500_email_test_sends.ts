@@ -11,7 +11,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     "provider_message_id" varchar,
     "updated_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
     "created_at" timestamp(3) with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT "email_test_sends_status_check" CHECK ("status" IN ('pending', 'sent', 'failed'))
+    CONSTRAINT "email_test_sends_status_check" CHECK ("status" IN ('pending', 'sent', 'failed', 'unknown'))
   );
 
   ALTER TABLE "email_test_sends" ADD CONSTRAINT "email_test_sends_course_email_id_course_emails_id_fk"

@@ -375,7 +375,8 @@ try {
   assert.equal((await db.query('SELECT count(*)::int AS n FROM email_test_sends WHERE admin_id=$1', [two])).rows[0].n, 5,
     'a 429 must not insert a sixth row')
 
-  // Failed, ambiguous and thrown provider outcomes all consume a slot and leave failed audit rows.
+  // Ambiguous and thrown provider outcomes all consume a slot and leave unknown audit rows; only a
+  // clear provider rejection is failed.
   const failingAdminId = await learner('email-test-fail')
   const failingProvider: EmailProvider = {name: 'fake-fail', dryRun: false,
     async send() { return {ok: false, code: 'http_500', outcome: 'unknown'} }}
@@ -388,9 +389,18 @@ try {
   }
   assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: throwingProvider, input: failingInput})).status, 502)
   assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: logProvider, input: failingInput})).status, 429)
-  const {rows: failedRows} = await db.query('SELECT status, provider_message_id FROM email_test_sends WHERE admin_id=$1', [failingAdminId])
-  assert.equal(failedRows.length, 5)
-  assert.ok(failedRows.every(row => row.status === 'failed' && row.provider_message_id === null))
+  const {rows: unknownRows} = await db.query('SELECT status, provider_message_id FROM email_test_sends WHERE admin_id=$1', [failingAdminId])
+  assert.equal(unknownRows.length, 5)
+  assert.ok(unknownRows.every(row => row.status === 'unknown' && row.provider_message_id === null))
+  const rejectingAdminId = await learner('email-test-reject')
+  const rejectingProvider: EmailProvider = {name: 'fake-reject', dryRun: false,
+    async send() { return {ok: false, code: 'http_400', outcome: 'rejected'} }}
+  assert.equal((await sendTestEmail({config: enabled, store: testStore, provider: rejectingProvider, input: {
+    templateId: Number(draftForTest.id), to: 'email-test-reject@example.invalid',
+    admin: {id: rejectingAdminId, email: 'email-test-reject@example.invalid'},
+  }})).status, 502)
+  const {rows: [rejectedRow]} = await db.query('SELECT status, provider_message_id FROM email_test_sends WHERE admin_id=$1', [rejectingAdminId])
+  assert.deepEqual(rejectedRow, {status: 'failed', provider_message_id: null})
 
   // Deleting the draft template keeps the audit row and clears its relation instead of blocking the delete.
   const disposable = await make({key: 'test-send-delete', title: 'Disposable test draft', trigger: 'enrollment', status: 'draft'})

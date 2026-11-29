@@ -6,7 +6,7 @@ import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} 
 import {brevoProvider, classifyNetworkError, emailProvider, logProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
-import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendProvider, testSendRateLimit, testSendSubjectPrefix} from '../emails/test-send.ts'
+import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendDisplayStatus, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
 
 const secret = 'synthetic-link-secret-0123456789abcdef'
 const at = iso => new Date(iso)
@@ -270,17 +270,53 @@ test('test send rate-limits an admin to 5 in 10 minutes and prefixes the subject
   const failed = {name: 'log', dryRun: true, async send() { return {ok: false, code: 'http_500', outcome: 'unknown'} }}
   const afterFail = memoryStore()
   assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
-  assert.equal(afterFail.audits.length, 1, 'failed and ambiguous attempts are counted')
-  assert.equal(afterFail.audits[0].status, 'failed')
+  assert.equal(afterFail.audits.length, 1, 'ambiguous attempts are counted')
+  assert.equal(afterFail.audits[0].status, 'unknown')
   const throwing = {name: 'log', dryRun: true, async send() { throw new Error('synthetic provider failure') }}
   const afterThrow = memoryStore()
   assert.equal((await sendTestEmail({config, store: afterThrow, provider: throwing, input})).status, 502)
   assert.equal(afterThrow.audits.length, 1, 'thrown provider errors are counted too')
-  assert.equal(afterThrow.audits[0].status, 'failed')
+  assert.equal(afterThrow.audits[0].status, 'unknown')
   for (let n = 1; n < testSendRateLimit.max; n++) {
     assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
   }
   assert.equal(afterFail.audits.length, testSendRateLimit.max)
   assert.equal((await sendTestEmail({config, store: afterFail, provider, input})).status, 429, 'five failures block the next send')
   assert.equal(afterFail.audits.length, testSendRateLimit.max, 'a 429 does not add a sixth row')
+})
+
+test('test send records unknown for ambiguous outcomes and failed only for clear rejections', async () => {
+  const config = {enabled: true, extraRecipients: []}
+  const input = {templateId: 12, to: admin.email, admin}
+  const outcomes = [
+    ['timeout', {ok: false, code: 'timeout', outcome: 'unknown'}, 'unknown'],
+    ['http_500', {ok: false, code: 'http_500', outcome: 'unknown'}, 'unknown'],
+    ['http_429', {ok: false, code: 'http_429', outcome: 'retry'}, 'unknown'],
+    ['http_400', {ok: false, code: 'http_400', outcome: 'rejected'}, 'failed'],
+  ]
+  for (const [code, result, expected] of outcomes) {
+    const store = memoryStore()
+    const provider = {name: 'fake', dryRun: false, async send() { return result }}
+    assert.equal((await sendTestEmail({config, store, provider, input})).status, 502)
+    assert.equal(store.audits.length, 1, `${code} still counts toward the rate limit`)
+    assert.equal(store.audits[0].status, expected, code)
+  }
+  const store = memoryStore()
+  const throwing = {name: 'fake', dryRun: false, async send() { throw new Error('synthetic provider failure') }}
+  assert.equal((await sendTestEmail({config, store, provider: throwing, input})).status, 502)
+  assert.equal(store.audits[0].status, 'unknown', 'a thrown send may have reached the provider')
+})
+
+test('stale pending test sends display as unresolved at read time only', () => {
+  const now = at('2026-11-30T12:00:00.000Z')
+  const fresh = new Date(now.getTime() - testSendUnresolvedAfterMs + 1000).toISOString()
+  const stale = new Date(now.getTime() - testSendUnresolvedAfterMs).toISOString()
+  assert.equal(testSendDisplayStatus('pending', fresh, now), 'pending')
+  assert.equal(testSendDisplayStatus('pending', stale, now), 'unresolved')
+  assert.equal(testSendDisplayStatus('pending', new Date(fresh), now), 'pending')
+  assert.equal(testSendDisplayStatus('pending', new Date(stale), now), 'unresolved')
+  for (const status of ['sent', 'failed', 'unknown']) {
+    assert.equal(testSendDisplayStatus(status, stale, now), status)
+  }
+  assert.equal(testSendDisplayStatus('pending', 'not-a-date', now), 'pending')
 })

@@ -23,6 +23,19 @@ export function readTestSendConfig(env: Record<string, string | undefined> = pro
 
 export const testSendSubjectPrefix = '[ניסיון] '
 export const testSendRateLimit = {max: 5, windowMs: 10 * 60 * 1000}
+export const testSendUnresolvedAfterMs = 5 * 60 * 1000
+
+export type TestSendStoredStatus = 'pending' | 'sent' | 'failed' | 'unknown'
+export type TestSendDisplayStatus = TestSendStoredStatus | 'unresolved'
+
+// A pending row whose send never finalized is shown as unresolved; this is read-time display only,
+// never written to the database. Invalid dates stay pending.
+export function testSendDisplayStatus(status: TestSendStoredStatus, createdAt: string | Date, now: Date = new Date()): TestSendDisplayStatus {
+  if (status !== 'pending') return status
+  const started = createdAt instanceof Date ? createdAt.getTime() : Date.parse(createdAt)
+  if (!Number.isFinite(started)) return status
+  return now.getTime() - started >= testSendUnresolvedAfterMs ? 'unresolved' : 'pending'
+}
 
 export type TestSendAdmin = {id: number; email: string; name?: string | null}
 export type TestSendInput = {templateId: number; to: string; admin: TestSendAdmin}
@@ -47,7 +60,7 @@ export type TestSendStore = {
   loadTemplate(id: number): Promise<TestSendTemplate | null>
   // Reserves one counted attempt before the provider call; null means the admin is rate limited.
   reserveAttempt(attempt: TestSendAttempt): Promise<number | null>
-  finalizeAttempt(id: number, status: 'sent' | 'failed', providerMessageId: string | null): Promise<void>
+  finalizeAttempt(id: number, status: TestSendStoredStatus, providerMessageId: string | null): Promise<void>
 }
 
 // One fixed advisory-lock namespace shared by every instance, keyed by admin id.
@@ -151,8 +164,8 @@ export async function sendTestEmail(opts: {
     tags: ['email-test', 'course-' + template.courseId, template.key],
     idempotencyKey: randomUUID(),
   }
-  // Reserve before the provider call: concurrent sends cannot both pass the limit, and a failure,
-  // an ambiguous outcome or a thrown error still leaves a counted (failed) row.
+  // Reserve before the provider call: concurrent sends cannot both pass the limit. Every attempt
+  // counts, whether it ends sent, failed (clear rejection) or unknown (ambiguous or thrown).
   const attemptId = await opts.store.reserveAttempt({
     templateId: template.id, adminId: opts.input.admin.id, recipient,
   })
@@ -163,11 +176,13 @@ export async function sendTestEmail(opts: {
   try {
     result = await opts.provider.send(email)
   } catch {
-    await opts.store.finalizeAttempt(attemptId, 'failed', null)
+    // The provider may have sent it before throwing: only a clear rejection is a failure.
+    await opts.store.finalizeAttempt(attemptId, 'unknown', null)
     return {status: 502, message: 'השליחה נכשלה. אפשר לנסות שוב.'}
   }
   if (!result.ok) {
-    await opts.store.finalizeAttempt(attemptId, 'failed', null)
+    const status = result.outcome === 'rejected' ? 'failed' : 'unknown'
+    await opts.store.finalizeAttempt(attemptId, status, null)
     return {status: 502, message: 'השליחה נכשלה. אפשר לנסות שוב.'}
   }
   await opts.store.finalizeAttempt(attemptId, 'sent', result.messageId)
