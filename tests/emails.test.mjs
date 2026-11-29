@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {defaultSender, readEmailConfig, replyToWarning, senderSettings} from '../emails/config.ts'
+import {defaultSender, readEmailConfig, senderSettings} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
 import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomPlaceholder} from '../emails/masa-cycle2.ts'
 import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
@@ -23,9 +23,11 @@ test('email sending defaults off and validates its settings', () => {
   assert.throws(() => readEmailConfig(base), /BREVO_API_KEY/)
   const defaults = readEmailConfig({...base, BREVO_API_KEY: 'k'})
   assert.deepEqual(defaults.from, {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'})
-  assert.equal('replyTo' in defaults, false, 'no reply-to unless EMAIL_REPLY_TO is set')
-  assert.deepEqual(senderSettings({}), {from: {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'}, replyTo: null, warnings: [replyToWarning]})
-  assert.deepEqual(senderSettings({EMAIL_REPLY_TO: 'reply@example.invalid'}).warnings, [])
+  assert.equal(defaults.replyTo, 'the.digital.reality.space@gmail.com')
+  assert.deepEqual(senderSettings({}), {from: {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'}, replyTo: 'the.digital.reality.space@gmail.com', warnings: []})
+  const noReply = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_REPLY_TO: ''})
+  assert.equal('replyTo' in noReply, false, 'an explicitly empty EMAIL_REPLY_TO sends without a reply-to')
+  assert.equal(senderSettings({EMAIL_REPLY_TO: '  '}).replyTo, null)
   assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_REPLY_TO: 'not-an-email'}), /EMAIL_REPLY_TO/)
   assert.deepEqual(masaSender, defaultSender)
   const overridden = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'other@example.invalid', EMAIL_FROM_NAME: 'Other', EMAIL_REPLY_TO: 'reply@example.invalid'})
@@ -135,7 +137,7 @@ test('Brevo adapter sends RTL content with idempotency and unsubscribe headers a
   assert.equal(sent.headers['List-Unsubscribe'], '<https://x.invalid/u>')
   assert.equal(sent.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
   assert.match(sent.htmlContent, /dir="rtl"/)
-  assert.equal('replyTo' in sent, false, 'no replyTo field without EMAIL_REPLY_TO')
+  assert.equal('replyTo' in sent, false, 'no replyTo field when the reply-to is empty')
   const withReply = brevoProvider({...config, replyTo: 'reply@example.invalid'}, async (url, init) => { calls.push({url, init}); return new Response('{}', {status: 201}) })
   await withReply.send(email)
   assert.deepEqual(JSON.parse(calls.at(-1).init.body).replyTo, {email: 'reply@example.invalid'})

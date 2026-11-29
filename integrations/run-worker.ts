@@ -1,6 +1,6 @@
 import { readGrowConfig } from '../grow/config.ts'
 import pg from 'pg'
-import { readEmailConfig, replyToWarning } from '../emails/config.ts'
+import { readEmailConfig } from '../emails/config.ts'
 import { emailProvider } from '../emails/provider.ts'
 import { workEmails } from '../emails/worker.ts'
 import { JobError, jobStep } from '../ops/job-error.ts'
@@ -27,8 +27,7 @@ async function run() {
     if (email?.enabled) {
       const summary = await workEmails(pool, email, emailProvider(email))
       // Template keys and counts only; never recipients or content.
-      console.log(JSON.stringify({time: new Date().toISOString(), event: 'course_emails_run', dryRun: summary.dryRun, templates: summary.templates,
-        ...(email.replyTo ? {} : {warning: replyToWarning})}))
+      console.log(JSON.stringify({time: new Date().toISOString(), event: 'course_emails_run', dryRun: summary.dryRun, templates: summary.templates}))
     }
   } finally {
     await pool.end()

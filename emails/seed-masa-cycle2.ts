@@ -28,5 +28,5 @@ if (!course.surveyAfterOpensAt) {
 }
 const sender = senderSettings()
 console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, total: masaCycle2Emails.length, surveyDateSet,
-  sender: `${sender.from.name} <${sender.from.email}>`, replyTo: sender.replyTo ?? 'none', warnings: sender.warnings, remindersBlockedUntilZoomLink: true}))
+  sender: `${sender.from.name} <${sender.from.email}>`, replyTo: sender.replyTo ?? 'none', remindersBlockedUntilZoomLink: true}))
 process.exit(0)

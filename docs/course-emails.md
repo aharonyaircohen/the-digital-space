@@ -47,7 +47,7 @@ The migration's `down` refuses while any `email-sends` row or unsubscribe record
 | `SERVER_URL` | Portal origin for links (cron too). |
 | `BREVO_API_KEY` | Required for `brevo`. |
 | `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | Optional overrides. The defaults are the approved sender, "מסע בנשימה" <masa@gameofcreation.tech>. `gameofcreation.tech` must be authenticated in Brevo (DKIM and DMARC) before real sends. |
-| `EMAIL_REPLY_TO` | Optional, no default. Unset: emails go out without a `replyTo`, so replies go to the sender address. The admin preview shows `reply-to: none` with a non-blocking warning, and the cron run log carries a `warning`. **Aharon must choose the reply-to (his personal email or a forwarded domain mailbox) before sending is turned on.** |
+| `EMAIL_REPLY_TO` | Optional override. The default is Aharon's general course mailbox, the.digital.reality.space@gmail.com. Set it to an empty value to send without a `replyTo` (replies then go to the sender address). The admin preview shows the sender and the reply-to (`reply-to: none` when empty). |
 | `EMAIL_ALLOWLIST` | Optional comma-separated test recipients. Everyone else is held back and sent to once it is removed, if their windows are still open. |
 
 ## Rollout
