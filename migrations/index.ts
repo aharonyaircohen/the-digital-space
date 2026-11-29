@@ -11,6 +11,7 @@ import * as migration_20261128_172046_course_surveys from './20261128_172046_cou
 import * as migration_20261128_174131_integrations from './20261128_174131_integrations';
 import * as migration_20261128_190855_unique_smoove_id from './20261128_190855_unique_smoove_id';
 import * as migration_20261129_080808_grow_payments from './20261129_080808_grow_payments';
+import * as migration_20261129_151200_course_consents from './20261129_151200_course_consents';
 
 export const migrations = [
   {
@@ -78,4 +79,9 @@ export const migrations = [
     down: migration_20261129_080808_grow_payments.down,
     name: '20261129_080808_grow_payments'
   },
-];
+  {
+    up: migration_20261129_151200_course_consents.up,
+    down: migration_20261129_151200_course_consents.down,
+    name: '20261129_151200_course_consents'
+  },
+]

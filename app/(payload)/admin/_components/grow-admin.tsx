@@ -80,7 +80,9 @@ export function PaymentFilters() {
   return <nav dir="rtl" aria-label="סינון תשלומים">
     <Link href="/admin/collections/payments">כל התשלומים</Link>{' · '}
     <Link href={filter('equals','needs_review')}>נדרשת בדיקה</Link>{' · '}
-    <Link href={filter('in','refunded_access_kept,refunded_access_revoked')}>תשלומים שהוחזרו</Link>
+    <Link href={filter('in','refunded_access_kept,refunded_access_revoked')}>תשלומים שהוחזרו</Link>{' · '}
+    {/* CSV download, not an app page */}{/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+    <a href="/admin/api/payments-export">ייצוא משלמים ל-CSV</a>
   </nav>
 }
 

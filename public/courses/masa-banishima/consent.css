@@ -1,0 +1,15 @@
+.consent-main{padding-block:clamp(2rem,5vw,4rem) 3rem}
+.consent-card{max-width:40rem}
+.consent-card h1{font:500 clamp(1.8rem,3vw,2.6rem)/1.2 var(--heading);margin-block-end:1rem}
+.consent-lead{color:#c3cec2;margin-block-end:1.5rem;max-width:42ch}
+.consent-error{background:#3a1d18;color:#f6eddc;border:1px solid #a57c56;padding:.8rem 1rem;margin-block-end:1.2rem}
+.consent-form{display:grid;gap:1rem}
+.consent-form label{display:grid;gap:.35rem;font-weight:700}
+.consent-form input[type=text],.consent-form input[type=email],.consent-form input[type=tel]{
+  min-height:48px;border:1px solid var(--line);background:var(--darker);color:var(--pale);padding:.6rem .8rem;font:inherit
+}
+.consent-form input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.consent-safety{display:flex;align-items:flex-start;gap:.8rem;font-weight:400;line-height:1.6;padding:1rem;border:1px solid var(--line);background:var(--dark)}
+.consent-safety input{flex:none;width:1.2rem;height:1.2rem;margin-block-start:.2rem;accent-color:var(--gold)}
+.consent-optional{font-weight:400;color:#b9c7b9}
+.consent-form .button{justify-self:start;margin-block-start:.4rem}

@@ -1,0 +1,94 @@
+'use client'
+
+import {useEffect} from 'react'
+
+export function LandingExperience() {
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const ribbon = document.querySelector('.ribbon')
+    let observer: IntersectionObserver | undefined
+    if ('IntersectionObserver' in window && !reduced.matches) {
+      observer = new IntersectionObserver((changes) => {
+        changes.forEach(({isIntersecting, target}) => {
+          if (!isIntersecting) return
+          target.classList.add('in-view')
+          observer?.unobserve(target)
+        })
+      }, {threshold: 0.12})
+      document.querySelectorAll('[data-reveal], .ribbon').forEach((element) => observer?.observe(element))
+    } else if (ribbon) {
+      ribbon.classList.add('in-view')
+    }
+
+    const drift = document.querySelector('[data-drift]') as HTMLElement | null
+    let ticking = false
+    const update = () => {
+      const delta = reduced.matches ? 0 : Math.min(460, Math.max(0, window.scrollY))
+      drift?.style.setProperty('--drift', `${delta * 0.10}px`)
+      ticking = false
+    }
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true
+        window.requestAnimationFrame(update)
+      }
+    }
+    if (drift) {
+      window.addEventListener('scroll', onScroll, {passive: true})
+      if (typeof reduced.addEventListener === 'function') reduced.addEventListener('change', update)
+      update()
+    }
+
+    const copy = document.querySelector('[data-copy]') as HTMLButtonElement | null
+    const link = document.querySelector('[data-link]') as HTMLInputElement | null
+    const status = document.querySelector('[data-copy-status]')
+    const nativeShare = document.querySelector('[data-native-share]') as HTMLButtonElement | null
+    const canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
+    const showLink = (address: string) => {
+      if (!link || !status) return
+      link.value = address
+      link.hidden = false
+      link.focus()
+      link.select()
+      status.textContent = 'אפשר להעתיק את הקישור מהשדה.'
+    }
+    const onCopy = async () => {
+      if (!canonical || !link || !status) return
+      const address = canonical.href
+      try {
+        await navigator.clipboard.writeText(address)
+        link.hidden = true
+        status.textContent = 'הקישור הועתק.'
+      } catch {
+        showLink(address)
+      }
+    }
+    const onNative = async () => {
+      if (!canonical || !link || !status) return
+      const shareTitle = document.querySelector('meta[property="og:title"]')
+      try {
+        link.hidden = true
+        status.textContent = ''
+        await navigator.share({title: shareTitle?.getAttribute('content') || undefined, url: canonical.href})
+      } catch (error) {
+        if ((error as {name?: string})?.name !== 'AbortError') showLink(canonical.href)
+      }
+    }
+    if (copy && link && status && canonical) {
+      copy.hidden = false
+      copy.addEventListener('click', onCopy)
+      if (nativeShare && typeof navigator.share === 'function') {
+        nativeShare.hidden = false
+        nativeShare.addEventListener('click', onNative)
+      }
+    }
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('scroll', onScroll)
+      copy?.removeEventListener('click', onCopy)
+      nativeShare?.removeEventListener('click', onNative)
+    }
+  }, [])
+  return null
+}

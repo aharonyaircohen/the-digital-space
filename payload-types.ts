@@ -77,6 +77,7 @@ export interface Config {
     'survey-responses': SurveyResponse;
     'webhook-inbox': WebhookInbox;
     payments: Payment;
+    'course-consents': CourseConsent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -94,6 +95,7 @@ export interface Config {
     'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
+    'course-consents': CourseConsentsSelect<false> | CourseConsentsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -451,6 +453,23 @@ export interface Payment {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-consents".
+ */
+export interface CourseConsent {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  course?: (number | null) | Course;
+  slug: string;
+  wordingVersion: string;
+  wording: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -512,6 +531,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'payments';
         value: number | Payment;
+      } | null)
+    | ({
+        relationTo: 'course-consents';
+        value: number | CourseConsent;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -755,6 +778,22 @@ export interface PaymentsSelect<T extends boolean = true> {
   paidAt?: T;
   refundedAt?: T;
   refundedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-consents_select".
+ */
+export interface CourseConsentsSelect<T extends boolean = true> {
+  firstName?: T;
+  lastName?: T;
+  email?: T;
+  phone?: T;
+  course?: T;
+  slug?: T;
+  wordingVersion?: T;
+  wording?: T;
   updatedAt?: T;
   createdAt?: T;
 }
