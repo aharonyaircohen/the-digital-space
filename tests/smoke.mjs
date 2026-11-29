@@ -318,6 +318,36 @@ assert.match(new URL(adminDenied.headers.get('location') ?? '', 'http://local.in
 const openAfter = await read('/api/coupons/' + openCoupon.id, {token:admin}, 200)
 assert.equal(openAfter.uses, 0)
 
+const raceCoupon = (await make('/api/coupons', {
+  code: 'RACE-' + suffix.toUpperCase(), course: landingCourse.id, maxUses: 1,
+})).doc
+const race = await Promise.all(['a', 'b'].map(tag => postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:tag + '-' + suffix + '@example.invalid',
+  scholarshipCode:raceCoupon.code,
+})))
+assert.equal(race.filter(response => response.headers.get('location') === '/courses/masa-banishima/welcome').length, 1)
+assert.equal((await read('/api/coupons/' + raceCoupon.id, {token:admin}, 200)).uses, 1)
+
+const repeatEmail = 'repeat-' + suffix + '@example.invalid'
+const repeatCoupons = await Promise.all(['SAME-A-', 'SAME-B-'].map(async prefix => (await make('/api/coupons', {
+  code: prefix + suffix.toUpperCase(), course: landingCourse.id, maxUses: 1,
+})).doc))
+const repeats = await Promise.all(repeatCoupons.map(({code}) => postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:repeatEmail, scholarshipCode:code,
+})))
+assert(repeats.every(response => response.headers.get('location') === '/courses/masa-banishima/welcome'))
+const totals = await Promise.all(repeatCoupons.map(({id}) => read('/api/coupons/' + id, {token:admin}, 200)))
+assert.equal(totals[0].uses + totals[1].uses, 1)
+const repeatedPayments = await read('/admin/api/payments?where[loginEmail][equals]=' + encodeURIComponent(repeatEmail), {token:admin}, 200)
+assert.equal(repeatedPayments.totalDocs, 1)
+
+const guesses = await Promise.all(Array.from({length: 9}, (_, index) => postConsent({
+  safety:'on', firstName:'נועה', lastName:'בדיקה', email:'guess-' + index + '-' + suffix + '@example.invalid',
+  scholarshipCode:'MISSING-' + suffix,
+})))
+assert(guesses.some(response => new URL(response.headers.get('location'), 'http://local.invalid')
+  .searchParams.get('error')?.includes('יותר מדי ניסיונות')))
+
 const csvAfter = await query('/admin/api/payments-export', {token:admin})
 assert.equal(csvAfter.status, 200)
 const csvBody = await csvAfter.text()

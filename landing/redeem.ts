@@ -5,7 +5,7 @@ import {studentRepository} from '../students/postgres.ts'
 import {landingSlug, safetyWording, safetyWordingVersion, welcomePath} from './site.ts'
 import {isValidCouponCode} from './coupon-code.ts'
 import {COUPON_ERRORS} from './coupon-errors.ts'
-import {clientIpFromHeaders, countRecentGuesses, isGuessLimited, recordCouponGuess} from './coupon-rate.ts'
+import {clientIpFromHeaders, countRecentGuesses, isGuessLimited, lockCouponGuessKeys, recordCouponGuess} from './coupon-rate.ts'
 import type {ConsentFields} from './consent-parse.ts'
 
 export type RedeemResult =
@@ -49,23 +49,21 @@ export async function redeemFullDiscountCoupon(
   const code = fields.scholarshipCode
   if (!isValidCouponCode(code)) return fail('invalid')
   const ip = clientIpFromHeaders(headers)
-  const at = now()
 
   try {
     return await inTransaction(pool, async db => {
+      await lockCouponGuessKeys(db, ip, fields.email)
+      const at = now()
       if (isGuessLimited(await countRecentGuesses(db, ip, fields.email, at))) {
         return fail('rate_limited')
       }
 
       const course = await db.query<{id: number}>(
-        'SELECT id FROM courses WHERE slug=$1 LIMIT 1',
+        'SELECT id FROM courses WHERE slug=$1 LIMIT 1 FOR SHARE',
         [landingSlug],
       )
       const courseId = course.rows[0]?.id
       if (!courseId) return fail('unavailable')
-
-      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-        [`coupon-email:${courseId}:${fields.email}`])
 
       const found = await db.query<CouponRow>(
         `SELECT id, course_id, code, max_uses, uses, active, expires_at
@@ -86,6 +84,13 @@ export async function redeemFullDiscountCoupon(
         return fail('expired')
       }
 
+      const repository = studentRepository(db, true)
+      const existing = await repository.findByEmail(fields.email)
+      if (existing && (existing.role !== 'learner' || existing.disabled)) {
+        await recordCouponGuess(db, ip, fields.email, at)
+        return fail('denied')
+      }
+
       const prior = await db.query(
         'SELECT id FROM coupon_redemptions WHERE course_id=$1 AND email=$2 LIMIT 1',
         [courseId, fields.email],
@@ -94,15 +99,7 @@ export async function redeemFullDiscountCoupon(
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
-      const enrolled = await db.query(
-        `SELECT e.user_id
-         FROM enrollments e
-         JOIN users u ON u.id = e.user_id
-         WHERE e.course_id=$1 AND lower(btrim(u.email))=$2 AND e.revoked_at IS NULL
-         LIMIT 1`,
-        [courseId, fields.email],
-      )
-      if (enrolled.rows[0]) {
+      if (existing && (await repository.enrollmentIds(existing.id)).includes(courseId)) {
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
@@ -111,26 +108,16 @@ export async function redeemFullDiscountCoupon(
         return fail('exhausted')
       }
 
-      const existing = await studentRepository(db, true).findByEmail(fields.email)
-      if (existing && existing.role !== 'learner') return fail('denied')
-      if (existing?.disabled) return fail('denied')
-
-      let studentId: number
-      let outcome: 'enrolled' | 'already_enrolled' = 'enrolled'
-      try {
-        const result = await createEnrollStudent(studentRepository(db, true))({
-          email: fields.email,
-          name: learnerName(fields),
-          source: 'coupon',
-          courseIds: [courseId],
-          ...(fields.phone ? {phone: fields.phone} : {}),
-        }, {coursesVerified: true})
-        if (result.studentId == null) return fail('unavailable')
-        studentId = result.studentId
-        outcome = result.addedCourseIds.length ? 'enrolled' : 'already_enrolled'
-      } catch (error) {
-        if (error instanceof StudentInputError) return fail('denied')
-        throw error
+      const result = await createEnrollStudent(repository)({
+        email: fields.email,
+        name: learnerName(fields),
+        source: 'coupon',
+        courseIds: [courseId],
+        ...(fields.phone ? {phone: fields.phone} : {}),
+      }, {coursesVerified: true})
+      if (result.studentId == null) throw new Error('Missing coupon student ID')
+      if (!result.addedCourseIds.length) {
+        return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
       const incremented = await db.query<CouponRow>(
@@ -152,7 +139,7 @@ export async function redeemFullDiscountCoupon(
          VALUES (
            'coupon', NULL, $1, 'קופון', 'coupon', 0,
            $2, $3, $4, $3, $5, $6,
-           $7, 'not_configured', $8)
+           'enrolled', 'not_configured', $7)
          RETURNING id`,
         [
           transactionId,
@@ -160,8 +147,7 @@ export async function redeemFullDiscountCoupon(
           fields.email,
           fields.phone,
           courseId,
-          studentId,
-          outcome,
+          result.studentId,
           at,
         ],
       )
@@ -169,14 +155,13 @@ export async function redeemFullDiscountCoupon(
       await db.query(
         `INSERT INTO coupon_redemptions (coupon_id, course_id, email, payment_id, user_id)
          VALUES ($1,$2,$3,$4,$5)`,
-        [coupon.id, courseId, fields.email, payment.rows[0].id, studentId],
+        [coupon.id, courseId, fields.email, payment.rows[0].id, result.studentId],
       )
       await insertConsent(db, fields, courseId)
       return {ok: true as const, welcomeUrl: welcomePath}
     })
   } catch (error) {
-    const unique = typeof error === 'object' && error && 'code' in error && (error as {code?: string}).code === '23505'
-    if (unique) return {ok: true, welcomeUrl: welcomePath, already: true}
+    if (error instanceof StudentInputError) return fail('denied')
     throw error
   }
 }

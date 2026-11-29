@@ -36,6 +36,7 @@ export const Coupons: CollectionConfig = {
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'קורס', required: true, index: true},
     {name: 'maxUses', type: 'number', label: 'מספר מימושים מותר', required: true, min: 1, defaultValue: 1},
     {name: 'uses', type: 'number', label: 'מימושים שבוצעו', min: 0, defaultValue: 0,
+      access: {create: () => false, update: () => false},
       admin: {readOnly: true, description: 'מתעדכן אוטומטית בזמן מימוש.'}},
     {name: 'active', type: 'checkbox', label: 'פעיל', defaultValue: true},
     {name: 'expiresAt', type: 'date', label: 'תוקף', admin: {date: {pickerAppearance: 'dayAndTime'}}},
@@ -46,7 +47,7 @@ export const CouponRedemptions: CollectionConfig = {
   slug: 'coupon-redemptions',
   labels: {singular: 'מימוש קופון', plural: 'מימושי קופונים'},
   admin: {useAsTitle: 'email', defaultColumns: ['createdAt', 'email', 'coupon', 'course']},
-  access: {read: adminOnly, create: () => false, update: () => false, delete: adminOnly},
+  access: {read: adminOnly, create: () => false, update: () => false, delete: () => false},
   fields: [
     {name: 'coupon', type: 'relationship', relationTo: 'coupons', label: 'קופון', required: true, index: true},
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'קורס', required: true, index: true},

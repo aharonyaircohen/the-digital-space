@@ -1,21 +1,23 @@
+import {isIP} from 'node:net'
 import type {PoolClient} from 'pg'
 
 export const COUPON_GUESS_LIMIT = 8
 export const COUPON_GUESS_WINDOW_MS = 15 * 60 * 1000
 
 export function clientIpFromHeaders(headers: Headers): string {
-  const forwarded = headers.get('x-forwarded-for')
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim()
-    if (first) return first.slice(0, 64)
-  }
-  const real = headers.get('x-real-ip')?.trim()
-  if (real) return real.slice(0, 64)
-  return '0.0.0.0'
+  // The ingress proxy appends the peer address to any forwarded chain.
+  const forwarded = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+  return forwarded && isIP(forwarded) ? forwarded : '0.0.0.0'
 }
 
 export function isGuessLimited(count: number, limit = COUPON_GUESS_LIMIT): boolean {
   return count >= limit
+}
+
+export async function lockCouponGuessKeys(client: PoolClient, ip: string, email: string): Promise<void> {
+  // Always lock IP before email so concurrent attempts cannot share a stale count.
+  await client.query('SELECT pg_advisory_xact_lock(734821, hashtext($1))', [ip])
+  await client.query('SELECT pg_advisory_xact_lock(734822, hashtext($1))', [email])
 }
 
 export async function countRecentGuesses(
@@ -26,7 +28,7 @@ export async function countRecentGuesses(
 ): Promise<number> {
   const since = new Date(now.getTime() - COUPON_GUESS_WINDOW_MS)
   const result = await client.query<{count: string}>(
-    `SELECT COUNT(*)::text AS count
+    `SELECT GREATEST(COUNT(*) FILTER (WHERE ip = $2), COUNT(*) FILTER (WHERE email = $3))::text AS count
      FROM coupon_guesses
      WHERE created_at >= $1
        AND (ip = $2 OR email = $3)`,
