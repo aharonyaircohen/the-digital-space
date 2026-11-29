@@ -12,7 +12,7 @@ Status: building on `feat/course-emails`. Not merged and not deployed. Sending i
 - **Welcome catch-up is deliberate.** The welcome template has no `notBefore`, so the first run after sending is turned on sends it once to every active enrollment without a welcome row, including everyone who enrolled while Smoove was paused. Scheduled emails still follow their windows and never send a backlog. Check the enrollment list first: admin and test enrollments get the welcome too.
 - **Ambiguous sends are held, not retried.** Timeouts, dropped connections and 5xx responses become `unknown` for admin reconciliation and fail the deep health check. Only 429 and connect failures retry. Brevo's idempotency key (30-minute TTL) is sent too. Eligibility, approval and the window are rechecked at claim, and the window again at send. Brevo contact sync stays off.
 - **Welcome on enrollment** works by reconciliation, not a hook. Every enrollment path writes SQL directly (Grow intake, scholarship coupon, CSV import, admin), so a Payload hook would miss most of them. The pass picks up any active enrollment that has no welcome row within 5 minutes.
-- **Surveys: use the built-in pre/post survey** (`docs/course-surveys.md`). Emails deep-link to `/learn/<courseId>`. The before survey shows on entry. The after survey opens on course completion or, new on this branch, from the course's **פתיחת סקר הסיום לכל הלומדים** date (`surveyAfterOpensAt`). The seed sets it to 14.12 12:00 if it is empty. The survey supports up to 20 questions, either 1–5 scales or free text, with at least one scale. It can hold the Smoove form questions if they are of those types; nobody has read forms 627083/628061. Turning the survey on and entering the questions is an admin step. When the before survey is required, a learner who never answered it must answer it before the after survey.
+- **Surveys: use the built-in pre/post survey** (`docs/course-surveys.md`). Emails deep-link to `/learn/<courseId>`. The before survey shows on entry, including when the learner opens a lesson link (which redirects to the course page until the before survey is resolved). The after survey opens on course completion or, new on this branch, from the course's **פתיחת סקר הסיום לכל הלומדים** date (`surveyAfterOpensAt`). The seed sets it to 14.12 12:00 if it is empty. The survey supports up to 20 questions, either 1–5 scales or free text, with at least one scale. It can hold the Smoove form questions if they are of those types; nobody has read forms 627083/628061. Turning the survey on and entering the questions is an admin step. When the before survey is required, a learner who never answered it must answer it before the after survey.
 
 ## Flows (seeded as drafts by `emails/seed-masa-cycle2.ts`)
 
@@ -21,7 +21,7 @@ Status: building on `feat/course-emails`. Not merged and not deployed. Sending i
 | welcome | on enrollment | until 14.12 23:00 | new draft |
 | opening-survey | 7.12 12:00 | until 13.12 21:00 (catch-up) | new draft |
 | day-1 … day-7 | 8.12–14.12 08:00 | 12h | Courses handoff (approved for Smoove) |
-| reminder-1 … reminder-7 | 7.12–13.12 20:30 | until 21:00 | new draft, blocked on the Zoom link |
+| reminder-1 … reminder-7 | 7.12–13.12 20:30 | until 21:00 | draft; no Zoom link — the email says the link will be sent in the WhatsApp group |
 | closing-survey | 14.12 12:00 | until 21.12 12:00 | new draft; the after survey opens by date at the same time |
 
 ## Timeline (no fallback)
@@ -29,11 +29,11 @@ Status: building on `feat/course-emails`. Not merged and not deployed. Sending i
 - As soon as possible: Aharon creates the Brevo account and DNS records (on hold until he answers). Codex review, PR, CI.
 - Next: merge and deploy with sending off. Seed drafts. Dry run in production (`EMAIL_PROVIDER=log` shows the welcome catch-up count). Real test sends to the allowlisted test address. Aharon approves the welcome copy first.
 - Then: approve the welcome and remove the allowlist. Every enrollee so far gets one welcome, and new enrollees get theirs within 5 minutes.
-- By 6.12: approve the opening-survey, daily and closing emails. Reminders need the Zoom link.
+- By 6.12: approve the opening-survey, daily, reminder and closing emails. Reminders do not need a Zoom link; Aharon sends it in the WhatsApp group.
 - 7.12: opening survey 12:00, reminder 20:30, session 21:00.
 
 If Brevo or DNS is not ready in time, there is no automatic alternative. The interim option is a manual send by Aharon from his own mailbox, which is his decision.
 
 ## Open items needing Aharon
 
-Brevo sign-up email; DNS access or adding the records; sender name and address; copy approval; Zoom link; survey questions; MASA50 paid test; approval to pause 280069/280071 at cutover; test recipient address.
+Copy approval; survey questions; MASA50 paid test; test recipient address; approval to turn sending on.
