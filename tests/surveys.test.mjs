@@ -147,7 +147,7 @@ test('masa-banishima seed questions match smoove and pair nine rating items', ()
   assert.match(masaClosingEnvelope.intro, /במסע בנשימה/)
   assert.doesNotMatch(masaOpeningQuestions.map(q => q.label).join('\n'), /דממה חיה/)
   assert.doesNotMatch(masaClosingQuestions.map(q => q.label).join('\n'), /דממה חיה/)
-  assert.match(masaClosingEnvelope.intro, /התשובות נשמרות בסמוב/)
+  assert.match(masaClosingEnvelope.intro, /התשובות נשמרות במרחב הדיגיטלי/)
 })
 
 test('different rating ranges are reported separately, even with a shared pair key', () => {
