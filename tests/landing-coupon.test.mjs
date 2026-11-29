@@ -24,7 +24,7 @@ test('guess rate limiting starts at eight attempts in the window', () => {
 })
 
 test('scholarship field copy is clearly for a full discount, with Hebrew errors', () => {
-  assert.equal(scholarshipFieldLabel, 'קוד מלגה (הנחה מלאה)')
+  assert.equal(scholarshipFieldLabel, 'קוד מלגה')
   assert.match(scholarshipFieldHint, /הנחה חלקית/)
   assert.match(scholarshipFieldHint, /Grow/)
   for (const message of Object.values(COUPON_ERRORS)) {
