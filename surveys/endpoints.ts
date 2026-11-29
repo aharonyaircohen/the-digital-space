@@ -44,9 +44,7 @@ const report: Endpoint['handler'] = async req => {
   if (id === null) throw invalid()
   const data = await readSurveyReport(req.payload.db.pool, id)
   if (!data) throw new APIError('הקורס לא נמצא.', 404, null, true)
-  const beforeQuestions = data.beforeQuestions ?? data.questions
-  const afterQuestions = data.afterQuestions ?? beforeQuestions
-  const {rows, locked} = data
+  const {beforeQuestions, afterQuestions, rows, locked} = data
   if (params.get('export') === 'csv') {
     const {pairs, beforeOnly, afterOnly} = pairQuestions(beforeQuestions, afterQuestions)
     const columns = ['שם', 'דוא״ל']

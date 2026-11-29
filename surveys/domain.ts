@@ -143,7 +143,20 @@ export function pairKey(question: Question) {
   return question.kind === 'scale' ? `scale:${question.label}` : ''
 }
 
+function compatiblePair(before: Question, after: Question) {
+  if (before.kind === 'scale' && after.kind === 'scale') {
+    return (before.min ?? defaultScale.min) === (after.min ?? defaultScale.min)
+      && (before.max ?? defaultScale.max) === (after.max ?? defaultScale.max)
+  }
+  return before.kind === after.kind
+}
+
 export function pairQuestions(before: Question[], after: Question[]) {
+  if (before === after) {
+    return {pairs: before.map((question, index) => ({key: pairKey(question), beforeIndex: index, afterIndex: index})),
+      beforeOnly: [], afterOnly: []}
+  }
+
   const afterByKey = new Map<string, number[]>()
   after.forEach((question, index) => {
     const key = pairKey(question)
@@ -155,7 +168,7 @@ export function pairQuestions(before: Question[], after: Question[]) {
   const beforeOnly: number[] = []
   before.forEach((question, index) => {
     const key = pairKey(question)
-    const match = key ? afterByKey.get(key)?.find(item => !used.has(item)) : undefined
+    const match = key ? afterByKey.get(key)?.find(item => !used.has(item) && compatiblePair(question, after[item])) : undefined
     if (match === undefined) beforeOnly.push(index)
     else {
       used.add(match)

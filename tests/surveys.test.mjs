@@ -149,3 +149,21 @@ test('masa-banishima seed questions match smoove and pair nine rating items', ()
   assert.doesNotMatch(masaClosingQuestions.map(q => q.label).join('\n'), /דממה חיה/)
   assert.match(masaClosingEnvelope.intro, /התשובות נשמרות בסמוב/)
 })
+
+test('different rating ranges are reported separately, even with a shared pair key', () => {
+  const before = [{...defaultQuestions[0], key: 'same'}]
+  const after = [{...before[0], min: 0, max: 10}]
+  assert.deepEqual(pairQuestions(before, after), {pairs: [], beforeOnly: [0], afterOnly: [0]})
+  const report = surveyReport(before, [row([5], [10])], after)
+  assert.deepEqual(report.questions.map(question => [question.stage, question.all.delta]), [['before', null], ['after', null]])
+  assert.equal(report.questions[0].beforeDistribution[4], 1)
+  assert.equal(report.questions[1].afterDistribution[10], 1)
+  assert.equal(pairQuestions(before, [{...before[0], min: 1, max: 5}]).pairs.length, 1)
+})
+
+test('shared survey questions keep interleaved text and ratings in their original positions', () => {
+  const interleaved = [defaultQuestions[0], {kind: 'text', label: 'משוב'}, {...defaultQuestions[0], label: 'דירוג נוסף'}]
+  const report = surveyReport(interleaved, [row([1, 'before', 2], [3, 'after', 4])])
+  assert.deepEqual(report.questions.map(question => question.label), interleaved.map(question => question.label))
+  assert.deepEqual(report.questions[1].answers, [{name: 'לומד', email: 'learner@example.invalid', before: 'before', after: 'after'}])
+})

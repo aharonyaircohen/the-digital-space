@@ -14,9 +14,10 @@ const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
 const lockError = {code: '23514', constraint: 'courses_survey_response_lock'}
 try {
   const course = await payload.create({collection: 'courses', data: {
-    title: 'Survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
+    title: 'Survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions, surveyQuestionsAfter: [],
   }})
   assert.equal(course.surveyRequired, true)
+  assert.deepEqual((await db.query('SELECT survey_questions_after FROM courses WHERE id=$1', [course.id])).rows[0]?.survey_questions_after, [])
   const lesson = await payload.create({collection: 'lessons', data: {
     course: course.id, title: 'Survey lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   }})
@@ -28,6 +29,8 @@ try {
   const optional = await learner('survey-skippable', true)
   const outsider = await learner('survey-unenrolled', false)
   const form = (await readLearnerSurvey(db, actor.id, course.id))!
+  assert.deepEqual(form.afterQuestions, form.beforeQuestions, 'an empty closing list reuses the opening questions')
+  assert.equal(form.versions.after, form.versions.before)
   const submit = (stage: Stage, answers: unknown, skip = false) =>
     submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.versions[stage]})
   const progress = (action: 'view' | 'complete' | 'undo') => writeProgress(db, actor, course.id, lesson.id, action)
@@ -71,12 +74,18 @@ try {
   }
   const json = await requestReport(admin, false)
   assert.equal(json.status, 200)
-  assert.equal((await json.json()).questions[0].paired.delta, -1)
+  const results = (await json.json()).questions
+  assert.equal(results[0].paired.delta, -1)
+  assert.equal(results.length, 2)
+  assert.deepEqual(results[1].answers.map(({before, after}: {before: string; after: string | null}) => [before, after]), [['=cmd', null]])
   const csv = await requestReport(admin, true)
   assert.equal(csv.status, 200)
   assert.match(csv.headers.get('content-type') ?? '', /^text\/csv/)
   const bytes = Buffer.from(await csv.arrayBuffer())
   assert.deepEqual(bytes.subarray(0, 3), Buffer.from([0xef, 0xbb, 0xbf]))
+  const [header] = bytes.toString('utf8').split('\r\n')
+  const label = defaultQuestions[0].label
+  assert.equal(header, `\uFEFF"שם","דוא״ל","לפני: ${label}","אחרי: ${label}","שינוי: ${label}","לפני: משוב","אחרי: משוב"`)
   assert.match(bytes.toString('utf8'), /,2,1,-1,"'=cmd",""\r\n/)
   const {rows: events} = await db.query("SELECT idempotency_key, payload FROM domain_events WHERE course_id=$1 AND type IN ('survey_before_submitted','survey_after_submitted') ORDER BY id", [course.id])
   assert.deepEqual(events, [

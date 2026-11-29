@@ -17,7 +17,7 @@ type Survey = {
 const configuration = `
   SELECT c.survey_enabled, c.survey_required, c.survey_after_opens_at,
     COALESCE(first_before.questions, c.survey_questions) AS before_questions,
-    COALESCE(first_after.questions, COALESCE(c.survey_questions_after, c.survey_questions)) AS after_questions,
+    COALESCE(first_after.questions, COALESCE(NULLIF(c.survey_questions_after, '[]'::jsonb), c.survey_questions)) AS after_questions,
     (first_before.questions IS NOT NULL OR first_after.questions IS NOT NULL) AS locked,
     c.survey_before_title, c.survey_before_intro, c.survey_before_thanks, c.survey_before_submit_label,
     c.survey_after_title, c.survey_after_intro, c.survey_after_thanks, c.survey_after_submit_label
@@ -38,10 +38,11 @@ function version(questions: Question[]) {
   }))).digest('hex')
 }
 
-function questionsFor(row: Pick<Survey, 'before_questions' | 'after_questions'>, stage: Stage) {
+function surveyQuestions(row: Pick<Survey, 'before_questions' | 'after_questions'>) {
   const before = row.before_questions ?? defaultQuestions
-  const after = row.after_questions ?? before
-  return stage === 'before' ? before : after
+  const after = row.after_questions
+  // Reuse the opening array for a shared questionnaire so reports pair by position.
+  return {beforeQuestions: before, afterQuestions: after && !isDeepStrictEqual(before, after) ? after : before}
 }
 
 function envelopes(row: Survey) {
@@ -60,8 +61,7 @@ async function learnerState(db: Reader, userId: number, courseId: number, now: D
       EXISTS(SELECT 1 FROM domain_events WHERE idempotency_key=$3) AS completed
     FROM (${configuration}) s`, [courseId, userId, `course_completed:${userId}:${courseId}`])
   if (!row || (!row.survey_enabled && !row.locked)) return null
-  const beforeQuestions = questionsFor(row, 'before')
-  const afterQuestions = questionsFor(row, 'after')
+  const {beforeQuestions, afterQuestions} = surveyQuestions(row)
   return {
     questions: beforeQuestions, beforeQuestions, afterQuestions,
     version: version(beforeQuestions), versions: {before: version(beforeQuestions), after: version(afterQuestions)},
@@ -133,7 +133,9 @@ export async function lockSurveyEdits(req: PayloadRequest, original: {id: number
   if ('surveyQuestions' in data && !isDeepStrictEqual(data.surveyQuestions, currentBefore)) {
     throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
-  if ('surveyQuestionsAfter' in data && !isDeepStrictEqual(data.surveyQuestionsAfter ?? currentBefore, currentAfter)) {
+  const incomingAfter = data.surveyQuestionsAfter
+  const afterQuestions = Array.isArray(incomingAfter) && incomingAfter.length === 0 ? currentBefore : incomingAfter ?? currentBefore
+  if ('surveyQuestionsAfter' in data && !isDeepStrictEqual(afterQuestions, currentAfter)) {
     throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
   const envelopeMap: Record<string, keyof Survey> = {
@@ -154,8 +156,7 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
     if (!survey) return null
-    const beforeQuestions = questionsFor(survey, 'before')
-    const afterQuestions = questionsFor(survey, 'after')
+    const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
     const {rows} = await db.query<ReportRow>(`
       SELECT u.name, u.email, b.answers AS before, a.answers AS after
       FROM users u
