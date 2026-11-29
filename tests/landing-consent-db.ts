@@ -257,7 +257,7 @@ try {
   assert.match(csv, new RegExp(`d2-csv-both-${stamp}.*"כן, ${csvLoginStored.trim().replaceAll('.', '\\.')}"`))
   assert.doesNotMatch(csv, new RegExp(`d2-csv-both-${stamp}.*כן, ${csvPayer.replaceAll('.', '\\.')}`))
   assert.match(csv, new RegExp(`d2-csv-payer-${stamp}.*"כן, ${csvPayerOnly.replaceAll('.', '\\.')}"`))
-  assert.match(csv, new RegExp(`d2-csv-none-${stamp}.*,לא\\s*$`, 'm'))
+  assert.match(csv, new RegExp(`d2-csv-none-${stamp}","חסרה","לא"`))
 
   console.log('PASS marketing evidence is stored on consents; account flag only binds to the enrolled address.')
 } finally {
