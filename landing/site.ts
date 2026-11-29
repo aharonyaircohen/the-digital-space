@@ -31,3 +31,20 @@ export function landingCanonical() {
 export function landingAsset(path: string) {
   return `/courses/masa-banishima/${path}`
 }
+
+// Israel standard time (UTC+2) applies throughout December 2026.
+// After this instant the intro-evening section and its CTAs leave the landing page.
+export const introEveningCutoff = new Date('2026-12-06T22:00:00+02:00')
+
+// ISR interval for `/courses/masa-banishima`. Short enough that the cut-off appears
+// without a deploy, long enough that the page stays cached and fast.
+// The page must export `const revalidate = 300` as a literal; Next.js cannot follow this constant.
+export const landingRevalidateSeconds = 300
+
+// Whether paid registration stays open. Default true; not wired to any visible copy yet
+// (closing registration after 7.12 is still an open decision, see product backlog P8).
+export const registrationOpen = true
+
+export function isIntroEveningVisible(now = new Date()) {
+  return now.getTime() < introEveningCutoff.getTime()
+}

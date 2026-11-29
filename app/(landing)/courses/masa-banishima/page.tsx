@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {LandingExperience} from './_components/experience'
-import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle, introWhatsAppUrl} from '../../../../landing/site'
+import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible} from '../../../../landing/site'
 
 const canonical = landingCanonical()
 const image = landingOriginAsset()
@@ -9,6 +9,10 @@ const image = landingOriginAsset()
 function landingOriginAsset() {
   return new URL(landingAsset('social-card.jpg'), canonical).href
 }
+
+export const dynamic = 'force-static'
+// Literal 300: Next.js requires a statically analyzable revalidate value.
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: {absolute: `${landingTitle} | ${landingTagline}`},
@@ -41,6 +45,7 @@ export const metadata: Metadata = {
 
 export default function MasaBanishimaLanding() {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
+  const showIntroEvening = isIntroEveningVisible()
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -65,7 +70,7 @@ export default function MasaBanishimaLanding() {
               <p className="hero-sub">תהליך חווייתי מדורג ומעמיק של עבודת נשימה, בשבעה ערבים רצופים במפגשים חיים אונליין.</p>
               <a className="button primary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
               <a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>
-              <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a>
+              {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a> : null}
             </div>
             <div className="hero-visual">
               <figure className="hero-art" aria-hidden="true">
@@ -121,6 +126,7 @@ export default function MasaBanishimaLanding() {
           </div>
         </section>
 
+        {showIntroEvening ? (
         <section className="guide" id="intro-evening" aria-labelledby="intro-title">
           <div className="frame guide-grid">
             <div data-reveal>
@@ -135,6 +141,7 @@ export default function MasaBanishimaLanding() {
             </div>
           </div>
         </section>
+        ) : null}
 
         <section className="previous-results" id="previous-results" aria-labelledby="results-title">
           <div className="frame">
