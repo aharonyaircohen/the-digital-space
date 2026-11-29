@@ -14,7 +14,7 @@ export default function WelcomePage() {
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <link rel="stylesheet" href={landingAsset('consent.css')} />
     <link rel="icon" href={landingAsset('mark.svg')} type="image/svg+xml" />
-    <span id="top" aria-hidden="true" />
+    <span id="top" tabIndex={-1} />
     <header className="mast">
       <div className="frame mast-inner">
         <a href={landingPath} className="brand" aria-label="מסע בנשימה, חזרה לדף הקורס">

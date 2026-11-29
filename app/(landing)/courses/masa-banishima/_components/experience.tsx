@@ -8,7 +8,13 @@ export function LandingExperience() {
     const scrollBehavior = (): ScrollBehavior => reduced.matches ? 'auto' : 'smooth'
     const goToHash = (hash: string) => {
       if (!hash || hash === '#') return
-      const id = decodeURIComponent(hash.slice(1))
+      let id: string
+      try {
+        id = decodeURIComponent(hash.slice(1))
+      } catch {
+        // A malformed fragment (e.g. #%) is not an element id; leave the scroll alone.
+        return
+      }
       if (id === 'top') {
         window.scrollTo({top: 0, behavior: scrollBehavior()})
         return
@@ -22,7 +28,13 @@ export function LandingExperience() {
       if (!link || (link as HTMLAnchorElement).target === '_blank') return
       event.preventDefault()
       window.scrollTo({top: 0, behavior: scrollBehavior()})
-      window.history.pushState(null, '', '#top')
+      if (window.location.hash !== '#top') window.history.pushState(null, '', '#top')
+      // Enter/Space produce a click with detail 0 and leave focus on the link, now off-screen.
+      // Move focus to the top target without letting focus scroll the page back down.
+      if (event.detail === 0) {
+        const top = document.getElementById('top') ?? document.getElementById('main')
+        top?.focus({preventScroll: true})
+      }
     }
     document.addEventListener('click', onTopClick)
     // Client-side navigations can arrive with a hash but skip the browser's hash scroll.

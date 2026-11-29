@@ -94,6 +94,11 @@ async function assertCleared(page, id) {
   }
 }
 
+async function assertNotTopFocus(page) {
+  const id = await page.evaluate(() => document.activeElement?.id || '')
+  assert.notEqual(id, 'top', 'pointer click moved focus to #top')
+}
+
 async function arriveFromAnotherPath(page, hash) {
   await page.goto(`${base}/courses/masa-banishima/consent`, {waitUntil: 'domcontentloaded'})
   await page.evaluate((href) => {
@@ -164,18 +169,62 @@ async function runViewport(browser, label, contextOptions) {
       await settle(page)
       assert.ok(await scrollY(page) <= 2, `brand left scrollY at ${await scrollY(page)}`)
       assert.equal(new URL(page.url()).hash, '#top')
+      await assertNotTopFocus(page)
     })
     await check(`${label}: brand with hash already #top reaches y=0`, async () => {
       await toBottom(page)
       await page.locator('header.mast a.brand').click()
       await settle(page)
       assert.ok(await scrollY(page) <= 2, `brand left scrollY at ${await scrollY(page)}`)
+      await assertNotTopFocus(page)
     })
     await check(`${label}: footer backtop with hash already #top reaches y=0`, async () => {
       await toBottom(page)
       await page.locator('footer a.backtop').click()
       await settle(page)
       assert.ok(await scrollY(page) <= 2, `backtop left scrollY at ${await scrollY(page)}`)
+      await assertNotTopFocus(page)
+    })
+    await check(`${label}: keyboard backtop reaches y=0 and focuses #top`, async () => {
+      await page.goto(landing, {waitUntil: 'domcontentloaded'})
+      await page.reload({waitUntil: 'domcontentloaded'})
+      await page.locator('header.mast').waitFor()
+      let previousLength = await page.evaluate(() => window.history.length)
+      for (const [index, key] of ['Enter', 'Space'].entries()) {
+        await toBottom(page)
+        const link = page.locator('footer a.backtop')
+        await link.focus()
+        assert.equal(await page.evaluate(() => document.activeElement?.matches('footer a.backtop')), true, `${key} did not focus the backtop link`)
+        await page.keyboard.press(key)
+        await settle(page)
+        assert.ok(await scrollY(page) <= 2, `${key} left scrollY at ${await scrollY(page)}`)
+        assert.equal(new URL(page.url()).hash, '#top')
+        const active = await page.evaluate(() => ({
+          id: document.activeElement?.id || '',
+          stillOnLink: !!document.activeElement?.closest('footer a.backtop'),
+        }))
+        assert.equal(active.id, 'top', `${key} left focus on ${JSON.stringify(active)}`)
+        assert.equal(active.stillOnLink, false, `${key} left focus on the off-screen footer link`)
+        const length = await page.evaluate(() => window.history.length)
+        assert.equal(length, previousLength + (index === 0 ? 1 : 0), `${key} changed history length unexpectedly`)
+        previousLength = length
+      }
+    })
+    await check(`${label}: malformed #% hash does not break later scrolling`, async () => {
+      const errors = []
+      const onPageError = (error) => errors.push(error.message)
+      page.on('pageerror', onPageError)
+      try {
+        await page.goto(`${landing}#%`, {waitUntil: 'domcontentloaded'})
+        await page.reload({waitUntil: 'domcontentloaded'})
+        await page.locator('header.mast').waitFor()
+        await settle(page)
+        assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`)
+        await page.locator('header.mast a[href="#practice"]').click()
+        await assertCleared(page, 'practice')
+      } finally {
+        page.off('pageerror', onPageError)
+      }
     })
 
     await check(`${label}: arrival with #faq from another path`, async () => {
