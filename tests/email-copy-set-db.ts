@@ -30,6 +30,27 @@ const previewJson = async (body: Body) => {
   assert.match(plan.planHash, /^[a-f0-9]{64}$/)
   return plan
 }
+const errorChain = (error: unknown) => {
+  const parts: string[] = []
+  let current: unknown = error
+  for (let depth = 0; depth < 6 && current; depth++) {
+    if (current instanceof Error) {
+      parts.push(current.message)
+      current = current.cause
+      continue
+    }
+    if (typeof current === 'object') {
+      const value = current as {message?: unknown; cause?: unknown; code?: unknown}
+      parts.push(`${value.message ?? ''} ${value.code ?? ''}`)
+      current = value.cause
+      continue
+    }
+    parts.push(String(current))
+    break
+  }
+  return parts.join('
+')
+}
 const rejectsStatus = async (promise: Promise<unknown>, status: number, pattern: RegExp) =>
   assert.rejects(promise, (error: unknown) => {
     const api = error as {status?: number; message?: string}
@@ -220,7 +241,8 @@ END $$ LANGUAGE plpgsql`)
   await db.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
   await db.query('CREATE TRIGGER s7_fail_second_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_fail_second_insert()')
   try {
-    await assert.rejects(confirm({...rollbackBody, planHash: rollbackPlan.planHash}), /synthetic second insert failure/)
+    await assert.rejects(confirm({...rollbackBody, planHash: rollbackPlan.planHash}), (error: unknown) =>
+      /synthetic second insert failure/.test(errorChain(error)))
     assert.equal((await emailsFor(rollbackTarget.id)).length, 0)
   } finally {
     await db.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
