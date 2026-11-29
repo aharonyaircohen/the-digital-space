@@ -117,6 +117,40 @@ test('the comparison section is scrolled to and focused only when its hash is pr
   assert.equal(focusSurveyComparisonIfRequested(SURVEY_COMPARISON_HASH, null), false)
 })
 
+test('comparison scroll honors reduced motion and tolerates missing or throwing matchMedia', () => {
+  const originalMatchMedia = globalThis.matchMedia
+  const hadMatchMedia = Object.prototype.hasOwnProperty.call(globalThis, 'matchMedia')
+  const scrollOptions = () => {
+    const scrolled = []
+    const section = {
+      scrollIntoView: options => scrolled.push(options),
+      focus: () => {},
+    }
+    assert.equal(focusSurveyComparisonIfRequested(SURVEY_COMPARISON_HASH, section), true)
+    assert.equal(scrolled.length, 1)
+    return scrolled[0]
+  }
+  try {
+    globalThis.matchMedia = query => {
+      assert.equal(query, '(prefers-reduced-motion: reduce)')
+      return {matches: true}
+    }
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'auto'})
+
+    globalThis.matchMedia = () => ({matches: false})
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+
+    globalThis.matchMedia = () => { throw new Error('matchMedia unavailable') }
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+
+    delete globalThis.matchMedia
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+  } finally {
+    if (hadMatchMedia) globalThis.matchMedia = originalMatchMedia
+    else delete globalThis.matchMedia
+  }
+})
+
 test('real masa payloads send blank text as empty strings accepted by readAnswers', () => {
   for (const [stage, questions] of [['before', masaOpeningQuestions], ['after', masaClosingQuestions]]) {
     const values = emptySurveyValues(questions)
