@@ -9,7 +9,7 @@ import Typography from '@mui/material/Typography'
 import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
-import { learnerSession, visibleDocs } from '../_components/learner-data'
+import { loadEnrolledCourses, visibleDocs } from '../_components/learner-data'
 import { learnerPrivatePreviewEnabled } from '../_components/preview-config'
 import { PageHeading, PortalFrame } from '../_components/portal-frame'
 import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
@@ -20,8 +20,8 @@ export const metadata: Metadata = { title: 'הקורסים שלי' }
 
 export default async function LearnPage({searchParams}: {searchParams: Promise<{notice?: string}>}) {
   const {notice} = await searchParams
-  const { payload, user, overrideAccess } = await learnerSession()
-  const docs = await visibleDocs(() => payload.find({ collection: 'courses', user, overrideAccess, depth: 0, sort: 'title', pagination: false }))
+  const { session, docs } = await loadEnrolledCourses()
+  const { payload, user, overrideAccess } = session
   const videoCourses = docs.filter(course => course.format === 'video').map(course => course.id)
   const videoLessonIds = new Map<number, number[]>()
   if (videoCourses.length > 0) {

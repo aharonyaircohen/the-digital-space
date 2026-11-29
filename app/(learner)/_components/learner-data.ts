@@ -1,12 +1,19 @@
 import config from '@payload-config'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
+import { cache } from 'react'
 import { Forbidden, getPayload } from 'payload'
 import { learnerRecordId } from './learner-record-id'
 
-export async function learnerSession(requested = '/learn') {
+// One auth read per request; the requested path only affects the redirect below.
+const readLearnerAuth = cache(async () => {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
+  return { payload, user }
+})
+
+export async function learnerSession(requested = '/learn') {
+  const { payload, user } = await readLearnerAuth()
   if (!user) redirect(requested === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(requested))
   // The UI is the learner entry point, not an alternate admin panel.
   if (user.role !== 'learner') redirect('/admin')
@@ -29,6 +36,24 @@ export async function visibleDocs<T>(query: () => Promise<{ docs: T[] }>): Promi
     throw error
   }
 }
+
+// Full course documents are shared by the /learn page and the nav loader.
+export const loadEnrolledCourses = cache(async () => {
+  const session = await learnerSession()
+  const docs = await visibleDocs(() => session.payload.find({
+    collection: 'courses', user: session.user, overrideAccess: session.overrideAccess,
+    depth: 0, sort: 'title', pagination: false,
+  }))
+  return { session, docs }
+})
+
+export const loadLearnerNav = cache(async () => {
+  const { session, docs } = await loadEnrolledCourses()
+  return {
+    user: { name: session.user.name ?? null, email: session.user.email },
+    courses: docs.map(course => ({ id: course.id, title: course.title })),
+  }
+})
 
 type LearnerSession = Awaited<ReturnType<typeof learnerSession>>
 
