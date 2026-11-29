@@ -484,6 +484,12 @@
           "notNull": false,
           "default": true
         },
+        "survey_after_opens_at": {
+          "name": "survey_after_opens_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "survey_questions": {
           "name": "survey_questions",
           "type": "jsonb",
@@ -4568,6 +4574,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "8736f1d4-401f-4f6a-9d29-5800377c7bd2",
+  "id": "ff12ed59-d271-4a28-9b5a-4aa21d88ab17",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

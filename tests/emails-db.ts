@@ -43,7 +43,8 @@ try {
   await make({key: 'draft', title: 'Draft', trigger: 'enrollment', status: 'draft'})
   const welcome = await make({key: 'welcome', title: 'Welcome', trigger: 'enrollment', status: 'approved', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'})
 
-  // Concurrent runs send each enrollment email exactly once; reruns send nothing.
+  // Learners enrolled before the welcome existed get it once (deliberate catch-up). Concurrent runs send
+  // each enrollment email exactly once; reruns send nothing.
   const first = fakeProvider()
   await Promise.all([workEmails(db, settings, first.provider), workEmails(db, settings, first.provider), workEmails(db, settings, first.provider)])
   assert.deepEqual(first.sent.sort(), ['email-one@example.invalid:welcome', 'email-two@example.invalid:welcome'])

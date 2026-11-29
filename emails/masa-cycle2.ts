@@ -4,6 +4,8 @@ import { introWhatsAppUrl } from '../landing/site.ts'
 import { israelWinter } from './schedule.ts'
 
 export const masaCourseSlug = 'masa-banishima'
+// The closing survey opens for every enrolled learner at the closing-email time.
+export const masaSurveyAfterOpensAt = israelWinter('2026-12-14', '12:00')
 export type SeedEmail = {key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date
   subject: string; body: string; ctaLabel?: string; ctaUrl?: string}
 
@@ -59,6 +61,6 @@ export const masaCycle2Emails: SeedEmail[] = [
 
 תודה שהיית איתנו בשבעת הערבים של {{courseTitle}}.
 
-נשמח מאוד שתמלא/י שאלון סיום קצר. הוא עוזר לנו להבין מה השתנה אצלך ולשפר את המחזור הבא. [[חסר: השאלון הסופי נפתח בפורטל רק אחרי השלמת כל השיעורים; צריך להחליט אם לפתוח אותו לפי תאריך]]`,
+נשמח מאוד שתמלא/י שאלון סיום קצר. הוא מחכה לך בעמוד הקורס, ועוזר לנו להבין מה השתנה אצלך ולשפר את המחזור הבא.`,
     ctaLabel: 'לשאלון הסיום', ctaUrl: '{{courseUrl}}'},
 ]

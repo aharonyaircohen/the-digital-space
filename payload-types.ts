@@ -208,6 +208,10 @@ export interface Course {
    */
   surveyEnabled?: boolean | null;
   surveyRequired?: boolean | null;
+  /**
+   * אופציונלי. מהמועד הזה סקר הסיום פתוח לכל לומד רשום, גם בלי להשלים את הקורס. השלמת הקורס ממשיכה לפתוח אותו כרגיל.
+   */
+  surveyAfterOpensAt?: string | null;
   surveyQuestions?:
     | {
         [k: string]: unknown;
@@ -773,6 +777,7 @@ export interface CoursesSelect<T extends boolean = true> {
   state?: T;
   surveyEnabled?: T;
   surveyRequired?: T;
+  surveyAfterOpensAt?: T;
   surveyQuestions?: T;
   growWebhookTokenHash?: T;
   growPageUrl?: T;

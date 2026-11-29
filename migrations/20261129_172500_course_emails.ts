@@ -62,6 +62,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   CREATE UNIQUE INDEX "courseEmail_user_idx" ON "email_sends" USING btree ("course_email_id","user_id");
 
   ALTER TABLE "enrollments" ADD COLUMN "emails_unsubscribed_at" timestamp(3) with time zone;
+  ALTER TABLE "courses" ADD COLUMN "survey_after_opens_at" timestamp(3) with time zone;
 
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "course_emails_id" integer;
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "email_sends_id" integer;
@@ -83,6 +84,7 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "course_emails_id";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "email_sends_id";
   ALTER TABLE "enrollments" DROP COLUMN IF EXISTS "emails_unsubscribed_at";
+  ALTER TABLE "courses" DROP COLUMN IF EXISTS "survey_after_opens_at";
   DROP TABLE IF EXISTS "email_sends";
   DROP TABLE IF EXISTS "course_emails";
   DROP TYPE IF EXISTS "public"."enum_email_sends_status";

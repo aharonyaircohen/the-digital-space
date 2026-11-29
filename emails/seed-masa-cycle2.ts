@@ -1,8 +1,9 @@
 // Usage: npx payload run emails/seed-masa-cycle2.ts
-// Creates missing cycle-2 course emails as drafts. Never changes or approves existing rows.
+// Creates missing cycle-2 course emails as drafts and sets the course's after-survey opening date if it
+// is empty. Never changes or approves existing emails and never enables the survey itself.
 import { getPayload } from 'payload'
 import config from '../payload.config'
-import { masaCourseSlug, masaCycle2Emails } from './masa-cycle2'
+import { masaCourseSlug, masaCycle2Emails, masaSurveyAfterOpensAt } from './masa-cycle2'
 
 const payload = await getPayload({config})
 const {docs: [course]} = await payload.find({collection: 'courses', where: {slug: {equals: masaCourseSlug}}, limit: 1, depth: 0, overrideAccess: true})
@@ -19,5 +20,10 @@ for (const email of masaCycle2Emails) {
   }})
   created++
 }
-console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, total: masaCycle2Emails.length}))
+let surveyDateSet = false
+if (!course.surveyAfterOpensAt) {
+  await payload.update({collection: 'courses', id: course.id, overrideAccess: true, data: {surveyAfterOpensAt: masaSurveyAfterOpensAt.toISOString()}})
+  surveyDateSet = true
+}
+console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, total: masaCycle2Emails.length, surveyDateSet}))
 process.exit(0)

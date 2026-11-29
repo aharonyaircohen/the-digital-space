@@ -6,7 +6,7 @@ The portal sends course emails itself. Templates live in **מיילי קורס**
 
 Each template belongs to a course, has a stable `key`, and is either:
 
-- **מיד אחרי הרשמה** (`enrollment`). Sent to every active enrollment, from any path: Grow webhook, scholarship code, CSV import or admin. Optional `notBefore` skips older enrollments. Optional `sendUntil` stops it.
+- **מיד אחרי הרשמה** (`enrollment`). Sent to every active enrollment, from any path: Grow webhook, scholarship code, CSV import or admin. Without `notBefore`, the first run after sending is turned on sends it once to every existing enrollment that has none yet (a deliberate catch-up). Set `notBefore` to skip older enrollments. Optional `sendUntil` stops it.
 - **במועד קבוע** (`scheduled`). Sent from `sendAt` until `sendUntil` (default `sendAt` + 12 hours) to everyone enrolled while the window is open. Someone who enrolls late still gets it while the window is open. Once the window closes nothing more is sent, so turning sending on late never sends a backlog of old emails.
 
 Only **מאושר לשליחה** templates send. Approval is rejected while the subject or body is empty, uses an unknown `{{field}}`, has a half-filled button, or contains a `[[...]]` missing-detail marker. Body text is plain: blank lines separate paragraphs, and URLs become links. The available fields are `{{firstName}}`, `{{courseTitle}}`, `{{courseUrl}}` (`/learn/<id>`) and `{{unsubscribeUrl}}`. The admin form shows a live RTL preview with sample data.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readEmailConfig} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
-import {masaCycle2Emails} from '../emails/masa-cycle2.ts'
+import {masaCycle2Emails, masaSurveyAfterOpensAt} from '../emails/masa-cycle2.ts'
 import {brevoProvider, emailProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
@@ -98,6 +98,8 @@ test('cycle 2 schedule matches the agreed dates and keeps placeholders for missi
   }
   assert.ok(contentProblems(byKey['reminder-1']).length > 0, 'reminders stay blocked until the Zoom link exists')
   assert.deepEqual(contentProblems(byKey['day-1']), [])
+  assert.deepEqual(contentProblems(byKey['closing-survey']), [], 'closing survey only waits for copy approval')
+  assert.equal(masaSurveyAfterOpensAt.getTime(), byKey['closing-survey'].sendAt.getTime())
 })
 
 test('Brevo adapter sends RTL content with unsubscribe headers and classifies failures', async () => {

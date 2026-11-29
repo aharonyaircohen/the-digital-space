@@ -49,14 +49,14 @@ export function renderEmail(content: EmailContent, vars: EmailVars): RenderedEma
   const body = fill(content.body, vars)
   const label = content.ctaLabel?.trim() ? fill(content.ctaLabel, vars).trim() : ''
   const target = content.ctaUrl?.trim() ? safeUrl(fill(content.ctaUrl.trim(), vars)) : null
-  const footerText = `קיבלת את המייל הזה כי נרשמת לקורס ${vars.courseTitle}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`
+  const footerText = `קיבלת את המייל הזה כי נרשמת ל${vars.courseTitle}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`
   const cta = label && target
     ? `<p style="margin:24px 0"><a href="${escapeHtml(target)}" style="background:#5b4bb7;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;display:inline-block">${escapeHtml(label)}</a></p>`
     : ''
   const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>` +
     `<body style="margin:0;padding:0;background:#f6f4fb"><div dir="rtl" style="max-width:600px;margin:0 auto;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#222;text-align:right;background:#ffffff">` +
     paragraphsHtml(body) + cta +
-    `<hr style="border:none;border-top:1px solid #e5e1f0;margin:32px 0 16px"><p style="font-size:12px;color:#777;line-height:1.6;margin:0">קיבלת את המייל הזה כי נרשמת לקורס ${escapeHtml(vars.courseTitle)}. ` +
+    `<hr style="border:none;border-top:1px solid #e5e1f0;margin:32px 0 16px"><p style="font-size:12px;color:#777;line-height:1.6;margin:0">קיבלת את המייל הזה כי נרשמת ל${escapeHtml(vars.courseTitle)}. ` +
     `<a href="${escapeHtml(vars.unsubscribeUrl)}" style="color:#777">להפסקת המיילים מהקורס</a></p></div></body></html>`
   const text = [body.trim(), label && target ? `${label}: ${target}` : '', '--', footerText].filter(Boolean).join('\n\n')
   return {subject, html, text}
