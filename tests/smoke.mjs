@@ -169,9 +169,22 @@ const another = await (await rotate()).json()
 assert.notEqual(another.url,growURL)
 assert.deepEqual(await read(growConnection, {token:admin}, 200), {connected:true})
 assert.equal((await read('/api/courses/' + course.id,{token:admin},200)).growWebhookTokenHash,undefined)
-const growDisabled = await query('/api/webhooks/grow/' + 'a'.repeat(64), {method:'POST'})
-assert.equal(growDisabled.status,404)
-assert.deepEqual(await growDisabled.json(),{status:'not_found'})
+const growUnknown = await query('/api/webhooks/grow/' + 'a'.repeat(64), {method:'POST'})
+assert.equal(growUnknown.status,404)
+assert.deepEqual(await growUnknown.json(),{status:'not_found'})
+const growFixture = {data:{transactionId:'grow-route-fixture',statusCode:'2',sum:'1',fullName:'Grow route fixture',
+  payerEmail:'grow-route-fixture@example.invalid',transactionToken:'grow-private-fixture'}}
+const prior = await query(new URL(growURL).pathname, {method:'POST',json:growFixture})
+assert.equal(prior.status,404)
+const currentPath = new URL(another.url).pathname
+if (process.env.GROW_ENABLED === 'true') {
+  const processed = await read(currentPath,{method:'POST',json:growFixture},200)
+  assert.equal(processed.status,'processed')
+  assert.equal((await read(currentPath,{method:'POST',json:growFixture},200)).status,'duplicate')
+  await read('/api/payments',{token:learner},403)
+} else {
+  assert.equal((await query(currentPath,{method:'POST',json:growFixture})).status,404)
+}
 
 const health = await query('/api/health')
 assert.equal(health.status, 200)
