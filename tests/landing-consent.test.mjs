@@ -7,6 +7,7 @@ import {
   marketingOptInWording,
   marketingOptInWordingS8,
   marketingSenderName,
+  latestMarketingOptInByEmail,
   normalizeMarketingEmail,
   pickLatestMarketingOptInByEmail,
 } from '../landing/marketing-opt-in.ts'
@@ -113,4 +114,20 @@ test('unsubscribe wins over a ticked latest marketing consent', () => {
     [' UNSUB@example.invalid '],
   )
   assert.deepEqual(index.get('unsub@example.invalid'), {email: 'unsub@example.invalid', optedIn: false})
+})
+
+test('the DB status lookup issues exactly one query and keeps unsubscribe-only entries', async () => {
+  const calls = []
+  const pool = {
+    query: async (sql, params) => {
+      calls.push({sql, params})
+      return {rows: [{normalized_email: 'only-unsub@example.invalid', address: 'only-unsub@example.invalid', opted_in: false}]}
+    },
+  }
+  const index = await latestMarketingOptInByEmail(pool, ['  Only-Unsub@Example.INVALID  '])
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].sql, /course_consents/)
+  assert.match(calls[0].sql, /emails_unsubscribed_at/)
+  assert.deepEqual(calls[0].params, [['only-unsub@example.invalid']])
+  assert.deepEqual([...index], [['only-unsub@example.invalid', {email: 'only-unsub@example.invalid', optedIn: false}]])
 })

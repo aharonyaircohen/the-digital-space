@@ -311,6 +311,55 @@ try {
   assert.equal(unsubStatus.get(unsubEmail)?.optedIn, false)
   assert.equal(unsubStatus.get(unsubPayer)?.optedIn, true)
 
+  // A tick written after the unsubscribe still cannot revive the email.
+  const unsubThenTick = `d2-unsub-then-tick-${stamp}@example.invalid`
+  const unsubThenTickUser = await enrollStudent(db, {email: unsubThenTick, name: 'הוסר ואז סומן', source: 'manual', courseIds: [course.id]})
+  assert.ok(unsubThenTickUser.studentId)
+  await db.query(
+    `UPDATE enrollments SET emails_unsubscribed_at=now() - interval '1 day', updated_at=now()
+     WHERE user_id=$1 AND course_id=$2`,
+    [unsubThenTickUser.studentId, course.id],
+  )
+  await db.query(
+    `INSERT INTO course_consents
+      (first_name, last_name, email, course_id, slug, wording_version, wording,
+       marketing_opt_in, marketing_wording_version, marketing_wording, created_at)
+     VALUES ('דנה', 'בדיקה', $1, $2, 'masa-banishima', 'v1', 'synthetic wording', true, $3, $4, now())`,
+    [unsubThenTick, course.id, marketingOptInVersion, marketingOptInWording],
+  )
+  await insertPaid({
+    transactionId: `d2-csv-unsub-then-tick-${stamp}`,
+    courseId: course.id,
+    loginEmail: unsubThenTick,
+    payerEmail: unsubThenTick,
+    asmachta: `d2-csv-unsub-then-tick-${stamp}`,
+  })
+  const csvUnsubThenTick = await buildPayersCsv(db)
+  assert.match(csvUnsubThenTick, new RegExp(`d2-csv-unsub-then-tick-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  let statusQueries = 0
+  const countingDb = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === 'query') {
+        return (...args: unknown[]) => {
+          statusQueries++
+          return Reflect.apply(target.query as (...queryArgs: unknown[]) => unknown, target, args)
+        }
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+  })
+  const unsubThenTickStatus = await latestMarketingOptInByEmail(countingDb, [`  ${unsubThenTick.toUpperCase()}  `])
+  assert.equal(statusQueries, 1)
+  assert.deepEqual(unsubThenTickStatus.get(unsubThenTick), {email: unsubThenTick, optedIn: false})
+
+  // An unsubscribed email with no consent row still has a "לא" entry.
+  const unsubOnly = `d2-unsub-only-${stamp}@example.invalid`
+  const unsubOnlyUser = await enrollStudent(db, {email: unsubOnly, name: 'הוסר בלי הסכמה', source: 'manual', courseIds: [course.id]})
+  assert.ok(unsubOnlyUser.studentId)
+  await db.query('UPDATE enrollments SET emails_unsubscribed_at=now(), updated_at=now() WHERE user_id=$1 AND course_id=$2', [unsubOnlyUser.studentId, course.id])
+  const unsubOnlyStatus = await latestMarketingOptInByEmail(db, [unsubOnly])
+  assert.deepEqual(unsubOnlyStatus.get(unsubOnly), {email: unsubOnly, optedIn: false})
+
   console.log('PASS public marketing evidence never promotes account flag; latest-record + unsubscribe win.')
 } finally {
   await payload.destroy()

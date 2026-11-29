@@ -82,15 +82,15 @@ export function pickLatestMarketingOptInByEmail(
   return index
 }
 
-type LatestConsentDbRow = {
-  email: string | null
-  marketing_opt_in: boolean
-  created_at: Date | string
-  id: number | string
+type MarketingStatusDbRow = {
+  normalized_email: string
+  address: string
+  opted_in: boolean
 }
 
 /**
- * Latest marketing opt-in per normalized email across all courses. A later unticked/opt-out
+ * Latest marketing opt-in per normalized email across all courses, computed in one SQL
+ * statement so consent and unsubscribe are read from the same snapshot. A later unticked/opt-out
  * record cancels an older tick. Any enrollment unsubscribe for a user with that normalized email wins.
  */
 export async function latestMarketingOptInByEmail(
@@ -99,37 +99,41 @@ export async function latestMarketingOptInByEmail(
 ): Promise<Map<string, MarketingOptInRecord>> {
   const normalized = normalizeMarketingEmails(emails)
   if (!normalized.length) return new Map()
-  const [consents, unsubscribed] = await Promise.all([
-    pool.query<LatestConsentDbRow>(
-      `SELECT DISTINCT ON (lower(btrim(email)))
-         email, marketing_opt_in, created_at, id
-       FROM course_consents
-       WHERE lower(btrim(email)) = ANY($1::text[])
-       ORDER BY lower(btrim(email)), created_at DESC, id DESC`,
-      [normalized],
-    ),
-    pool.query<{ email: string | null }>(
-      `SELECT DISTINCT lower(btrim(u.email)) AS email
+  const {rows} = await pool.query<MarketingStatusDbRow>(
+    `WITH requested AS (
+       SELECT DISTINCT lower(btrim(email)) AS normalized
+       FROM unnest($1::text[]) AS raw(email)
+       WHERE btrim(email) <> ''
+     ),
+     latest_consent AS (
+       SELECT DISTINCT ON (lower(btrim(c.email)))
+         lower(btrim(c.email)) AS normalized,
+         btrim(c.email) AS address,
+         c.marketing_opt_in IS TRUE AS ticked
+       FROM course_consents c
+       WHERE lower(btrim(c.email)) IN (SELECT normalized FROM requested)
+       ORDER BY lower(btrim(c.email)), c.created_at DESC, c.id DESC
+     ),
+     unsubscribed AS (
+       SELECT DISTINCT lower(btrim(u.email)) AS normalized
        FROM users u
        JOIN enrollments e ON e.user_id = u.id
-       WHERE lower(btrim(u.email)) = ANY($1::text[])
-         AND e.emails_unsubscribed_at IS NOT NULL`,
-      [normalized],
-    ),
-  ])
-  const unsubscribedEmails = unsubscribed.rows.map((row) => row.email ?? '')
-  const index = pickLatestMarketingOptInByEmail(
-    consents.rows.map((row) => ({
-      email: row.email,
-      marketingOptIn: row.marketing_opt_in === true,
-      createdAt: row.created_at,
-      id: row.id,
-    })),
-    unsubscribedEmails,
+       WHERE lower(btrim(u.email)) IN (SELECT normalized FROM requested)
+         AND e.emails_unsubscribed_at IS NOT NULL
+     )
+     SELECT COALESCE(c.normalized, u.normalized) AS normalized_email,
+            COALESCE(c.address, u.normalized) AS address,
+            (COALESCE(c.ticked, false) AND u.normalized IS NULL) AS opted_in
+     FROM latest_consent c
+     FULL JOIN unsubscribed u ON u.normalized = c.normalized`,
+    [normalized],
   )
-  for (const email of unsubscribedEmails) {
-    const normalizedEmail = normalizeMarketingEmail(email)
-    if (normalizedEmail && !index.has(normalizedEmail)) index.set(normalizedEmail, {email: normalizedEmail, optedIn: false})
+  const index = new Map<string, MarketingOptInRecord>()
+  for (const row of rows) {
+    index.set(row.normalized_email, {
+      email: row.address || row.normalized_email,
+      optedIn: row.opted_in === true,
+    })
   }
   return index
 }
