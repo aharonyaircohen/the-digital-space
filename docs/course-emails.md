@@ -11,6 +11,8 @@ Each template belongs to a course, has a stable `key`, and is either:
 
 Only **מאושר לשליחה** templates send. Approval is rejected while the subject or body is empty, uses an unknown `{{field}}`, has a half-filled button, or contains a `[[...]]` missing-detail marker. Body text is plain: blank lines separate paragraphs, and URLs become links. The available fields are `{{firstName}}`, `{{courseTitle}}`, `{{courseUrl}}` (`/learn/<id>`) and `{{unsubscribeUrl}}`. The admin form shows a live RTL preview with sample data.
 
+On an existing course, admins can preview and then confirm **העתקת סט מיילים לקורס אחר**: templates are copied to the chosen target with a whole-day shift (or a new first-send date), shifted by Israel calendar days while keeping each email's local clock time. The copy creates drafts only, skips and reports keys that already exist on the target, leaves the source untouched and creates no recipients or delivery rows. Dates written as `dd.mm` in a copied body are wrapped in `[[לבדוק ...]]`, so approval stays blocked until the copy is reviewed.
+
 Every email is right-to-left and ends with a course-specific unsubscribe footer. Brevo sends also carry `List-Unsubscribe` and one-click headers. `/emails/unsubscribe` confirms with GET and applies with POST, so link scanners cannot unsubscribe anyone. An unsubscribe sets `enrollments.emails_unsubscribed_at`. Course access does not change.
 
 ## Delivery
