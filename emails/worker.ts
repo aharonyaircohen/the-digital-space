@@ -54,8 +54,9 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         AND (s.id IS NULL OR (s.status='failed' AND s.attempts < $3 AND s.next_attempt_at <= $4))
         AND ($5::timestamptz IS NULL OR e.created_at >= $5)
         AND ($6::timestamptz IS NULL OR e.created_at < $6)
+        AND ($8::text[] IS NULL OR lower(btrim(u.email)) = ANY($8::text[]))
       ORDER BY e.created_at, e.user_id LIMIT $7`,
-    [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining])
+    [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist])
     for (const candidate of candidates) {
       if (!qualifies(when, candidate.created_at, now)) continue
       const address = candidate.email.trim().toLowerCase()

@@ -65,7 +65,7 @@ try {
   await workEmails(db, {...settings, allowlist: ['someone-else@example.invalid']}, allowlisted.provider)
   assert.deepEqual(allowlisted.sent, [])
   const lateRun = fakeProvider()
-  await workEmails(db, settings, lateRun.provider)
+  await workEmails(db, {...settings, allowlist: ['email-late@example.invalid']}, lateRun.provider)
   assert.deepEqual(lateRun.sent, ['email-late@example.invalid:welcome'])
 
   // Scheduled emails wait for their time, reach everyone enrolled before the window closes, then stop.

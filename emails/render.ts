@@ -8,8 +8,15 @@ export type RenderedEmail = {subject: string; html: string; text: string}
 // Editors mark copy that still needs input (for example a missing Zoom link) with [[...]].
 export const missingMarker = /\[\[[^\]]*\]\]/
 
+// Names imported without a value fall back to the email address; never greet with that.
 export function firstName(name: string | null | undefined) {
-  return (name ?? '').trim().split(/\s+/)[0] ?? ''
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? ''
+  return first.includes('@') ? '' : first
+}
+
+// An empty field before punctuation leaves "היי ," behind; tidy it to "היי,".
+function tidy(text: string) {
+  return text.replace(/[ \t]+([,.!?:;])/g, '$1')
 }
 
 export function escapeHtml(value: string) {
@@ -45,8 +52,8 @@ function paragraphsHtml(text: string) {
 }
 
 export function renderEmail(content: EmailContent, vars: EmailVars): RenderedEmail {
-  const subject = fill(content.subject, vars).replace(/\s+/g, ' ').trim()
-  const body = fill(content.body, vars)
+  const subject = tidy(fill(content.subject, vars)).replace(/\s+/g, ' ').trim()
+  const body = tidy(fill(content.body, vars))
   const label = content.ctaLabel?.trim() ? fill(content.ctaLabel, vars).trim() : ''
   const target = content.ctaUrl?.trim() ? safeUrl(fill(content.ctaUrl.trim(), vars)) : null
   const footerText = `קיבלת את המייל הזה כי נרשמת ל${vars.courseTitle}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`

@@ -55,6 +55,10 @@ test('rendering is RTL, escapes values and always carries the unsubscribe footer
   assert.doesNotMatch(unsafe.html, /javascript:/)
   assert.equal(firstName('  נועה  כהן '), 'נועה')
   assert.equal(firstName(null), '')
+  assert.equal(firstName('dana@example.invalid'), '')
+  const anonymous = renderEmail({subject: 'שלום {{firstName}}!', body: 'היי {{firstName}},\nשורה'}, {...sampleVars(), firstName: ''})
+  assert.equal(anonymous.subject, 'שלום!')
+  assert.match(anonymous.text, /^היי,\nשורה/)
 })
 
 test('approval is blocked by missing details, unknown fields and broken buttons', () => {
