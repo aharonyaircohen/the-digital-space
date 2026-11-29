@@ -18,7 +18,27 @@ test('consent requires the unchecked safety box, a name and a valid email', () =
   })
   assert.deepEqual(saved, {ok:true, value:{
     firstName:'דנה', lastName:'בדיקה', email:'dana@example.invalid', phone:'+972500000000',
+    scholarshipCode:null,
   }})
+})
+
+test('an empty scholarship field is ignored; a valid code is normalized; junk is rejected', () => {
+  const empty = parse({
+    safety:'on', firstName:'דנה', lastName:'בדיקה', email:'dana@example.invalid', scholarshipCode:'  ',
+  })
+  assert.equal(empty.ok, true)
+  assert.equal(empty.value.scholarshipCode, null)
+  const saved = parse({
+    safety:'on', firstName:'דנה', lastName:'בדיקה', email:'dana@example.invalid', scholarshipCode:'  full-1 ',
+  })
+  assert.deepEqual(saved, {ok:true, value:{
+    firstName:'דנה', lastName:'בדיקה', email:'dana@example.invalid', phone:null, scholarshipCode:'FULL-1',
+  }})
+  const bad = parse({
+    safety:'on', firstName:'דנה', lastName:'בדיקה', email:'dana@example.invalid', scholarshipCode:'not a code!',
+  })
+  assert.equal(bad.ok, false)
+  assert.match(bad.error, /קוד המלגה/)
 })
 
 test('the shipped safety wording is the approved v1 sentence', () => {

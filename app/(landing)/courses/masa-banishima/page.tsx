@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {LandingExperience} from './_components/experience'
-import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle} from '../../../../landing/site'
+import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle, introWhatsAppUrl} from '../../../../landing/site'
 
 const canonical = landingCanonical()
 const image = landingOriginAsset()
@@ -130,7 +130,7 @@ export default function MasaBanishimaLanding() {
             <div className="guide-copy" data-reveal>
               <p>מוזמנים לערב חינמי בזום, לטעום יחד את עבודת הנשימה, להכיר את יאיר, ולשאול שאלות. אין צורך ברישום מראש. קישור הזום ישותף בקבוצת הקהילה.</p>
               <div className="guide-note">
-                <a className="button primary" href="https://chat.whatsapp.com/F1vtwpZK33Z3ZZc3bA03Ie" target="_blank" rel="noopener noreferrer">אני רוצה להגיע לערב המבוא <span aria-hidden="true">↗</span></a>
+                <a className="button primary" href={introWhatsAppUrl} target="_blank" rel="noopener noreferrer">אני רוצה להגיע לערב המבוא <span aria-hidden="true">↗</span></a>
               </div>
             </div>
           </div>

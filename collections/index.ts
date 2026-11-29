@@ -10,7 +10,7 @@ import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
-import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources } from '../students/enroll'
+import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources, type StudentSource } from '../students/enroll'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
@@ -72,7 +72,10 @@ export const Users: CollectionConfig = {
     {name: 'marketingConsentAt', type: 'date', label: 'מועד הסכמה לדיוור', admin: {readOnly: true},
      access: {create: () => false, update: () => false}},
     {name: 'source', type: 'select', label: 'מקור', defaultValue: 'manual',
-     options: studentSources.map((value, i) => ({value, label: ['ידני', 'ייבוא CSV', 'ייבוא Smoove', 'תשלום', 'אחר'][i]}))},
+     options: studentSources.map(value => ({value, label: ({
+          manual: 'ידני', csv_import: 'ייבוא CSV', smoove_import: 'ייבוא Smoove',
+          payment_webhook: 'תשלום', other: 'אחר', coupon: 'קופון',
+        } satisfies Record<StudentSource, string>)[value]}))},
     {name: 'externalIds', type: 'group', label: 'מזהים חיצוניים', fields: externalIdKeys.map((name, i) => ({
       name, type: 'text', label: ['Smoove', 'Brevo', 'לקוח במערכת תשלומים'][i], index: true, maxLength: 160,
     }))},

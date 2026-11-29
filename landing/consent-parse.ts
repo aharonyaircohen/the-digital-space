@@ -1,11 +1,14 @@
 import {growEmail} from '../grow/notification.ts'
 import {normalizePhone} from '../students/phone.ts'
+import {isValidCouponCode, normalizeCouponCode} from './coupon-code.ts'
+import {COUPON_ERRORS} from './coupon-errors.ts'
 
 export type ConsentFields = {
   firstName: string
   lastName: string
   email: string
   phone: string | null
+  scholarshipCode: string | null
 }
 
 export type ConsentParseResult =
@@ -32,5 +35,9 @@ export function parseConsentForm(data: FormData): ConsentParseResult {
   if (!email) {
     return {ok: false, error: 'יש למלא כתובת אימייל תקינה.'}
   }
-  return {ok: true, value: {firstName, lastName, email, phone}}
+  const scholarshipCode = normalizeCouponCode(data.get('scholarshipCode'))
+  if (scholarshipCode && !isValidCouponCode(scholarshipCode)) {
+    return {ok: false, error: COUPON_ERRORS.invalid}
+  }
+  return {ok: true, value: {firstName, lastName, email, phone, scholarshipCode}}
 }

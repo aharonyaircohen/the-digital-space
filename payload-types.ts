@@ -78,6 +78,9 @@ export interface Config {
     'webhook-inbox': WebhookInbox;
     payments: Payment;
     'course-consents': CourseConsent;
+    coupons: Coupon;
+    'coupon-redemptions': CouponRedemption;
+    'coupon-guesses': CouponGuess;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -96,6 +99,9 @@ export interface Config {
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
     'course-consents': CourseConsentsSelect<false> | CourseConsentsSelect<true>;
+    coupons: CouponsSelect<false> | CouponsSelect<true>;
+    'coupon-redemptions': CouponRedemptionsSelect<false> | CouponRedemptionsSelect<true>;
+    'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -150,7 +156,7 @@ export interface User {
   phone?: string | null;
   marketingConsent?: boolean | null;
   marketingConsentAt?: string | null;
-  source?: ('manual' | 'csv_import' | 'smoove_import' | 'payment_webhook' | 'other') | null;
+  source?: ('manual' | 'csv_import' | 'smoove_import' | 'payment_webhook' | 'other' | 'coupon') | null;
   externalIds?: {
     smooveId?: string | null;
     brevoId?: string | null;
@@ -469,6 +475,54 @@ export interface CourseConsent {
   createdAt: string;
 }
 /**
+ * קופונים להנחה מלאה. בשלב 1 הקוד מוזן בפורטל ומקנה הרשמה בלי תשלום ב-Grow.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupons".
+ */
+export interface Coupon {
+  id: number;
+  /**
+   * מנורמל לאותיות גדולות. ייחודי לכל קורס.
+   */
+  code: string;
+  course: number | Course;
+  maxUses: number;
+  /**
+   * מתעדכן אוטומטית בזמן מימוש.
+   */
+  uses?: number | null;
+  active?: boolean | null;
+  expiresAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupon-redemptions".
+ */
+export interface CouponRedemption {
+  id: number;
+  coupon: number | Coupon;
+  course: number | Course;
+  email: string;
+  payment?: (number | null) | Payment;
+  user?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupon-guesses".
+ */
+export interface CouponGuess {
+  id: number;
+  ip: string;
+  email: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -535,6 +589,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'course-consents';
         value: number | CourseConsent;
+      } | null)
+    | ({
+        relationTo: 'coupons';
+        value: number | Coupon;
+      } | null)
+    | ({
+        relationTo: 'coupon-redemptions';
+        value: number | CouponRedemption;
+      } | null)
+    | ({
+        relationTo: 'coupon-guesses';
+        value: number | CouponGuess;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -794,6 +860,43 @@ export interface CourseConsentsSelect<T extends boolean = true> {
   slug?: T;
   wordingVersion?: T;
   wording?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupons_select".
+ */
+export interface CouponsSelect<T extends boolean = true> {
+  code?: T;
+  course?: T;
+  maxUses?: T;
+  uses?: T;
+  active?: T;
+  expiresAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupon-redemptions_select".
+ */
+export interface CouponRedemptionsSelect<T extends boolean = true> {
+  coupon?: T;
+  course?: T;
+  email?: T;
+  payment?: T;
+  user?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "coupon-guesses_select".
+ */
+export interface CouponGuessesSelect<T extends boolean = true> {
+  ip?: T;
+  email?: T;
   updatedAt?: T;
   createdAt?: T;
 }
