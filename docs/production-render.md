@@ -28,7 +28,7 @@ Open operational questions include the canonical domain, email delivery for pass
 
 Values live in the Render dashboard or are generated at runtime. Do not copy values into the Blueprint or into this document. The Blueprint must never carry a feature flag value that differs from production; flags and credentials that production already runs (or that will be set in the dashboard) are listed as `sync: false` so a Blueprint apply cannot overwrite them.
 
-`readEmailConfig` (`emails/config.ts`) and `readGrowConfig` (`grow/config.ts`) run on the web service and on `tdspace-outbox`. Every variable those functions read must appear on both services. `SERVER_URL` is the production origin; `NEXT_PUBLIC_SERVER_URL` is only a code fallback and is not listed here. The backup cron does not read those configs.
+`readEmailConfig` (`emails/config.ts`), `readGrowConfig` (`grow/config.ts`), and `readIntegrations` (`integrations/config.ts`) run on the web service and/or `tdspace-outbox`. Every variable those functions read must appear as `sync: false` on each Blueprint service that runs that reader. `SERVER_URL` is the production origin; `NEXT_PUBLIC_SERVER_URL` is only a code fallback and is not listed here. The backup cron does not read those configs.
 
 | Variable | tdspace (web) | tdspace-outbox | tdspace-postgres-backup | How it is listed |
 | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Values live in the Render dashboard or are generated at runtime. Do not copy val
 | `R2_BUCKET` | yes | — | — | `sync: false` |
 | `R2_ACCESS_KEY_ID` | yes | — | — | `sync: false` |
 | `R2_SECRET_ACCESS_KEY` | yes | — | — | `sync: false` |
-| `WEBHOOK_SECRET` | yes | — | — | `sync: false` |
+| `WEBHOOK_SECRET` | yes | yes | — | `sync: false` |
 | `HEALTH_TOKEN` | yes | — | — | `sync: false` |
 | `GROW_ENABLED` | yes | yes | — | `sync: false` |
 | `GROW_API_BASE` | yes | yes | — | `sync: false` |
@@ -59,8 +59,8 @@ Values live in the Render dashboard or are generated at runtime. Do not copy val
 | `EMAIL_FROM_NAME` | yes | yes | — | `sync: false` |
 | `EMAIL_REPLY_TO` | yes | yes | — | `sync: false` |
 | `BREVO_API_KEY` | yes | yes | — | `sync: false` |
-| `BREVO_SYNC_ENABLED` | — | yes | — | Blueprint value |
-| `BREVO_EVENT_LISTS` | — | yes | — | Blueprint value |
+| `BREVO_SYNC_ENABLED` | yes | yes | — | `sync: false` |
+| `BREVO_EVENT_LISTS` | yes | yes | — | `sync: false` |
 | `SENTRY_DSN` | yes | yes | yes | `sync: false` |
 | `BACKUP_R2_ACCOUNT_ID` | — | — | yes | `sync: false` |
 | `BACKUP_R2_BUCKET` | — | — | yes | `sync: false` |

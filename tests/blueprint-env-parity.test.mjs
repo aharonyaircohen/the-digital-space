@@ -5,9 +5,22 @@ import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const servicesThatReadConfig = ['tdspace', 'tdspace-outbox']
 // SERVER_URL is the production origin. NEXT_PUBLIC_SERVER_URL is only a fallback in readEmailConfig.
 const aliases = {NEXT_PUBLIC_SERVER_URL: 'SERVER_URL'}
+
+// Truly static, non-flag Blueprint entries that are not read by config readers.
+// These may keep a hard-coded value/fromDatabase because they are runtime pins or
+// infrastructure wiring, not dashboard-managed feature flags or config. Do not add
+// BREVO_SYNC_ENABLED, BREVO_EVENT_LISTS, GROW_ENABLED, or any other flag/config a
+// reader actually reads.
+const staticAllowlist = new Set([
+  'APP_ENV',
+  'BACKUP_R2_PREFIX',
+  'DATABASE_URL',
+  'NEXT_TELEMETRY_DISABLED',
+  'NODE_ENV',
+  'NODE_VERSION',
+])
 
 export function envKeysReadIn(source) {
   return [...new Set([...source.matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)].map(match => match[1]))].sort()
@@ -84,62 +97,98 @@ function keysOf(services, name) {
   return new Map(service.envVars.map(item => [item.key, item]))
 }
 
-const emailKeys = envKeysReadIn(readFileSync(join(root, 'emails/config.ts'), 'utf8'))
-const growKeys = envKeysReadIn(readFileSync(join(root, 'grow/config.ts'), 'utf8'))
-const required = requiredBlueprintKeys([...emailKeys, ...growKeys])
+function readReader(file) {
+  return requiredBlueprintKeys(envKeysReadIn(readFileSync(join(root, file), 'utf8')))
+}
+
+// Config readers and the Blueprint services that run them. Web runs the Grow and
+// integrations readers (webhook routes); the outbox worker runs email, Grow, and
+// integrations readers (run-worker.ts).
+const readers = [
+  {file: 'emails/config.ts', name: 'readEmailConfig', services: ['tdspace-outbox']},
+  {file: 'grow/config.ts', name: 'readGrowConfig', services: ['tdspace', 'tdspace-outbox']},
+  {file: 'integrations/config.ts', name: 'readIntegrations', services: ['tdspace', 'tdspace-outbox']},
+].map(reader => ({...reader, keys: readReader(reader.file)}))
+
 const blueprint = parseBlueprintEnv(readFileSync(join(root, 'render.production.yaml'), 'utf8'))
 
-test('readEmailConfig and readGrowConfig env reads are listed as sync: false on the web and outbox services', () => {
-  assert.deepEqual(emailKeys, [
-    'BREVO_API_KEY',
-    'EMAIL_ALLOWLIST',
-    'EMAIL_FROM_ADDRESS',
-    'EMAIL_FROM_NAME',
-    'EMAIL_LINK_SECRET',
-    'EMAIL_PROVIDER',
-    'EMAIL_REPLY_TO',
-    'EMAIL_SENDING_ENABLED',
-    'NEXT_PUBLIC_SERVER_URL',
-    'SERVER_URL',
-  ])
-  assert.deepEqual(growKeys, ['GROW_API_BASE', 'GROW_ENABLED', 'GROW_PAGE_CODE', 'GROW_USER_ID'])
-  assert.deepEqual(required, [
-    'BREVO_API_KEY',
-    'EMAIL_ALLOWLIST',
-    'EMAIL_FROM_ADDRESS',
-    'EMAIL_FROM_NAME',
-    'EMAIL_LINK_SECRET',
-    'EMAIL_PROVIDER',
-    'EMAIL_REPLY_TO',
-    'EMAIL_SENDING_ENABLED',
-    'GROW_API_BASE',
-    'GROW_ENABLED',
-    'GROW_PAGE_CODE',
-    'GROW_USER_ID',
-    'SERVER_URL',
-  ])
-
-  const missing = []
-  for (const name of servicesThatReadConfig) {
-    const vars = keysOf(blueprint, name)
-    for (const key of required) {
-      const entry = vars.get(key)
-      if (!entry) missing.push(`${name}:${key} missing`)
-      else if (!entry.syncFalse) missing.push(`${name}:${key} must be sync: false`)
+export function findBlueprintParityIssues(services, configReaders = readers, allowlist = staticAllowlist) {
+  const issues = []
+  const requiredByService = new Map()
+  for (const reader of configReaders) {
+    for (const serviceName of reader.services) {
+      const required = requiredByService.get(serviceName) || new Map()
+      for (const key of reader.keys) {
+        const owners = required.get(key) || []
+        owners.push(reader.name)
+        required.set(key, owners)
+      }
+      requiredByService.set(serviceName, required)
     }
   }
-  assert.deepEqual(missing, [])
+
+  for (const [serviceName, required] of requiredByService) {
+    const service = services.find(item => item.name === serviceName)
+    if (!service) {
+      issues.push(`${serviceName}: missing service`)
+      continue
+    }
+    const vars = new Map(service.envVars.map(item => [item.key, item]))
+    for (const [key, owners] of required) {
+      const entry = vars.get(key)
+      const ownerLabel = owners.join(', ')
+      if (!entry) issues.push(`${serviceName}:${key} missing (read by ${ownerLabel})`)
+      else if (!entry.syncFalse) issues.push(`${serviceName}:${key} must be sync: false (read by ${ownerLabel})`)
+    }
+  }
+
+  for (const service of services) {
+    for (const item of service.envVars) {
+      if (item.syncFalse || item.fromDatabase) continue
+      if (!item.hasValue) continue
+      if (allowlist.has(item.key)) continue
+      issues.push(`${service.name}:${item.key} has a hard-coded value but is not in the static allowlist`)
+    }
+  }
+  return issues
+}
+
+test('config readers expose the expected env keys', () => {
+  const byName = Object.fromEntries(readers.map(reader => [reader.name, reader.keys]))
+  assert.deepEqual(byName.readEmailConfig, [
+    'BREVO_API_KEY',
+    'EMAIL_ALLOWLIST',
+    'EMAIL_FROM_ADDRESS',
+    'EMAIL_FROM_NAME',
+    'EMAIL_LINK_SECRET',
+    'EMAIL_PROVIDER',
+    'EMAIL_REPLY_TO',
+    'EMAIL_SENDING_ENABLED',
+    'SERVER_URL',
+  ])
+  assert.deepEqual(byName.readGrowConfig, ['GROW_API_BASE', 'GROW_ENABLED', 'GROW_PAGE_CODE', 'GROW_USER_ID'])
+  assert.deepEqual(byName.readIntegrations, [
+    'BREVO_API_KEY',
+    'BREVO_EVENT_LISTS',
+    'BREVO_SYNC_ENABLED',
+    'WEBHOOK_SECRET',
+  ])
 })
 
-test('the backup cron is not required to list email or Grow variables', () => {
+test('every env key read by web/outbox config readers is sync: false on the services that run the reader', () => {
+  assert.deepEqual(findBlueprintParityIssues(blueprint), [])
+})
+
+test('the backup cron is not required to list config-reader variables', () => {
   const backup = keysOf(blueprint, 'tdspace-postgres-backup')
-  for (const key of required) {
+  const requiredKeys = new Set(readers.flatMap(reader => reader.keys))
+  for (const key of requiredKeys) {
     if (key === 'SERVER_URL') continue
     assert.equal(backup.has(key), false, `${key} should not be required on the backup cron`)
   }
 })
 
-test('a Blueprint that omits or hard-codes a read variable fails the check', () => {
+test('a missing or hard-coded reader variable fails parity, while static pins are allowlisted', () => {
   const broken = parseBlueprintEnv(`
 services:
   - type: web
@@ -149,17 +198,20 @@ services:
         sync: false
       - key: GROW_ENABLED
         value: "false"
+      - key: NODE_ENV
+        value: production
   - type: cron
     name: tdspace-outbox
     envVars:
       - key: SERVER_URL
         sync: false
-      - key: GROW_ENABLED
-        sync: false
+      - key: BREVO_SYNC_ENABLED
+        value: "false"
 `)
-  const web = keysOf(broken, 'tdspace')
-  assert.equal(web.has('EMAIL_SENDING_ENABLED'), false)
-  assert.equal(web.get('GROW_ENABLED')?.syncFalse, false)
-  assert.equal(web.get('GROW_ENABLED')?.hasValue, true)
-  assert.equal(keysOf(broken, 'tdspace-outbox').get('GROW_ENABLED')?.syncFalse, true)
+  const issues = findBlueprintParityIssues(broken)
+  assert.ok(issues.some(issue => issue.includes('tdspace:GROW_ENABLED must be sync: false')))
+  assert.ok(issues.some(issue => issue.includes('tdspace-outbox:BREVO_SYNC_ENABLED must be sync: false')))
+  assert.ok(issues.some(issue => issue.includes('tdspace:WEBHOOK_SECRET missing')))
+  assert.ok(issues.some(issue => issue.includes('tdspace-outbox:EMAIL_SENDING_ENABLED missing')))
+  assert.equal(issues.some(issue => issue.includes('NODE_ENV')), false)
 })

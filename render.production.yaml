@@ -78,6 +78,10 @@ services:
         sync: false
       - key: BREVO_API_KEY
         sync: false
+      - key: BREVO_SYNC_ENABLED
+        sync: false
+      - key: BREVO_EVENT_LISTS
+        sync: false
       - key: SENTRY_DSN
         sync: false
 
@@ -105,11 +109,13 @@ services:
       - key: SERVER_URL
         sync: false
       - key: BREVO_SYNC_ENABLED
-        value: "false"
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_EVENT_LISTS
-        value: '{}'
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
       - key: GROW_ENABLED
         sync: false
       - key: GROW_API_BASE
