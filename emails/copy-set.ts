@@ -2,6 +2,8 @@
 // the source templates are never changed, and nothing here writes or sends.
 // Timestamps are stored in UTC; calendar days and wall-clock times are Israel time.
 
+import { createHash } from 'node:crypto'
+
 const zone = 'Asia/Jerusalem'
 const hour = 3_600_000
 const calendarFormatter = new Intl.DateTimeFormat('en-US', {
@@ -11,6 +13,8 @@ const calendarFormatter = new Intl.DateTimeFormat('en-US', {
 
 export type CopyTiming = Date | string | null | undefined
 export type CopyableEmail = {
+  id?: string | number
+  updatedAt?: CopyTiming
   key: string
   title: string
   trigger: 'enrollment' | 'scheduled'
@@ -41,9 +45,13 @@ export type PlannedEmail = {
   oldNotBefore: string | null
   newNotBefore: string | null
   bodyMarked: boolean
-  data: Record<string, unknown>
+  error: string | null
+  data: Record<string, unknown> | null
 }
 export type CopyPlan = {created: PlannedEmail[]; skipped: SkippedKey[]; shiftDays: number}
+
+const nonexistentLocalTime = 'המועד המקומי אינו קיים אחרי המעבר לשעון קיץ.'
+const invalidWindow = 'סוף חלון השליחה צריך להיות אחרי מועד השליחה.'
 
 type Parts = CivilDate & {hour: number; minute: number; second: number; ms: number}
 
@@ -93,9 +101,9 @@ export function shiftByDays(value: Date | string, days: number): Date {
     const actual = localParts(new Date(candidate))
     if (wallTime(actual) === wall) return new Date(candidate)
   }
-  // A wall-clock time inside the skipped spring-forward hour has no instant; keep
-  // the requested clock reading with the offset that applied before the transition.
-  return new Date(wall - preferred)
+  // A wall-clock time inside the skipped spring-forward hour has no instant. Never
+  // invent one: preview and confirm both surface the problem to the admin instead.
+  throw new Error(nonexistentLocalTime)
 }
 
 export function calendarDate(value: CopyTiming): CivilDate | null {
@@ -163,20 +171,29 @@ export function planCopy(source: readonly CopyableEmail[], targetCourseId: strin
   const existing = new Set(existingKeys.map(String))
   const created: PlannedEmail[] = []
   const skipped: SkippedKey[] = []
-  const move = (value: CopyTiming) => {
-    const date = asDate(value)
-    return date ? shiftByDays(date, shiftDays).toISOString() : null
-  }
   for (const email of source) {
     const key = String(email.key)
     if (existing.has(key)) {
       skipped.push({key, title: String(email.title ?? '')})
       continue
     }
+    const problems: string[] = []
+    const move = (value: CopyTiming) => {
+      const date = asDate(value)
+      if (!date) return null
+      try {
+        return shiftByDays(date, shiftDays).toISOString()
+      } catch (error) {
+        problems.push(error instanceof Error ? error.message : nonexistentLocalTime)
+        return null
+      }
+    }
     const body = typeof email.body === 'string' ? email.body : ''
     const marked = markBodyDates(body)
     const oldSendAt = iso(email.sendAt), oldSendUntil = iso(email.sendUntil), oldNotBefore = iso(email.notBefore)
     const newSendAt = move(email.sendAt), newSendUntil = move(email.sendUntil), newNotBefore = move(email.notBefore)
+    if (newSendAt && newSendUntil && Date.parse(newSendUntil) <= Date.parse(newSendAt)) problems.push(invalidWindow)
+    const error = [...new Set(problems)].join(' ') || null
     created.push({
       key, title: String(email.title ?? ''), trigger: String(email.trigger),
       subject: String(email.subject ?? ''), body: marked,
@@ -184,7 +201,9 @@ export function planCopy(source: readonly CopyableEmail[], targetCourseId: strin
       status: 'draft',
       oldSendAt, newSendAt, oldSendUntil, newSendUntil, oldNotBefore, newNotBefore,
       bodyMarked: marked !== body,
-      data: {
+      error,
+      // A failing item is visible in preview but is never ready to insert.
+      data: error ? null : {
         course: targetCourseId, key, title: String(email.title ?? ''), trigger: email.trigger,
         status: 'draft', sendAt: newSendAt, sendUntil: newSendUntil, notBefore: newNotBefore,
         subject: String(email.subject ?? ''), body: marked,
@@ -193,4 +212,24 @@ export function planCopy(source: readonly CopyableEmail[], targetCourseId: strin
     })
   }
   return {created, skipped, shiftDays}
+}
+
+// Preview returns this digest; confirm recomputes the plan and rejects a mismatch.
+// It covers the source identity, its edit stamps, the target and everything the
+// admin saw in the rows, including any error marker.
+export function hashCopyPlan(plan: CopyPlan, source: readonly CopyableEmail[], targetCourseId: string | number): string {
+  const fingerprint = JSON.stringify({
+    source: source.map(email => [String(email.id ?? ''), iso(email.updatedAt)]),
+    targetCourseId: String(targetCourseId),
+    shiftDays: plan.shiftDays,
+    created: plan.created.map(item => ({
+      key: item.key, title: item.title, trigger: item.trigger,
+      subject: item.subject, body: item.body,
+      ctaLabel: item.ctaLabel, ctaUrl: item.ctaUrl,
+      newSendAt: item.newSendAt, newSendUntil: item.newSendUntil, newNotBefore: item.newNotBefore,
+      bodyMarked: item.bodyMarked, error: item.error, data: item.data,
+    })),
+    skipped: plan.skipped.map(item => item.key),
+  })
+  return createHash('sha256').update(fingerprint).digest('hex')
 }

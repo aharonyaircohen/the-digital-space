@@ -5,12 +5,13 @@ import { useState } from 'react'
 
 type CourseOption = {id: string | number; title?: string | null}
 type Mode = 'shift' | 'date'
-type RequestBody = {sourceCourseId: string; targetCourseId: string; shiftDays?: number; newFirstDate?: string}
+type RequestBody = {sourceCourseId: string; targetCourseId: string; shiftDays?: number; newFirstDate?: string; planHash?: string}
 type PlanRow = {
   key: string
   title: string
   trigger: string
   bodyMarked: boolean
+  error?: string | null
   oldSendAt: string | null
   newSendAt: string | null
   oldSendUntil: string | null
@@ -18,7 +19,7 @@ type PlanRow = {
   oldNotBefore: string | null
   newNotBefore: string | null
 }
-type Plan = {created: PlanRow[]; skipped: {key: string; title: string}[]; shiftDays: number}
+type Plan = {created: PlanRow[]; skipped: {key: string; title: string}[]; shiftDays: number; planHash: string}
 type Preview = {key: string; request: RequestBody; plan: Plan}
 
 const help = 'ההעתקה יוצרת טיוטות בלבד, בלי נמענים ובלי רשומות שליחה. המיילים בקורס המקור לא משתנים. תאריכים בגוף המייל מסומנים ב-[[לבדוק]] עד לסקירה.'
@@ -30,7 +31,7 @@ const when = (value: string | null) => {
 }
 const signature = (source: string, target: string, mode: Mode, shift: string, date: string) =>
   JSON.stringify([source, target, mode, shift.trim(), date.trim()])
-const columns = ['מזהה', 'שם', 'שליחה לפני', 'שליחה אחרי', 'סוף חלון לפני', 'סוף חלון אחרי', 'הרשמה מלפני', 'הרשמה מאחרי', 'גוף מסומן']
+const columns = ['מזהה', 'שם', 'שליחה לפני', 'שליחה אחרי', 'סוף חלון לפני', 'סוף חלון אחרי', 'הרשמה מלפני', 'הרשמה מאחרי', 'גוף מסומן', 'שגיאה']
 
 export function CopyEmailSet() {
   const {user} = useAuth()
@@ -96,7 +97,9 @@ export function CopyEmailSet() {
       })
       const payload = await response.json() as Plan & {errors?: {message?: string}[]}
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'preview failed')
-      setPreview({key: signature(source, target, mode, shift, firstDate), request, plan: payload})
+      if (typeof payload.planHash !== 'string') throw new Error('התצוגה המקדימה נכשלה.')
+      setPreview({key: signature(source, target, mode, shift, firstDate),
+        request: {...request, planHash: payload.planHash}, plan: payload})
     } catch (error) {
       setError(error instanceof Error && error.message && error.message !== 'preview failed'
         ? error.message
@@ -107,8 +110,8 @@ export function CopyEmailSet() {
   }
 
   async function confirmCopy() {
-    if (busy || !preview || preview.key !== currentKey) return
-    const request = preview.request
+    if (busy || !current || current.plan.created.some(row => row.error)) return
+    const request = {...current.request, planHash: current.plan.planHash}
     if (!window.confirm('ליצור את העותקים בקורס היעד כטיוטות?')) return
     setPreview(null)
     setBusy(true)
@@ -118,10 +121,15 @@ export function CopyEmailSet() {
       const response = await fetch('/admin/api/copy-course-emails', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request),
       })
-      const payload = await response.json() as Plan & {errors?: {message?: string}[]}
+      const payload = await response.json() as Plan & {errors?: {message?: string}[]; note?: string}
+      if (response.status === 409) {
+        setPreview(null)
+        setError(payload.errors?.[0]?.message || 'הנתונים השתנו. יש להריץ תצוגה מקדימה מחדש.')
+        return
+      }
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'copy failed')
       const skipped = payload.skipped.map(item => item.key).join(', ')
-      setResult(`נוצרו ${payload.created.length} טיוטות.${skipped ? ` מזהים שנדלגו: ${skipped}` : ''}`)
+      setResult(`נוצרו ${payload.created.length} טיוטות.${payload.note ? ` ${payload.note}.` : ''}${skipped ? ` מזהים שנדלגו: ${skipped}` : ''}`)
     } catch (error) {
       setError(error instanceof Error && error.message && error.message !== 'copy failed'
         ? error.message
@@ -171,13 +179,15 @@ export function CopyEmailSet() {
     </div>
     <div style={{display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'}}>
       <button type="button" disabled={!canPreview || busy} onClick={() => void showPreview()}>תצוגה מקדימה</button>
-      <button type="button" disabled={!current || busy} onClick={() => void confirmCopy()}>אישור העתקה</button>
+      <button type="button" disabled={!current || busy || current.plan.created.some(row => row.error)}
+        onClick={() => void confirmCopy()}>אישור העתקה</button>
       <button type="button" disabled={busy} onClick={() => void loadCourses(true)}>רענון קורסים</button>
       <span role="status">{result}</span>
     </div>
     {error && <p role="alert" style={{margin: 0}}>{error}</p>}
     {current && <div style={{display: 'grid', gap: 8}}>
-      <p style={{margin: 0}}>הזזה: {current.plan.shiftDays} ימים. יווצרו {current.plan.created.length} טיוטות בקורס היעד.</p>
+      <p style={{margin: 0}}>הזזה: {current.plan.shiftDays} ימים. יווצרו {current.plan.created.filter(row => !row.error).length} טיוטות בקורס היעד.</p>
+      {current.plan.created.some(row => row.error) && <p role="alert" style={{margin: 0}}>לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.</p>}
       <div style={{overflowX: 'auto'}}>
         <table style={{borderCollapse: 'collapse', fontSize: 12}}>
           <thead><tr>{columns.map(label => <th key={label} scope="col" style={{padding: 4, borderBottom: '1px solid #ddd'}}>{label}</th>)}</tr></thead>
@@ -191,6 +201,7 @@ export function CopyEmailSet() {
             <td style={{padding: 4}}>{when(row.oldNotBefore)}</td>
             <td style={{padding: 4}}>{when(row.newNotBefore)}</td>
             <td style={{padding: 4}}>{row.bodyMarked ? 'כן' : 'לא'}</td>
+            <td style={{padding: 4}}>{row.error || '—'}</td>
           </tr>)}</tbody>
         </table>
       </div>

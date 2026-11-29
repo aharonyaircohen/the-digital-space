@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {markBodyDates, planCopy, shiftByDays, shiftDaysForFirstDate} from '../emails/copy-set.ts'
+import {hashCopyPlan, markBodyDates, planCopy, shiftByDays, shiftDaysForFirstDate} from '../emails/copy-set.ts'
 
 const at = iso => new Date(iso)
 const template = (key, extra = {}) => ({
+  id: key, updatedAt: '2026-01-01T00:00:00.000Z',
   key, title: key, trigger: 'enrollment', status: 'approved',
   subject: 'נושא', body: 'גוף', ctaLabel: null, ctaUrl: null,
   sendAt: null, sendUntil: null, notBefore: null, ...extra,
@@ -82,4 +83,49 @@ test('a new first date anchors on sendAt, with a fallback to the other timings',
   assert.equal(shiftDaysForFirstDate(onlyWindows, '2026-03-30'), 10)
   assert.throws(() => shiftDaysForFirstDate([template('none')], '2026-04-01'), /אין בקורס המקור/)
   assert.throws(() => shiftDaysForFirstDate(source, 'not-a-date'), /מועד ראשון חדש/)
+})
+
+test('a shifted wall-clock time inside the spring-forward gap has no instant and is never invented', () => {
+  // 26.3 02:50–03:10 is +02:00; the next day's 02:00–03:00 does not exist.
+  assert.throws(() => shiftByDays(at('2026-03-26T00:50:00.000Z'), 1), /המועד המקומי אינו קיים/)
+  const source = [template('gap', {sendAt: '2026-03-26T00:50:00.000Z', sendUntil: '2026-03-26T01:10:00.000Z'})]
+  const plan = planCopy(source, 42, [], 1)
+  assert.equal(plan.created.length, 1)
+  const item = plan.created[0]
+  assert.match(item.error, /המועד המקומי אינו קיים אחרי המעבר לשעון קיץ/)
+  assert.equal(item.newSendAt, null)
+  assert.equal(item.newSendUntil, '2026-03-27T00:10:00.000Z')
+  assert.equal(item.data, null, 'a failing row is never ready to insert')
+})
+
+test('the repeated fall-back hour keeps the source offset and stays a valid window', () => {
+  // 25.10 01:20 and 01:50 exist twice; the source (24.10 01:20 IDT, +03:00) keeps that offset.
+  assert.equal(shiftByDays(at('2026-10-23T22:20:00.000Z'), 1).toISOString(), '2026-10-24T22:20:00.000Z')
+  const source = [template('fallback', {sendAt: '2026-10-23T22:20:00.000Z', sendUntil: '2026-10-23T22:50:00.000Z'})]
+  const item = planCopy(source, 42, [], 1).created[0]
+  assert.equal(item.error, null)
+  assert.equal(item.newSendAt, '2026-10-24T22:20:00.000Z')
+  assert.equal(item.newSendUntil, '2026-10-24T22:50:00.000Z')
+  assert.ok(Date.parse(item.newSendUntil) > Date.parse(item.newSendAt))
+  assert.equal(item.data.sendAt, item.newSendAt)
+})
+
+test('a reversed shifted window is marked with the same rule as the collection hook', () => {
+  const source = [template('reversed', {sendAt: '2026-04-01T10:00:00.000Z', sendUntil: '2026-04-01T09:00:00.000Z'})]
+  const item = planCopy(source, 42, [], 0).created[0]
+  assert.equal(item.error, 'סוף חלון השליחה צריך להיות אחרי מועד השליחה.')
+  assert.equal(item.data, null)
+})
+
+test('a plan hash is stable and covers source revisions, target, shift and planned rows', () => {
+  const source = [template('a'), template('b', {subject: 'נושא אחר'})]
+  const plan = planCopy(source, 7, [], 2)
+  const hash = hashCopyPlan(plan, source, 7)
+  assert.match(hash, /^[a-f0-9]{64}$/)
+  assert.equal(hashCopyPlan(planCopy(source, 7, [], 2), source, 7), hash)
+  assert.notEqual(hashCopyPlan(plan, source, 8), hash)
+  assert.notEqual(hashCopyPlan(planCopy(source, 7, [], 3), source, 7), hash)
+  assert.notEqual(hashCopyPlan(planCopy(source, 7, ['a'], 2), source, 7), hash)
+  assert.notEqual(hashCopyPlan(plan, [{...source[0], updatedAt: '2026-02-02T00:00:00.000Z'}, source[1]], 7), hash)
+  assert.notEqual(hashCopyPlan(planCopy([{...source[0]}, {...source[1], subject: 'שינוי'}], 7, [], 2), [{...source[0]}, {...source[1], subject: 'שינוי'}], 7), hash)
 })

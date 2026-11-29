@@ -1,13 +1,16 @@
-import { APIError, type Endpoint, type PayloadRequest } from 'payload'
+import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { readWebhookBody } from '../integrations/webhook-body'
-import { planCopy, shiftDaysForFirstDate, type CopyableEmail } from './copy-set'
+import { hashCopyPlan, planCopy, shiftDaysForFirstDate, type CopyableEmail } from './copy-set'
 import { resolveEmailSend } from './worker'
 
 const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
 const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
 const invalid = () => new APIError('הבקשה אינה תקינה.', 400, null, true)
 const badCourse = () => new APIError('קורס המקור או קורס היעד אינו תקין.', 400, null, true)
+const stalePlan = () => new APIError('הנתונים השתנו. יש להריץ תצוגה מקדימה מחדש.', 409, null, true)
+const invalidDates = () => new APIError('לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.', 400, null, true)
+const hashPattern = /^[a-f0-9]{64}$/
 
 const resolve: Endpoint['handler'] = async req => {
   if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
@@ -50,57 +53,102 @@ async function courseId(req: PayloadRequest, value: unknown) {
   const id = typeof value === 'string' ? Number(value.trim()) : value
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw badCourse()
   try {
-    await req.payload.findByID({collection: 'courses', id, depth: 0, overrideAccess: true})
+    await req.payload.findByID({collection: 'courses', id, depth: 0, overrideAccess: true, req})
   } catch {
     throw badCourse()
   }
   return id
 }
 
+// Every read in a confirm shares the request's transaction with every create.
+const sourceEmails = async (req: PayloadRequest, sourceId: number) =>
+  (await req.payload.find({
+    req, collection: 'course-emails', where: {course: {equals: sourceId}},
+    depth: 0, pagination: false, sort: 'key', overrideAccess: true,
+    select: {id: true, updatedAt: true, key: true, title: true, trigger: true, subject: true,
+      body: true, ctaLabel: true, ctaUrl: true, sendAt: true, sendUntil: true, notBefore: true, status: true},
+  })).docs as unknown as CopyableEmail[]
+
+const targetKeys = async (req: PayloadRequest, targetId: number, keys: readonly string[]) => keys.length
+  ? (await req.payload.find({
+      req, collection: 'course-emails',
+      where: {and: [{course: {equals: targetId}}, {key: {in: [...keys]}}]},
+      depth: 0, pagination: false, select: {key: true}, overrideAccess: true,
+    })).docs.map(doc => String(doc.key))
+  : []
+
+// A concurrent double-click loses the race on course_key_idx. That is a normal
+// skip, not a conflict: the losing confirm rolls back and re-reads the target.
+function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== 'object' || depth > 4) return false
+  const value = error as {cause?: unknown; code?: unknown; constraint?: unknown; errors?: unknown; message?: unknown}
+  if (value.code === '23505') return true
+  const details = `${String(value.constraint ?? '')} ${String(value.message ?? '')}`
+  if (details.includes('course_key_idx') && /duplicate key|unique/i.test(details)) return true
+  if (Array.isArray(value.errors) && value.errors.some(item => isUniqueViolation(item, depth + 1))) return true
+  return isUniqueViolation(value.cause, depth + 1)
+}
+
 // One server-side plan for both routes. Confirm never receives shifted dates from
-// the client: it reads the current source and target and recomputes from the shift.
+// the client: it reads the current source and target, recomputes from the shift,
+// and checks the digest the admin saw in preview.
 const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req => {
   const body = await readCopyRequest(req)
-  const sourceId = await courseId(req, body.sourceCourseId)
-  const targetId = await courseId(req, body.targetCourseId)
-  if (sourceId === targetId) throw badCourse()
-  const source = (await req.payload.find({
-    collection: 'course-emails', where: {course: {equals: sourceId}},
-    depth: 0, pagination: false, sort: 'key', overrideAccess: true,
-  })).docs as unknown as CopyableEmail[]
+  const submittedHash = body.planHash
+  if (confirm && (typeof submittedHash !== 'string' || !hashPattern.test(submittedHash))) throw invalid()
   const hasShift = body.shiftDays !== undefined && body.shiftDays !== null
   const hasDate = body.newFirstDate !== undefined && body.newFirstDate !== null
   if (hasShift === hasDate) throw invalid()
-  let shiftDays: number
+  let requestedShift = 0
   if (hasShift) {
     const raw = body.shiftDays
     if (typeof raw === 'string' && !/^-?\d+$/.test(raw.trim())) throw invalid()
     const value = typeof raw === 'string' ? Number(raw.trim()) : raw
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw invalid()
-    shiftDays = value
-  } else {
-    if (typeof body.newFirstDate !== 'string' || !body.newFirstDate.trim()) throw invalid()
-    try {
-      shiftDays = shiftDaysForFirstDate(source, body.newFirstDate)
-    } catch (error) {
-      throw new APIError(error instanceof Error ? error.message : 'אין בקורס המקור תאריך לחישוב מועד ראשון חדש.', 400, null, true)
-    }
+    requestedShift = value
+  } else if (typeof body.newFirstDate !== 'string' || !body.newFirstDate.trim()) {
+    throw invalid()
   }
-  const keys = source.map(email => String(email.key))
-  const existing = keys.length
-    ? (await req.payload.find({
-        collection: 'course-emails',
-        where: {and: [{course: {equals: targetId}}, {key: {in: keys}}]},
-        depth: 0, pagination: false, select: {key: true}, overrideAccess: true,
-      })).docs.map(doc => String(doc.key))
-    : []
-  const plan = planCopy(source, targetId, existing, shiftDays)
-  if (confirm) {
-    for (const item of plan.created) {
-      await req.payload.create({collection: 'course-emails', data: item.data as never, req})
+  const shouldCommit = confirm ? await initTransaction(req) : false
+  let sourceId = 0
+  let targetId = 0
+  let source: CopyableEmail[] = []
+  let shiftDays = requestedShift
+  try {
+    sourceId = await courseId(req, body.sourceCourseId)
+    targetId = await courseId(req, body.targetCourseId)
+    if (sourceId === targetId) throw badCourse()
+    source = await sourceEmails(req, sourceId)
+    if (!hasShift) {
+      try {
+        shiftDays = shiftDaysForFirstDate(source, body.newFirstDate as string)
+      } catch (error) {
+        throw new APIError(error instanceof Error ? error.message : 'אין בקורס המקור תאריך לחישוב מועד ראשון חדש.', 400, null, true)
+      }
     }
+    const existing = await targetKeys(req, targetId, source.map(email => String(email.key)))
+    const plan = planCopy(source, targetId, existing, shiftDays)
+    const currentHash = hashCopyPlan(plan, source, targetId)
+    if (confirm && currentHash !== submittedHash) throw stalePlan()
+    if (confirm && plan.created.some(item => item.error)) throw invalidDates()
+    if (confirm) {
+      for (const item of plan.created) {
+        await req.payload.create({collection: 'course-emails', data: item.data as never, req})
+      }
+    }
+    if (shouldCommit) await commitTransaction(req)
+    return json({created: plan.created, skipped: plan.skipped, shiftDays: plan.shiftDays, planHash: currentHash})
+  } catch (error) {
+    // Rolls back every insert of this confirm, including one that failed mid-loop.
+    await killTransaction(req)
+    if (confirm && isUniqueViolation(error)) {
+      const freshKeys = await targetKeys(req, targetId, source.map(email => String(email.key)))
+      const retry = planCopy(source, targetId, freshKeys, shiftDays)
+      return json({created: retry.created, skipped: retry.skipped, shiftDays: retry.shiftDays,
+        planHash: submittedHash, note: 'כבר הועתק'})
+    }
+    throw error
   }
-  return json({created: plan.created, skipped: plan.skipped, shiftDays: plan.shiftDays})
 }
 
 export const copyCourseEmailsPreview: Endpoint['handler'] = copyCourseEmails(false)
