@@ -502,6 +502,9 @@ export interface CourseConsent {
   slug: string;
   wordingVersion: string;
   wording: string;
+  marketingOptIn?: boolean | null;
+  marketingWordingVersion?: string | null;
+  marketingWording?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -986,6 +989,9 @@ export interface CourseConsentsSelect<T extends boolean = true> {
   slug?: T;
   wordingVersion?: T;
   wording?: T;
+  marketingOptIn?: T;
+  marketingWordingVersion?: T;
+  marketingWording?: T;
   updatedAt?: T;
   createdAt?: T;
 }

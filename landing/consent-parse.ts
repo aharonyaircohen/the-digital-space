@@ -9,6 +9,7 @@ export type ConsentFields = {
   email: string
   phone: string | null
   scholarshipCode: string | null
+  marketingOptIn: boolean
 }
 
 export type ConsentParseResult =
@@ -39,5 +40,6 @@ export function parseConsentForm(data: FormData): ConsentParseResult {
   if (scholarshipCode && !isValidCouponCode(scholarshipCode)) {
     return {ok: false, error: COUPON_ERRORS.invalid}
   }
-  return {ok: true, value: {firstName, lastName, email, phone, scholarshipCode}}
+  const marketingOptIn = data.get('marketing') === 'on'
+  return {ok: true, value: {firstName, lastName, email, phone, scholarshipCode, marketingOptIn}}
 }

@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
+import {marketingOptInWording} from '../../../../../landing/marketing-opt-in'
 import {consentSubmitPath, landingAsset, landingPath, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
 
 export const metadata: Metadata = {
@@ -32,6 +33,10 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
           <label className="consent-safety">
             <input type="checkbox" name="safety" value="on" required />
             <span>{safetyWording}</span>
+          </label>
+          <label className="consent-marketing">
+            <input type="checkbox" name="marketing" value="on" />
+            <span>{marketingOptInWording}</span>
           </label>
           <label>שם פרטי
             <input type="text" name="firstName" autoComplete="given-name" required maxLength={80} />
