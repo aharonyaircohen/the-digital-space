@@ -1,5 +1,7 @@
-import { readLearnerSurvey } from '../../../../surveys/postgres'
+import { readLearnerSurvey, readLearnerSurveyComparison } from '../../../../surveys/postgres'
 import { CourseSurvey } from '../../_components/course-survey'
+import { SurveyComparisonSection } from '../../_components/survey-comparison'
+import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -29,6 +31,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     <PageHeading eyebrow="קורס" title={course.title} />
     <CourseSurvey courseId={course.id} stage="before" questions={survey.beforeQuestions} version={survey.versions.before} allowSkip={survey.allowSkip} envelope={survey.envelopes.before} />
   </PortalFrame>
+  const comparison = survey?.afterSubmitted
+    ? await readLearnerSurveyComparison(session.payload.db.pool, session.user, course.id)
+    : null
   const [lessons, progressRows] = await Promise.all([
     orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
   ])
@@ -48,7 +53,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
+    {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
+    {comparison && <SurveyComparisonSection comparison={comparison} />}
     {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>

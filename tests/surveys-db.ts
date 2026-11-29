@@ -6,7 +6,7 @@ import config from '../payload.config'
 import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
 import { defaultQuestions, surveyReport, type Stage } from '../surveys/domain'
-import { readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
+import { readableLessonCourses, readLearnerSurvey, readLearnerSurveyComparison, readSurveyReport, submitSurvey } from '../surveys/postgres'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -169,6 +169,90 @@ try {
   await assert.rejects(
     db.query("UPDATE courses SET survey_questions_after=jsonb_set(survey_questions_after, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
   )
+
+  const comparisonCourse = await payload.create({collection: 'courses', data: {
+    title: 'Survey comparison proof', format: 'video', state: 'draft', surveyEnabled: true, surveyRequired: false,
+    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    surveyQuestions: [
+      {kind: 'scale', label: 'גופני', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'physical'},
+      {kind: 'scale', label: 'רגשי', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'emotional'},
+      {kind: 'scale', label: 'רוגע', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'calm'},
+      {kind: 'scale', label: 'נינוחות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'body-ease'},
+      {kind: 'scale', label: 'נשימה', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'breath'},
+      {kind: 'scale', label: 'בהירות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'clarity'},
+      {kind: 'scale', label: 'ריכוז', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'focus'},
+      {kind: 'scale', label: 'חיוניות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'vitality'},
+      {kind: 'scale', label: 'שינה', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'sleep'},
+      {kind: 'text', label: 'הערה פתיחה', required: false},
+    ],
+    surveyQuestionsAfter: [
+      {kind: 'scale', label: 'גופני', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'physical'},
+      {kind: 'scale', label: 'רגשי', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'emotional'},
+      {kind: 'scale', label: 'רוגע', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'calm'},
+      {kind: 'scale', label: 'נינוחות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'body-ease'},
+      {kind: 'scale', label: 'נשימה', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'breath'},
+      {kind: 'scale', label: 'בהירות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'clarity'},
+      {kind: 'scale', label: 'ריכוז', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'focus'},
+      {kind: 'scale', label: 'חיוניות', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'vitality'},
+      {kind: 'scale', label: 'שינה', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'sleep'},
+      {kind: 'choice', label: 'בחירה', options: ['כן', 'לא'], required: false},
+      {kind: 'text', label: 'הערה סיום', required: false},
+    ],
+  }})
+  await payload.create({collection: 'lessons', data: {
+    course: comparisonCourse.id, title: 'Comparison lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  await payload.update({collection: 'courses', id: comparisonCourse.id, data: {state: 'published'}})
+  const comparisonLearner = await learner('survey-comparison', true)
+  const comparisonOther = await learner('survey-comparison-other', true)
+  const comparisonOutsider = await learner('survey-comparison-outsider', false)
+  await enrollStudent(db, {email: 'survey-comparison@example.invalid', name: 'survey-comparison', source: 'manual', courseIds: [comparisonCourse.id]})
+  await enrollStudent(db, {email: 'survey-comparison-other@example.invalid', name: 'survey-comparison-other', source: 'manual', courseIds: [comparisonCourse.id]})
+  const comparisonForm = (await readLearnerSurvey(db, comparisonLearner.id, comparisonCourse.id))!
+  assert.equal(await readLearnerSurveyComparison(db, comparisonLearner, comparisonCourse.id), null)
+  assert.equal(await readLearnerSurveyComparison(db, comparisonOutsider, comparisonCourse.id), null)
+  assert.equal(await submitSurvey(db, comparisonLearner, comparisonCourse.id, 'before', {
+    skip: false, version: comparisonForm.versions.before, answers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 'פתיחה'],
+  }), 'ok')
+  assert.equal(await readLearnerSurveyComparison(db, comparisonLearner, comparisonCourse.id), null, 'no comparison before closing submit')
+  assert.equal(await submitSurvey(db, comparisonLearner, comparisonCourse.id, 'after', {
+    skip: false, version: comparisonForm.versions.after, answers: [10, 9, 8, 7, 6, 5, 4, 3, null, 'כן', 'סיום'],
+  }), 'ok')
+  const comparison = await readLearnerSurveyComparison(db, comparisonLearner, comparisonCourse.id)
+  assert.ok(comparison)
+  assert.equal(comparison.beforeMissing, false)
+  assert.equal(comparison.pairs.length, 9)
+  assert.deepEqual(comparison.pairs.map(pair => pair.key), ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep'])
+  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10})
+  assert.deepEqual(comparison.pairs[8], {key: 'sleep', label: 'שינה', min: 0, max: 10, before: 9, after: null})
+  assert.equal(await readLearnerSurveyComparison(db, comparisonOther, comparisonCourse.id), null)
+  const otherForm = (await readLearnerSurvey(db, comparisonOther.id, comparisonCourse.id))!
+  assert.equal(await submitSurvey(db, comparisonOther, comparisonCourse.id, 'before', {
+    skip: false, version: otherForm.versions.before, answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 'אחר'],
+  }), 'ok')
+  assert.equal(await submitSurvey(db, comparisonOther, comparisonCourse.id, 'after', {
+    skip: false, version: otherForm.versions.after, answers: [1, 1, 1, 1, 1, 1, 1, 1, 1, 'כן', ''],
+  }), 'ok')
+  const otherComparison = await readLearnerSurveyComparison(db, comparisonOther, comparisonCourse.id)
+  assert.deepEqual(otherComparison?.pairs.map(pair => [pair.before, pair.after]), Array(9).fill([0, 1]))
+  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10})
+  assert.equal(await readLearnerSurveyComparison(db, comparisonOutsider, comparisonCourse.id), null)
+  assert.equal(await readLearnerSurveyComparison(db, {id: comparisonOther.id, role: 'admin'}, comparisonCourse.id), null)
+  const missingOpeningLearner = {id: (await enrollStudent(db, {email: 'survey-comparison-missing@example.invalid', name: 'survey-comparison-missing', source: 'manual',
+    courseIds: [comparisonCourse.id]})).studentId!, role: 'learner'}
+  const missingForm = (await readLearnerSurvey(db, missingOpeningLearner.id, comparisonCourse.id))!
+  assert.equal(await submitSurvey(db, missingOpeningLearner, comparisonCourse.id, 'before', {
+    skip: true, answers: null, version: null,
+  }), 'ok')
+  assert.equal(await readLearnerSurveyComparison(db, missingOpeningLearner, comparisonCourse.id), null)
+  assert.equal(await submitSurvey(db, missingOpeningLearner, comparisonCourse.id, 'after', {
+    skip: false, version: missingForm.versions.after, answers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 'לא', ''],
+  }), 'ok')
+  const missingOpening = await readLearnerSurveyComparison(db, missingOpeningLearner, comparisonCourse.id)
+  assert.ok(missingOpening)
+  assert.equal(missingOpening.beforeMissing, true)
+  assert.deepEqual(missingOpening.pairs.map(pair => pair.before), [null, null, null, null, null, null, null, null, null])
+  assert.deepEqual(missingOpening.pairs.map(pair => pair.after), [0, 1, 2, 3, 4, 5, 6, 7, 8])
 
   const race = await payload.create({collection: 'courses', data: {
     title: 'First survey response race', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,

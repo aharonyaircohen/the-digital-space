@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
+import { buildLearnerSurveyComparison, type SurveyComparison } from './comparison'
 import {
   afterSurveyOpen, defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyGates, surveyLearner,
-  type Envelope, type Question, type ReportRow, type Stage,
+  type Answer, type Envelope, type Question, type ReportRow, type Stage,
 } from './domain'
 
 type Survey = {
@@ -168,5 +169,30 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
         )
       ) ORDER BY u.name, u.email, u.id`, [courseId])
     return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows}
+  })
+}
+
+export async function readLearnerSurveyComparison(
+  pool: Pool, actor: {id: number; role: string; disabled?: boolean | null} | null | undefined, courseId: number,
+): Promise<SurveyComparison | null> {
+  if (!actor || !surveyLearner(actor)) return null
+  const userId = actor.id
+  return inTransaction(pool, async db => {
+    const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [userId])
+    if (!active.rowCount) return null
+    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR NO KEY UPDATE OF c`, [userId, courseId])
+    if (!grant.rowCount) return null
+    const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
+    if (!survey || (!survey.survey_enabled && !survey.locked)) return null
+    const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
+    // Own data only: every response row is filtered by the authenticated user id.
+    const {rows} = await db.query<{stage: Stage; questions: Question[] | null; answers: Answer[] | null}>(`
+      SELECT stage, questions, answers FROM survey_responses
+      WHERE user_id=$1 AND course_id=$2 AND stage IN ('before','after')`, [userId, courseId])
+    const before = rows.find(row => row.stage === 'before') ?? null
+    const after = rows.find(row => row.stage === 'after') ?? null
+    if (!after) return null
+    return buildLearnerSurveyComparison({before, after, beforeQuestions, afterQuestions})
   })
 }
