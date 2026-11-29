@@ -3,7 +3,7 @@ import {getPayload} from 'payload'
 import config from '../payload.config'
 import {recordConsentAndPaymentUrl} from '../landing/consent'
 import {buildPayersCsv} from '../landing/export'
-import {marketingOptInVersion, marketingOptInWording} from '../landing/marketing-opt-in'
+import {latestMarketingOptInByEmail, marketingOptInVersion, marketingOptInWording} from '../landing/marketing-opt-in'
 import {redeemFullDiscountCoupon} from '../landing/redeem'
 import {intakeGrow} from '../grow/intake'
 import {growHash, newGrowToken} from '../grow/token'
@@ -202,11 +202,14 @@ try {
   }}))
   await recordConsentAndPaymentUrl({...fields, email: growOn, marketingOptIn: true})
   assert.equal(await intakeGrow(db, token, notify('d2-grow-on-' + stamp, growOn), 'application/json'), 'processed')
-  assert.equal((await userConsent(growOn)).marketing_consent, true)
-  assert.ok((await userConsent(growOn)).marketing_consent_at)
+  const growOnUser = await userConsent(growOn)
+  assert.equal(growOnUser.marketing_consent, false)
+  assert.equal(growOnUser.marketing_consent_at, null)
+
   assert.equal(await intakeGrow(db, token, notify('d2-grow-off-' + stamp, growOff), 'application/json'), 'processed')
-  assert.equal((await userConsent(growOff)).marketing_consent, false)
-  assert.equal((await userConsent(growOff)).marketing_consent_at, null)
+  const growOffUser = await userConsent(growOff)
+  assert.equal(growOffUser.marketing_consent, false)
+  assert.equal(growOffUser.marketing_consent_at, null)
 
   await recordConsentAndPaymentUrl({...fields, email: growPayer, marketingOptIn: true})
   assert.equal(await intakeGrow(db, token, notify('d2-grow-split-' + stamp, growPayer, growLearner), 'application/json'), 'processed')
@@ -219,8 +222,8 @@ try {
   await insertOptInConsent(course.id, mixedConsentEmail)
   assert.equal(await intakeGrow(db, token, notify('d2-grow-case-' + stamp, growSame.toUpperCase()), 'application/json'), 'processed')
   const sameUser = await userConsent(growSame)
-  assert.equal(sameUser.marketing_consent, true)
-  assert.ok(sameUser.marketing_consent_at)
+  assert.equal(sameUser.marketing_consent, false)
+  assert.equal(sameUser.marketing_consent_at, null)
 
   const csvLogin = `d2-csv-login-${stamp}@example.invalid`
   const csvPayer = `d2-csv-payer-${stamp}@example.invalid`
@@ -258,8 +261,57 @@ try {
   assert.doesNotMatch(csv, new RegExp(`d2-csv-both-${stamp}.*כן, ${csvPayer.replaceAll('.', '\\.')}`))
   assert.match(csv, new RegExp(`d2-csv-payer-${stamp}.*"כן, ${csvPayerOnly.replaceAll('.', '\\.')}"`))
   assert.match(csv, new RegExp(`d2-csv-none-${stamp}","חסרה","לא"`))
+  const positiveStatus = await latestMarketingOptInByEmail(db, [csvLogin, csvPayer, csvPayerOnly, csvNone])
+  assert.equal(positiveStatus.get(csvLogin)?.optedIn, true)
+  assert.equal(positiveStatus.get(csvPayer)?.optedIn, true)
+  assert.equal(positiveStatus.get(csvPayerOnly)?.optedIn, true)
+  assert.equal(positiveStatus.has(csvNone), false)
 
-  console.log('PASS marketing evidence is stored on consents; account flag only binds to the enrolled address.')
+  // A later unticked/opt-out consent cancels an older ticked one.
+  const optOutEmail = `d2-opt-out-${stamp}@example.invalid`
+  await insertOptInConsent(course.id, optOutEmail)
+  await db.query(
+    `INSERT INTO course_consents
+      (first_name, last_name, email, course_id, slug, wording_version, wording,
+       marketing_opt_in, marketing_wording_version, marketing_wording)
+     VALUES ('דנה', 'בדיקה', $1, $2, 'masa-banishima', 'v1', 'synthetic wording', false, $3, $4)`,
+    [optOutEmail, course.id, marketingOptInVersion, marketingOptInWording],
+  )
+  await insertPaid({
+    transactionId: `d2-csv-optout-${stamp}`,
+    courseId: course.id,
+    loginEmail: optOutEmail,
+    payerEmail: optOutEmail,
+    asmachta: `d2-csv-optout-${stamp}`,
+  })
+  const csvOptOut = await buildPayersCsv(db)
+  // Marketing is the last column; do not confuse it with the safety consent cell that also starts with כן.
+  assert.match(csvOptOut, new RegExp(`d2-csv-optout-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  const optOutStatus = await latestMarketingOptInByEmail(db, [`  ${optOutEmail.toUpperCase()}  `])
+  assert.equal(optOutStatus.get(optOutEmail)?.optedIn, false)
+
+  // Unsubscribe wins over a ticked consent, including when the payer is ticked.
+  const unsubEmail = `d2-unsub-${stamp}@example.invalid`
+  const unsubPayer = `d2-unsub-payer-${stamp}@example.invalid`
+  await insertOptInConsent(course.id, unsubEmail)
+  await insertOptInConsent(course.id, unsubPayer)
+  const unsubUser = await enrollStudent(db, {email: unsubEmail, name: 'הוסר מדיוור', source: 'manual', courseIds: [course.id]})
+  assert.ok(unsubUser.studentId)
+  await db.query('UPDATE enrollments SET emails_unsubscribed_at=now(), updated_at=now() WHERE user_id=$1 AND course_id=$2', [unsubUser.studentId, course.id])
+  await insertPaid({
+    transactionId: `d2-csv-unsub-${stamp}`,
+    courseId: course.id,
+    loginEmail: unsubEmail,
+    payerEmail: unsubPayer,
+    asmachta: `d2-csv-unsub-${stamp}`,
+  })
+  const csvUnsub = await buildPayersCsv(db)
+  assert.match(csvUnsub, new RegExp(`d2-csv-unsub-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  const unsubStatus = await latestMarketingOptInByEmail(db, [unsubEmail, unsubPayer])
+  assert.equal(unsubStatus.get(unsubEmail)?.optedIn, false)
+  assert.equal(unsubStatus.get(unsubPayer)?.optedIn, true)
+
+  console.log('PASS public marketing evidence never promotes account flag; latest-record + unsubscribe win.')
 } finally {
   await payload.destroy()
 }

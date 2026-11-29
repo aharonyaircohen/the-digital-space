@@ -7,6 +7,8 @@ import {
   marketingOptInWording,
   marketingOptInWordingS8,
   marketingSenderName,
+  normalizeMarketingEmail,
+  pickLatestMarketingOptInByEmail,
 } from '../landing/marketing-opt-in.ts'
 import {safetyWording} from '../landing/site.ts'
 
@@ -85,4 +87,30 @@ test('the shipped marketing wording is the approved v1 sentence, with the S8 var
     'כן, אני רוצה לקבל מיילים על הקורס הזה ועל קורסים נוספים ומפגשים חדשים של אהרון כהן (כולל דיוור שיווקי). אפשר להסיר בכל רגע.',
   )
   assert.equal(marketingSenderName, 'המרחב הדיגיטלי')
+})
+
+test('latest marketing opt-in is per normalized email across courses, latest by createdAt then id', () => {
+  const email = '  Person@Example.INVALID '
+  const index = pickLatestMarketingOptInByEmail([
+    {email, marketingOptIn: true, createdAt: '2026-11-01T10:00:00.000Z', id: 10},
+    {email: 'person@example.invalid', marketingOptIn: false, createdAt: '2026-11-02T10:00:00.000Z', id: 11},
+  ])
+  assert.deepEqual(index.get(normalizeMarketingEmail(email)), {email: 'person@example.invalid', optedIn: false})
+})
+
+test('latest marketing opt-in uses id as tie-break when timestamps are equal', () => {
+  const at = '2026-11-01T10:00:00.000Z'
+  const index = pickLatestMarketingOptInByEmail([
+    {email: 'tie@example.invalid', marketingOptIn: true, createdAt: at, id: 5},
+    {email: ' TIE@Example.invalid ', marketingOptIn: false, createdAt: at, id: 6},
+  ])
+  assert.deepEqual(index.get('tie@example.invalid'), {email: 'TIE@Example.invalid', optedIn: false})
+})
+
+test('unsubscribe wins over a ticked latest marketing consent', () => {
+  const index = pickLatestMarketingOptInByEmail(
+    [{email: 'unsub@example.invalid', marketingOptIn: true, createdAt: '2026-11-03T10:00:00.000Z', id: 7}],
+    [' UNSUB@example.invalid '],
+  )
+  assert.deepEqual(index.get('unsub@example.invalid'), {email: 'unsub@example.invalid', optedIn: false})
 })

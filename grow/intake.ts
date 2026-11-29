@@ -4,7 +4,6 @@ import { studentRepository } from '../students/postgres.ts'
 import { readGrowConfig } from './config.ts'
 import { growEmail, growNotification, growText, parseGrowBody, reviewReason, type GrowReceipt } from './notification.ts'
 import { growHash, matchesGrowHash, validGrowToken } from './token.ts'
-import { hasMarketingOptIn } from '../landing/marketing-opt-in.ts'
 
 type PaymentRow = {id:number; course_id:number|null; user_id:number|null; login_email:string|null; approve_status:string; outcome:string}
 type InboxRow = {id:number; payload:{courseId:number; receivedAt:string; grow:GrowReceipt}}
@@ -58,12 +57,11 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
           } else {
             const name = receipt.payerName ?? existing?.name
             if (!name) throw new StudentInputError('invalid name')
-            // Bind account consent to the learner's own login address, never to the payer's.
-            const optedIn = await hasMarketingOptIn(db, course.id, receipt.loginEmail)
+            // Public form/coupon/Grow/login evidence never promotes users.marketingConsent;
+            // the account flag changes only through an explicit action by the signed-in user.
             const result = await createEnrollStudent(repository)({
               email:receipt.loginEmail, name, ...(receipt.payerPhone ? {phone:receipt.payerPhone} : {}),
               source:'payment_webhook',courseIds:[course.id],
-              ...(optedIn ? {marketingConsent: true} : {}),
             }, {coursesVerified:true})
             userId = result.studentId
             outcome = existing?.disabled ? 'needs_review' : result.addedCourseIds.length ? 'enrolled' : 'already_enrolled'

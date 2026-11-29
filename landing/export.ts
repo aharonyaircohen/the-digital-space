@@ -2,7 +2,7 @@ import {APIError, type Endpoint} from 'payload'
 import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
 import {consentLabelsForPayments} from './payment-consent'
-import {marketingOptInByCourseEmail, normalizeMarketingEmail} from './marketing-opt-in'
+import {latestMarketingOptInByEmail, normalizeMarketingEmail} from './marketing-opt-in'
 
 type PayerRow = {
   provider: string
@@ -35,21 +35,17 @@ export async function buildPayersCsv(pool: Pool) {
     paidAt: row.paid_at,
   }))
   const labels = await consentLabelsForPayments(pool, payments)
-  const courseIds = [...new Set(rows.map(row => row.course_id).filter((id): id is number => id != null))]
   const emails = [...new Set(rows.flatMap(row => [row.login_email, row.payer_email].map(normalizeMarketingEmail).filter(Boolean)))]
-  const marketing = await marketingOptInByCourseEmail(pool, courseIds, emails)
+  const marketing = await latestMarketingOptInByEmail(pool, emails)
   const marketingLabel = (row: PayerRow) => {
-    const courseId = row.course_id
-    if (courseId == null) return 'לא'
     const login = normalizeMarketingEmail(row.login_email)
     const payer = normalizeMarketingEmail(row.payer_email)
-    // The login address is the account being enrolled, so prefer its consent.
-    const matching = (login ? marketing.get(`${courseId}|${login}`) : undefined)?.optedIn
-      ? marketing.get(`${courseId}|${login}`)
-      : (payer ? marketing.get(`${courseId}|${payer}`) : undefined)?.optedIn
-        ? marketing.get(`${courseId}|${payer}`)
-        : undefined
-    return matching ? `כן, ${matching.email}` : 'לא'
+    // Use the login/account email's latest status first. Only if that email has no consent
+    // record and is not unsubscribed may we fall back to the payer email's latest status.
+    const loginRecord = login ? marketing.get(login) : undefined
+    const payerRecord = payer ? marketing.get(payer) : undefined
+    const matching = loginRecord ?? (payer && payer !== login ? payerRecord : undefined)
+    return matching?.optedIn ? `כן, ${matching.email}` : 'לא'
   }
   return encodeStudentCsv(
     ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה', 'הסכמה לדיוור'],
