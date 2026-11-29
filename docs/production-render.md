@@ -24,6 +24,53 @@ Render and other platform request logs can contain the Grow webhook URL token. T
 
 Open operational questions include the canonical domain, email delivery for password resets, and media backup and restore policy.
 
+## Environment variables (names only)
+
+Values live in the Render dashboard or are generated at runtime. Do not copy values into the Blueprint or into this document. The Blueprint must never carry a feature flag value that differs from production; flags and credentials that production already runs (or that will be set in the dashboard) are listed as `sync: false` so a Blueprint apply cannot overwrite them.
+
+`readEmailConfig` (`emails/config.ts`) and `readGrowConfig` (`grow/config.ts`) run on the web service and on `tdspace-outbox`. Every variable those functions read must appear on both services. `SERVER_URL` is the production origin; `NEXT_PUBLIC_SERVER_URL` is only a code fallback and is not listed here. The backup cron does not read those configs.
+
+| Variable | tdspace (web) | tdspace-outbox | tdspace-postgres-backup | How it is listed |
+| --- | --- | --- | --- | --- |
+| `NODE_VERSION` | yes | yes | — | Blueprint value |
+| `NODE_ENV` | yes | yes | — | Blueprint value |
+| `NEXT_TELEMETRY_DISABLED` | yes | — | — | Blueprint value |
+| `APP_ENV` | yes | yes | yes | Blueprint value |
+| `DATABASE_URL` | yes | yes | yes | from `tdspace-db` |
+| `PAYLOAD_SECRET` | yes | — | — | `sync: false` |
+| `SERVER_URL` | yes | yes | — | `sync: false` |
+| `GOOGLE_CLIENT_ID` | yes | — | — | `sync: false` |
+| `GOOGLE_CLIENT_SECRET` | yes | — | — | `sync: false` |
+| `R2_ACCOUNT_ID` | yes | — | — | `sync: false` |
+| `R2_BUCKET` | yes | — | — | `sync: false` |
+| `R2_ACCESS_KEY_ID` | yes | — | — | `sync: false` |
+| `R2_SECRET_ACCESS_KEY` | yes | — | — | `sync: false` |
+| `WEBHOOK_SECRET` | yes | — | — | `sync: false` |
+| `HEALTH_TOKEN` | yes | — | — | `sync: false` |
+| `GROW_ENABLED` | yes | yes | — | `sync: false` |
+| `GROW_API_BASE` | yes | yes | — | `sync: false` |
+| `GROW_PAGE_CODE` | yes | yes | — | `sync: false` |
+| `GROW_USER_ID` | yes | yes | — | `sync: false` |
+| `EMAIL_SENDING_ENABLED` | yes | yes | — | `sync: false` |
+| `EMAIL_PROVIDER` | yes | yes | — | `sync: false` |
+| `EMAIL_LINK_SECRET` | yes | yes | — | `sync: false` |
+| `EMAIL_ALLOWLIST` | yes | yes | — | `sync: false` |
+| `EMAIL_FROM_ADDRESS` | yes | yes | — | `sync: false` |
+| `EMAIL_FROM_NAME` | yes | yes | — | `sync: false` |
+| `EMAIL_REPLY_TO` | yes | yes | — | `sync: false` |
+| `BREVO_API_KEY` | yes | yes | — | `sync: false` |
+| `BREVO_SYNC_ENABLED` | — | yes | — | Blueprint value |
+| `BREVO_EVENT_LISTS` | — | yes | — | Blueprint value |
+| `SENTRY_DSN` | yes | yes | yes | `sync: false` |
+| `BACKUP_R2_ACCOUNT_ID` | — | — | yes | `sync: false` |
+| `BACKUP_R2_BUCKET` | — | — | yes | `sync: false` |
+| `BACKUP_R2_ACCESS_KEY_ID` | — | — | yes | `sync: false` |
+| `BACKUP_R2_SECRET_ACCESS_KEY` | — | — | yes | `sync: false` |
+| `BACKUP_R2_PREFIX` | — | — | yes | Blueprint value |
+
+Render also injects runtime names such as `PORT`, `RENDER`, `RENDER_EXTERNAL_HOSTNAME` and `RENDER_SERVICE_ID`; those are not declared in the Blueprint. See [the environment example](../.env.example) for local and optional names that are not used on production services.
+
+
 ## Move existing disk media before cutover
 
 Keep the old deployment and its disk or a backup available. Pause upload edits and deletions during the copy. From a checkout of the R2 version that can reach the existing database and source directory, set the destination bucket credentials and `PAYLOAD_MEDIA_DIR` to the old upload directory. Set the app environment and other config for that database. Run:
