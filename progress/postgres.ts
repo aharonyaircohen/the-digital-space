@@ -1,3 +1,4 @@
+import { releasedToLearnersSql } from '../collections/lesson-visibility'
 import { readLearnerSurvey } from '../surveys/postgres'
 import { inTransaction, type Pool } from '../database/transaction'
 import { completionEventCandidates, summarizeProgress, transitionProgress, type ProgressAction, type ProgressStatus } from './domain'
@@ -28,7 +29,7 @@ export async function learnerCourseProgress(pool: Pool, userId: number, courseId
   const {rows} = await pool.query<ProgressData & {course_id: number; position: number | string}>(`
     SELECT l.course_id, l.id AS lesson_id, l.position, p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at
       FROM enrollments e JOIN courses c ON c.id=e.course_id AND c.state='published'
-      JOIN lessons l ON l.course_id=c.id AND l.state='published'
+      JOIN lessons l ON l.course_id=c.id AND ${releasedToLearnersSql}
       LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=ANY($2::int[])`, [userId, courseIds])
   const byCourse = new Map<number, typeof rows>()
@@ -57,7 +58,7 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
     const {rows: lessonRows} = await db.query<{id: number; position: number | string}>(`
-      SELECT id, position FROM lessons WHERE course_id=$1 AND state='published' ORDER BY id FOR SHARE`, [courseId])
+      SELECT l.id, l.position FROM lessons l WHERE l.course_id=$1 AND ${releasedToLearnersSql} ORDER BY l.id FOR SHARE`, [courseId])
     if (!lessonRows.some(lesson => lesson.id === lessonId)) return null
 
     const lessons = lessonRows.map(lesson => ({id: lesson.id, position: Number(lesson.position), published: true}))

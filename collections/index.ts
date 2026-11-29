@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
+import { databaseNow, learnerReleasedWhere } from './lesson-visibility'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
@@ -183,16 +184,27 @@ export const Lessons: CollectionConfig = {
   slug: 'lessons',
   labels: {singular: 'שיעור', plural: 'שיעורים'},
   defaultSort: ['position', 'id'],
-  admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'updatedAt']},
+  admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'publishAt', 'updatedAt']},
   access: {read: async args => {
+    if (isAdmin(args.req)) return true
     const scope = await courseChildRead(args)
-    return typeof scope === 'object' ? {and: [scope, isPublished]} : scope
+    // A scheduled lesson is withheld by Payload itself, so REST/find cannot
+    // return its body, video URL or attachment to a learner.
+    return typeof scope === 'object'
+      ? {and: [scope, learnerReleasedWhere(await databaseNow(args.req.payload.db.pool))]}
+      : scope
   }, create: admin, update: admin, delete: admin},
   fields: [
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
      options: [{value: 'published', label: 'מפורסם'}, {value: 'draft', label: 'טיוטה'}]},
+    {name: 'publishAt', type: 'date', label: 'מועד פרסום ללומדים',
+     admin: {
+       date: {pickerAppearance: 'dayAndTime'},
+       description: 'ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.',
+       components: {Cell: './app/(payload)/admin/_components/lesson-publish-at#LessonPublishAtCell'},
+     }},
     {
       name: 'position',
       label: 'מיקום בסדר השיעורים',
