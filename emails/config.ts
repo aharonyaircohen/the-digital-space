@@ -13,7 +13,22 @@ export type EmailConfig = {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Sender approved by Aharon (29.11.2026). Each value can be overridden by its env variable.
-export const defaultSender = {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה', replyTo: 'service@gameofcreation.tech'}
+// There is no default reply-to: Aharon still has to choose one (his own address or a forwarded
+// domain mailbox). Without EMAIL_REPLY_TO the email carries no replyTo, so replies go to the sender.
+export const defaultSender = {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'}
+export const replyToWarning = 'EMAIL_REPLY_TO is not set: emails go out without a reply-to, so replies go to the sender address. Aharon must choose the reply-to before sending is turned on.'
+
+export type SenderSettings = {from: {email: string; name: string}; replyTo: string | null; warnings: string[]}
+// The sender as configured, without throwing, for the admin preview, the seed log and the worker.
+export function senderSettings(env: Environment = process.env): SenderSettings {
+  const from = {email: env.EMAIL_FROM_ADDRESS?.trim() || defaultSender.email, name: env.EMAIL_FROM_NAME?.trim() || defaultSender.name}
+  const replyTo = env.EMAIL_REPLY_TO?.trim() || null
+  const warnings: string[] = []
+  if (!emailPattern.test(from.email)) warnings.push('EMAIL_FROM_ADDRESS is not a valid email address.')
+  if (!replyTo) warnings.push(replyToWarning)
+  else if (!emailPattern.test(replyTo)) warnings.push('EMAIL_REPLY_TO is not a valid email address.')
+  return {from, replyTo, warnings}
+}
 
 export function linkSecret(env: Environment = process.env) {
   const secret = env.EMAIL_LINK_SECRET || undefined
@@ -45,12 +60,10 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
     if (!config.serverURL.startsWith('https://')) throw new Error('SERVER_URL must be an https:// origin with EMAIL_PROVIDER=brevo')
     const apiKey = env.BREVO_API_KEY || undefined
     if (!apiKey || !/^\S+$/.test(apiKey)) throw new Error('BREVO_API_KEY is required with EMAIL_PROVIDER=brevo')
-    const email = env.EMAIL_FROM_ADDRESS?.trim() || defaultSender.email
-    const name = env.EMAIL_FROM_NAME?.trim() || defaultSender.name
-    if (!emailPattern.test(email)) throw new Error('EMAIL_FROM_ADDRESS must be an email address')
-    const replyTo = env.EMAIL_REPLY_TO?.trim() || defaultSender.replyTo
-    if (!emailPattern.test(replyTo)) throw new Error('EMAIL_REPLY_TO must be an email address')
-    Object.assign(config, {apiKey, from: {email, name}, replyTo})
+    const {from, replyTo} = senderSettings(env)
+    if (!emailPattern.test(from.email)) throw new Error('EMAIL_FROM_ADDRESS must be an email address')
+    if (replyTo && !emailPattern.test(replyTo)) throw new Error('EMAIL_REPLY_TO must be an email address')
+    Object.assign(config, {apiKey, from}, replyTo ? {replyTo} : {})
   }
   return config
 }
