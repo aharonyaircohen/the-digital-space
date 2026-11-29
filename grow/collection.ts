@@ -1,5 +1,6 @@
 import type { CollectionConfig, Field } from 'payload'
 import { integrationAccess } from '../integrations/collections'
+import { courseIdOf, CONSENT_MISSING, loadPaymentConsentLabel } from '../landing/payment-consent'
 
 const hidden = {create: () => false, read: () => false, update: () => false}
 export const outcomes = [
@@ -30,7 +31,7 @@ export const growCourseFields: Field[] = [
 
 export const Payments: CollectionConfig = {
   slug:'payments', labels:{singular:'תשלום',plural:'תשלומים'}, access:integrationAccess, defaultSort:'-paidAt',
-  admin:{useAsTitle:'asmachta', components:{beforeListTable:['./app/(payload)/admin/_components/grow-admin#PaymentFilters']}, defaultColumns:['paidAt','course','payerName','payerEmail','sum','asmachta','outcome','reviewReason','approveStatus']},
+  admin:{useAsTitle:'asmachta', components:{beforeListTable:['./app/(payload)/admin/_components/grow-admin#PaymentFilters']}, defaultColumns:['paidAt','course','payerName','payerEmail','sum','asmachta','outcome','consentStatus','reviewReason','approveStatus']},
   indexes:[{fields:['provider','transactionId'],unique:true}],
   fields:[
     {name:'provider',type:'text',label:'ספק',required:true,defaultValue:'grow'},
@@ -59,6 +60,18 @@ export const Payments: CollectionConfig = {
       {value:'invalid_body',label:'בקשה לא תקינה'}, {value:'invalid_learner',label:'פרטי לומד לא תקינים'},
     ]},
     {name:'approveStatus',type:'select',required:true,options:approvalStates,label:'אישור ל-Grow'},
+    {name:'consentStatus',type:'text',label:'הסכמה',virtual:true,admin:{readOnly:true,components:{Cell:'./app/(payload)/admin/_components/grow-admin#ConsentCell'}},
+     hooks:{afterRead:[async ({data, req, value}) => {
+       if (typeof value === 'string' && value) return value
+       if (!data) return CONSENT_MISSING
+       return loadPaymentConsentLabel(req.payload.db.pool, {
+         provider: data.provider ?? null,
+         courseId: courseIdOf(data.course),
+         loginEmail: typeof data.loginEmail === 'string' ? data.loginEmail : null,
+         payerEmail: typeof data.payerEmail === 'string' ? data.payerEmail : null,
+         paidAt: typeof data.paidAt === 'string' || data.paidAt instanceof Date ? data.paidAt : null,
+       })
+     }]}},
     {name:'approvalData',type:'json',admin:{hidden:true},access:hidden},
     {name:'paidAt',type:'date',label:'מועד תשלום'},
     {name:'refundedAt',type:'date',label:'מועד רישום החזר'},

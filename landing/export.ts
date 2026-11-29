@@ -1,30 +1,57 @@
 import {APIError, type Endpoint} from 'payload'
+import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
+import {consentLabelsForPayments} from './payment-consent'
 
-const handler: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
-  const {rows} = await req.payload.db.pool.query(`
-    SELECT p.provider, p.paid_at, c.title AS course, p.payer_name, p.payer_email, p.payer_phone, p.login_email, p.outcome, p.asmachta
+type PayerRow = {
+  provider: string
+  paid_at: Date | string | null
+  course_id: number | null
+  course: string | null
+  payer_name: string | null
+  payer_email: string | null
+  payer_phone: string | null
+  login_email: string | null
+  outcome: string
+  asmachta: string | null
+}
+
+const outcomeLabels: Record<string, string> = {enrolled: 'נרשם', already_enrolled: 'כבר היה רשום'}
+
+export async function buildPayersCsv(pool: Pool) {
+  const {rows} = await pool.query(`
+    SELECT p.provider, p.paid_at, p.course_id, c.title AS course, p.payer_name, p.payer_email, p.payer_phone, p.login_email, p.outcome, p.asmachta
     FROM payments p
     LEFT JOIN courses c ON c.id = p.course_id
     WHERE p.provider IN ('grow', 'coupon') AND p.paid_at IS NOT NULL AND p.refunded_at IS NULL
       AND p.outcome IN ('enrolled', 'already_enrolled')
-    ORDER BY p.paid_at DESC, p.id DESC`)
-  const labels: Record<string, string> = {enrolled: 'נרשם', already_enrolled: 'כבר היה רשום'}
-  const csv = encodeStudentCsv(
-    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא'],
-    rows.map(row => [
+    ORDER BY p.paid_at DESC, p.id DESC`) as {rows: PayerRow[]}
+  const labels = await consentLabelsForPayments(pool, rows.map(row => ({
+    provider: row.provider,
+    courseId: row.course_id,
+    loginEmail: row.login_email,
+    payerEmail: row.payer_email,
+    paidAt: row.paid_at,
+  })))
+  return encodeStudentCsv(
+    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה'],
+    rows.map((row, index) => [
       row.paid_at ? new Date(row.paid_at).toISOString() : '',
       row.course ?? '',
       row.payer_name ?? '',
       row.payer_email ?? '',
       row.payer_phone ?? '',
       row.login_email ?? '',
-      labels[row.outcome] ?? row.outcome,
+      outcomeLabels[row.outcome] ?? row.outcome,
       row.provider === 'coupon' ? 'קופון' : (row.asmachta ?? ''),
+      labels[index],
     ]),
   )
-  return new Response(csv, {
+}
+
+const handler: Endpoint['handler'] = async req => {
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  return new Response(await buildPayersCsv(req.payload.db.pool), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="grow-payers.csv"',

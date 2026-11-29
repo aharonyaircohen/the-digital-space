@@ -34,6 +34,7 @@ import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { RetryIntegration as RetryIntegration_743e6d3a7acb4c164f3fb5d8b3558672 } from '../../../app/(payload)/admin/_components/retry-integration'
 import { RequeueSkipped as RequeueSkipped_743e6d3a7acb4c164f3fb5d8b3558672 } from '../../../app/(payload)/admin/_components/retry-integration'
+import { ConsentCell as ConsentCell_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { PaymentActions as PaymentActions_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { PaymentFilters as PaymentFilters_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { EmailPreviewField as EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa } from '../../../app/(payload)/admin/_components/email-preview-field'
@@ -80,6 +81,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "./app/(payload)/admin/_components/retry-integration#RetryIntegration": RetryIntegration_743e6d3a7acb4c164f3fb5d8b3558672,
   "./app/(payload)/admin/_components/retry-integration#RequeueSkipped": RequeueSkipped_743e6d3a7acb4c164f3fb5d8b3558672,
+  "./app/(payload)/admin/_components/grow-admin#ConsentCell": ConsentCell_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#PaymentActions": PaymentActions_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#PaymentFilters": PaymentFilters_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/email-preview-field#EmailPreviewField": EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa,
