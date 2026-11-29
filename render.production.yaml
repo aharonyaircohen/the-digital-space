@@ -2,6 +2,12 @@
 # Never sync staging/render.tdspace.yaml (branch tdspace-preview) into this
 # workspace until its service is renamed, for example to tdspace-staging.
 # Only sync this Blueprint after confirming tdspace is the production service.
+#
+# The Blueprint must never carry a feature flag value that differs from prod.
+# Dashboard-managed flags and credentials (Grow, course-email sending, secrets)
+# are listed as sync: false so a Blueprint apply cannot overwrite what
+# production actually runs. In particular, do not hard-code GROW_ENABLED;
+# production has paid enrollment on, and a hardcoded false would switch it off.
 services:
   - type: web
     name: tdspace
@@ -49,7 +55,33 @@ services:
       - key: HEALTH_TOKEN
         sync: false
       - key: GROW_ENABLED
-        value: "false"
+        sync: false
+      - key: GROW_API_BASE
+        sync: false
+      - key: GROW_PAGE_CODE
+        sync: false
+      - key: GROW_USER_ID
+        sync: false
+      - key: EMAIL_SENDING_ENABLED
+        sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_LINK_SECRET
+        sync: false
+      - key: EMAIL_ALLOWLIST
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SYNC_ENABLED
+        sync: false
+      - key: BREVO_EVENT_LISTS
+        sync: false
       - key: SENTRY_DSN
         sync: false
 
@@ -74,14 +106,38 @@ services:
         fromDatabase:
           name: tdspace-db
           property: connectionString
+      - key: SERVER_URL
+        sync: false
       - key: BREVO_SYNC_ENABLED
-        value: "false"
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_EVENT_LISTS
-        value: '{}'
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
       - key: GROW_ENABLED
-        value: "false"
+        sync: false
+      - key: GROW_API_BASE
+        sync: false
+      - key: GROW_PAGE_CODE
+        sync: false
+      - key: GROW_USER_ID
+        sync: false
+      - key: EMAIL_SENDING_ENABLED
+        sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_LINK_SECRET
+        sync: false
+      - key: EMAIL_ALLOWLIST
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
       - key: SENTRY_DSN
         sync: false
 
