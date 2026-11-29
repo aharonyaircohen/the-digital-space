@@ -3,6 +3,7 @@ import {inTransaction, type Pool} from '../database/transaction.ts'
 import {createEnrollStudent, StudentInputError} from '../students/enroll.ts'
 import {studentRepository} from '../students/postgres.ts'
 import {landingSlug, safetyWording, safetyWordingVersion, welcomePath} from './site.ts'
+import {marketingOptInVersion, marketingOptInWording, optInLearnersByEmail} from './marketing-opt-in.ts'
 import {isValidCouponCode} from './coupon-code.ts'
 import {COUPON_ERRORS} from './coupon-errors.ts'
 import {clientIpFromHeaders, countRecentGuesses, isGuessLimited, lockCouponGuessKeys, recordCouponGuess} from './coupon-rate.ts'
@@ -33,11 +34,17 @@ function learnerName(fields: ConsentFields) {
 async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: number) {
   await db.query(
     `INSERT INTO course_consents
-      (first_name, last_name, email, phone, course_id, slug, wording_version, wording)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      (first_name, last_name, email, phone, course_id, slug, wording_version, wording,
+       marketing_opt_in, marketing_wording_version, marketing_wording)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
-      landingSlug, safetyWordingVersion, safetyWording],
+      landingSlug, safetyWordingVersion, safetyWording,
+      fields.marketingOptIn, marketingOptInVersion, marketingOptInWording],
   )
+}
+
+async function optInIfRequested(db: PoolClient, fields: ConsentFields) {
+  if (fields.marketingOptIn) await optInLearnersByEmail(db, [fields.email])
 }
 
 export async function redeemFullDiscountCoupon(
@@ -96,10 +103,12 @@ export async function redeemFullDiscountCoupon(
         [courseId, fields.email],
       )
       if (prior.rows[0]) {
+        await optInIfRequested(db, fields)
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
       if (existing && (await repository.enrollmentIds(existing.id)).includes(courseId)) {
+        await optInIfRequested(db, fields)
         return {ok: true as const, welcomeUrl: welcomePath, already: true}
       }
 
@@ -114,6 +123,7 @@ export async function redeemFullDiscountCoupon(
         source: 'coupon',
         courseIds: [courseId],
         ...(fields.phone ? {phone: fields.phone} : {}),
+        ...(fields.marketingOptIn ? {marketingConsent: true} : {}),
       }, {coursesVerified: true})
       if (result.studentId == null) throw new Error('Missing coupon student ID')
       if (!result.addedCourseIds.length) {

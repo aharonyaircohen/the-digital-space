@@ -2,6 +2,7 @@ import {APIError, type Endpoint} from 'payload'
 import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
 import {consentLabelsForPayments} from './payment-consent'
+import {marketingOptInByCourseEmail, normalizeMarketingEmails} from './marketing-opt-in'
 
 type PayerRow = {
   provider: string
@@ -26,15 +27,26 @@ export async function buildPayersCsv(pool: Pool) {
     WHERE p.provider IN ('grow', 'coupon') AND p.paid_at IS NOT NULL AND p.refunded_at IS NULL
       AND p.outcome IN ('enrolled', 'already_enrolled')
     ORDER BY p.paid_at DESC, p.id DESC`) as {rows: PayerRow[]}
-  const labels = await consentLabelsForPayments(pool, rows.map(row => ({
+  const payments = rows.map(row => ({
     provider: row.provider,
     courseId: row.course_id,
     loginEmail: row.login_email,
     payerEmail: row.payer_email,
     paidAt: row.paid_at,
-  })))
+  }))
+  const labels = await consentLabelsForPayments(pool, payments)
+  const courseIds = [...new Set(rows.map(row => row.course_id).filter((id): id is number => id != null))]
+  const emails = [...new Set(rows.flatMap(row => normalizeMarketingEmails([row.login_email, row.payer_email])))]
+  const marketing = await marketingOptInByCourseEmail(pool, courseIds, emails)
+  const marketingLabel = (row: PayerRow) => {
+    const courseId = row.course_id
+    if (courseId == null) return 'לא'
+    const optedIn = normalizeMarketingEmails([row.login_email, row.payer_email])
+      .some(email => marketing.get(`${courseId}|${email}`))
+    return optedIn ? 'כן' : 'לא'
+  }
   return encodeStudentCsv(
-    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה'],
+    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה', 'הסכמה לדיוור'],
     rows.map((row, index) => [
       row.paid_at ? new Date(row.paid_at).toISOString() : '',
       row.course ?? '',
@@ -45,6 +57,7 @@ export async function buildPayersCsv(pool: Pool) {
       outcomeLabels[row.outcome] ?? row.outcome,
       row.provider === 'coupon' ? 'קופון' : (row.asmachta ?? ''),
       labels[index],
+      marketingLabel(row),
     ]),
   )
 }

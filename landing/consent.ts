@@ -1,6 +1,7 @@
 import config from '@payload-config'
 import {getPayload} from 'payload'
 import {parseConsentForm, type ConsentFields} from './consent-parse'
+import {marketingOptInVersion, marketingOptInWording, optInLearnersByEmail} from './marketing-opt-in'
 import {consentSubmitPath, landingSlug, safetyWording, safetyWordingVersion} from './site'
 
 export {parseConsentForm, type ConsentFields}
@@ -33,7 +34,11 @@ export async function recordConsentAndPaymentUrl(fields: ConsentFields) {
       slug: landingSlug,
       wordingVersion: safetyWordingVersion,
       wording: safetyWording,
+      marketingOptIn: fields.marketingOptIn,
+      marketingWordingVersion: marketingOptInVersion,
+      marketingWording: marketingOptInWording,
     },
   })
+  if (fields.marketingOptIn) await optInLearnersByEmail(payload.db.pool, [fields.email])
   return {ok: true as const, payUrl}
 }
