@@ -74,11 +74,24 @@ async function assertCleared(page, id) {
     const target = document.getElementById(targetId)
     const mast = document.querySelector('header.mast')
     if (!target || !mast) return null
-    return {targetTop: target.getBoundingClientRect().top, mastBottom: mast.getBoundingClientRect().bottom}
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    return {
+      targetTop: target.getBoundingClientRect().top,
+      mastBottom: mast.getBoundingClientRect().bottom,
+      scrollY: window.scrollY,
+      maxScroll,
+      atEnd: window.scrollY >= maxScroll - 2,
+    }
   }, id)
   assert.ok(box, `#${id} or header.mast missing`)
   assert.ok(box.targetTop >= box.mastBottom - 1, `#${id} is hidden under the sticky header (${JSON.stringify(box)})`)
-  assert.ok(box.targetTop - box.mastBottom <= 32, `#${id} has a stacked double offset (${JSON.stringify(box)})`)
+  // A large gap is only a stacked-offset bug when the page can still scroll the target up.
+  // Near the end of the document (#details on a short desktop viewport) the section cannot
+  // reach the header, which is the same as the live site before this fix.
+  const gap = box.targetTop - box.mastBottom
+  if (gap > 32) {
+    assert.ok(box.atEnd, `#${id} has a stacked double offset (${JSON.stringify(box)})`)
+  }
 }
 
 async function arriveFromAnotherPath(page, hash) {
