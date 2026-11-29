@@ -1,0 +1,39 @@
+import config from '@payload-config'
+import {getPayload} from 'payload'
+import {parseConsentForm, type ConsentFields} from './consent-parse'
+import {consentSubmitPath, landingSlug, safetyWording, safetyWordingVersion} from './site'
+
+export {parseConsentForm, type ConsentFields}
+export const consentFormAction = consentSubmitPath
+
+export async function recordConsentAndPaymentUrl(fields: ConsentFields) {
+  const payload = await getPayload({config})
+  const courses = await payload.find({
+    collection: 'courses',
+    overrideAccess: true,
+    depth: 0,
+    limit: 1,
+    where: {slug: {equals: landingSlug}},
+    select: {growPageUrl: true},
+  })
+  const course = courses.docs[0]
+  const payUrl = course?.growPageUrl
+  if (!course || !payUrl) {
+    return {ok: false as const, error: 'ההרשמה לתשלום אינה זמינה כרגע. אפשר לנסות שוב מאוחר יותר.'}
+  }
+  await payload.create({
+    collection: 'course-consents',
+    overrideAccess: true,
+    data: {
+      firstName: fields.firstName,
+      lastName: fields.lastName,
+      email: fields.email,
+      phone: fields.phone,
+      course: course.id,
+      slug: landingSlug,
+      wordingVersion: safetyWordingVersion,
+      wording: safetyWording,
+    },
+  })
+  return {ok: true as const, payUrl}
+}

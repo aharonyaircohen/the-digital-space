@@ -186,6 +186,57 @@ if (process.env.GROW_ENABLED === 'true') {
   assert.equal((await query(currentPath,{method:'POST',json:growFixture})).status,404)
 }
 
+
+const landingPage = await query('/courses/masa-banishima')
+assert.equal(landingPage.status, 200)
+const landingHtml = await landingPage.text()
+assert.match(landingHtml, /מסע בנשימה/)
+assert.match(landingHtml, /המחזור השני/)
+assert.doesNotMatch(landingHtml, /המחזור הראשון/)
+assert.match(landingHtml, /520/)
+assert.match(landingHtml, /7\.12/)
+assert.match(landingHtml, /noindex/)
+assert.match(landingHtml, /\/courses\/masa-banishima\/consent/)
+assert.doesNotMatch(landingHtml, /googletagmanager|facebook\.net|pixel/i)
+assert.equal((await query('/courses/not-a-real-course')).status, 404)
+
+const consentPage = await query('/courses/masa-banishima/consent')
+assert.equal(consentPage.status, 200)
+const consentHtml = await consentPage.text()
+assert.match(consentHtml, /הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן\. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון\./)
+assert.doesNotMatch(consentHtml, /<form[^>]*\bnovalidate\b/i)
+assert.match(consentHtml, /<input(?=[^>]*name="safety")(?=[^>]*\brequired\b)[^>]*>/)
+assert.doesNotMatch(consentHtml, /name="safety"[^>]*\bchecked\b/)
+
+const postConsent = fields => fetch(root + '/courses/masa-banishima/consent/submit', {
+  method:'POST', redirect:'manual', headers:{'content-type':'application/x-www-form-urlencoded'},
+  body:new URLSearchParams(fields),
+})
+const missingSafety = await postConsent({firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid'})
+assert.equal(missingSafety.status, 303)
+assert.match(missingSafety.headers.get('location') ?? '', /error=/)
+
+const payUrl = 'https://example.invalid/pay-' + suffix
+await make('/api/courses', {title:'מסע בנשימה', slug:'masa-banishima', growPageUrl:payUrl})
+const acceptedConsent = await postConsent({
+  safety:'on', firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid', phone:'050-0000001',
+})
+assert.equal(acceptedConsent.status, 303)
+assert.equal(acceptedConsent.headers.get('location'), payUrl)
+const consents = await read('/admin/api/course-consents?where[email][equals]=' + encodeURIComponent('consent-' + suffix + '@example.invalid'), {token:admin}, 200)
+assert.equal(consents.totalDocs, 1)
+assert.equal(consents.docs[0].wordingVersion, 'v1')
+assert.equal(consents.docs[0].phone, '+972500000001')
+await denied('/admin/api/course-consents', {token:learner})
+
+const exportDenied = await query('/admin/api/payments-export', {token:learner})
+assert.equal(exportDenied.status, 403)
+const exportCsv = await query('/admin/api/payments-export', {token:admin})
+assert.equal(exportCsv.status, 200)
+assert.match(exportCsv.headers.get('content-type') ?? '', /text\/csv/)
+assert.match(await exportCsv.text(), /אימייל/)
+console.log('PASS public landing, consent record and payments CSV export.')
+
 const health = await query('/api/health')
 assert.equal(health.status, 200)
 assert.equal((await health.json()).status, 'ok')

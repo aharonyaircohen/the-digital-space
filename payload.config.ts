@@ -18,6 +18,8 @@ import { WebhookInbox } from './integrations/collections'
 import { integrationEndpoints } from './integrations/endpoints'
 import { Payments } from './grow/collection'
 import { growEndpoints } from './grow/endpoints'
+import { CourseConsents } from './landing/collection'
+import { paymentExportEndpoints } from './landing/export'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -31,8 +33,8 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({

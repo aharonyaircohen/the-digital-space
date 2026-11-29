@@ -1,0 +1,56 @@
+/* eslint-disable @next/next/no-img-element */
+import type {Metadata} from 'next'
+import {consentSubmitPath, landingAsset, landingPath, landingTitle, safetyWording} from '../../../../../landing/site'
+
+export const metadata: Metadata = {
+  title: {absolute: `אישור לפני תשלום | ${landingTitle}`},
+  robots: {index: false, follow: false},
+}
+
+export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
+  const {error} = await searchParams
+  return <>
+    <link rel="stylesheet" href={landingAsset('design.css')} />
+    <link rel="stylesheet" href={landingAsset('consent.css')} />
+    <link rel="icon" href={landingAsset('mark.svg')} type="image/svg+xml" />
+    <a className="skip" href="#consent-form">דילוג לטופס</a>
+    <header className="mast" id="top">
+      <div className="frame mast-inner">
+        <a href={landingPath} className="brand" aria-label="מסע בנשימה, חזרה לדף הקורס">
+          <img src={landingAsset('mark.svg')} width="38" height="38" alt="" />מסע בנשימה
+        </a>
+      </div>
+    </header>
+    <main id="main" className="consent-main" tabIndex={-1}>
+      <section className="consent-card frame">
+        <p className="label"><span className="pin"></span> לפני התשלום</p>
+        <h1>אישור והרשמה לתשלום</h1>
+        <p className="consent-lead">אחרי האישור תועברו לדף התשלום. היכנסו אחר כך עם חשבון Google באותה כתובת אימייל.</p>
+        {error ? <p className="consent-error" role="alert">{error}</p> : null}
+        <form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">
+          <label className="consent-safety">
+            <input type="checkbox" name="safety" value="on" required />
+            <span>{safetyWording}</span>
+          </label>
+          <label>שם פרטי
+            <input type="text" name="firstName" autoComplete="given-name" required maxLength={80} />
+          </label>
+          <label>שם משפחה
+            <input type="text" name="lastName" autoComplete="family-name" required maxLength={80} />
+          </label>
+          <label>אימייל
+            <input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160} />
+          </label>
+          <label>טלפון <span className="consent-optional">(רשות)</span>
+            <input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30} />
+          </label>
+          <button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button>
+        </form>
+      </section>
+    </main>
+    <footer className="footer"><div className="frame">
+      <a className="brand" href={landingPath}><img src={landingAsset('mark.svg')} width="30" height="30" alt="" />מסע בנשימה</a>
+      <small>תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.</small>
+    </div></footer>
+  </>
+}
