@@ -1,6 +1,7 @@
 import config from '@payload-config'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
+import { cache } from 'react'
 import { Forbidden, getPayload } from 'payload'
 import { learnerRecordId } from './learner-record-id'
 
@@ -29,6 +30,18 @@ export async function visibleDocs<T>(query: () => Promise<{ docs: T[] }>): Promi
     throw error
   }
 }
+
+export const loadLearnerNav = cache(async () => {
+  const { payload, user, overrideAccess } = await learnerSession()
+  const courses = await visibleDocs(() => payload.find({
+    collection: 'courses', user, overrideAccess, depth: 0, pagination: false,
+    select: { title: true }, sort: 'title',
+  }))
+  return {
+    user: { name: user.name ?? null, email: user.email },
+    courses: courses.map(course => ({ id: course.id, title: course.title })),
+  }
+})
 
 type LearnerSession = Awaited<ReturnType<typeof learnerSession>>
 

@@ -3,17 +3,22 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useHydrated } from './use-hydrated'
+import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
+import Divider from '@mui/material/Divider'
 import Drawer from '@mui/material/Drawer'
+import IconButton from '@mui/material/IconButton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
+import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
 
-export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean }) {
+export function MobileLearnerNav({ sampleAvailable, user, courses }: {
+  sampleAvailable: boolean; user: { name?: string | null; email?: string | null }; courses: { id: number; title: string }[]
+}) {
   const pathname = usePathname()
   const desktop = useMediaQuery(useTheme().breakpoints.up('sm'))
   const ready = useHydrated()
@@ -22,25 +27,46 @@ export function MobileLearnerNav({ sampleAvailable }: { sampleAvailable: boolean
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
   useEffect(() => { if (desktop) setOpen(false) }, [desktop])
 
+  const name = displayName(user)
+  const menuIcon = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+  const triggerSx = { minHeight: 44, minWidth: 44, p: 0.75 }
+
   return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
-    <Button variant="outlined" disabled={!ready} aria-busy={!ready} title={ready ? 'תפריט ניווט' : 'תפריט הניווט נטען'} aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => setOpen(true)} aria-label="תפריט ניווט" sx={{ minHeight: 44, minWidth: 44, p: 0.75 }}>
-      {ready ? <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg> : <CircularProgress size={20} aria-hidden="true" />}
-    </Button>
+    {ready
+      ? <Button id="learner-mobile-nav-trigger" variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
+          onClick={() => setOpen(true)} sx={triggerSx}>{menuIcon}</Button>
+      : <Button href="/learn" variant="outlined" aria-label="תפריט ניווט" sx={triggerSx}>{menuIcon}</Button>}
+    {/* B7: anchor="left" is logical start; the existing RTL theme already flips it to the physical right. Do not flip it a second time. */}
     <Drawer anchor="left" open={open && !desktop} onClose={() => setOpen(false)}
-      slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-site-nav-title', dir: 'rtl',
-        sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', gap: 1.5 } } }}>
+      slotProps={{ paper: { id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-mobile-nav-name', dir: 'rtl',
+        sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1.5 } } }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-        <Typography component="h2" id="learner-site-nav-title" variant="h6">ניווט ראשי</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+          <Avatar aria-hidden sx={{ width: 44, height: 44, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '1.1rem' }}>
+            {avatarInitials(user)}
+          </Avatar>
+          <Stack sx={{ minWidth: 0 }}>
+            <Typography id="learner-mobile-nav-name" component="h2" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{name || 'ניווט ראשי'}</Typography>
+            {user.email && <Typography dir="ltr" variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>{user.email}</Typography>}
+          </Stack>
+        </Stack>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the close control only after the user opens the modal. */}
-        <Button autoFocus onClick={() => setOpen(false)} sx={{ minHeight: 44 }}>סגירת תפריט</Button>
+        <IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setOpen(false)} sx={{ minWidth: 44, minHeight: 44, flexShrink: 0 }}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </IconButton>
       </Stack>
-      <Stack component="nav" aria-label="ניווט ראשי" sx={{ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
-        gap: 0.5, alignItems: 'start', '& .MuiButton-root': { minHeight: 44, minWidth: 44 } }}>
-        <Button href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined}>הקורסים שלי</Button>
+      <Stack component="nav" aria-label="ניווט ראשי" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
+        gap: 0.25, alignItems: 'stretch', '& .MuiButton-root': { minHeight: 44, minWidth: 44, justifyContent: 'flex-start', textAlign: 'start', whiteSpace: 'normal' } }}>
+        <Button href="/learn" aria-current={isCurrentCoursesHome(pathname) ? 'page' : undefined}>הקורסים שלי</Button>
+        {courses.map(course => <Button key={course.id} href={`/learn/${course.id}`} aria-current={isCurrentCourse(pathname, course.id) ? 'page' : undefined}
+          sx={{ paddingInlineStart: 2, color: 'text.secondary' }}>{course.title}</Button>)}
         {sampleAvailable && <Button href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
           כניסה לדוגמת דממה חיה
         </Button>}
+        <Button href="mailto:the.digital.reality.space@gmail.com">עזרה ויצירת קשר</Button>
+      </Stack>
+      <Stack sx={{ flex: '0 0 auto', mt: 'auto', '& .MuiButton-root': { minHeight: 44, minWidth: 44 } }}>
+        <Divider sx={{ mb: 0.5 }} />
         <LogoutButton />
       </Stack>
     </Drawer>
