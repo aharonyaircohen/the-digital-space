@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  latestMarketingOptInByEmail,
+  pickLatestMarketingOptInByEmail,
+} from '../landing/marketing-opt-in.ts'
+import {activeSuppressionSql, emailPattern, isSuppressionReason, normalizeSuppressionEmail} from '../emails/suppression.ts'
+
+test('suppression emails are normalized and reasons are allowlisted', () => {
+  assert.equal(normalizeSuppressionEmail('  S4-User@Example.INVALID  '), 's4-user@example.invalid')
+  assert.equal(normalizeSuppressionEmail(''), '')
+  assert.equal(emailPattern.test('s4-user@example.invalid'), true)
+  assert.equal(emailPattern.test('not-an-email'), false)
+  assert.equal(isSuppressionReason('manual'), true)
+  assert.equal(isSuppressionReason('complaint'), true)
+  assert.equal(isSuppressionReason('other'), false)
+  assert.match(activeSuppressionSql('u.email'), /email_suppressions/)
+  assert.match(activeSuppressionSql('u.email'), /cleared_at IS NULL/)
+})
+
+test('a later tick is cancelled by a global suppression in the pure picker', () => {
+  const rows = [
+    {email: 'S4-Tick@Example.invalid', marketingOptIn: true, createdAt: '2026-11-30T00:00:00.000Z', id: 2},
+    {email: 's4-tick@example.invalid', marketingOptIn: false, createdAt: '2026-11-29T00:00:00.000Z', id: 1},
+  ]
+  const ticked = pickLatestMarketingOptInByEmail(rows)
+  assert.deepEqual(ticked.get('s4-tick@example.invalid'), {email: 'S4-Tick@Example.invalid', optedIn: true})
+  const blocked = pickLatestMarketingOptInByEmail(rows, [], ['  S4-TICK@example.invalid  '])
+  assert.deepEqual(blocked.get('s4-tick@example.invalid'), {email: 'S4-Tick@Example.invalid', optedIn: false})
+  const unsubscribed = pickLatestMarketingOptInByEmail(rows, ['s4-tick@example.invalid'], [])
+  assert.equal(unsubscribed.get('s4-tick@example.invalid').optedIn, false)
+  const onlySuppressed = pickLatestMarketingOptInByEmail([], [], ['s4-only@example.invalid'])
+  assert.deepEqual(onlySuppressed.get('s4-only@example.invalid'), {email: 's4-only@example.invalid', optedIn: false})
+})
+
+test('the DB status lookup stays one query and includes suppressions', async () => {
+  const calls = []
+  const pool = {
+    query: async (sql, params) => {
+      calls.push({sql, params})
+      return {rows: [{normalized_email: 's4-suppressed@example.invalid', address: 's4-suppressed@example.invalid', opted_in: false}]}
+    },
+  }
+  const index = await latestMarketingOptInByEmail(pool, ['  S4-Suppressed@Example.INVALID  '])
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].sql, /course_consents/)
+  assert.match(calls[0].sql, /emails_unsubscribed_at/)
+  assert.match(calls[0].sql, /email_suppressions/)
+  assert.deepEqual(calls[0].params, [['s4-suppressed@example.invalid']])
+  assert.deepEqual([...index], [['s4-suppressed@example.invalid', {email: 's4-suppressed@example.invalid', optedIn: false}]])
+})

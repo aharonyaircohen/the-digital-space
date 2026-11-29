@@ -4,6 +4,7 @@ import { courseUrl, unsubscribeUrl } from './links.ts'
 import type { EmailProvider } from './provider.ts'
 import { contentProblems, firstName, renderEmail } from './render.ts'
 import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Trigger } from './schedule.ts'
+import { activeSuppressionSql } from './suppression.ts'
 
 export const sendBatch = 200
 export const maxSendAttempts = 3
@@ -31,7 +32,7 @@ function timing(template: Template): Timing {
 
 // Rechecked atomically when a delivery is claimed, using the database clock at that moment:
 // the template is approved and its window open, the course is published, and the learner is
-// active, enrolled, not revoked, not unsubscribed and (when set) allowlisted. $1 = template id,
+// active, enrolled, not revoked, not unsubscribed, not on the global suppression list, and (when set) allowlisted. $1 = template id,
 // $2 = user id, $3 = allowlist or null.
 const deadline = `COALESCE(t.send_until, CASE WHEN t.trigger='scheduled' THEN t.send_at + interval '${defaultWindowHours} hours' END, 'infinity'::timestamptz)`
 const allowed = `($3::text[] IS NULL OR lower(btrim(u.email)) = ANY($3::text[]))`
@@ -41,6 +42,8 @@ const claimed = `u.email, u.name, ${allowed} AS allowed, t.subject, t.body, t.ct
 // statement every subquery sees the same snapshot, so these are the values the claim rechecked.
 const fromClaim = `SELECT k.id, k.attempts, k.idempotency_key, ${claimed}
   FROM k JOIN course_emails t ON t.id=k.course_email_id JOIN courses c ON c.id=t.course_id JOIN users u ON u.id=k.user_id`
+// Skipping suppressed addresses is an outbox-job change; deploying this requires an outbox deploy.
+const notSuppressed = activeSuppressionSql('u.email')
 const eligible = `
   FROM course_emails t
   JOIN courses c ON c.id=t.course_id AND c.state='published'
@@ -51,7 +54,8 @@ const eligible = `
     AND clock_timestamp() < ${deadline}
     AND e.created_at < ${deadline}
     AND (t.trigger<>'enrollment' OR t.not_before IS NULL OR e.created_at >= t.not_before)
-    AND ${allowed}`
+    AND ${allowed}
+    AND ${notSuppressed}`
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
@@ -101,6 +105,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         AND ($5::timestamptz IS NULL OR e.created_at >= $5)
         AND ($6::timestamptz IS NULL OR e.created_at < $6)
         AND ($8::text[] IS NULL OR lower(btrim(u.email)) = ANY($8::text[]))
+        AND ${notSuppressed}
       ORDER BY e.created_at, e.user_id LIMIT $7`,
     [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist])
     for (const candidate of candidates) {

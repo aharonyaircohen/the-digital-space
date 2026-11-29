@@ -13,6 +13,9 @@ Only **מאושר לשליחה** templates send. Approval is rejected while the 
 
 Every email is right-to-left and ends with a course-specific unsubscribe footer. Brevo sends also carry `List-Unsubscribe` and one-click headers. `/emails/unsubscribe` confirms with GET and applies with POST, so link scanners cannot unsubscribe anyone. An unsubscribe sets `enrollments.emails_unsubscribed_at`. Course access does not change.
 
+Admins can add a normalized address to **רשימת חסימת מיילים** (`email-suppressions`) with a reason. An active suppression blocks every course email at claim time in the outbox job, and `latestMarketingOptInByEmail` treats that address as opted out, in the same SQL snapshot as consent and unsubscribe. Clearing a row keeps it for the audit trail (it is never hard-deleted). There is no automatic import from Smoove or Brevo. Deploying the worker change requires an outbox deploy.
+
+
 ## Delivery
 
 The `tdspace-outbox` cron (every 5 minutes) runs the email pass after the outbox. Delivery is at most once.

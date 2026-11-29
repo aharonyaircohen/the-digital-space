@@ -83,6 +83,7 @@ export interface Config {
     'coupon-guesses': CouponGuess;
     'course-emails': CourseEmail;
     'email-sends': EmailSend;
+    'email-suppressions': EmailSuppression;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -106,6 +107,7 @@ export interface Config {
     'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
     'course-emails': CourseEmailsSelect<false> | CourseEmailsSelect<true>;
     'email-sends': EmailSendsSelect<false> | EmailSendsSelect<true>;
+    'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -628,6 +630,28 @@ export interface EmailSend {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions".
+ */
+export interface EmailSuppression {
+  id: number;
+  /**
+   * מנורמלת לאותיות קטנות. חסימה לפי כתובת, לכל הקורסים.
+   */
+  email: string;
+  reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
+  /**
+   * סיבה / הערה
+   */
+  note?: string | null;
+  createdBy?: (number | null) | User;
+  clearedAt?: string | null;
+  clearedBy?: (number | null) | User;
+  clearedNote?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -713,6 +737,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'email-sends';
         value: number | EmailSend;
+      } | null)
+    | ({
+        relationTo: 'email-suppressions';
+        value: number | EmailSuppression;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1068,6 +1096,21 @@ export interface EmailSendsSelect<T extends boolean = true> {
   resolvedAt?: T;
   deliveryUncertain?: T;
   resendConfirmedNotDelivered?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions_select".
+ */
+export interface EmailSuppressionsSelect<T extends boolean = true> {
+  email?: T;
+  reason?: T;
+  note?: T;
+  createdBy?: T;
+  clearedAt?: T;
+  clearedBy?: T;
+  clearedNote?: T;
   updatedAt?: T;
   createdAt?: T;
 }
