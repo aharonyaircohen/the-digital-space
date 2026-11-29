@@ -48,8 +48,7 @@ const errorChain = (error: unknown) => {
     parts.push(String(current))
     break
   }
-  return parts.join('
-')
+  return parts.join('\n')
 }
 const rejectsStatus = async (promise: Promise<unknown>, status: number, pattern: RegExp) =>
   assert.rejects(promise, (error: unknown) => {
