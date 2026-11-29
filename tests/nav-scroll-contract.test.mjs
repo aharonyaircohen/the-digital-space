@@ -13,13 +13,15 @@ const between = (source, start, end) => source.slice(source.indexOf(start), sour
 const goToHash = between(experience, 'const goToHash', '// Same-hash clicks')
 const onTopClick = between(experience, 'const onTopClick', "document.addEventListener('click'")
 
-test('the landing, consent and welcome pages provide a focusable #top off the sticky header', () => {
+test('the landing, consent and welcome pages provide a scroll-only #top off the sticky header', () => {
   for (const path of pages) {
     const markup = read(path)
-    assert.match(markup, /<span id="top" tabIndex={-1} \/>/, path)
+    assert.match(markup, /<span id="top" \/>/, path)
+    assert.doesNotMatch(markup, /id="top"[^>]*tabIndex/, path)
     assert.doesNotMatch(markup, /id="top"[^>]*aria-hidden/, path)
     assert.doesNotMatch(markup, /<header className="mast" id="top">/, path)
     assert.ok(markup.indexOf('id="top"') < markup.indexOf('<header className="mast"'), path)
+    assert.match(markup, /<header className="mast">[\s\S]{0,400}?className="brand"/, path)
   }
 })
 
@@ -29,7 +31,8 @@ test('the shared CSS uses a responsive --mast-height and no scroll-padding magic
   assert.match(css, /@media\(max-width:620px\)\{:root\{--mast-height:100px\}/)
   assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form\{scroll-margin-top:var\(--mast-height\)\}/)
   assert.match(css, /#top\{[^}]*scroll-margin-top:0\}/)
-  assert.match(css, /#top:focus-visible\{outline:none\}/)
+  assert.doesNotMatch(css, /#top:focus-visible\{outline:none\}/)
+  assert.match(css, /:focus-visible\{outline:2px solid #b06a3d/)
   assert.doesNotMatch(css, /scroll-padding-top/)
   assert.match(css, /html\{scroll-behavior:smooth\}/)
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{html\{scroll-behavior:auto\}/)
@@ -51,9 +54,10 @@ test('#top clicks push history only on a real hash change', () => {
   assert.match(onTopClick, /window\.scrollTo\(\{top: 0, behavior: scrollBehavior\(\)\}\)/)
 })
 
-test('keyboard #top clicks focus the top target, pointer clicks do not', () => {
+test('keyboard #top clicks focus the header brand, pointer clicks do not', () => {
   assert.match(onTopClick, /event\.detail === 0/, 'non-pointer activation must be detected')
-  assert.match(onTopClick, /getElementById\(['"]top['"]\)[\s\S]{0,200}?\.focus\(\{\s*preventScroll:\s*true\s*\}\)/)
+  assert.match(onTopClick, /querySelector\(\s*['"]header\.mast a\.brand['"]\s*\)[\s\S]{0,200}?\.focus\(\{\s*preventScroll:\s*true\s*\}\)/)
+  assert.doesNotMatch(onTopClick, /getElementById\(['"]top['"]\)/, '#top must stay a scroll-only anchor')
   assert.ok(onTopClick.indexOf('.focus(') > onTopClick.indexOf('event.detail === 0'), 'focus must be inside the keyboard branch')
   assert.equal((onTopClick.match(/\.focus\(/g) || []).length, 1, 'only the keyboard branch should move focus')
 })

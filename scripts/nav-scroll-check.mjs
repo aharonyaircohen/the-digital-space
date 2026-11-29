@@ -185,9 +185,10 @@ async function runViewport(browser, label, contextOptions) {
       assert.ok(await scrollY(page) <= 2, `backtop left scrollY at ${await scrollY(page)}`)
       await assertNotTopFocus(page)
     })
-    await check(`${label}: keyboard backtop reaches y=0 and focuses #top`, async () => {
+    await check(`${label}: keyboard backtop reaches y=0 and focuses the header brand`, async () => {
       // Links activate with Enter, not Space. First Enter (no hash) should push #top
-      // and move focus; a second Enter with the hash already #top should not push again.
+      // and move focus to the header brand; a second Enter with the hash already #top
+      // should not push again.
       await page.goto(landing, {waitUntil: 'domcontentloaded'})
       await page.reload({waitUntil: 'domcontentloaded'})
       await page.locator('header.mast').waitFor()
@@ -202,10 +203,12 @@ async function runViewport(browser, label, contextOptions) {
         assert.ok(await scrollY(page) <= 2, `${note} left scrollY at ${await scrollY(page)}`)
         assert.equal(new URL(page.url()).hash, '#top')
         const active = await page.evaluate(() => ({
+          isBrand: !!document.activeElement?.matches('header.mast a.brand'),
           id: document.activeElement?.id || '',
           stillOnLink: !!document.activeElement?.closest('footer a.backtop'),
         }))
-        assert.equal(active.id, 'top', `${note} left focus on ${JSON.stringify(active)}`)
+        assert.equal(active.isBrand, true, `${note} did not focus the header brand: ${JSON.stringify(active)}`)
+        assert.notEqual(active.id, 'top', `${note} moved focus to the zero-size #top anchor`)
         assert.equal(active.stillOnLink, false, `${note} left focus on the off-screen footer link`)
         const length = await page.evaluate(() => window.history.length)
         assert.equal(length, previousLength + (index === 0 ? 1 : 0), `${note} changed history length unexpectedly`)

@@ -14,7 +14,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
     <link rel="stylesheet" href={landingAsset('consent.css')} />
     <link rel="icon" href={landingAsset('mark.svg')} type="image/svg+xml" />
     <a className="skip" href="#consent-form">דילוג לטופס</a>
-    <span id="top" tabIndex={-1} />
+    <span id="top" />
     <header className="mast">
       <div className="frame mast-inner">
         <a href={landingPath} className="brand" aria-label="מסע בנשימה, חזרה לדף הקורס">

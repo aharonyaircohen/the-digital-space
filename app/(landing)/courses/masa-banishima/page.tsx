@@ -45,7 +45,7 @@ export default function MasaBanishimaLanding() {
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
     <a className="skip" href="#main">דילוג לתוכן</a>
-      <span id="top" tabIndex={-1} />
+      <span id="top" />
       <header className="mast">
         <div className="frame mast-inner">
           <a href="#top" className="brand" aria-label="מסע בנשימה, תחילת העמוד"><img src="/courses/masa-banishima/mark.svg" width="38" height="38" alt="" />מסע בנשימה</a>

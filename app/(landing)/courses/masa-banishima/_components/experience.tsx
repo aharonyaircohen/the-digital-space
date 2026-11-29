@@ -30,10 +30,10 @@ export function LandingExperience() {
       window.scrollTo({top: 0, behavior: scrollBehavior()})
       if (window.location.hash !== '#top') window.history.pushState(null, '', '#top')
       // Enter/Space produce a click with detail 0 and leave focus on the link, now off-screen.
-      // Move focus to the top target without letting focus scroll the page back down.
+      // Move focus to the visible, named header brand without letting it scroll the page back down.
       if (event.detail === 0) {
-        const top = document.getElementById('top') ?? document.getElementById('main')
-        top?.focus({preventScroll: true})
+        const brand = document.querySelector('header.mast a.brand') as HTMLAnchorElement | null
+        brand?.focus({preventScroll: true})
       }
     }
     document.addEventListener('click', onTopClick)
