@@ -1,6 +1,6 @@
 import type { CollectionConfig, Field } from 'payload'
 import { integrationAccess } from '../integrations/collections'
-import { courseIdOf, CONSENT_MISSING, loadPaymentConsentLabel } from '../landing/payment-consent'
+import { consentInputFromPaymentData, getPaymentConsentBatcher } from '../landing/payment-consent'
 
 const hidden = {create: () => false, read: () => false, update: () => false}
 export const outcomes = [
@@ -61,16 +61,11 @@ export const Payments: CollectionConfig = {
     ]},
     {name:'approveStatus',type:'select',required:true,options:approvalStates,label:'אישור ל-Grow'},
     {name:'consentStatus',type:'text',label:'הסכמה',virtual:true,admin:{readOnly:true,components:{Cell:'./app/(payload)/admin/_components/grow-admin#ConsentCell'}},
-     hooks:{afterRead:[async ({data, req, value}) => {
+     hooks:{afterRead:[async ({context, data, req, siblingData, value}) => {
        if (typeof value === 'string' && value) return value
-       if (!data) return CONSENT_MISSING
-       return loadPaymentConsentLabel(req.payload.db.pool, {
-         provider: data.provider ?? null,
-         courseId: courseIdOf(data.course),
-         loginEmail: typeof data.loginEmail === 'string' ? data.loginEmail : null,
-         payerEmail: typeof data.payerEmail === 'string' ? data.payerEmail : null,
-         paidAt: typeof data.paidAt === 'string' || data.paidAt instanceof Date ? data.paidAt : null,
-       })
+       return getPaymentConsentBatcher(context ?? req.context, req.payload.db.pool).resolve(
+         consentInputFromPaymentData(data, siblingData),
+       )
      }]}},
     {name:'approvalData',type:'json',admin:{hidden:true},access:hidden},
     {name:'paidAt',type:'date',label:'מועד תשלום'},

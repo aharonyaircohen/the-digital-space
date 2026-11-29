@@ -3,10 +3,14 @@ import test from 'node:test'
 import {
   CONSENT_GRACE_MS,
   CONSENT_MISSING,
+  CONSENT_UNEVALUATED,
   CONSENT_YES,
+  consentInputFromPaymentData,
   consentLabelFor,
   courseIdOf,
+  createPaymentConsentBatcher,
   formatConsentLabel,
+  getPaymentConsentBatcher,
   matchPaymentConsent,
   normalizeConsentEmail,
   paymentEmails,
@@ -99,9 +103,116 @@ test('grow payments without a timely consent stay a warning label only', () => {
   assert.equal(formatConsentLabel({status: 'missing'}), CONSENT_MISSING)
 })
 
-test('when paid_at is missing, any same-course email consent still counts', () => {
+test('a non-coupon payment without paid_at is unevaluated, even when a consent exists', () => {
   const unpaid = {...payment, paidAt: null}
-  assert.equal(consentLabelFor(unpaid, [consent({createdAt: new Date('2026-12-01T00:00:00.000Z')})]),
-    'כן, 2026-12-01T00:00:00.000Z, v1')
-  assert.equal(consentLabelFor(unpaid, []), CONSENT_MISSING)
+  const matching = consent({createdAt: new Date('2026-12-01T00:00:00.000Z')})
+  assert.deepEqual(matchPaymentConsent(unpaid, [matching]), {status: 'unevaluated'})
+  assert.equal(consentLabelFor(unpaid, [matching]), CONSENT_UNEVALUATED)
+  assert.equal(consentLabelFor(unpaid, []), CONSENT_UNEVALUATED)
+  assert.equal(consentLabelFor({...payment, paidAt: 'not-a-date'}, [matching]), CONSENT_UNEVALUATED)
+  assert.equal(formatConsentLabel({status: 'unevaluated'}), CONSENT_UNEVALUATED)
+})
+
+test('coupon payments without paid_at still show yes', () => {
+  const coupon = {...payment, provider: 'coupon', paidAt: null}
+  assert.equal(consentLabelFor(coupon, []), CONSENT_YES)
+  assert.equal(consentLabelFor(coupon, [consent()]), 'כן, 2026-11-29T17:00:00.000Z, v1')
+})
+
+test('consentInputFromPaymentData distinguishes omitted fields from explicit nulls', () => {
+  const complete = consentInputFromPaymentData({
+    id: 11,
+    provider: 'grow',
+    course: 7,
+    loginEmail: 'learner@example.invalid',
+    payerEmail: 'payer@example.invalid',
+    paidAt,
+  })
+  assert.equal(complete.complete, true)
+  assert.equal(complete.id, 11)
+  assert.equal(complete.input.courseId, 7)
+
+  const omitted = consentInputFromPaymentData({id: 11, consentStatus: 'כן'})
+  assert.equal(omitted.complete, false)
+  assert.equal(omitted.id, 11)
+  assert.equal(omitted.input.provider, undefined)
+  assert.equal(omitted.input.paidAt, undefined)
+
+  const empty = consentInputFromPaymentData({
+    id: 12,
+    provider: 'grow',
+    course: null,
+    loginEmail: null,
+    payerEmail: null,
+    paidAt: null,
+  })
+  assert.equal(empty.complete, true)
+  assert.equal(empty.input.courseId, null)
+  assert.equal(empty.input.loginEmail, null)
+  assert.equal(empty.input.paidAt, null)
+
+  const fromSiblings = consentInputFromPaymentData({id: 13}, {
+    provider: 'grow',
+    course: {id: 7},
+    loginEmail: 'learner@example.invalid',
+    payerEmail: null,
+    paidAt,
+  })
+  assert.equal(fromSiblings.complete, true)
+  assert.equal(fromSiblings.input.courseId, 7)
+})
+
+test('the payment consent batcher loads once per tick and fills omitted fields by id', async () => {
+  const consentRow = {
+    course_id: courseId,
+    email: 'learner@example.invalid',
+    created_at: new Date('2026-11-29T17:00:00.000Z'),
+    wording_version: 'v1',
+  }
+  const paymentRow = {
+    id: 11,
+    provider: 'grow',
+    course_id: courseId,
+    login_email: 'learner@example.invalid',
+    payer_email: 'payer@example.invalid',
+    paid_at: paidAt,
+  }
+  const calls = []
+  const pool = {
+    async query(sql, params) {
+      calls.push({sql: String(sql), params})
+      if (String(sql).includes('FROM course_consents')) return {rows: [consentRow]}
+      if (String(sql).includes('FROM payments')) return {rows: [paymentRow]}
+      throw new Error('unexpected query')
+    },
+  }
+  const batcher = createPaymentConsentBatcher(pool)
+  const complete = consentInputFromPaymentData({
+    id: 11,
+    provider: 'grow',
+    course: courseId,
+    loginEmail: 'learner@example.invalid',
+    payerEmail: 'payer@example.invalid',
+    paidAt,
+  })
+  const omitted = consentInputFromPaymentData({id: 11})
+  const [fullLabel, omittedLabel, again] = await Promise.all([
+    batcher.resolve(complete),
+    batcher.resolve(omitted),
+    batcher.resolve(complete),
+  ])
+  assert.equal(fullLabel, 'כן, 2026-11-29T17:00:00.000Z, v1')
+  assert.equal(omittedLabel, fullLabel)
+  assert.equal(again, fullLabel)
+  assert.equal(calls.filter(call => call.sql.includes('FROM course_consents')).length, 1)
+  assert.equal(calls.filter(call => call.sql.includes('FROM payments')).length, 1)
+  const cached = await batcher.resolve(complete)
+  assert.equal(cached, fullLabel)
+  assert.equal(calls.filter(call => call.sql.includes('FROM course_consents')).length, 1)
+
+  const incomplete = await createPaymentConsentBatcher(pool).resolve({input: {}, id: null, complete: false})
+  assert.equal(incomplete, CONSENT_UNEVALUATED)
+
+  const shared = {}
+  assert.equal(getPaymentConsentBatcher(shared, pool), getPaymentConsentBatcher(shared, pool))
 })

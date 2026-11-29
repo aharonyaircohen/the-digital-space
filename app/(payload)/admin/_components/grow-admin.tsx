@@ -121,7 +121,7 @@ export function PaymentActions() {
 
 export function ConsentCell({cellData}: {cellData?: string | null}) {
   if (!cellData) return null
-  const missing = cellData === 'חסרה'
+  const missing = cellData === 'חסרה' || cellData === 'לא ניתן לבדוק'
   return <span dir="rtl" {...(missing ? {
     role: 'status' as const,
     title: 'אזהרה בלבד. ההרשמה לא נחסמה והלומד לא מקבל פנייה.',

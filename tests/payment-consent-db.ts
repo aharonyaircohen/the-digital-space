@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {getPayload} from 'payload'
 import config from '../payload.config'
 import {buildPayersCsv} from '../landing/export'
-import {CONSENT_GRACE_MS, CONSENT_MISSING, CONSENT_YES, consentLabelsForPayments} from '../landing/payment-consent'
+import {CONSENT_GRACE_MS, CONSENT_MISSING, CONSENT_UNEVALUATED, CONSENT_YES, consentLabelsForPayments} from '../landing/payment-consent'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -82,6 +82,7 @@ try {
     coupon: await insertPayment({provider: 'coupon', transactionId: `coupon:${primary.id}:${couponEmail}`, courseId: primary.id, loginEmail: couponEmail, payerEmail: couponEmail, paidAt}),
     couponBare: await insertPayment({provider: 'coupon', transactionId: `coupon:${primary.id}:${couponBare}`, courseId: primary.id, loginEmail: couponBare, payerEmail: couponBare, paidAt}),
     multi: await insertPayment({transactionId: `r1-multi-${stamp}`, courseId: primary.id, loginEmail: multi, payerEmail: multi, paidAt}),
+    unpaid: await insertPayment({transactionId: `r1-unpaid-${stamp}`, courseId: primary.id, loginEmail: matched, payerEmail: matched, paidAt: null}),
   }
 
   const {rows: payments} = await db.query<{
@@ -136,6 +137,39 @@ try {
     where: {id: {equals: ids.couponBare}},
   })
   assert.equal(couponDoc.docs[0]?.consentStatus, CONSENT_YES)
+
+  const unpaidDoc = await payload.find({
+    collection: 'payments',
+    overrideAccess: true,
+    depth: 0,
+    where: {id: {equals: ids.unpaid}},
+  })
+  assert.equal(unpaidDoc.docs[0]?.consentStatus, CONSENT_UNEVALUATED)
+
+  const selected = await payload.find({
+    collection: 'payments',
+    overrideAccess: true,
+    depth: 0,
+    select: {consentStatus: true},
+    where: {id: {equals: ids.matched}},
+  })
+  const selectedDoc = selected.docs[0] as Record<string, unknown> | undefined
+  assert.equal(selectedDoc?.consentStatus, 'כן, 2026-11-29T17:00:00.000Z, v1')
+  assert.equal(selectedDoc?.loginEmail, undefined)
+  assert.equal(selectedDoc?.paidAt, undefined)
+
+  const listed = await payload.find({
+    collection: 'payments',
+    overrideAccess: true,
+    depth: 0,
+    where: {id: {in: [ids.matched, ids.late, ids.unpaid]}},
+    sort: 'id',
+    limit: 10,
+  })
+  const listedById = new Map(listed.docs.map(doc => [doc.id, doc.consentStatus]))
+  assert.equal(listedById.get(ids.matched), 'כן, 2026-11-29T17:00:00.000Z, v1')
+  assert.equal(listedById.get(ids.late), CONSENT_MISSING)
+  assert.equal(listedById.get(ids.unpaid), CONSENT_UNEVALUATED)
 
   console.log('PASS payment consent warning labels, CSV column, and virtual admin field.')
 } finally {
