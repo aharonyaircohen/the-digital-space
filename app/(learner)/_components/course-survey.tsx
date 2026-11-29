@@ -80,8 +80,14 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
         }, {}))
         setError('')
         const first = document.getElementById(fieldId(stage, issues[0].index))
-        first?.scrollIntoView({block: 'center', behavior: 'smooth'})
-        first?.focus({preventScroll: true})
+        if (first) {
+          // A rating field id belongs to the RadioGroup container; focus a radio instead.
+          const focusTarget = first.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+            ?? first.querySelector<HTMLInputElement>('input[type="radio"]')
+            ?? first
+          first.scrollIntoView({block: 'center', behavior: 'smooth'})
+          focusTarget.focus({preventScroll: true})
+        }
         return
       }
     }
@@ -89,6 +95,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
     sending.current = true
     setBusy(true)
     setError('')
+    let succeeded = false
     try {
       const response = await fetch('/admin/api/survey-submit', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -99,13 +106,17 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
         return
       }
       if (!response.ok) throw new Error('Survey submission failed')
+      succeeded = true
       if (!skip && copy.thanks) setThanks(true)
       else router.refresh()
     } catch {
       setError('לא ניתן לשמור את הסקר כרגע. אפשר לנסות שוב.')
     } finally {
-      sending.current = false
-      setBusy(false)
+      // Stay locked after success so a second submit cannot fire during refresh.
+      if (!succeeded) {
+        sending.current = false
+        setBusy(false)
+      }
     }
   }
 

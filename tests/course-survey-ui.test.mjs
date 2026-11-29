@@ -4,7 +4,8 @@ import {
   emptySurveyValues, missingSurveyAnswers, readSurveyAnswers, surveyErrors, surveyPayload,
   surveyProgress, surveySummaryHeading, surveyValueError,
 } from '../app/(learner)/_components/course-survey-form.ts'
-import {masaOpeningQuestions} from '../surveys/masa-cycle2.ts'
+import {readAnswers} from '../surveys/domain.ts'
+import {masaClosingQuestions, masaOpeningQuestions} from '../surveys/masa-cycle2.ts'
 
 const scale = (required) => ({kind: 'scale', label: 'דירוג', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required})
 const choice = (required) => ({kind: 'choice', label: 'בחירה', options: ['כן', 'לא'], placeholder: 'בחירה', required})
@@ -22,13 +23,13 @@ test('required scale rejects an empty value but a zero is a real answer', () => 
   assert.deepEqual(missingSurveyAnswers([scale(true)], [0]), [])
 })
 
-test('optional scale, choice and text start empty and yield null answers', () => {
+test('optional scale and choice yield null but blank text yields an empty string', () => {
   const questions = [scale(false), choice(false), text(false)]
   const values = emptySurveyValues(questions)
   assert.deepEqual(values, [null, '', ''])
   assert.equal(surveyValueError(questions[0], 0), null)
   assert.deepEqual(missingSurveyAnswers(questions, values), [])
-  assert.deepEqual(readSurveyAnswers(questions, values), [null, null, null])
+  assert.deepEqual(readSurveyAnswers(questions, values), [null, null, ''])
   assert.deepEqual(readSurveyAnswers(questions, [0, 'לא', '  תודה  ']), [0, 'לא', 'תודה'])
 })
 
@@ -75,6 +76,29 @@ test('the payload keeps the agreed fields and an answer per question', () => {
   })
   assert.deepEqual(surveyPayload({courseId: 7, stage: 'after', version: 'v2', questions,
     values: [null, '', ''], skip: true}), {
-    courseId: 7, stage: 'after', version: 'v2', answers: [null, null, null], skip: true,
+    courseId: 7, stage: 'after', version: 'v2', answers: [null, null, ''], skip: true,
   })
+})
+
+test('real masa payloads send blank text as empty strings accepted by readAnswers', () => {
+  for (const [stage, questions] of [['before', masaOpeningQuestions], ['after', masaClosingQuestions]]) {
+    const values = emptySurveyValues(questions)
+    questions.forEach((question, index) => {
+      if (question.kind === 'scale') values[index] = index % 11
+    })
+    assert.ok(values.includes(0))
+    const payload = surveyPayload({courseId: 42, stage, version: 'synthetic', questions, values, skip: false})
+    const indexesOf = (kind) => questions.flatMap((question, index) => question.kind === kind ? [index] : [])
+    const scales = indexesOf('scale')
+    const texts = indexesOf('text')
+    const choices = indexesOf('choice')
+    assert.ok(scales.length > 0 && texts.length > 0)
+    for (const index of texts) assert.equal(payload.answers[index], '')
+    for (const index of choices) assert.equal(payload.answers[index], null)
+    const parsed = readAnswers(questions, payload.answers)
+    assert.ok(Array.isArray(parsed), `${stage} payload should pass the server validator`)
+    assert.equal(parsed.length, questions.length)
+    assert.equal(parsed[scales[0]], 0)
+    for (const index of [...texts, ...choices]) assert.equal(parsed[index], null)
+  }
 })

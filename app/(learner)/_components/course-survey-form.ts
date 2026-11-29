@@ -63,8 +63,8 @@ export function readSurveyAnswers(questions: Question[], values: SurveyValue[]):
     const value = values[index]
     if (question.kind === 'scale') return typeof value === 'number' && answeredSurveyValue(question, value) ? value : null
     if (question.kind === 'choice') return typeof value === 'string' && question.options.includes(value) ? value : null
-    const text = typeof value === 'string' && value.length <= 2000 ? value.trim() : ''
-    return text ? text : null
+    // Blank text goes over the wire as ''; readAnswers normalizes it to null.
+    return typeof value === 'string' && value.length <= 2000 ? value.trim() : ''
   })
 }
 
