@@ -83,10 +83,11 @@ try {
   const otherLearner = await learner('other', otherId)
 
   await db.query('UPDATE users SET google_subject=$2, google_bound_at=now() WHERE id=$1', [bound, 's2-sub-' + stamp])
+  const sessionHash = ('s2' + nonce + 'session').padEnd(64, '0').slice(0, 64)
   await db.query(
     `INSERT INTO google_learner_sessions (session_hash, user_id, session_generation, idle_until, expires_at)
      VALUES ($1, $2, $1, now() + interval '1 hour', now() + interval '1 day')`,
-    ['s2' + nonce + 'sessionhash'.padEnd(64, '0').slice(0, 64), sessioned],
+    [sessionHash, sessioned],
   )
   await db.query(
     `INSERT INTO users_sessions (_order, _parent_id, id, created_at, expires_at)
