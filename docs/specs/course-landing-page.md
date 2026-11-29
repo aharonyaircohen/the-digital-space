@@ -4,7 +4,7 @@
 
 - **תאריך:** 29 בנובמבר 2026
 - **קורס בפורטל:** מזהה 1, slug `masa-banishima`, מחיר 520 ₪, דף תשלום עצמאי ב-Grow (הקישור שמור בשדה `growPageUrl`)
-- **מקור הדף הקיים:** הריפו הציבורי `aharonyaircohen/masa-banishima`, ענף `main`, commmit `eee88c8`, חי בכתובת [aharonyaircohen.github.io/masa-banishima](https://aharonyaircohen.github.io/masa-banishima/)
+- **מקור הדף הקיים:** הריפו הציבורי `aharonyaircohen/masa-banishima`, ענף `main`, commmit `eee88c8`, שפורסם בעבר ב־GitHub Pages של הריפו. הדף הזה הוצא משימוש ב־29.11.2026, ודף הנחיתה הציבורי היחיד הוא [tdspace.onrender.com/courses/masa-banishima](https://tdspace.onrender.com/courses/masa-banishima)
 - **אתר GitHub Pages הקיים:** לא משנים אותו במסגרת העבודה הזו
 - **יעד זמן:** ערב מבוא ביום ראשון 6.12 בשעה 20:00, פתיחת המחזור ביום שני 7.12 בשעה 21:00 (שעון ישראל)
 
