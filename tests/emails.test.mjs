@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {defaultSender, readEmailConfig, senderSettings} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
-import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomPlaceholder} from '../emails/masa-cycle2.ts'
+import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} from '../emails/masa-cycle2.ts'
 import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
@@ -96,7 +96,7 @@ test('send windows include late enrollees until they close', () => {
   assert.equal(israelWinter('2026-12-08', '08:00').toISOString(), '2026-12-08T06:00:00.000Z')
 })
 
-test('cycle 2 schedule matches the agreed dates and keeps placeholders for missing details', () => {
+test('cycle 2 schedule matches the agreed dates and the approved copy', () => {
   const byKey = Object.fromEntries(masaCycle2Emails.map(email => [email.key, email]))
   assert.equal(masaCycle2Emails.length, 17)
   assert.equal(new Set(masaCycle2Emails.map(email => email.key)).size, 17)
@@ -109,17 +109,28 @@ test('cycle 2 schedule matches the agreed dates and keeps placeholders for missi
   assert.equal(byKey['reminder-1'].sendAt.toISOString(), '2026-12-07T18:30:00.000Z')
   assert.equal(byKey['reminder-7'].sendUntil.toISOString(), '2026-12-13T19:00:00.000Z')
   assert.equal(byKey['closing-survey'].sendAt.toISOString(), '2026-12-14T10:00:00.000Z')
+  assert.match(byKey.welcome.body, /המפגשים החיים הם שבעה ערבים רצופים, מיום שני 7\.12 עד 13\.12, בשעה 21:00, בזום/)
+  assert.match(byKey.welcome.body, /ב-6\.12 בשעה 20:00 מתקיים ערב מבוא חינמי בזום\. קישור הזום ישותף בקבוצת הוואטסאפ/)
+  assert.match(byKey.welcome.body, /נתראה במפגש הקרוב/)
+  assert.doesNotMatch(byKey.welcome.body, /הווטסאפ|נתראה במפגש הראשון|המפגשים החיים מתחילים/)
+  assert.match(byKey['opening-survey'].body, /המפגש הראשון הוא ביום שני, 7\.12, בשעה 21:00/)
+  assert.doesNotMatch(byKey['opening-survey'].body, /הערב בשעה 21:00/)
+  assert.match(byKey['closing-survey'].body, /ועוזר לנו לשפר את המחזור הבא/)
+  assert.doesNotMatch(byKey['closing-survey'].body, /להבין מה השתנה אצלך/)
+  assert.equal(byKey['opening-survey'].ctaUrl, '{{courseUrl}}')
+  assert.equal(byKey['closing-survey'].ctaUrl, '{{courseUrl}}')
   for (const email of masaCycle2Emails) {
     assert.doesNotMatch(email.body + (email.ctaUrl ?? ''), /smoove|vp4\.me|vp-fr/i)
+    assert.doesNotMatch(email.subject + email.body + (email.ctaLabel ?? '') + (email.ctaUrl ?? ''), /\[\[|חסר: קישור הזום|הצטרפות למפגש/)
     assert.deepEqual(unknownPlaceholders(email.subject + email.body + (email.ctaUrl ?? '')), [])
+    assert.deepEqual(contentProblems(email), [])
   }
   for (let n = 1; n <= 7; n++) {
     const reminder = byKey[`reminder-${n}`]
-    assert.ok(reminder.body.includes(zoomPlaceholder) && reminder.ctaUrl === zoomPlaceholder)
-    assert.ok(contentProblems(reminder).length > 0, 'reminders stay blocked until the Zoom link exists')
+    assert.ok(reminder.body.includes(zoomWhatsAppLine))
+    assert.equal(reminder.ctaLabel, undefined)
+    assert.equal(reminder.ctaUrl, undefined)
   }
-  assert.deepEqual(contentProblems(byKey['day-1']), [])
-  assert.deepEqual(contentProblems(byKey['closing-survey']), [], 'closing survey only waits for copy approval')
   assert.equal(masaSurveyAfterOpensAt.getTime(), byKey['closing-survey'].sendAt.getTime())
 })
 
