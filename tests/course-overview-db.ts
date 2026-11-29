@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {getPayload} from 'payload'
 import config from '../payload.config'
-import {loadCourseOverview, type CourseOverview} from '../admin/course-overview'
+import {loadCourseOverview, percent, type CourseOverview} from '../admin/course-overview'
 import {enrollStudent} from '../students/postgres'
+import {surveyReport} from '../surveys/domain'
+import {readSurveyReport} from '../surveys/postgres'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -68,6 +70,7 @@ try {
     consents: 0, growPayments: 0, couponPayments: 0, activeEnrollments: 0, signedIn: 0,
     beforeCount: 0, beforePercent: 0, afterCount: 0, afterPercent: 0, unsubscribed: 0,
   })
+  assert.equal(blank.sentTotal, 0)
   assert.deepEqual(blank.templates, [])
 
   const course = await payload.create({collection: 'courses', data: {title: 'S2 funnel ' + stamp, format: 'document', state: 'draft'}})
@@ -80,6 +83,7 @@ try {
   const password = await learner('password', courseId)
   const plain = await learner('plain', courseId)
   const revoked = await learner('revoked', courseId)
+  const skipFormer = await learner('skip-former', courseId)
   const otherLearner = await learner('other', otherId)
 
   await db.query('UPDATE users SET google_subject=$2, google_bound_at=now() WHERE id=$1', [bound, 's2-sub-' + stamp])
@@ -95,6 +99,7 @@ try {
     [password, 's2-user-session-' + stamp],
   )
   await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [revoked, courseId])
+  await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [skipFormer, courseId])
   await db.query('UPDATE enrollments SET emails_unsubscribed_at=now() WHERE user_id=$1 AND course_id=$2', [plain, courseId])
 
   await insertConsent(courseId, emailOf('consent-one'))
@@ -111,6 +116,14 @@ try {
     paidAt, refundedAt: new Date('2026-11-29T19:00:00.000Z'), outcome: 'refunded_access_kept',
   })
   await insertPayment({provider: 'coupon', transactionId: `coupon:${courseId}:${emailOf('pay-coupon')}`, courseId, email: emailOf('pay-coupon'), paidAt})
+  await insertPayment({
+    provider: 'grow', transactionId: `s2-grow-review-${stamp}`, courseId, email: emailOf('pay-review'),
+    paidAt, outcome: 'needs_review',
+  })
+  await insertPayment({
+    provider: 'grow', transactionId: `s2-grow-already-${stamp}`, courseId, email: emailOf('pay-already'),
+    paidAt, outcome: 'already_enrolled',
+  })
   await insertPayment({provider: 'grow', transactionId: `s2-grow-other-${stamp}`, courseId: otherId, email: emailOf('pay-other'), paidAt})
 
   await db.query(
@@ -119,8 +132,10 @@ try {
       ($2, $5, 'before', $6, '[2]'),
       ($3, $5, 'after', $6, '[3]'),
       ($4, $5, 'before', $6, '[4]'),
-      ($7, $8, 'before', $6, '[5]')`,
-    [bound, sessioned, bound, revoked, courseId, questions, otherLearner, otherId],
+      ($7, $8, 'before', $6, '[5]'),
+      ($9, $5, 'before', $6, NULL),
+      ($10, $5, 'before', $6, NULL)`,
+    [bound, sessioned, bound, revoked, courseId, questions, otherLearner, otherId, password, skipFormer],
   )
 
   const welcome = await payload.create({
@@ -154,16 +169,25 @@ try {
   const card: CourseOverview = overview.courses[0]
   assert.equal(card.id, courseId)
   assert.equal(card.funnel.consents, 2)
-  assert.equal(card.funnel.growPayments, 1)
+  assert.equal(card.funnel.growPayments, 2, 'enrolled + already_enrolled; needs_review is excluded')
   assert.equal(card.funnel.couponPayments, 1)
   assert.equal(card.funnel.activeEnrollments, 4)
   assert.equal(card.funnel.signedIn, 3)
-  assert.equal(card.funnel.beforeCount, 2)
-  assert.equal(card.funnel.beforePercent, 50)
+  assert.equal(card.funnel.beforeCount, 3, 'includes the revoked enrollee; excludes skips')
+  assert.equal(card.funnel.beforePercent, 60)
   assert.equal(card.funnel.afterCount, 1)
-  assert.equal(card.funnel.afterPercent, 25)
+  assert.equal(card.funnel.afterPercent, 20)
   assert.equal(card.funnel.unsubscribed, 1)
   assert.equal(card.templates.length, 2)
+  assert.equal(card.sentTotal, 1)
+
+  const reportData = await readSurveyReport(db, courseId)
+  assert.ok(reportData)
+  const report = surveyReport(reportData.beforeQuestions, reportData.rows, reportData.afterQuestions)
+  assert.equal(card.funnel.beforeCount, report.before.count)
+  assert.equal(card.funnel.afterCount, report.after.count)
+  assert.equal(card.funnel.beforePercent, percent(report.before.count, report.eligible))
+  assert.equal(card.funnel.afterPercent, percent(report.after.count, report.eligible))
   const byKey = Object.fromEntries(card.templates.map(template => [template.title.includes('תזכורת') ? 'reminder' : 'welcome', template]))
   assert.deepEqual(
     {sent: byKey.welcome.sent, pending: byKey.welcome.pending, failed: byKey.welcome.failed, dead: byKey.welcome.dead, unknown: byKey.welcome.unknown, expired: byKey.welcome.expired},
@@ -174,7 +198,7 @@ try {
     {sent: 0, pending: 0, failed: 0, dead: 0, unknown: 1, expired: 1},
   )
 
-  const emails = ['bound', 'session', 'password', 'plain', 'revoked', 'other', 'consent-one', 'consent-two', 'consent-other', 'pay-grow', 'pay-unpaid', 'pay-refund', 'pay-coupon', 'pay-other'].map(emailOf)
+  const emails = ['bound', 'session', 'password', 'plain', 'revoked', 'skip-former', 'other', 'consent-one', 'consent-two', 'consent-other', 'pay-grow', 'pay-unpaid', 'pay-refund', 'pay-coupon', 'pay-review', 'pay-already', 'pay-other'].map(emailOf)
   assertNoPii(overview, emails)
 
   const dashboard = await loadCourseOverview(db)
@@ -182,6 +206,9 @@ try {
   const listed = dashboard.courses.find(row => row.id === courseId)
   assert.ok(listed)
   assert.deepEqual(listed.funnel, card.funnel)
+  assert.deepEqual(listed.templates, [], 'dashboard must not load per-template detail')
+  assert.equal(listed.sentTotal, card.sentTotal)
+  assert.equal(listed.sentTotal, card.templates.reduce((total, template) => total + template.sent, 0))
   const isolated = dashboard.courses.find(row => row.id === otherId)
   assert.ok(isolated)
   assert.equal(isolated.funnel.consents, 1)

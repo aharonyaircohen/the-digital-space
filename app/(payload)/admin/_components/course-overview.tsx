@@ -97,7 +97,7 @@ export function CompactCourseOverviewList({courses, error = false}: {courses: Co
         {funnelItems(course).map(item => <td key={item.label}><CountLink href={item.href} value={item.value} />
           {item.percent !== undefined && <> (<bdi>{item.percent}%</bdi>)</>}</td>)}
         <td><CountLink href={courseEmailSendListUrl(course.id, 'sent')}
-          value={course.templates.reduce((total, template) => total + template.sent, 0)} /></td>
+          value={course.sentTotal} /></td>
         <td><CountLink href={unsubscribeListUrl(course.id)} value={course.funnel.unsubscribed} /></td>
       </tr>)}</tbody>
     </table>}

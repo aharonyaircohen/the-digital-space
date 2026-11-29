@@ -1,5 +1,5 @@
 import {APIError, type Endpoint} from 'payload'
-import {loadCourseOverview} from './course-overview'
+import {loadCourseOverview, parseCourseOverviewId} from './course-overview'
 
 const privateHeaders = {'Cache-Control': 'no-store'}
 const noAccess = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
@@ -8,11 +8,8 @@ const bad = () => new APIError('בקשת סקירת הקורס אינה תקינ
 const overview: Endpoint['handler'] = async req => {
   if (req.user?.role !== 'admin' || req.user.disabled) throw noAccess()
   const raw = new URL(req.url!).searchParams.get('course')
-  let courseId: number | undefined
-  if (raw !== null) {
-    if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw bad()
-    courseId = Number(raw)
-  }
+  const courseId = parseCourseOverviewId(raw)
+  if (courseId === null) throw bad()
   return Response.json(await loadCourseOverview(req.payload.db.pool, courseId), {headers: privateHeaders})
 }
 

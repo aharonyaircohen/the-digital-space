@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   consentListUrl, courseEmailSendListUrl, emailBuckets, emailSendListUrl, emptyCourse,
-  enrollmentListUrl, paymentListUrl, percent, signedInListUrl, statusValue, surveyListUrl,
-  unsubscribeListUrl,
+  enrollmentListUrl, parseCourseOverviewId, paymentListUrl, percent, signedInListUrl, statusValue,
+  surveyListUrl, unsubscribeListUrl,
 } from '../admin/course-overview.ts'
 
 test('percent is 0 without a positive total and otherwise rounds to a 0–100 share', () => {
@@ -31,6 +31,7 @@ test('emptyCourse is all zeros and has no templates or PII fields', () => {
     consents: 0, growPayments: 0, couponPayments: 0, activeEnrollments: 0, signedIn: 0,
     beforeCount: 0, beforePercent: 0, afterCount: 0, afterPercent: 0, unsubscribed: 0,
   })
+  assert.equal(course.sentTotal, 0)
   assert.deepEqual(course.templates, [])
   assert.equal(course.id, 42)
   const json = JSON.stringify(course)
@@ -49,8 +50,12 @@ test('list URLs use Payload where filters and never embed PII', () => {
   assert.equal(grow.searchParams.get('where[provider][equals]'), 'grow')
   assert.equal(grow.searchParams.get('where[paidAt][exists]'), 'true')
   assert.equal(grow.searchParams.get('where[refundedAt][exists]'), 'false')
-  assert.equal(new URL(paymentListUrl(courseId, 'coupon'), 'https://admin.example.invalid')
-    .searchParams.get('where[provider][equals]'), 'coupon')
+  assert.equal(grow.searchParams.get('where[outcome][in][0]'), 'enrolled')
+  assert.equal(grow.searchParams.get('where[outcome][in][1]'), 'already_enrolled')
+  const coupon = new URL(paymentListUrl(courseId, 'coupon'), 'https://admin.example.invalid')
+  assert.equal(coupon.searchParams.get('where[provider][equals]'), 'coupon')
+  assert.equal(coupon.searchParams.get('where[outcome][in][0]'), 'enrolled')
+  assert.equal(coupon.searchParams.get('where[outcome][in][1]'), 'already_enrolled')
 
   const enrollments = new URL(enrollmentListUrl(courseId), 'https://admin.example.invalid')
   assert.equal(enrollments.pathname, '/admin/collections/enrollments')
@@ -80,4 +85,13 @@ test('list URLs use Payload where filters and never embed PII', () => {
     assert.equal(/@|example\.invalid/.test(url), false)
   }
   assert.ok(emailBuckets.includes('pending'))
+})
+
+test('parseCourseOverviewId uses the int4 learner id parser and treats a missing param as the dashboard', () => {
+  assert.equal(parseCourseOverviewId(null), undefined)
+  assert.equal(parseCourseOverviewId('42'), 42)
+  assert.equal(parseCourseOverviewId('2147483647'), 2147483647)
+  for (const raw of ['', '0', '01', '-1', '2147483648']) {
+    assert.equal(parseCourseOverviewId(raw), null, raw)
+  }
 })

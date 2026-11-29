@@ -1,4 +1,6 @@
 import type {Pool} from 'pg'
+import {learnerRecordId} from '../app/(learner)/_components/learner-record-id.ts'
+import {surveyReportCountsCte} from '../surveys/report-sql.ts'
 
 export type EmailBucket = 'sent' | 'pending' | 'failed' | 'dead' | 'unknown' | 'expired'
 export type EmailCounts = Record<EmailBucket, number>
@@ -18,7 +20,13 @@ export type CourseFunnel = {
 
 export type CourseEmailTemplate = EmailCounts & {id: number; key: string; title: string}
 
-export type CourseOverview = {id: number; title: string; funnel: CourseFunnel; templates: CourseEmailTemplate[]}
+export type CourseOverview = {
+  id: number
+  title: string
+  funnel: CourseFunnel
+  sentTotal: number
+  templates: CourseEmailTemplate[]
+}
 export type CourseOverviewResult = {courses: CourseOverview[]; elapsedMs: number}
 
 export const emailBuckets: EmailBucket[] = ['sent', 'pending', 'failed', 'dead', 'unknown', 'expired']
@@ -37,7 +45,13 @@ export function emptyCourse(id: number, title = ''): CourseOverview {
   return {id, title, funnel: {
     consents: 0, growPayments: 0, couponPayments: 0, activeEnrollments: 0, signedIn: 0,
     beforeCount: 0, beforePercent: 0, afterCount: 0, afterPercent: 0, unsubscribed: 0,
-  }, templates: []}
+  }, sentTotal: 0, templates: []}
+}
+
+/** Parse the `course` query param. `undefined` means the dashboard (no filter). `null` is invalid. */
+export function parseCourseOverviewId(raw: string | null): number | undefined | null {
+  if (raw === null) return undefined
+  return learnerRecordId(raw)
 }
 
 const listUrl = (collection: string, filters: Record<string, string>) =>
@@ -52,6 +66,8 @@ export const paymentListUrl = (courseId: number, provider: 'grow' | 'coupon') =>
   'where[provider][equals]': provider,
   'where[paidAt][exists]': 'true',
   'where[refundedAt][exists]': 'false',
+  'where[outcome][in][0]': 'enrolled',
+  'where[outcome][in][1]': 'already_enrolled',
 })
 
 export const enrollmentListUrl = (courseId: number) => listUrl('enrollments', {
@@ -83,7 +99,7 @@ export const unsubscribeListUrl = (courseId: number) => listUrl('enrollments', {
   'where[emailsUnsubscribedAt][exists]': 'true',
 })
 
-// One query for the whole funnel, one for all email templates. `$1` is null for every
+// One query for the whole funnel, one for email counts. `$1` is null for every
 // course and an integer course id on an edit page. Only aggregate counts leave the DB.
 export const funnelQuery = `
 WITH active AS (
@@ -108,26 +124,21 @@ WITH active AS (
     count(*) FILTER (WHERE provider = 'coupon')::integer AS coupon
   FROM payments
   WHERE provider IN ('grow', 'coupon') AND paid_at IS NOT NULL AND refunded_at IS NULL
+    AND outcome IN ('enrolled', 'already_enrolled')
     AND ($1::integer IS NULL OR course_id = $1)
   GROUP BY course_id
-), surveys AS (
-  SELECT a.course_id, sr.stage, count(DISTINCT a.user_id)::integer AS n
-  FROM active a
-  JOIN survey_responses sr ON sr.course_id = a.course_id AND sr.user_id = a.user_id
-  WHERE sr.stage IN ('before', 'after')
-  GROUP BY a.course_id, sr.stage
-)
+), ${surveyReportCountsCte}
 SELECT c.id AS course_id, c.title,
   coalesce(co.n, 0) AS consents, coalesce(p.grow, 0) AS grow_payments, coalesce(p.coupon, 0) AS coupon_payments,
   coalesce(t.active_enrollments, 0) AS active_enrollments, coalesce(t.signed_in, 0) AS signed_in,
-  coalesce(sb.n, 0) AS before_count, coalesce(sa.n, 0) AS after_count,
+  coalesce(src.before_count, 0) AS before_count, coalesce(src.after_count, 0) AS after_count,
+  coalesce(src.eligible, 0) AS eligible,
   coalesce(t.unsubscribed, 0) AS unsubscribed
 FROM courses c
 LEFT JOIN totals t ON t.course_id = c.id
 LEFT JOIN consents co ON co.course_id = c.id
 LEFT JOIN payments p ON p.course_id = c.id
-LEFT JOIN surveys sb ON sb.course_id = c.id AND sb.stage = 'before'
-LEFT JOIN surveys sa ON sa.course_id = c.id AND sa.stage = 'after'
+LEFT JOIN survey_report_counts src ON src.course_id = c.id
 WHERE ($1::integer IS NULL OR c.id = $1)
 ORDER BY c.id`
 
@@ -152,51 +163,79 @@ LEFT JOIN (
 WHERE ($1::integer IS NULL OR t.course_id = $1)
 ORDER BY t.course_id, t.id`
 
+export const emailSentTotalsQuery = `
+SELECT c.id AS course_id, coalesce(s.sent, 0)::integer AS sent
+FROM courses c
+LEFT JOIN (
+  SELECT course_id, count(*) FILTER (WHERE status = 'sent')::integer AS sent
+  FROM email_sends
+  WHERE ($1::integer IS NULL OR course_id = $1)
+  GROUP BY course_id
+) s ON s.course_id = c.id
+WHERE ($1::integer IS NULL OR c.id = $1)`
+
 type FunnelRow = {
   course_id: number; title: string; consents: number; grow_payments: number; coupon_payments: number
-  active_enrollments: number; signed_in: number; before_count: number; after_count: number; unsubscribed: number
+  active_enrollments: number; signed_in: number; before_count: number; after_count: number
+  eligible: number; unsubscribed: number
 }
 type TemplateRow = {
   course_id: number; template_id: number; key: string; title: string
   sent: number; pending: number; failed: number; dead: number; unknown: number; expired: number
 }
+type SentTotalRow = {course_id: number; sent: number}
+
+function overviewFromFunnel(row: FunnelRow): CourseOverview {
+  return {
+    id: row.course_id,
+    title: row.title,
+    funnel: {
+      consents: row.consents,
+      growPayments: row.grow_payments,
+      couponPayments: row.coupon_payments,
+      activeEnrollments: row.active_enrollments,
+      signedIn: row.signed_in,
+      beforeCount: row.before_count,
+      beforePercent: percent(row.before_count, row.eligible),
+      afterCount: row.after_count,
+      afterPercent: percent(row.after_count, row.eligible),
+      unsubscribed: row.unsubscribed,
+    },
+    sentTotal: 0,
+    templates: [],
+  }
+}
 
 export async function loadCourseOverview(pool: Pool, courseId?: number): Promise<CourseOverviewResult> {
   const started = performance.now()
   const filter = courseId ?? null
-  const [funnel, templates] = await Promise.all([
-    pool.query<FunnelRow>(funnelQuery, [filter]),
-    pool.query<TemplateRow>(emailTemplatesQuery, [filter]),
-  ])
   const courses = new Map<number, CourseOverview>()
-  for (const row of funnel.rows) {
-    const active = row.active_enrollments
-    courses.set(row.course_id, {
-      id: row.course_id,
-      title: row.title,
-      funnel: {
-        consents: row.consents,
-        growPayments: row.grow_payments,
-        couponPayments: row.coupon_payments,
-        activeEnrollments: active,
-        signedIn: row.signed_in,
-        beforeCount: row.before_count,
-        beforePercent: percent(row.before_count, active),
-        afterCount: row.after_count,
-        afterPercent: percent(row.after_count, active),
-        unsubscribed: row.unsubscribed,
-      },
-      templates: [],
-    })
-  }
-  for (const row of templates.rows) {
-    const course = courses.get(row.course_id)
-    if (!course) continue
-    course.templates.push({
-      id: row.template_id, key: row.key, title: row.title,
-      sent: row.sent, pending: row.pending, failed: row.failed,
-      dead: row.dead, unknown: row.unknown, expired: row.expired,
-    })
+  if (courseId == null) {
+    const [funnel, totals] = await Promise.all([
+      pool.query<FunnelRow>(funnelQuery, [filter]),
+      pool.query<SentTotalRow>(emailSentTotalsQuery, [filter]),
+    ])
+    for (const row of funnel.rows) courses.set(row.course_id, overviewFromFunnel(row))
+    for (const row of totals.rows) {
+      const course = courses.get(row.course_id)
+      if (course) course.sentTotal = row.sent
+    }
+  } else {
+    const [funnel, templates] = await Promise.all([
+      pool.query<FunnelRow>(funnelQuery, [filter]),
+      pool.query<TemplateRow>(emailTemplatesQuery, [filter]),
+    ])
+    for (const row of funnel.rows) courses.set(row.course_id, overviewFromFunnel(row))
+    for (const row of templates.rows) {
+      const course = courses.get(row.course_id)
+      if (!course) continue
+      course.templates.push({
+        id: row.template_id, key: row.key, title: row.title,
+        sent: row.sent, pending: row.pending, failed: row.failed,
+        dead: row.dead, unknown: row.unknown, expired: row.expired,
+      })
+      course.sentTotal += row.sent
+    }
   }
   return {courses: [...courses.values()], elapsedMs: Math.round((performance.now() - started) * 100) / 100}
 }
