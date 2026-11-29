@@ -11,7 +11,7 @@ const design = readFileSync(join(root, 'public/courses/masa-banishima/design.css
 test('tokens.css defines the shared U2 custom properties', () => {
   for (const name of [
     '--night', '--night-2', '--night-3', '--on-night', '--on-night-muted', '--line',
-    '--paper', '--paper-2', '--ink', '--ink-muted', '--line-paper',
+    '--paper', '--paper-2', '--ink', '--ink-muted', '--line-paper', '--line-paper-ui',
     '--gold', '--on-gold', '--water', '--green', '--terra', '--focus', '--focus-on-paper',
     '--font-heading', '--font-body', '--fs-h1', '--header-h', '--header-h-shrunk',
     '--r-md', '--r-pill', '--sh-header', '--ease', '--t-med',
@@ -62,4 +62,20 @@ test('shared token pairs meet WCAG AA contrast (4.5:1)', () => {
   for (const [a, b] of pairs) {
     assert.ok(contrast(a, b) >= 4.5, `${a} on ${b} is ${contrast(a, b).toFixed(2)}`)
   }
+})
+
+test('paper UI border and focus tokens meet 3:1 contrast', () => {
+  const pairs = [
+    ['#766e5f', '#efe9db'],
+    ['#8c482b', '#efe9db'],
+    ['#4d625a', '#efe9db'],
+    ['#f1b875', '#101b18'],
+  ]
+  for (const [a, b] of pairs) {
+    assert.ok(contrast(a, b) >= 3, `${a} on ${b} is ${contrast(a, b).toFixed(2)}`)
+  }
+  assert.match(tokens, /--line-paper-ui:\s*#766e5f/)
+  assert.match(tokens, /--focus-on-paper:\s*#8c482b/)
+  assert.match(tokens, /--focus:\s*#f1b875/)
+  assert.doesNotMatch(tokens, /--line-paper-ui:\s*#dcd4c2/)
 })

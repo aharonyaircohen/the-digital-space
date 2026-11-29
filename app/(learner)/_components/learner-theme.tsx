@@ -8,6 +8,32 @@ import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
 import { prefixer } from 'stylis'
 
+/** Colors and focus for warm paper surfaces sitting on the night frame. */
+const paperSurfaceStyles = {
+  backgroundColor: 'var(--paper)',
+  color: 'var(--ink)',
+  backgroundImage: 'none',
+  colorScheme: 'light',
+  borderColor: 'var(--line-paper)',
+  // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.
+  '--focus': 'var(--focus-on-paper)',
+  '--mui-palette-text-primary': 'var(--ink)',
+  '--mui-palette-text-secondary': 'var(--ink-muted)',
+  '--mui-palette-error-main': 'var(--terra)',
+  '--mui-palette-divider': 'var(--line-paper-ui)',
+  '& .MuiTypography-colorTextPrimary': { color: 'var(--ink)' },
+  '& .MuiTypography-colorTextSecondary': { color: 'var(--ink-muted)' },
+  '& .MuiLink-root': { color: 'var(--ink)' },
+  '& .MuiIconButton-root': { color: 'var(--ink)' },
+  '& .MuiButton-text, & .MuiButton-textPrimary, & .MuiButton-root.MuiButton-text': { color: 'var(--ink)' },
+  '& .MuiButton-outlined': { color: 'var(--ink)', borderColor: 'var(--line-paper-ui)' },
+  '& .MuiButton-root:not(.MuiButton-contained)': { color: 'var(--ink)' },
+  '& .MuiOutlinedInput-root .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
+  '& .MuiOutlinedInput-root:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
+  '& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--focus-on-paper)' },
+  '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--terra)' },
+} as const
+
 const learnerOptions: ThemeOptions = {
   direction: 'rtl',
   palette: {
@@ -37,39 +63,34 @@ const learnerOptions: ThemeOptions = {
         outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
       },
     },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundColor: 'var(--paper)', color: 'var(--ink)', backgroundImage: 'none',
-          borderColor: 'var(--line-paper)',
-        },
-      },
-    },
-    MuiCard: {
-      styleOverrides: {
-        root: { backgroundColor: 'var(--paper)', color: 'var(--ink)', backgroundImage: 'none' },
-      },
-    },
+    MuiPaper: { styleOverrides: { root: paperSurfaceStyles } },
+    MuiCard: { styleOverrides: { root: paperSurfaceStyles } },
+    MuiDrawer: { styleOverrides: { paper: paperSurfaceStyles } },
+    MuiMenu: { styleOverrides: { paper: paperSurfaceStyles } },
+    MuiPopover: { styleOverrides: { paper: paperSurfaceStyles } },
     MuiFormLabel: {
       styleOverrides: {
-        root: { color: 'var(--ink)', '&.Mui-focused': { color: 'var(--ink)' } },
+        root: { color: 'var(--ink)', '&.Mui-focused': { color: 'var(--ink)' }, '&.Mui-error': { color: 'var(--terra)' } },
       },
     },
     MuiFormHelperText: {
-      styleOverrides: { root: { color: 'var(--ink-muted)' } },
+      styleOverrides: { root: { color: 'var(--ink-muted)', '&.Mui-error': { color: 'var(--terra)' } } },
     },
     MuiInputLabel: {
       styleOverrides: {
-        root: { color: 'var(--ink-muted)', '&.Mui-focused': { color: 'var(--ink)' } },
+        root: { color: 'var(--ink-muted)', '&.Mui-focused': { color: 'var(--ink)' }, '&.Mui-error': { color: 'var(--terra)' } },
       },
     },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
           color: 'var(--ink)',
-          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper)' },
-          '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
+          '&:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--focus-on-paper)' },
+          '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--terra)' },
+          '&.Mui-disabled': { color: 'var(--ink-muted)' },
+          '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
         },
       },
     },

@@ -5,7 +5,7 @@
   --night:#101b18; --night-2:#1a2924; --night-3:#0b1511;
   --on-night:#f6eddc; --on-night-muted:#b9c7b9; --line:rgba(195,218,201,.18);
   /* color: paper surfaces */
-  --paper:#efe9db; --paper-2:#f7f2e7; --ink:#182b24; --ink-muted:#4d625a; --line-paper:#dcd4c2;
+  --paper:#efe9db; --paper-2:#f7f2e7; --ink:#182b24; --ink-muted:#4d625a; --line-paper:#dcd4c2; --line-paper-ui:#766e5f;
   /* accents */
   --gold:#f1b875; --on-gold:#1a140a; --water:#9dbba7; --green:#395c4d; --terra:#8c482b;
   --focus:#f1b875; --focus-on-paper:#8c482b;
