@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  emptySurveyValues, missingSurveyAnswers, readSurveyAnswers, surveyErrors, surveyPayload,
+  surveyProgress, surveySummaryHeading, surveyValueError,
+} from '../app/(learner)/_components/course-survey-form.ts'
+import {masaOpeningQuestions} from '../surveys/masa-cycle2.ts'
+
+const scale = (required) => ({kind: 'scale', label: 'דירוג', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required})
+const choice = (required) => ({kind: 'choice', label: 'בחירה', options: ['כן', 'לא'], placeholder: 'בחירה', required})
+const text = (required) => ({kind: 'text', label: 'הערה', help: 'בקצרה', required})
+
+test('required scale rejects an empty value but a zero is a real answer', () => {
+  assert.deepEqual(surveyValueError(scale(true), null), {code: 'scale', message: 'נא לבחור דירוג'})
+  assert.deepEqual(surveyValueError(scale(true), undefined), {code: 'scale', message: 'נא לבחור דירוג'})
+  assert.deepEqual(surveyValueError(scale(true), 11), {code: 'scale', message: 'נא לבחור דירוג'})
+  assert.equal(surveyValueError(scale(true), 0), null)
+  assert.equal(surveyValueError(scale(true), 10), null)
+  assert.deepEqual(missingSurveyAnswers([scale(true)], [null]), [
+    {index: 0, label: 'דירוג', code: 'scale', message: surveyErrors.scale},
+  ])
+  assert.deepEqual(missingSurveyAnswers([scale(true)], [0]), [])
+})
+
+test('optional scale, choice and text start empty and yield null answers', () => {
+  const questions = [scale(false), choice(false), text(false)]
+  const values = emptySurveyValues(questions)
+  assert.deepEqual(values, [null, '', ''])
+  assert.equal(surveyValueError(questions[0], 0), null)
+  assert.deepEqual(missingSurveyAnswers(questions, values), [])
+  assert.deepEqual(readSurveyAnswers(questions, values), [null, null, null])
+  assert.deepEqual(readSurveyAnswers(questions, [0, 'לא', '  תודה  ']), [0, 'לא', 'תודה'])
+})
+
+test('required choice and text use the Hebrew field messages in the summary', () => {
+  const questions = [choice(true), text(true)]
+  assert.deepEqual(surveyValueError(questions[0], ''), {code: 'choice', message: 'נא לבחור אפשרות'})
+  assert.deepEqual(surveyValueError(questions[0], 'אולי'), {code: 'choice', message: 'נא לבחור אפשרות'})
+  assert.deepEqual(surveyValueError(questions[1], '   '), {code: 'text', message: 'נא למלא את השדה'})
+  assert.equal(surveyValueError(questions[0], 'כן'), null)
+  assert.equal(surveyValueError(questions[1], 'היי'), null)
+  assert.equal(surveySummaryHeading, 'לא ניתן לשלוח עדיין. יש להשלים את השאלות החובה:')
+  assert.deepEqual(missingSurveyAnswers(questions, ['', '']).map(issue => issue.label), ['בחירה', 'הערה'])
+  assert.deepEqual(missingSurveyAnswers(questions, ['כן', 'היי']), [])
+})
+
+test('progress counts answers including a zero and only shows for five or more questions', () => {
+  const five = [scale(false), choice(false), text(false), scale(false), text(false)]
+  const values = emptySurveyValues(five)
+  assert.deepEqual(surveyProgress(five, values), {
+    answered: 0, total: 5, show: true, percent: 0, label: 'נענו 0 מתוך 5',
+  })
+  values[0] = 0
+  values[1] = 'כן'
+  values[4] = '   '
+  assert.deepEqual(surveyProgress(five, values), {
+    answered: 2, total: 5, show: true, percent: 40, label: 'נענו 2 מתוך 5',
+  })
+  assert.equal(surveyProgress(five.slice(0, 4), values.slice(0, 4)).show, false)
+
+  const fixture = emptySurveyValues(masaOpeningQuestions)
+  assert.equal(surveyProgress(masaOpeningQuestions, fixture).total, 10)
+  fixture[0] = 0
+  fixture[9] = 'הערה'
+  assert.deepEqual(surveyProgress(masaOpeningQuestions, fixture), {
+    answered: 2, total: 10, show: true, percent: 20, label: 'נענו 2 מתוך 10',
+  })
+})
+
+test('the payload keeps the agreed fields and an answer per question', () => {
+  const questions = [scale(true), choice(false), text(true)]
+  assert.deepEqual(surveyPayload({courseId: 7, stage: 'before', version: 'v1', questions,
+    values: [0, '', '  תודה  '], skip: false}), {
+    courseId: 7, stage: 'before', version: 'v1', answers: [0, null, 'תודה'], skip: false,
+  })
+  assert.deepEqual(surveyPayload({courseId: 7, stage: 'after', version: 'v2', questions,
+    values: [null, '', ''], skip: true}), {
+    courseId: 7, stage: 'after', version: 'v2', answers: [null, null, null], skip: true,
+  })
+})

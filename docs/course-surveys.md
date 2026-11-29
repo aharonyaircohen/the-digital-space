@@ -14,5 +14,7 @@ The opening and closing question lists can differ. `surveyQuestions` is the open
 
 Each stage can have its own title, intro, thank-you text and submit-button label. Empty values keep the original headings ("סקר לפני תחילת הקורס" / "סקר לאחר סיום הקורס") and the "שליחת הסקר" button. The before survey still appears immediately on course entry, including when a learner opens a lesson link.
 
+The learner form uses the MUI theme: 0–10 rating scales are wrapped pill radios with 44px targets, choice questions use themed selects and text answers use themed multiline fields. Validation messages are Hebrew, optional markers stay in helper text, longer forms show a progress line, and the submit bar sticks to the bottom on mobile.
+
 To load the מסע בנשימה cycle-2 copy (from smoove forms 627083 and 628061, with the course name "מסע בנשימה" in titles, intro and thank-you only), run `npx payload run surveys/seed-masa-cycle2.ts` on a non-production database. The seed never enables the survey and never overwrites a locked question set. Do not run it against production without approval.
 
