@@ -8,7 +8,7 @@ const adminOnly: Access = admin
 export const CourseConsents: CollectionConfig = {
   slug: 'course-consents',
   labels: {singular: 'הסכמה לתשלום', plural: 'הסכמות לתשלום'},
-  admin: {useAsTitle: 'email', defaultColumns: ['createdAt', 'email', 'firstName', 'lastName', 'course', 'wordingVersion', 'marketingOptIn']},
+  admin: {useAsTitle: 'email', defaultColumns: ['createdAt', 'email', 'firstName', 'lastName', 'course', 'wordingVersion', 'marketingOptIn'], components: {beforeListTable: ['./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsLink']}},
   access: {read: adminOnly, create: () => false, update: () => false, delete: adminOnly},
   fields: [
     {name: 'firstName', type: 'text', label: 'שם פרטי', required: true, maxLength: 80},

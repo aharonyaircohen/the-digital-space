@@ -21,6 +21,7 @@ import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
+import { unpaidConsentsEndpoints } from './landing/unpaid-consents-endpoints'
 import { CourseEmails, EmailSends } from './emails/collections'
 import { emailEndpoints } from './emails/endpoints'
 import { readAppConfig } from './staging/environment'
@@ -34,9 +35,9 @@ export default buildConfig({
   routes: { api: '/admin/api' },
   admin: {
     user: Users.slug, importMap: {baseDir},
-    components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
+    components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}}},
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...emailEndpoints],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints],
   collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
