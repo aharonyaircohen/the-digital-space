@@ -186,27 +186,29 @@ async function runViewport(browser, label, contextOptions) {
       await assertNotTopFocus(page)
     })
     await check(`${label}: keyboard backtop reaches y=0 and focuses #top`, async () => {
+      // Links activate with Enter, not Space. First Enter (no hash) should push #top
+      // and move focus; a second Enter with the hash already #top should not push again.
       await page.goto(landing, {waitUntil: 'domcontentloaded'})
       await page.reload({waitUntil: 'domcontentloaded'})
       await page.locator('header.mast').waitFor()
       let previousLength = await page.evaluate(() => window.history.length)
-      for (const [index, key] of ['Enter', 'Space'].entries()) {
+      for (const [index, note] of ['first Enter', 'Enter with hash already #top'].entries()) {
         await toBottom(page)
         const link = page.locator('footer a.backtop')
         await link.focus()
-        assert.equal(await page.evaluate(() => document.activeElement?.matches('footer a.backtop')), true, `${key} did not focus the backtop link`)
-        await page.keyboard.press(key)
+        assert.equal(await page.evaluate(() => document.activeElement?.matches('footer a.backtop')), true, `${note} did not focus the backtop link`)
+        await page.keyboard.press('Enter')
         await settle(page)
-        assert.ok(await scrollY(page) <= 2, `${key} left scrollY at ${await scrollY(page)}`)
+        assert.ok(await scrollY(page) <= 2, `${note} left scrollY at ${await scrollY(page)}`)
         assert.equal(new URL(page.url()).hash, '#top')
         const active = await page.evaluate(() => ({
           id: document.activeElement?.id || '',
           stillOnLink: !!document.activeElement?.closest('footer a.backtop'),
         }))
-        assert.equal(active.id, 'top', `${key} left focus on ${JSON.stringify(active)}`)
-        assert.equal(active.stillOnLink, false, `${key} left focus on the off-screen footer link`)
+        assert.equal(active.id, 'top', `${note} left focus on ${JSON.stringify(active)}`)
+        assert.equal(active.stillOnLink, false, `${note} left focus on the off-screen footer link`)
         const length = await page.evaluate(() => window.history.length)
-        assert.equal(length, previousLength + (index === 0 ? 1 : 0), `${key} changed history length unexpectedly`)
+        assert.equal(length, previousLength + (index === 0 ? 1 : 0), `${note} changed history length unexpectedly`)
         previousLength = length
       }
     })
