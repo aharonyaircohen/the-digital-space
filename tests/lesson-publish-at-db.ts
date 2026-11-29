@@ -4,7 +4,6 @@ import {getPayload} from 'payload'
 import config from '../payload.config'
 import {learnerCourseProgress, readCourseProgress, writeProgress} from '../progress/postgres'
 import {enrollStudent} from '../students/postgres'
-import {minimalPDF} from './fixture-pdf.mjs'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -80,9 +79,19 @@ try {
   assert.equal(listed.docs.some(doc => doc.id === future.id), true)
 
   // Finding 1: media metadata/download access follows lesson release + shared-attachment rule.
-  const pdfData = Buffer.from(await minimalPDF().arrayBuffer())
-  const mediaFile = {data: pdfData, mimetype: 'application/pdf', name: `s6-${stamp}-${nonce}.pdf`, size: pdfData.length}
-  const scheduledMedia = await payload.create({collection: 'media', overrideAccess: true, data: {course: courseId}, file: mediaFile})
+  // Insert metadata only: google-db-proof runs as APP_ENV=production, which sends Payload
+  // uploads to the Cloudflare R2 endpoint and ignores the local R2 fixture.
+  const insertMedia = async (name: string) => {
+    const filename = name
+    const url = `/api/media/file/${filename}`
+    const {rows} = await db.query<{id: number; filename: string; url: string}>(`
+      INSERT INTO media (course_id, filename, mime_type, filesize, url, prefix, updated_at, created_at)
+      VALUES ($1, $2, 'application/pdf', 128, $3, '', now(), now())
+      RETURNING id, filename, url
+    `, [courseId, filename, url])
+    return rows[0]
+  }
+  const scheduledMedia = await insertMedia(`s6-${stamp}-${nonce}.pdf`)
   const scheduledAttachmentLesson = await lesson('S6 scheduled attachment ' + stamp, 50, {
     publishAt: new Date(Date.now() + hour).toISOString(), attachment: scheduledMedia.id,
   })
@@ -111,9 +120,7 @@ try {
   const releasedMediaById = await payload.findByID({collection: 'media', id: scheduledMedia.id, user: learner, overrideAccess: false, depth: 0})
   assert.equal(releasedMediaById.id, scheduledMedia.id)
 
-  const sharedData = Buffer.from(await minimalPDF().arrayBuffer())
-  const sharedFile = {data: sharedData, mimetype: 'application/pdf', name: `s6-shared-${stamp}-${nonce}.pdf`, size: sharedData.length}
-  const sharedMedia = await payload.create({collection: 'media', overrideAccess: true, data: {course: courseId}, file: sharedFile})
+  const sharedMedia = await insertMedia(`s6-shared-${stamp}-${nonce}.pdf`)
   await payload.update({collection: 'lessons', id: ready.id, data: {attachment: sharedMedia.id}})
   const sharedScheduled = await lesson('S6 shared scheduled ' + stamp, 60, {
     publishAt: new Date(Date.now() + hour).toISOString(), attachment: sharedMedia.id,
