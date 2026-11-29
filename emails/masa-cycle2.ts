@@ -1,5 +1,5 @@
 // מסע בנשימה, cycle 2. Seeded as drafts; every text needs Aharon's approval before status=approved.
-// Source: Courses' handoff (daily copy approved for smoove). Welcome, survey and reminder copy are new drafts.
+// Source: Courses' handoff (daily copy approved for smoove). Welcome, survey and reminder copy are drafts.
 import { introWhatsAppUrl } from '../landing/site.ts'
 import { defaultSender } from './config.ts'
 import { israelWinter } from './schedule.ts'
@@ -7,8 +7,8 @@ import { israelWinter } from './schedule.ts'
 export const masaCourseSlug = 'masa-banishima'
 // Approved sender for this course's emails (the config default; env can override).
 export const masaSender = defaultSender
-// No Zoom link yet. Reminders keep this [[...]] placeholder, which blocks approval until it is replaced.
-export const zoomPlaceholder = '[[חסר: קישור הזום]]'
+// The Zoom link is sent in the WhatsApp group, not in these emails.
+export const zoomWhatsAppLine = 'קישור הזום יישלח בקבוצת הוואטסאפ לפני המפגש.'
 // The closing survey opens for every enrolled learner at the closing-email time.
 export const masaSurveyAfterOpensAt = israelWinter('2026-12-14', '12:00')
 export type SeedEmail = {key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date
@@ -23,19 +23,21 @@ export const masaCycle2Emails: SeedEmail[] = [
     subject: 'ברוכים הבאים למסע בנשימה',
     body: `היי {{firstName}},
 
-שמחים שהצטרפת ל{{courseTitle}}. המפגשים החיים מתחילים ביום שני, 7.12, בשעה 21:00, ונמשכים שבעה ערבים רצופים עד 13.12.
+שמחים שהצטרפת ל{{courseTitle}}. המפגשים החיים הם שבעה ערבים רצופים, מיום שני 7.12 עד 13.12, בשעה 21:00, בזום.
+
+ב-6.12 בשעה 20:00 מתקיים ערב מבוא חינמי בזום. קישור הזום ישותף בקבוצת הוואטסאפ.
 
 הכניסה לקורס היא עם חשבון Google של כתובת המייל שאיתה נרשמת. שם יחכו לך פרטי המפגשים, ובכל בוקר הקלטת המפגש של הערב הקודם.
 
-כל העדכונים השוטפים עוברים בקבוצת הווטסאפ: ${introWhatsAppUrl}
+כל העדכונים השוטפים עוברים בקבוצת הוואטסאפ: ${introWhatsAppUrl}
 
-נתראה במפגש הראשון.`, ...course},
+נתראה במפגש הקרוב.`, ...course},
   {key: 'opening-survey', title: 'שאלון פתיחה (7.12 12:00)', trigger: 'scheduled',
     sendAt: israelWinter('2026-12-07', '12:00'), sendUntil: israelWinter('2026-12-13', '21:00'),
     subject: 'לפני שמתחילים: שאלון פתיחה קצר',
     body: `היי {{firstName}},
 
-הערב בשעה 21:00 נפגשים למפגש הראשון של {{courseTitle}}.
+המפגש הראשון הוא ביום שני, 7.12, בשעה 21:00.
 
 לפני שמתחילים, נשמח שתמלא/י שאלון פתיחה קצר. הוא מופיע מיד בכניסה לקורס ולוקח כמה דקות.`,
     ctaLabel: 'לשאלון הפתיחה', ctaUrl: '{{courseUrl}}'},
@@ -56,8 +58,7 @@ export const masaCycle2Emails: SeedEmail[] = [
 
 בעוד חצי שעה, ב-21:00, מתחילים את מפגש ${index + 1}.
 
-קישור למפגש: ${zoomPlaceholder}`,
-    ctaLabel: 'הצטרפות למפגש', ctaUrl: zoomPlaceholder,
+${zoomWhatsAppLine}`,
   })),
   {key: 'closing-survey', title: 'שאלון סיום (14.12 12:00)', trigger: 'scheduled',
     sendAt: israelWinter('2026-12-14', '12:00'), sendUntil: israelWinter('2026-12-21', '12:00'),
@@ -66,6 +67,6 @@ export const masaCycle2Emails: SeedEmail[] = [
 
 תודה שהיית איתנו בשבעת הערבים של {{courseTitle}}.
 
-נשמח מאוד שתמלא/י שאלון סיום קצר. הוא מחכה לך בעמוד הקורס, ועוזר לנו להבין מה השתנה אצלך ולשפר את המחזור הבא.`,
+נשמח מאוד שתמלא/י שאלון סיום קצר. הוא מחכה לך בעמוד הקורס, ועוזר לנו לשפר את המחזור הבא.`,
     ctaLabel: 'לשאלון הסיום', ctaUrl: '{{courseUrl}}'},
 ]
