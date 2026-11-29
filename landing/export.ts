@@ -7,7 +7,8 @@ const handler: Endpoint['handler'] = async req => {
     SELECT p.paid_at, c.title AS course, p.payer_name, p.payer_email, p.payer_phone, p.login_email, p.outcome, p.asmachta
     FROM payments p
     LEFT JOIN courses c ON c.id = p.course_id
-    WHERE p.paid_at IS NOT NULL AND p.outcome IN ('enrolled', 'already_enrolled')
+    WHERE p.provider = 'grow' AND p.paid_at IS NOT NULL AND p.refunded_at IS NULL
+      AND p.outcome IN ('enrolled', 'already_enrolled')
     ORDER BY p.paid_at DESC, p.id DESC`)
   const labels: Record<string, string> = {enrolled: 'נרשם', already_enrolled: 'כבר היה רשום'}
   const csv = encodeStudentCsv(

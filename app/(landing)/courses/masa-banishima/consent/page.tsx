@@ -27,7 +27,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
         <h1>אישור והרשמה לתשלום</h1>
         <p className="consent-lead">אחרי האישור תועברו לדף התשלום. היכנסו אחר כך עם חשבון Google באותה כתובת אימייל.</p>
         {error ? <p className="consent-error" role="alert">{error}</p> : null}
-        <form id="consent-form" method="post" action={consentSubmitPath} className="consent-form" noValidate>
+        <form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">
           <label className="consent-safety">
             <input type="checkbox" name="safety" value="on" required />
             <span>{safetyWording}</span>
