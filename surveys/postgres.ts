@@ -3,13 +3,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
 import {
-  defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner,
+  afterSurveyOpen, defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner,
   type Question, type ReportRow, type Stage,
 } from './domain'
 
-type Survey = {survey_enabled: boolean; survey_required: boolean; questions: Question[] | null; locked: boolean}
+type Survey = {survey_enabled: boolean; survey_required: boolean; survey_after_opens_at: Date | null; questions: Question[] | null; locked: boolean}
 const configuration = `
-  SELECT c.survey_enabled, c.survey_required,
+  SELECT c.survey_enabled, c.survey_required, c.survey_after_opens_at,
     COALESCE(first.questions, c.survey_questions) AS questions, first.questions IS NOT NULL AS locked
   FROM courses c LEFT JOIN LATERAL (
     SELECT questions FROM survey_responses WHERE course_id=c.id AND answers IS NOT NULL ORDER BY id LIMIT 1
@@ -22,7 +22,7 @@ function version(questions: Question[]) {
 
 type Reader = Pick<Pool, 'query'>
 
-async function learnerState(db: Reader, userId: number, courseId: number) {
+async function learnerState(db: Reader, userId: number, courseId: number, now: Date = new Date()) {
   const {rows: [row]} = await db.query<Survey & {before_resolved: boolean; after_submitted: boolean; completed: boolean}>(`
     SELECT s.*,
       EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='before') AS before_resolved,
@@ -32,7 +32,7 @@ async function learnerState(db: Reader, userId: number, courseId: number) {
   if (!row || (!row.survey_enabled && !row.locked)) return null
   const questions = row.questions ?? defaultQuestions
   return {questions, version: version(questions), beforeResolved: row.before_resolved, afterSubmitted: row.after_submitted,
-    ...surveyGates(row.survey_required ?? true, row.before_resolved, row.completed, row.after_submitted)}
+    ...surveyGates(row.survey_required ?? true, row.before_resolved, afterSurveyOpen(row.completed, row.survey_after_opens_at, now), row.after_submitted)}
 }
 
 // Serialize with progress for the same learner and with first submissions across the course.

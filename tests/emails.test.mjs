@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {defaultSender, readEmailConfig, senderSettings} from '../emails/config.ts'
+import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
+import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomPlaceholder} from '../emails/masa-cycle2.ts'
+import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
+import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
+import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
+
+const secret = 'synthetic-link-secret-0123456789abcdef'
+const at = iso => new Date(iso)
+
+test('email sending defaults off and validates its settings', () => {
+  assert.deepEqual(readEmailConfig({}), {enabled: false, provider: 'log', allowlist: null})
+  assert.throws(() => readEmailConfig({EMAIL_SENDING_ENABLED: 'yes'}), /true or false/)
+  assert.throws(() => readEmailConfig({EMAIL_SENDING_ENABLED: 'true', SERVER_URL: 'https://x.invalid'}), /EMAIL_LINK_SECRET/)
+  assert.throws(() => readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: 'short', SERVER_URL: 'https://x.invalid'}), /32/)
+  const dry = readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid/'})
+  assert.equal(dry.provider, 'log')
+  assert.equal(dry.serverURL, 'https://x.invalid')
+  assert.equal(emailProvider(dry).dryRun, true)
+  const base = {EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid', EMAIL_PROVIDER: 'brevo'}
+  assert.throws(() => readEmailConfig(base), /BREVO_API_KEY/)
+  const defaults = readEmailConfig({...base, BREVO_API_KEY: 'k'})
+  assert.deepEqual(defaults.from, {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'})
+  assert.equal(defaults.replyTo, 'the.digital.reality.space@gmail.com')
+  assert.deepEqual(senderSettings({}), {from: {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'}, replyTo: 'the.digital.reality.space@gmail.com', warnings: []})
+  const noReply = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_REPLY_TO: ''})
+  assert.equal('replyTo' in noReply, false, 'an explicitly empty EMAIL_REPLY_TO sends without a reply-to')
+  assert.equal(senderSettings({EMAIL_REPLY_TO: '  '}).replyTo, null)
+  assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_REPLY_TO: 'not-an-email'}), /EMAIL_REPLY_TO/)
+  assert.deepEqual(masaSender, defaultSender)
+  const overridden = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'other@example.invalid', EMAIL_FROM_NAME: 'Other', EMAIL_REPLY_TO: 'reply@example.invalid'})
+  assert.deepEqual([overridden.from, overridden.replyTo], [{email: 'other@example.invalid', name: 'Other'}, 'reply@example.invalid'])
+  assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'not-an-email'}), /EMAIL_FROM_ADDRESS/)
+  assert.throws(() => readEmailConfig({...base, SERVER_URL: 'http://x.invalid', BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test'}), /https/)
+  assert.equal(readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'http://127.0.0.1:8866'}).provider, 'log', 'http is allowed for the dry run only')
+  const live = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test', EMAIL_ALLOWLIST: ' A@Example.invalid ,b@example.invalid'})
+  assert.deepEqual(live.allowlist, ['a@example.invalid', 'b@example.invalid'])
+  assert.throws(() => readEmailConfig({EMAIL_ALLOWLIST: 'not-an-email'}), /ALLOWLIST/)
+})
+
+test('unsubscribe links are signed per learner and course', () => {
+  const link = new URL(unsubscribeUrl('https://x.invalid', secret, 7, 3))
+  assert.equal(link.pathname, '/emails/unsubscribe')
+  assert.deepEqual(verifyUnsubscribe(secret, link.searchParams), {userId: 7, courseId: 3})
+  link.searchParams.set('c', '4')
+  assert.equal(verifyUnsubscribe(secret, link.searchParams), null)
+  assert.equal(verifyUnsubscribe('another-synthetic-secret-0123456789', new URL(unsubscribeUrl('https://x.invalid', secret, 7, 3)).searchParams), null)
+  assert.equal(verifyUnsubscribe(secret, new URLSearchParams('u=x&c=1&t=abc')), null)
+  assert.equal(courseUrl('https://x.invalid', 3), 'https://x.invalid/learn/3')
+})
+
+test('rendering is RTL, escapes values and always carries the unsubscribe footer', () => {
+  const vars = {...sampleVars('מסע <בדיקה>'), firstName: '<b>דנה</b>'}
+  const email = renderEmail({subject: 'שלום {{firstName}}', body: 'שורה {{firstName}}\nשנייה\n\nקישור https://example.invalid/a', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'}, vars)
+  assert.equal(email.subject, 'שלום <b>דנה</b>')
+  assert.match(email.html, /<html lang="he" dir="rtl">/)
+  assert.doesNotMatch(email.html, /<b>דנה<\/b>/)
+  assert.match(email.html, /&lt;b&gt;דנה&lt;\/b&gt;/)
+  assert.match(email.html, /<br>/)
+  assert.match(email.html, /href="https:\/\/example.invalid\/a"/)
+  assert.match(email.html, /href="https:\/\/example.invalid\/learn\/1"/)
+  assert.match(email.html, /href="https:\/\/example.invalid\/emails\/unsubscribe"/)
+  assert.match(email.text, /כניסה: https:\/\/example.invalid\/learn\/1/)
+  assert.match(email.text, /להפסקת המיילים מהקורס: https:\/\/example.invalid\/emails\/unsubscribe/)
+  const unsafe = renderEmail({subject: 's', body: 'b', ctaLabel: 'x', ctaUrl: 'javascript:alert(1)'}, sampleVars())
+  assert.doesNotMatch(unsafe.html, /javascript:/)
+  assert.equal(firstName('  נועה  כהן '), 'נועה')
+  assert.equal(firstName(null), '')
+  assert.equal(firstName('dana@example.invalid'), '')
+  const anonymous = renderEmail({subject: 'שלום {{firstName}}!', body: 'היי {{firstName}},\nשורה'}, {...sampleVars(), firstName: ''})
+  assert.equal(anonymous.subject, 'שלום!')
+  assert.match(anonymous.text, /^היי,\nשורה/)
+})
+
+test('approval is blocked by missing details, unknown fields and broken buttons', () => {
+  assert.deepEqual(contentProblems({subject: 'a', body: 'b {{courseTitle}}', ctaLabel: 'c', ctaUrl: '{{courseUrl}}'}), [])
+  assert.equal(contentProblems({subject: 'a', body: 'זום: [[חסר: קישור]]'}).length, 1)
+  assert.deepEqual(unknownPlaceholders('{{firstName}} {{zoom}} {{ zoom }}'), ['zoom'])
+  assert.equal(contentProblems({subject: 'a', body: 'b', ctaLabel: 'c'}).length, 1)
+  assert.equal(contentProblems({subject: 'a', body: 'b', ctaLabel: 'c', ctaUrl: 'not a url'}).length, 1)
+  assert.equal(contentProblems({subject: '', body: ''}).length, 2)
+})
+
+test('send windows include late enrollees until they close', () => {
+  const scheduled = {trigger: 'scheduled', sendAt: at('2026-12-07T10:00:00Z'), sendUntil: null, notBefore: null}
+  assert.equal(windowEnd(scheduled).toISOString(), '2026-12-07T22:00:00.000Z')
+  assert.equal(isOpen(scheduled, at('2026-12-07T09:59:00Z')), false)
+  assert.equal(isOpen(scheduled, at('2026-12-07T10:00:00Z')), true)
+  assert.equal(isOpen(scheduled, at('2026-12-07T22:00:00Z')), false)
+  assert.equal(qualifies(scheduled, at('2026-12-07T15:00:00Z'), at('2026-12-07T15:05:00Z')), true)
+  const welcome = {trigger: 'enrollment', sendAt: null, sendUntil: null, notBefore: at('2026-12-01T00:00:00Z')}
+  assert.equal(qualifies(welcome, at('2026-11-30T00:00:00Z'), at('2026-12-02T00:00:00Z')), false)
+  assert.equal(qualifies(welcome, at('2026-12-01T00:00:00Z'), at('2026-12-02T00:00:00Z')), true)
+  assert.equal(israelWinter('2026-12-08', '08:00').toISOString(), '2026-12-08T06:00:00.000Z')
+})
+
+test('cycle 2 schedule matches the agreed dates and keeps placeholders for missing details', () => {
+  const byKey = Object.fromEntries(masaCycle2Emails.map(email => [email.key, email]))
+  assert.equal(masaCycle2Emails.length, 17)
+  assert.equal(new Set(masaCycle2Emails.map(email => email.key)).size, 17)
+  assert.equal(byKey.welcome.trigger, 'enrollment')
+  assert.equal(byKey['opening-survey'].sendAt.toISOString(), '2026-12-07T10:00:00.000Z')
+  assert.equal(byKey['day-1'].sendAt.toISOString(), '2026-12-08T06:00:00.000Z')
+  assert.equal(byKey['day-7'].sendAt.toISOString(), '2026-12-14T06:00:00.000Z')
+  assert.equal(byKey['day-3'].body, 'הקלטת מפגש מספר 3 מחכה לכם בקורס. נתראה הערב ב-21:00!')
+  assert.equal(byKey['day-7'].body, 'הקלטת המפגש האחרון מחכה לכם בקורס.')
+  assert.equal(byKey['reminder-1'].sendAt.toISOString(), '2026-12-07T18:30:00.000Z')
+  assert.equal(byKey['reminder-7'].sendUntil.toISOString(), '2026-12-13T19:00:00.000Z')
+  assert.equal(byKey['closing-survey'].sendAt.toISOString(), '2026-12-14T10:00:00.000Z')
+  for (const email of masaCycle2Emails) {
+    assert.doesNotMatch(email.body + (email.ctaUrl ?? ''), /smoove|vp4\.me|vp-fr/i)
+    assert.deepEqual(unknownPlaceholders(email.subject + email.body + (email.ctaUrl ?? '')), [])
+  }
+  for (let n = 1; n <= 7; n++) {
+    const reminder = byKey[`reminder-${n}`]
+    assert.ok(reminder.body.includes(zoomPlaceholder) && reminder.ctaUrl === zoomPlaceholder)
+    assert.ok(contentProblems(reminder).length > 0, 'reminders stay blocked until the Zoom link exists')
+  }
+  assert.deepEqual(contentProblems(byKey['day-1']), [])
+  assert.deepEqual(contentProblems(byKey['closing-survey']), [], 'closing survey only waits for copy approval')
+  assert.equal(masaSurveyAfterOpensAt.getTime(), byKey['closing-survey'].sendAt.getTime())
+})
+
+test('Brevo adapter sends RTL content with idempotency and unsubscribe headers and classifies outcomes', async () => {
+  const config = {enabled: true, provider: 'brevo', apiKey: 'synthetic-key', from: {email: 'course@example.invalid', name: 'Course'}, allowlist: null}
+  const calls = []
+  const ok = brevoProvider(config, async (url, init) => { calls.push({url, init}); return new Response(JSON.stringify({messageId: '<m1@x>'}), {status: 201}) })
+  const email = {...renderEmail({subject: 's', body: 'b'}, sampleVars()), to: {email: 'learner@example.invalid', name: 'L'}, unsubscribeUrl: 'https://x.invalid/u', tags: ['day-1'],
+    idempotencyKey: '00000000-0000-4000-8000-000000000001'}
+  assert.deepEqual(await ok.send(email), {ok: true, messageId: '<m1@x>'})
+  const sent = JSON.parse(calls[0].init.body)
+  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email')
+  assert.equal(calls[0].init.headers['api-key'], 'synthetic-key')
+  assert.equal(sent.headers.idempotencyKey, email.idempotencyKey)
+  assert.equal(sent.headers['List-Unsubscribe'], '<https://x.invalid/u>')
+  assert.equal(sent.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
+  assert.match(sent.htmlContent, /dir="rtl"/)
+  assert.equal('replyTo' in sent, false, 'no replyTo field when the reply-to is empty')
+  const withReply = brevoProvider({...config, replyTo: 'reply@example.invalid'}, async (url, init) => { calls.push({url, init}); return new Response('{}', {status: 201}) })
+  await withReply.send(email)
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body).replyTo, {email: 'reply@example.invalid'})
+  const status = (code, body = {}) => brevoProvider(config, async () => new Response(JSON.stringify(body), {status: code}))
+  assert.deepEqual(await status(429).send(email), {ok: false, code: 'http_429', outcome: 'retry'})
+  assert.deepEqual(await status(400).send(email), {ok: false, code: 'http_400', outcome: 'rejected'})
+  assert.deepEqual(await status(500).send(email), {ok: false, code: 'http_500', outcome: 'unknown'})
+  assert.deepEqual(await status(503).send(email), {ok: false, code: 'http_503', outcome: 'unknown'})
+  assert.deepEqual(await status(400, {code: 'duplicate_parameter'}).send(email), {ok: true, messageId: null, note: 'duplicate_idempotency_key'})
+  const failing = error => brevoProvider(config, async () => { throw error })
+  const refused = Object.assign(new TypeError('fetch failed'), {cause: Object.assign(new Error('refused'), {code: 'ECONNREFUSED'})})
+  assert.deepEqual(await failing(refused).send(email), {ok: false, code: 'connect_failed', outcome: 'retry'})
+  const timeout = Object.assign(new Error('timed out'), {name: 'TimeoutError'})
+  assert.deepEqual(await failing(timeout).send(email), {ok: false, code: 'timeout', outcome: 'unknown'})
+  const reset = Object.assign(new TypeError('fetch failed'), {cause: Object.assign(new Error('reset'), {code: 'ECONNRESET'})})
+  assert.deepEqual(await failing(reset).send(email), {ok: false, code: 'network_error', outcome: 'unknown'})
+  assert.equal(classifyNetworkError(new Error('anything')).outcome, 'unknown')
+})

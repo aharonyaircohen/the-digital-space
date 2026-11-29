@@ -83,6 +83,22 @@ try {
     {idempotency_key: `survey_before_submitted:${actor.id}:${course.id}`, payload: {}},
     {idempotency_key: `survey_after_submitted:${actor.id}:${course.id}`, payload: {}},
   ])
+  // A course-level opening date opens the after survey for enrolled learners who have not completed the course.
+  const pending = () => readLearnerSurvey(db, optional.id, course.id)
+  const submitAfter = () => submitSurvey(db, optional, course.id, 'after', {skip: false, answers: [4, ''], version: form.version})
+  assert.equal((await pending())?.showAfter, false)
+  assert.equal(await submitAfter(), 'forbidden')
+  const opensAt = new Date(Date.now() + 3_600_000)
+  await payload.update({collection: 'courses', id: course.id, data: {surveyAfterOpensAt: opensAt.toISOString()}})
+  assert.equal((await pending())?.showAfter, false)
+  assert.equal(await submitAfter(), 'forbidden')
+  assert.equal((await readLearnerSurvey(db, optional.id, course.id, new Date(opensAt.getTime() + 1000)))?.showAfter, true)
+  await payload.update({collection: 'courses', id: course.id, data: {surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString()}})
+  assert.equal((await pending())?.showAfter, true)
+  assert.equal(await submitSurvey(db, outsider, course.id, 'after', {skip: false, answers: [4, ''], version: form.version}), 'forbidden')
+  assert.equal(await submitAfter(), 'ok')
+  assert.equal((await pending())?.showAfter, false)
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM domain_events WHERE idempotency_key=$1", [`survey_after_submitted:${optional.id}:${course.id}`])).rows[0].n, 1)
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
   assert.equal(await submit('after', [1, '']), 'forbidden')
   const race = await payload.create({collection: 'courses', data: {

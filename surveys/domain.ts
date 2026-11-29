@@ -38,8 +38,17 @@ export function readAnswers(questions: Question[], values: unknown): Answer[] | 
   return result
 }
 
-export function surveyGates(required: boolean, beforeResolved: boolean, completed: boolean, afterSubmitted: boolean) {
-  return {showBefore: !beforeResolved, allowSkip: !required && !beforeResolved, showAfter: completed && !afterSubmitted}
+export function surveyGates(required: boolean, beforeResolved: boolean, afterOpen: boolean, afterSubmitted: boolean) {
+  return {showBefore: !beforeResolved, allowSkip: !required && !beforeResolved, showAfter: afterOpen && !afterSubmitted}
+}
+
+// The after survey opens on first course completion, or for every enrolled learner once the
+// course's optional opening date has passed.
+export function afterSurveyOpen(completed: boolean, opensAt: Date | string | null | undefined, now: Date = new Date()) {
+  if (completed) return true
+  if (!opensAt) return false
+  const date = opensAt instanceof Date ? opensAt : new Date(opensAt)
+  return !Number.isNaN(date.getTime()) && now >= date
 }
 
 export function submissionStatus(

@@ -246,6 +246,7 @@ export const Enrollments: CollectionConfig = {
   fields: [
     {name:'revokedAt',type:'date',label:'מועד ביטול גישה',admin:{readOnly:true}},
     {name:'revokedReason',type:'text',label:'סיבת ביטול גישה',admin:{readOnly:true}},
+    {name:'emailsUnsubscribedAt',type:'date',label:'הסרה ממיילי הקורס',admin:{readOnly:true}},
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true},
     {name: 'user', type: 'relationship', label: 'לומד', relationTo: 'users', required: true,
      filterOptions: {role: {equals: 'learner'}}},

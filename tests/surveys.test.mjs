@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
+import {afterSurveyOpen, defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
 
 const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
 const row = (before, after) => ({name: 'לומד', email: 'learner@example.invalid', before, after})
@@ -54,4 +54,15 @@ test('survey stage replays are acknowledged and cannot change a resolved submiss
   assert.equal(submissionStatus(state, 'after', false), 'new')
   assert.equal(submissionStatus(state, 'after', true), 'forbidden')
   assert.equal(submissionStatus({...state, afterSubmitted: true, showAfter: false}, 'after', false), 'replay')
+})
+
+test('the after survey opens on completion or from the course opening date', () => {
+  const opens = new Date('2026-12-14T10:00:00Z')
+  assert.equal(afterSurveyOpen(true, null), true)
+  assert.equal(afterSurveyOpen(false, null), false)
+  assert.equal(afterSurveyOpen(false, opens, new Date('2026-12-14T09:59:59Z')), false)
+  assert.equal(afterSurveyOpen(false, opens, new Date('2026-12-14T10:00:00Z')), true)
+  assert.equal(afterSurveyOpen(false, opens.toISOString(), new Date('2026-12-15T00:00:00Z')), true)
+  assert.equal(afterSurveyOpen(false, 'not a date', new Date('2026-12-15T00:00:00Z')), false)
+  assert.equal(afterSurveyOpen(true, opens, new Date('2026-12-01T00:00:00Z')), true)
 })
