@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {afterSurveyOpen, defaultQuestions, readAnswers, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
+import {afterSurveyOpen, defaultQuestions, pairQuestions, questionRequired, readAnswers, resolveEnvelope, scaleRange, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
+import {masaClosingEnvelope, masaClosingQuestions, masaOpeningEnvelope, masaOpeningQuestions, surveyDisplayName} from '../surveys/masa-cycle2.ts'
 
 const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
 const row = (before, after) => ({name: 'לומד', email: 'learner@example.invalid', before, after})
@@ -65,4 +66,104 @@ test('the after survey opens on completion or from the course opening date', () 
   assert.equal(afterSurveyOpen(false, opens.toISOString(), new Date('2026-12-15T00:00:00Z')), true)
   assert.equal(afterSurveyOpen(false, 'not a date', new Date('2026-12-15T00:00:00Z')), false)
   assert.equal(afterSurveyOpen(true, opens, new Date('2026-12-01T00:00:00Z')), true)
+})
+
+test('scale ranges default to 1–5 and accept a 0–10 scale', () => {
+  assert.deepEqual(scaleRange({}), {min: 1, max: 5, scores: [1, 2, 3, 4, 5]})
+  assert.deepEqual(scaleRange({min: 0, max: 10}).scores, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  const wide = [{kind: 'scale', label: 'הרגשה', low: 'לא טובה', high: 'טובה', min: 0, max: 10, required: false}]
+  assert.ok(validQuestions(wide))
+  assert.deepEqual(readAnswers(wide, [0]), [0])
+  assert.deepEqual(readAnswers(wide, [10]), [10])
+  assert.equal(readAnswers(wide, [11]), null)
+  assert.deepEqual(readAnswers(wide, [null]), [null])
+  assert.equal(readAnswers([{...wide[0], required: true}], [null]), null)
+  assert.equal(validQuestions([{kind: 'scale', label: 'שאלה', low: 'א', high: 'ב', min: 0, max: 11}]), false)
+  assert.equal(validQuestions([{kind: 'scale', label: 'שאלה', low: 'א', high: 'ב', min: 5, max: 5}]), false)
+})
+
+test('choice questions validate against the option list and stay optional by default', () => {
+  const questions = [
+    {kind: 'scale', label: 'דירוג', low: 'נמוך', high: 'גבוה'},
+    {kind: 'choice', label: 'עניין בהמשך', options: ['כן', 'אולי – אשמח לשמוע פרטים', 'לא כרגע'], placeholder: 'בחירה'},
+  ]
+  assert.ok(validQuestions(questions))
+  assert.equal(questionRequired(questions[1]), false)
+  assert.deepEqual(readAnswers(questions, [3, 'כן']), [3, 'כן'])
+  assert.deepEqual(readAnswers(questions, [3, '']), [3, null])
+  assert.equal(readAnswers(questions, [3, 'אחר']), null)
+  assert.equal(readAnswers([{...questions[1], required: true, kind: 'choice'}, questions[0]].slice(0, 1), ['']), null)
+  assert.equal(validQuestions([{kind: 'choice', label: 'רק בחירה', options: ['א', 'ב']}]), false)
+})
+
+test('opening and closing question sets pair the shared rating questions by label or key', () => {
+  const before = [
+    {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+    {kind: 'text', label: 'עוד משהו', required: false},
+  ]
+  const after = [
+    {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+    {kind: 'choice', label: 'בכמה מפגשים', options: ['0', '1', '2'], required: false},
+    {kind: 'text', label: 'מה היית משנה', required: false},
+  ]
+  assert.deepEqual(pairQuestions(before, after), {pairs: [{key: 'scale:רוגע', beforeIndex: 0, afterIndex: 0}], beforeOnly: [1], afterOnly: [1, 2]})
+  const report = surveyReport(before, [row([8, 'הערה'], [9, '2', 'כלום'])], after)
+  assert.equal(report.questions[0].kind, 'scale')
+  assert.deepEqual(report.questions[0].paired, {before: 8, after: 9, delta: 1})
+  assert.equal(report.questions[0].scores.length, 11)
+  assert.equal(report.questions[1].stage, 'before')
+  assert.equal(report.questions[1].answers[0].before, 'הערה')
+  assert.equal(report.questions[2].stage, 'after')
+  assert.equal(report.questions[2].answers[0].after, '2')
+  const keyed = [{kind: 'scale', label: 'אחר', low: 'א', high: 'ב', key: 'calm', min: 0, max: 10}]
+  assert.equal(pairQuestions(keyed, [{...keyed[0], label: 'שם שונה'}]).pairs[0].key, 'calm')
+})
+
+test('envelope copy falls back to the current headings and submit label', () => {
+  assert.deepEqual(resolveEnvelope('before', null), {title: 'סקר לפני תחילת הקורס', intro: '', thanks: '', submitLabel: 'שליחת הסקר'})
+  assert.equal(resolveEnvelope('after', {title: 'דממה', submitLabel: 'שליחה'}).title, 'דממה')
+  assert.equal(resolveEnvelope('after', {title: '  ', intro: 'היי'}).intro, 'היי')
+})
+
+test('masa-banishima seed questions match smoove and pair nine rating items', () => {
+  assert.equal(surveyDisplayName, 'מסע בנשימה')
+  assert.ok(validQuestions(masaOpeningQuestions))
+  assert.ok(validQuestions(masaClosingQuestions))
+  assert.equal(masaOpeningQuestions.length, 10)
+  assert.equal(masaClosingQuestions.length, 17)
+  const {pairs, beforeOnly, afterOnly} = pairQuestions(masaOpeningQuestions, masaClosingQuestions)
+  assert.equal(pairs.length, 9)
+  assert.deepEqual(beforeOnly, [9])
+  assert.equal(afterOnly.length, 8)
+  assert.equal(masaOpeningQuestions[0].min, 0)
+  assert.equal(masaOpeningQuestions[0].max, 10)
+  assert.equal(questionRequired(masaOpeningQuestions[0]), false)
+  assert.equal(masaClosingQuestions[10].kind, 'choice')
+  assert.deepEqual(masaClosingQuestions[10].options, ['0', '1', '2', '3', '4', '5', '6', '7'])
+  assert.match(masaClosingQuestions[10].label, /מ־7/)
+  assert.equal(masaOpeningEnvelope.title, 'מסע בנשימה - שאלון פתיחה')
+  assert.equal(masaClosingEnvelope.title, 'מסע בנשימה - שאלון סיום')
+  assert.match(masaOpeningEnvelope.thanks, /למסע בנשימה/)
+  assert.match(masaClosingEnvelope.intro, /במסע בנשימה/)
+  assert.doesNotMatch(masaOpeningQuestions.map(q => q.label).join('\n'), /דממה חיה/)
+  assert.doesNotMatch(masaClosingQuestions.map(q => q.label).join('\n'), /דממה חיה/)
+  assert.match(masaClosingEnvelope.intro, /התשובות נשמרות בסמוב/)
+})
+
+test('different rating ranges are reported separately, even with a shared pair key', () => {
+  const before = [{...defaultQuestions[0], key: 'same'}]
+  const after = [{...before[0], min: 0, max: 10}]
+  assert.deepEqual(pairQuestions(before, after), {pairs: [], beforeOnly: [0], afterOnly: [0]})
+  const report = surveyReport(before, [row([5], [10])], after)
+  assert.deepEqual(report.questions.map(question => [question.stage, question.all.delta]), [['before', null], ['after', null]])
+  assert.equal(report.questions[0].beforeDistribution[4], 1)
+  assert.equal(report.questions[1].afterDistribution[10], 1)
+  assert.equal(pairQuestions(before, [{...before[0], min: 1, max: 5}]).pairs.length, 1)
+})
+
+test('shared survey questions keep interleaved text and ratings in their original positions', () => {
+  const interleaved = [defaultQuestions[0], {kind: 'text', label: 'משוב'}, {...defaultQuestions[0], label: 'דירוג נוסף'}]
+  const report = surveyReport(interleaved, [row([1, 'before', 2], [3, 'after', 4])])
+  assert.deepEqual(report.questions.map(question => question.label), interleaved.map(question => question.label))
+  assert.deepEqual(report.questions[1].answers, [{name: 'לומד', email: 'learner@example.invalid', before: 'before', after: 'after'}])
 })

@@ -27,7 +27,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (survey?.showBefore) return <PortalFrame signedIn>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
-    <CourseSurvey courseId={course.id} stage="before" {...survey} />
+    <CourseSurvey courseId={course.id} stage="before" questions={survey.beforeQuestions} version={survey.versions.before} allowSkip={survey.allowSkip} envelope={survey.envelopes.before} />
   </PortalFrame>
   const [lessons, progressRows] = await Promise.all([
     orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
@@ -48,7 +48,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
-    {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" {...survey} />}
+    {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
       <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>

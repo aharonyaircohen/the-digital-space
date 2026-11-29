@@ -5,7 +5,7 @@ import { surveyEndpoints } from '../surveys/endpoints'
 import config from '../payload.config'
 import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
-import { defaultQuestions, type Stage } from '../surveys/domain'
+import { defaultQuestions, surveyReport, type Stage } from '../surveys/domain'
 import { readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey } from '../surveys/postgres'
 
 const payload = await getPayload({config})
@@ -14,9 +14,10 @@ const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
 const lockError = {code: '23514', constraint: 'courses_survey_response_lock'}
 try {
   const course = await payload.create({collection: 'courses', data: {
-    title: 'Survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
+    title: 'Survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions, surveyQuestionsAfter: [],
   }})
   assert.equal(course.surveyRequired, true)
+  assert.deepEqual((await db.query('SELECT survey_questions_after FROM courses WHERE id=$1', [course.id])).rows[0]?.survey_questions_after, [])
   const lesson = await payload.create({collection: 'lessons', data: {
     course: course.id, title: 'Survey lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   }})
@@ -28,8 +29,10 @@ try {
   const optional = await learner('survey-skippable', true)
   const outsider = await learner('survey-unenrolled', false)
   const form = (await readLearnerSurvey(db, actor.id, course.id))!
+  assert.deepEqual(form.afterQuestions, form.beforeQuestions, 'an empty closing list reuses the opening questions')
+  assert.equal(form.versions.after, form.versions.before)
   const submit = (stage: Stage, answers: unknown, skip = false) =>
-    submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.version})
+    submitSurvey(db, actor, course.id, stage, {answers, skip, version: form.versions[stage]})
   const progress = (action: 'view' | 'complete' | 'undo') => writeProgress(db, actor, course.id, lesson.id, action)
   assert.equal(await submit('before', [2, '=cmd']), 'forbidden')
   await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
@@ -71,12 +74,18 @@ try {
   }
   const json = await requestReport(admin, false)
   assert.equal(json.status, 200)
-  assert.equal((await json.json()).questions[0].paired.delta, -1)
+  const results = (await json.json()).questions
+  assert.equal(results[0].paired.delta, -1)
+  assert.equal(results.length, 2)
+  assert.deepEqual(results[1].answers.map(({before, after}: {before: string; after: string | null}) => [before, after]), [['=cmd', null]])
   const csv = await requestReport(admin, true)
   assert.equal(csv.status, 200)
   assert.match(csv.headers.get('content-type') ?? '', /^text\/csv/)
   const bytes = Buffer.from(await csv.arrayBuffer())
   assert.deepEqual(bytes.subarray(0, 3), Buffer.from([0xef, 0xbb, 0xbf]))
+  const [header] = bytes.toString('utf8').split('\r\n')
+  const label = defaultQuestions[0].label
+  assert.equal(header, `\uFEFF"שם","דוא״ל","לפני: ${label}","אחרי: ${label}","שינוי: ${label}","לפני: משוב","אחרי: משוב"`)
   assert.match(bytes.toString('utf8'), /,2,1,-1,"'=cmd",""\r\n/)
   const {rows: events} = await db.query("SELECT idempotency_key, payload FROM domain_events WHERE course_id=$1 AND type IN ('survey_before_submitted','survey_after_submitted') ORDER BY id", [course.id])
   assert.deepEqual(events, [
@@ -101,6 +110,66 @@ try {
   assert.equal((await db.query("SELECT count(*)::int AS n FROM domain_events WHERE idempotency_key=$1", [`survey_after_submitted:${optional.id}:${course.id}`])).rows[0].n, 1)
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
   assert.equal(await submit('after', [1, '']), 'forbidden')
+
+  const split = await payload.create({collection: 'courses', data: {
+    title: 'Split survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyRequired: false,
+    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    surveyBeforeTitle: 'פתיחה מותאמת', surveyBeforeSubmitLabel: 'שליחה והמשך',
+    surveyQuestions: [
+      {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+      {kind: 'text', label: 'עוד משהו', required: false},
+    ],
+    surveyQuestionsAfter: [
+      {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
+      {kind: 'choice', label: 'המשך', options: ['כן', 'לא'], placeholder: 'בחירה', required: false},
+    ],
+  }})
+  await payload.create({collection: 'lessons', data: {
+    course: split.id, title: 'Split lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  await payload.update({collection: 'courses', id: split.id, data: {state: 'published'}})
+  const splitLearner = {id: (await enrollStudent(db, {email: 'survey-split@example.invalid', name: 'survey-split', source: 'manual',
+    courseIds: [split.id]})).studentId!, role: 'learner'}
+  const splitForm = (await readLearnerSurvey(db, splitLearner.id, split.id))!
+  assert.equal(splitForm.envelopes.before.title, 'פתיחה מותאמת')
+  assert.equal(splitForm.envelopes.before.submitLabel, 'שליחה והמשך')
+  assert.equal(await submitSurvey(db, splitLearner, split.id, 'before', {skip: false, answers: [0, 'הערה'], version: splitForm.versions.before}), 'ok')
+  assert.equal(await submitSurvey(db, splitLearner, split.id, 'after', {skip: false, answers: [10, 'כן'], version: splitForm.versions.after}), 'ok')
+  const splitReport = await readSurveyReport(db, split.id)
+  const splitJson = surveyReport(splitReport!.beforeQuestions, splitReport!.rows, splitReport!.afterQuestions)
+  const scale = splitJson.questions[0]
+  assert.equal(scale.kind, 'scale')
+  assert.ok('paired' in scale && scale.kind === 'scale')
+  if (!('paired' in scale) || scale.kind !== 'scale') throw new Error('expected paired scale')
+  assert.deepEqual(scale.paired, {before: 0, after: 10, delta: 10})
+  assert.equal(scale.scores[0], 0)
+  const beforeText = splitJson.questions[1]
+  const afterChoice = splitJson.questions[2]
+  assert.ok(beforeText && 'answers' in beforeText && beforeText.answers?.[0])
+  assert.ok(afterChoice && 'answers' in afterChoice && afterChoice.answers?.[0])
+  assert.equal(beforeText.answers?.[0]?.before, 'הערה')
+  assert.equal(afterChoice.answers?.[0]?.after, 'כן')
+  await assert.rejects(payload.update({collection: 'courses', id: split.id,
+    data: {surveyQuestionsAfter: [{kind: 'scale', label: 'אחר', low: 'א', high: 'ב'}]}}), /לא ניתן לכבות/)
+  // Direct SQL must hit the same lock as lockSurveyEdits: both question sets and the envelope
+  // are guarded, and an envelope-only UPDATE must still fire the trigger.
+  await assert.rejects(
+    db.query('UPDATE courses SET survey_questions_after=$1::jsonb WHERE id=$2',
+      [JSON.stringify([{kind: 'text', label: 'שאלת סיום חדשה'}]), split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_before_title='כותרת חדשה' WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_after_submit_label='שליחה חדשה' WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_questions=jsonb_set(survey_questions, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_questions_after=jsonb_set(survey_questions_after, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
+  )
+
   const race = await payload.create({collection: 'courses', data: {
     title: 'First survey response race', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,
   }})
