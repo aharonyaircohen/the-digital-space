@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {getPayload} from 'payload'
+import config from '../payload.config'
+import {loadCourseOverview, type CourseOverview} from '../admin/course-overview'
+import {enrollStudent} from '../students/postgres'
+
+const payload = await getPayload({config})
+const db = payload.db.pool
+const stamp = Date.now().toString(36)
+const nonce = randomBytes(3).toString('hex')
+const paidAt = new Date('2026-11-29T18:00:00.000Z')
+const questions = JSON.stringify([{kind: 'scale', label: 'שאלה סינתטית', low: 'נמוך', high: 'גבוה', min: 0, max: 10}])
+
+const emailOf = (label: string) => `s2-${label}-${stamp}-${nonce}@example.invalid`
+
+async function learner(label: string, courseId: number) {
+  const result = await enrollStudent(db, {
+    email: emailOf(label), name: 'לומד סינתטי ' + label, source: 'manual', courseIds: [courseId],
+  })
+  assert.ok(result.studentId)
+  return result.studentId
+}
+
+async function insertConsent(courseId: number, email: string) {
+  await db.query(
+    `INSERT INTO course_consents (first_name, last_name, email, course_id, slug, wording_version, wording, created_at, updated_at)
+     VALUES ('סינתטי', 'בדיקה', $1, $2, 's2-overview', 'v1', 'synthetic wording', now(), now())`,
+    [email, courseId],
+  )
+}
+
+async function insertPayment(fields: {
+  provider: 'grow' | 'coupon'
+  transactionId: string
+  courseId: number
+  email: string
+  paidAt: Date | null
+  refundedAt?: Date | null
+  outcome?: string
+}) {
+  await db.query(
+    `INSERT INTO payments (
+       provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id,
+       outcome, approve_status, paid_at, refunded_at)
+     VALUES ($1, $2, 's2-proof', 'לומד סינתטי', $3, $3, $4, $5, 'not_configured', $6, $7)`,
+    [
+      fields.provider, fields.transactionId, fields.email, fields.courseId,
+      fields.outcome ?? 'enrolled', fields.paidAt, fields.refundedAt ?? null,
+    ],
+  )
+}
+
+function assertNoPii(value: unknown, emails: string[]) {
+  const json = JSON.stringify(value)
+  for (const email of emails) assert.equal(json.includes(email), false, 'overview leaked ' + email)
+  assert.equal(/@example\.invalid/.test(json), false)
+}
+
+try {
+  const empty = await payload.create({collection: 'courses', data: {title: 'S2 empty ' + stamp, format: 'document', state: 'draft'}})
+  const emptyOverview = await loadCourseOverview(db, empty.id as number)
+  assert.equal(emptyOverview.elapsedMs < 300, true, 'empty course overview took ' + emptyOverview.elapsedMs + 'ms')
+  assert.equal(emptyOverview.courses.length, 1)
+  const blank = emptyOverview.courses[0]
+  assert.equal(blank.id, empty.id)
+  assert.deepEqual(blank.funnel, {
+    consents: 0, growPayments: 0, couponPayments: 0, activeEnrollments: 0, signedIn: 0,
+    beforeCount: 0, beforePercent: 0, afterCount: 0, afterPercent: 0, unsubscribed: 0,
+  })
+  assert.deepEqual(blank.templates, [])
+
+  const course = await payload.create({collection: 'courses', data: {title: 'S2 funnel ' + stamp, format: 'document', state: 'draft'}})
+  const other = await payload.create({collection: 'courses', data: {title: 'S2 other ' + stamp, format: 'document', state: 'draft'}})
+  const courseId = course.id as number
+  const otherId = other.id as number
+
+  const bound = await learner('bound', courseId)
+  const sessioned = await learner('session', courseId)
+  const password = await learner('password', courseId)
+  const plain = await learner('plain', courseId)
+  const revoked = await learner('revoked', courseId)
+  const otherLearner = await learner('other', otherId)
+
+  await db.query('UPDATE users SET google_subject=$2, google_bound_at=now() WHERE id=$1', [bound, 's2-sub-' + stamp])
+  await db.query(
+    `INSERT INTO google_learner_sessions (session_hash, user_id, session_generation, idle_until, expires_at)
+     VALUES ($1, $2, $1, now() + interval '1 hour', now() + interval '1 day')`,
+    ['s2' + nonce + 'sessionhash'.padEnd(64, '0').slice(0, 64), sessioned],
+  )
+  await db.query(
+    `INSERT INTO users_sessions (_order, _parent_id, id, created_at, expires_at)
+     VALUES (0, $1, $2, now(), now() + interval '1 day')`,
+    [password, 's2-user-session-' + stamp],
+  )
+  await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [revoked, courseId])
+  await db.query('UPDATE enrollments SET emails_unsubscribed_at=now() WHERE user_id=$1 AND course_id=$2', [plain, courseId])
+
+  await insertConsent(courseId, emailOf('consent-one'))
+  await insertConsent(courseId, emailOf('consent-two'))
+  await insertConsent(otherId, emailOf('consent-other'))
+
+  await insertPayment({provider: 'grow', transactionId: `s2-grow-ok-${stamp}`, courseId, email: emailOf('pay-grow'), paidAt})
+  await insertPayment({
+    provider: 'grow', transactionId: `s2-grow-unpaid-${stamp}`, courseId, email: emailOf('pay-unpaid'),
+    paidAt: null, outcome: 'not_paid',
+  })
+  await insertPayment({
+    provider: 'grow', transactionId: `s2-grow-refund-${stamp}`, courseId, email: emailOf('pay-refund'),
+    paidAt, refundedAt: new Date('2026-11-29T19:00:00.000Z'), outcome: 'refunded_access_kept',
+  })
+  await insertPayment({provider: 'coupon', transactionId: `coupon:${courseId}:${emailOf('pay-coupon')}`, courseId, email: emailOf('pay-coupon'), paidAt})
+  await insertPayment({provider: 'grow', transactionId: `s2-grow-other-${stamp}`, courseId: otherId, email: emailOf('pay-other'), paidAt})
+
+  await db.query(
+    `INSERT INTO survey_responses (user_id, course_id, stage, questions, answers) VALUES
+      ($1, $5, 'before', $6, '[1]'),
+      ($2, $5, 'before', $6, '[2]'),
+      ($3, $5, 'after', $6, '[3]'),
+      ($4, $5, 'before', $6, '[4]'),
+      ($7, $8, 'before', $6, '[5]')`,
+    [bound, sessioned, bound, revoked, courseId, questions, otherLearner, otherId],
+  )
+
+  const welcome = await payload.create({
+    collection: 'course-emails', overrideAccess: true,
+    data: {course: courseId, key: 's2-welcome-' + stamp, title: 'ברוכים הבאים (סינתטי)', trigger: 'enrollment', status: 'draft', subject: 'נושא', body: 'שלום'},
+  })
+  const reminder = await payload.create({
+    collection: 'course-emails', overrideAccess: true,
+    data: {course: courseId, key: 's2-reminder-' + stamp, title: 'תזכורת (סינתטי)', trigger: 'enrollment', status: 'draft', subject: 'נושא', body: 'שלום'},
+  })
+  await payload.create({
+    collection: 'course-emails', overrideAccess: true,
+    data: {course: otherId, key: 's2-other-' + stamp, title: 'אחר (סינתטי)', trigger: 'enrollment', status: 'draft', subject: 'נושא', body: 'שלום'},
+  })
+
+  const insertSend = (templateId: number, userId: number, status: string) => db.query(
+    `INSERT INTO email_sends (course_email_id, user_id, course_id, status, attempts)
+     VALUES ($1, $2, $3, $4, 1)`,
+    [templateId, userId, courseId, status],
+  )
+  await insertSend(welcome.id as number, bound, 'sent')
+  await insertSend(welcome.id as number, sessioned, 'sending')
+  await insertSend(welcome.id as number, password, 'failed')
+  await insertSend(welcome.id as number, plain, 'dead')
+  await insertSend(reminder.id as number, bound, 'unknown')
+  await insertSend(reminder.id as number, sessioned, 'expired')
+
+  const overview = await loadCourseOverview(db, courseId)
+  assert.equal(overview.elapsedMs < 300, true, 'course overview took ' + overview.elapsedMs + 'ms')
+  assert.equal(overview.courses.length, 1)
+  const card: CourseOverview = overview.courses[0]
+  assert.equal(card.id, courseId)
+  assert.equal(card.funnel.consents, 2)
+  assert.equal(card.funnel.growPayments, 1)
+  assert.equal(card.funnel.couponPayments, 1)
+  assert.equal(card.funnel.activeEnrollments, 4)
+  assert.equal(card.funnel.signedIn, 3)
+  assert.equal(card.funnel.beforeCount, 2)
+  assert.equal(card.funnel.beforePercent, 50)
+  assert.equal(card.funnel.afterCount, 1)
+  assert.equal(card.funnel.afterPercent, 25)
+  assert.equal(card.funnel.unsubscribed, 1)
+  assert.equal(card.templates.length, 2)
+  const byKey = Object.fromEntries(card.templates.map(template => [template.title.includes('תזכורת') ? 'reminder' : 'welcome', template]))
+  assert.deepEqual(
+    {sent: byKey.welcome.sent, pending: byKey.welcome.pending, failed: byKey.welcome.failed, dead: byKey.welcome.dead, unknown: byKey.welcome.unknown, expired: byKey.welcome.expired},
+    {sent: 1, pending: 1, failed: 1, dead: 1, unknown: 0, expired: 0},
+  )
+  assert.deepEqual(
+    {sent: byKey.reminder.sent, pending: byKey.reminder.pending, failed: byKey.reminder.failed, dead: byKey.reminder.dead, unknown: byKey.reminder.unknown, expired: byKey.reminder.expired},
+    {sent: 0, pending: 0, failed: 0, dead: 0, unknown: 1, expired: 1},
+  )
+
+  const emails = ['bound', 'session', 'password', 'plain', 'revoked', 'other', 'consent-one', 'consent-two', 'consent-other', 'pay-grow', 'pay-unpaid', 'pay-refund', 'pay-coupon', 'pay-other'].map(emailOf)
+  assertNoPii(overview, emails)
+
+  const dashboard = await loadCourseOverview(db)
+  assert.equal(dashboard.elapsedMs < 300, true, 'dashboard overview took ' + dashboard.elapsedMs + 'ms')
+  const listed = dashboard.courses.find(row => row.id === courseId)
+  assert.ok(listed)
+  assert.deepEqual(listed.funnel, card.funnel)
+  const isolated = dashboard.courses.find(row => row.id === otherId)
+  assert.ok(isolated)
+  assert.equal(isolated.funnel.consents, 1)
+  assert.equal(isolated.funnel.growPayments, 1)
+  assert.equal(isolated.funnel.couponPayments, 0)
+  assert.equal(isolated.funnel.activeEnrollments, 1)
+  assertNoPii(dashboard, emails)
+
+  console.log('PASS course overview funnel, email buckets, zero-data card, timing and no PII.')
+} finally {
+  await payload.destroy()
+}
