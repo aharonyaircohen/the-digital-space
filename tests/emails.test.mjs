@@ -350,6 +350,7 @@ test('test-send collection keeps stored status filterable and shows unresolved i
   assert.ok(EmailTestSends.admin.defaultColumns.includes('displayStatus'))
   assert.equal(EmailTestSends.admin.defaultColumns.includes('status'), false)
   assert.equal(EmailTestSends.hooks?.afterRead, undefined, 'no read hook overwrites the stored status')
+  assert.deepEqual(EmailTestSends.forceSelect, {status: true, createdAt: true})
 
   const hook = displayStatus.hooks.afterRead[0]
   const now = Date.now()

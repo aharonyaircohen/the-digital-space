@@ -93,6 +93,7 @@ export const EmailTestSends: CollectionConfig = {
   slug: 'email-test-sends',
   labels: {singular: 'שליחת ניסיון', plural: 'יומן שליחות ניסיון'},
   defaultSort: '-createdAt',
+  forceSelect: {status: true, createdAt: true},
   admin: {
     hidden: true,
     useAsTitle: 'recipient',

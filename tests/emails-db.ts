@@ -7,7 +7,7 @@ import { unsubscribeUrl, verifyUnsubscribe } from '../emails/links'
 import { seedDraftEmail } from '../emails/seed-draft'
 import { masaCycle2Emails } from '../emails/masa-cycle2'
 import { logProvider, type EmailProvider, type SendResult } from '../emails/provider'
-import { sendTestEmail, testSendStore } from '../emails/test-send'
+import { sendTestEmail, testSendStore, testSendUnresolvedAfterMs } from '../emails/test-send'
 import { dedupeWindowMinutes, emailHealth, holdInterruptedSends, maxSendAttempts, resolveEmailSend, unsubscribeEnrollment, workEmails } from '../emails/worker'
 import { down as courseEmailsDown } from '../migrations/20261129_174305_course_emails'
 import { enrollStudent } from '../students/postgres'
@@ -415,6 +415,21 @@ try {
     [deleteAdminId])
   assert.equal(keptAudit.course_email_id, null)
   assert.equal(keptAudit.status, 'sent')
+
+  // A displayStatus-only select must still resolve stale pending rows; forceSelect keeps status/createdAt.
+  const stalePendingAt = new Date(Date.now() - testSendUnresolvedAfterMs - 60_000).toISOString()
+  const {rows: [stalePendingRow]} = await db.query(
+    `INSERT INTO email_test_sends (recipient, status, created_at, updated_at)
+     VALUES ($1, 'pending', $2, $2) RETURNING id`,
+    ['stale-pending@example.invalid', stalePendingAt],
+  )
+  const stalePending = await payload.findByID({
+    collection: 'email-test-sends',
+    id: stalePendingRow.id,
+    select: {displayStatus: true},
+    overrideAccess: true,
+  })
+  assert.equal(stalePending.displayStatus, 'unresolved')
 
   // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
