@@ -246,19 +246,19 @@ export function createPaymentConsentBatcher(pool: Pool): PaymentConsentBatcher {
     void (async () => {
       const needsRow = batch.filter(entry => !entry.request.complete && entry.request.id != null)
       const rows = needsRow.length ? await loadPaymentConsentRows(pool, needsRow.map(entry => entry.request.id!)) : new Map()
-      const ready: {entry: Pending; input: PaymentConsentInput}[] = []
+      const readyInputs = new Map<Pending, PaymentConsentInput>()
       for (const entry of batch) {
         if (entry.request.complete) {
-          ready.push({entry, input: entry.request.input})
+          readyInputs.set(entry, entry.request.input)
         } else if (entry.request.id != null) {
           const row = rows.get(String(entry.request.id))
-          if (row) ready.push({entry, input: inputFromRow(row)})
+          if (row) readyInputs.set(entry, inputFromRow(row))
         }
       }
       const unique = new Map<string, PaymentConsentInput>()
-      for (const item of ready) {
-        const key = consentBatchKey(item.input)
-        if (!cache.has(key)) unique.set(key, item.input)
+      for (const input of readyInputs.values()) {
+        const key = consentBatchKey(input)
+        if (!cache.has(key)) unique.set(key, input)
       }
       if (unique.size) {
         const labels = await consentLabelsForPayments(pool, [...unique.values()])
@@ -266,8 +266,8 @@ export function createPaymentConsentBatcher(pool: Pool): PaymentConsentBatcher {
         for (const key of unique.keys()) cache.set(key, labels[index++])
       }
       for (const entry of batch) {
-        const item = ready.find(candidate => candidate.entry === entry)
-        entry.resolve(item ? cache.get(consentBatchKey(item.input)) ?? CONSENT_UNEVALUATED : CONSENT_UNEVALUATED)
+        const input = readyInputs.get(entry)
+        entry.resolve(input ? cache.get(consentBatchKey(input)) ?? CONSENT_UNEVALUATED : CONSENT_UNEVALUATED)
       }
     })().catch(error => {
       for (const entry of batch) entry.reject(error)

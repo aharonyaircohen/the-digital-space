@@ -14,7 +14,6 @@ import * as migration_20261129_080808_grow_payments from './20261129_080808_grow
 import * as migration_20261129_151200_course_consents from './20261129_151200_course_consents';
 import * as migration_20261129_161500_coupons from './20261129_161500_coupons';
 import * as migration_20261129_174305_course_emails from './20261129_174305_course_emails';
-import * as migration_20261129_225400_course_consents_email_norm_idx from './20261129_225400_course_consents_email_norm_idx';
 
 export const migrations = [
   {
@@ -96,10 +95,5 @@ export const migrations = [
     up: migration_20261129_174305_course_emails.up,
     down: migration_20261129_174305_course_emails.down,
     name: '20261129_174305_course_emails'
-  },
-  {
-    up: migration_20261129_225400_course_consents_email_norm_idx.up,
-    down: migration_20261129_225400_course_consents_email_norm_idx.down,
-    name: '20261129_225400_course_consents_email_norm_idx',
   },
 ];
