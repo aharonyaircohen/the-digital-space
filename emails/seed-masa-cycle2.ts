@@ -4,6 +4,7 @@
 import { getPayload } from 'payload'
 import config from '../payload.config'
 import { senderSettings } from './config'
+import { seedDraftEmail } from './seed-draft'
 import { masaCourseSlug, masaCycle2Emails, masaSurveyAfterOpensAt } from './masa-cycle2'
 
 const payload = await getPayload({config})
@@ -12,23 +13,9 @@ if (!course) throw new Error(`Course ${masaCourseSlug} not found`)
 let created = 0
 let updated = 0
 for (const email of masaCycle2Emails) {
-  const {docs: [existing]} = await payload.find({collection: 'course-emails', overrideAccess: true, limit: 1, depth: 0,
-    where: {and: [{course: {equals: course.id}}, {key: {equals: email.key}}]}})
-  const data = {
-    title: email.title, trigger: email.trigger,
-    sendAt: email.sendAt?.toISOString() ?? null, sendUntil: email.sendUntil?.toISOString() ?? null,
-    subject: email.subject, body: email.body, ctaLabel: email.ctaLabel ?? null, ctaUrl: email.ctaUrl ?? null,
-  }
-  if (!existing) {
-    await payload.create({collection: 'course-emails', overrideAccess: true, data: {
-      course: course.id, key: email.key, status: 'draft', ...data,
-    }})
-    created++
-    continue
-  }
-  if (existing.status !== 'draft') continue
-  await payload.update({collection: 'course-emails', id: existing.id, overrideAccess: true, data})
-  updated++
+  const result = await seedDraftEmail(payload.db.pool, course.id, email)
+  if (result === 'created') created++
+  if (result === 'updated') updated++
 }
 let surveyDateSet = false
 if (!course.surveyAfterOpensAt) {
