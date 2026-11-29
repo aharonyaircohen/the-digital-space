@@ -6,7 +6,7 @@ import { changeLearnerEmail, refundPayment } from '../grow/admin'
 import { readGrowConfig } from '../grow/config'
 import { growCourseByToken, intakeGrow, retryGrowPayment } from '../grow/intake'
 import { growHash, newGrowToken } from '../grow/token'
-import { workOutbox } from '../integrations/worker'
+import { retryOutbox, workOutbox } from '../integrations/worker'
 import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
 
@@ -114,8 +114,13 @@ try {
   const event = async (id: string) => (await db.query('SELECT * FROM domain_events WHERE idempotency_key=$1',['grow-approve:' + id])).rows[0]
   assert.equal((await event('grow-admin')).status,'dead')
   assert.equal((await event('grow-admin')).last_error,'grow_rejected_71')
+  assert.equal(await retryOutbox(db,(await event('grow-admin')).id),true)
+  assert.equal((await payment('grow-admin')).approve_status,'retrying')
+  await workOutbox(db,undefined,mocked,approval)
+  assert.equal((await payment('grow-admin')).approve_status,'failed')
   const transient = await event('grow-under')
   assert.equal(transient.status,'failed')
+  assert.equal((await payment('grow-under')).approve_status,'retrying')
   assert.ok(transient.next_attempt_at > new Date())
   await db.query("UPDATE domain_events SET next_attempt_at=now() WHERE id=$1",[transient.id])
   await workOutbox(db,undefined,async () => {assert.fail('network must be disabled')})

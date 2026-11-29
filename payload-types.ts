@@ -433,7 +433,7 @@ export interface Payment {
         | 'invalid_learner'
       )
     | null;
-  approveStatus: 'not_configured' | 'queued' | 'sent' | 'failed';
+  approveStatus: 'not_configured' | 'queued' | 'retrying' | 'sent' | 'failed';
   approvalData?:
     | {
         [k: string]: unknown;

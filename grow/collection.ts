@@ -10,6 +10,7 @@ export const outcomes = [
 ]
 export const approvalStates = [
   {value:'not_configured',label:'לא הוגדר'}, {value:'queued',label:'בתור'},
+  {value:'retrying',label:'בניסיון חוזר'},
   {value:'sent',label:'נשלח'}, {value:'failed',label:'נכשל'},
 ]
 export const growCourseFields: Field[] = [

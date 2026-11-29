@@ -4,7 +4,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
    CREATE TYPE "public"."enum_payments_outcome" AS ENUM('enrolled', 'already_enrolled', 'needs_review', 'not_paid', 'failed', 'refunded_access_kept', 'refunded_access_revoked');
   CREATE TYPE "public"."enum_payments_review_reason" AS ENUM('missing_email', 'unknown_course', 'sum_mismatch', 'page_mismatch', 'learner_disabled', 'admin_email', 'invalid_body', 'invalid_learner');
-  CREATE TYPE "public"."enum_payments_approve_status" AS ENUM('not_configured', 'queued', 'sent', 'failed');
+  CREATE TYPE "public"."enum_payments_approve_status" AS ENUM('not_configured', 'queued', 'retrying', 'sent', 'failed');
   ALTER TYPE "public"."enum_domain_events_type" ADD VALUE 'grow_approve_transaction';
   CREATE TABLE "payments" (
     "id" serial PRIMARY KEY NOT NULL,
@@ -68,6 +68,7 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   ALTER TABLE "domain_events" ADD CONSTRAINT "domain_events_progress_references" CHECK ("domain_events"."type"::text = 'grow_approve_transaction' OR ("domain_events"."user_id" IS NOT NULL AND "domain_events"."course_id" IS NOT NULL));`)
 }
 
+// Do not run this rollback in production. It deletes revoked enrollments.
 export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
    ALTER TABLE "payments" DISABLE ROW LEVEL SECURITY;

@@ -38,6 +38,8 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
       const finish = (status: string, attempted = false) => db.query(`
         UPDATE domain_events SET status=$2, processed_at=now(), attempts=attempts+$3, last_error=NULL,
           updated_at=now() WHERE id=$1`, [event.id, status, attempted ? 1 : 0])
+      const attempts = event.attempts + 1
+      const exhausted = attempts >= maxAttempts
       let error: {code:string; permanent?:boolean; retryAfter?:number} | null
       if (event.type === 'grow_approve_transaction') {
         const paymentId = event.payload.paymentId
@@ -51,7 +53,7 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
           return true
         }
         error = await deliverGrow(grow, payment.approval_data, send)
-        await mark(error ? 'failed' : 'sent')
+        await mark(!error ? 'sent' : error.permanent || exhausted ? 'failed' : 'retrying')
       } else {
         if (!config) {
           await finish('skipped_not_configured')
@@ -70,8 +72,7 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
         await finish('delivered', true)
         return true
       }
-      const attempts = event.attempts + 1
-      const dead = error.permanent || attempts >= maxAttempts
+      const dead = error.permanent || exhausted
       await db.query(`
         UPDATE domain_events SET status=$2, attempts=$3, last_error=$4,
           next_attempt_at=clock_timestamp()+($5 * interval '1 second'), processed_at=CASE WHEN $6 THEN now() ELSE NULL END,
@@ -84,11 +85,17 @@ export async function workOutbox(pool: Pool, config: BrevoConfig | undefined, se
 }
 
 export async function retryOutbox(pool: Pool, id: number) {
-  const {rowCount} = await pool.query(`
-    UPDATE domain_events SET status='pending', attempts=0, last_error=NULL,
-      next_attempt_at=now(), processed_at=NULL, updated_at=now()
-    WHERE id=$1 AND status IN ('failed','dead','skipped_not_configured')`, [id])
-  return !!rowCount
+  return inTransaction(pool, async db => {
+    const {rows:[event]} = await db.query<Pick<Event,'type'|'payload'>>(`
+      UPDATE domain_events SET status='pending', attempts=0, last_error=NULL,
+        next_attempt_at=now(), processed_at=NULL, updated_at=now()
+      WHERE id=$1 AND status IN ('failed','dead','skipped_not_configured')
+      RETURNING type,payload`, [id])
+    if (event?.type === 'grow_approve_transaction') {
+      await db.query("UPDATE payments SET approve_status='retrying',updated_at=now() WHERE id=$1", [event.payload.paymentId])
+    }
+    return !!event
+  })
 }
 
 export async function requeueUnconfigured(pool: Pool) {

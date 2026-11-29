@@ -3194,6 +3194,7 @@
       "values": [
         "not_configured",
         "queued",
+        "retrying",
         "sent",
         "failed"
       ]
