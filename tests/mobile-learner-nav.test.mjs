@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome } from '../app/(learner)/_components/learner-nav-identity.ts'
+import { avatarInitials, breakpointDismissalFocusTarget, displayName, isCurrentCourse, isCurrentCoursesHome, learnerBrandId, learnerDesktopCoursesId, moveFocusAfterBreakpointDismissal } from '../app/(learner)/_components/learner-nav-identity.ts'
 
 test('displayName uses the trimmed name when present', () => {
   assert.equal(displayName({ name: '  אהרן כהן  ', email: 'learner@example.com' }), 'אהרן כהן')
@@ -40,4 +40,31 @@ test('isCurrentCoursesHome is exact', () => {
   assert.equal(isCurrentCoursesHome('/learn'), true)
   assert.equal(isCurrentCoursesHome('/learn/5'), false)
   assert.equal(isCurrentCoursesHome('/learn/preview'), false)
+})
+
+function fakeFocusRoot(ids) {
+  const focused = []
+  const elements = new Map(ids.map(id => [id, { focus() { focused.push(id) } }]))
+  return { focused, getElementById: id => elements.get(id) ?? null }
+}
+
+test('breakpoint dismissal prefers the desktop courses link', () => {
+  const root = fakeFocusRoot([learnerDesktopCoursesId, learnerBrandId])
+  assert.equal(breakpointDismissalFocusTarget(root), root.getElementById(learnerDesktopCoursesId))
+  moveFocusAfterBreakpointDismissal(root)
+  assert.deepEqual(root.focused, [learnerDesktopCoursesId])
+})
+
+test('breakpoint dismissal falls back to the brand link', () => {
+  const root = fakeFocusRoot([learnerBrandId])
+  assert.equal(breakpointDismissalFocusTarget(root), root.getElementById(learnerBrandId))
+  moveFocusAfterBreakpointDismissal(root)
+  assert.deepEqual(root.focused, [learnerBrandId])
+})
+
+test('breakpoint dismissal without focus targets does nothing', () => {
+  const root = fakeFocusRoot([])
+  assert.equal(breakpointDismissalFocusTarget(root), null)
+  moveFocusAfterBreakpointDismissal(root)
+  assert.deepEqual(root.focused, [])
 })

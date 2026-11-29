@@ -1,5 +1,20 @@
 type NavUser = { name?: string | null; email?: string | null }
 
+export const learnerDesktopCoursesId = 'learner-desktop-courses'
+export const learnerBrandId = 'learner-brand'
+export const learnerMobileNavTriggerId = 'learner-mobile-nav-trigger'
+
+type Focusable = { focus?: () => void }
+type FocusLookup = { getElementById(id: string): Focusable | null }
+
+export function breakpointDismissalFocusTarget(root: FocusLookup): Focusable | null {
+  return root.getElementById(learnerDesktopCoursesId) ?? root.getElementById(learnerBrandId) ?? null
+}
+
+export function moveFocusAfterBreakpointDismissal(root: FocusLookup = typeof document === 'undefined' ? { getElementById: () => null } : document): void {
+  breakpointDismissalFocusTarget(root)?.focus?.()
+}
+
 export function displayName({ name, email }: NavUser): string {
   const trimmedName = (name ?? '').trim()
   if (trimmedName) return trimmedName

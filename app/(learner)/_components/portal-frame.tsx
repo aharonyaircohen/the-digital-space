@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import { LogoutButton } from './session-actions'
 import { LearnerThemeControl } from './learner-theme'
 import { learnerPrivatePreviewEnabled } from './preview-config'
+import { learnerBrandId, learnerDesktopCoursesId } from './learner-nav-identity'
 import { loadLearnerNav } from './learner-data'
 import { MobileLearnerNav } from './mobile-learner-nav'
 
@@ -25,7 +26,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
     <Box component="header" id="learner-top" tabIndex={-1} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Container maxWidth={wide ? 'lg' : 'md'}>
         <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link href={publicPreview ? "/" : "/learn"} color="inherit" underline="hover" sx={{
+          <Link id={learnerBrandId} href={publicPreview ? "/" : "/learn"} color="inherit" underline="hover" sx={{
             minHeight: 44, display: 'inline-flex', gap: 1.25, alignItems: 'center',
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
           }}>
@@ -47,7 +48,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
             <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
               display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
             }}>
-              <Link href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
+              <Link id={learnerDesktopCoursesId} href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
               <LogoutButton iconOnly />
             </Stack>
           </>}

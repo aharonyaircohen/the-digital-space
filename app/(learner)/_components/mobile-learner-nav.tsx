@@ -13,7 +13,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome } from './learner-nav-identity'
+import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
 
 export function MobileLearnerNav({ sampleAvailable, user, courses }: {
@@ -24,8 +24,15 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
   const ready = useHydrated()
   const [open, setOpen] = useState(false)
   // Close the user's open drawer when the external media query switches to desktop.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
-  useEffect(() => { if (desktop) setOpen(false) }, [desktop])
+  useEffect(() => {
+    if (!desktop) return
+    const burger = document.getElementById(learnerMobileNavTriggerId)
+    const drawer = document.getElementById('learner-mobile-nav')
+    const active = document.activeElement
+    if (open || active === burger || (drawer && active && drawer.contains(active))) moveFocusAfterBreakpointDismissal()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
+    setOpen(false)
+  }, [desktop, open])
 
   const name = displayName(user)
   const menuIcon = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -33,12 +40,12 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
 
   return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
     {ready
-      ? <Button id="learner-mobile-nav-trigger" variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
+      ? <Button id={learnerMobileNavTriggerId} variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
           onClick={() => setOpen(true)} sx={triggerSx}>{menuIcon}</Button>
       : <Button href="/learn" variant="outlined" aria-label="תפריט ניווט" sx={triggerSx}>{menuIcon}</Button>}
     {/* B7: anchor="left" is logical start; the existing RTL theme already flips it to the physical right. Do not flip it a second time. */}
     <Drawer anchor="left" open={open && !desktop} onClose={() => setOpen(false)}
-      slotProps={{ paper: { id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-mobile-nav-name', dir: 'rtl',
+      ModalProps={{ disableRestoreFocus: desktop }} slotProps={{ paper: { id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-mobile-nav-name', dir: 'rtl',
         sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1.5 } } }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, minWidth: 0 }}>
