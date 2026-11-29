@@ -62,3 +62,35 @@ test('a skipped opening response is treated as missing opening', () => {
   assert.equal(comparison?.pairs[0].before, null)
   assert.equal(comparison?.pairs[0].after, 8)
 })
+
+const stableKeys = ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep']
+// Synthetic legacy snapshot: the approved wording/ranges, before keys were added.
+const legacyOpeningQuestions = masaOpeningQuestions.map(({key, ...question}) => question)
+const closingScaleAnswers = masaClosingQuestions.map((question, index) => question.kind === 'scale' ? index : null)
+const legacyOpeningAnswers = masaOpeningQuestions.map((question, index) => question.kind === 'scale' ? 10 - index : 'הערה')
+
+test('a skipped response with a stale unkeyed snapshot pairs via current opening questions', () => {
+  const comparison = buildLearnerSurveyComparison({
+    beforeQuestions: masaOpeningQuestions, afterQuestions: masaClosingQuestions,
+    before: {questions: legacyOpeningQuestions, answers: null},
+    after: {questions: masaClosingQuestions, answers: closingScaleAnswers},
+  })
+  assert.equal(comparison?.beforeMissing, true)
+  assert.equal(comparison?.pairs.length, 9)
+  assert.deepEqual(comparison?.pairs.map(pair => pair.key), stableKeys)
+  assert.deepEqual(comparison?.pairs.map(pair => pair.before), Array(9).fill(null))
+  assert.deepEqual(comparison?.pairs.map(pair => pair.after), [0, 1, 2, 3, 4, 5, 6, 7, 8])
+})
+
+test('an answered legacy opening snapshot pairs with keyed closing questions by label fallback', () => {
+  const comparison = buildLearnerSurveyComparison({
+    beforeQuestions: masaOpeningQuestions, afterQuestions: masaClosingQuestions,
+    before: {questions: legacyOpeningQuestions, answers: legacyOpeningAnswers},
+    after: {questions: masaClosingQuestions, answers: closingScaleAnswers},
+  })
+  assert.equal(comparison?.beforeMissing, false)
+  assert.equal(comparison?.pairs.length, 9)
+  assert.deepEqual(comparison?.pairs.map(pair => pair.key), stableKeys)
+  assert.deepEqual(comparison?.pairs.map(pair => pair.before), [10, 9, 8, 7, 6, 5, 4, 3, 2])
+  assert.deepEqual(comparison?.pairs.map(pair => pair.after), [0, 1, 2, 3, 4, 5, 6, 7, 8])
+})

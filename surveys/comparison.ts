@@ -41,7 +41,11 @@ export function buildLearnerSurveyComparison(input: {
   const afterAnswers = snapshotAnswers(input.after)
   if (!afterAnswers) return null
   const beforeAnswers = snapshotAnswers(input.before)
-  const beforeQuestions = snapshotQuestions(input.before, input.beforeQuestions)
+  // A skipped opening has no answers to show, so use the effective/current
+  // opening questions instead of a stale snapshot that may predate stable keys.
+  const beforeQuestions = beforeAnswers
+    ? snapshotQuestions(input.before, input.beforeQuestions)
+    : input.beforeQuestions
   const afterQuestions = snapshotQuestions(input.after, input.afterQuestions)
   const {pairs} = pairQuestions(beforeQuestions, afterQuestions)
 

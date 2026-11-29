@@ -9,6 +9,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import type { SurveyComparison } from '../../../surveys/comparison'
 import { SURVEY_COMPARISON_COPY } from './survey-comparison-copy'
+import { SurveyComparisonFocus } from './survey-comparison-focus'
 
 function valueLabel(value: number | null) {
   return value === null ? SURVEY_COMPARISON_COPY.unanswered : String(value)
@@ -33,7 +34,8 @@ function ValueCell({value, min, max, side}: {value: number | null; min: number; 
 }
 
 export function SurveyComparisonSection({comparison}: {comparison: SurveyComparison}) {
-  return <Paper component="section" id="survey-comparison" dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3, scrollMarginTop: 96}}>
+  return <Paper component="section" id="survey-comparison" tabIndex={-1} dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3, scrollMarginTop: 96}}>
+    <SurveyComparisonFocus />
     <Typography component="h2" variant="h5" sx={{mb: 1.5}}>{SURVEY_COMPARISON_COPY.heading}</Typography>
     {comparison.beforeMissing && <Typography sx={{mb: 2, color: 'text.secondary'}}>{SURVEY_COMPARISON_COPY.missingOpeningNote}</Typography>}
     <TableContainer>
