@@ -151,6 +151,24 @@ try {
   assert.equal(afterChoice.answers?.[0]?.after, 'כן')
   await assert.rejects(payload.update({collection: 'courses', id: split.id,
     data: {surveyQuestionsAfter: [{kind: 'scale', label: 'אחר', low: 'א', high: 'ב'}]}}), /לא ניתן לכבות/)
+  // Direct SQL must hit the same lock as lockSurveyEdits: both question sets and the envelope
+  // are guarded, and an envelope-only UPDATE must still fire the trigger.
+  await assert.rejects(
+    db.query('UPDATE courses SET survey_questions_after=$1::jsonb WHERE id=$2',
+      [JSON.stringify([{kind: 'text', label: 'שאלת סיום חדשה'}]), split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_before_title='כותרת חדשה' WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_after_submit_label='שליחה חדשה' WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_questions=jsonb_set(survey_questions, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
+  )
+  await assert.rejects(
+    db.query("UPDATE courses SET survey_questions_after=jsonb_set(survey_questions_after, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
+  )
 
   const race = await payload.create({collection: 'courses', data: {
     title: 'First survey response race', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions,

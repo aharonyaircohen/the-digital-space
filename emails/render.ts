@@ -5,7 +5,7 @@ export type EmailVars = Record<Placeholder, string>
 export type EmailContent = {subject: string; body: string; ctaLabel?: string | null; ctaUrl?: string | null}
 export type RenderedEmail = {subject: string; html: string; text: string}
 
-// Editors mark copy that still needs input (for example a missing Zoom link) with [[...]].
+// Editors mark copy that still needs input with [[...]].
 export const missingMarker = /\[\[[^\]]*\]\]/
 
 // Names imported without a value fall back to the email address; never greet with that.

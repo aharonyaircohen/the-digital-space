@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import config from '../payload.config'
 import type { EmailConfig } from '../emails/config'
 import { unsubscribeUrl, verifyUnsubscribe } from '../emails/links'
+import { seedDraftEmail } from '../emails/seed-draft'
 import { masaCycle2Emails } from '../emails/masa-cycle2'
 import { logProvider, type EmailProvider, type SendResult } from '../emails/provider'
 import { dedupeWindowMinutes, emailHealth, holdInterruptedSends, maxSendAttempts, resolveEmailSend, unsubscribeEnrollment, workEmails } from '../emails/worker'
@@ -309,6 +310,35 @@ try {
   }
   assert.equal((await payload.count({collection: 'course-emails', where: {key: {like: 'seed-'}}, overrideAccess: true})).totalDocs, masaCycle2Emails.length)
   assert.equal((await db.query("SELECT count(*)::int AS n FROM course_emails WHERE course_id=$1 AND status='approved' AND key LIKE 'seed-%'", [course.id])).rows[0].n, 0)
+  // Keep an approval uncommitted while a second connection attempts to refresh the draft.
+  const seed = {key: 'draft-race', title: 'Synthetic draft', trigger: 'enrollment' as const,
+    subject: 'Original subject', body: 'Original body'}
+  assert.equal(await seedDraftEmail(db, course.id, seed), 'created')
+  assert.equal(await seedDraftEmail(db, course.id, {...seed, subject: 'Reviewed subject'}), 'updated')
+  const approver = await db.connect()
+  const seeder = await db.connect()
+  try {
+    const {rows: [backend]} = await seeder.query('SELECT pg_backend_pid() AS pid')
+    await approver.query('BEGIN')
+    await approver.query("UPDATE course_emails SET status='approved' WHERE course_id=$1 AND key=$2", [course.id, seed.key])
+    const refresh = seedDraftEmail(seeder, course.id, {...seed, subject: 'Unreviewed refresh'})
+    let blocked = false
+    for (let attempt = 0; attempt < 100 && !blocked; attempt++) {
+      const {rows: [activity]} = await db.query('SELECT wait_event_type FROM pg_stat_activity WHERE pid=$1', [backend.pid])
+      blocked = activity?.wait_event_type === 'Lock'
+      if (!blocked) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    await approver.query('COMMIT')
+    assert.equal(await refresh, 'skipped')
+    assert.ok(blocked, 'the seed write must overlap the uncommitted approval')
+    const {rows: [approved]} = await db.query('SELECT status, subject FROM course_emails WHERE course_id=$1 AND key=$2', [course.id, seed.key])
+    assert.deepEqual(approved, {status: 'approved', subject: 'Reviewed subject'})
+  } finally {
+    await approver.query('ROLLBACK')
+    approver.release()
+    seeder.release()
+  }
+
   // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
   const rollBack = (before?: (tx: {execute: (query: unknown) => Promise<unknown>}) => Promise<unknown>) =>

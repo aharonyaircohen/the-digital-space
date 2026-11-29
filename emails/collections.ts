@@ -49,7 +49,7 @@ export const CourseEmails: CollectionConfig = {
     {name: 'body', type: 'textarea', label: 'תוכן', required: true, admin: {rows: 12,
       description: 'טקסט רגיל. שורה ריקה מפרידה פסקאות. שדות: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. סימון [[...]] מסמן פרט חסר וחוסם אישור.'}},
     {name: 'ctaLabel', type: 'text', label: 'טקסט הכפתור', maxLength: 60},
-    {name: 'ctaUrl', type: 'text', label: 'קישור הכפתור', maxLength: 500, admin: {description: 'למשל {{courseUrl}}, או קישור זום.'}},
+    {name: 'ctaUrl', type: 'text', label: 'קישור הכפתור', maxLength: 500, admin: {description: 'למשל {{courseUrl}}.'}},
     {name: 'preview', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-preview-field#EmailPreviewField'}}},
   ],
 }
