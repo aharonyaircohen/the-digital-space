@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {readEmailConfig} from '../emails/config.ts'
+import {defaultSender, readEmailConfig} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
-import {masaCycle2Emails, masaSurveyAfterOpensAt} from '../emails/masa-cycle2.ts'
+import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomPlaceholder} from '../emails/masa-cycle2.ts'
 import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
@@ -21,7 +21,13 @@ test('email sending defaults off and validates its settings', () => {
   assert.equal(emailProvider(dry).dryRun, true)
   const base = {EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid', EMAIL_PROVIDER: 'brevo'}
   assert.throws(() => readEmailConfig(base), /BREVO_API_KEY/)
-  assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k'}), /EMAIL_FROM_ADDRESS/)
+  const defaults = readEmailConfig({...base, BREVO_API_KEY: 'k'})
+  assert.deepEqual(defaults.from, {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה'})
+  assert.equal(defaults.replyTo, 'service@gameofcreation.tech')
+  assert.deepEqual(masaSender, defaultSender)
+  const overridden = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'other@example.invalid', EMAIL_FROM_NAME: 'Other', EMAIL_REPLY_TO: 'reply@example.invalid'})
+  assert.deepEqual([overridden.from, overridden.replyTo], [{email: 'other@example.invalid', name: 'Other'}, 'reply@example.invalid'])
+  assert.throws(() => readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'not-an-email'}), /EMAIL_FROM_ADDRESS/)
   assert.throws(() => readEmailConfig({...base, SERVER_URL: 'http://x.invalid', BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test'}), /https/)
   assert.equal(readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'http://127.0.0.1:8866'}).provider, 'log', 'http is allowed for the dry run only')
   const live = readEmailConfig({...base, BREVO_API_KEY: 'k', EMAIL_FROM_ADDRESS: 'course@example.invalid', EMAIL_FROM_NAME: 'Test', EMAIL_ALLOWLIST: ' A@Example.invalid ,b@example.invalid'})
@@ -102,7 +108,11 @@ test('cycle 2 schedule matches the agreed dates and keeps placeholders for missi
     assert.doesNotMatch(email.body + (email.ctaUrl ?? ''), /smoove|vp4\.me|vp-fr/i)
     assert.deepEqual(unknownPlaceholders(email.subject + email.body + (email.ctaUrl ?? '')), [])
   }
-  assert.ok(contentProblems(byKey['reminder-1']).length > 0, 'reminders stay blocked until the Zoom link exists')
+  for (let n = 1; n <= 7; n++) {
+    const reminder = byKey[`reminder-${n}`]
+    assert.ok(reminder.body.includes(zoomPlaceholder) && reminder.ctaUrl === zoomPlaceholder)
+    assert.ok(contentProblems(reminder).length > 0, 'reminders stay blocked until the Zoom link exists')
+  }
   assert.deepEqual(contentProblems(byKey['day-1']), [])
   assert.deepEqual(contentProblems(byKey['closing-survey']), [], 'closing survey only waits for copy approval')
   assert.equal(masaSurveyAfterOpensAt.getTime(), byKey['closing-survey'].sendAt.getTime())

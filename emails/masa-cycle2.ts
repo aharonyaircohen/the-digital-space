@@ -1,9 +1,14 @@
 // מסע בנשימה, cycle 2. Seeded as drafts; every text needs Aharon's approval before status=approved.
 // Source: Courses' handoff (daily copy approved for smoove). Welcome, survey and reminder copy are new drafts.
 import { introWhatsAppUrl } from '../landing/site.ts'
+import { defaultSender } from './config.ts'
 import { israelWinter } from './schedule.ts'
 
 export const masaCourseSlug = 'masa-banishima'
+// Approved sender for this course's emails (the config default; env can override).
+export const masaSender = defaultSender
+// No Zoom link yet. Reminders keep this [[...]] placeholder, which blocks approval until it is replaced.
+export const zoomPlaceholder = '[[חסר: קישור הזום]]'
 // The closing survey opens for every enrolled learner at the closing-email time.
 export const masaSurveyAfterOpensAt = israelWinter('2026-12-14', '12:00')
 export type SeedEmail = {key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date
@@ -51,8 +56,8 @@ export const masaCycle2Emails: SeedEmail[] = [
 
 בעוד חצי שעה, ב-21:00, מתחילים את מפגש ${index + 1}.
 
-קישור למפגש: [[חסר: קישור הזום]]`,
-    ctaLabel: 'הצטרפות למפגש', ctaUrl: '[[חסר: קישור הזום]]',
+קישור למפגש: ${zoomPlaceholder}`,
+    ctaLabel: 'הצטרפות למפגש', ctaUrl: zoomPlaceholder,
   })),
   {key: 'closing-survey', title: 'שאלון סיום (14.12 12:00)', trigger: 'scheduled',
     sendAt: israelWinter('2026-12-14', '12:00'), sendUntil: israelWinter('2026-12-21', '12:00'),

@@ -3,7 +3,7 @@
 // is empty. Never changes or approves existing emails and never enables the survey itself.
 import { getPayload } from 'payload'
 import config from '../payload.config'
-import { masaCourseSlug, masaCycle2Emails, masaSurveyAfterOpensAt } from './masa-cycle2'
+import { masaCourseSlug, masaCycle2Emails, masaSender, masaSurveyAfterOpensAt } from './masa-cycle2'
 
 const payload = await getPayload({config})
 const {docs: [course]} = await payload.find({collection: 'courses', where: {slug: {equals: masaCourseSlug}}, limit: 1, depth: 0, overrideAccess: true})
@@ -25,5 +25,6 @@ if (!course.surveyAfterOpensAt) {
   await payload.update({collection: 'courses', id: course.id, overrideAccess: true, data: {surveyAfterOpensAt: masaSurveyAfterOpensAt.toISOString()}})
   surveyDateSet = true
 }
-console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, total: masaCycle2Emails.length, surveyDateSet}))
+console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, total: masaCycle2Emails.length, surveyDateSet,
+  sender: `${masaSender.name} <${masaSender.email}>`, replyTo: masaSender.replyTo, remindersBlockedUntilZoomLink: true}))
 process.exit(0)

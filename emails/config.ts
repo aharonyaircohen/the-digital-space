@@ -12,6 +12,8 @@ export type EmailConfig = {
 }
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// Sender approved by Aharon (29.11.2026). Each value can be overridden by its env variable.
+export const defaultSender = {email: 'masa@gameofcreation.tech', name: 'מסע בנשימה', replyTo: 'service@gameofcreation.tech'}
 
 export function linkSecret(env: Environment = process.env) {
   const secret = env.EMAIL_LINK_SECRET || undefined
@@ -43,11 +45,11 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
     if (!config.serverURL.startsWith('https://')) throw new Error('SERVER_URL must be an https:// origin with EMAIL_PROVIDER=brevo')
     const apiKey = env.BREVO_API_KEY || undefined
     if (!apiKey || !/^\S+$/.test(apiKey)) throw new Error('BREVO_API_KEY is required with EMAIL_PROVIDER=brevo')
-    const email = env.EMAIL_FROM_ADDRESS?.trim()
-    const name = env.EMAIL_FROM_NAME?.trim()
-    if (!email || !emailPattern.test(email) || !name) throw new Error('EMAIL_FROM_ADDRESS and EMAIL_FROM_NAME are required with EMAIL_PROVIDER=brevo')
-    const replyTo = env.EMAIL_REPLY_TO?.trim() || undefined
-    if (replyTo && !emailPattern.test(replyTo)) throw new Error('EMAIL_REPLY_TO must be an email address')
+    const email = env.EMAIL_FROM_ADDRESS?.trim() || defaultSender.email
+    const name = env.EMAIL_FROM_NAME?.trim() || defaultSender.name
+    if (!emailPattern.test(email)) throw new Error('EMAIL_FROM_ADDRESS must be an email address')
+    const replyTo = env.EMAIL_REPLY_TO?.trim() || defaultSender.replyTo
+    if (!emailPattern.test(replyTo)) throw new Error('EMAIL_REPLY_TO must be an email address')
     Object.assign(config, {apiKey, from: {email, name}, replyTo})
   }
   return config

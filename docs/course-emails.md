@@ -6,7 +6,7 @@ The portal sends course emails itself. Templates live in **מיילי קורס**
 
 Each template belongs to a course, has a stable `key`, and is either:
 
-- **מיד אחרי הרשמה** (`enrollment`). Sent to every active enrollment, from any path: Grow webhook, scholarship code, CSV import or admin. Without `notBefore`, the first run after sending is turned on sends it once to every existing enrollment that has none yet (a deliberate catch-up). Set `notBefore` to skip older enrollments. Optional `sendUntil` stops it.
+- **מיד אחרי הרשמה** (`enrollment`). Sent to every active enrollment, from any path: Grow webhook, scholarship code, CSV import or admin. Without `notBefore`, the first run after sending is turned on sends it once to every existing enrollment that has none yet (a deliberate catch-up). Set `notBefore` to skip older enrollments. Optional `sendUntil` stops it. Reminders carry a `[[חסר: קישור הזום]]` placeholder and cannot be approved until the Zoom link replaces it.
 - **במועד קבוע** (`scheduled`). Sent from `sendAt` until `sendUntil` (default `sendAt` + 12 hours) to everyone enrolled while the window is open. Someone who enrolls late still gets it while the window is open. Once the window closes nothing more is sent, so turning sending on late never sends a backlog of old emails.
 
 Only **מאושר לשליחה** templates send. Approval is rejected while the subject or body is empty, uses an unknown `{{field}}`, has a half-filled button, or contains a `[[...]]` missing-detail marker. Body text is plain: blank lines separate paragraphs, and URLs become links. The available fields are `{{firstName}}`, `{{courseTitle}}`, `{{courseUrl}}` (`/learn/<id>`) and `{{unsubscribeUrl}}`. The admin form shows a live RTL preview with sample data.
@@ -39,7 +39,8 @@ The migration's `down` refuses while any `email-sends` row or unsubscribe record
 | `EMAIL_PROVIDER` | `log` (default) is a dry run: it computes and renders due emails but records and sends nothing. `brevo` sends for real. |
 | `EMAIL_LINK_SECRET` | At least 32 characters, the same value on web and cron. Signs unsubscribe links. Without it the unsubscribe route returns 404. |
 | `SERVER_URL` | Portal origin for links (cron too). |
-| `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO` | Required for `brevo`, except reply-to. The sender domain must be authenticated in Brevo (DKIM and DMARC). |
+| `BREVO_API_KEY` | Required for `brevo`. |
+| `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO` | Optional overrides. The defaults are the approved sender, "מסע בנשימה" <masa@gameofcreation.tech>, with reply-to service@gameofcreation.tech. `gameofcreation.tech` must be authenticated in Brevo (DKIM and DMARC) before real sends. |
 | `EMAIL_ALLOWLIST` | Optional comma-separated test recipients. Everyone else is held back and sent to once it is removed, if their windows are still open. |
 
 ## Rollout
