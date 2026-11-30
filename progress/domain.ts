@@ -79,9 +79,12 @@ export function recordAdvancementReading(
 
 // The advancement fallback is the only way bounded recovery may open the
 // zero-save gate. Require the required whole-second ticks AND a sample that
-// persists as >= 1, so 0.25 -> 0.5 -> 0.75 can never settle a nonzero target.
+// persists as >= 1, so 0.25 -> 0.5 -> 0.75 can never settle any target. A zero
+// resume target is allowed as well: there is nothing stored to overwrite, so
+// confirmed whole-second advancement (e.g. 2 -> 3 -> 4 after an unavailable
+// first sample) may open the gate and settle.
 export function mayOpenSaveGateFromAdvancement(result: AdvancementReading, target: number): boolean {
-  return target > 0 && result.advanced && result.persisted !== null && result.persisted >= 1
+  return result.advanced && result.persisted !== null && result.persisted >= 1
 }
 
 export function isGenuineZeroResume(persisted: number | null, target: number): boolean {

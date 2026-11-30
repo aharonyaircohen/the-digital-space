@@ -235,8 +235,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       const next = recordAdvancementReading(advancementTracker, current)
       advancementTracker = next.tracker
       // The gate write is gated by the shared decision: whole-second ticks and
-      // a reading that persists as >= 1 for a nonzero target. Increasing raw
-      // subsecond readings cannot reach this branch.
+      // a reading that persists as >= 1. A zero resume target is allowed too
+      // (nothing stored to overwrite); increasing raw subsecond readings
+      // cannot reach this branch.
       const resumePoint = resumeSeconds(startRef.current, instance?.getDuration() ?? 0)
       if (mayOpenSaveGateFromAdvancement(next, resumePoint)) {
         playbackHasAdvanced = true

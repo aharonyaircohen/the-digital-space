@@ -388,9 +388,11 @@ test('the player opens saves after bounded recovery on whole-second advancement 
   assert.doesNotMatch(player, /advancingTicks/)
   assert.doesNotMatch(player, /current > lastSeenTime/)
   assert.doesNotMatch(player, /if \(next\.advanced\)/)
-  // The shared fallback requires a persisted whole second and two increasing ticks.
+  // The shared fallback requires a persisted whole second and two increasing
+  // ticks, for any target including a zero resume point (nothing stored to lose).
   assert.match(domain, /if \(persisted === null \|\| persisted < 1\) return \{tracker, advanced: false, persisted\}/)
-  assert.match(domain, /return target > 0 && result\.advanced && result\.persisted !== null && result\.persisted >= 1/)
+  assert.match(domain, /return result\.advanced && result\.persisted !== null && result\.persisted >= 1/)
+  assert.doesNotMatch(domain, /return target > 0 && result\.advanced/)
   assert.equal(ADVANCING_TICKS_REQUIRED, 2)
   assert.match(domain, /export const ADVANCING_TICKS_REQUIRED = 2/)
   // PLAYING_ADVANCE_TIMEOUT_MS provides a time-based fallback
@@ -769,6 +771,30 @@ test('seeded invariant: nonzero resume points are never flushed to 0 before a va
 
   assert.ok(settledByAdvancement > 0, 'random sequences must exercise the advancement fallback')
   assert.ok(blockedZeroFlushes > 0, 'random sequences must exercise blocked zero flushes')
+
+  // Liveness: for any target (including 0), sustained whole-second advancement
+  // after a typical unavailable prime must eventually settle and save a
+  // whole-second value (never null).
+  for (const target of [0, 1, 2, 100]) {
+    const sim = createResumeSimulator(target, 600)
+    const label = `liveness target=${target}`
+    sim.onReady(null) // initial getCurrentTime unavailable
+    sim.arm(null, true) // prime bounded recovery
+    assert.equal(sim.settled, false, `${label}: an unavailable sample must not settle`)
+    let lastReading = null
+    let saved = null
+    for (let reading = 2; reading <= 2 + ADVANCING_TICKS_REQUIRED + 1; reading++) {
+      lastReading = reading
+      saved = sim.interval(reading)
+      if (sim.settled) break
+    }
+    assert.equal(sim.settled, true, `${label}: whole-second advancement must settle`)
+    assert.ok(Number.isInteger(saved) && saved >= 1,
+      `${label}: the settling tick must save a persisted whole second, got ${saved}`)
+    const later = sim.save('liveness', lastReading)
+    assert.ok(later !== null && Number.isInteger(later) && later >= 1,
+      `${label}: a later save must return a persisted whole-second value, got ${later}`)
+  }
 })
 
 test('the shared settle helpers reject subsecond and unavailable readings', () => {
@@ -793,7 +819,9 @@ test('the shared settle helpers reject subsecond and unavailable readings', () =
   const secondTick = recordAdvancementReading(firstTick.tracker, 3.2)
   assert.equal(secondTick.advanced, true)
   assert.equal(mayOpenSaveGateFromAdvancement(secondTick, target), true)
-  assert.equal(mayOpenSaveGateFromAdvancement(secondTick, 0), false)
+  // A zero resume target is not excluded: confirmed whole-second advancement
+  // may open the gate there too, because nothing is stored to overwrite.
+  assert.equal(mayOpenSaveGateFromAdvancement(secondTick, 0), true)
   assert.equal(maySavePersistedPosition(secondTick.persisted, target, true), true)
 
   const unavailable = recordAdvancementReading(primeAdvancement(null), null)
@@ -843,6 +871,36 @@ test('0.25 -> 0.50 -> 0.75 cannot settle or save 0 against a nonzero resume poin
       assert.equal(sim.stored, 0)
     }
   }
+})
+
+test('target 0 settles via advancement and saves on 2 -> 3 -> 4 after an unavailable first sample', () => {
+  const sim = createResumeSimulator(0, 600)
+  assert.equal(sim.target, 0)
+  // The initial getCurrentTime is unavailable: the seek stays pending and
+  // bounded recovery is primed with a null reading.
+  assert.equal(sim.onReady(null), true, 'an unavailable first sample still needs a settle path')
+  sim.arm(null, true)
+  assert.equal(sim.playbackAdvancing, true)
+  assert.equal(sim.tracker.lastPersisted, null, 'an unavailable prime carries no whole second')
+  assert.equal(sim.settled, false)
+  assert.equal(sim.interval(null), null, 'a later unavailable sample must not settle or save')
+  assert.equal(sim.settled, false)
+
+  // First readable samples are already past one second: 2 -> 3 -> 4.
+  sim.interval(2)
+  assert.equal(sim.settled, false, 'the first whole-second reading only primes the tracker')
+  sim.interval(3)
+  assert.equal(sim.settled, false, 'one increasing whole-second tick is not enough')
+  const saved = sim.interval(4)
+  assert.equal(sim.settled, true, 'two increasing whole-second ticks must settle a zero target')
+  assert.equal(sim.settleReason, 'advancement')
+  assert.equal(mayOpenSaveGateFromAdvancement(sim.lastAdvancement, 0), true)
+  assert.equal(saved, 4, 'the advancing whole-second reading is persisted')
+  assert.equal(sim.stored, 4)
+
+  // After the valid settle, a later deliberate seek to 0 may still be saved.
+  assert.equal(sim.save('deliberate-zero', 0), 0)
+  assert.equal(sim.stored, 0)
 })
 
 // --- Fix 2 tests: playback clock sync with requestCapturedAt ---
