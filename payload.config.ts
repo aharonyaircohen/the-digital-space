@@ -24,6 +24,7 @@ import { paymentExportEndpoints } from './landing/export'
 import { unpaidConsentsEndpoints } from './landing/unpaid-consents-endpoints'
 import { CourseEmails, EmailSends, EmailTestSends } from './emails/collections'
 import { emailEndpoints } from './emails/endpoints'
+import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
 import { readAppConfig } from './staging/environment'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
@@ -35,9 +36,12 @@ export default buildConfig({
   routes: { api: '/admin/api' },
   admin: {
     user: Users.slug, importMap: {baseDir},
-    components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}}},
+    components: {
+      afterDashboard: ['./app/(payload)/admin/_components/course-overview#DashboardCourseOverview'],
+      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}},
+    },
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...courseOverviewEndpoints],
   collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
