@@ -21,6 +21,7 @@ import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
+import { unpaidConsentsEndpoints } from './landing/unpaid-consents-endpoints'
 import { CourseEmails, EmailSends, EmailTestSends } from './emails/collections'
 import { emailEndpoints } from './emails/endpoints'
 import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
@@ -37,10 +38,10 @@ export default buildConfig({
     user: Users.slug, importMap: {baseDir},
     components: {
       afterDashboard: ['./app/(payload)/admin/_components/course-overview#DashboardCourseOverview'],
-      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}},
+      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}},
     },
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...emailEndpoints, ...courseOverviewEndpoints],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...courseOverviewEndpoints],
   collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],

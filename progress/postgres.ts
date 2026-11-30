@@ -22,24 +22,60 @@ export function readCourseProgress(rows: Awaited<ReturnType<typeof learnerCourse
   return rows.get(courseId) ?? summarizeProgress([], [])
 }
 
+type SnapshotRow = ProgressData & {
+  course_id: number
+  lesson_id: number
+  position: number | string
+  scheduled_published: boolean
+}
+
+/**
+ * Released lessons and courses with a still-scheduled published lesson come
+ * from one statement and one clock, so a lesson crossing publishAt between two
+ * statements cannot disappear from both sets. `lock` keeps the write path's
+ * FOR SHARE without changing the snapshot shape.
+ */
+export async function releasedLessonProgressSnapshot(db: Pick<Pool, 'query'>, userId: number, courseIds: number[], lock = false) {
+  if (!courseIds.length) return {lessons: [] as SnapshotRow[], scheduledCourseIds: new Set<number>()}
+  const {rows} = await db.query<SnapshotRow>(`
+    WITH clock AS (SELECT now() AS t)
+    SELECT l.course_id, l.id AS lesson_id, l.position,
+      EXISTS (
+        SELECT 1 FROM lessons future
+          WHERE future.course_id=l.course_id AND future.state='published'
+            AND future.publish_at IS NOT NULL AND future.publish_at > clock.t
+      ) AS scheduled_published,
+      p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at
+      FROM clock
+      JOIN enrollments e ON e.user_id=$1 AND e.revoked_at IS NULL AND e.course_id=ANY($2::int[])
+      JOIN courses c ON c.id=e.course_id AND c.state='published'
+      JOIN lessons l ON l.course_id=c.id AND l.state='published'
+        AND (l.publish_at IS NULL OR l.publish_at <= clock.t)
+      LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
+      ORDER BY l.course_id, l.id
+      ${lock ? 'FOR SHARE OF l' : ''}
+  `, [userId, courseIds])
+  const scheduledCourseIds = new Set<number>()
+  for (const row of rows) {
+    if (row.scheduled_published) scheduledCourseIds.add(row.course_id)
+  }
+  return {lessons: rows, scheduledCourseIds}
+}
+
 export async function learnerCourseProgress(pool: Pool, userId: number, courseIds: number[]) {
   const result = new Map<number, ReturnType<typeof summarizeProgress>>()
   if (!courseIds.length) return result
-  const {rows} = await pool.query<ProgressData & {course_id: number; position: number | string}>(`
-    SELECT l.course_id, l.id AS lesson_id, l.position, p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at
-      FROM enrollments e JOIN courses c ON c.id=e.course_id AND c.state='published'
-      JOIN lessons l ON l.course_id=c.id AND l.state='published'
-      LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=ANY($2::int[])`, [userId, courseIds])
-  const byCourse = new Map<number, typeof rows>()
-  for (const row of rows) {
+  const {lessons, scheduledCourseIds} = await releasedLessonProgressSnapshot(pool, userId, courseIds)
+  const byCourse = new Map<number, typeof lessons>()
+  for (const row of lessons) {
     const group = byCourse.get(row.course_id) ?? []
     group.push(row)
     byCourse.set(row.course_id, group)
   }
   for (const [courseId, group] of byCourse) {
-    result.set(courseId, summarizeProgress(group.map(row => ({id: row.lesson_id, position: Number(row.position), published: true})),
-      group.filter(row => row.status).map(fromDatabase)))
+    const summary = summarizeProgress(group.map(row => ({id: row.lesson_id, position: Number(row.position), published: true})),
+      group.filter(row => row.status).map(fromDatabase))
+    result.set(courseId, scheduledCourseIds.has(courseId) ? {...summary, complete: false} : summary)
   }
   return result
 }
@@ -56,18 +92,16 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
-    const {rows: lessonRows} = await db.query<{id: number; position: number | string}>(`
-      SELECT id, position FROM lessons WHERE course_id=$1 AND state='published' ORDER BY id FOR SHARE`, [courseId])
-    if (!lessonRows.some(lesson => lesson.id === lessonId)) return null
+    const {lessons: lessonRows, scheduledCourseIds: deferred} = await releasedLessonProgressSnapshot(db, actor.id, [courseId], true)
+    if (!lessonRows.some(lesson => lesson.lesson_id === lessonId)) return null
 
-    const lessons = lessonRows.map(lesson => ({id: lesson.id, position: Number(lesson.position), published: true}))
-    const {rows} = await db.query<ProgressData>(`SELECT lesson_id, status, first_viewed_at, completed_at, last_viewed_at
-      FROM lesson_progress WHERE user_id=$1 AND lesson_id=ANY($2::int[])`, [actor.id, lessons.map(lesson => lesson.id)])
-    const progress = rows.map(fromDatabase)
+    const lessons = lessonRows.map(lesson => ({id: lesson.lesson_id, position: Number(lesson.position), published: true}))
+    const progress = lessonRows.filter(row => row.status).map(fromDatabase)
     const previous = progress.find(row => row.lessonId === lessonId)
     const at = new Date().toISOString()
     const next = transitionProgress(previous, action, at)
-    const before = summarizeProgress(lessons, progress)
+    const beforeRaw = summarizeProgress(lessons, progress)
+    const before = deferred.has(courseId) ? {...beforeRaw, complete: false} : beforeRaw
     if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before, offerAfterSurvey: false}
 
     await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,updated_at)
@@ -75,16 +109,23 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
       ON CONFLICT(user_id,lesson_id) DO UPDATE SET status=excluded.status, first_viewed_at=excluded.first_viewed_at,
         completed_at=excluded.completed_at, last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at`,
     [actor.id, lessonId, next.status, next.firstViewedAt, next.completedAt, next.lastViewedAt, at])
-    const summary = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
+    const summaryRaw = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
+    const summary = deferred.has(courseId) ? {...summaryRaw, complete: false} : summaryRaw
     const candidates = completionEventCandidates({userId: actor.id, courseId, lessonId},
       previous?.status ?? 'not_started', next.status, before.complete, summary.complete)
+    const insertedTypes = new Set<string>()
     for (const {type, idempotencyKey} of candidates) {
-      await db.query(`INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload,created_at,updated_at)
-        VALUES($1,$2,$3,$4,$5,$6,$6) ON CONFLICT (idempotency_key) DO NOTHING`,
+      const inserted = await db.query<{type: string}>(`
+        INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload,created_at,updated_at)
+          VALUES($1,$2,$3,$4,$5,$6,$6) ON CONFLICT (idempotency_key) DO NOTHING RETURNING type`,
       [type, actor.id, courseId, idempotencyKey,
         JSON.stringify({lessonId, completedLessons: summary.completed, totalLessons: summary.total}), at])
+      if (inserted.rowCount) insertedTypes.add(inserted.rows[0].type)
     }
-    return {status: next.status, summary, offerAfterSurvey: action === 'complete' && !before.complete && summary.complete && !!survey && !survey.afterSubmitted}
+    // Only a new course_completed row opens the closing survey; undo/redo
+    // replays the same idempotency key and must not offer it again.
+    return {status: next.status, summary,
+      offerAfterSurvey: insertedTypes.has('course_completed') && !!survey && !survey.afterSubmitted}
   })
 }
 
