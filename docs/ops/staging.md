@@ -25,9 +25,10 @@ Production remains the separate `tdspace` web service (`srv-dc5t55s9v7es73btkb3g
 
 ## Deploy source and release flow
 
-- Staging deploys from `main`.
-- Autodeploy on `main` is intended for staging only. Production stays on manual deploys, one production deploy at a time, with a live verification after each production deploy.
-- Autodeploy is currently off on staging and operations will enable it later. Until then, trigger staging deploys manually from the same commit.
+- Staging deploys from `main`. Merging a PR to `main` auto-deploys the staging service `course-hub-private-preview` (`srv-dc3hk5gu01pc73emb7n0`, <https://course-hub-private-preview.onrender.com>). Staging autodeploy from `main` is on.
+- Production web service `tdspace` (`srv-dc5t55s9v7es73btkb3g`, <https://tdspace.onrender.com> and <https://gameofcreation.tech>) stays autodeploy-off. Do not enable production autodeploy and do not change production Render settings.
+- Production gets a manual deploy only, one production deploy at a time, of the exact commit (same SHA) that already passed staging migrations and staging QA. Use the Render deploy option `clearCache: do_not_clear`.
+- Verify the live production site after every production deploy.
 - The staging start command is already `bash staging/start-render.sh`. The build typechecks and then runs `next build --webpack`. The health check path is `/healthz`.
 - Free Render has no pre-deploy command, so migrations stay inside the start script. The start script runs bounded forward migrations, then `staging/bootstrap.ts`, and only then opens the HTTP listener.
 - The migration watchdog is 360 seconds so the first catch-up from the 25.11.2026 schema can finish. A failed or timed-out migration stops startup instead of serving an old schema.
@@ -35,11 +36,12 @@ Production remains the separate `tdspace` web service (`srv-dc5t55s9v7es73btkb3g
 
 ### Pull request and pre-production gate
 
-1. A change goes through Codex CLEAN review and CI on its pull request.
-2. After merge to `main`, staging autodeploys (or is deployed manually while autodeploy is off).
-3. The start script applies migrations and then runs the synthetic bootstrap.
+1. A change goes through Codex CLEAN review and a green CI run on its pull request, before merge to `main`.
+2. After merge to `main`, staging autodeploys automatically.
+3. The staging start script applies migrations and then runs the synthetic bootstrap.
 4. Hermes post-deploy QA (KOD-43) runs on staging at mobile and desktop widths. It covers the landing page and login, and the learner area once #129 is on `main`.
-5. Only after staging QA passes may the same commit be deployed to production.
+5. Only after staging migrations and staging QA pass may that same SHA be manually deployed to production, with `clearCache: do_not_clear`, one production deploy at a time.
+6. Verify the live production site after the production deploy.
 
 KOD-43 is planned for this week and may not exist in the repository yet. Document and use the intended flow now; the Hermes checklist and script will live in repo docs once they exist. Until then, do a manual live check on staging:
 

@@ -2,6 +2,8 @@
 
 For the permanent free pre-production environment, see [staging](ops/staging.md).
 
+Production stays autodeploy-off and is deployed manually only, one deploy at a time, of the exact commit that already passed staging migrations and QA, with the Render deploy option `clearCache: do_not_clear`, followed by a live verification. See [the release flow](ops/staging.md#deploy-source-and-release-flow).
+
 **Warning. The live `tdspace` web service is PRODUCTION.** Never sync the staging Blueprint (`staging/render.tdspace.yaml` on `tdspace-preview`) into this Render workspace until its service is renamed, for example to `tdspace-staging`. Only sync the production Blueprint after confirming that `tdspace` is the production service.
 
 Render and other platform request logs can contain the Grow webhook URL token. Treat access to those logs like access to a password.
