@@ -1,6 +1,7 @@
 'use client'
 
-import { useFormFields } from '@payloadcms/ui'
+import { useAuth, useDocumentInfo, useFormFields } from '@payloadcms/ui'
+import { useState } from 'react'
 import type { SenderSettings } from '../../../../emails/config'
 import { contentProblems, renderEmail, sampleVars } from '../../../../emails/render'
 
@@ -8,7 +9,57 @@ function text(value: unknown) {
   return typeof value === 'string' ? value : ''
 }
 
-export function EmailPreview({sender}: {sender: SenderSettings}) {
+function EmailTestSend({enabled, extraRecipients}: {enabled: boolean; extraRecipients: string[]}) {
+  const {user} = useAuth()
+  const {id} = useDocumentInfo()
+  const [chosen, setChosen] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const own = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : ''
+  const recipients = [...new Set([own, ...extraRecipients.map(item => item.trim().toLowerCase())].filter(Boolean))]
+  if (!enabled || user?.role !== 'admin' || user.disabled) return null
+  const selected = recipients.includes(chosen) ? chosen : (recipients[0] ?? '')
+  if (!id) return <p style={{margin: '16px 0 0', color: '#666'}}>שמרו את התבנית לפני שליחת ניסיון.</p>
+
+  async function send() {
+    if (!selected || !window.confirm(`לשלוח ניסיון אל ${selected}?`)) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const response = await fetch('/admin/api/email-test-send', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({id, to: selected}),
+      })
+      const body = await response.json().catch(() => ({})) as {message?: unknown}
+      setMessage(typeof body.message === 'string' ? body.message : 'לא ניתן לשלוח כרגע.')
+    } catch {
+      setMessage('לא ניתן לשלוח כרגע.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div dir="rtl" style={{display: 'grid', gap: 8, margin: '16px 0 0'}}>
+      <label style={{display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'}}>
+        שליחת ניסיון אל
+        <select value={selected} onChange={event => setChosen(event.target.value)} disabled={busy || recipients.length === 0}>
+          {recipients.map(email => <option key={email} value={email}>{email}</option>)}
+        </select>
+      </label>
+      <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
+        <button type="button" onClick={send} disabled={busy || !selected}>שליחת ניסיון</button>
+        <span role="status">{message}</span>
+      </div>
+    </div>
+  )
+}
+
+export function EmailPreview({sender, testSend}: {
+  sender: SenderSettings
+  testSend: {enabled: boolean; extraRecipients: string[]}
+}) {
   const subject = useFormFields(([fields]) => text(fields.subject?.value))
   const body = useFormFields(([fields]) => text(fields.body?.value))
   const ctaLabel = useFormFields(([fields]) => text(fields.ctaLabel?.value))
@@ -35,6 +86,7 @@ export function EmailPreview({sender}: {sender: SenderSettings}) {
       )}
       <iframe title="תצוגה מקדימה של המייל" sandbox="" srcDoc={rendered.html}
         style={{width: '100%', minHeight: 480, border: '1px solid #ddd', borderRadius: 8, background: '#fff'}} />
+      <EmailTestSend enabled={testSend.enabled} extraRecipients={testSend.extraRecipients} />
     </div>
   )
 }

@@ -11,7 +11,7 @@ export type EmailConfig = {
   serverURL?: string
 }
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Sender approved by Aharon (29.11.2026). Each value can be overridden by its env variable.
 // Reply-to: Aharon's general course mailbox. EMAIL_REPLY_TO overrides it; an explicitly empty
 // EMAIL_REPLY_TO sends without a replyTo, so replies go to the sender address.
