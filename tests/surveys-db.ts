@@ -7,6 +7,7 @@ import { writeProgress } from '../progress/postgres'
 import { enrollStudent } from '../students/postgres'
 import { defaultQuestions, surveyReport, type Stage } from '../surveys/domain'
 import { readableLessonCourses, readLearnerSurvey, readLearnerSurveyComparison, readSurveyReport, submitSurvey } from '../surveys/postgres'
+import { surveyReportCountsCte } from '../surveys/report-sql.ts'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -286,7 +287,89 @@ try {
     writer.release()
     editor.release()
   }
-  console.log('PASS PostgreSQL survey gating, immutable question set, concurrent submissions and admin edits, report handler access, CSV and once-ever outbox keys.')
+
+  // Test user exclusion from survey reports and locking
+  const testUserCourse = await payload.create({collection: 'courses', data: {
+    title: 'Test user exclusion', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions, surveyQuestionsAfter: [],
+    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+  }})
+  await payload.create({collection: 'lessons', data: {
+    course: testUserCourse.id, title: 'Test lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  await payload.update({collection: 'courses', id: testUserCourse.id, data: {state: 'published'}})
+
+  const testLearner = {id: (await enrollStudent(db, {email: 'test-user@example.invalid', name: 'Test User', source: 'manual',
+    courseIds: [testUserCourse.id]})).studentId!, role: 'learner', testUser: true}
+  await db.query('UPDATE users SET test_user=true WHERE id=$1', [testLearner.id])
+
+  const normalLearner = {id: (await enrollStudent(db, {email: 'normal-user@example.invalid', name: 'Normal User', source: 'manual',
+    courseIds: [testUserCourse.id]})).studentId!, role: 'learner'}
+
+  const testForm = (await readLearnerSurvey(db, testLearner.id, testUserCourse.id))!
+  const normalFormBeforeEdit = (await readLearnerSurvey(db, normalLearner.id, testUserCourse.id))!
+
+  // Test user submits before+after
+  assert.equal(await submitSurvey(db, testLearner, testUserCourse.id, 'before', {skip: false, answers: [2, 'test feedback'], version: testForm.versions.before}), 'ok')
+  assert.equal(await submitSurvey(db, testLearner, testUserCourse.id, 'after', {skip: false, answers: [1, 'test feedback'], version: testForm.versions.after}), 'ok')
+
+  // Test user responses should NOT lock the survey: admin can still edit questions
+  // and readLearnerSurvey still works for normal learner
+  assert.ok(normalFormBeforeEdit)
+  await payload.update({collection: 'courses', id: testUserCourse.id, data: {surveyQuestions: [{kind: 'scale', label: 'New question', low: 'Low', high: 'High', min: 0, max: 10}]}})
+
+  // Re-read versions after the edit
+  const normalFormAfterEdit = (await readLearnerSurvey(db, normalLearner.id, testUserCourse.id))!
+  assert.ok(normalFormAfterEdit)
+  assert.notEqual(normalFormAfterEdit.versions.before, normalFormBeforeEdit.versions.before)
+
+  // Normal learner submits before+after with the current versions (single scale question after admin edit)
+  assert.equal(await submitSurvey(db, normalLearner, testUserCourse.id, 'before', {skip: false, answers: [7], version: normalFormAfterEdit.versions.before}), 'ok')
+  assert.equal(await submitSurvey(db, normalLearner, testUserCourse.id, 'after', {skip: false, answers: [8], version: normalFormAfterEdit.versions.after}), 'ok')
+
+  // NOW the course IS locked (normal learner's responses count)
+  await assert.rejects(payload.update({collection: 'courses', id: testUserCourse.id,
+    data: {surveyQuestions: [{kind: 'scale', label: 'Another question', low: 'Low', high: 'High', min: 0, max: 10}]}}), /לא ניתן לכבות/)
+
+  // readSurveyReport should exclude test user
+  const testUserReport = await readSurveyReport(db, testUserCourse.id)
+  assert.ok(testUserReport)
+  // Only normal learner should be in the report
+  assert.equal(testUserReport.rows.length, 1)
+  assert.equal(testUserReport.rows[0].email, 'normal-user@example.invalid')
+  assert.deepEqual(testUserReport.rows[0].before, [7])
+  assert.deepEqual(testUserReport.rows[0].after, [8])
+
+  // Survey report counts CTE should exclude test user
+  const {rows: [counts]} = await db.query(`WITH ${surveyReportCountsCte} SELECT eligible, before_count, after_count FROM survey_report_counts WHERE course_id=$1`, [testUserCourse.id])
+  assert.equal(counts.eligible, 1)
+  assert.equal(counts.before_count, 1)
+  assert.equal(counts.after_count, 1)
+
+  // readableLessonCourses behaviour is not affected by test-user answers when survey is disabled
+  const noSurveyCourse = await payload.create({collection: 'courses', data: {
+    title: 'No survey course', format: 'video', state: 'draft', surveyEnabled: false, surveyQuestions: questions, surveyQuestionsAfter: [],
+  }})
+  await payload.create({collection: 'lessons', data: {
+    course: noSurveyCourse.id, title: 'No survey lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  }})
+  await payload.update({collection: 'courses', id: noSurveyCourse.id, data: {state: 'published'}})
+
+  const otherTestLearner = {id: (await enrollStudent(db, {email: 'other-test@example.invalid', name: 'Other Test', source: 'manual',
+    courseIds: [noSurveyCourse.id]})).studentId!, role: 'learner', testUser: true}
+  await db.query('UPDATE users SET test_user=true WHERE id=$1', [otherTestLearner.id])
+
+  const otherNormalLearner = {id: (await enrollStudent(db, {email: 'other-normal@example.invalid', name: 'Other Normal', source: 'manual',
+    courseIds: [noSurveyCourse.id]})).studentId!, role: 'learner'}
+
+  // Insert a test user answer directly via SQL (stage 'before', answers non-null)
+  await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers) VALUES ($1,$2,'before',$3,$4)`,
+    [otherTestLearner.id, noSurveyCourse.id, JSON.stringify(questions), JSON.stringify([5, 'test'])])
+
+  // The normal enrolled learner with no responses should still get the course from readableLessonCourses
+  const readable = await readableLessonCourses(db, otherNormalLearner.id)
+  assert.deepEqual(readable, [noSurveyCourse.id])
+
+  console.log('PASS PostgreSQL survey gating, immutable question set, concurrent submissions and admin edits, report handler access, CSV and once-ever outbox keys, test user exclusion.')
 } finally {
   await payload.destroy()
 }

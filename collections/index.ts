@@ -103,6 +103,8 @@ export const Users: CollectionConfig = {
     {name: 'manageLearnerEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name: 'testUser', type: 'checkbox', defaultValue: false, required: true, label: 'משתמש בדיקה',
+      admin: {description: 'חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.'}},
     {name:'loginEmailChangedAt',type:'date',label:'מועד שינוי כתובת הכניסה',admin:{readOnly:true},
       access:{create:()=>false,update:()=>false}},
     {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'כתובת הכניסה שונתה על ידי',admin:{readOnly:true},

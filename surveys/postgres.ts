@@ -25,10 +25,16 @@ const configuration = `
     c.survey_after_title, c.survey_after_intro, c.survey_after_thanks, c.survey_after_submit_label
   FROM courses c
   LEFT JOIN LATERAL (
-    SELECT questions FROM survey_responses WHERE course_id=c.id AND stage='before' AND answers IS NOT NULL ORDER BY id LIMIT 1
+    SELECT sr.questions FROM survey_responses sr
+    JOIN users u ON u.id = sr.user_id
+    WHERE sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT u.test_user
+    ORDER BY sr.id LIMIT 1
   ) first_before ON true
   LEFT JOIN LATERAL (
-    SELECT questions FROM survey_responses WHERE course_id=c.id AND stage='after' AND answers IS NOT NULL ORDER BY id LIMIT 1
+    SELECT sr.questions FROM survey_responses sr
+    JOIN users u ON u.id = sr.user_id
+    WHERE sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT u.test_user
+    ORDER BY sr.id LIMIT 1
   ) first_after ON true
   WHERE c.id=$1`
 
@@ -111,7 +117,9 @@ export async function readableLessonCourses(db: Reader, userId: number) {
     WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' AND (
       EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
       OR (c.survey_enabled IS NOT TRUE AND NOT EXISTS (
-        SELECT 1 FROM survey_responses r WHERE r.course_id=c.id AND r.answers IS NOT NULL
+        SELECT 1 FROM survey_responses r
+        JOIN users u ON u.id = r.user_id
+        WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
       ))
     )`, [userId])
   return rows.map(row => row.id)

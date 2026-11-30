@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { surveyReportEligiblePredicate, surveyReportCountsCte } from '../surveys/report-sql.ts'
+import { funnelQuery } from '../admin/course-overview.ts'
+
+const postgresSource = readFileSync(new URL('../surveys/postgres.ts', import.meta.url), 'utf8')
+const endpointsSource = readFileSync(new URL('../progress/endpoints.ts', import.meta.url), 'utf8')
+const workerSource = readFileSync(new URL('../integrations/worker.ts', import.meta.url), 'utf8')
+
+test('passwordLoginAllowed matrix (behavioural)', async () => {
+  const { passwordLoginAllowed } = await import('../auth/user-access.ts')
+  const originalEnv = process.env.APP_ENV
+  try {
+    // production admin -> true
+    process.env.APP_ENV = 'production'
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: false}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: true}), true)
+
+    // production learner -> false
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), false)
+
+    // production learner testUser true -> true
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: true}), true)
+
+    // production learner testUser true disabled -> false
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: true}), false)
+
+    // production learner testUser false -> false
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), false)
+
+    // local learner -> true
+    process.env.APP_ENV = 'local'
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), true)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: false}), true)
+  } finally {
+    process.env.APP_ENV = originalEnv
+  }
+})
+
+test('surveyReportEligiblePredicate excludes test_user', () => {
+  const predicate = surveyReportEligiblePredicate('$1')
+  assert.match(predicate, /AND NOT u\.test_user/)
+})
+
+test('surveyReportCountsCte excludes test_user in both branches', () => {
+  assert.match(surveyReportCountsCte, /JOIN users u ON u\.id = e\.user_id AND u\.role = 'learner' AND NOT u\.test_user/)
+  assert.match(surveyReportCountsCte, /JOIN users u ON u\.id = sr\.user_id AND u\.role = 'learner' AND NOT u\.test_user/)
+})
+
+test('funnelQuery excludes test_user from active enrollments', () => {
+  assert.match(funnelQuery, /JOIN users u ON u\.id = e\.user_id AND u\.role = 'learner' AND NOT u\.test_user/)
+})
+
+test('configuration query in surveys/postgres.ts ignores test user responses for locking', () => {
+  // The LATERAL subqueries for first_before and first_after should join users and filter NOT test_user
+  assert.match(postgresSource, /LEFT JOIN LATERAL \([\s\S]*?JOIN users u ON u\.id = sr\.user_id[\s\S]*?AND NOT u\.test_user[\s\S]*?\) first_before/)
+  assert.match(postgresSource, /LEFT JOIN LATERAL \([\s\S]*?JOIN users u ON u\.id = sr\.user_id[\s\S]*?AND NOT u\.test_user[\s\S]*?\) first_after/)
+})
+
+test('readableLessonCourses in surveys/postgres.ts ignores test user responses', () => {
+  // The NOT EXISTS subquery should join users and filter NOT test_user
+  assert.match(postgresSource, /NOT EXISTS \([\s\S]*?JOIN users u ON u\.id = r\.user_id[\s\S]*?AND NOT u\.test_user/)
+})
+
+test('progress report endpoint excludes test users for course scope only', () => {
+  // The report query should have NOT u.test_user only in the course scope branch (built into scopeFilter)
+  assert.match(endpointsSource, /const scopeFilter = scope === 'course' \? 'c\.id=\$1 AND NOT u\.test_user' : 'u\.id=\$1'/)
+  assert.match(endpointsSource, /WHERE e\.revoked_at IS NULL AND u\.role='learner' AND \$\{scopeFilter\}/)
+})
+
+test('integrations worker contactFor returns null for test users', () => {
+  // The contactFor query should filter NOT test_user
+  assert.match(workerSource, /FROM users WHERE id=\$1 AND role='learner' AND NOT disabled AND NOT test_user/)
+})

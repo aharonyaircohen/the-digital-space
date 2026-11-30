@@ -1,8 +1,8 @@
 import { APIError, type Endpoint, type Payload } from 'payload'
-import { appEnvironment } from '../staging/environment'
+import { appEnvironment } from '../staging/environment.ts'
 
-export function passwordLoginAllowed(user: {role?: string | null; disabled?: boolean | null}) {
-  return !user.disabled && (user.role === 'admin' || appEnvironment() !== 'production')
+export function passwordLoginAllowed(user: {role?: string | null; disabled?: boolean | null; testUser?: boolean | null}) {
+  return !user.disabled && (user.role === 'admin' || (user.role === 'learner' && user.testUser === true) || appEnvironment() !== 'production')
 }
 
 export function applyPasswordSessionPolicy(payload: Payload) {

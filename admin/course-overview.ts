@@ -101,6 +101,7 @@ export const unsubscribeListUrl = (courseId: number) => listUrl('enrollments', {
 
 // One query for the whole funnel, one for email counts. `$1` is null for every
 // course and an integer course id on an edit page. Only aggregate counts leave the DB.
+// Test users (users.test_user = true) are excluded from all learner counts.
 export const funnelQuery = `
 WITH active AS (
   SELECT e.course_id, e.user_id, e.emails_unsubscribed_at IS NOT NULL AS unsubscribed,
@@ -108,7 +109,7 @@ WITH active AS (
       OR EXISTS (SELECT 1 FROM google_learner_sessions gls WHERE gls.user_id = e.user_id)
       OR EXISTS (SELECT 1 FROM users_sessions us WHERE us._parent_id = e.user_id)) AS signed_in
   FROM enrollments e
-  JOIN users u ON u.id = e.user_id AND u.role = 'learner'
+  JOIN users u ON u.id = e.user_id AND u.role = 'learner' AND NOT u.test_user
   WHERE e.revoked_at IS NULL AND ($1::integer IS NULL OR e.course_id = $1)
 ), totals AS (
   SELECT course_id, count(*)::integer AS active_enrollments,

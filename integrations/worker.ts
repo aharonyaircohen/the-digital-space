@@ -15,7 +15,7 @@ type Event = {id: number; type: EventType | 'grow_approve_transaction'; user_id:
 async function contactFor(db: Connection, event: Event) {
   const {rows: [user]} = await db.query<Pick<Contact, 'email' | 'name' | 'phone' | 'consent'>>(`
     SELECT email, name, phone, COALESCE(marketing_consent,false) AS consent
-    FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE`, [event.user_id])
+    FROM users WHERE id=$1 AND role='learner' AND NOT disabled AND NOT test_user FOR SHARE`, [event.user_id])
   if (!user) return null
   const {rows: [{courses, progress}]} = await db.query<Pick<Contact, 'courses' | 'progress'>>(`
     SELECT COALESCE((SELECT string_agg(c.title, ', ' ORDER BY c.id)

@@ -14,7 +14,7 @@ try {
   assert.equal(admin.user.role, 'admin')
   const learner = await payload.create({
     collection: 'users', overrideAccess: false, user: admin.user,
-    data: {name: 'Invited learner', email: '  INVITED@example.invalid  ', role: 'learner', disabled: false},
+    data: {name: 'Invited learner', email: '  INVITED@example.invalid  ', role: 'learner', disabled: false, testUser: false},
   })
   assert.equal(learner.email, email)
 
