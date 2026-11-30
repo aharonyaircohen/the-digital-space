@@ -33,7 +33,7 @@ test('the landing, consent and welcome pages provide a scroll-only #top off the 
 test('the shared CSS uses a responsive --mast-height and no scroll-padding magic numbers', () => {
   const css = read('../public/courses/masa-banishima/design.css')
   assert.match(css, /--mast-height:76px/)
-  assert.match(css, /@media\(max-width:620px\)\{:root\{--mast-height:76px\}/)
+  assert.match(css, /@media\(max-width:1000px\)\{:root\{--mast-height:76px\}/)
   assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research,#previous-results\{scroll-margin-top:var\(--mast-height\)\}/)
   assert.match(css, /#top\{[^}]*scroll-margin-top:0\}/)
   assert.doesNotMatch(css, /#top:focus-visible\{outline:none\}/)

@@ -81,7 +81,7 @@ export function LandingNav() {
   // Close the menu when the viewport leaves the mobile breakpoint, otherwise the
   // body stays scroll-locked even though the panel is hidden by CSS.
   useEffect(() => {
-    const mobile = window.matchMedia('(max-width: 620px)')
+    const mobile = window.matchMedia('(max-width: 1000px)')
     const onChange = (event: MediaQueryListEvent) => {
       if (!event.matches) closeMenu(false)
     }

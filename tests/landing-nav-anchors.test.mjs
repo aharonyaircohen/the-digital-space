@@ -29,9 +29,9 @@ function topLevelRules(css) {
   return rules
 }
 
-// Collect the body of every `@media(max-width:620px){...}` block.
-function maxWidth620Blocks(css) {
-  const marker = '@media(max-width:620px){'
+// Collect the body of every `@media(max-width:1000px){...}` block.
+function maxWidth1000Blocks(css) {
+  const marker = '@media(max-width:1000px){'
   const blocks = []
   let index = css.indexOf(marker)
   while (index !== -1) {
@@ -164,14 +164,14 @@ test('LandingNav has theme toggle in mobile menu', () => {
   assert.match(mobileThemeContent, /LearnerThemeControl/, 'Mobile menu should have LearnerThemeControl')
 })
 
-test('the 620px media query hides the desktop mast theme control', () => {
-  const blocks = maxWidth620Blocks(designCss)
-  assert.ok(blocks.length > 0, 'expected a max-width:620px media block')
+test('the 1000px media query hides the desktop mast theme control', () => {
+  const blocks = maxWidth1000Blocks(designCss)
+  assert.ok(blocks.length > 0, 'expected a max-width:1000px media block')
   const themeBlocks = blocks.filter((block) => block.includes('mast-theme'))
-  assert.ok(themeBlocks.length > 0, 'expected a 620px media block to handle .mast-theme')
+  assert.ok(themeBlocks.length > 0, 'expected a 1000px media block to handle .mast-theme')
   assert.ok(
     themeBlocks.some((block) => block.includes('.mast .mast-theme{display:none}')),
-    'the 620px block must hide .mast .mast-theme so the desktop toggle cannot win on specificity',
+    'the 1000px block must hide .mast .mast-theme so the desktop toggle cannot win on specificity',
   )
   for (const block of themeBlocks) {
     assert.doesNotMatch(block, /\.mobile-nav-theme\{display:none\}/, 'the mobile theme control must stay visible')
@@ -206,13 +206,20 @@ test('light-mode text accents use a darker token instead of --gold', () => {
   assert.match(designCss, /\[data-light\] \.welcome-whatsapp \.button\{background:var\(--gold\);color:#181c16\}/)
 })
 
-test('LandingNav closes the menu when the viewport leaves the 620px breakpoint', () => {
-  const mqStart = landingNav.indexOf("window.matchMedia('(max-width: 620px)')")
-  assert.ok(mqStart !== -1, 'LandingNav should listen to the 620px media query')
+test('LandingNav closes the menu when the viewport leaves the 1000px breakpoint', () => {
+  const mqStart = landingNav.indexOf("window.matchMedia('(max-width: 1000px)')")
+  assert.ok(mqStart !== -1, 'LandingNav should listen to the 1000px media query')
   const mqEnd = landingNav.indexOf('\n  return (', mqStart)
   const effect = landingNav.slice(mqStart, mqEnd === -1 ? undefined : mqEnd)
   assert.match(effect, /if\s*\(\s*!event\.matches\s*\)\s*closeMenu\(false\)/, 'leaving the mobile query must close the menu without moving focus')
   assert.match(effect, /addEventListener\('change'/, 'the media query listener must be registered')
   assert.match(effect, /removeEventListener\('change'/, 'the media query listener must be cleaned up')
   assert.doesNotMatch(landingNav, /isMobile/, 'no isMobile render gate: it would flash the desktop nav on first paint')
+})
+
+test('mobile-nav-panel is height-capped and vertically scrollable', () => {
+  const hasMaxHeight = designCss.includes('max-height:calc(100dvh - var(--mast-height))')
+  const hasOverflowYAuto = designCss.includes('overflow-y:auto')
+  assert.ok(hasMaxHeight, 'mobile-nav-panel:not([hidden]) must have max-height:calc(100dvh - var(--mast-height))')
+  assert.ok(hasOverflowYAuto, 'mobile-nav-panel:not([hidden]) must have overflow-y:auto')
 })

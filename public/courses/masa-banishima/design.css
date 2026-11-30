@@ -113,7 +113,8 @@ h2{font:500 clamp(3rem,6.5vw,7.25rem)/.99 var(--heading);letter-spacing:-.055em}
 
 /* Mobile styles */
 @media(max-width:850px){.frame{width:calc(100% - clamp(2rem,8.7vw,5rem))}.hero-body{min-height:auto;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:.75rem}.hero-copy{padding-block:1rem 1.4rem}.quickfacts strong{font-size:.82rem}.quickfacts li{gap:.48rem}.practice-grid,.guide-grid,.faq-grid,.close-grid{gap:2.2rem}.journey-head{grid-template-columns:1fr .6fr}}
-@media(max-width:620px){
+@media(max-width:1000px){:root{--mast-height:76px}}
+@media(max-width:1000px){
   .hamburger{display:flex;align-items:center;justify-content:center}
   .mast-inner{min-height:58px;gap:.5rem}
   .mast .brand{font-size:.91rem;gap:.48rem}
@@ -122,6 +123,19 @@ h2{font:500 clamp(3rem,6.5vw,7.25rem)/.99 var(--heading);letter-spacing:-.055em}
   .mast-login{display:none}
   .nav{display:none}
   .mast .mast-theme{display:none}
+  .mobile-nav-panel:not([hidden]){
+    display:block;
+    max-height:calc(100dvh - var(--mast-height));
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  @supports not (max-height:100dvh){
+    .mobile-nav-panel:not([hidden]){
+      max-height:calc(100vh - var(--mast-height));
+    }
+  }
+}
+@media(max-width:620px){
   .hero{padding-block-start:1.7rem}
   .hero-body{grid-template-columns:1fr;gap:0}
   .hero-copy{padding-block:0 .35rem}
@@ -146,7 +160,6 @@ h2{font:500 clamp(3rem,6.5vw,7.25rem)/.99 var(--heading);letter-spacing:-.055em}
   .faq-list summary{font-size:1rem}
   .footer small{order:3;flex-basis:100%}
 }
-@media(max-width:620px){:root{--mast-height:76px}.mobile-nav-panel:not([hidden]){display:block}}
 @media(max-width:350px){.mast-cta span{display:none}.hero h1{font-size:3.8rem}.quickfacts strong{font-size:.76rem}.practice-stage{padding-inline:1rem}.button{gap:.75rem}}
 @media(min-width:621px) and (max-width:1000px){.hero .hero-body{grid-template-columns:minmax(0,1.4fr) minmax(0,.7fr);gap:1.5rem}.summary-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){.hero .hero-copy h1{font-size:clamp(2rem,7.8vw,2.5rem);margin-block-end:1rem}.hero-name{margin-block-end:1.1rem}.hero-questions{font-size:1.05rem;margin-block-end:1.1rem}.hero-sub{margin-block-end:1.1rem}.hero .button{min-width:10rem;min-height:52px}.hero-copy>.save-spot{margin-inline-start:0;margin-block-start:.7rem}.hero-copy>.hero-intro-link{margin-block-start:.55rem}}
