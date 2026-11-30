@@ -4,6 +4,7 @@ import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 
 export type PublicCoursePreviewData = {
   title: string
@@ -117,7 +118,7 @@ export function PublicHome({ course }: PreviewProps) {
         <Typography component="p" color="text.secondary" sx={{ maxWidth: '42ch', fontSize: { xs: '1.12rem', md: '1.27rem' }, lineHeight: 1.75 }}>
           {course.summary}
         </Typography>
-        <Button href={course.overviewHref} variant="contained" sx={actionStyles}>להכיר את {course.title}</Button>
+        <Button component={NextLink} href={course.overviewHref} variant="contained" sx={actionStyles}>להכיר את {course.title}</Button>
       </Stack>
     </PreviewStage>
   )
@@ -133,7 +134,7 @@ export function PublicCourseOverview({ course, continueLabel = "כניסה לל�
           <Typography component="p" color="text.secondary" sx={{ maxWidth: '46ch', fontSize: { xs: '1.12rem', md: '1.27rem' }, lineHeight: 1.75 }}>
             {course.description}
           </Typography>
-          <Button href={course.signInHref} variant="contained" sx={actionStyles}>{continueLabel}</Button>
+          <Button component={NextLink} href={course.signInHref} variant="contained" sx={actionStyles}>{continueLabel}</Button>
         </Stack>
       </PreviewStage>
       {course.highlights.length > 0 && (

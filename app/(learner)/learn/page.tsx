@@ -6,6 +6,7 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import { AccessNoticeCard, AuthHelpLine, nightSurface } from '../_components/auth-card'
 import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
@@ -48,7 +49,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   return <PortalFrame signedIn>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
       <PageHeading title="הקורסים שלי" />
-      {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
+      {privatePreview && <Button component={NextLink} href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
     </Box>
     {denied && <AccessNoticeCard><LogoutButton reauthenticate /></AccessNoticeCard>}
     {!docs.length && !denied && (

@@ -131,7 +131,7 @@ test('pages and shared components wire the card, notices, contact and next steps
   assert.match(card, /export function AuthNotice\([\s\S]*?<AuthHelpLine \/>/)
   assert.match(card, /<Link href=\{helpMailto\}/)
   assert.match(card, /\{helpEmail\}/)
-  assert.match(card, /<Link href=\{coursePageHref\}/)
+  assert.match(card, /<Link component=\{NextLink\} href=\{coursePageHref\}/)
   assert.match(card, /\{authCopy\.backToCourse\}/)
   assert.match(card, /maxWidth: 480/)
 

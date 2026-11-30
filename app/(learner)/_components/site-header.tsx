@@ -11,6 +11,7 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import { avatarInitials, displayName, learnerBrandId, learnerDesktopCoursesId } from './learner-nav-identity'
 import { LearnerThemeControl } from './learner-theme'
 import { MobileLearnerNav } from './mobile-learner-nav'
@@ -61,7 +62,7 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
           minHeight: 'inherit', gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
         }}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-            <Link id={learnerBrandId} href={brandHref} underline="none" sx={{
+            <Link id={learnerBrandId} component={NextLink} href={brandHref} underline="none" sx={{
               minHeight: 44, display: 'inline-flex', gap: 1, alignItems: 'center', color: 'var(--on-night)',
               fontFamily: 'var(--font-heading)', fontWeight: 500, letterSpacing: '-0.015em',
               '&:focus-visible': { outline: '3px solid var(--focus)', outlineOffset: 2, borderRadius: 1 },
@@ -82,7 +83,7 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
               <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
                 display: { xs: 'none', sm: 'flex' }, gap: 0.5, alignItems: 'center',
               }}>
-                <Link id={learnerDesktopCoursesId} href="/learn" underline="hover" sx={{
+                <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" underline="hover" sx={{
                   minHeight: 44, px: 1, display: 'flex', alignItems: 'center', color: 'var(--on-night)',
                   '&:focus-visible': { outline: '3px solid var(--focus)', outlineOffset: 2, borderRadius: 1 },
                 }}>הקורסים שלי</Link>
@@ -99,12 +100,12 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
                   transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                   slotProps={{ paper: { sx: { bgcolor: 'var(--paper)', color: 'var(--ink)', minWidth: 200, mt: 1 } } }}>
                   <MenuItem disabled sx={{ opacity: '1 !important', whiteSpace: 'normal', fontWeight: 700 }}>{name || 'חשבון'}</MenuItem>
-                  <MenuItem component="a" href="/learn" onClick={() => setMenu(null)}>הקורסים שלי</MenuItem>
+                  <MenuItem component={NextLink} href="/learn" onClick={() => setMenu(null)}>הקורסים שלי</MenuItem>
                   <MenuItem onClick={() => { setMenu(null); void logout() }}>יציאה</MenuItem>
                 </Menu>
               </Stack>
             </>}
-            {!signedIn && <Button href="/login?next=%2Flearn" sx={{
+            {!signedIn && <Button component={NextLink} href="/login?next=%2Flearn" sx={{
               minHeight: 44, color: 'var(--on-night)', borderColor: 'var(--line)',
             }}>כניסה ללימוד</Button>}
           </Stack>

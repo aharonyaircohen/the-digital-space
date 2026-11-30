@@ -7,6 +7,7 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { youtubeVideoId } from '../../../../../collections/youtube-url'
@@ -74,7 +75,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
           {adjacent.map(({ lesson: neighbor, label, key }) => (
             <Card key={key} variant="outlined">
               <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                <Button variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
+                <Button component={NextLink} variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
                   aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
                 <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
                   {neighbor.title}

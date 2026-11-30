@@ -3,6 +3,7 @@ import Container from '@mui/material/Container'
 import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import { safetyNotice } from './auth-notices'
 
 const mark = '/courses/masa-banishima/mark.svg'
@@ -15,7 +16,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean } = {}) {
     <Container maxWidth={wide ? 'lg' : 'md'}>
       <Stack spacing={1} sx={{ alignItems: { xs: 'start', sm: 'center' }, justifyContent: 'space-between' }}
         direction={{ xs: 'column', sm: 'row' }}>
-        <Link href="/learn" color="inherit" underline="hover" sx={{
+        <Link component={NextLink} href="/learn" color="inherit" underline="hover" sx={{
           display: 'inline-flex', alignItems: 'center', gap: 1, minHeight: 44,
           fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--on-night)',
         }}>
