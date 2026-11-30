@@ -92,19 +92,58 @@ test('course/resume links are prefetched by the App Router', () => {
   // course-action.tsx is a client component, so it passes NextLink directly
 })
 
-test('the three /learn routes show the shared branded skeleton', () => {
-  for (const [file, variant] of [
-    ['app/(learner)/learn/loading.tsx', 'courses'],
-    ['app/(learner)/learn/[courseId]/loading.tsx', 'course'],
-    ['app/(learner)/learn/[courseId]/[lessonId]/loading.tsx', 'lesson'],
-  ]) {
-    assert.ok(hasSource(file), file)
-    const text = source(file)
-    assert.match(text, /<LearnerLoading/)
-    assert.match(text, new RegExp(`variant="${variant}"`))
-    assert.match(text, /from '(?:\.\.\/)+_components\/learner-loading'/)
-  }
+test('the /learn my-courses route shows the shared branded skeleton', () => {
+  const file = 'app/(learner)/learn/loading.tsx'
+  assert.ok(hasSource(file), file)
+  const text = source(file)
+  assert.match(text, /<LearnerLoading/)
+  assert.match(text, /variant="courses"/)
+  assert.match(text, /from '(?:\.\.\/)+_components\/learner-loading'/)
+})
 
+test('course page wraps content after access checks in Suspense with LearnerLoading fallback', () => {
+  const coursePage = source('app/(learner)/learn/[courseId]/page.tsx')
+
+  // Course page imports Suspense and LearnerLoading
+  assert.match(coursePage, /import \{ Suspense \} from 'react'/)
+  assert.match(coursePage, /import \{ LearnerLoading \} from/)
+  assert.match(coursePage, /<Suspense fallback=\{<LearnerLoading variant=/)
+  // Access checks (learnerSession, parseId, enrolledCourse) happen before Suspense
+  assert.match(coursePage, /const session = await learnerSession\(/)
+  assert.match(coursePage, /const course = await enrolledCourse\(session/)
+  assert.match(coursePage, /variant="course"/)
+})
+
+test('lesson page performs all lesson-existence and redirect checks before any Suspense fallback', () => {
+  const lessonPage = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
+
+  // Lesson page may import Suspense/LearnerLoading for other uses, but the main content
+  // is rendered after all validation without a Suspense wrapper around the page content
+  assert.match(lessonPage, /const session = await learnerSession\(/)
+  assert.match(lessonPage, /const course = await enrolledCourse\(session/)
+
+  // All lesson validation happens in the default export (LessonPage) before any rendering
+  assert.match(lessonPage, /const survey = await readLearnerSurvey\(/)
+  assert.match(lessonPage, /showBefore/)
+  assert.match(lessonPage, /redirect\(/)
+  assert.match(lessonPage, /const lessons = await orderedLessons\(/)
+  assert.match(lessonPage, /const index = lessons\.findIndex\(/)
+  assert.match(lessonPage, /if \(index === -1\) notFound\(\)/)
+  assert.match(lessonPage, /course\.format === 'video'/)
+  assert.match(lessonPage, /youtubeVideoId/)
+  assert.match(lessonPage, /notFound\(\)/)
+  assert.match(lessonPage, /redirect\(`\/learn\/\$\{course\.id\}\?lesson=\$\{lessonId\}`\)/)
+  assert.match(lessonPage, /const docs = await visibleDocs<[^>]*>\(/)
+  assert.match(lessonPage, /const lesson = docs\[0\]/)
+  assert.match(lessonPage, /if \(!lesson\) notFound\(\)/)
+
+  // The page renders LessonContent directly without wrapping it in Suspense
+  assert.doesNotMatch(lessonPage, /<Suspense fallback=\{<LearnerLoading variant="lesson" \/>}>/)
+  assert.match(lessonPage, /return <LessonContent /)
+  // LearnerLoading is still imported but variant="lesson" is no longer used since Suspense was removed
+})
+
+test('the shared LearnerLoading component has correct tokens and no app-shell deps', () => {
   const skeleton = source('app/(learner)/_components/learner-loading.tsx')
   for (const token of ['--night', '--paper', '--paper-2', '--r-md', '--water', '--ink-muted']) {
     assert.ok(skeleton.includes(`var(${token})`), `skeleton uses ${token}`)

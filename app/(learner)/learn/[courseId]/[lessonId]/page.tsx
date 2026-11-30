@@ -14,9 +14,73 @@ import { LessonProgress } from '../../../_components/lesson-progress'
 import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
 import { LearnerButton } from '../../../_components/learner-link'
+import type { Lesson } from '../../../../../payload-types'
 
 
 export const dynamic = 'force-dynamic'
+
+interface LessonPageProps {
+  lesson: Lesson
+  lessons: Awaited<ReturnType<typeof orderedLessons>>
+  index: number
+  progress: ReturnType<typeof readCourseProgress>
+  pdfHref: string | null
+  adjacent: Array<{ lesson: { id: number; title: string }; label: string; key: string }>
+  course: Awaited<ReturnType<typeof enrolledCourse>>
+}
+
+function LessonContent({
+  lesson,
+  lessons,
+  index,
+  progress,
+  pdfHref,
+  adjacent,
+  course,
+}: LessonPageProps) {
+  const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
+
+  return (
+    <PortalFrame signedIn courseLabel={course.title}>
+      <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
+      <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
+      <Stack spacing={2}>
+        <Card component="article" variant="outlined">
+          <CardContent sx={{ p: { xs: 2.5, sm: 4 }, '& p:first-of-type': { mt: 0 }, '& p': { lineHeight: 1.8 }, '& pre': { whiteSpace: 'pre-wrap' }, '& img': { maxWidth: '100%' } }}>
+            {lesson.body && <RichText data={lesson.body} />}
+          </CardContent>
+        </Card>
+        {pdfHref && media && <Card variant="outlined">
+          <CardContent>
+            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+              <div>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
+                <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
+              </div>
+              <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'} sx={{ minHeight: 44, minWidth: 44 }}>הורדת קובץ PDF</Button>
+            </Stack>
+          </CardContent>
+        </Card>}
+        <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
+        {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
+            {adjacent.map(({ lesson: neighbor, label, key }) => (
+              <Card key={key} variant="outlined">
+                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                  <LearnerButton variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
+                    aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</LearnerButton>
+                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
+                    {neighbor.title}
+                  </Typography>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+        </Box>}
+      </Stack>
+    </PortalFrame>
+  )
+}
 
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
   const ids = await params
@@ -24,17 +88,22 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const lessonId = parseId(ids.lessonId)
   const session = await learnerSession(`/learn/${courseId}/${lessonId}`)
   const course = await enrolledCourse(session, courseId)
+
+  // All lesson-existence and redirect checks happen before any Suspense boundary
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
   if (survey?.showBefore) redirect(`/learn/${course.id}`)
+
   const lessons = await orderedLessons(session, course.id)
   const index = lessons.findIndex(({ id }) => id === lessonId)
   if (index === -1) notFound()
+
   if (course.format === 'video') {
     if (!youtubeVideoId(lessons[index].youtubeUrl)) notFound()
     redirect(`/learn/${course.id}?lesson=${lessonId}`)
   }
+
   const { payload, user, overrideAccess } = session
-  const docs = await visibleDocs(() => payload.find({
+  const docs = await visibleDocs<Lesson>(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 1, limit: 1,
     where: { and: [{ id: { equals: lessonId } }, { course: { equals: course.id } }] },
   }))
@@ -49,42 +118,5 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <PortalFrame signedIn courseLabel={course.title}>
-    <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
-    <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
-    <Stack spacing={2}>
-      <Card component="article" variant="outlined">
-        <CardContent sx={{ p: { xs: 2.5, sm: 4 }, '& p:first-of-type': { mt: 0 }, '& p': { lineHeight: 1.8 }, '& pre': { whiteSpace: 'pre-wrap' }, '& img': { maxWidth: '100%' } }}>
-          {lesson.body && <RichText data={lesson.body} />}
-        </CardContent>
-      </Card>
-      {pdfHref && media && <Card variant="outlined">
-        <CardContent>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
-            <div>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
-              <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
-            </div>
-            <Button href={pdfHref} variant="outlined" download={media.filename || 'lesson.pdf'} sx={{ minHeight: 44, minWidth: 44 }}>הורדת קובץ PDF</Button>
-          </Stack>
-        </CardContent>
-      </Card>}
-      <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
-      {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
-          {adjacent.map(({ lesson: neighbor, label, key }) => (
-            <Card key={key} variant="outlined">
-              <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                <LearnerButton variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
-                  aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</LearnerButton>
-                <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
-                  {neighbor.title}
-                </Typography>
-              </CardContent>
-            </Card>
-          ))}
-        </Box>
-      </Box>}
-    </Stack>
-  </PortalFrame>
+  return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
 }

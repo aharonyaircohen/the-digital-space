@@ -408,6 +408,17 @@ if (token) {
     migrations:'unverified_or_stale', outbox:null, emails:null, r2:'ok'})
 }
 console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')
+
+// Missing/inaccessible course/lesson must return real 404, not 200 skeleton or login redirect
+const learnerCookie = 'payload-token=' + learner
+const missingCourse = await fetch(root + '/learn/900000000000000', {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingCourse.status, 404, 'missing course returns 404')
+await missingCourse.text()
+const missingLesson = await fetch(root + '/learn/' + course.id + '/900000000000000', {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingLesson.status, 404, 'missing lesson returns 404')
+await missingLesson.text()
+console.log('PASS missing course/lesson returns 404 (no soft 404 from route-level loading)')
+
 if (webhookSecret) {
   execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
     env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})

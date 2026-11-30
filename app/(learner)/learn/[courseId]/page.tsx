@@ -3,6 +3,7 @@ import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
@@ -15,18 +16,20 @@ import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
+import { LearnerLoading } from '../../_components/learner-loading'
 
 
 export const dynamic = 'force-dynamic'
 
-export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
-  const id = parseId((await params).courseId)
-  const explicit = (await searchParams).lesson
-  // The login return policy accepts a lesson path, not a query string.
-  const requested = typeof explicit === 'string' && /^[1-9]\d{0,14}$/.test(explicit)
-    ? `/learn/${id}/${explicit}` : `/learn/${id}`
-  const session = await learnerSession(requested)
-  const course = await enrolledCourse(session, id)
+async function CourseContent({
+  session,
+  course,
+  explicit,
+}: {
+  session: Awaited<ReturnType<typeof learnerSession>>
+  course: Awaited<ReturnType<typeof enrolledCourse>>
+  explicit: string | string[] | undefined
+}) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
@@ -68,4 +71,19 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
     </>}
   </PortalFrame>
+}
+
+export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
+  const id = parseId((await params).courseId)
+  const explicit = (await searchParams).lesson
+  // The login return policy accepts a lesson path, not a query string.
+  const requested = typeof explicit === 'string' && /^[1-9]\d{0,14}$/.test(explicit)
+    ? `/learn/${id}/${explicit}` : `/learn/${id}`
+  const session = await learnerSession(requested)
+  const course = await enrolledCourse(session, id)
+  return (
+    <Suspense fallback={<LearnerLoading variant="course" />}>
+      <CourseContent session={session} course={course} explicit={explicit} />
+    </Suspense>
+  )
 }
