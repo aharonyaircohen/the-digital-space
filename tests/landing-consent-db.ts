@@ -360,7 +360,45 @@ try {
   const unsubOnlyStatus = await latestMarketingOptInByEmail(db, [unsubOnly])
   assert.deepEqual(unsubOnlyStatus.get(unsubOnly), {email: unsubOnly, optedIn: false})
 
+  // Test user exclusion from payers CSV
+  const testUser = await enrollStudent(db, {email: `test-user-${stamp}@example.invalid`, name: 'לומד בדיקה', source: 'manual', courseIds: [course.id], marketingConsent: false})
+  assert.ok(testUser.studentId)
+  await db.query('UPDATE users SET test_user=true WHERE id=$1', [testUser.studentId])
+
+  // Payment with user_id = test user
+  await insertPaid({
+    transactionId: `d2-test-user-id-${stamp}`,
+    courseId: course.id,
+    loginEmail: `test-user-${stamp}@example.invalid`,
+    payerEmail: `test-user-${stamp}@example.invalid`,
+    asmachta: `d2-test-user-id-${stamp}`,
+  })
+
+  // Payment with login_email matching test user email (user_id null)
+  await insertPaid({
+    transactionId: `d2-test-user-email-${stamp}`,
+    courseId: course.id,
+    loginEmail: `test-user-${stamp}@example.invalid`,
+    payerEmail: `payer-for-test-${stamp}@example.invalid`,
+    asmachta: `d2-test-user-email-${stamp}`,
+  })
+
+  // Normal payment (should appear)
+  await insertPaid({
+    transactionId: `d2-normal-payer-${stamp}`,
+    courseId: course.id,
+    loginEmail: `normal-${stamp}@example.invalid`,
+    payerEmail: `normal-${stamp}@example.invalid`,
+    asmachta: `d2-normal-payer-${stamp}`,
+  })
+
+  const csvTestUser = await buildPayersCsv(db)
+  assert.ok(csvTestUser.includes(`normal-${stamp}@example.invalid`), 'Normal payer should appear in CSV')
+  assert.ok(!csvTestUser.includes(`test-user-${stamp}@example.invalid`), 'Test user (via user_id) should NOT appear in CSV')
+  assert.ok(!csvTestUser.includes(`payer-for-test-${stamp}@example.invalid`), 'Test user (via login_email) should NOT appear in CSV')
+
   console.log('PASS public marketing evidence never promotes account flag; latest-record + unsubscribe win.')
+  console.log('PASS Test users excluded from payers CSV (by user_id and login_email).')
 } finally {
   await payload.destroy()
 }
