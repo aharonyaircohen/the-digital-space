@@ -29,7 +29,7 @@ test('webhook and health paths stay on the requested host', () => {
     assert.equal(redirect(host, '/api/webhooks/grow/test?ref=old', production, 'POST'), null)
     assert.equal(redirect(host, '/api/webhooks/enroll', production, 'POST'), null)
     assert.equal(redirect(host, '/api/health?probe=1', production, 'HEAD'), null)
-    assert.equal(redirect(host, '/api/health/deep').status, 308)
+    assert.equal(redirect(host, '/api/health/deep'), null)
     assert.equal(redirect(host, '/api/webhooks-other').status, 308)
   }
 })

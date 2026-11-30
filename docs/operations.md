@@ -2,6 +2,10 @@
 
 ## Monitoring and health
 
+**Operations note for canonical-host cutover:**
+- Move all uptime monitors (public `/api/health` and authenticated `/api/health/deep`) to the apex `https://gameofcreation.tech`. Legacy hosts are redirected, but monitors pointed at old hosts will still work for health endpoints.
+- Google sign-ins that are in flight at cutover need a retry (the OAuth redirect lands on the legacy host and will be redirected, losing the callback state).
+
 Set `APP_ENV=production` and add `SENTRY_DSN` to the web service before building it. The browser build embeds the public DSN. The server and cron jobs read the setting at runtime. Render supplies `RENDER_GIT_COMMIT` as the release. Set `SENTRY_RELEASE` to the full deployed git SHA outside Render. A malformed DSN stops startup. Leaving it unset disables reporting. Use a separate Sentry project or DSN per environment if you need separate access controls.
 
 Sentry retains sanitized stack locations and generic error categories. Errors and sampled transactions exclude names, contact details, cookies, auth headers, raw bodies, span arguments, and URL data. Trace sampling is 5%. Session tracking and session replay are disabled. App request and job logs are JSON with correlation IDs. Use the response's `X-Request-Id` to locate the corresponding app log. Failed jobs report a safe step and error code without underlying error messages. Sentry issue alerts should go to the operations team. Enable the same DSN on the outbox and backup jobs if their failures should page that team.

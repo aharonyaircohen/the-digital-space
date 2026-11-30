@@ -10,7 +10,7 @@ export function canonicalRedirect(
 ) {
   if (appEnvironment(env) !== 'production' || env.SERVER_URL?.replace(/\/$/, '') !== canonicalOrigin) return null
   if (!host || !legacyHosts.has(host.toLowerCase().replace(/:443$/, ''))) return null
-  if (url.pathname === '/api/health' || url.pathname.startsWith('/api/webhooks/')) return null
+  if (url.pathname === '/api/health' || url.pathname === '/api/health/deep' || url.pathname.startsWith('/api/webhooks/')) return null
 
   // Concatenating the path keeps even a path beginning with // on the fixed origin.
   return Response.redirect(canonicalOrigin + url.pathname + url.search, 308)
