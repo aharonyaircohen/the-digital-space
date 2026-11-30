@@ -1,6 +1,7 @@
 import config from '@payload-config'
 import {getPayload} from 'payload'
 import {parseConsentForm, type ConsentFields} from './consent-parse'
+import {marketingOptInVersion, marketingOptInWording} from './marketing-opt-in'
 import {consentSubmitPath, landingSlug, safetyWording, safetyWordingVersion} from './site'
 
 export {parseConsentForm, type ConsentFields}
@@ -33,7 +34,11 @@ export async function recordConsentAndPaymentUrl(fields: ConsentFields) {
       slug: landingSlug,
       wordingVersion: safetyWordingVersion,
       wording: safetyWording,
+      marketingOptIn: fields.marketingOptIn,
+      marketingWordingVersion: marketingOptInVersion,
+      marketingWording: marketingOptInWording,
     },
   })
+  // Evidence only: the public form never writes users.marketingConsent.
   return {ok: true as const, payUrl}
 }

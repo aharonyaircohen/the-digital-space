@@ -1,5 +1,6 @@
 import { APIError, type Access, type CollectionConfig } from 'payload'
-import { contentProblems } from './render'
+import { contentProblems } from './render.ts'
+import { testSendDisplayStatus, type TestSendStoredStatus } from './test-send.ts'
 
 type AdminUser = {role?: string; disabled?: boolean} | null
 const admin: Access = ({req}) => (req.user as AdminUser)?.role === 'admin' && !(req.user as AdminUser)?.disabled
@@ -87,3 +88,41 @@ export const EmailSends: CollectionConfig = {
     {name: 'resolve', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-send-resolve#EmailSendResolve'}}},
   ],
 }
+
+export const EmailTestSends: CollectionConfig = {
+  slug: 'email-test-sends',
+  labels: {singular: 'שליחת ניסיון', plural: 'יומן שליחות ניסיון'},
+  defaultSort: '-createdAt',
+  forceSelect: {status: true, createdAt: true},
+  admin: {
+    hidden: true,
+    useAsTitle: 'recipient',
+    defaultColumns: ['courseEmail', 'admin', 'recipient', 'displayStatus', 'createdAt'],
+    description: 'יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.',
+  },
+  access: {read: admin, create: deny, update: deny, delete: deny},
+  fields: [
+    {name: 'courseEmail', type: 'relationship', relationTo: 'course-emails', label: 'תבנית', index: true},
+    {name: 'admin', type: 'relationship', relationTo: 'users', label: 'מנהל', index: true},
+    {name: 'recipient', type: 'email', label: 'נמען', required: true},
+    {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'pending', index: true,
+      admin: {description: 'מצב השליחה השמור במסד הנתונים. אפשר לסנן לפי הערכים השמורים בלבד.', disableListColumn: true},
+      options: [
+        {value: 'pending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל'},
+        {value: 'unknown', label: 'לא ידוע'},
+      ]},
+    {name: 'displayStatus', type: 'select', label: 'מצב', virtual: true,
+      admin: {readOnly: true, disableListFilter: true},
+      options: [
+        {value: 'pending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל'},
+        {value: 'unknown', label: 'לא ידוע'}, {value: 'unresolved', label: 'לא הוכרע'},
+      ],
+      hooks: {afterRead: [({data, siblingData}) => testSendDisplayStatus(
+        (siblingData?.status ?? data?.status) as TestSendStoredStatus,
+        (siblingData?.createdAt ?? data?.createdAt) as string | Date,
+      )]},
+    },
+    {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק', admin: {readOnly: true}},
+  ],
+}
+

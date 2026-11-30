@@ -11,6 +11,9 @@
 .consent-form input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .consent-safety{display:flex;align-items:flex-start;gap:.8rem;font-weight:400;line-height:1.6;padding:1rem;border:1px solid var(--line);background:var(--dark)}
 .consent-safety input{flex:none;width:1.2rem;height:1.2rem;margin-block-start:.2rem;accent-color:var(--gold)}
+.consent-marketing{display:flex;align-items:flex-start;gap:.8rem;font-weight:400;line-height:1.6;min-height:44px;min-width:44px;padding:1rem;border:1px solid var(--line);background:var(--dark);cursor:pointer}
+.consent-marketing input{flex:none;width:1.25rem;height:1.25rem;margin-block-start:.2rem;accent-color:var(--gold)}
+.consent-form input[type=checkbox]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .consent-optional{font-weight:400;color:#b9c7b9}
 .consent-form .button{justify-self:start;margin-block-start:.4rem}
 .consent-hint{font-weight:400;color:#b9c7b9;font-size:.92rem}

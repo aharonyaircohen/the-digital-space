@@ -1,7 +1,9 @@
 import { senderSettings } from '../../../../emails/config'
+import { readTestSendConfig } from '../../../../emails/test-send'
 import { EmailPreview } from './email-preview'
 
-// Server side: reads the sender settings from the server environment for the client preview.
+// Server side: reads the sender settings and test-send flag from the server environment for the client preview.
 export function EmailPreviewField() {
-  return <EmailPreview sender={senderSettings()} />
+  const testSend = readTestSendConfig()
+  return <EmailPreview sender={senderSettings()} testSend={{enabled: testSend.enabled, extraRecipients: testSend.extraRecipients}} />
 }
