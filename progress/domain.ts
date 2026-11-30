@@ -33,6 +33,21 @@ export function resumeSeconds(saved: unknown, duration?: unknown): number {
   return Math.floor(position)
 }
 
+// Persistence writes whole seconds, so startup and settle checks must use the
+// same floor: a subsecond reading (e.g. 0.5) floors to 0 and is a startup zero.
+export function persistedPositionSeconds(reading: number): number | null {
+  return normalizePositionSeconds(Math.floor(reading))
+}
+
+// Compare whole seconds to whole seconds: a reading that floors to 0 cannot
+// settle a nonzero resume target even when it is inside the 1s tolerance.
+export function resumePositionReached(persisted: number | null, target: number): boolean {
+  if (persisted === null) return false
+  return target > 0
+    ? persisted >= 1 && Math.abs(persisted - target) <= 1
+    : Math.abs(persisted - target) <= 1
+}
+
 export function progressTotals(completed: number, total: number) {
   return {completed, total, percent: total ? Math.floor(completed * 100 / total) : 0, complete: total > 0 && completed === total}
 }

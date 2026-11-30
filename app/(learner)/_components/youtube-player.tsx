@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
-import { normalizePositionSeconds, resumeSeconds } from '../../../progress/domain'
+import { persistedPositionSeconds, resumePositionReached, resumeSeconds } from '../../../progress/domain'
 import { playbackSaveDue, type createPlaybackCaptureClock } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
@@ -161,10 +161,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       const current = tryGetCurrentTime()
       if (current === null) return false
       const start = resumeSeconds(startRef.current, instance.getDuration())
-      // A zero reading is a startup artifact, not a landed seek to a nonzero
-      // resume point (even one exactly 1s away, which fits the tolerance).
-      if (current <= 0 && start > 0) return false
-      return Math.abs(current - start) <= 1
+      // Floor through the shared helper: a subsecond startup reading that
+      // persists as 0 cannot settle a nonzero target, start=1 included.
+      return resumePositionReached(persistedPositionSeconds(current), start)
     }
     const settleResume = () => {
       if (disposed || failed || !seekPending) return
@@ -216,7 +215,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               // Only settle if playback has genuinely advanced (currentTime increased)
               // or if we're at a genuine zero seek (resume point is 0 and we reached it).
               // A startup 0 after 5s of PLAYING must not open the gate.
-              const atGenuineZero = currentAtTimeout === 0 && resumeSeconds(startRef.current, instance?.getDuration() ?? 0) === 0
+              const atGenuineZero = currentAtTimeout !== null
+                && persistedPositionSeconds(currentAtTimeout) === 0
+                && resumeSeconds(startRef.current, instance?.getDuration() ?? 0) === 0
               if (playbackHasAdvanced || atGenuineZero) {
                 settleResume()
               }
@@ -243,12 +244,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (disposed || failed || !instance || !playerReady || !positionSettled) return
       const currentTime = tryGetCurrentTime()
       if (currentTime === null) return
-      const seconds = normalizePositionSeconds(Math.floor(currentTime))
+      const seconds = persistedPositionSeconds(currentTime)
       if (seconds === null) return
-      // Reject startup zeros: if currentTime is 0 but playback hasn't genuinely
-      // advanced and this isn't an explicit seek to zero (resume point is 0),
-      // don't save. This prevents a pause/page-hide/periodic flush from
-      // overwriting a legitimate resume point with 0.
+      // Reject startup zeros: if the reading floors to 0 but playback hasn't
+      // genuinely advanced and this isn't an explicit seek to zero (resume
+      // point is 0), don't save. This prevents a pause/page-hide/periodic
+      // flush from overwriting a legitimate resume point with 0.
       const resumePoint = resumeSeconds(startRef.current, instance.getDuration())
       const isGenuineZeroSeek = seconds === 0 && resumePoint === 0
       if (seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek) {
@@ -322,11 +323,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               }
               const start = resumeSeconds(startRef.current, instance?.getDuration())
               const current = tryGetCurrentTime()
-              // A non-positive reading for a nonzero resume point is a startup
-              // zero, not "already there": it must still seek (start=1 included).
-              const needsSeek = current === null || (start > 0 ? current <= 0 || current < start - 1 : current > 1)
-              if (start > 0 && (current === null || current <= 0 || current < start - 1)) instance?.seekTo(start, true)
-              else if (start === 0 && current !== null && current > 1) instance?.seekTo(0, true)
+              // Use the same whole-second value the flush persists: a subsecond
+              // reading that floors to 0 is a startup zero for a nonzero target,
+              // not "already there" (start=1 included).
+              const persisted = current === null ? null : persistedPositionSeconds(current)
+              const needsSeek = !resumePositionReached(persisted, start)
+              if (needsSeek) instance?.seekTo(start, true)
               if (needsSeek) {
                 seekPending = true
                 positionSettled = false
