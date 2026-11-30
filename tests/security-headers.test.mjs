@@ -36,9 +36,21 @@ test('HSTS is production-only and contains max-age alone', () => {
     assert.equal(byKey(securityHeaders(env))['strict-transport-security'], undefined)
   }
   assert.deepEqual(securityHeaders(production), [
-    ...securityHeaders(local),
+    ...securityHeaders(local).filter(({key}) => key !== 'X-Robots-Tag'),
     {key: 'Strict-Transport-Security', value: 'max-age=31536000'},
   ])
+})
+
+test('staging and local send noindex while production does not', () => {
+  for (const env of [staging, local]) {
+    const headers = byKey(securityHeaders(env))
+    assert.equal(headers['x-robots-tag'], 'noindex, nofollow')
+    assert.deepEqual(Object.keys(headers).sort(), [
+      'content-security-policy', 'referrer-policy',
+      'x-content-type-options', 'x-frame-options', 'x-robots-tag',
+    ])
+  }
+  assert.equal(byKey(securityHeaders(production))['x-robots-tag'], undefined)
 })
 
 test('CSP contains only frame-ancestors self', () => {

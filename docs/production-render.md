@@ -1,5 +1,7 @@
 # Deploy the production service on Render
 
+For the permanent free pre-production environment, see [staging](ops/staging.md).
+
 **Warning. The live `tdspace` web service is PRODUCTION.** Never sync the staging Blueprint (`staging/render.tdspace.yaml` on `tdspace-preview`) into this Render workspace until its service is renamed, for example to `tdspace-staging`. Only sync the production Blueprint after confirming that `tdspace` is the production service.
 
 Render and other platform request logs can contain the Grow webhook URL token. Treat access to those logs like access to a password.
