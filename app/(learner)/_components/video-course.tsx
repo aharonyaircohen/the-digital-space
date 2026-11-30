@@ -80,6 +80,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
+              aria-label={done ? `${lesson.title}, הושלם` : undefined}
               onClick={() => choose(lesson, fromDrawer)}
               sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
                 '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },

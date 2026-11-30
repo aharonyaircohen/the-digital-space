@@ -90,6 +90,7 @@ test('the video lesson list shares the numbered card and check mark, using only 
   assert.match(video, /import \{ CheckMark, LessonNumber \} from '\.\/lesson-card'/)
   assert.match(video, /const done = isLessonComplete\(summary\.completedLessonIds, lesson\.id\)/)
   assert.match(video, /\{done && <CheckMark \/>\}/)
+  assert.match(video, /aria-label=\{done \? `\$\{lesson\.title\}, הושלם` : undefined\}/)
   assert.match(video, /<LessonNumber index=\{index \+ 1\} \/>/)
   assert.match(video, /<Card component="li" key=\{lesson\.id\} variant="outlined" sx=\{\{ borderRadius: 'var\(--r-md\)' \}\}>/)
   assert.match(video, /aria-pressed=\{current\}/)
