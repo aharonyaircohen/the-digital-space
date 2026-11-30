@@ -3,7 +3,6 @@ import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
-import NextLink from 'next/link'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
@@ -28,8 +27,8 @@ function TestUserTools({courseId}: {courseId: number}) {
   return <Paper variant="outlined" sx={{mb: 2, p: {xs: 2, sm: 3}}}>
     <Typography component="strong" variant="body1" sx={{fontWeight: 700, mb: 1, display: 'block'}}>כלי בדיקה</Typography>
     <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} sx={{minHeight: 44}}>
-      <Button component={NextLink} prefetch={false} variant="outlined" href={`/learn/${courseId}/survey?preview=before`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון פתיחה</Button>
-      <Button component={NextLink} prefetch={false} variant="outlined" href={`/learn/${courseId}/survey?preview=after`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון סיום</Button>
+      <Button component="a" variant="outlined" href={`/learn/${courseId}/survey?preview=before`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון פתיחה</Button>
+      <Button component="a" variant="outlined" href={`/learn/${courseId}/survey?preview=after`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון סיום</Button>
     </Stack>
   </Paper>
 }
