@@ -25,7 +25,7 @@ A test user is excluded from all participant statistics and survey data:
 
 - Password login page (production): https://gameofcreation.tech/login/test — normal learners stay Google-only; in production only admins and test users can sign in with a password.
 - The password lives on the team box in `/home/box/secrets/portal-test-user.txt` (`chmod 600`). **Never paste the password in chat, PRs, issues or logs.**
-- Admins sign in at /admin/login as before; /login/test only calls the existing login API and adds no new server path.
+- /login/test posts to /auth/test-login, which accepts only enabled learners flagged testUser and refuses admins and regular learners without creating a session. Admins sign in at /admin/login as before.
 
 ## Survey preview
 

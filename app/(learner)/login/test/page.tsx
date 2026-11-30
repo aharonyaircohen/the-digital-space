@@ -19,7 +19,7 @@ export default async function TestLoginPage({ searchParams }: { searchParams: Pr
       subtitle="כניסה בסיסמה לחשבונות הבדיקה של הצוות בלבד."
     >
       <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 'var(--r-md)' }}>
-        <LoginForm destination={requested} />
+        <LoginForm destination={requested} endpoint="/auth/test-login" />
       </Paper>
     </AuthCard>
   </PortalFrame>

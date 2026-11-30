@@ -8,7 +8,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import { logoutLearner } from '../../../auth/learner-logout'
 
-export function LoginForm({ destination = "/learn" }: { destination?: string }) {
+export function LoginForm({ destination = "/learn", endpoint = "/api/users/login" }: { destination?: string; endpoint?: string }) {
   const ready = useHydrated()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -20,7 +20,7 @@ export function LoginForm({ destination = "/learn" }: { destination?: string }) 
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/users/login', {
+      const response = await fetch(endpoint, {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: String(data.get('email') || '').trim(), password: data.get('password') }),

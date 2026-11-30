@@ -8,6 +8,26 @@ const postgresSource = readFileSync(new URL('../surveys/postgres.ts', import.met
 const endpointsSource = readFileSync(new URL('../progress/endpoints.ts', import.meta.url), 'utf8')
 const workerSource = readFileSync(new URL('../integrations/worker.ts', import.meta.url), 'utf8')
 
+test('testLoginEligible matrix', async () => {
+  const { testLoginEligible } = await import('../auth/test-login.ts')
+  // admin -> false
+  assert.equal(testLoginEligible({ role: 'admin', disabled: false, testUser: false }), false)
+  // admin + testUser true -> false
+  assert.equal(testLoginEligible({ role: 'admin', disabled: false, testUser: true }), false)
+  // learner testUser false -> false
+  assert.equal(testLoginEligible({ role: 'learner', disabled: false, testUser: false }), false)
+  // learner testUser undefined -> false
+  assert.equal(testLoginEligible({ role: 'learner', disabled: false, testUser: undefined }), false)
+  // disabled test learner -> false
+  assert.equal(testLoginEligible({ role: 'learner', disabled: true, testUser: true }), false)
+  // enabled test learner -> true
+  assert.equal(testLoginEligible({ role: 'learner', disabled: false, testUser: true }), true)
+  // null -> false
+  assert.equal(testLoginEligible(null), false)
+  // undefined -> false
+  assert.equal(testLoginEligible(undefined), false)
+})
+
 test('passwordLoginAllowed matrix (behavioural)', async () => {
   const { passwordLoginAllowed } = await import('../auth/user-access.ts')
   const originalEnv = process.env.APP_ENV
