@@ -1,11 +1,12 @@
 'use client'
 
-import {useEffect} from 'react'
+import { useEffect } from 'react'
 
 export function LandingExperience() {
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const scrollBehavior = (): ScrollBehavior => reduced.matches ? 'auto' : 'smooth'
+
     const goToHash = (hash: string) => {
       if (!hash || hash === '#') return
       let id: string
@@ -16,27 +17,43 @@ export function LandingExperience() {
         return
       }
       if (id === 'top') {
-        window.scrollTo({top: 0, behavior: scrollBehavior()})
+        window.scrollTo({ top: 0, behavior: scrollBehavior() })
         return
       }
-      document.getElementById(id)?.scrollIntoView({behavior: scrollBehavior(), block: 'start'})
+      document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
     }
-    // Same-hash clicks do not scroll natively; always send #top links to y=0.
-    const onTopClick = (event: MouseEvent) => {
+
+    // Intercept clicks on all same-page hash links (not just #top)
+    const onHashClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      const link = (event.target as Element | null)?.closest('a[href="#top"]')
+      const link = (event.target as Element | null)?.closest('a[href^="#"]')
       if (!link || (link as HTMLAnchorElement).target === '_blank') return
+      const href = (link as HTMLAnchorElement).getAttribute('href')
+      if (!href || href === '#') return
       event.preventDefault()
-      window.scrollTo({top: 0, behavior: scrollBehavior()})
-      if (window.location.hash !== '#top') window.history.pushState(null, '', '#top')
-      // Enter/Space produce a click with detail 0 and leave focus on the link, now off-screen.
-      // Move focus to the visible, named header brand without letting it scroll the page back down.
+      goToHash(href)
+      if (window.location.hash !== href) window.history.pushState(null, '', href)
+      // Keyboard activation (Enter/Space) produces click with detail 0; move focus to the target heading.
       if (event.detail === 0) {
-        const brand = document.querySelector('header.mast a.brand') as HTMLAnchorElement | null
-        brand?.focus({preventScroll: true})
+        const id = href.slice(1)
+        if (id === 'top') {
+          // For #top keyboard activation: focus the brand link, not the empty #top span
+          const brand = document.querySelector('header.mast a.brand') as HTMLElement | null
+          if (brand) {
+            brand.focus({ preventScroll: true })
+          }
+        } else {
+          const target = document.getElementById(id)
+          if (target) {
+            target.setAttribute('tabindex', '-1')
+            target.focus({ preventScroll: true })
+          }
+        }
       }
     }
-    document.addEventListener('click', onTopClick)
+
+    document.addEventListener('click', onHashClick)
+
     // Client-side navigations can arrive with a hash but skip the browser's hash scroll.
     let secondFrame = 0
     const firstFrame = window.requestAnimationFrame(() => {
@@ -47,12 +64,12 @@ export function LandingExperience() {
     let observer: IntersectionObserver | undefined
     if ('IntersectionObserver' in window && !reduced.matches) {
       observer = new IntersectionObserver((changes) => {
-        changes.forEach(({isIntersecting, target}) => {
+        changes.forEach(({ isIntersecting, target }) => {
           if (!isIntersecting) return
           target.classList.add('in-view')
           observer?.unobserve(target)
         })
-      }, {threshold: 0.12})
+      }, { threshold: 0.12 })
       document.querySelectorAll('[data-reveal], .ribbon').forEach((element) => observer?.observe(element))
     } else if (ribbon) {
       ribbon.classList.add('in-view')
@@ -72,7 +89,7 @@ export function LandingExperience() {
       }
     }
     if (drift) {
-      window.addEventListener('scroll', onScroll, {passive: true})
+      window.addEventListener('scroll', onScroll, { passive: true })
       if (typeof reduced.addEventListener === 'function') reduced.addEventListener('change', update)
       update()
     }
@@ -107,9 +124,9 @@ export function LandingExperience() {
       try {
         link.hidden = true
         status.textContent = ''
-        await navigator.share({title: shareTitle?.getAttribute('content') || undefined, url: canonical.href})
+        await navigator.share({ title: shareTitle?.getAttribute('content') || undefined, url: canonical.href })
       } catch (error) {
-        if ((error as {name?: string})?.name !== 'AbortError') showLink(canonical.href)
+        if ((error as { name?: string })?.name !== 'AbortError') showLink(canonical.href)
       }
     }
     if (copy && link && status && canonical) {
@@ -124,12 +141,13 @@ export function LandingExperience() {
     return () => {
       observer?.disconnect()
       window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('click', onTopClick)
+      document.removeEventListener('click', onHashClick)
       window.cancelAnimationFrame(firstFrame)
       if (secondFrame) window.cancelAnimationFrame(secondFrame)
       copy?.removeEventListener('click', onCopy)
       nativeShare?.removeEventListener('click', onNative)
     }
   }, [])
+
   return null
 }
