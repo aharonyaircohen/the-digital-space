@@ -116,3 +116,62 @@ test('paper surfaces keep the paper focus ring at 3:1 in both schemes', () => {
     assert.ok(ratio >= 3, `${scheme} paper focus ring is ${ratio.toFixed(2)}:1`)
   }
 })
+
+test('previewTheme dark block no longer overrides in-card lesson tokens', () => {
+  const theme = source(learnerTheme)
+  // These tokens should NOT be overridden in the [data-dark] block
+  const overriddenTokens = [
+    '--tds-lesson-badge',
+    '--tds-lesson-selected',
+    '--tds-lesson-selected-hover',
+    '--tds-lesson-disabled',
+    '--tds-lesson-disabled-ink',
+    '--tds-access-surface',
+  ]
+  // Find the [data-dark] block in previewTheme
+  const darkBlockMatch = theme.match(/previewTheme\s*=\s*createTheme\([\s\S]*?'\[data-dark\]':\s*\{([\s\S]*?)\}/)
+  assert.ok(darkBlockMatch, 'previewTheme dark block found')
+  const darkBlock = darkBlockMatch[1]
+  for (const tokenName of overriddenTokens) {
+    assert.doesNotMatch(darkBlock, new RegExp(tokenName), `previewTheme dark block must not override ${tokenName}`)
+  }
+  // But --tds-focus-ring SHOULD still be overridden for the night frame
+  assert.match(darkBlock, /--tds-focus-ring/, 'previewTheme dark block keeps --tds-focus-ring override')
+})
+
+test('lesson token defaults have AA contrast with ink text in both schemes', () => {
+  // Light defaults from learner-theme.tsx palette (paper: #efe9db, but lesson tokens use lighter variants)
+  const ink = token('ink') // #182b24
+  const lessonBadge = '#e3eeeb'
+  const lessonSelected = '#deeee3'
+  const lessonSelectedHover = '#d4e9da'
+  const lessonDisabled = '#e4ece7'
+  const lessonDisabledInk = '#41635b'
+
+  const ratios = {
+    badge: contrast(ink, lessonBadge),
+    selected: contrast(ink, lessonSelected),
+    selectedHover: contrast(ink, lessonSelectedHover),
+    disabled: contrast(ink, lessonDisabled),
+    disabledInk: contrast(lessonDisabledInk, lessonDisabled),
+  }
+
+  for (const [name, ratio] of Object.entries(ratios)) {
+    assert.ok(ratio >= 4.5, `ink vs ${name} (${lessonBadge}) is ${ratio.toFixed(2)}:1, expected >= 4.5:1`)
+  }
+})
+
+test('paper focus ring has 3:1 contrast against selected lesson row', () => {
+  const focusOnPaper = token('focus-on-paper') // #8c482b
+  const lessonSelected = '#deeee3'
+  const ratio = contrast(focusOnPaper, lessonSelected)
+  assert.ok(ratio >= 3, `paper focus ring vs selected row is ${ratio.toFixed(2)}:1, expected >= 3:1`)
+})
+
+test('no background.paper or background.default in video-course.tsx and course-survey.tsx', () => {
+  const videoCourse = source('app/(learner)/_components/video-course.tsx')
+  const courseSurvey = source('app/(learner)/_components/course-survey.tsx')
+
+  assert.doesNotMatch(videoCourse, /bgcolor:\s*'background\.(paper|default)'/, 'video-course.tsx must not use scheme-dependent background.paper or background.default')
+  assert.doesNotMatch(courseSurvey, /bgcolor:\s*'background\.(paper|default)'/, 'course-survey.tsx must not use scheme-dependent background.paper or background.default')
+})

@@ -152,9 +152,10 @@ export function PublicCourseOverview({ course, continueLabel = "כניסה לל�
             }}>
               {course.highlights.map((highlight, index) => (
                 <Box component="li" key={`${index}-${highlight}`} sx={{
-                  bgcolor: 'background.paper',
+                  bgcolor: 'var(--paper)',
+                  color: 'var(--ink)',
                   border: '1px solid',
-                  borderColor: 'divider',
+                  borderColor: 'var(--line-paper)',
                   borderRadius: 3,
                   p: 2.5,
                   lineHeight: 1.65,

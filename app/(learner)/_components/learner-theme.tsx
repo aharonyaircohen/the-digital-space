@@ -139,12 +139,6 @@ const previewTheme = createTheme({
       styleOverrides: {
         '[data-dark]': {
           '--tds-focus-ring': '#efc573',
-          '--tds-access-surface': '#263932',
-          '--tds-lesson-badge': '#314943',
-          '--tds-lesson-selected': '#314943',
-          '--tds-lesson-selected-hover': '#38564d',
-          '--tds-lesson-disabled': '#263932',
-          '--tds-lesson-disabled-ink': '#b7cbc4',
         },
         ':focus-visible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: '3px' },
         'a, p, li, h1, h2, h3, pre': { overflowWrap: 'anywhere' },
