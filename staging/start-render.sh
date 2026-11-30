@@ -8,7 +8,7 @@ export NODE_ENV=production
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_MEDIA_DIR=/tmp/course-hub-staging-media
 echo '[staging] starting bounded forward migrations'
-if timeout -k 5s 120s node --import tsx staging/migrate-render.ts; then
+if timeout -k 5s 360s node --import tsx staging/migrate-render.ts; then
   echo '[staging] migrations complete; starting synthetic bootstrap'
 else
   rc=$?

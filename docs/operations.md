@@ -1,5 +1,7 @@
 # Production operations
 
+For the permanent free pre-production environment, its deploy gate, and its safety rules, see [staging](ops/staging.md).
+
 ## Monitoring and health
 
 **Operations note for canonical-host cutover:**
