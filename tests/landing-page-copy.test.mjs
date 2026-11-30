@@ -63,7 +63,7 @@ test('section order in page.tsx matches approved DOM order', () => {
 test('results-summary table is removed from page.tsx', () => {
   assert.ok(!page.includes('id="results-summary"'), 'results-summary section should be removed')
   assert.ok(!page.includes('תוצאות מהמחזור הקודם'), 'Table heading should be removed')
-  assert.ok(!page.includes('ציונים ממוצעים לפי דיווח עצמי של 5 משתתפים מה�המחזור הקודם'), 'Table caption should be removed')
+  assert.ok(!page.includes('ציונים ממוצעים לפי דיווח עצמי של 5 משתתפים מהמחזור הקודם'), 'Table caption should be removed')
   assert.ok(!page.includes('לגרף השבועי המלא'), 'Table link should be removed')
   assert.ok(!page.includes('className="results-summary"'), 'results-summary class should be removed')
 })
@@ -133,6 +133,31 @@ test('all four Text 1 paragraphs are present verbatim in #journey', () => {
   ]
   for (const paragraph of text1Paragraphs) {
     assert.ok(page.includes(paragraph), `Text 1 paragraph missing: ${paragraph.slice(0, 50)}...`)
+  }
+})
+
+test('journey copy paragraphs are wrapped in one journey-copy div', () => {
+  const wrapper = 'className="journey-copy"'
+  assert.ok(page.includes(wrapper), 'journey-copy wrapper should exist')
+  assert.equal(page.split(wrapper).length - 1, 1, 'journey-copy wrapper should appear exactly once')
+
+  const journeyStart = page.indexOf('id="journey"')
+  const journeyEnd = page.indexOf('</section>', journeyStart)
+  const copyStart = page.indexOf(wrapper, journeyStart)
+  assert.ok(copyStart !== -1 && copyStart < journeyEnd, 'journey-copy should be inside the journey section')
+  assert.ok(page.indexOf('id="journey-title"', journeyStart) < copyStart, 'journey-copy should follow the heading')
+
+  const copyEnd = page.indexOf('</div>', copyStart)
+  const paragraphMarkers = [
+    '«דממה חיה» היא שיטה',
+    'זו לא הרפיה. נושמים באופן פעיל',
+    'עבודה עוצמתית דורשת אחריות: כל משתתף',
+    'למה שבעה ערבים ברצף?',
+    'נפגשים בכל ערב, עד שעה,',
+  ]
+  for (const marker of paragraphMarkers) {
+    const index = page.indexOf(marker, copyStart)
+    assert.ok(index !== -1 && index < copyEnd, `Paragraph should be inside journey-copy: ${marker}`)
   }
 })
 
