@@ -26,6 +26,11 @@ export async function buildPayersCsv(pool: Pool) {
     LEFT JOIN courses c ON c.id = p.course_id
     WHERE p.provider IN ('grow', 'coupon') AND p.paid_at IS NOT NULL AND p.refunded_at IS NULL
       AND p.outcome IN ('enrolled', 'already_enrolled')
+      AND NOT EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.test_user
+          AND (u.id = p.user_id OR normalize_email_address(u.email) = normalize_email_address(p.login_email))
+      )
     ORDER BY p.paid_at DESC, p.id DESC`) as {rows: PayerRow[]}
   const payments = rows.map(row => ({
     provider: row.provider,

@@ -64,7 +64,7 @@ const get: Endpoint['handler'] = async req => {
   const {rows} = await db.query(`SELECT u.id, u.name, u.email,
     (SELECT count(*)::int FROM enrollments e WHERE e.revoked_at IS NULL AND e.user_id=u.id) AS "courseCount",
     u.google_subject IS NOT NULL AS "googleBound", u.disabled, coalesce(u.marketing_consent,false) AS "marketingConsent", u.created_at AS "createdAt"
-    FROM users u WHERE u.role='learner' AND (position(lower($1) in lower(coalesce(u.name,'')))>0 OR position(lower($1) in lower(u.email))>0)
+    FROM users u WHERE u.role='learner' AND NOT u.test_user AND (position(lower($1) in lower(coalesce(u.name,'')))>0 OR position(lower($1) in lower(u.email))>0)
       AND ($2::int IS NULL OR EXISTS(SELECT 1 FROM enrollments e WHERE e.revoked_at IS NULL AND e.user_id=u.id AND e.course_id=$2))
       AND ($3::boolean IS NULL OR coalesce(u.marketing_consent,false)=$3)
     ORDER BY u.created_at DESC,u.id DESC LIMIT $4 OFFSET $5`,
