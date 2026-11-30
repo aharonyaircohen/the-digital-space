@@ -318,7 +318,7 @@ test('the player gates saves until the initial resume seek settles', () => {
   assert.match(player, /const RESUME_SETTLE_MS = 1_500/)
   assert.match(player, /let positionSettled = false/)
   assert.match(player, /let seekPending = false/)
-  assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current < start - 1 : current > 1\)/)
+  assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current <= 0 \|\| current < start - 1 : current > 1\)/)
   assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?armResumeSettle\(\)/)
   assert.match(player, /if \(seekPending && resumeReached\(\)\) settleResume\(\)/)
   // armResumeSettle settles only when the seek actually landed (resumeReached).
@@ -444,6 +444,31 @@ test('youtube-player: a landed resume permits a later zero, a startup zero stays
   // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
   assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
   assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+})
+
+test('youtube-player: a stored 1s resume point and startup 0 must still seek and must not open the zero-save gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+
+  // resumeReached() uses synthetic start=1, current=0: the one-second tolerance
+  // alone would call that landed. A positive reading is required for a nonzero
+  // target, so the startup zero cannot settle the seek or open the zero gate.
+  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current === null\) return false[\s\S]*?const start = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)[\s\S]*?if \(current <= 0 && start > 0\) return false[\s\S]*?return Math\.abs\(current - start\) <= 1/)
+  assert.doesNotMatch(player, /const start = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)\s*return Math\.abs\(current - start\) <= 1/)
+
+  // onReady with the same synthetic start=1, current=0 must take the seek path
+  // (seekTo(start, true)), not the already-at-resume branch.
+  assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current <= 0 \|\| current < start - 1 : current > 1\)/)
+  assert.match(player, /if \(start > 0 && \(current === null \|\| current <= 0 \|\| current < start - 1\)\) instance\?\.seekTo\(start, true\)/)
+  assert.doesNotMatch(player, /start > 0 \? current < start - 1 : current > 1/)
+  assert.doesNotMatch(player, /start > 0 && \(current === null \|\| current < start - 1\)/)
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?armResumeSettle\(\)[\s\S]*?\} else \{[\s\S]*?seekPending = false[\s\S]*?playbackHasAdvanced = true[\s\S]*?positionSettled = true/)
+
+  // save() still refuses a startup 0 while the zero-save gate is closed; only
+  // a genuine zero resume target is exempt. The unavailable-time fix stays.
+  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
+  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?if \(current === null\) return false[\s\S]*?if \(current <= 0 && start > 0\) return false/)
+  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?lastSeenTime = null[\s\S]*?advancingTicks = 0[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
 })
 
 test('youtube-player: unavailable getCurrentTime cannot open the zero-save gate', () => {

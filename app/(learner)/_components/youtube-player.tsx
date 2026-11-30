@@ -161,6 +161,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       const current = tryGetCurrentTime()
       if (current === null) return false
       const start = resumeSeconds(startRef.current, instance.getDuration())
+      // A zero reading is a startup artifact, not a landed seek to a nonzero
+      // resume point (even one exactly 1s away, which fits the tolerance).
+      if (current <= 0 && start > 0) return false
       return Math.abs(current - start) <= 1
     }
     const settleResume = () => {
@@ -319,8 +322,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               }
               const start = resumeSeconds(startRef.current, instance?.getDuration())
               const current = tryGetCurrentTime()
-              const needsSeek = current === null || (start > 0 ? current < start - 1 : current > 1)
-              if (start > 0 && (current === null || current < start - 1)) instance?.seekTo(start, true)
+              // A non-positive reading for a nonzero resume point is a startup
+              // zero, not "already there": it must still seek (start=1 included).
+              const needsSeek = current === null || (start > 0 ? current <= 0 || current < start - 1 : current > 1)
+              if (start > 0 && (current === null || current <= 0 || current < start - 1)) instance?.seekTo(start, true)
               else if (start === 0 && current !== null && current > 1) instance?.seekTo(0, true)
               if (needsSeek) {
                 seekPending = true
