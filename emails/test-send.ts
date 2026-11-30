@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { inTransaction, type Pool } from '../database/transaction.ts'
 import { emailPattern, senderSettings, type EmailConfig } from './config.ts'
+import { courseUrl } from './links.ts'
 import { brevoProvider, logProvider, type EmailProvider, type OutgoingEmail } from './provider.ts'
 import { renderEmail, sampleVars } from './render.ts'
 
@@ -141,7 +142,7 @@ export async function sendTestEmail(opts: {
   store: TestSendStore
   provider: EmailProvider
   input: TestSendInput
-}): Promise<TestSendResult> {
+}, env: Record<string, string | undefined> = process.env): Promise<TestSendResult> {
   if (!opts.config.enabled) return {status: 404, message: 'לא נמצא.'}
   const recipient = opts.input.to.trim().toLowerCase()
   if (!emailPattern.test(recipient) || !Number.isInteger(opts.input.templateId) || opts.input.templateId < 1) {
@@ -150,9 +151,22 @@ export async function sendTestEmail(opts: {
   if (!isAllowedTestRecipient(recipient, opts.input.admin.email, opts.config.extraRecipients)) {
     return {status: 403, message: 'אין הרשאה לפעולה זו.'}
   }
+  let server: URL
+  try {
+    server = new URL((env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL || '').replace(/\/+$/, ''))
+    if (!['http:', 'https:'].includes(server.protocol) || server.href !== server.origin + '/') {
+      return {status: 503, message: 'שליחת הניסיון אינה מוגדרת כרגע.'}
+    }
+  } catch {
+    return {status: 503, message: 'שליחת הניסיון אינה מוגדרת כרגע.'}
+  }
   const template = await opts.store.loadTemplate(opts.input.templateId)
   if (!template) return {status: 400, message: 'הבקשה אינה תקינה.'}
-  const vars = sampleVars(template.courseTitle)
+  const vars = {
+    ...sampleVars(template.courseTitle),
+    courseUrl: courseUrl(server.origin, template.courseId),
+    unsubscribeUrl: new URL('/emails/unsubscribe', server).href,
+  }
   const rendered = renderEmail({
     subject: testSendSubjectPrefix + template.subject,
     body: template.body,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { googleConfig } from '../auth/google-config.ts'
+import { googleConfig, learnerReturn } from '../auth/google-config.ts'
 import { buildGoogleHandlers } from '../auth/google-handlers.ts'
 import { oauthProof } from '../auth/google-tokens.ts'
 import { mediaDisposition } from '../auth/media-disposition.ts'
@@ -43,8 +43,8 @@ function fixture({reason, wrongNonce = false} = {}) {
     },
   })
 
-  async function start() {
-    const response = await handlers.attempt(new Request(origin + '/auth/google/attempt?next=/learn/42', {
+  async function start(next = '/learn/42') {
+    const response = await handlers.attempt(new Request(origin + '/auth/google/attempt?' + new URLSearchParams({next}), {
       method: 'POST', headers: {origin},
     }))
     assert.equal(response.status, 303)
@@ -73,6 +73,28 @@ test('OAuth is configured on any staging or production HTTPS origin', () => {
   assert.equal(googleConfig({...env, APP_ENV: 'production', GOOGLE_CLIENT_SECRET: undefined}), null)
   assert.equal(googleConfig({...env, APP_ENV: 'staging', SERVER_URL: 'http://example.com'}), null)
   assert.equal(googleConfig({...env, APP_ENV: 'local'}), null)
+})
+
+test('learner return accepts a course survey and rejects malformed destinations', () => {
+  for (const url of ['/learn', '/learn/1', '/learn/1/2', '/learn/1/survey', '/learn/2147483647/survey']) {
+    assert.equal(learnerReturn(url), url)
+  }
+  for (const url of ['/learn/survey', '/learn/0/survey', '/learn/2147483648/survey', '/learn/1/2147483648',
+    '/learn/1/survey/', '/learn/1/survey?next=other', '/learn/1/survey#other', '/learn/1/survey\n',
+    '/learn/1/survey\r', '//foreign.test.invalid/learn/1/survey', '/learn/1/survey/extra']) {
+    assert.equal(learnerReturn(url), '/learn')
+  }
+})
+
+test('OAuth returns to the survey only when the learner can read its course', async () => {
+  for (const [next, destination] of [
+    ['/learn/42/survey', '/learn/42/survey'],
+    ['/learn/43/survey', '/learn?notice=no_access'],
+  ]) {
+    const proof = fixture()
+    const {state, cookie} = await proof.start(next)
+    assert.equal((await proof.callback(state, cookie)).headers.get('location'), origin + destination)
+  }
 })
 
 test('an OAuth attempt requires same-origin POST and a callback consumes state only once', async () => {

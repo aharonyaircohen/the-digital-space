@@ -40,7 +40,7 @@ export const masaCycle2Emails: SeedEmail[] = [
 המפגש הראשון הוא ביום שני, 7.12, בשעה 21:00.
 
 לפני שמתחילים, נשמח שתמלא/י שאלון פתיחה קצר. הוא מופיע מיד בכניסה לקורס ולוקח כמה דקות.`,
-    ctaLabel: 'לשאלון הפתיחה', ctaUrl: '{{courseUrl}}'},
+    ctaLabel: 'לשאלון הפתיחה', ctaUrl: '{{courseUrl}}/survey'},
   ...recordingDays.map((day, index): SeedEmail => ({
     key: `day-${index + 1}`, title: `יום ${index + 1}: הקלטה (${day.slice(8, 10)}.12 08:00)`, trigger: 'scheduled',
     sendAt: israelWinter(day, '08:00'),
@@ -68,5 +68,5 @@ ${zoomWhatsAppLine}`,
 תודה שהיית איתנו בשבעת הערבים של {{courseTitle}}.
 
 נשמח מאוד שתמלא/י שאלון סיום קצר. הוא מחכה לך בעמוד הקורס, ועוזר לנו לשפר את המחזור הבא.`,
-    ctaLabel: 'לשאלון הסיום', ctaUrl: '{{courseUrl}}'},
+    ctaLabel: 'לשאלון הסיום', ctaUrl: '{{courseUrl}}/survey'},
 ]
