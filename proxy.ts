@@ -1,10 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { appEnvironment } from './staging/environment'
 import { opsLog } from './ops/log'
+import { canonicalRedirect } from './staging/canonical-redirect'
 
 const gated = ['/admin/create-first-user', '/courses/dmama-haya', '/learn/preview']
 
 export function proxy(request: NextRequest) {
+  const redirect = canonicalRedirect(request.headers.get('host'), request.nextUrl)
+  if (redirect) return redirect
+  if (/^\/(?:_next\/static|_next\/image|favicon\.ico)/.test(request.nextUrl.pathname)) return NextResponse.next()
+
   const id = crypto.randomUUID()
   const headers = new Headers(request.headers)
   headers.set('x-request-id', id)
@@ -19,5 +24,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/:path*'],
 }

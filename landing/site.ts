@@ -21,7 +21,7 @@ export function landingOrigin() {
       // Fall through to the production origin used for share tags.
     }
   }
-  return 'https://tdspace.onrender.com'
+  return 'https://gameofcreation.tech'
 }
 
 export function landingCanonical() {

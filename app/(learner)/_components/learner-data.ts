@@ -6,7 +6,9 @@ import { Forbidden, getPayload } from 'payload'
 import { learnerRecordId } from './learner-record-id'
 
 // One auth read per request; the requested path only affects the redirect below.
-const readLearnerAuth = cache(async () => {
+// Optional auth read: callers that only need to know who is signed in can use this
+// without learnerSession()'s redirects.
+export const readLearnerAuth = cache(async () => {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await headers() })
   return { payload, user }
