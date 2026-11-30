@@ -178,6 +178,8 @@ export const Courses: CollectionConfig = {
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
     {name: 'manageCourseEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#CourseEnrollments'}}},
+    {name: 'copyEmailSet', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/copy-email-set#CopyEmailSet'}}},
   ],
   hooks: {
     beforeChange: [async ({data, originalDoc, operation, req}) => {
