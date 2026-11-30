@@ -1,7 +1,7 @@
 import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { readWebhookBody } from '../integrations/webhook-body'
-import { hashCopyPlan, isFullyCopied, planCopy, shiftDaysForFirstDate,
+import { hashCopyPlan, isFullyCopied, planBeforeCopy, planCopy, shiftDaysForFirstDate,
   type CopyableEmail, type PlannedEmail } from './copy-set'
 import { readTestSendConfig, sendTestEmail, testSendProvider, testSendStore } from './test-send.ts'
 import { resolveEmailSend } from './worker'
@@ -191,12 +191,13 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
     plannedCreated = plan.created
     const currentHash = hashCopyPlan(plan, source, targetId)
     if (confirm) {
-      // A replay of the original confirm now sees every key on the target, so its
-      // recomputed hash differs. Accept it only if all the copied content is there.
-      const requested = planCopy(source, targetId, [], shiftDays)
-      if (isFullyCopied(requested.created, targetRows)) {
+      // Replay detection rebuilds the plan from before the copy: keys on the target
+      // that match this copy's drafts were written by it, and any differing overlap
+      // was skipped by the preview. Only that plan's digest may be called a replay.
+      const prior = planBeforeCopy(source, targetId, targetRows, shiftDays)
+      if (hashCopyPlan(prior, source, targetId) === submittedHash && isFullyCopied(prior.created, targetRows)) {
         if (shouldCommit) await commitTransaction(req)
-        return json({created: [], skipped: plan.skipped, shiftDays: requested.shiftDays,
+        return json({created: [], skipped: plan.skipped, shiftDays: prior.shiftDays,
           planHash: submittedHash, note: 'כבר הועתק'})
       }
       if (currentHash !== submittedHash) throw stalePlan()

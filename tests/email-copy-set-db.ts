@@ -160,6 +160,13 @@ try {
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   assert.equal(await sendsFor(source.id, target.id), 0)
 
+  // A replay must carry the hash of the plan that was actually confirmed: a
+  // well-formed but unrelated digest cannot claim an already-copied set.
+  await rejectsStatus(confirm({...body, planHash: 'a'.repeat(64)}), 409, /הנתונים השתנו/)
+  assert.equal(fingerprint(await emailsFor(target.id)), replayBefore, 'a rejected replay changed no row')
+  assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
+  assert.equal(await sendsFor(source.id, target.id), 0)
+
   // A fresh preview after a successful copy skips every key that is already there;
   // the stale preview hash no longer describes the new plan.
   const retryPreview = await previewJson(body)
@@ -185,6 +192,23 @@ try {
   assert.deepEqual([one(overlapDocs, 'scheduled').title, iso(one(overlapDocs, 'scheduled').sendAt)],
     ['Existing scheduled', '2027-01-01T10:00:00.000Z'])
   assert.equal(one(overlapDocs, 'welcome').body, 'מיום שני [[לבדוק 7.12]] עד [[לבדוק 13.12]]')
+
+  // Replaying the overlapping copy reconstructs the preview with 'scheduled'
+  // skipped, so the differing row is not required to match a rebuilt draft.
+  const overlapBefore = fingerprint(overlapDocs)
+  const overlapReplay = await confirm({...overlapBody, planHash: overlapPreview.planHash})
+  assert.equal(overlapReplay.status, 200)
+  const overlapReplayPlan = await overlapReplay.json() as Plan
+  assert.equal(overlapReplayPlan.note, 'כבר הועתק')
+  assert.deepEqual(overlapReplayPlan.created, [])
+  assert.deepEqual(overlapReplayPlan.skipped.map(item => item.key).sort(), ['plain', 'scheduled', 'welcome', 'window-only'])
+  assert.equal(overlapReplayPlan.planHash, overlapPreview.planHash)
+  const afterOverlapReplay = await emailsFor(overlap.id)
+  assert.equal(afterOverlapReplay.length, 4)
+  assert.equal(fingerprint(afterOverlapReplay), overlapBefore, 'the replay inserted nothing and changed no row')
+  assert.deepEqual([one(afterOverlapReplay, 'scheduled').title, iso(one(afterOverlapReplay, 'scheduled').sendAt)],
+    ['Existing scheduled', '2027-01-01T10:00:00.000Z'])
+  assert.equal(await sendsFor(source.id, overlap.id), 0)
 
   // A chosen first date is turned into a day shift on the server, not copied from the client.
   const firstDateBody = {sourceCourseId: String(source.id), targetCourseId: String(firstDateTarget.id),

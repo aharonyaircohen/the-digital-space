@@ -214,28 +214,53 @@ export function planCopy(source: readonly CopyableEmail[], targetCourseId: strin
   return {created, skipped, shiftDays}
 }
 
+// One planned draft against one target row. Shared by replay detection and by
+// the reconstruction of the plan that preceded a copy.
+function matchesDraft(actual: CopyableEmail, item: PlannedEmail): boolean {
+  const data = item.data
+  if (!data) return false
+  const text = (value: unknown) => value === null || value === undefined ? '' : String(value)
+  if (text(actual.status) !== 'draft') return false
+  return text(actual.key) === text(data.key)
+    && text(actual.title) === text(data.title)
+    && text(actual.trigger) === text(data.trigger)
+    && text(actual.subject) === text(data.subject)
+    && text(actual.body) === text(data.body)
+    && text(actual.ctaLabel) === text(data.ctaLabel)
+    && text(actual.ctaUrl) === text(data.ctaUrl)
+    && iso(actual.sendAt) === iso(data.sendAt as CopyTiming)
+    && iso(actual.sendUntil) === iso(data.sendUntil as CopyTiming)
+    && iso(actual.notBefore) === iso(data.notBefore as CopyTiming)
+}
+
 // True only when every row the plan would create is already on the target with
 // the exact draft a copy writes. Used for replay detection, never to plan writes.
 export function isFullyCopied(created: readonly PlannedEmail[], target: readonly CopyableEmail[]): boolean {
   if (!created.length) return false
   const byKey = new Map(target.map(email => [String(email.key), email]))
-  const text = (value: unknown) => value === null || value === undefined ? '' : String(value)
   return created.every(item => {
-    const data = item.data
-    if (!data) return false
     const actual = byKey.get(item.key)
-    if (!actual || text(actual.status) !== 'draft') return false
-    return text(actual.key) === text(data.key)
-      && text(actual.title) === text(data.title)
-      && text(actual.trigger) === text(data.trigger)
-      && text(actual.subject) === text(data.subject)
-      && text(actual.body) === text(data.body)
-      && text(actual.ctaLabel) === text(data.ctaLabel)
-      && text(actual.ctaUrl) === text(data.ctaUrl)
-      && iso(actual.sendAt) === iso(data.sendAt as CopyTiming)
-      && iso(actual.sendUntil) === iso(data.sendUntil as CopyTiming)
-      && iso(actual.notBefore) === iso(data.notBefore as CopyTiming)
+    return actual !== undefined && matchesDraft(actual, item)
   })
+}
+
+// Target keys that this copy would write but that are not exact copies of its
+// drafts. A pre-existing overlapping key with different content stays here;
+// a key absent from the target was not there before the copy and stays out.
+export function keysNotCopied(created: readonly PlannedEmail[], target: readonly CopyableEmail[]): string[] {
+  const byKey = new Map(target.map(email => [String(email.key), email]))
+  return created.filter(item => {
+    const actual = byKey.get(item.key)
+    return actual !== undefined && !matchesDraft(actual, item)
+  }).map(item => item.key)
+}
+
+// Rebuild the plan preview saw before the copy: rows that now match the drafts
+// were written by this copy, every other target key was already there.
+export function planBeforeCopy(source: readonly CopyableEmail[], targetCourseId: string | number,
+  target: readonly CopyableEmail[], shiftDays: number): CopyPlan {
+  const requested = planCopy(source, targetCourseId, [], shiftDays)
+  return planCopy(source, targetCourseId, keysNotCopied(requested.created, target), shiftDays)
 }
 
 // Preview returns this digest; confirm recomputes the plan and rejects a mismatch.
