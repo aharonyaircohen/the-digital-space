@@ -3,20 +3,11 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
+import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete, lessonOutlineHeading, noLessonsCopy } from './lesson-outline-copy'
 
+export { CheckMark, LessonNumber } from './lesson-card'
 export { isLessonComplete, lessonOutlineHeading, noLessonsCopy } from './lesson-outline-copy'
-
-function CheckMark() {
-  return <Box component="span" aria-hidden sx={{
-    display: 'grid', placeItems: 'center', width: 22, height: 22, flex: '0 0 auto',
-    borderRadius: '50%', bgcolor: 'var(--green)', color: 'var(--paper)',
-  }}>
-    <Box component="svg" width="12" height="12" viewBox="0 0 12 12" sx={{ display: 'block' }}>
-      <path d="M2.2 6.2 4.7 8.7 9.8 3.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </Box>
-  </Box>
-}
 
 export function LessonOutline({ courseId, lessons, completedLessonIds }: {
   courseId: number
@@ -40,11 +31,7 @@ export function LessonOutline({ courseId, lessons, completedLessonIds }: {
               display: 'flex', alignItems: 'center', gap: 1.5, py: 1.5, px: 2,
               '&:last-child': { pb: 1.5 },
             }}>
-              <Box aria-hidden sx={{
-                width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center',
-                bgcolor: 'var(--tds-lesson-badge, #e3eeeb)', flex: '0 0 auto',
-                fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--ink)',
-              }}>{i + 1}</Box>
+              <LessonNumber index={i + 1} />
               {done && <CheckMark />}
               <Link href={`/learn/${courseId}/${lesson.id}`} sx={{
                 minHeight: 44, display: 'flex', alignItems: 'center', flex: '1 1 auto', py: 0.5,

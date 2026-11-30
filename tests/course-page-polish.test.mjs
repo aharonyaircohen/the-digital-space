@@ -33,11 +33,15 @@ test('existing course and library copy stays verbatim', () => {
   assert.match(source('app/(learner)/_components/auth-notices.ts'), /noAccessBody: 'כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב\.'/)
 })
 
-test('the back link is a text control with a chevron, not an outlined button', () => {
+test('the back link is a text control with a right-pointing chevron, not an outlined button', () => {
   const back = source('app/(learner)/_components/back-to.tsx')
   assert.match(back, /aria-label="חזרה"/)
+  assert.match(back, /minHeight: 44/)
   assert.match(back, /dir="ltr"/)
-  assert.match(back, />→</)
+  assert.match(back, /component="svg"/)
+  assert.match(back, /<path d="[^"]+"[^>]*stroke="currentColor"/)
+  assert.doesNotMatch(back, /→/)
+  assert.doesNotMatch(back, /scaleX|transform/)
   assert.doesNotMatch(back, /variant="outlined"/)
   assert.match(back, /<Link href=\{href\}/)
   assert.match(source('app/(learner)/_components/portal-frame.tsx'), /export \{ BackTo \} from '\.\/back-to'/)
@@ -79,4 +83,35 @@ test('the lesson outline uses completedLessonIds for a check mark and does not a
   assert.match(coursePage, /<LessonOutline courseId=\{course\.id\} lessons=\{lessons\} completedLessonIds=\{progress\.completedLessonIds\} \/>/)
   assert.doesNotMatch(coursePage, /חדש/)
   assert.doesNotMatch(coursePage, /להמשיך:/)
+})
+
+test('the video lesson list shares the numbered card and check mark, using only the learner summary', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  assert.match(video, /import \{ CheckMark, LessonNumber \} from '\.\/lesson-card'/)
+  assert.match(video, /const done = isLessonComplete\(summary\.completedLessonIds, lesson\.id\)/)
+  assert.match(video, /\{done && <CheckMark \/>\}/)
+  assert.match(video, /<LessonNumber index=\{index \+ 1\} \/>/)
+  assert.match(video, /<Card component="li" key=\{lesson\.id\} variant="outlined" sx=\{\{ borderRadius: 'var\(--r-md\)' \}\}>/)
+  assert.match(video, /aria-pressed=\{current\}/)
+  assert.match(video, /aria-current=\{current \? 'step' : undefined\}/)
+  assert.match(video, /disabled=\{!ready\}/)
+  assert.match(video, /onClick=\{\(\) => choose\(lesson, fromDrawer\)\}/)
+  assert.match(video, /'&:focus-visible'/)
+  assert.match(video, /label="שיעור נוכחי"/)
+  assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
+  // Desktop and the mobile drawer share the same lessonList() implementation.
+  assert.match(video, /\{lessonList\(false\)\}/)
+  assert.match(video, /\{lessonList\(true\)\}/)
+  // Video lessons stay buttons that call choose(), not document links, and gain no v3 copy.
+  assert.doesNotMatch(video, /component=\{Link\}/)
+  assert.doesNotMatch(video, /href=\{`\/learn\/\$\{courseId\}\/\$\{lesson\.id\}`\}/)
+  assert.doesNotMatch(video, /'חדש'|"חדש"|>חדש<|להמשיך:/)
+  assert.doesNotMatch(video, /thumbnail|duration/i)
+
+  const shared = source('app/(learner)/_components/lesson-card.tsx')
+  assert.match(shared, /export function CheckMark/)
+  assert.match(shared, /export function LessonNumber/)
+  const outline = source('app/(learner)/_components/lesson-outline.tsx')
+  assert.match(outline, /import \{ CheckMark, LessonNumber \} from '\.\/lesson-card'/)
+  assert.match(outline, /\{done && <CheckMark \/>\}/)
 })
