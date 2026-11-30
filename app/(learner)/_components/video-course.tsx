@@ -71,6 +71,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     setAutoNext(null)
     window.requestAnimationFrame(() => (nextLessonButton.current ?? playerHeading.current)?.focus())
   }, [])
+  // PLAYING also fires on the first autoplay, so only cancel when an overlay is actually pending.
+  const cancelAutoNextIfPending = useCallback(() => {
+    if (autoNext) cancelAutoNextAndRestoreFocus()
+  }, [autoNext, cancelAutoNextAndRestoreFocus])
 
   function choose(lesson: VideoLesson, fromDrawer = false) {
     setAutoNext(null)
@@ -184,7 +188,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             title={selected.title} captureClock={captureClock} startSeconds={savedPositions[selected.id] ?? 0}
             onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
             onEnded={handleEnded}
-            onPlaying={cancelAutoNextAndRestoreFocus} />
+            onPlaying={cancelAutoNextIfPending} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
             position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
             bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,

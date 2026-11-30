@@ -164,14 +164,16 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     target.style.height = '100%'
     wrapper.appendChild(target)
 
+    let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
+    let failed = false
+
     const showFallback = () => {
-      if (disposed) return
+      if (disposed || failed) return
+      failed = true
       if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       target.remove()
       setFallback(true)
     }
-
-    let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
 
     loadYouTubeApi().then(YT => {
       if (disposed) { target.remove(); return }
@@ -220,10 +222,13 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
             },
           },
         })
-        playerReadyTimeout = setTimeout(() => {
-          if (disposed) return
-          showFallback()
-        }, PLAYER_READY_TIMEOUT_MS)
+        // onReady may run during construction, so never arm a timeout that outlives it.
+        if (!playerReady && !failed) {
+          playerReadyTimeout = setTimeout(() => {
+            if (disposed || playerReady) return
+            showFallback()
+          }, PLAYER_READY_TIMEOUT_MS)
+        }
       } catch {
         showFallback()
       }

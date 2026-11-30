@@ -247,6 +247,10 @@ test('the player adds a readiness timeout and onError handler', () => {
   // Timeout is set after player construction
   assert.match(player, /playerReadyTimeout = setTimeout\(\(\) => \{/)
   assert.match(player, /PLAYER_READY_TIMEOUT_MS\)/)
+  // A synchronous onReady (or a failed player) prevents arming a stale timeout,
+  // and a timeout that already fired cannot fall back on a ready/disposed player.
+  assert.match(player, /if \(!playerReady && !failed\) \{[\s\S]*?playerReadyTimeout = setTimeout/)
+  assert.match(player, /if \(disposed \|\| playerReady\) return/)
   // Timeout is cleared on onReady
   assert.match(player, /onReady: \(\) => \{[\s\S]*?if \(playerReadyTimeout\) \{ clearTimeout\(playerReadyTimeout\)/)
   // onError handler exists and clears timeout and shows fallback
@@ -275,7 +279,7 @@ test('the save helper only flushes when player is ready and getCurrentTime is re
   assert.match(player, /playerReady = true/)
 })
 
-test('video course cancels auto-next when the current video starts playing again', () => {
+test('video course cancels auto-next on PLAYING only when an overlay is pending', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
   const player = source('app/(learner)/_components/youtube-player.tsx')
   // YouTubePlayer accepts onPlaying prop
@@ -285,6 +289,8 @@ test('video course cancels auto-next when the current video starts playing again
   assert.match(player, /useEffect\(\(\) => \{ onPlayingRef\.current = onPlaying \}, \[onPlaying\]\)/)
   // onStateChange calls onPlayingRef.current when PLAYING
   assert.match(player, /onPlayingRef\.current\?\.\(\)/)
-  // video-course passes cancelAutoNextAndRestoreFocus as onPlaying
-  assert.match(video, /onPlaying=\{cancelAutoNextAndRestoreFocus\}/)
+  // video-course passes a guarded handler, not the unconditional cancel, as onPlaying
+  assert.match(video, /onPlaying=\{cancelAutoNextIfPending\}/)
+  assert.doesNotMatch(video, /onPlaying=\{cancelAutoNextAndRestoreFocus\}/)
+  assert.match(video, /const cancelAutoNextIfPending = useCallback\(\(\) => \{[\s\S]*?if \(autoNext\) cancelAutoNextAndRestoreFocus\(\)/)
 })
