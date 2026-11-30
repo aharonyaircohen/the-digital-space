@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {safetyWording, landingTagline, landingDescription} from '../landing/site.ts'
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
+const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
+const welcomePage = read('../app/(landing)/courses/masa-banishima/welcome/page.tsx')
+const css = read('../public/courses/masa-banishima/design.css')
+
+// Helper to check order of sections in page.tsx
+function checkSectionOrder(source, markers) {
+  let lastIndex = -1
+  for (const marker of markers) {
+    const index = source.indexOf(marker)
+    assert.ok(index !== -1, `Marker not found: ${marker}`)
+    assert.ok(index > lastIndex, `Section order violation: ${marker} appears before previous marker`)
+    lastIndex = index
+  }
+}
+
+test('section order in page.tsx matches approved DOM order', () => {
+  checkSectionOrder(page, [
+    'className="mast"',                    // Nav / mast
+    'className="hero"',                    // Hero
+    'id="journey"',                        // #journey (shiva avarim)
+    '«דממה חיה» היא שיטה של עבודת נשימה פעילה', // Text 1 paragraph 1
+    'זו לא הרפיה. נושמים באופן פעיל ועוצמתי', // Text 1 paragraph 2
+    'עבודה עוצמתית דורשת אחריות',          // Text 1 paragraph 3
+    'למה שבעה ערבים ברצף',                 // Text 1 paragraph 4
+    'נפגשים בכל ערב, עד שעה, בתרגול קבוצתי חי', // Frame sentence
+    'לא צריך להגיע רגוע כדי להתחיל',       // Journey foot
+    'id="practice"',                       // #practice
+    'מה עושים במפגשים?',                   // Practice heading
+    'זו עבודת נשימה פעילה ומעמיקה. אין צורך בניסיון קודם. עבודה עוצמתית דורשת אחריות', // Practice body
+    'id="guide-title"',                    // Guide block (למי זה מתאים)
+    'גם אם זו<br /><span>הפעם הראשונה.</span>', // Guide heading
+    'אם הימים שלך עמוסים וקשה לך לעבור מהם לשקט, אפשר להתחיל כאן. זו עבודת נשימה פעילה ומעמיקה, לא הרפיה, ואין צורך בניסיון קודם', // Guide body
+    'id="intro-evening"',                  // #intro-evening (conditional)
+    'id="research"',                       // NEW #research section
+    'מה אומר המחקר',                       // Research heading
+    'המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה', // Research sentence
+    'https://aharonyaircohen.github.io/breath-and-silence-site/', // Research link href (appears before link text in JSX source)
+    'לאתר המחקרים',                       // Research link text
+    'id="previous-results"',               // #previous-results
+    'מה דיווחו המשתתפים',                 // Previous results heading
+    'זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה', // Charts intro addition
+    '7 זוגות של דירוג לפני ואחרי תרגול',  // Stress chart count updated
+    'למקור: תוצאות דממה חיה',            // Existing results link
+    'id="faq"',                            // #faq
+    'צריך ניסיון בנשימה או במדיטציה?',   // FAQ Q1
+    'לא. ההסברים מתחילים מהבסיס, ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע', // FAQ A1 updated
+    'מה אם אני רוצה לעצור באמצע?',       // FAQ Q4
+    'ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי', // FAQ A4 updated
+    'id="details"',                        // #details
+    'שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת', // Details paragraph updated
+    'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.', // Footer (updated)
+  ])
+})
+
+test('results-summary table is removed from page.tsx', () => {
+  assert.ok(!page.includes('id="results-summary"'), 'results-summary section should be removed')
+  assert.ok(!page.includes('תוצאות מהמחזור הקודם'), 'Table heading should be removed')
+  assert.ok(!page.includes('ציונים ממוצעים לפי דיווח עצמי של 5 משתתפים מהמחזור הקודם'), 'Table caption should be removed')
+  assert.ok(!page.includes('לגרף השבועי המלא'), 'Table link should be removed')
+  assert.ok(!page.includes('className="results-summary"'), 'results-summary class should be removed')
+})
+
+test('unique section IDs appear exactly once in page.tsx', () => {
+  // Helper to count occurrences of a substring
+  const countOccurrences = (str, substr) => str.split(substr).length - 1
+
+  assert.equal(countOccurrences(page, 'id="journey"'), 1, 'id="journey" should appear exactly once')
+  assert.equal(countOccurrences(page, 'id="guide-title"'), 1, 'id="guide-title" should appear exactly once')
+  assert.equal(countOccurrences(page, 'id="research"'), 1, 'id="research" should appear exactly once')
+  assert.equal(countOccurrences(page, 'id="results-summary"'), 0, 'id="results-summary" should not appear')
+})
+
+test('charts remain in previous-results section', () => {
+  assert.ok(page.includes('id="previous-results"'), 'previous-results section should exist')
+  assert.ok(page.includes('מה דיווחו המשתתפים'), 'Charts heading should exist')
+  assert.ok(page.includes('6.7'), 'Stress opening value 6.7 should remain')
+  assert.ok(page.includes('3.3'), 'Stress ending value 3.3 should remain')
+  assert.ok(page.includes('סך הכול משתתפים: 5'), 'Week-after participant count should remain')
+  assert.ok(page.includes('https://aharonyaircohen.github.io/breath-and-silence-site/results/'), 'Results source link should remain')
+})
+
+test('wording fixes are applied in page.tsx', () => {
+  // 1. Hero subtitle
+  assert.ok(page.includes('אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין.'), 'Hero subtitle should be updated')
+  assert.ok(!page.includes('תהליך חווייתי מדורג ומעמיק של עבודת נשימה, בשבעה ערבים רצופים במפגשים חיים אונליין.'), 'Old hero subtitle should be gone')
+
+  // 2. Browser title handled by landingTagline test below
+
+  // 3. landingDescription and og/twitter descriptions handled by site.ts and metadata tests below
+
+  // 5. Practice body
+  assert.ok(page.includes('זו עבודת נשימה פעילה ומעמיקה. אין צורך בניסיון קודם. עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע.'), 'Practice body should be updated')
+  assert.ok(!page.includes('אין צורך בניסיון קודם, ואפשר להשתתף בקצב שלכם, להישאר בנשימה טבעית או לעצור.'), 'Old practice body should be gone')
+
+  // 6. Guide body (למי זה מתאים)
+  assert.ok(page.includes('אם הימים שלך עמוסים וקשה לך לעבור מהם לשקט, אפשר להתחיל כאן. זו עבודת נשימה פעילה ומעמיקה, לא הרפיה, ואין צורך בניסיון קודם. לא צריך להגיע עם ציפייה להרגיש משהו מסוים.'), 'Guide body should be updated')
+  assert.ok(!page.includes('אם הימים שלך עמוסים וקשה לך לעבור מהם לשקט, או אם אתה מחפש דרך מעשית להתחיל להכיר את הנשימה שלך, אפשר להתחיל כאן. לא צריך ניסיון קודם ולא צריך להגיע עם ציפייה להרגיש משהו מסוים.'), 'Old guide body should be gone')
+
+  // 9. Details paragraph
+  assert.ok(page.includes('שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת.'), 'Details paragraph should be updated')
+  assert.ok(!page.includes('שבעה ערבים של תרגול נשימה ושקט, עם דרך להמשיך לתרגל גם למחרת.'), 'Old details paragraph should be gone')
+
+  // 11. Charts intro addition
+  assert.ok(page.includes('הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא ״דממה חיה״. היום הוא נקרא ״מסע בנשימה״. זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה.'), 'Charts intro should have added sentence')
+
+  // 12. Stress chart count
+  assert.ok(page.includes('7 זוגות של דירוג לפני ואחרי תרגול'), 'Stress chart count should be updated')
+  assert.ok(!page.includes('סך הכול השוואות: 7'), 'Old stress chart count should be gone')
+})
+
+test('landing/site.ts has updated tagline and description', () => {
+  assert.equal(landingTagline, 'כניסה לשקט דרך הנשימה')
+  assert.equal(landingDescription, 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.')
+  // og/twitter descriptions are in page.tsx metadata
+  assert.ok(page.includes('description: \'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.\''), 'openGraph description should be updated')
+  assert.ok(page.includes('description: \'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.\''), 'twitter description should be updated')
+})
+
+test('all four Text 1 paragraphs are present verbatim in #journey', () => {
+  const text1Paragraphs = [
+    '«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. «אתגר מסע בנשימה» הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.',
+    'זו לא הרפיה. נושמים באופן פעיל ועוצמתי, בתהליך מדורג שנבנה ערב אחרי ערב, ובכל פעם נכנסים עמוק יותר. משם נכנסים לדממה, ובסוף חוזרים בהדרגה לשגרה.',
+    'עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לדלג על חלק או לעצור בכל רגע.',
+    'למה שבעה ערבים ברצף? אחרי הרבה תהליכים, טיפולים, קורסים ומחקר, ראיתי שוב ושוב שרגיעה שאחרי מפגש חד־פעמי נוטה להתפוגג מהר. לכן כאן לא עושים תהליך אחד. חוזרים כל ערב, שבוע שלם, כדי שהשקט ייעשה מוכר יותר.',
+  ]
+  for (const paragraph of text1Paragraphs) {
+    assert.ok(page.includes(paragraph), `Text 1 paragraph missing: ${paragraph.slice(0, 50)}...`)
+  }
+})
+
+test('journey copy paragraphs are wrapped in one journey-copy div', () => {
+  const wrapper = 'className="journey-copy"'
+  assert.ok(page.includes(wrapper), 'journey-copy wrapper should exist')
+  assert.equal(page.split(wrapper).length - 1, 1, 'journey-copy wrapper should appear exactly once')
+
+  const journeyStart = page.indexOf('id="journey"')
+  const journeyEnd = page.indexOf('</section>', journeyStart)
+  const copyStart = page.indexOf(wrapper, journeyStart)
+  assert.ok(copyStart !== -1 && copyStart < journeyEnd, 'journey-copy should be inside the journey section')
+  assert.ok(page.indexOf('id="journey-title"', journeyStart) < copyStart, 'journey-copy should follow the heading')
+
+  const copyEnd = page.indexOf('</div>', copyStart)
+  const paragraphMarkers = [
+    '«דממה חיה» היא שיטה',
+    'זו לא הרפיה. נושמים באופן פעיל',
+    'עבודה עוצמתית דורשת אחריות: כל משתתף',
+    'למה שבעה ערבים ברצף?',
+    'נפגשים בכל ערב, עד שעה,',
+  ]
+  for (const marker of paragraphMarkers) {
+    const index = page.indexOf(marker, copyStart)
+    assert.ok(index !== -1 && index < copyEnd, `Paragraph should be inside journey-copy: ${marker}`)
+  }
+})
+
+test('new research section has correct sentence and link', () => {
+  assert.ok(page.includes('המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה.'), 'Research sentence should be present')
+  assert.ok(page.includes('href="https://aharonyaircohen.github.io/breath-and-silence-site/"'), 'Research link href should be correct')
+  assert.ok(page.includes('target="_blank" rel="noopener noreferrer"'), 'Research link should have correct attributes')
+  assert.ok(page.includes('>לאתר המחקרים'), 'Research link text should be correct')
+  // Ensure it does NOT point to /results/
+  const researchSectionStart = page.indexOf('id="research"')
+  const researchSectionEnd = page.indexOf('</section>', researchSectionStart)
+  const researchSection = page.slice(researchSectionStart, researchSectionEnd)
+  assert.ok(!researchSection.includes('/results/'), 'Research section should not link to /results/')
+})
+
+test('safety wording in landing/site.ts is unchanged', () => {
+  assert.equal(
+    safetyWording,
+    'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
+  )
+})
+
+test('landing footer still contains exact sentence', () => {
+  assert.ok(page.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should have new exact sentence')
+  assert.ok(!page.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should not contain old sentence')
+  assert.ok(welcomePage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Welcome footer should have old exact sentence')
+  assert.ok(consentPage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Consent footer should have old exact sentence')
+})
+
+test('consent page has required unchecked safety checkbox', () => {
+  assert.ok(consentPage.includes('type="checkbox"'), 'Checkbox input should exist')
+  assert.ok(consentPage.includes('name="safety"'), 'Checkbox should have name="safety"')
+  assert.ok(consentPage.includes('required'), 'Checkbox should be required')
+  // Check exact checkbox markup and that no checkbox has checked/defaultChecked
+  assert.match(consentPage, /<input type="checkbox" name="safety" value="on" required \/>/, 'Safety checkbox markup should match exactly')
+  assert.doesNotMatch(consentPage, /<input[^>]*type="checkbox"[^>]*\b(checked|defaultChecked)\b/, 'No checkbox should have checked or defaultChecked attribute')
+  // Check that safetyWording is used as JSX expression and imported from site
+  assert.ok(consentPage.includes('{safetyWording}'), 'Consent page should use {safetyWording} expression')
+  assert.ok(consentPage.includes("import {") && consentPage.includes('safetyWording') && consentPage.includes("from '../../../../../landing/site'"), 'Consent page should import safetyWording from site module')
+})
+
+test('hero מה אם questions are unchanged', () => {
+  assert.ok(page.includes('מה אם השקט כבר נמצא שם, מתחת לרעש?'), 'First hero question unchanged')
+  assert.ok(page.includes('מה אם הנשימה היא הדרך להיכנס אליו?'), 'Second hero question unchanged')
+})
+
+test('nav labels unchanged', () => {
+  assert.ok(page.includes('<a href="#practice">התרגול</a>'), 'Nav link #practice label unchanged')
+  assert.ok(page.includes('<a href="#journey">שבעת הערבים</a>'), 'Nav link #journey label unchanged')
+  assert.ok(page.includes('<a href="#faq">שאלות נפוצות</a>'), 'Nav link #faq label unchanged')
+})
+
+test('CSS scroll-margin includes #research', () => {
+  assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research\{scroll-margin-top:var\(--mast-height\)\}/)
+})
+
+test('chart numbers and measure names unchanged', () => {
+  // Stress values
+  assert.ok(page.includes('6.7'), 'Stress opening 6.7')
+  assert.ok(page.includes('3.3'), 'Stress ending 3.3')
+  // Week-after values
+  assert.ok(page.includes('6</data>'), 'Calm opening 6')
+  assert.ok(page.includes('8.8</data>'), 'Calm ending 8.8')
+  assert.ok(page.includes('6.8</data>'), 'Emotional opening 6.8')
+  assert.ok(page.includes('8.6</data>'), 'Emotional ending 8.6')
+  assert.ok(page.includes('6.4</data>'), 'Sleep opening 6.4')
+  assert.ok(page.includes('8.2</data>'), 'Sleep ending 8.2')
+  assert.ok(page.includes('7.4</data>'), 'Body comfort opening 7.4')
+  assert.ok(page.includes('8.8</data>'), 'Body comfort ending 8.8')
+  assert.ok(page.includes('7</data>'), 'Vitality opening 7')
+  assert.ok(page.includes('8.4</data>'), 'Vitality ending 8.4')
+  assert.ok(page.includes('7.2</data>'), 'Concentration opening 7.2')
+  assert.ok(page.includes('8.2</data>'), 'Concentration ending 8.2')
+  assert.ok(page.includes('7.8</data>'), 'General physical opening 7.8')
+  assert.ok(page.includes('8</data>'), 'General physical ending 8')
+})
+
+test('Yair note in guide section unchanged', () => {
+  assert.ok(page.includes('מנחה את שבעת המפגשים'), 'Yair note should be unchanged')
+})
+
+test('registration button labels unchanged', () => {
+  assert.ok(page.includes('שמרו לי מקום <span aria-hidden="true">↗</span>'), 'Registration button label unchanged')
+  assert.ok(page.includes('לפרטי האתגר <span aria-hidden="true">↙</span>'), 'Details button label unchanged')
+})
+
+test('WhatsApp link and share/coupon logic unchanged', () => {
+  assert.ok(page.includes('introWhatsAppUrl'), 'WhatsApp URL import used')
+  assert.ok(page.includes('shareWhatsApp'), 'Share WhatsApp logic present')
+})
+
+test('revalidate and dynamic exports unchanged', () => {
+  assert.ok(page.includes("export const revalidate = 300"), 'revalidate = 300 unchanged')
+  assert.ok(page.includes("export const dynamic = 'force-static'"), 'dynamic = force-static unchanged')
+})
+
+test('robots meta unchanged', () => {
+  assert.ok(page.includes('robots: {index: false, follow: false}'), 'robots meta unchanged')
+})
