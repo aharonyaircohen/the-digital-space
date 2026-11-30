@@ -103,23 +103,25 @@ export function getNextLesson<T extends { id: number }>(
 }
 
 /**
- * Determine whether the URL-sync effect should apply a lesson from the URL.
- * Returns true when:
- *   - urlLesson is a number and there is no pending navigation, OR
- *   - urlLesson matches the pending target (navigation landed), OR
- *   - isHistoryTraversal is true and urlLesson is a number (authoritative Back/Forward).
- * Returns false when urlLesson is null (no lesson in URL).
- * Pure function for testing — no React, no browser APIs.
+ * Decide when committed search params can synchronize the player.
+ * historyDestination is undefined when no traversal is pending, null when the
+ * history destination has no valid lesson, or the destination lesson ID.
+ * Keep both guards until search params catch up to a recorded destination.
  */
-export function shouldApplyUrlLesson(
+export function resolveUrlLessonSync(
   urlLesson: number | null,
   pendingTarget: number | null,
-  isHistoryTraversal = false
-): boolean {
-  if (urlLesson === null) return false
-  if (isHistoryTraversal) return true // Back/Forward is authoritative
-  if (pendingTarget === null) return true // No pending navigation — initial load or prior sync
-  return urlLesson === pendingTarget // Navigation landed; allow sync
+  historyDestination: number | null | undefined = undefined
+): { applyLesson: boolean; clearPendingTarget: boolean; clearHistoryDestination: boolean } {
+  const historyLanded = historyDestination !== undefined && urlLesson === historyDestination
+  const canSync = historyDestination !== undefined
+    ? historyLanded
+    : urlLesson !== null && (pendingTarget === null || urlLesson === pendingTarget)
+  return {
+    applyLesson: canSync && urlLesson !== null,
+    clearPendingTarget: canSync,
+    clearHistoryDestination: historyLanded,
+  }
 }
 
 /**

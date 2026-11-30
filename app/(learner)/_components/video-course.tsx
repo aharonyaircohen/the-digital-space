@@ -32,7 +32,7 @@ import {
   buildLessonUrl,
   computeSelectedIndex,
   getNextLesson,
-  shouldApplyUrlLesson,
+  resolveUrlLessonSync,
   shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
@@ -94,9 +94,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   // Track the lesson ID we're navigating to via push/replace, so the URL-sync effect
   // can ignore stale URLs until the navigation lands.
   const pendingTarget = useRef<number | null>(null)
-  // Track whether a popstate (Back/Forward) occurred since the last effect run.
-  // This allows the URL-sync effect to treat history traversal as authoritative.
-  const historyTraversal = useRef(false)
+  // undefined means no traversal; null records a destination without a lesson.
+  // Retain the destination until Next's search params catch up to window.location.
+  const historyDestination = useRef<number | null | undefined>(undefined)
   // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
   const autoNextStartingLessonId = useRef<number | null>(null)
 
@@ -135,11 +135,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     }
   }
 
-  // Listen for popstate (Back/Forward) to mark history traversal.
-  // This runs before the URL-sync effect so the flag is ready when urlLesson changes.
+  // Record the actual Back/Forward destination before Next commits search params.
   useEffect(() => {
     const onPopState = () => {
-      historyTraversal.current = true
+      historyDestination.current = parseLessonFromSearch(new URLSearchParams(window.location.search))
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -148,24 +147,18 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   // Sync choice with URL when browser Back/Forward changes ?lesson=
   // This setState in effect is intentional: we synchronize React state with the browser URL (an external system).
   // Ignore stale URLs while a push/replace navigation is pending (pendingTarget tracks the target).
-  // Treat history traversal (popstate) as authoritative: apply the URL lesson even if a push is pending.
+  // A history destination is authoritative only once search params match it.
   useEffect(() => {
-    const isHistoryTraversal = historyTraversal.current
-    historyTraversal.current = false // Reset flag after reading
-
-    if (shouldApplyUrlLesson(urlLesson, pendingTarget.current, isHistoryTraversal)) {
+    const sync = resolveUrlLessonSync(urlLesson, pendingTarget.current, historyDestination.current)
+    if (sync.applyLesson) {
       if (urlLesson !== null && urlLesson !== choiceLessonId && availableIds.includes(urlLesson)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setChoice({ key: storageKey, id: urlLesson })
         rememberVideoSelection(storageKey, urlLesson)
       }
-      // Navigation has landed (or history traversal occurred); clear the pending target.
-      pendingTarget.current = null
-    } else if (isHistoryTraversal) {
-      // History traversal occurred but no lesson to apply (e.g., urlLesson === null).
-      // Still clear the pending target so future URL changes are not blocked.
-      pendingTarget.current = null
     }
+    if (sync.clearPendingTarget) pendingTarget.current = null
+    if (sync.clearHistoryDestination) historyDestination.current = undefined
   }, [urlLesson, storageKey, choiceLessonId, availableIds])
 
   // On first hydration without ?lesson=, replace the URL with the selected lesson

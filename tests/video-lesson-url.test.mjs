@@ -10,7 +10,7 @@ import {
   decideHistoryAction,
   computeSelectedIndex,
   getNextLesson,
-  shouldApplyUrlLesson,
+  resolveUrlLessonSync,
   shouldAdvanceAutoNext,
 } from '../app/(learner)/_components/video-lesson-url.ts'
 
@@ -146,30 +146,58 @@ test('getNextLesson: returns undefined when selected not in available', () => {
   assert.equal(getNextLesson(available, { id: 99 }), undefined)
 })
 
-test('shouldApplyUrlLesson: ignores stale URL while navigation is pending', () => {
-  // Pending navigation to lesson 3, but URL still shows lesson 1 -> ignore
-  assert.equal(shouldApplyUrlLesson(1, 3), false)
-  // Pending navigation to lesson 3, URL now shows lesson 3 -> apply
-  assert.equal(shouldApplyUrlLesson(3, 3), true)
-  // No pending navigation, URL shows lesson 2 -> apply (Back/Forward or initial)
-  assert.equal(shouldApplyUrlLesson(2, null), true)
-  // URL has no lesson param -> never apply
-  assert.equal(shouldApplyUrlLesson(null, 3), false)
-  assert.equal(shouldApplyUrlLesson(null, null), false)
+test('resolveUrlLessonSync: stale push URLs are ignored; landing on the target applies', () => {
+  assert.deepEqual(resolveUrlLessonSync(1, 3), {
+    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
+  })
+  assert.deepEqual(resolveUrlLessonSync(3, 3), {
+    applyLesson: true, clearPendingTarget: true, clearHistoryDestination: false,
+  })
+  assert.equal(resolveUrlLessonSync(2, null).applyLesson, true)
+  assert.equal(resolveUrlLessonSync(null, 3).applyLesson, false)
+  assert.equal(resolveUrlLessonSync(null, null).applyLesson, false)
 })
 
-test('shouldApplyUrlLesson: history traversal (popstate) is authoritative', () => {
-  // Pending target 3, URL 1, history traversal -> apply (authoritative Back/Forward)
-  assert.equal(shouldApplyUrlLesson(1, 3, true), true)
-  // Pending target 3, URL 2, history traversal -> apply
-  assert.equal(shouldApplyUrlLesson(2, 3, true), true)
-  // Pending target 3, URL 3, history traversal -> apply
-  assert.equal(shouldApplyUrlLesson(3, 3, true), true)
-  // No pending target, URL 2, history traversal -> apply
-  assert.equal(shouldApplyUrlLesson(2, null, true), true)
-  // URL has no lesson param -> never apply, even on history traversal
-  assert.equal(shouldApplyUrlLesson(null, 3, true), false)
-  assert.equal(shouldApplyUrlLesson(null, null, true), false)
+test('resolveUrlLessonSync: interrupted push retains history destination through an unrelated render', () => {
+  let pendingTarget = 3
+  let historyDestination = 2
+  const render = (urlLesson) => {
+    const sync = resolveUrlLessonSync(urlLesson, pendingTarget, historyDestination)
+    if (sync.clearPendingTarget) pendingTarget = null
+    if (sync.clearHistoryDestination) historyDestination = undefined
+    return sync
+  }
+
+  // Countdown tick: Next still exposes the old entry after popstate.
+  assert.deepEqual(render(1), {
+    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
+  })
+  assert.equal(pendingTarget, 3)
+  assert.equal(historyDestination, 2)
+  // Even a late push landing cannot consume a different history destination.
+  assert.equal(render(3).applyLesson, false)
+  assert.equal(pendingTarget, 3)
+  assert.equal(historyDestination, 2)
+
+  // Search params finally commit the recorded history destination.
+  assert.deepEqual(render(2), {
+    applyLesson: true, clearPendingTarget: true, clearHistoryDestination: true,
+  })
+  assert.equal(pendingTarget, null)
+  assert.equal(historyDestination, undefined)
+})
+
+test('resolveUrlLessonSync: history without a lesson waits for null and clears guards without applying', () => {
+  assert.deepEqual(resolveUrlLessonSync(1, 3, null), {
+    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
+  })
+  assert.deepEqual(resolveUrlLessonSync(null, 3, null), {
+    applyLesson: false, clearPendingTarget: true, clearHistoryDestination: true,
+  })
+  assert.deepEqual(resolveUrlLessonSync(null, 3, 2), {
+    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
+  })
+  assert.equal(resolveUrlLessonSync(2, null, 2).applyLesson, true)
 })
 
 test('shouldAdvanceAutoNext: cancels when selected lesson changed away', () => {
@@ -222,14 +250,21 @@ test('the Suspense fallback reuses existing loading copy and adds no new string'
   assert.doesNotMatch(page, /LearnerLoading/)
 })
 
-test('video-course listens for popstate and passes history-traversal flag to shouldApplyUrlLesson', () => {
+test('video-course records popstate destination and only clears guards when search params catch up', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
-  // Has a popstate listener
-  assert.match(video, /addEventListener\('popstate'/)
-  // Has a ref to track history traversal
-  assert.match(video, /historyTraversal\.current/)
-  // Passes the flag to shouldApplyUrlLesson
-  assert.match(video, /shouldApplyUrlLesson\(urlLesson, pendingTarget\.current, isHistoryTraversal\)/)
-  // Clears pendingTarget on history traversal even when urlLesson is null
-  assert.match(video, /} else if \(isHistoryTraversal\) \{[\s\S]{0,200}pendingTarget\.current = null/)
+  assert.match(video, /const historyDestination = useRef<number \| null \| undefined>\(undefined\)/)
+  assert.match(video, /const onPopState = \(\) => \{\s*historyDestination\.current = parseLessonFromSearch\(new URLSearchParams\(window\.location\.search\)\)/)
+  assert.match(video, /addEventListener\('popstate', onPopState\)/)
+  assert.match(video, /removeEventListener\('popstate', onPopState\)/)
+  const effect = video.match(/useEffect\(\(\) => \{\s*const sync = resolveUrlLessonSync[\s\S]*?\}, \[urlLesson, storageKey, choiceLessonId, availableIds\]\)/)?.[0]
+  assert.ok(effect, 'URL-sync effect must use the destination-aware helper')
+  assert.match(effect, /resolveUrlLessonSync\(urlLesson, pendingTarget\.current, historyDestination\.current\)/)
+  assert.match(effect, /if \(sync\.applyLesson\) \{[\s\S]*?availableIds\.includes\(urlLesson\)[\s\S]*?setChoice\(\{ key: storageKey, id: urlLesson \}\)[\s\S]*?rememberVideoSelection\(storageKey, urlLesson\)/)
+  assert.match(effect, /if \(sync\.clearPendingTarget\) pendingTarget\.current = null/)
+  assert.match(effect, /if \(sync\.clearHistoryDestination\) historyDestination\.current = undefined/)
+  assert.equal((effect.match(/historyDestination\.current =/g) ?? []).length, 1,
+    'history destination must only be cleared by the helper decision')
+  assert.equal((effect.match(/pendingTarget\.current =/g) ?? []).length, 1,
+    'pending target must only be cleared by the helper decision')
+  assert.doesNotMatch(video, /historyTraversal|isHistoryTraversal/)
 })
