@@ -74,3 +74,58 @@ export function decideHistoryAction(
   if (!hasUrlLessonParam) return 'replace'
   return 'push'
 }
+
+/**
+ * Compute the 1-based index of the selected lesson within available lessons.
+ * Returns 0 if selected is undefined (no playable recordings).
+ * Pure function for testing — no React, no browser APIs.
+ */
+export function computeSelectedIndex(
+  available: { id: number }[],
+  selected: { id: number } | undefined
+): number {
+  if (!selected) return 0
+  return available.findIndex(({ id }) => id === selected.id) + 1
+}
+
+/**
+ * Get the next lesson after the selected one, or undefined if none.
+ * Pure function for testing — no React, no browser APIs.
+ * Generic to preserve the full lesson type (title, videoId, etc.).
+ */
+export function getNextLesson<T extends { id: number }>(
+  available: T[],
+  selected: { id: number } | undefined
+): T | undefined {
+  const index = computeSelectedIndex(available, selected)
+  if (index === 0) return undefined
+  return available[index]
+}
+
+/**
+ * Determine whether the URL-sync effect should apply a lesson from the URL.
+ * Returns true only when there is no pending navigation, or the URL matches the pending target.
+ * Pure function for testing — no React, no browser APIs.
+ */
+export function shouldApplyUrlLesson(
+  urlLesson: number | null,
+  pendingTarget: number | null
+): boolean {
+  if (urlLesson === null) return false
+  if (pendingTarget === null) return true // No pending navigation — Back/Forward or initial load
+  return urlLesson === pendingTarget // Navigation landed; allow sync
+}
+
+/**
+ * Determine whether an auto-next advancement should proceed.
+ * Returns true only when the currently selected lesson is the one that started the countdown.
+ * Pure function for testing — no React, no browser APIs.
+ */
+export function shouldAdvanceAutoNext(
+  selected: { id: number } | undefined,
+  autoNextStartingLessonId: number | null
+): boolean {
+  if (!selected) return false
+  if (autoNextStartingLessonId === null) return false
+  return selected.id === autoNextStartingLessonId
+}

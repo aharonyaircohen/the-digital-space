@@ -30,6 +30,10 @@ import {
   parseLessonFromSearch,
   decideHistoryAction,
   buildLessonUrl,
+  computeSelectedIndex,
+  getNextLesson,
+  shouldApplyUrlLesson,
+  shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 
@@ -87,6 +91,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const cancelAutoNext = useRef<HTMLButtonElement>(null)
   const nextLessonButton = useRef<HTMLButtonElement>(null)
   const hasHydratedWithUrl = useRef(hasUrlLessonParam)
+  // Track the lesson ID we're navigating to via push/replace, so the URL-sync effect
+  // can ignore stale URLs until the navigation lands.
+  const pendingTarget = useRef<number | null>(null)
+  // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
+  const autoNextStartingLessonId = useRef<number | null>(null)
 
   const cancelAutoNextAndRestoreFocus = useCallback(() => {
     setAutoNext(null)
@@ -106,8 +115,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     // Update URL to reflect the selection
     const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
     if (action === 'push') {
+      pendingTarget.current = lesson.id
       router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
     } else if (action === 'replace') {
+      pendingTarget.current = lesson.id
       router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
       hasHydratedWithUrl.current = true
     }
@@ -123,11 +134,16 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
 
   // Sync choice with URL when browser Back/Forward changes ?lesson=
   // This setState in effect is intentional: we synchronize React state with the browser URL (an external system).
+  // Ignore stale URLs while a push/replace navigation is pending (pendingTarget tracks the target).
   useEffect(() => {
-    if (urlLesson !== null && urlLesson !== choiceLessonId && availableIds.includes(urlLesson)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setChoice({ key: storageKey, id: urlLesson })
-      rememberVideoSelection(storageKey, urlLesson)
+    if (shouldApplyUrlLesson(urlLesson, pendingTarget.current)) {
+      if (urlLesson !== null && urlLesson !== choiceLessonId && availableIds.includes(urlLesson)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setChoice({ key: storageKey, id: urlLesson })
+        rememberVideoSelection(storageKey, urlLesson)
+      }
+      // Navigation has landed; clear the pending target.
+      pendingTarget.current = null
     }
   }, [urlLesson, storageKey, choiceLessonId, availableIds])
 
@@ -157,11 +173,20 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   }, [autoNext, cancelAutoNextAndRestoreFocus])
   useEffect(() => {
     if (!autoNext) return
+    // autoNextStartingLessonId.current is set in handleEnded() when the countdown is armed.
+    // It holds the lesson that ENDED (the starting lesson), not the destination.
     const tick = () => {
       const now = Date.now()
+      // Cancel if the selected lesson is no longer the one that started the countdown.
+      if (!shouldAdvanceAutoNext(selected, autoNextStartingLessonId.current)) {
+        setAutoNext(null)
+        autoNextStartingLessonId.current = null
+        return
+      }
       if (autoNextReady(autoNext.deadline, now, false)) {
         const lesson = autoNext.lesson
         setAutoNext(null)
+        autoNextStartingLessonId.current = null
         const newChoice = { key: storageKey, id: lesson.id }
         setChoice(newChoice)
         rememberVideoSelection(storageKey, lesson.id)
@@ -169,8 +194,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         // Update URL for auto-next advancement
         const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
         if (action === 'push') {
+          pendingTarget.current = lesson.id
           router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
         } else if (action === 'replace') {
+          pendingTarget.current = lesson.id
           router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
           hasHydratedWithUrl.current = true
         }
@@ -180,12 +207,18 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       setAutoNextLeft(autoNextRemaining(autoNext.deadline, now))
     }
     const timer = setInterval(tick, 250)
-    return () => clearInterval(timer)
-  }, [autoNext, storageKey, urlLesson, hasUrlLessonParam, courseId, router])
+    return () => {
+      clearInterval(timer)
+      autoNextStartingLessonId.current = null
+    }
+  }, [autoNext, storageKey, urlLesson, hasUrlLessonParam, courseId, router, selected])
 
   const active = activeKey === storageKey
-  const number = available.findIndex(({ id }) => id === selected.id) + 1
-  const nextLesson = available[number]
+
+  // Compute number and nextLesson unconditionally using pure helpers that handle undefined selected.
+  // This keeps all hooks unconditional (before any early return).
+  const number = computeSelectedIndex(available, selected)
+  const nextLesson = getNextLesson(available, selected)
 
   // Prefetch the next lesson's URL for faster navigation
   useEffect(() => {
@@ -194,11 +227,15 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     }
   }, [nextLesson, courseId, router])
 
+  // Empty state: no playable recordings — render after all hooks.
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
 
   function handleEnded() {
     const plan = autoNextPlan(!!nextLesson, Date.now())
     if (!plan || !nextLesson) return
+    // Record the lesson that just ended (the starting lesson), so we can cancel
+    // if the user changes selection before the countdown expires.
+    autoNextStartingLessonId.current = selected.id
     setAutoNextLeft(AUTO_NEXT_SECONDS)
     setAutoNext({ lesson: nextLesson, deadline: plan.deadline })
   }

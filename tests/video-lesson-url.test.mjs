@@ -8,6 +8,10 @@ import {
   resolveInitialLesson,
   isValidLesson,
   decideHistoryAction,
+  computeSelectedIndex,
+  getNextLesson,
+  shouldApplyUrlLesson,
+  shouldAdvanceAutoNext,
 } from '../app/(learner)/_components/video-lesson-url.ts'
 
 // Minimal SearchParamsLike implementation for testing
@@ -101,6 +105,69 @@ test('decideHistoryAction returns only valid action strings', () => {
     decideHistoryAction(2, 3, true),
   ]
   assert.deepEqual(actions.sort(), ['none', 'push', 'replace'])
+})
+
+// --- Pure helper tests for the three Medium fixes ---
+
+test('computeSelectedIndex: returns 0 when selected is undefined (empty course)', () => {
+  const available = [{ id: 1 }, { id: 2 }]
+  assert.equal(computeSelectedIndex(available, undefined), 0)
+  assert.equal(computeSelectedIndex([], undefined), 0)
+})
+
+test('computeSelectedIndex: returns 1-based index when selected is defined', () => {
+  const available = [{ id: 10 }, { id: 20 }, { id: 30 }]
+  assert.equal(computeSelectedIndex(available, { id: 10 }), 1)
+  assert.equal(computeSelectedIndex(available, { id: 20 }), 2)
+  assert.equal(computeSelectedIndex(available, { id: 30 }), 3)
+  // Selected not in available -> index 0 (findIndex returns -1, +1 = 0)
+  assert.equal(computeSelectedIndex(available, { id: 99 }), 0)
+})
+
+test('getNextLesson: returns undefined when selected is undefined (empty course)', () => {
+  const available = [{ id: 1 }, { id: 2 }]
+  assert.equal(getNextLesson(available, undefined), undefined)
+  assert.equal(getNextLesson([], undefined), undefined)
+})
+
+test('getNextLesson: returns undefined when selected is last lesson', () => {
+  const available = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  assert.equal(getNextLesson(available, { id: 3 }), undefined)
+})
+
+test('getNextLesson: returns the next lesson when selected is not last', () => {
+  const available = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  assert.deepEqual(getNextLesson(available, { id: 1 }), { id: 2 })
+  assert.deepEqual(getNextLesson(available, { id: 2 }), { id: 3 })
+})
+
+test('getNextLesson: returns undefined when selected not in available', () => {
+  const available = [{ id: 1 }, { id: 2 }]
+  assert.equal(getNextLesson(available, { id: 99 }), undefined)
+})
+
+test('shouldApplyUrlLesson: ignores stale URL while navigation is pending', () => {
+  // Pending navigation to lesson 3, but URL still shows lesson 1 -> ignore
+  assert.equal(shouldApplyUrlLesson(1, 3), false)
+  // Pending navigation to lesson 3, URL now shows lesson 3 -> apply
+  assert.equal(shouldApplyUrlLesson(3, 3), true)
+  // No pending navigation, URL shows lesson 2 -> apply (Back/Forward or initial)
+  assert.equal(shouldApplyUrlLesson(2, null), true)
+  // URL has no lesson param -> never apply
+  assert.equal(shouldApplyUrlLesson(null, 3), false)
+  assert.equal(shouldApplyUrlLesson(null, null), false)
+})
+
+test('shouldAdvanceAutoNext: cancels when selected lesson changed away', () => {
+  // Countdown started for lesson 1 (the ended lesson), but selected is now lesson 2 -> cancel
+  assert.equal(shouldAdvanceAutoNext({ id: 2 }, 1), false)
+  // Countdown started for lesson 1, selected is still lesson 1 -> allow (destination would be lesson 2)
+  assert.equal(shouldAdvanceAutoNext({ id: 1 }, 1), true)
+  // No selected lesson (empty course) -> cancel
+  assert.equal(shouldAdvanceAutoNext(undefined, 1), false)
+  // No countdown started -> cancel
+  assert.equal(shouldAdvanceAutoNext({ id: 1 }, null), false)
+  assert.equal(shouldAdvanceAutoNext(undefined, null), false)
 })
 
 // Source-contract checks only: read the files as text, never boot the app, and use no real ids.
