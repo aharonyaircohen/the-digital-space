@@ -23,6 +23,7 @@ export const nightSurface = {
   '--mui-palette-divider': 'var(--line)',
   // MuiPaper/MuiCard theme overrides set this to the paper (terra) token; night controls need the gold ring.
   '--focus': 'var(--gold)',
+  '--tds-focus-ring': 'var(--focus)',
   '& .MuiTypography-colorTextSecondary': { color: 'var(--on-night-muted)' },
   '& .MuiLink-root': { color: 'var(--gold)' },
   '& .MuiButton-root:not(.MuiButton-contained)': { color: 'var(--on-night)' },

@@ -10,6 +10,7 @@ const courseSurvey = 'app/(learner)/_components/course-survey.tsx'
 const siteHeader = 'app/(learner)/_components/site-header.tsx'
 const portalFrame = 'app/(learner)/_components/portal-frame.tsx'
 const privatePreviewAccess = 'app/(learner)/_components/private-preview-access.ts'
+const authCard = 'app/(learner)/_components/auth-card.tsx'
 const tokens = 'app/tokens.css'
 
 function token(name) {
@@ -174,4 +175,12 @@ test('no background.paper or background.default in video-course.tsx and course-s
 
   assert.doesNotMatch(videoCourse, /bgcolor:\s*'background\.(paper|default)'/, 'video-course.tsx must not use scheme-dependent background.paper or background.default')
   assert.doesNotMatch(courseSurvey, /bgcolor:\s*'background\.(paper|default)'/, 'course-survey.tsx must not use scheme-dependent background.paper or background.default')
+})
+
+test('nightSurface resets --tds-focus-ring to gold for 3:1 contrast on night-2', () => {
+  const card = source(authCard)
+  assert.match(card, /export const nightSurface = \{[\s\S]*?'--tds-focus-ring':\s*'var\(--focus\)'/, 'nightSurface overrides --tds-focus-ring to the gold night ring')
+
+  const ratio = contrast(token('gold'), token('night-2'))
+  assert.ok(ratio >= 3, `gold focus ring vs night-2 is ${ratio.toFixed(2)}:1, expected >= 3:1`)
 })
