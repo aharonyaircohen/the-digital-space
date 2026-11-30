@@ -6,6 +6,9 @@ import {
 } from '../app/(learner)/_components/course-survey-form.ts'
 import {readAnswers} from '../surveys/domain.ts'
 import {masaClosingQuestions, masaOpeningQuestions} from '../surveys/masa-cycle2.ts'
+import {
+  continueAfterClosingSurvey, continueSurvey, focusSurveyComparisonIfRequested, SURVEY_COMPARISON_HASH,
+} from '../app/(learner)/_components/course-survey-navigation.ts'
 
 const scale = (required) => ({kind: 'scale', label: 'דירוג', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required})
 const choice = (required) => ({kind: 'choice', label: 'בחירה', options: ['כן', 'לא'], placeholder: 'בחירה', required})
@@ -78,6 +81,74 @@ test('the payload keeps the agreed fields and an answer per question', () => {
     values: [null, '', ''], skip: true}), {
     courseId: 7, stage: 'after', version: 'v2', answers: [null, null, ''], skip: true,
   })
+})
+
+test('continuing after the closing survey refreshes server data, not just the hash', () => {
+  const calls = []
+  const router = {push: href => calls.push(['push', href]), refresh: () => calls.push(['refresh'])}
+  continueAfterClosingSurvey(router, 42)
+  assert.deepEqual(calls, [['push', `/learn/42${SURVEY_COMPARISON_HASH}`], ['refresh']])
+  assert.ok(calls.some(([method]) => method === 'refresh'))
+
+  // The thanks-screen המשך button shares this handler for the closing stage.
+  calls.length = 0
+  continueSurvey(router, 'after', 42)
+  assert.deepEqual(calls, [['push', `/learn/42${SURVEY_COMPARISON_HASH}`], ['refresh']])
+  calls.length = 0
+  continueSurvey(router, 'before', 42)
+  assert.deepEqual(calls, [['refresh']])
+})
+
+test('the comparison section is scrolled to and focused only when its hash is present', () => {
+  const calls = []
+  const section = {
+    scrollIntoView: options => calls.push(['scrollIntoView', options]),
+    focus: options => calls.push(['focus', options]),
+  }
+  assert.equal(focusSurveyComparisonIfRequested('', section), false)
+  assert.equal(focusSurveyComparisonIfRequested('#other', section), false)
+  assert.equal(focusSurveyComparisonIfRequested('#other', null), false)
+  assert.deepEqual(calls, [])
+  assert.equal(focusSurveyComparisonIfRequested(SURVEY_COMPARISON_HASH, section), true)
+  assert.deepEqual(calls, [
+    ['scrollIntoView', {block: 'start', behavior: 'smooth'}],
+    ['focus', {preventScroll: true}],
+  ])
+  assert.equal(focusSurveyComparisonIfRequested(SURVEY_COMPARISON_HASH, null), false)
+})
+
+test('comparison scroll honors reduced motion and tolerates missing or throwing matchMedia', () => {
+  const originalMatchMedia = globalThis.matchMedia
+  const hadMatchMedia = Object.prototype.hasOwnProperty.call(globalThis, 'matchMedia')
+  const scrollOptions = () => {
+    const scrolled = []
+    const section = {
+      scrollIntoView: options => scrolled.push(options),
+      focus: () => {},
+    }
+    assert.equal(focusSurveyComparisonIfRequested(SURVEY_COMPARISON_HASH, section), true)
+    assert.equal(scrolled.length, 1)
+    return scrolled[0]
+  }
+  try {
+    globalThis.matchMedia = query => {
+      assert.equal(query, '(prefers-reduced-motion: reduce)')
+      return {matches: true}
+    }
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'auto'})
+
+    globalThis.matchMedia = () => ({matches: false})
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+
+    globalThis.matchMedia = () => { throw new Error('matchMedia unavailable') }
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+
+    delete globalThis.matchMedia
+    assert.deepEqual(scrollOptions(), {block: 'start', behavior: 'smooth'})
+  } finally {
+    if (hadMatchMedia) globalThis.matchMedia = originalMatchMedia
+    else delete globalThis.matchMedia
+  }
 })
 
 test('real masa payloads send blank text as empty strings accepted by readAnswers', () => {

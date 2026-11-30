@@ -19,6 +19,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { questionRequired, resolveEnvelope, scaleRange, type Envelope, type Question, type Stage } from '../../../surveys/domain'
+import { continueSurvey } from './course-survey-navigation'
 import {
   emptySurveyValues, missingSurveyAnswers, surveyPayload, surveyProgress, surveySummaryHeading, type SurveyValue,
 } from './course-survey-form'
@@ -108,6 +109,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       if (!response.ok) throw new Error('Survey submission failed')
       succeeded = true
       if (!skip && copy.thanks) setThanks(true)
+      else if (!skip && stage === 'after') continueSurvey(router, stage, courseId)
       else router.refresh()
     } catch {
       setError('לא ניתן לשמור את הסקר כרגע. אפשר לנסות שוב.')
@@ -123,7 +125,8 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
   if (thanks) {
     return <Paper component="section" id={`survey-${stage}-thanks`} dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3}}>
       <Typography component="h2" variant="h5" sx={{whiteSpace: 'pre-wrap'}}>{copy.thanks}</Typography>
-      <Button type="button" variant="contained" sx={{mt: 2, minHeight: 44}} onClick={() => router.refresh()}>המשך</Button>
+      <Button type="button" variant="contained" sx={{mt: 2, minHeight: 44}}
+        onClick={() => continueSurvey(router, stage, courseId)}>המשך</Button>
     </Paper>
   }
 

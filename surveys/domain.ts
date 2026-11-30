@@ -164,17 +164,31 @@ export function pairQuestions(before: Question[], after: Question[]) {
     afterByKey.set(key, [...(afterByKey.get(key) ?? []), index])
   })
   const used = new Set<number>()
+  const unpairedBefore = new Set<number>()
   const pairs: {key: string; beforeIndex: number; afterIndex: number}[] = []
-  const beforeOnly: number[] = []
   before.forEach((question, index) => {
     const key = pairKey(question)
     const match = key ? afterByKey.get(key)?.find(item => !used.has(item) && compatiblePair(question, after[item])) : undefined
-    if (match === undefined) beforeOnly.push(index)
+    if (match === undefined) unpairedBefore.add(index)
     else {
       used.add(match)
       pairs.push({key, beforeIndex: index, afterIndex: match})
     }
   })
+  // Older stored snapshots predate stable keys. Pair their scale questions by
+  // identical label and range, keeping a key from whichever side has one.
+  for (const beforeIndex of unpairedBefore) {
+    const question = before[beforeIndex]
+    if (question.kind !== 'scale' || question.key?.trim()) continue
+    const match = after.findIndex((candidate, afterIndex) => !used.has(afterIndex)
+      && candidate.kind === 'scale' && candidate.label === question.label && compatiblePair(question, candidate))
+    if (match === -1) continue
+    used.add(match)
+    pairs.push({key: pairKey(after[match]), beforeIndex, afterIndex: match})
+    unpairedBefore.delete(beforeIndex)
+  }
+  pairs.sort((a, b) => a.beforeIndex - b.beforeIndex)
+  const beforeOnly = before.map((_, index) => index).filter(index => unpairedBefore.has(index))
   const afterOnly = after.map((_, index) => index).filter(index => !used.has(index))
   return {pairs, beforeOnly, afterOnly}
 }
