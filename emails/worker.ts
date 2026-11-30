@@ -16,11 +16,11 @@ export const stuckSendingMinutes = 15
 // that window; 5 minutes of margin cover the cron interval and clock skew.
 export const dedupeWindowMinutes = 25
 // A blocking advisory-lock wait could never finish while another session holds the address. Try-lock
-// in short retries instead: stop when a delivery or resend deadline has passed, and cap the wait
-// when the window is open-ended so it at least outlasts an in-flight provider.send holding the same
-// lock. A timed-out claim stays 'sending' for recovery rather than being overwritten.
+// in short retries instead: stop when a delivery or resend deadline has passed, and cap the wait so
+// a stalled address lock cannot hold the outbox run. A cap release returns the claim to a retryable
+// state; recovery is only for rows left in 'sending'.
 const addressLockRetryMs = 25
-const addressLockWaitCapMs = emailProviderTimeoutMs + 5_000
+const defaultAddressLockWaitCapMs = emailProviderTimeoutMs + 5_000
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 export function retryDelaySeconds(attempts: number) {
   return 300 * attempts
@@ -32,8 +32,8 @@ type Candidate = {user_id: number; created_at: Date; email: string; name: string
 // Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
 type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
   subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; deadline: Date | null}
-type Stats = {due: number; sent: number; failed: number; unknown: number; expired: number; skipped: number}
-type SendOutcome = 'sent' | 'failed' | 'skipped' | 'expired' | 'unknown' | 'abandoned'
+type Stats = {due: number; sent: number; failed: number; unknown: number; expired: number; skipped: number; released: number}
+type SendOutcome = 'sent' | 'failed' | 'skipped' | 'expired' | 'unknown' | 'abandoned' | 'released'
 export type EmailRunSummary = {disabled?: boolean; heldAsUnknown: number; templates: Record<string, Stats>; dryRun: boolean}
 
 function timing(template: Template): Timing {
@@ -81,25 +81,51 @@ export async function holdInterruptedSends(pool: Pool) {
 // Takes the per-address lock without an unbounded wait. Every attempt is its own transaction:
 // pg_try_advisory_xact_lock releases automatically when a failed attempt commits. The lock is held
 // only for the synchronous work callback (final ownership read, deadline checks, provider send and
-// status write). If the deadline passes while waiting, expiry is written by the caller with an
-// ownership-guarded UPDATE so it cannot overwrite a recovery that already moved the row.
-async function withAddressLock(pool: Pool, email: string, deadline: Date | null, clock: () => Date,
-  stopWhileWaiting: () => Promise<SendOutcome | null>,
-  work: (connection: Connection) => Promise<SendOutcome>): Promise<SendOutcome> {
+// status write). While waiting, all checks and ownership-guarded updates run on the same checked-out
+// connection so a one-connection pool cannot deadlock.
+async function withAddressLock(pool: Pool, claim: Pick<Claim, 'id' | 'attempts' | 'idempotency_key' | 'email' | 'deadline'>,
+  clock: () => Date, lockWaitCapMs: number, work: (connection: Connection) => Promise<SendOutcome>): Promise<SendOutcome> {
   const connection = await pool.connect()
+  const ownedClaim = `WHERE id=$1 AND status='sending' AND attempts=$2 AND idempotency_key=$3`
+  const claimToken = [claim.id, claim.attempts, claim.idempotency_key] as const
+  const checkWhileWaiting = async (): Promise<SendOutcome | null> => {
+    if (claim.deadline && clock() >= claim.deadline) {
+      const {rowCount} = await connection.query(`UPDATE email_sends SET status='expired', last_error='window_closed', updated_at=now()
+        ${ownedClaim}`, [...claimToken])
+      return (rowCount ?? 0) > 0 ? 'expired' : 'abandoned'
+    }
+    const {rows: [waiting]} = await connection.query<{dedupe_until: Date | null}>(
+      `SELECT dedupe_until FROM email_sends ${ownedClaim}`, [...claimToken])
+    if (!waiting) return 'abandoned'
+    if (waiting.dedupe_until && clock() >= waiting.dedupe_until) {
+      const {rowCount} = await connection.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now()
+        ${ownedClaim}`, [...claimToken])
+      return (rowCount ?? 0) > 0 ? 'unknown' : 'abandoned'
+    }
+    return null
+  }
   try {
     const started = Date.now()
     while (true) {
-      const stopped = await stopWhileWaiting()
+      const stopped = await checkWhileWaiting()
       if (stopped) return stopped
+      if (Date.now() - started >= lockWaitCapMs) {
+        const {rowCount} = await connection.query(`UPDATE email_sends SET status='failed', attempts=attempts-1, next_attempt_at=now(), last_error='address_lock_timeout', updated_at=now()
+          ${ownedClaim}`, [...claimToken])
+        return (rowCount ?? 0) > 0 ? 'released' : 'abandoned'
+      }
       await connection.query('BEGIN')
       try {
-        const {rows: [lock]} = await connection.query<{locked: boolean}>(tryLockSuppressionAddressSql, [email])
+        const {rows: [lock]} = await connection.query<{locked: boolean}>(tryLockSuppressionAddressSql, [claim.email])
         if (!lock?.locked) {
           await connection.query('COMMIT')
-          const missed = await stopWhileWaiting()
+          const missed = await checkWhileWaiting()
           if (missed) return missed
-          if (!deadline && Date.now() - started >= addressLockWaitCapMs) return 'abandoned'
+          if (Date.now() - started >= lockWaitCapMs) {
+            const {rowCount} = await connection.query(`UPDATE email_sends SET status='failed', attempts=attempts-1, next_attempt_at=now(), last_error='address_lock_timeout', updated_at=now()
+              ${ownedClaim}`, [...claimToken])
+            return (rowCount ?? 0) > 0 ? 'released' : 'abandoned'
+          }
           await sleep(addressLockRetryMs)
           continue
         }
@@ -123,11 +149,14 @@ export type WorkEmailsHooks = {
   // Tests use this to enter the window after a row is claimed as 'sending' and
   // before the per-address suppression lock is taken.
   afterClaim?: (claim: {id: number; email: string}) => Promise<void>
+  // Tests shorten the lock wait so cap paths finish quickly. Production uses the default.
+  lockWaitCapMs?: number
 }
 
 export async function workEmails(pool: Pool, config: EmailConfig, provider: EmailProvider, now = new Date(),
   clock: () => Date = () => new Date(), hooks: WorkEmailsHooks = {}): Promise<EmailRunSummary> {
   const summary: EmailRunSummary = {templates: {}, dryRun: provider.dryRun, heldAsUnknown: 0}
+  const lockWaitCapMs = hooks.lockWaitCapMs ?? defaultAddressLockWaitCapMs
   if (!config.enabled || !config.serverURL || !config.linkSecret) return {...summary, disabled: true}
   const {serverURL, linkSecret} = config
   if (!provider.dryRun) summary.heldAsUnknown = await holdInterruptedSends(pool)
@@ -142,7 +171,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
     if (remaining <= 0) break
     const when = timing(template)
     if (!isOpen(when, now)) continue
-    const stats: Stats = {due: 0, sent: 0, failed: 0, unknown: 0, expired: 0, skipped: 0}
+    const stats: Stats = {due: 0, sent: 0, failed: 0, unknown: 0, expired: 0, skipped: 0, released: 0}
     summary.templates[`${template.course_id}:${template.key}`] = stats
     if (contentProblems({subject: template.subject, body: template.body, ctaLabel: template.cta_label, ctaUrl: template.cta_url}).length) {
       stats.skipped++
@@ -214,26 +243,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
       // to finish or is visible here and the delivery is marked skipped. The transaction
       // (and therefore the lock) stays open during provider.send(); it is bounded by the
       // provider abort of 15 seconds (emailProviderTimeoutMs) plus the status write.
-      const ownedClaim = `WHERE id=$1 AND status='sending' AND attempts=$2 AND idempotency_key=$3`
-      const claimToken = [claim.id, claim.attempts, claim.idempotency_key] as const
-      const outcome = await withAddressLock(pool, claim.email, claim.deadline, clock,
-        async () => {
-          // Recovery may have moved the row while we waited for the lock; never overwrite it.
-          if (claim.deadline && clock() >= claim.deadline) {
-            const {rowCount} = await pool.query(`UPDATE email_sends SET status='expired', last_error='window_closed', updated_at=now()
-              ${ownedClaim}`, [...claimToken])
-            return (rowCount ?? 0) > 0 ? 'expired' as const : 'abandoned' as const
-          }
-          const {rows: [waiting]} = await pool.query<{dedupe_until: Date | null}>(
-            `SELECT dedupe_until FROM email_sends ${ownedClaim}`, [...claimToken])
-          if (waiting?.dedupe_until && clock() >= waiting.dedupe_until) {
-            const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now()
-              ${ownedClaim}`, [...claimToken])
-            return (rowCount ?? 0) > 0 ? 'unknown' as const : 'abandoned' as const
-          }
-          return null
-        },
-        async db => {
+      const outcome = await withAddressLock(pool, claim, clock, lockWaitCapMs, async db => {
           // Ownership is the claim id plus its status and attempt number. A recovery that ran
           // while we waited for the lock changed one of those, so leave its result untouched.
           const {rows: [owned]} = await db.query<{dedupe_until: Date | null}>(
@@ -281,6 +291,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
       else if (outcome === 'unknown') stats.unknown++
       else if (outcome === 'expired') stats.expired++
       else if (outcome === 'failed') stats.failed++
+      else if (outcome === 'released') stats.released++
       // 'abandoned' leaves the row as recovery or the next run found it.
       if (remaining <= 0) break
     }

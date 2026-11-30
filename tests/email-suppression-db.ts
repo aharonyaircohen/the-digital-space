@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import pg from 'pg'
 import { getPayload, handleEndpoints } from 'payload'
 import config from '../payload.config'
 import type { EmailConfig } from '../emails/config'
@@ -296,6 +297,141 @@ try {
   assert.equal(dedupeSend.status, 'unknown')
   assert.equal(dedupeSend.last_error, 'resend_window_passed')
   assert.equal(dedupeSend.delivery_uncertain, true)
+
+  // A max=1 pool must not deadlock: waiting/cap checks run on the checked-out connection.
+  {
+    const max1Course = await payload.create({collection: 'courses', data: {
+      title: 'S4 max1 ' + stamp, format: 'video', state: 'draft', slug: 's4-max1-' + stamp,
+    }})
+    await payload.create({collection: 'lessons', data: {course: max1Course.id, title: 'S4 max1 lesson', position: 1, state: 'published',
+      youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: max1Course.id, data: {state: 'published'}})
+    await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+      course: max1Course.id, key: 'max1-lock', title: 'Max1 lock', trigger: 'enrollment', status: 'approved',
+      subject: 'max1', body: 'גוף',
+    }})
+    const max1Email = `s4-max1-${stamp}@example.invalid`
+    const max1Id = (await enrollStudent(db, {email: max1Email, name: 'Max1', source: 'manual', courseIds: [max1Course.id]})).studentId!
+    const max1Pool = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 1})
+    const holder = await db.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(lockSuppressionAddressSql, [max1Email])
+      const max1Provider = fakeProvider()
+      const run = workEmails(max1Pool, {...settings, allowlist: [max1Email]}, max1Provider.provider,
+        new Date(), () => new Date(), {lockWaitCapMs: 150})
+      const outcome = await Promise.race([
+        run.then(() => 'done' as const),
+        new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 4_000)),
+      ])
+      assert.equal(outcome, 'done', 'max=1 lock wait must not deadlock')
+      assert.deepEqual(max1Provider.sent, [])
+      const {rows: [send]} = await db.query<{status: string; last_error: string | null; attempts: number}>(
+        `SELECT s.status, s.last_error, s.attempts FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id
+         WHERE s.user_id=$1 AND t.key=$2`, [max1Id, 'max1-lock'])
+      assert.equal(send.status, 'failed')
+      assert.equal(send.last_error, 'address_lock_timeout')
+      assert.equal(send.attempts, 0)
+    } finally {
+      await holder.query('ROLLBACK').catch(() => {})
+      holder.release()
+      await max1Pool.end()
+    }
+
+    const happyPool = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 1})
+    try {
+      const happyEmail = `s4-max1-happy-${stamp}@example.invalid`
+      await enrollStudent(db, {email: happyEmail, name: 'Max1Happy', source: 'manual', courseIds: [max1Course.id]})
+      const happyProvider = fakeProvider()
+      await workEmails(happyPool, {...settings, allowlist: [happyEmail]}, happyProvider.provider)
+      assert.deepEqual(happyProvider.sent, [`${happyEmail}:max1-lock`])
+    } finally {
+      await happyPool.end()
+    }
+  }
+
+  // Cap applies to every claim, including open-ended deadlines: release to retryable failed, no send.
+  {
+    const capCourse = await payload.create({collection: 'courses', data: {
+      title: 'S4 cap ' + stamp, format: 'video', state: 'draft', slug: 's4-cap-' + stamp,
+    }})
+    await payload.create({collection: 'lessons', data: {course: capCourse.id, title: 'S4 cap lesson', position: 1, state: 'published',
+      youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: capCourse.id, data: {state: 'published'}})
+    const capStart = Date.now()
+    await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+      course: capCourse.id, key: 'cap-open', title: 'Cap open', trigger: 'scheduled', status: 'approved',
+      subject: 'cap', body: 'גוף', sendAt: new Date(capStart - 60_000).toISOString(),
+      sendUntil: new Date(capStart + 60 * 60_000).toISOString(),
+    }})
+    const capEmail = `s4-cap-${stamp}@example.invalid`
+    const capId = (await enrollStudent(db, {email: capEmail, name: 'Cap', source: 'manual', courseIds: [capCourse.id]})).studentId!
+    const holder = await db.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(lockSuppressionAddressSql, [capEmail])
+      const capProvider = fakeProvider()
+      await workEmails(db, {...settings, allowlist: [capEmail]}, capProvider.provider,
+        new Date(), () => new Date(), {lockWaitCapMs: 150})
+      assert.deepEqual(capProvider.sent, [])
+      const {rows: [send]} = await db.query<{status: string; last_error: string | null; attempts: number; next_attempt_at: Date}>(
+        `SELECT s.status, s.last_error, s.attempts, s.next_attempt_at FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id
+         WHERE s.user_id=$1 AND t.key=$2`, [capId, 'cap-open'])
+      assert.equal(send.status, 'failed')
+      assert.equal(send.last_error, 'address_lock_timeout')
+      assert.equal(send.attempts, 0)
+      assert.ok(send.next_attempt_at <= new Date(Date.now() + 5_000))
+      await holder.query('ROLLBACK')
+      // Released claim is retryable; a later run with no lock contention sends it.
+      const retryProvider = fakeProvider()
+      await workEmails(db, {...settings, allowlist: [capEmail]}, retryProvider.provider)
+      assert.deepEqual(retryProvider.sent, [`${capEmail}:cap-open`])
+    } finally {
+      await holder.query('ROLLBACK').catch(() => {})
+      holder.release()
+    }
+  }
+
+  // If the delivery deadline passes while waiting, expire it - not a timeout release.
+  {
+    const expCourse = await payload.create({collection: 'courses', data: {
+      title: 'S4 cap-exp ' + stamp, format: 'video', state: 'draft', slug: 's4-cap-exp-' + stamp,
+    }})
+    await payload.create({collection: 'lessons', data: {course: expCourse.id, title: 'S4 cap-exp lesson', position: 1, state: 'published',
+      youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: expCourse.id, data: {state: 'published'}})
+    const expStart = Date.now()
+    let expClock = expStart
+    await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+      course: expCourse.id, key: 'cap-deadline', title: 'Cap deadline', trigger: 'scheduled', status: 'approved',
+      subject: 'חלון-cap', body: 'גוף', sendAt: new Date(expStart - 3_600_000).toISOString(),
+      sendUntil: new Date(expStart + 10 * 60_000).toISOString(),
+    }})
+    const expEmail = `s4-cap-exp-${stamp}@example.invalid`
+    const expId = (await enrollStudent(db, {email: expEmail, name: 'CapExp', source: 'manual', courseIds: [expCourse.id]})).studentId!
+    const holder = await db.connect()
+    try {
+      await holder.query('BEGIN')
+      await holder.query(lockSuppressionAddressSql, [expEmail])
+      const expProvider = fakeProvider()
+      await workEmails(db, {...settings, allowlist: [expEmail]}, expProvider.provider,
+        new Date(expStart), () => new Date(expClock), {
+          lockWaitCapMs: 150,
+          afterClaim: async claim => {
+            if (normalizeEmailAddress(claim.email) === expEmail) expClock = expStart + 20 * 60_000
+          },
+        })
+      assert.deepEqual(expProvider.sent, [])
+      const {rows: [send]} = await db.query<{status: string; last_error: string | null}>(
+        `SELECT s.status, s.last_error FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id
+         WHERE s.user_id=$1 AND t.key=$2`, [expId, 'cap-deadline'])
+      assert.equal(send.status, 'expired')
+      assert.equal(send.last_error, 'window_closed')
+    } finally {
+      await holder.query('ROLLBACK').catch(() => {})
+      holder.release()
+    }
+  }
 
   // Recovery can move a claimed row to 'unknown' while the worker waits for the address lock.
   // The worker must verify ownership after taking the lock and leave recovery's result alone.
