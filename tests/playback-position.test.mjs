@@ -4,7 +4,7 @@ import test from 'node:test'
 import { AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled, normalizePositionSeconds, resumeSeconds } from '../progress/domain.ts'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
-  clampCapturedAt, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
+  createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
   rememberPlaybackPosition,
 } from '../progress/playback.ts'
 
@@ -54,18 +54,27 @@ test('captured timestamps accept ISO strings and epoch milliseconds', () => {
   }
 })
 
-test('capture times are clamped only when they run far ahead of the server clock', () => {
-  const now = Date.UTC(2026, 10, 30, 6, 45, 0)
-  assert.equal(CAPTURE_CLOCK_SKEW_MS, 30_000)
-  const withinSkew = new Date(now + CAPTURE_CLOCK_SKEW_MS).toISOString()
-  assert.equal(clampCapturedAt(withinSkew, now), withinSkew)
-  const past = new Date(now - 60_000).toISOString()
-  assert.equal(clampCapturedAt(past, now), past)
-  const farFuture = new Date(now + CAPTURE_CLOCK_SKEW_MS + 1).toISOString()
-  assert.equal(clampCapturedAt(farFuture, now), new Date(now).toISOString())
-  for (const invalid of ['', 'not-a-time', NaN, Infinity, null, undefined, {}, []]) {
-    assert.equal(clampCapturedAt(invalid, now), null)
-  }
+test('the playback clock rebases a far-future first capture and stays monotonic', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  const serverNow = 50_000
+  assert.equal(clock.capture(localNow), localNow)
+  clock.sync(serverNow, localNow)
+  assert.equal(clock.capture(localNow), serverNow + 1)
+  assert.equal(clock.capture(localNow), serverNow + 2)
+  // A delayed response with an older server sample must not move the offset.
+  clock.sync(serverNow - 100, localNow + 200)
+  assert.equal(clock.capture(localNow + 1_000), serverNow + 1_000)
+})
+
+test('learning the offset preserves the last capture when it is within the allowed skew', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  assert.equal(clock.capture(localNow), localNow)
+  clock.sync(localNow - CAPTURE_CLOCK_SKEW_MS, localNow)
+  assert.equal(clock.capture(localNow), localNow + 1)
+  clock.sync(localNow, localNow + CAPTURE_CLOCK_SKEW_MS + 5_000)
+  assert.equal(clock.capture(localNow + CAPTURE_CLOCK_SKEW_MS + 5_000), localNow + 2)
 })
 
 test('the position endpoint validates capturedAt and the write is capture-ordered', () => {
@@ -74,7 +83,7 @@ test('the position endpoint validates capturedAt and the write is capture-ordere
   const migration = source('migrations/20261130_064500_lesson_playback_position.ts')
   assert.match(endpoint, /normalizeCapturedAt\(data\?\.capturedAt\)/)
   assert.match(endpoint, /capturedAt === null/)
-  assert.match(postgres, /clampCapturedAt\(captured, Date\.parse\(at\)\)/)
+  assert.match(postgres, /Date\.parse\(captured\) > serverNow \+ CAPTURE_CLOCK_SKEW_MS\) return storedPosition\(\)/)
   assert.match(postgres, /last_position_captured_at IS NULL/)
   assert.match(postgres, /excluded\.last_position_captured_at > lesson_progress\.last_position_captured_at/)
   assert.match(migration, /ADD COLUMN "last_position_captured_at" timestamptz/)
@@ -140,7 +149,9 @@ test('video course keeps the newest captured position for a player remount', () 
   assert.match(video, /onPosition=\{\(lessonId, seconds\) => setSavedPositions\(current => rememberPlaybackPosition\(current, lessonId, seconds\)\)\}/)
   assert.match(video, /startSeconds=\{savedPositions\[selected\.id\] \?\? 0\}/)
   assert.match(player, /onPositionRef\.current\(lessonId, seconds\)/)
-  assert.match(player, /nextCaptureTimestamp\(lastCapturedAt, now\)/)
+  assert.match(video, /const \[captureClock\] = useState\(createPlaybackCaptureClock\)/)
+  assert.match(player, /captureClock\.capture\(now\)/)
+  assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\)\)/)
   assert.match(player, /body: JSON\.stringify\(\{courseId, lessonId, positionSeconds: seconds, capturedAt\}\)/)
 })
 

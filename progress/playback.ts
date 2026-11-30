@@ -18,21 +18,34 @@ export function normalizeCapturedAt(value: unknown): string | null {
 /** A client clock may lead the server slightly; never trust a larger future gap. */
 export const CAPTURE_CLOCK_SKEW_MS = 30_000
 
-/**
- * Validate a capture time and clamp only times further than the allowed skew
- * ahead of the server clock. Past times stay untouched so stale saves can still
- * be ordered and ignored; invalid values stay null for the endpoint's 400 path.
- */
-export function clampCapturedAt(value: unknown, now: number): string | null {
-  const captured = normalizeCapturedAt(value)
-  if (captured === null) return null
-  const limit = now + CAPTURE_CLOCK_SKEW_MS
-  return Date.parse(captured) > limit ? new Date(now).toISOString() : captured
-}
-
 /** Keep each client capture strictly newer, even when two saves share a millisecond. */
 export function nextCaptureTimestamp(previous: number | null, now: number) {
   return previous !== null && now <= previous ? previous + 1 : now
+}
+
+/** Share the playback clock across player remounts in the course. */
+export function createPlaybackCaptureClock() {
+  let lastCapturedAt: number | null = null
+  let lastServerNow: number | null = null
+  let offset = 0
+
+  return {
+    capture(now: number) {
+      lastCapturedAt = nextCaptureTimestamp(lastCapturedAt, now + offset)
+      return lastCapturedAt
+    },
+    sync(serverNow: unknown, now: number) {
+      if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow)) return
+      if (lastServerNow !== null && serverNow <= lastServerNow) return
+
+      offset = serverNow - now
+      if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
+        // The initial capture used an uncorrected clock and was too far ahead to persist.
+        lastCapturedAt = now + offset
+      }
+      lastServerNow = serverNow
+    },
+  }
 }
 
 /** Replace one lesson's in-memory position without disturbing the others. */

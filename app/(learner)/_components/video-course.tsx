@@ -16,7 +16,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
 import {
-  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, rememberPlaybackPosition,
+  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, createPlaybackCaptureClock, rememberPlaybackPosition,
 } from '../../../progress/playback'
 import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete } from './lesson-outline-copy'
@@ -52,6 +52,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [activeKey, setActiveKey] = useState<string>()
   const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
+  const [captureClock] = useState(createPlaybackCaptureClock)
   const [savedPositions, setSavedPositions] = useState(playbackSeconds)
   // Restore after hydration without loading YouTube or mutating storage.
   const restored = useSyncExternalStore(subscribeToHydration,
@@ -180,7 +181,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {active ? (
         <>
           <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
-            title={selected.title} startSeconds={savedPositions[selected.id] ?? 0}
+            title={selected.title} captureClock={captureClock} startSeconds={savedPositions[selected.id] ?? 0}
             onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
             onEnded={handleEnded} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{

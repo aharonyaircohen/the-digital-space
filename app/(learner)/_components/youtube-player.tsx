@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { normalizePositionSeconds, resumeSeconds } from '../../../progress/domain'
-import { nextCaptureTimestamp, playbackSaveDue } from '../../../progress/playback'
+import { playbackSaveDue, type createPlaybackCaptureClock } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
   destroy: () => void
@@ -82,12 +82,13 @@ function loadYouTubeApi(): Promise<YouTubeNamespace> {
   return apiPromise
 }
 
-export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, onEnded, onPosition }: {
+export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, captureClock, onEnded, onPosition }: {
   courseId: number
   lessonId: number
   videoId: string
   title: string
   startSeconds: number
+  captureClock: ReturnType<typeof createPlaybackCaptureClock>
   onEnded: () => void
   onPosition: (lessonId: number, seconds: number) => void
 }) {
@@ -108,7 +109,6 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let instance: YouTubePlayerInstance | undefined
     let timer: ReturnType<typeof setInterval> | undefined
     let lastSavedAt: number | null = null
-    let lastCapturedAt: number | null = null
 
     const save = (force: boolean) => {
       if (!instance) return
@@ -117,8 +117,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       const now = Date.now()
       if (!force && !playbackSaveDue(lastSavedAt, now)) return
       lastSavedAt = now
-      const capturedAt = nextCaptureTimestamp(lastCapturedAt, now)
-      lastCapturedAt = capturedAt
+      const capturedAt = captureClock.capture(now)
       // Keep the remount source current immediately; the network can lag.
       onPositionRef.current(lessonId, seconds)
       // Network and abort failures are intentionally ignored; playback continues.
@@ -126,6 +125,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         method: 'POST', credentials: 'same-origin', keepalive: force,
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({courseId, lessonId, positionSeconds: seconds, capturedAt}),
+      }).then(async response => {
+        if (!response.ok) return
+        const result = await response.json() as {serverNow?: unknown}
+        captureClock.sync(result.serverNow, Date.now())
       }).catch(() => {})
     }
     const stopTimer = () => {
@@ -202,7 +205,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       instance = undefined
       target.remove()
     }
-  }, [courseId, lessonId, videoId, title])
+  }, [captureClock, courseId, lessonId, videoId, title])
 
   const fallbackStart = resumeSeconds(startSeconds)
   const fallbackSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&playsinline=1${fallbackStart > 0 ? `&start=${fallbackStart}` : ''}`

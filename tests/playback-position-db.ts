@@ -15,10 +15,19 @@ const db = payload.db.pool
 const stamp = Date.now().toString(36)
 const nonce = randomBytes(3).toString('hex')
 const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
-// Keep synthetic captures in the past so the server's future-skew clamp does
-// not rewrite the ordering assertions below.
 const capturedBase = Date.now() - 60 * 60 * 1000
 const captured = (offset: number) => capturedBase + offset
+
+async function assertPosition(
+  actor: Parameters<typeof writePlaybackPosition>[1],
+  courseId: number, lessonId: number, seconds: number, capturedAt: number, expected: number | null,
+) {
+  const before = Date.now()
+  const result = await writePlaybackPosition(db, actor, courseId, lessonId, seconds, capturedAt)
+  assert.ok(result)
+  assert.ok(Number.isSafeInteger(result.serverNow) && result.serverNow >= before && result.serverNow <= Date.now())
+  assert.deepEqual(result, {lastPositionSeconds: expected, serverNow: result.serverNow})
+}
 
 try {
   const course = await payload.create({collection: 'courses', data: {title: 'Playback proof ' + stamp, format: 'video', state: 'draft'}})
@@ -82,7 +91,7 @@ try {
   }
 
   const beforeEvents = await events(actor.id)
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, first.id, 125, captured(1000)), {lastPositionSeconds: 125})
+  await assertPosition(actor, course.id, first.id, 125, captured(1000), 125)
   const opened = await row(actor.id, first.id)
   assert.equal(opened.status, 'in_progress')
   assert.equal(opened.last_position_seconds, 125)
@@ -95,7 +104,7 @@ try {
   assert.equal(lessonPlaybackSeconds(firstSnapshot.lessons).get(first.id), 125)
   assert.equal(lessonPlaybackSeconds(firstSnapshot.lessons).has(second.id), false)
   assert.equal(readCourseProgress(await learnerCourseProgress(db, actor.id, [course.id]), course.id).resumeLessonId, first.id)
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, second.id, 40, captured(2000)), {lastPositionSeconds: 40})
+  await assertPosition(actor, course.id, second.id, 40, captured(2000), 40)
   const withSecond = await releasedLessonProgressSnapshot(db, actor.id, [course.id])
   assert.equal(lessonPlaybackSeconds(withSecond.lessons).get(first.id), 125)
   assert.equal(lessonPlaybackSeconds(withSecond.lessons).get(second.id), 40)
@@ -106,32 +115,40 @@ try {
   assert.equal(orderingEmpty.last_position_seconds, null)
   assert.equal(orderingEmpty.last_position_captured_at, null)
   // A first position write onto a NULL captured_at applies.
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 90, captured(1000)), {lastPositionSeconds: 90})
+  await assertPosition(actor, course.id, ordering.id, 90, captured(1000), 90)
   assert.equal((await row(actor.id, ordering.id)).last_position_captured_at.toISOString(), new Date(captured(1000)).toISOString())
   // A newer capture with a smaller position wins: an intentional backward seek still saves.
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 30, captured(2000)), {lastPositionSeconds: 30})
+  await assertPosition(actor, course.id, ordering.id, 30, captured(2000), 30)
   assert.equal((await row(actor.id, ordering.id)).last_position_seconds, 30)
   // An older capture arriving later must not overwrite the newer one.
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 80, captured(1500)), {lastPositionSeconds: 30})
+  await assertPosition(actor, course.id, ordering.id, 80, captured(1500), 30)
   const afterStale = await row(actor.id, ordering.id)
   assert.equal(afterStale.last_position_seconds, 30)
   assert.equal(afterStale.last_position_captured_at.toISOString(), new Date(captured(2000)).toISOString())
   // Another later backward seek is stored.
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 10, captured(3000)), {lastPositionSeconds: 10})
+  await assertPosition(actor, course.id, ordering.id, 10, captured(3000), 10)
   assert.equal((await row(actor.id, ordering.id)).last_position_seconds, 10)
 
-  // A device clock far in the future is clamped to the server clock, so it is
-  // not stored as a far-future timestamp and a later normal save still applies.
+  // With slight clock skew, a newer flush can arrive before an older throttled save.
+  const skewed = Date.now() + 20_000
+  await assertPosition(actor, course.id, ordering.id, 70, skewed, 70)
+  await assertPosition(actor, course.id, ordering.id, 60, skewed - 1_000, 70)
+  assert.equal((await row(actor.id, ordering.id)).last_position_captured_at.getTime(), skewed)
+
+  // Reversed arrivals from a far-ahead clock must not overwrite an existing position.
   const farFuture = Date.now() + 24 * 60 * 60 * 1000
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 70, farFuture), {lastPositionSeconds: 70})
-  const clampedAt = (await row(actor.id, ordering.id)).last_position_captured_at.getTime()
-  assert.ok(clampedAt < farFuture - 1000, 'the far-future capture is not stored as sent')
-  assert.ok(clampedAt <= Date.now() + 60_000, 'the stored capture stays close to the server clock')
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 65, Date.now() + 1000), {lastPositionSeconds: 65})
-  assert.equal((await row(actor.id, ordering.id)).last_position_seconds, 65)
+  await assertPosition(actor, course.id, first.id, 220, farFuture + 1_000, 125)
+  await assertPosition(actor, course.id, first.id, 210, farFuture, 125)
+  assert.equal((await row(actor.id, first.id)).last_position_captured_at.getTime(), captured(1000))
+
+  // Rejection on a fresh lesson must not create a progress row or poison a later normal save.
+  await assertPosition(peerActor, course.id, second.id, 70, farFuture, null)
+  assert.equal(await row(peerActor.id, second.id), undefined)
+  await assertPosition(peerActor, course.id, second.id, 40, Date.now(), 40)
+  assert.equal((await row(peerActor.id, second.id)).last_position_seconds, 40)
 
   // A second learner's position is stored separately and is not visible through the first learner's reads.
-  assert.deepEqual(await writePlaybackPosition(db, peerActor, course.id, first.id, 300, captured(3000)), {lastPositionSeconds: 300})
+  await assertPosition(peerActor, course.id, first.id, 300, captured(3000), 300)
   const firstAgain = await releasedLessonProgressSnapshot(db, actor.id, [course.id])
   const peerSnapshot = await releasedLessonProgressSnapshot(db, peerActor.id, [course.id])
   assert.equal(lessonPlaybackSeconds(firstAgain.lessons).get(first.id), 125)
@@ -149,7 +166,7 @@ try {
   // A position write after completion changes neither status nor completedAt and adds no event.
   const completed = await row(actor.id, first.id)
   const afterCompletionEvents = await events(actor.id)
-  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, first.id, 200, captured(5000)), {lastPositionSeconds: 200})
+  await assertPosition(actor, course.id, first.id, 200, captured(5000), 200)
   const repositioned = await row(actor.id, first.id)
   assert.equal(repositioned.status, 'completed')
   assert.equal(repositioned.last_position_seconds, 200)
@@ -180,7 +197,7 @@ try {
   assert.equal(await submitSurvey(db, surveyActor, surveyCourse.id, 'before',
     {skip: false, version: form.versions.before, answers: [3]}), 'ok')
   assert.equal((await readLearnerSurvey(db, surveyActor.id, surveyCourse.id))?.showBefore, false)
-  assert.deepEqual(await writePlaybackPosition(db, surveyActor, surveyCourse.id, surveyLesson.id, 30, captured(6000)), {lastPositionSeconds: 30})
+  await assertPosition(surveyActor, surveyCourse.id, surveyLesson.id, 30, captured(6000), 30)
 
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
   assert.equal(await writePlaybackPosition(db, actor, course.id, first.id, 50, captured(7000)), null)
