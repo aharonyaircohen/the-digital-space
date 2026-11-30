@@ -19,9 +19,9 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<{
   const message = notice === 'google_denied' ? 'לא מצאנו הרשמה לכתובת הזו. אם שילמת עם כתובת אחרת, פנה אלינו ונעדכן.' :
     notice === 'google_retry' ? 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב.' : null
   return <PortalFrame>
+    <PageHeading title="כניסה ללימוד" subtitle={google ? 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.' : passwordAllowed ? 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.' : undefined} />
     <Card variant="outlined" sx={{ maxWidth: 480, mx: 'auto' }}>
       <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
-        <PageHeading title="כניסה ללימוד" subtitle={google ? 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.' : passwordAllowed ? 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.' : undefined} />
         {message && <Alert severity="info" sx={{ mb: 2 }}>{message}</Alert>}
         <Stack spacing={2}>
           {google && <form method="post" action={'/auth/google/attempt?next=' + encodeURIComponent(requested)}>

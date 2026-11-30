@@ -48,7 +48,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <PortalFrame signedIn>
+  return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>

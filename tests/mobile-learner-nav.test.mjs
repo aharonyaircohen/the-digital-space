@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { avatarInitials, breakpointDismissalFocusTarget, displayName, isCurrentCourse, isCurrentCoursesHome, learnerBrandId, learnerDesktopCoursesId, moveFocusAfterBreakpointDismissal } from '../app/(learner)/_components/learner-nav-identity.ts'
+
+const navSource = readFileSync(new URL('../app/(learner)/_components/mobile-learner-nav.tsx', import.meta.url), 'utf8')
+
+test('the mobile nav scroll container pads all sides for the focus ring', () => {
+  const start = navSource.indexOf('<Stack component="nav"')
+  assert.ok(start >= 0, 'nav scroll Stack is present')
+  const sxStart = navSource.indexOf('sx={{', start)
+  const sxEnd = navSource.indexOf('}}>', sxStart)
+  const sx = navSource.slice(sxStart, sxEnd)
+  assert.match(sx, /overflowY:\s*'auto'/, 'nav is the scroll container')
+  const padding = sx.match(/\bp:\s*(?:'(\d+(?:\.\d+)?)px'|(\d+(?:\.\d+)?))/)
+  assert.ok(padding, 'nav sx declares padding on every side')
+  // MUI's default spacing unit is 8px; an explicit px value is used as-is.
+  const px = padding[1] ? Number(padding[1]) : Number(padding[2]) * 8
+  assert.ok(px >= 6, `nav padding must clear the 3px outline + 3px offset, got ${px}px`)
+})
+
+test('the nav reserves block scroll space so Tab-scrolled rings stay inside the clip', () => {
+  const start = navSource.indexOf('<Stack component="nav"')
+  assert.ok(start >= 0, 'nav scroll Stack is present')
+  const sxStart = navSource.indexOf('sx={{', start)
+  const sxEnd = navSource.indexOf('}}>', sxStart)
+  const sx = navSource.slice(sxStart, sxEnd)
+  for (const property of ['scrollPaddingBlock', 'scrollMarginBlock']) {
+    const match = sx.match(new RegExp(`${property}:\\s*(?:'(\\d+(?:\\.\\d+)?)px'|(\\d+(?:\\.\\d+)?))`))
+    assert.ok(match, `nav sx declares ${property}`)
+    // MUI's default spacing unit is 8px; an explicit px value is used as-is.
+    const px = match[1] ? Number(match[1]) : Number(match[2]) * 8
+    assert.ok(px >= 8, `${property} must clear the 3px outline + 3px offset with margin, got ${px}px`)
+  }
+})
 
 test('displayName uses the trimmed name when present', () => {
   assert.equal(displayName({ name: '  אהרן כהן  ', email: 'learner@example.com' }), 'אהרן כהן')

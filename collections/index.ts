@@ -161,6 +161,8 @@ export const Courses: CollectionConfig = {
   admin: {useAsTitle: 'title'},
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
+    {name: 'courseOverview', type: 'ui',
+     admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'slug', type: 'text', unique: true, label: 'מזהה קורס לייבוא', maxLength: 100,
      hooks: {beforeValidate: [({value}) => typeof value === 'string' ? value.trim().toLowerCase() || null : value]},
