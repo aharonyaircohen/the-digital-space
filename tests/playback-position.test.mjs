@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled, normalizePositionSeconds,
-  persistedPositionSeconds, resumePositionReached, resumeSeconds,
+  ADVANCING_TICKS_REQUIRED, AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled,
+  isGenuineZeroResume, mayOpenSaveGateFromAdvancement, maySavePersistedPosition,
+  maySettleFromPlayingTimeout, normalizePositionSeconds, persistedPositionSeconds,
+  primeAdvancement, recordAdvancementReading, resumePositionReached, resumeSeconds,
 } from '../progress/domain.ts'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
@@ -334,10 +336,11 @@ test('the player gates saves until the initial resume seek settles', () => {
   assert.match(player, /if \(resumeReached\(\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?return[\s\S]*?\}/)
   // An unavailable getCurrentTime cannot settle or open the zero-save gate; it
   // primes bounded recovery so the interval can settle once time is readable.
-  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?lastSeenTime = null[\s\S]*?advancingTicks = 0[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
+  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?advancementTracker = primeAdvancement\(null\)[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
   assert.doesNotMatch(player, /current === null && playingOrPaused/)
-  // With concrete time, bounded recovery still applies while playing/paused.
-  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true/)
+  // With concrete time, bounded recovery still applies while playing/paused,
+  // but the prime floors through the shared helper.
+  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?advancementTracker = primeAdvancement\(current\)/)
   // Every flush path goes through the gate, including pagehide and pause.
   assert.match(player, /const flush = \(\) => save\(true\)/)
   assert.match(player, /if \(document\.visibilityState === 'hidden'\) flush\(\)/)
@@ -372,14 +375,24 @@ test('video course cancels auto-next on PLAYING only when an overlay is pending'
   assert.match(video, /const cancelAutoNextIfPending = useCallback\(\(\) => \{[\s\S]*?if \(autoNext\) cancelAutoNextAndRestoreFocus\(\)/)
 })
 
-test('the player opens saves after bounded recovery when seek never lands but playback advances', () => {
+test('the player opens saves after bounded recovery on whole-second advancement only', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
-  // armResumeSettle starts a bounded recovery when seekPending and playingOrPaused with concrete time
-  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true/)
-  // trackAdvancement increments advancingTicks on increasing currentTime
-  assert.match(player, /const trackAdvancement = \(current: number\) => \{[\s\S]*?if \(lastSeenTime !== null && current > lastSeenTime\) \{[\s\S]*?advancingTicks\+\+[\s\S]*?if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?settleResume\(\)/)
-  // ADVANCING_TICKS_REQUIRED is 2
-  assert.match(player, /const ADVANCING_TICKS_REQUIRED = 2/)
+  const domain = source('progress/domain.ts')
+  // armResumeSettle primes the shared tracker when seekPending and
+  // playingOrPaused with concrete time (or with null for unavailable time).
+  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?advancementTracker = primeAdvancement\(current\)/)
+  // trackAdvancement delegates every tick to the shared helper; raw
+  // `current > lastSeenTime` comparisons are gone.
+  assert.match(player, /const trackAdvancement = \(current: number\) => \{[\s\S]*?recordAdvancementReading\(advancementTracker, current\)[\s\S]*?if \(mayOpenSaveGateFromAdvancement\(next, resumePoint\)\) \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?clearPlayingAdvanceTimer\(\)[\s\S]*?settleResume\(\)/)
+  assert.doesNotMatch(player, /lastSeenTime/)
+  assert.doesNotMatch(player, /advancingTicks/)
+  assert.doesNotMatch(player, /current > lastSeenTime/)
+  assert.doesNotMatch(player, /if \(next\.advanced\)/)
+  // The shared fallback requires a persisted whole second and two increasing ticks.
+  assert.match(domain, /if \(persisted === null \|\| persisted < 1\) return \{tracker, advanced: false, persisted\}/)
+  assert.match(domain, /return target > 0 && result\.advanced && result\.persisted !== null && result\.persisted >= 1/)
+  assert.equal(ADVANCING_TICKS_REQUIRED, 2)
+  assert.match(domain, /export const ADVANCING_TICKS_REQUIRED = 2/)
   // PLAYING_ADVANCE_TIMEOUT_MS provides a time-based fallback
   assert.match(player, /const PLAYING_ADVANCE_TIMEOUT_MS = 5_000/)
   // The interval calls trackAdvancement when seekPending
@@ -432,15 +445,24 @@ test('the playback clock ignores stale responses with older persistedCapturedAt'
 
 test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when resume point is nonzero', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
-  // The armResumeSettle timeout re-reads getCurrentTime via tryGetCurrentTime and
-  // checks playbackHasAdvanced or atGenuineZero against that fresh sample. The
-  // zero check floors through the shared helper, so 0.5 is also a startup zero.
-  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const atGenuineZero = currentAtTimeout !== null[\s\S]*?persistedPositionSeconds\(currentAtTimeout\) === 0[\s\S]*?resumeSeconds\(startRef\.current, instance\?\.getDuration\(\) \?\? 0\) === 0[\s\S]*?if \(playbackHasAdvanced \|\| atGenuineZero\) \{[\s\S]*?settleResume\(\)/)
-  // The save function rejects startup zeros
-  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
-  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
-  // trackAdvancement sets playbackHasAdvanced when currentTime increases
-  assert.match(player, /playbackHasAdvanced = true/)
+  const domain = source('progress/domain.ts')
+  // The armResumeSettle timeout re-reads getCurrentTime via tryGetCurrentTime,
+  // floors that fresh sample and delegates the settle decision to the shared
+  // helper, so 0.5 is also a startup zero for a nonzero target.
+  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const persistedAtTimeout = persistedPositionSeconds\(currentAtTimeout\)[\s\S]*?const resumePointAtTimeout = resumeSeconds\(startRef\.current, instance\?\.getDuration\(\) \?\? 0\)[\s\S]*?if \(maySettleFromPlayingTimeout\(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced\)\) \{[\s\S]*?settleResume\(\)/)
+  assert.match(domain, /return playbackHasAdvanced \|\| isGenuineZeroResume\(persisted, target\)/)
+  assert.equal(maySettleFromPlayingTimeout(0, 1, false), false)
+  assert.equal(maySettleFromPlayingTimeout(persistedPositionSeconds(0.5), 1, false), false)
+  assert.equal(maySettleFromPlayingTimeout(null, 1, false), false)
+  assert.equal(maySettleFromPlayingTimeout(0, 0, false), true)
+  assert.equal(maySettleFromPlayingTimeout(0, 1, true), true)
+  // The save function rejects startup zeros through the shared gate.
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
+  assert.equal(isGenuineZeroResume(0, 0), true)
+  assert.equal(isGenuineZeroResume(0, 1), false)
+  // trackAdvancement sets playbackHasAdvanced when the helper reports advancement
+  assert.match(player, /if \(mayOpenSaveGateFromAdvancement\(next, resumePoint\)\) \{[\s\S]*?playbackHasAdvanced = true/)
 })
 
 test('youtube-player: a landed resume permits a later zero, a startup zero stays blocked', () => {
@@ -449,11 +471,13 @@ test('youtube-player: a landed resume permits a later zero, a startup zero stays
   assert.match(player, /const settleResume = \(\) => \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?seekPending = false[\s\S]*?positionSettled = true/)
   // The already-at-resume-point path marks eligibility without needing a seek.
   assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?\} else \{[\s\S]*?seekPending = false[\s\S]*?playbackHasAdvanced = true[\s\S]*?positionSettled = true/)
-  // Advancing playback still opens the gate during failed-seek recovery.
-  assert.match(player, /if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?playbackHasAdvanced = true/)
+  // Whole-second advancing playback still opens the gate during failed-seek recovery.
+  assert.match(player, /if \(mayOpenSaveGateFromAdvancement\(next, resumePoint\)\) \{[\s\S]*?playbackHasAdvanced = true/)
   // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
-  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
-  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
+  assert.equal(maySavePersistedPosition(0, 1, false), false)
+  assert.equal(maySavePersistedPosition(0, 1, true), true)
 })
 
 test('youtube-player: a stored 1s resume point and subsecond startup readings still seek and must not open the zero-save gate', () => {
@@ -464,7 +488,10 @@ test('youtube-player: a stored 1s resume point and subsecond startup readings st
   // whole seconds to whole seconds (0.5 never counts as a landed 1s resume).
   assert.match(domain, /export function persistedPositionSeconds\(reading: number\): number \| null \{\s*return normalizePositionSeconds\(Math\.floor\(reading\)\)/)
   assert.match(domain, /persisted >= 1 && Math\.abs\(persisted - target\) <= 1/)
-  assert.match(player, /import \{ persistedPositionSeconds, resumePositionReached, resumeSeconds \} from '\.\.\/\.\.\/\.\.\/progress\/domain'/)
+  assert.match(player, /from '\.\.\/\.\.\/\.\.\/progress\/domain'/)
+  for (const helper of ['persistedPositionSeconds', 'resumePositionReached', 'resumeSeconds', 'primeAdvancement', 'recordAdvancementReading', 'mayOpenSaveGateFromAdvancement', 'maySettleFromPlayingTimeout', 'maySavePersistedPosition']) {
+    assert.match(player, new RegExp(`\\b${helper}\\b`), `the player uses ${helper}`)
+  }
 
   // resumeReached() floors the reading and delegates the settled decision to
   // the shared predicate; raw float comparisons are gone.
@@ -483,12 +510,13 @@ test('youtube-player: a stored 1s resume point and subsecond startup readings st
   // save() writes that same whole-second value and still refuses a startup 0
   // while the zero-save gate is closed; only a genuine zero target is exempt.
   assert.match(player, /const seconds = persistedPositionSeconds\(currentTime\)/)
-  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
-  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+  assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
+  assert.equal(maySavePersistedPosition(0, 1, false), false)
 
   // Unavailable time still cannot settle or open the zero-save gate.
   assert.match(player, /if \(current === null\) return false/)
-  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?lastSeenTime = null[\s\S]*?advancingTicks = 0[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
+  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?advancementTracker = primeAdvancement\(null\)[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
+  assert.equal(primeAdvancement(null).lastPersisted, null)
 })
 
 test('youtube-player: unavailable getCurrentTime cannot open the zero-save gate', () => {
@@ -501,19 +529,20 @@ test('youtube-player: unavailable getCurrentTime cannot open the zero-save gate'
   assert.doesNotMatch(unavailableBranch, /settleResume\(\)/)
   assert.doesNotMatch(unavailableBranch, /playbackHasAdvanced = true/)
   assert.match(unavailableBranch, /playbackAdvancing = true/)
-  assert.match(unavailableBranch, /lastSeenTime = null/)
+  assert.match(unavailableBranch, /advancementTracker = primeAdvancement\(null\)/)
   assert.doesNotMatch(player, /current === null && playingOrPaused/)
 
   // A startup 0 read after the unavailable sample stays blocked for a nonzero
   // resume point; the only exempt zero is a genuine seek to a zero resume point.
-  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
-  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+  assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
+  assert.equal(maySavePersistedPosition(0, 1, false), false)
+  assert.equal(maySavePersistedPosition(0, 0, false), true)
 
-  // Settlement still happens when the seek lands or playback demonstrably
-  // advances through ADVANCING_TICKS_REQUIRED increasing readings. The 5s
-  // fallback also refuses to settle on another unavailable sample.
+  // Settlement still happens when the seek lands or playback advances through
+  // ADVANCING_TICKS_REQUIRED whole-second readings. The 5s fallback also
+  // refuses to settle on another unavailable sample.
   assert.match(player, /if \(resumeReached\(\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?return[\s\S]*?\}/)
-  assert.match(player, /if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?clearPlayingAdvanceTimer\(\)[\s\S]*?settleResume\(\)/)
+  assert.match(player, /if \(mayOpenSaveGateFromAdvancement\(next, resumePoint\)\) \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?clearPlayingAdvanceTimer\(\)[\s\S]*?settleResume\(\)/)
   assert.match(player, /const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return/)
 })
 
@@ -544,10 +573,11 @@ test('resume decisions use persisted whole seconds across subsecond readings', (
       const reached = resumePositionReached(persisted, row.target)
       // Each reading is available, so onReady's needsSeek is exactly !reached.
       const needsSeek = !reached
-      const playbackHasAdvanced = false
-      const isGenuineZeroSeek = persisted === 0 && row.target === 0
-      const blocked = persisted === 0 && !playbackHasAdvanced && !isGenuineZeroSeek
-      const flush = reached ? persisted : null
+      // The player's save gate is the shared helper, including page-hide,
+      // pause/ENDED and the cleanup flush.
+      const maySave = maySavePersistedPosition(persisted, row.target, false)
+      const blocked = !maySave
+      const flush = reached && maySave ? persisted : null
 
       assert.equal(persisted, row.persisted[index], `${label}: persisted whole seconds`)
       assert.equal(reached, row.reached[index], `${label}: resume reached`)
@@ -572,10 +602,245 @@ test('a deliberate seek to zero after settle may save 0 for any former target', 
       assert.equal(resumePositionReached(persisted, target), false, 'a startup zero is not a landed resume')
       // Once settleResume opened the gate (landed seek, advancement, or a
       // genuine zero resume), a later deliberate seek to zero may save 0.
-      const playbackHasAdvanced = true
-      const isGenuineZeroSeek = persisted === 0 && target === 0
-      const blocked = persisted === 0 && !playbackHasAdvanced && !isGenuineZeroSeek
-      assert.equal(blocked, false, `target=${target}, reading=${reading}: deliberate zero must be saved`)
+      assert.equal(maySavePersistedPosition(persisted, target, true), true,
+        `target=${target}, reading=${reading}: deliberate zero must be saved`)
+    }
+  }
+})
+
+// --- Resume/startup-zero invariant: seeded simulator of the player policy ---
+
+function seededRandom(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 0x100000000
+  }
+}
+
+// Mirrors the player's settle + save policy using only the shared domain
+// helpers. `saved` is the resume point already stored for the lesson.
+function createResumeSimulator(saved, duration) {
+  const target = resumeSeconds(saved, duration)
+  const sim = {
+    target,
+    stored: saved,
+    settled: false,
+    seekPending: false,
+    playbackHasAdvanced: false,
+    playbackAdvancing: false,
+    tracker: primeAdvancement(null),
+    lastAdvancement: null,
+    settleReason: null,
+    saves: [],
+    persisted(reading) {
+      return reading === null ? null : persistedPositionSeconds(reading)
+    },
+    settle(reason, persisted) {
+      // Every settle must be justified by a valid path.
+      if (reason === 'resume-reached' || reason === 'already-at-target') {
+        assert.equal(resumePositionReached(persisted, target), true, `${reason} must use the shared reached check`)
+      } else if (reason === 'advancement') {
+        assert.notEqual(persisted, null)
+        assert.ok(persisted >= 1, 'advancement needs a whole-second reading')
+        assert.ok(sim.tracker.ticks >= ADVANCING_TICKS_REQUIRED, 'advancement needs the required ticks')
+        assert.equal(mayOpenSaveGateFromAdvancement(sim.lastAdvancement, target), true,
+          'advancement settle must use the shared gate helper')
+      } else if (reason === 'genuine-zero') {
+        assert.equal(isGenuineZeroResume(persisted, target), true)
+      } else if (reason === 'already-advanced') {
+        assert.equal(sim.playbackHasAdvanced, true, 'the gate must already be open')
+      } else {
+        assert.fail(`unknown settle reason: ${reason}`)
+      }
+      sim.playbackHasAdvanced = true
+      sim.seekPending = false
+      sim.settled = true
+      sim.settleReason = reason
+    },
+    onReady(reading) {
+      const persisted = sim.persisted(reading)
+      if (resumePositionReached(persisted, target)) {
+        sim.settle('already-at-target', persisted)
+        return false
+      }
+      sim.seekPending = true
+      sim.settled = false
+      sim.playbackHasAdvanced = false
+      return true
+    },
+    // armResumeSettle: onStateChange/resumeReached first, then the unavailable
+    // prime or the playingOrPaused prime, then the 5s time-based fallback.
+    arm(reading, playingOrPaused) {
+      if (!sim.seekPending) return
+      const persisted = sim.persisted(reading)
+      if (resumePositionReached(persisted, target)) { sim.settle('resume-reached', persisted); return }
+      if (reading === null) {
+        sim.playbackAdvancing = true
+        sim.tracker = primeAdvancement(null)
+        return
+      }
+      if (playingOrPaused) {
+        sim.playbackAdvancing = true
+        sim.tracker = primeAdvancement(reading)
+      }
+    },
+    interval(reading) {
+      const persisted = sim.persisted(reading)
+      if (sim.seekPending) {
+        if (resumePositionReached(persisted, target)) sim.settle('resume-reached', persisted)
+        else if (sim.playbackAdvancing && reading !== null) {
+          const next = recordAdvancementReading(sim.tracker, reading)
+          sim.tracker = next.tracker
+          sim.lastAdvancement = next
+          if (mayOpenSaveGateFromAdvancement(next, target)) sim.settle('advancement', persisted)
+        }
+      }
+      return sim.save('interval', reading)
+    },
+    advanceTimeout(reading) {
+      if (!sim.seekPending) return null
+      const persisted = sim.persisted(reading)
+      if (!maySettleFromPlayingTimeout(persisted, target, sim.playbackHasAdvanced)) return null
+      sim.settle(isGenuineZeroResume(persisted, target) ? 'genuine-zero' : 'already-advanced', persisted)
+      return null
+    },
+    // save() returns early until positionSettled; pause/ENDED, visibilitychange,
+    // pagehide, the periodic PLAYING tick and cleanup all call this same gate.
+    save(kind, reading) {
+      if (!sim.settled) return null
+      const seconds = sim.persisted(reading)
+      if (!maySavePersistedPosition(seconds, target, sim.playbackHasAdvanced)) return null
+      sim.stored = seconds
+      sim.saves.push({kind, seconds})
+      return seconds
+    },
+  }
+  return sim
+}
+
+test('seeded invariant: nonzero resume points are never flushed to 0 before a valid settle', () => {
+  const readings = [null, 0, 0.25, 0.4, 0.5, 0.75, 0.99, 1, 1.2, 2, 5, 100]
+  const targets = [1, 2, 100, 0]
+  const rand = seededRandom(0x7ee5eed)
+  const pick = values => values[Math.floor(rand() * values.length)]
+  let settledByAdvancement = 0
+  let blockedZeroFlushes = 0
+
+  for (let sequence = 0; sequence < 400; sequence++) {
+    const target = targets[sequence % targets.length]
+    const sim = createResumeSimulator(target, 600)
+    const label = `sequence=${sequence}, target=${target}`
+    const samples = Array.from({length: 3 + Math.floor(rand() * 12)}, () => pick(readings))
+
+    sim.onReady(samples[0])
+    sim.arm(samples[1], rand() < 0.75)
+
+    for (const reading of samples.slice(2)) {
+      sim.interval(reading)
+      for (const kind of ['pause', 'ended', 'visibilitychange', 'pagehide']) {
+        const saved = sim.save(kind, reading)
+        // While the resume target is nonzero and unsettled, no flush may save
+        // anything below that target's whole-second floor.
+        if (!sim.settled && target > 0) {
+          assert.equal(saved, null, `${label}: ${kind} saved before a valid settle`)
+          assert.ok(sim.stored >= target, `${label}: ${kind} lowered the stored floor`)
+        }
+        if (saved === null && sim.persisted(reading) === 0 && !sim.settled) blockedZeroFlushes++
+      }
+      sim.advanceTimeout(reading)
+      if (!sim.settled) {
+        assert.equal(sim.stored, target, `${label}: an unsettled flush lowered the stored resume point`)
+      }
+    }
+
+    // Cleanup flush with a startup zero: harmless only after a valid settle.
+    sim.save('cleanup', 0)
+    if (!sim.settled && target > 0) {
+      assert.equal(sim.stored, target, `${label}: a startup zero overwrote the resume point`)
+    }
+    if (sim.settled) {
+      // Once the gate is validly open, a deliberate seek to zero may be saved.
+      assert.equal(sim.save('deliberate-zero', 0), 0, `${label}: a post-settle zero must be saveable`)
+      assert.equal(sim.stored, 0)
+    }
+    if (sim.settleReason === 'advancement') settledByAdvancement++
+  }
+
+  assert.ok(settledByAdvancement > 0, 'random sequences must exercise the advancement fallback')
+  assert.ok(blockedZeroFlushes > 0, 'random sequences must exercise blocked zero flushes')
+})
+
+test('the shared settle helpers reject subsecond and unavailable readings', () => {
+  const target = 100
+  let tracker = primeAdvancement(0.25)
+  for (const reading of [0.25, 0.4, 0.5, 0.75, 0.99]) {
+    const result = recordAdvancementReading(tracker, reading)
+    tracker = result.tracker
+    assert.equal(result.persisted, 0, `reading=${reading}: subsecond persists as zero`)
+    assert.equal(result.advanced, false)
+    assert.equal(mayOpenSaveGateFromAdvancement(result, target), false)
+    assert.equal(maySettleFromPlayingTimeout(result.persisted, target, false), false)
+    assert.equal(maySavePersistedPosition(result.persisted, target, false), false)
+  }
+
+  // A whole second primes the tracker; two increasing whole-second ticks are
+  // required before the gate opens for a nonzero target.
+  const primed = recordAdvancementReading(tracker, 1.2)
+  assert.equal(mayOpenSaveGateFromAdvancement(primed, target), false)
+  const firstTick = recordAdvancementReading(primed.tracker, 2.2)
+  assert.equal(mayOpenSaveGateFromAdvancement(firstTick, target), false)
+  const secondTick = recordAdvancementReading(firstTick.tracker, 3.2)
+  assert.equal(secondTick.advanced, true)
+  assert.equal(mayOpenSaveGateFromAdvancement(secondTick, target), true)
+  assert.equal(mayOpenSaveGateFromAdvancement(secondTick, 0), false)
+  assert.equal(maySavePersistedPosition(secondTick.persisted, target, true), true)
+
+  const unavailable = recordAdvancementReading(primeAdvancement(null), null)
+  assert.equal(unavailable.persisted, null)
+  assert.equal(unavailable.advanced, false)
+  assert.equal(mayOpenSaveGateFromAdvancement(unavailable, target), false)
+  assert.equal(maySettleFromPlayingTimeout(null, target, false), false)
+  assert.equal(maySettleFromPlayingTimeout(0, 0, false), true)
+  assert.equal(maySettleFromPlayingTimeout(0, target, true), true)
+})
+
+test('0.25 -> 0.50 -> 0.75 cannot settle or save 0 against a nonzero resume point', () => {
+  for (const target of [1, 100]) {
+    const sim = createResumeSimulator(target, 600)
+    assert.equal(sim.onReady(0), true, 'a nonzero stored resume point needs a seek')
+    sim.arm(0.25, true)
+    assert.equal(sim.tracker.lastPersisted, null, 'a subsecond prime is not whole-second evidence')
+
+    for (const reading of [0.25, 0.5, 0.75]) {
+      assert.equal(resumePositionReached(persistedPositionSeconds(reading), target), false)
+      const result = recordAdvancementReading(primeAdvancement(0.25), reading)
+      assert.equal(result.advanced, false)
+      assert.equal(mayOpenSaveGateFromAdvancement(result, target), false)
+      assert.equal(maySettleFromPlayingTimeout(result.persisted, target, false), false)
+      sim.interval(reading)
+      sim.advanceTimeout(reading)
+      for (const kind of ['pause', 'ended', 'visibilitychange', 'pagehide', 'cleanup']) {
+        assert.equal(sim.save(kind, reading), null, `${kind} must not save a startup zero`)
+      }
+      assert.equal(sim.settled, false, `target=${target}, reading=${reading}: subsecond ticks must not settle`)
+      assert.equal(sim.stored, target)
+    }
+    assert.equal(sim.settleReason, null)
+    assert.equal(persistedPositionSeconds(0.75), 0)
+
+    // Whole-second advancement is still allowed to settle (target 1 would be
+    // reached at 1.2 via resumePositionReached, so check the fallback at 100).
+    if (target === 100) {
+      sim.interval(1.2) // primes persisted 1
+      sim.interval(2.2) // first increasing whole-second tick
+      assert.equal(sim.settled, false)
+      sim.interval(3.2) // second tick opens the gate
+      assert.equal(mayOpenSaveGateFromAdvancement(sim.lastAdvancement, target), true)
+      assert.equal(sim.settled, true)
+      assert.equal(sim.settleReason, 'advancement')
+      assert.equal(sim.save('visibilitychange', 0), 0, 'a later deliberate zero is eligible')
+      assert.equal(sim.stored, 0)
     }
   }
 })

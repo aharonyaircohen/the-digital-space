@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
-import { persistedPositionSeconds, resumePositionReached, resumeSeconds } from '../../../progress/domain'
+import {
+  mayOpenSaveGateFromAdvancement, maySavePersistedPosition, maySettleFromPlayingTimeout,
+  persistedPositionSeconds, primeAdvancement, recordAdvancementReading,
+  resumePositionReached, resumeSeconds,
+} from '../../../progress/domain'
 import { playbackSaveDue, type createPlaybackCaptureClock } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
@@ -125,9 +129,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let seekPending = false
     let playingOrPaused = false
     let playbackAdvancing = false
-    let lastSeenTime: number | null = null
-    let advancingTicks = 0
-    const ADVANCING_TICKS_REQUIRED = 2
+    // Primed and updated through the shared helper: only whole-second readings
+    // count as advancement evidence for a nonzero resume point.
+    let advancementTracker = primeAdvancement(null)
     const PLAYING_ADVANCE_TIMEOUT_MS = 5_000
     let playingAdvanceTimer: ReturnType<typeof setTimeout> | undefined
     // A landed resume/seek or genuinely advancing playback makes later zeros
@@ -188,21 +192,20 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         }
         if (current === null) {
           // Keep the gate closed, but prime bounded recovery so that once time
-          // is readable the interval can settle on a landed seek or after
-          // ADVANCING_TICKS_REQUIRED increasing readings. No tight retry loop.
+          // is readable the interval can settle on a landed seek or after the
+          // required whole-second ticks. No tight retry loop.
           if (!playbackAdvancing) {
             playbackAdvancing = true
-            lastSeenTime = null
-            advancingTicks = 0
+            advancementTracker = primeAdvancement(null)
           }
           return
         }
         if (playingOrPaused && current !== null) {
-          // Start a bounded recovery: if playback keeps advancing, open the gate.
+          // Start a bounded recovery: if playback keeps advancing in whole
+          // seconds, open the gate. A subsecond prime persists as null.
           if (!playbackAdvancing) {
             playbackAdvancing = true
-            lastSeenTime = current
-            advancingTicks = 0
+            advancementTracker = primeAdvancement(current)
           }
           if (!playingAdvanceTimer) {
             playingAdvanceTimer = setTimeout(() => {
@@ -212,13 +215,14 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               // be long stale by the time it fires.
               const currentAtTimeout = tryGetCurrentTime()
               if (currentAtTimeout === null) return
-              // Only settle if playback has genuinely advanced (currentTime increased)
-              // or if we're at a genuine zero seek (resume point is 0 and we reached it).
-              // A startup 0 after 5s of PLAYING must not open the gate.
-              const atGenuineZero = currentAtTimeout !== null
-                && persistedPositionSeconds(currentAtTimeout) === 0
-                && resumeSeconds(startRef.current, instance?.getDuration() ?? 0) === 0
-              if (playbackHasAdvanced || atGenuineZero) {
+              // Only settle if a valid path already opened the gate, or if the
+              // resume point is genuinely zero and the reading persists as 0.
+              // A startup 0 (including a subsecond reading) after 5s of PLAYING
+              // must not open the gate for a nonzero resume point. The decision
+              // lives in the shared domain helper, not in this timer.
+              const persistedAtTimeout = persistedPositionSeconds(currentAtTimeout)
+              const resumePointAtTimeout = resumeSeconds(startRef.current, instance?.getDuration() ?? 0)
+              if (maySettleFromPlayingTimeout(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced)) {
                 settleResume()
               }
             }, PLAYING_ADVANCE_TIMEOUT_MS)
@@ -228,16 +232,17 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     }
     const trackAdvancement = (current: number) => {
       if (!playbackAdvancing || seekPending === false) return
-      if (lastSeenTime !== null && current > lastSeenTime) {
-        advancingTicks++
-        if (advancingTicks >= ADVANCING_TICKS_REQUIRED) {
-          playbackHasAdvanced = true
-          clearPlayingAdvanceTimer()
-          settleResume()
-          return
-        }
+      const next = recordAdvancementReading(advancementTracker, current)
+      advancementTracker = next.tracker
+      // The gate write is gated by the shared decision: whole-second ticks and
+      // a reading that persists as >= 1 for a nonzero target. Increasing raw
+      // subsecond readings cannot reach this branch.
+      const resumePoint = resumeSeconds(startRef.current, instance?.getDuration() ?? 0)
+      if (mayOpenSaveGateFromAdvancement(next, resumePoint)) {
+        playbackHasAdvanced = true
+        clearPlayingAdvanceTimer()
+        settleResume()
       }
-      lastSeenTime = current
     }
 
     const save = (force: boolean) => {
@@ -246,13 +251,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (currentTime === null) return
       const seconds = persistedPositionSeconds(currentTime)
       if (seconds === null) return
-      // Reject startup zeros: if the reading floors to 0 but playback hasn't
-      // genuinely advanced and this isn't an explicit seek to zero (resume
-      // point is 0), don't save. This prevents a pause/page-hide/periodic
-      // flush from overwriting a legitimate resume point with 0.
+      // Reject startup zeros: if the reading persists as 0 but playback hasn't
+      // validly advanced and this isn't an explicit seek to zero (resume point
+      // is 0), don't save. This prevents a pause/page-hide/periodic flush from
+      // overwriting a legitimate resume point with 0.
       const resumePoint = resumeSeconds(startRef.current, instance.getDuration())
-      const isGenuineZeroSeek = seconds === 0 && resumePoint === 0
-      if (seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek) {
+      if (!maySavePersistedPosition(seconds, resumePoint, playbackHasAdvanced)) {
         return
       }
       const now = Date.now()
@@ -291,6 +295,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       positionSettled = false
       seekPending = false
       playingOrPaused = false
+      playbackAdvancing = false
+      playbackHasAdvanced = false
+      advancementTracker = primeAdvancement(null)
       instance?.destroy()
       instance = undefined
       target.remove()
