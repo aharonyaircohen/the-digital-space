@@ -25,14 +25,20 @@ const configuration = `
     c.survey_after_title, c.survey_after_intro, c.survey_after_thanks, c.survey_after_submit_label
   FROM courses c
   LEFT JOIN LATERAL (
-    SELECT questions FROM survey_responses WHERE course_id=c.id AND stage='before' AND answers IS NOT NULL ORDER BY id LIMIT 1
+    SELECT sr.questions FROM survey_responses sr
+    JOIN users u ON u.id = sr.user_id
+    WHERE sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT u.test_user
+    ORDER BY sr.id LIMIT 1
   ) first_before ON true
   LEFT JOIN LATERAL (
-    SELECT questions FROM survey_responses WHERE course_id=c.id AND stage='after' AND answers IS NOT NULL ORDER BY id LIMIT 1
+    SELECT sr.questions FROM survey_responses sr
+    JOIN users u ON u.id = sr.user_id
+    WHERE sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT u.test_user
+    ORDER BY sr.id LIMIT 1
   ) first_after ON true
   WHERE c.id=$1`
 
-function version(questions: Question[]) {
+export function version(questions: Question[]) {
   return createHash('sha256').update(JSON.stringify(questions.map(q => {
     if (q.kind === 'scale') return [q.kind, q.label, q.low, q.high, q.min ?? null, q.max ?? null, q.required ?? null, q.key ?? null]
     if (q.kind === 'choice') return [q.kind, q.label, q.options, q.placeholder ?? null, q.required ?? null, q.key ?? null]
@@ -111,7 +117,9 @@ export async function readableLessonCourses(db: Reader, userId: number) {
     WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' AND (
       EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
       OR (c.survey_enabled IS NOT TRUE AND NOT EXISTS (
-        SELECT 1 FROM survey_responses r WHERE r.course_id=c.id AND r.answers IS NOT NULL
+        SELECT 1 FROM survey_responses r
+        JOIN users u ON u.id = r.user_id
+        WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
       ))
     )`, [userId])
   return rows.map(row => row.id)
@@ -193,4 +201,24 @@ export async function readLearnerSurveyComparison(
     if (!after) return null
     return buildLearnerSurveyComparison({before, after, beforeQuestions, afterQuestions})
   })
+}
+
+/**
+ * Reads the current configured survey questions and envelope for a course,
+ * for preview mode. This ignores surveyEnabled, open dates, and previous answers.
+ * Returns the questions and envelope for both stages.
+ */
+export type SurveyPreview = {
+  beforeQuestions: Question[]
+  afterQuestions: Question[]
+  beforeEnvelope: Envelope
+  afterEnvelope: Envelope
+}
+
+export async function readSurveyPreview(db: Pick<Pool, 'query'>, courseId: number): Promise<SurveyPreview | null> {
+  const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
+  if (!survey) return null
+  const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
+  const {before, after} = envelopes(survey)
+  return {beforeQuestions, afterQuestions, beforeEnvelope: before, afterEnvelope: after}
 }

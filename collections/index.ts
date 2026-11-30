@@ -4,7 +4,7 @@ import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
-import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
+import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { databaseNow, learnerReleasedWhere, releasedToLearnersSql } from './lesson-visibility'
@@ -12,6 +12,7 @@ import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
 import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources, type StudentSource } from '../students/enroll'
+import { assertTestLoginEligible, testLoginContext } from '../auth/test-login-guard'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
@@ -103,6 +104,8 @@ export const Users: CollectionConfig = {
     {name: 'manageLearnerEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name: 'testUser', type: 'checkbox', defaultValue: false, required: true, label: 'משתמש בדיקה',
+      admin: {description: 'חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.'}},
     {name:'loginEmailChangedAt',type:'date',label:'מועד שינוי כתובת הכניסה',admin:{readOnly:true},
       access:{create:()=>false,update:()=>false}},
     {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'כתובת הכניסה שונתה על ידי',admin:{readOnly:true},
@@ -123,9 +126,16 @@ export const Users: CollectionConfig = {
       return {...data, marketingConsent: consent, marketingConsentAt: consentTimestamp(previous, consent,
         originalDoc?.marketingConsentAt ?? null, () => new Date().toISOString())}
     }],
-    beforeLogin: [({user}) => {
-      if (!passwordLoginAllowed(user)) throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
-    }],
+    beforeLogin: [
+      ({req, user}) => {
+        if (!passwordLoginAllowed(user) || !nativePasswordLoginAllowed(user.role, req.context, appEnvironment() === 'production')) {
+          throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
+        }
+      },
+      async ({req, user}) => {
+        if (req.context?.[testLoginContext] === true) await assertTestLoginEligible(req, user.id)
+      },
+    ],
     beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {

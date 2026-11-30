@@ -1,8 +1,35 @@
 import { APIError, type Endpoint, type Payload } from 'payload'
-import { appEnvironment } from '../staging/environment'
+import { appEnvironment } from '../staging/environment.ts'
+import { testLoginContext } from './test-login-guard.ts'
 
-export function passwordLoginAllowed(user: {role?: string | null; disabled?: boolean | null}) {
-  return !user.disabled && (user.role === 'admin' || appEnvironment() !== 'production')
+export function passwordLoginAllowed(user: {role?: string | null; disabled?: boolean | null; testUser?: boolean | null}) {
+  return !user.disabled && (user.role === 'admin' || (user.role === 'learner' && user.testUser === true) || appEnvironment() !== 'production')
+}
+
+/**
+ * Determines if a native password login (via Payload's /api/users/login or payload.login)
+ * is allowed for a user with the given role and request context.
+ *
+ * In production:
+ * - Admin: always allowed (no context needed)
+ * - Learner: only allowed when req.context[testLoginContext] === true (i.e. via handleTestLogin)
+ * In non-production:
+ * - Admin and learner: always allowed (context doesn't matter)
+ *
+ * @param role - User's role ('admin' or 'learner')
+ * @param context - Request context object (may be undefined)
+ * @param isProduction - Whether the app is running in production
+ * @returns true if native password login is allowed
+ */
+export function nativePasswordLoginAllowed(
+  role: string | null | undefined,
+  context: Record<string, unknown> | undefined,
+  isProduction: boolean,
+): boolean {
+  if (role === 'admin') return true
+  if (!isProduction) return true
+  // In production, non-admin (learner) requires testLoginOnly context
+  return context?.[testLoginContext] === true
 }
 
 export function applyPasswordSessionPolicy(payload: Payload) {

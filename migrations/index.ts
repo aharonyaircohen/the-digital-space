@@ -21,6 +21,7 @@ import * as migration_20261130_000500_email_test_sends from './20261130_000500_e
 import * as migration_20261130_003000_lesson_publish_at from './20261130_003000_lesson_publish_at';
 import * as migration_20261130_012000_email_suppressions from './20261130_012000_email_suppressions';
 import * as migration_20261130_064500_lesson_playback_position from './20261130_064500_lesson_playback_position';
+import * as migration_20261130_173000_user_test_flag from './20261130_173000_user_test_flag';
 
 export const migrations = [
   {
@@ -137,5 +138,10 @@ export const migrations = [
     up: migration_20261130_064500_lesson_playback_position.up,
     down: migration_20261130_064500_lesson_playback_position.down,
     name: '20261130_064500_lesson_playback_position',
+  },
+  {
+    up: migration_20261130_173000_user_test_flag.up,
+    down: migration_20261130_173000_user_test_flag.down,
+    name: '20261130_173000_user_test_flag',
   },
 ];

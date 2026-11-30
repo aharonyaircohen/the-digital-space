@@ -172,6 +172,7 @@ export interface User {
   };
   notes?: string | null;
   disabled: boolean;
+  testUser: boolean;
   loginEmailChangedAt?: string | null;
   loginEmailChangedBy?: (number | null) | User;
   googleBoundAt?: string | null;
@@ -835,6 +836,7 @@ export interface UsersSelect<T extends boolean = true> {
       };
   notes?: T;
   disabled?: T;
+  testUser?: T;
   loginEmailChangedAt?: T;
   loginEmailChangedBy?: T;
   googleBoundAt?: T;

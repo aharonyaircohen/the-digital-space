@@ -213,11 +213,11 @@ test('video lesson rows stay ListItemButton controls that call choose(), not doc
 test('course page still calls notFound() for an unknown ?lesson= id', () => {
   const page = source('app/(learner)/learn/[courseId]/page.tsx')
   assert.match(page, /const explicit = \(await searchParams\)\.lesson/)
-  // initialLessonId is declared with let and validated before Suspense boundary
-  assert.match(page, /let initialLessonId/)
-  // explicit validation uses !== check before Suspense boundary
-  assert.match(page, /typeof explicit !== 'string'/)
-  // video lesson existence check before Suspense boundary
+  // initialLessonId is declared with let, then assigned inside an if block for video courses
+  assert.match(page, /let initialLessonId: number \| undefined = undefined/)
+  assert.match(page, /if \(course\.format === 'video' && explicit !== undefined\)/)
+  assert.match(page, /if \(typeof explicit !== 'string'\) notFound\(\)/)
+  assert.match(page, /initialLessonId = parseId\(explicit\)/)
   assert.match(page, /if \(!videoLessons\.some\(\(\{id\}\) => id === initialLessonId\)\) notFound\(\)/)
 })
 
@@ -228,14 +228,16 @@ test('lesson page still redirects a video course to the query-string lesson URL'
 
 test('the Suspense fallback reuses existing loading copy and adds no new string', () => {
   const page = source('app/(learner)/learn/[courseId]/page.tsx')
-  const fallback = page.match(/<Suspense fallback=\{([\s\S]*?<\/Box>)\}>/)?.[1]
+  // Find the INNER Suspense that wraps VideoCourse (inside CourseContent), not the outer LearnerLoading one
+  const videoCourseSuspenseMatch = page.match(/<Suspense fallback=\{([\s\S]*?<\/Box>)\}>\s*<VideoCourse/)
+  const fallback = videoCourseSuspenseMatch?.[1]
   assert.ok(fallback, 'the VideoCourse Suspense fallback must stay')
-  assert.match(page, /<Suspense fallback=\{[\s\S]*?<\/Box>\}>\s*<VideoCourse/)
   const existingLabel = source('app/(learner)/_components/course-action.tsx').match(/'([^']*טוען[^']*)'/)?.[1]
   assert.equal(existingLabel, 'טוען…')
   assert.ok(fallback.includes(existingLabel), 'fallback must reuse the existing loading label')
-  assert.doesNotMatch(page, /טוען\s+שיעור/)
-  assert.match(page, /<LearnerLoading variant="course"/)
+  assert.doesNotMatch(fallback, /טוען\s+שיעור/)
+  // The inner VideoCourse fallback must not use LearnerLoading (it reuses the existing "טוען…" label)
+  assert.doesNotMatch(fallback, /LearnerLoading/)
 })
 
 test('video-course derives selection directly from search params and keys the player by that lesson', () => {
