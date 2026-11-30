@@ -178,11 +178,24 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         settleTimer = undefined
         if (disposed || failed || !seekPending) return
         const current = tryGetCurrentTime()
-        // A concrete time far from the resume point means the seek has not
-        // landed yet; a PLAYING/PAUSED state only helps when time is unavailable.
-        if (resumeReached() || (current === null && playingOrPaused)) {
+        // Only a landed seek may open the zero-save gate. A PLAYING/PAUSED
+        // report while getCurrentTime is unavailable is not evidence of that.
+        if (resumeReached()) {
           settleResume()
-        } else if (playingOrPaused && current !== null) {
+          return
+        }
+        if (current === null) {
+          // Keep the gate closed, but prime bounded recovery so that once time
+          // is readable the interval can settle on a landed seek or after
+          // ADVANCING_TICKS_REQUIRED increasing readings. No tight retry loop.
+          if (!playbackAdvancing) {
+            playbackAdvancing = true
+            lastSeenTime = null
+            advancingTicks = 0
+          }
+          return
+        }
+        if (playingOrPaused && current !== null) {
           // Start a bounded recovery: if playback keeps advancing, open the gate.
           if (!playbackAdvancing) {
             playbackAdvancing = true

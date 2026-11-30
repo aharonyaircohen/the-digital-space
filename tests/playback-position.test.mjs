@@ -321,9 +321,14 @@ test('the player gates saves until the initial resume seek settles', () => {
   assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current < start - 1 : current > 1\)/)
   assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?armResumeSettle\(\)/)
   assert.match(player, /if \(seekPending && resumeReached\(\)\) settleResume\(\)/)
-  // armResumeSettle settles immediately when resume reached OR time unavailable but playing/paused.
-  // Otherwise starts bounded recovery when playing/paused with concrete time.
-  assert.match(player, /if \(resumeReached\(\) \|\| \(current === null && playingOrPaused\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?\} else if \(playingOrPaused && current !== null\) \{/)
+  // armResumeSettle settles only when the seek actually landed (resumeReached).
+  assert.match(player, /if \(resumeReached\(\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?return[\s\S]*?\}/)
+  // An unavailable getCurrentTime cannot settle or open the zero-save gate; it
+  // primes bounded recovery so the interval can settle once time is readable.
+  assert.match(player, /if \(current === null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true[\s\S]*?lastSeenTime = null[\s\S]*?advancingTicks = 0[\s\S]*?\}[\s\S]*?return[\s\S]*?\}/)
+  assert.doesNotMatch(player, /current === null && playingOrPaused/)
+  // With concrete time, bounded recovery still applies while playing/paused.
+  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true/)
   // Every flush path goes through the gate, including pagehide and pause.
   assert.match(player, /const flush = \(\) => save\(true\)/)
   assert.match(player, /if \(document\.visibilityState === 'hidden'\) flush\(\)/)
@@ -439,6 +444,32 @@ test('youtube-player: a landed resume permits a later zero, a startup zero stays
   // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
   assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
   assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+})
+
+test('youtube-player: unavailable getCurrentTime cannot open the zero-save gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // The unavailable-time branch must never settle or mark playback advanced,
+  // even when the player reports PLAYING/PAUSED. It only primes bounded
+  // recovery so the interval can settle once time becomes readable.
+  const unavailableBranch = player.match(/if \(current === null\) \{[\s\S]*?\n        \}\n        if \(playingOrPaused && current !== null\) \{/)?.[0] ?? ''
+  assert.ok(unavailableBranch, 'the unavailable-time branch is present')
+  assert.doesNotMatch(unavailableBranch, /settleResume\(\)/)
+  assert.doesNotMatch(unavailableBranch, /playbackHasAdvanced = true/)
+  assert.match(unavailableBranch, /playbackAdvancing = true/)
+  assert.match(unavailableBranch, /lastSeenTime = null/)
+  assert.doesNotMatch(player, /current === null && playingOrPaused/)
+
+  // A startup 0 read after the unavailable sample stays blocked for a nonzero
+  // resume point; the only exempt zero is a genuine seek to a zero resume point.
+  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
+  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+
+  // Settlement still happens when the seek lands or playback demonstrably
+  // advances through ADVANCING_TICKS_REQUIRED increasing readings. The 5s
+  // fallback also refuses to settle on another unavailable sample.
+  assert.match(player, /if \(resumeReached\(\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?return[\s\S]*?\}/)
+  assert.match(player, /if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?clearPlayingAdvanceTimer\(\)[\s\S]*?settleResume\(\)/)
+  assert.match(player, /const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return/)
 })
 
 // --- Fix 2 tests: playback clock sync with requestCapturedAt ---
