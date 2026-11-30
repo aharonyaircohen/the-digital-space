@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { isSignedInLearner } from '../app/(learner)/_components/learner-role.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -32,6 +33,26 @@ test('home always points to / and my-courses points to /learn only for a signed-
   assert.equal(isSignedInLearner(null), false)
   assert.equal(isSignedInLearner(undefined), false)
   assert.equal(isSignedInLearner({}), false)
+})
+
+test('the app-level 404 imports the token stylesheet with a path relative to app/', () => {
+  const page = source('app/not-found.tsx')
+  assert.match(page, /import '\.\/tokens\.css'/, 'tokens.css must be imported as ./tokens.css from app/')
+  assert.doesNotMatch(page, /import '\.\.\/tokens\.css'/, 'a ../tokens.css import escapes app/ and breaks compilation')
+  assert.ok(hasSource('app/tokens.css'), 'the imported stylesheet must exist at app/tokens.css')
+})
+
+test('the app-level 404 resolves every relative import from its own directory', () => {
+  const page = source('app/not-found.tsx')
+  const appDir = new URL('../app/', import.meta.url)
+  const importSpecifiers = [...page.matchAll(/from '(\.[^']+)'/g)].map(match => match[1])
+  for (const specifier of importSpecifiers) {
+    const target = new URL(specifier, appDir)
+    const resolved = [fileURLToPath(target), ...['.ts', '.tsx'].map(ext => fileURLToPath(target) + ext)]
+    assert.ok(resolved.some(path => existsSync(path)), `import ${specifier} must resolve from app/`)
+  }
+  assert.ok(importSpecifiers.includes('../staging/environment'), 'staging/environment lives at the repo root')
+  assert.ok(hasSource('staging/environment.ts'))
 })
 
 test('the 404 is an App Router not-found with RTL Hebrew chrome and no extra root layout', () => {
