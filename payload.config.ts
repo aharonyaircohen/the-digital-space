@@ -26,12 +26,16 @@ import { EmailSuppressions } from './emails/suppression-collection'
 import { emailEndpoints } from './emails/endpoints'
 import { suppressionEndpoints } from './emails/suppression-endpoints'
 import { readAppConfig } from './staging/environment'
+import { ensureNormalizeEmailAddressFunction } from './emails/normalize-address'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
   secret,
   logger: payloadLogger,
-  onInit: applyPasswordSessionPolicy,
+  onInit: async payload => {
+    applyPasswordSessionPolicy(payload)
+    await ensureNormalizeEmailAddressFunction(payload.db.pool)
+  },
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
   admin: {
