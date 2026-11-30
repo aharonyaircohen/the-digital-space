@@ -28,7 +28,7 @@ test('existing course and library copy stays verbatim', () => {
   assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
   assert.doesNotMatch(video, /variant="outlined"[^>]*>לקורסים שלי/)
 
-  assert.equal(safetyNotice, 'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי')
+  assert.equal(safetyNotice, 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי')
   assert.match(source('app/(learner)/_components/auth-notices.ts'), /noAccessTitle: 'אין גישה לקורס בחשבון הזה'/)
   assert.match(source('app/(learner)/_components/auth-notices.ts'), /noAccessBody: 'כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב\.'/)
 })

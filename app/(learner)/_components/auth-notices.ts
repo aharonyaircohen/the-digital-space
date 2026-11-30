@@ -4,7 +4,7 @@ export const coursePageHref = '/courses/masa-banishima'
 export const loginHref = '/login'
 
 /** Kept in sync with the learner footer; the rendered safety line is not otherwise touched. */
-export const safetyNotice = 'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי'
+export const safetyNotice = 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי'
 
 export const authCopy = {
   googleButton: 'כניסה עם Google',
