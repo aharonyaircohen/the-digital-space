@@ -13,17 +13,20 @@ const courses = [
   { id: 12, title: 'קורס שני לדוגמה' },
 ]
 
-function Fixture() {
+function Fixture({ courseCount }: { courseCount: number }) {
+  const navCourses = courseCount === courses.length
+    ? courses
+    : Array.from({ length: courseCount }, (_, index) => ({ id: 100 + index, title: `קורס לדוגמה ${index + 1}` }))
   return <LearnerTheme>
-    <MobileLearnerNav sampleAvailable user={user} courses={courses} />
+    <MobileLearnerNav sampleAvailable user={user} courses={navCourses} />
   </LearnerTheme>
 }
 
 let root: Root | null = null
 
-export function mount(container: HTMLElement) {
+export function mount(container: HTMLElement, courseCount = courses.length) {
   root = createRoot(container)
-  root.render(<Fixture />)
+  root.render(<Fixture courseCount={courseCount} />)
 }
 
 export function unmount() {

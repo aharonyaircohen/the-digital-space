@@ -19,7 +19,8 @@
  *
  * Asserts Tab-focused buttons have outline-style != none:
  *   paper: terra #8c482b, night: gold #f1b875
- * and that the mobile nav's first/last link rings fit inside the nav clip.
+ * and that the mobile nav's rings fit inside the nav clip: first/last on a
+ * short list, and every link while Tab scrolls a 390x500 overflowing list.
  */
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync } from 'node:fs'
@@ -175,10 +176,44 @@ async function maybeScreenshot(page, name) {
   await page.screenshot({ path: join(dir, name) })
 }
 
+async function navLinkRing(page, { label, index }) {
+  return page.evaluate(({ label, index }) => {
+    const nav = document.querySelector('#learner-mobile-nav nav')
+    if (!nav) return { error: 'nav scroll container not found' }
+    const links = Array.from(nav.querySelectorAll('a, button'))
+    const button = typeof index === 'number' ? links[index] : links.find(el => (el.textContent || '').trim() === label)
+    if (!button) return { error: `link not found: ${label ?? index}`, links: links.map(el => (el.textContent || '').trim()) }
+    const s = getComputedStyle(button)
+    const b = button.getBoundingClientRect()
+    const n = nav.getBoundingClientRect()
+    const grow = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+    return {
+      label: (button.textContent || '').trim(),
+      index: typeof index === 'number' ? index : links.indexOf(button),
+      outlineStyle: s.outlineStyle,
+      outlineColor: s.outlineColor,
+      outlineWidth: s.outlineWidth,
+      outlineOffset: s.outlineOffset,
+      grow,
+      inside: Number.isFinite(grow)
+        && b.left - grow >= n.left && b.top - grow >= n.top
+        && b.right + grow <= n.right && b.bottom + grow <= n.bottom,
+      button: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+      nav: { left: n.left, top: n.top, right: n.right, bottom: n.bottom },
+      scrollTop: nav.scrollTop,
+      scrollHeight: nav.scrollHeight,
+      clientHeight: nav.clientHeight,
+      className: button.className,
+    }
+  }, { label, index })
+}
+
 let night
 let paper
 let firstNav
 let lastNav
+let overflowLinkCount = 0
+let overflowRings = []
 
 const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] })
 try {
@@ -251,41 +286,63 @@ try {
     throw new Error(`could not Tab to ${label}; stopped at "${active}"`)
   }
 
-  async function navRing(label) {
-    return navPage.evaluate((wanted) => {
-      const nav = document.querySelector('#learner-mobile-nav nav')
-      if (!nav) return { error: 'nav scroll container not found' }
-      const links = Array.from(nav.querySelectorAll('a, button'))
-      const button = links.find(el => (el.textContent || '').trim() === wanted)
-      if (!button) return { error: `link not found: ${wanted}`, links: links.map(el => (el.textContent || '').trim()) }
-      const s = getComputedStyle(button)
-      const b = button.getBoundingClientRect()
-      const n = nav.getBoundingClientRect()
-      const grow = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
-      return {
-        label: wanted,
-        outlineStyle: s.outlineStyle,
-        outlineColor: s.outlineColor,
-        outlineWidth: s.outlineWidth,
-        outlineOffset: s.outlineOffset,
-        grow,
-        inside: Number.isFinite(grow)
-          && b.left - grow >= n.left && b.top - grow >= n.top
-          && b.right + grow <= n.right && b.bottom + grow <= n.bottom,
-        button: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
-        nav: { left: n.left, top: n.top, right: n.right, bottom: n.bottom },
-        className: button.className,
-      }
-    }, label)
-  }
-
   await tabToNavLink('הקורסים שלי')
-  firstNav = await navRing('הקורסים שלי')
+  firstNav = await navLinkRing(navPage, { label: 'הקורסים שלי' })
   await maybeScreenshot(navPage, 'nav-first-focus.png')
   await tabToNavLink('עזרה ויצירת קשר')
-  lastNav = await navRing('עזרה ויצירת קשר')
+  lastNav = await navLinkRing(navPage, { label: 'עזרה ויצירת קשר' })
   await maybeScreenshot(navPage, 'nav-last-focus.png')
   await navCtx.close()
+
+  // Overflowing drawer: Tab through every link in the real nav scroll container.
+  const overflowCtx = await browser.newContext({ viewport: { width: 390, height: 500 }, locale: 'he-IL' })
+  const overflowPage = await overflowCtx.newPage()
+  overflowPage.on('pageerror', err => console.error('pageerror (overflow nav)', err.message))
+  await overflowPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await overflowPage.evaluate(() => globalThis.__U2_FIXTURES.mountNav(document.getElementById('root'), 20))
+  const overflowTriggerId = await overflowPage.evaluate(() => globalThis.__U2_FIXTURES.learnerMobileNavTriggerId)
+  await overflowPage.waitForFunction((id) => {
+    const trigger = document.getElementById(id)
+    const stale = document.querySelector('a[aria-label="תפריט ניווט"][href="/learn"]')
+    return Boolean(trigger) && trigger.tagName === 'BUTTON' && !stale
+  }, overflowTriggerId)
+  await overflowPage.locator(`#${overflowTriggerId}`).click()
+  await overflowPage.waitForSelector('#learner-mobile-nav nav')
+  await overflowPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'סגירת תפריט')
+
+  overflowLinkCount = await overflowPage.evaluate(() => document.querySelectorAll('#learner-mobile-nav nav a, #learner-mobile-nav nav button').length)
+  assert.ok(overflowLinkCount >= 23, `expected 20 course links plus home/sample/help, got ${overflowLinkCount}`)
+  const overflowScroll = await overflowPage.evaluate(() => {
+    const nav = document.querySelector('#learner-mobile-nav nav')
+    const s = getComputedStyle(nav)
+    return { scrollHeight: nav.scrollHeight, clientHeight: nav.clientHeight, scrollPaddingBlock: s.scrollPaddingBlock, scrollMarginBlock: getComputedStyle(nav.querySelector('a, button')).scrollMarginBlock }
+  })
+  assert.ok(overflowScroll.scrollHeight > overflowScroll.clientHeight + 40, `nav must overflow: ${JSON.stringify(overflowScroll)}`)
+  assert.match(overflowScroll.scrollPaddingBlock, /8px/, `nav needs 8px block scroll padding: ${overflowScroll.scrollPaddingBlock}`)
+  assert.match(overflowScroll.scrollMarginBlock, /8px/, `nav links need 8px block scroll margin: ${overflowScroll.scrollMarginBlock}`)
+
+  for (let index = 0; index < overflowLinkCount; index += 1) {
+    await overflowPage.keyboard.press('Tab')
+    const focused = await overflowPage.evaluate((expected) => {
+      const nav = document.querySelector('#learner-mobile-nav nav')
+      const links = Array.from(nav.querySelectorAll('a, button'))
+      const active = document.activeElement
+      return {
+        inNav: nav.contains(active),
+        index: links.indexOf(active),
+        expected,
+        text: active?.textContent?.trim() ?? '',
+        focusVisible: active?.classList.contains('Mui-focusVisible') ?? false,
+      }
+    }, index)
+    assert.ok(focused.inNav && focused.index === focused.expected,
+      `Tab ${index + 1} should focus nav link ${index}, got ${JSON.stringify(focused)}`)
+    assert.ok(focused.focusVisible, `nav link ${index} ("${focused.text}") should be keyboard-focused`)
+    const ring = await navLinkRing(overflowPage, { index })
+    overflowRings.push(ring)
+    if (index === Math.floor(overflowLinkCount / 2)) await maybeScreenshot(overflowPage, 'nav-overflow-middle-focus.png')
+  }
+  await overflowCtx.close()
 } finally {
   await browser.close()
   server.close()
@@ -299,12 +356,14 @@ assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outl
 assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
 assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
 
-for (const ring of [firstNav, lastNav]) {
+for (const ring of [firstNav, lastNav, ...overflowRings]) {
   assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
   assert.notEqual(ring.outlineStyle, 'none', `${ring.label} outline-style is ${ring.outlineStyle}`)
   assert.ok(sameColor(ring.outlineColor, '#8c482b'), `${ring.label} ring should be terra #8c482b, got ${ring.outlineColor} (class=${ring.className})`)
   assert.ok(ring.grow >= 6, `${ring.label} ring should extend at least 6px, got ${ring.grow}px`)
-  assert.ok(ring.inside, `${ring.label} ring extends ${ring.grow}px outside the button ${JSON.stringify(ring.button)} but the nav clip is ${JSON.stringify(ring.nav)}`)
+  assert.ok(ring.inside, `${ring.label}[#${ring.index}] ring extends ${ring.grow}px outside the button ${JSON.stringify(ring.button)} but the nav clip is ${JSON.stringify(ring.nav)} (scrollTop=${ring.scrollTop})`)
 }
 
-console.log('ok', { night, paper, firstNav, lastNav })
+assert.equal(overflowRings.length, overflowLinkCount, `tabbed all overflowing links, got ${overflowRings.length} of ${overflowLinkCount}`)
+const middle = overflowRings[Math.floor(overflowLinkCount / 2)]
+console.log('ok', { night, paper, firstNav, lastNav, overflowLinkCount, middle })
