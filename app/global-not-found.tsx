@@ -5,6 +5,7 @@ import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import Stack from '@mui/material/Stack'
 import './tokens.css'
 import { isTdspaceStaging, localPreviewEnabled } from '../staging/environment'
+import { hasSessionCredentials } from './(learner)/_components/learner-credentials'
 import { readLearnerAuth } from './(learner)/_components/learner-data'
 import { isSignedInLearner } from './(learner)/_components/learner-role'
 import { LearnerTheme, themeModeStorageKey } from './(learner)/_components/learner-theme'
@@ -15,12 +16,26 @@ export const metadata: Metadata = {
   title: 'העמוד לא נמצא',
 }
 
+async function optionalLearnerUser(requestHeaders: Headers) {
+  // Unmatched URLs are usually anonymous; skip auth so the 404 does not depend
+  // on Payload initialization or run the auth pipeline without a session.
+  if (!hasSessionCredentials(requestHeaders)) return null
+  try {
+    const { user } = await readLearnerAuth()
+    return user
+  } catch {
+    // A failing auth lookup must still render the public 404 as a guest page.
+    return null
+  }
+}
+
 // This app uses several root layouts via route groups, so the global 404 for
 // unmatched URLs (experimental.globalNotFound) renders its own full document
 // instead of nesting inside another layout's html/body.
 export default async function GlobalNotFound() {
-  const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled((await headers()).get('host'))
-  const { user } = await readLearnerAuth()
+  const requestHeaders = await headers()
+  const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled(requestHeaders.get('host'))
+  const user = await optionalLearnerUser(requestHeaders)
   const signedIn = isSignedInLearner(user)
   return <html lang="he" dir="rtl" suppressHydrationWarning={preview}>
     <body>

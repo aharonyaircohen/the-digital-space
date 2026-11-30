@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { hasSessionCredentials } from '../app/(learner)/_components/learner-credentials.ts'
 import { isSignedInLearner } from '../app/(learner)/_components/learner-role.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -35,6 +36,45 @@ test('home always points to / and my-courses points to /learn only for a signed-
   assert.equal(isSignedInLearner(null), false)
   assert.equal(isSignedInLearner(undefined), false)
   assert.equal(isSignedInLearner({}), false)
+})
+
+test('requests without supported session credentials are anonymous without an auth read', () => {
+  for (const headers of [
+    new Headers(),
+    new Headers({cookie: 'theme=dark; locale=en'}),
+    new Headers({cookie: 'payload-token='}),
+    new Headers({cookie: '__Host-tds-google-attempt=abc'}),
+    new Headers({authorization: 'Basic dXNlcjpwYXNz'}),
+    new Headers({authorization: 'Bearer '}),
+    new Headers({authorization: 'JWT '}),
+  ]) {
+    assert.equal(hasSessionCredentials(headers), false, [...headers].map(([key, value]) => key + '=' + value).join('; '))
+  }
+})
+
+test('the credential check recognizes JWT cookies, auth headers and the Google learner cookie', () => {
+  for (const headers of [
+    new Headers({cookie: 'theme=dark; payload-token=abc'}),
+    new Headers({cookie: '__Host-tds-google-session=abc; other=1'}),
+    new Headers({authorization: 'Bearer abc'}),
+    new Headers({authorization: 'JWT abc'}),
+  ]) {
+    assert.equal(hasSessionCredentials(headers), true, [...headers].map(([key, value]) => key + '=' + value).join('; '))
+  }
+})
+
+test('the global 404 guards auth behind the credential check and degrades when auth throws', () => {
+  const page = source(globalNotFound)
+  const helper = page.match(/async function optionalLearnerUser\(requestHeaders: Headers\) \{[\s\S]*?\n\}/)
+  assert.ok(helper, 'the auth read must be isolated so it can be skipped and caught')
+  assert.match(helper[0], /if \(!hasSessionCredentials\(requestHeaders\)\) return null/, 'no credentials means no auth call')
+  assert.match(helper[0], /const \{ user \} = await readLearnerAuth\(\)/)
+  assert.match(helper[0], /try \{[\s\S]*catch[\s\S]*return null/, 'auth errors fall back to the anonymous 404')
+  assert.equal([...page.matchAll(/readLearnerAuth\(\)/g)].length, 1, 'the 404 calls readLearnerAuth only inside the guarded helper')
+  assert.match(page, /const user = await optionalLearnerUser\(requestHeaders\)/)
+  assert.match(page, /import \{ hasSessionCredentials \} from '\.\/\(learner\)\/_components\/learner-credentials'/)
+  const credentialsSource = source('app/(learner)/_components/learner-credentials.ts')
+  assert.doesNotMatch(credentialsSource, /getPayload|payload\.auth|@payload-config/, 'the presence check must not initialize Payload')
 })
 
 test('the global 404 imports the token stylesheet with a path relative to app/', () => {
