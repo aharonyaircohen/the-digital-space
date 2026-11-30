@@ -238,8 +238,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       // a reading that persists as >= 1. A zero resume target is allowed too
       // (nothing stored to overwrite); increasing raw subsecond readings
       // cannot reach this branch.
-      const resumePoint = resumeSeconds(startRef.current, instance?.getDuration() ?? 0)
-      if (mayOpenSaveGateFromAdvancement(next, resumePoint)) {
+      if (mayOpenSaveGateFromAdvancement(next)) {
         playbackHasAdvanced = true
         clearPlayingAdvanceTimer()
         settleResume()
