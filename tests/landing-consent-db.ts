@@ -380,11 +380,13 @@ try {
     [`d2-test-user-norm-${stamp}`, `d2-test-user-norm-${stamp}`, `payer-norm-${stamp}@example.invalid`, mixedCaseTestEmail, course.id],
   )
 
-  // (c) Retained: real payment with login_email NULL
+  // (c) Retained: real payment with login_email NULL and a real non-test user
+  const retainedLoginless = await enrollStudent(db, {email: `retained-null-login-user-${stamp}@example.invalid`, name: 'לומד אמיתי', source: 'manual', courseIds: []})
+  assert.ok(retainedLoginless.studentId)
   await db.query(
     `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id, user_id, outcome, approve_status, paid_at)
-     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, NULL, $4, NULL, 'enrolled', 'not_configured', now())`,
-    [`d2-retained-null-login-${stamp}`, `d2-retained-null-login-${stamp}`, `retained-null-login-${stamp}@example.invalid`, course.id],
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, NULL, $4, $5, 'enrolled', 'not_configured', now())`,
+    [`d2-retained-null-login-${stamp}`, `d2-retained-null-login-${stamp}`, `retained-null-login-${stamp}@example.invalid`, course.id, retainedLoginless.studentId],
   )
 
   // (c) Retained: real payment with both user_id and login_email NULL
