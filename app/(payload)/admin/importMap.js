@@ -8,6 +8,7 @@ import { SurveyQuestionsField as SurveyQuestionsField_7277bbf17d1d3eebeba16b6106
 import { CourseSurveyReport as CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
 import { GrowConnection as GrowConnection_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { CourseProgressReport as CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
+import { CourseOverviewField as CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { CourseEnrollments as CourseEnrollments_4376bc89fd0989811037614de2d35749 } from '../../../app/(payload)/admin/_components/student-enrollments'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -40,6 +41,7 @@ import { PaymentFilters as PaymentFilters_540c0de291ef8552107c2b88bf6061b4 } fro
 import { EmailPreviewField as EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa } from '../../../app/(payload)/admin/_components/email-preview-field'
 import { EmailSendResolve as EmailSendResolve_03ceacdc08c0a4a4ac890b6228cc2479 } from '../../../app/(payload)/admin/_components/email-send-resolve'
 import { StudentsView as StudentsView_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
+import { DashboardCourseOverview as DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -55,6 +57,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/course-survey#CourseSurveyReport": CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2,
   "./app/(payload)/admin/_components/grow-admin#GrowConnection": GrowConnection_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/progress-report#CourseProgressReport": CourseProgressReport_9ad11a6742cb1eb834e95a3d01512426,
+  "./app/(payload)/admin/_components/course-overview#CourseOverviewField": CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503,
   "./app/(payload)/admin/_components/student-enrollments#CourseEnrollments": CourseEnrollments_4376bc89fd0989811037614de2d35749,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -87,6 +90,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/email-preview-field#EmailPreviewField": EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa,
   "./app/(payload)/admin/_components/email-send-resolve#EmailSendResolve": EmailSendResolve_03ceacdc08c0a4a4ac890b6228cc2479,
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
+  "./app/(payload)/admin/_components/course-overview#DashboardCourseOverview": DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }
