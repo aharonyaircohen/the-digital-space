@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {LandingExperience} from './_components/experience'
+import {LandingNav} from './_components/LandingNav'
 import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible} from '../../../../landing/site'
 
 const canonical = landingCanonical()
@@ -51,13 +52,7 @@ export default function MasaBanishimaLanding() {
     <LandingExperience />
     <a className="skip" href="#main">דילוג לתוכן</a>
       <span id="top" />
-      <header className="mast">
-        <div className="frame mast-inner">
-          <a href="#top" className="brand" aria-label="מסע בנשימה, תחילת העמוד"><img src="/courses/masa-banishima/mark.svg" width="38" height="38" alt="" />מסע בנשימה</a>
-          <nav className="nav" aria-label="ניווט ראשי"><a href="#practice">התרגול</a><a href="#journey">שבעת הערבים</a><a href="#faq">שאלות נפוצות</a></nav>
-          <a href="#details" className="mast-cta">פרטי האתגר <span aria-hidden="true">↙</span></a>
-        </div>
-      </header>
+      <LandingNav />
       <main id="main" tabIndex={-1}>
         <section className="hero" aria-labelledby="title">
           <div className="frame hero-body">
@@ -88,7 +83,7 @@ export default function MasaBanishimaLanding() {
             <div className="journey-head" data-reveal>
               <div><p className="label"><span className="pin"></span> המסגרת</p><h2 id="journey-title">שבעה ערבים.<br /><span>מסע אחד.</span></h2></div>
               <div className="journey-copy">
-                <p>«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. «אתגר מסע בנשימה» הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.</p>
+                <p><strong>דממה חיה</strong> היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. <strong>אתגר מסע בנשימה</strong> הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.</p>
                 <p>זו לא הרפיה. נושמים באופן פעיל ועוצמתי, בתהליך מדורג שנבנה ערב אחרי ערב, ובכל פעם נכנסים עמוק יותר. משם נכנסים לדממה, ובסוף חוזרים בהדרגה לשגרה.</p>
                 <p>עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לדלג על חלק או לעצור בכל רגע.</p>
                 <p>למה שבעה ערבים ברצף? אחרי הרבה תהליכים, טיפולים, קורסים ומחקר, ראיתי שוב ושוב שרגיעה שאחרי מפגש חד־פעמי נוטה להתפוגג מהר. לכן כאן לא עושים תהליך אחד. חוזרים כל ערב, שבוע שלם, כדי שהשקט ייעשה מוכר יותר.</p>
@@ -146,7 +141,7 @@ export default function MasaBanishimaLanding() {
               <h2 id="research-title">מה אומר המחקר</h2>
             </div>
             <div className="guide-copy" data-reveal>
-              <p>המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה.</p>
+              <p>המחקרים שאספנו לא בדקו את <strong>דממה חיה</strong> עצמה, אבל הם נוגעים ברכיבים שלה.</p>
               <p><a href="https://aharonyaircohen.github.io/breath-and-silence-site/" target="_blank" rel="noopener noreferrer">לאתר המחקרים <span aria-hidden="true">↗</span></a></p>
             </div>
           </div>
@@ -157,7 +152,6 @@ export default function MasaBanishimaLanding() {
             <header className="results-intro" data-reveal>
               <p className="label"><span className="pin"></span> תוצאות קודמות</p>
               <h2 id="results-title">מה דיווחו המשתתפים</h2>
-              <p>הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא ״דממה חיה״. היום הוא נקרא ״מסע בנשימה״. זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה.</p>
             </header>
             <article className="result-group" aria-labelledby="previous-immediate">
               <h3 id="previous-immediate">מיד אחרי תרגול</h3>

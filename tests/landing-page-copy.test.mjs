@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {readFileSync} from 'node:fs'
-import {safetyWording, landingTagline, landingDescription} from '../landing/site.ts'
+import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
+const landingNav = read('../app/(landing)/courses/masa-banishima/_components/LandingNav.tsx')
 const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
 const welcomePage = read('../app/(landing)/courses/masa-banishima/welcome/page.tsx')
 const css = read('../public/courses/masa-banishima/design.css')
+
+// Top-level imports from landing/site.ts
+import { landingTagline, landingDescription, safetyWording } from '../landing/site.ts'
 
 // Helper to check order of sections in page.tsx
 function checkSectionOrder(source, markers) {
@@ -23,10 +26,10 @@ function checkSectionOrder(source, markers) {
 
 test('section order in page.tsx matches approved DOM order', () => {
   checkSectionOrder(page, [
-    'className="mast"',                    // Nav / mast
+    '<LandingNav />',                    // Nav / mast (now a component)
     'className="hero"',                    // Hero
     'id="journey"',                        // #journey (shiva avarim)
-    '«דממה חיה» היא שיטה של עבודת נשימה פעילה', // Text 1 paragraph 1
+    '<strong>דממה חיה</strong> היא שיטה של עבודת נשימה פעילה', // Text 1 paragraph 1
     'זו לא הרפיה. נושמים באופן פעיל ועוצמתי', // Text 1 paragraph 2
     'עבודה עוצמתית דורשת אחריות',          // Text 1 paragraph 3
     'למה שבעה ערבים ברצף',                 // Text 1 paragraph 4
@@ -41,12 +44,11 @@ test('section order in page.tsx matches approved DOM order', () => {
     'id="intro-evening"',                  // #intro-evening (conditional)
     'id="research"',                       // NEW #research section
     'מה אומר המחקר',                       // Research heading
-    'המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה', // Research sentence
+    'המחקרים שאספנו לא בדקו את <strong>דממה חיה</strong> עצמה, אבל הם נוגעים ברכיבים שלה', // Research sentence
     'https://aharonyaircohen.github.io/breath-and-silence-site/', // Research link href (appears before link text in JSX source)
     'לאתר המחקרים',                       // Research link text
     'id="previous-results"',               // #previous-results
     'מה דיווחו המשתתפים',                 // Previous results heading
-    'זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה', // Charts intro addition
     '7 זוגות של דירוג לפני ואחרי תרגול',  // Stress chart count updated
     'למקור: תוצאות דממה חיה',            // Existing results link
     'id="faq"',                            // #faq
@@ -108,8 +110,9 @@ test('wording fixes are applied in page.tsx', () => {
   assert.ok(page.includes('שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת.'), 'Details paragraph should be updated')
   assert.ok(!page.includes('שבעה ערבים של תרגול נשימה ושקט, עם דרך להמשיך לתרגל גם למחרת.'), 'Old details paragraph should be gone')
 
-  // 11. Charts intro addition
-  assert.ok(page.includes('הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא ״דממה חיה״. היום הוא נקרא ״מסע בנשימה״. זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה.'), 'Charts intro should have added sentence')
+  // 11. Charts intro addition - removed (intro disclaimer trimmed)
+  assert.ok(!page.includes('הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא'), 'Old charts intro should be removed')
+  assert.ok(!page.includes('כשהתהליך נקרא'), 'Old process reference should be removed')
 
   // 12. Stress chart count
   assert.ok(page.includes('7 זוגות של דירוג לפני ואחרי תרגול'), 'Stress chart count should be updated')
@@ -126,7 +129,7 @@ test('landing/site.ts has updated tagline and description', () => {
 
 test('all four Text 1 paragraphs are present verbatim in #journey', () => {
   const text1Paragraphs = [
-    '«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. «אתגר מסע בנשימה» הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.',
+    '<strong>דממה חיה</strong> היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. <strong>אתגר מסע בנשימה</strong> הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.',
     'זו לא הרפיה. נושמים באופן פעיל ועוצמתי, בתהליך מדורג שנבנה ערב אחרי ערב, ובכל פעם נכנסים עמוק יותר. משם נכנסים לדממה, ובסוף חוזרים בהדרגה לשגרה.',
     'עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לדלג על חלק או לעצור בכל רגע.',
     'למה שבעה ערבים ברצף? אחרי הרבה תהליכים, טיפולים, קורסים ומחקר, ראיתי שוב ושוב שרגיעה שאחרי מפגש חד־פעמי נוטה להתפוגג מהר. לכן כאן לא עושים תהליך אחד. חוזרים כל ערב, שבוע שלם, כדי שהשקט ייעשה מוכר יותר.',
@@ -149,7 +152,7 @@ test('journey copy paragraphs are wrapped in one journey-copy div', () => {
 
   const copyEnd = page.indexOf('</div>', copyStart)
   const paragraphMarkers = [
-    '«דממה חיה» היא שיטה',
+    '<strong>דממה חיה</strong> היא שיטה',
     'זו לא הרפיה. נושמים באופן פעיל',
     'עבודה עוצמתית דורשת אחריות: כל משתתף',
     'למה שבעה ערבים ברצף?',
@@ -162,7 +165,7 @@ test('journey copy paragraphs are wrapped in one journey-copy div', () => {
 })
 
 test('new research section has correct sentence and link', () => {
-  assert.ok(page.includes('המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה.'), 'Research sentence should be present')
+  assert.ok(page.includes('המחקרים שאספנו לא בדקו את <strong>דממה חיה</strong> עצמה, אבל הם נוגעים ברכיבים שלה.'), 'Research sentence should be present')
   assert.ok(page.includes('href="https://aharonyaircohen.github.io/breath-and-silence-site/"'), 'Research link href should be correct')
   assert.ok(page.includes('target="_blank" rel="noopener noreferrer"'), 'Research link should have correct attributes')
   assert.ok(page.includes('>לאתר המחקרים'), 'Research link text should be correct')
@@ -205,13 +208,14 @@ test('hero מה אם questions are unchanged', () => {
 })
 
 test('nav labels unchanged', () => {
-  assert.ok(page.includes('<a href="#practice">התרגול</a>'), 'Nav link #practice label unchanged')
-  assert.ok(page.includes('<a href="#journey">שבעת הערבים</a>'), 'Nav link #journey label unchanged')
-  assert.ok(page.includes('<a href="#faq">שאלות נפוצות</a>'), 'Nav link #faq label unchanged')
+  // Check in LandingNav component
+  assert.ok(landingNav.includes('<a href="#practice">התרגול</a>'), 'Nav link #practice label unchanged')
+  assert.ok(landingNav.includes('<a href="#journey">שבעת הערבים</a>'), 'Nav link #journey label unchanged')
+  assert.ok(landingNav.includes('<a href="#faq">שאלות נפוצות</a>'), 'Nav link #faq label unchanged')
 })
 
-test('CSS scroll-margin includes #research', () => {
-  assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research\{scroll-margin-top:var\(--mast-height\)\}/)
+test('CSS scroll-margin includes #research and #previous-results', () => {
+  assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research,#previous-results\{scroll-margin-top:var\(--mast-height\)\}/)
 })
 
 test('chart numbers and measure names unchanged', () => {
@@ -260,4 +264,35 @@ test('revalidate and dynamic exports unchanged', () => {
 
 test('robots meta unchanged', () => {
   assert.ok(page.includes('robots: {index: false, follow: false}'), 'robots meta unchanged')
+})
+
+test('no raw markers reach the copy in source files', () => {
+  const sources = [page, landingNav, consentPage, welcomePage]
+
+  for (const source of sources) {
+    // Strip decorative arrows inside <span aria-hidden="true"> (allowed)
+    const noArrows = source.replace(
+      /<span[^>]*aria-hidden="true"[^>]*>.*?<\/span>/gs,
+      '',
+    )
+
+    // Strip HTML tags so we check bare text / copy content
+    const noTags = noArrows.replace(/<[^>]*>/g, '')
+
+    // 1. No raw '**' bold markers
+    if (noTags.includes('**')) {
+      throw new Error('Raw ** found in copy source')
+    }
+
+    // 2. No raw '__' emphasis markers (ignore JS identifiers/import paths;
+    //    there should be none in these files)
+    if (noTags.includes('__')) {
+      throw new Error('Raw __ found in copy source')
+    }
+
+    // 3. No leftover « or » characters
+    if (noTags.includes('«') || noTags.includes('»')) {
+      throw new Error('Leftover « or » found in copy source')
+    }
+  }
 })

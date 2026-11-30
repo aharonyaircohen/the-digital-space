@@ -2,6 +2,7 @@
 import type {Metadata} from 'next'
 import {googleConfig} from '../../../../../auth/google-config'
 import {introWhatsAppUrl, landingAsset, landingPath, landingTitle} from '../../../../../landing/site'
+import {LearnerThemeControl} from '../../../../(learner)/_components/learner-theme'
 
 export const metadata: Metadata = {
   title: {absolute: `נרשמתם | ${landingTitle}`},
@@ -20,6 +21,7 @@ export default function WelcomePage() {
         <a href={landingPath} className="brand" aria-label="מסע בנשימה, חזרה לדף הקורס">
           <img src={landingAsset('mark.svg')} width="38" height="38" alt="" />מסע בנשימה
         </a>
+        <LearnerThemeControl />
       </div>
     </header>
     <main id="main" className="consent-main" tabIndex={-1}>
