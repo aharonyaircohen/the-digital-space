@@ -1,33 +1,103 @@
 /**
- * Local Chromium check for keyboard-focused MUI button rings.
- * Not part of `npm run test:unit` (no Playwright in CI). Run with:
- *   node tests/learner-theme-focus-chrome.mjs
- * Skips (exit 0) when /usr/bin/google-chrome or playwright-core is missing.
+ * Local Chromium check for keyboard-focused MUI button rings and the mobile
+ * drawer's scroll clip. Not part of `npm run test:unit` (no Playwright in CI).
+ *
+ * Dependencies are resolved locally only, in this order:
+ *   playwright-core: PLAYWRIGHT_CORE (module path or package directory), then
+ *                    createRequire(import.meta.url).resolve('playwright-core').
+ *   Chrome:          CHROME_PATH, then PATH (google-chrome / chromium /
+ *                    chromium-browser), then /usr/bin/google-chrome.
+ *
+ * Run with, for example:
+ *   PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
+ *     CHROME_PATH=/usr/bin/google-chrome node tests/learner-theme-focus-chrome.mjs
+ *
+ * If either dependency is missing, this local-only check exits 1 with setup
+ * instructions. Set SKIP_CHROME_FOCUS=1 to skip it with exit 0 instead.
+ * Screenshots of the focused drawer links are written only when
+ * U2_FOCUS_SCREENSHOT_DIR is set (never to ux-review by default).
  *
  * Asserts Tab-focused buttons have outline-style != none:
  *   paper: terra #8c482b, night: gold #f1b875
+ * and that the mobile nav's first/last link rings fit inside the nav clip.
  */
-import { existsSync } from 'node:fs'
-import { mkdtemp, writeFile, readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { accessSync, constants, existsSync } from 'node:fs'
+import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import assert from 'node:assert/strict'
 
-const chromePath = '/usr/bin/google-chrome'
-const playwrightPath = '/workspace/ux-review/node_modules/playwright-core/index.js'
+const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-if (!existsSync(chromePath) || !existsSync(playwrightPath)) {
-  console.log('skip: Chrome or playwright-core is not available on this machine')
+if (process.env.SKIP_CHROME_FOCUS === '1') {
+  console.log('skip: local Chromium focus check (SKIP_CHROME_FOCUS=1)')
   process.exit(0)
 }
 
-const require = createRequire(import.meta.url)
+function isExecutable(path) {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function findOnPath(name) {
+  for (const dir of (process.env.PATH || '').split(delimiter)) {
+    const candidate = join(dir, name)
+    if (isExecutable(candidate)) return candidate
+  }
+  return null
+}
+
+function findChrome() {
+  const configured = process.env.CHROME_PATH?.trim()
+  if (configured) {
+    if (configured.includes('/')) {
+      const path = resolve(configured)
+      if (isExecutable(path)) return path
+    } else {
+      const found = findOnPath(configured)
+      if (found) return found
+    }
+  }
+  for (const name of ['google-chrome', 'chromium', 'chromium-browser']) {
+    const found = findOnPath(name)
+    if (found) return found
+  }
+  return isExecutable('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : null
+}
+
+let chromium = null
+let playwrightError = null
+try {
+  const configured = process.env.PLAYWRIGHT_CORE?.trim()
+  const spec = configured ? (existsSync(configured) ? resolve(configured) : configured) : 'playwright-core'
+  ;({ chromium } = require(require.resolve(spec)))
+} catch (error) {
+  playwrightError = error
+}
+
+const chromePath = findChrome()
+const missing = []
+if (!chromePath) missing.push('Chrome/Chromium')
+if (!chromium) missing.push('playwright-core')
+
+if (missing.length) {
+  console.error(`local Chromium focus check requires ${missing.join(' and ')}.`)
+  if (playwrightError) console.error(`playwright-core resolution failed: ${playwrightError.message}`)
+  console.error('Set PLAYWRIGHT_CORE to a playwright-core module path or package directory (for example /path/to/node_modules/playwright-core).')
+  console.error('Set CHROME_PATH to a Chrome/Chromium executable, or put google-chrome, chromium or chromium-browser on PATH.')
+  console.error('This is a local-only check; set SKIP_CHROME_FOCUS=1 to skip it with exit 0.')
+  process.exit(1)
+}
+
 const esbuild = require('esbuild')
-const { chromium } = require(playwrightPath)
 
 function parseRgb(color) {
   const hex = color.trim().match(/^#([0-9a-f]{6})$/i)
@@ -49,11 +119,12 @@ const bundle = join(outdir, 'fixture.js')
 const html = join(outdir, 'index.html')
 const tokensCss = await readFile(join(root, 'app/tokens.css'), 'utf8')
 await writeFile(entry, `
-import { mount } from ${JSON.stringify(join(root, 'tests/learner-theme-contrast-fixture.tsx'))}
+import { mount as mountContrast } from ${JSON.stringify(join(root, 'tests/learner-theme-contrast-fixture.tsx'))}
+import { mount as mountNav, learnerMobileNavTriggerId } from ${JSON.stringify(join(root, 'tests/learner-theme-nav-fixture.tsx'))}
 const style = document.createElement('style')
 style.textContent = ${JSON.stringify(tokensCss)}
 document.head.append(style)
-mount(document.getElementById('root')!)
+globalThis.__U2_FIXTURES = { mountContrast, mountNav, learnerMobileNavTriggerId }
 `)
 await esbuild.build({
   absWorkingDir: root,
@@ -95,45 +166,130 @@ const server = createServer(async (req, res) => {
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const { port } = server.address()
+const url = `http://127.0.0.1:${port}/`
+
+async function maybeScreenshot(page, name) {
+  const dir = process.env.U2_FOCUS_SCREENSHOT_DIR?.trim()
+  if (!dir) return
+  await mkdir(dir, { recursive: true })
+  await page.screenshot({ path: join(dir, name) })
+}
+
+let night
+let paper
+let firstNav
+let lastNav
 
 const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] })
-const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, locale: 'he-IL' })
-const page = await ctx.newPage()
-page.on('pageerror', err => console.error('pageerror', err.message))
-await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle', timeout: 30000 })
-await page.waitForSelector('[data-testid="night-button"]')
-await page.waitForSelector('[data-testid="paper-text-button"]')
+try {
+  // Existing whole-theme focus chrome check.
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, locale: 'he-IL' })
+  const page = await ctx.newPage()
+  page.on('pageerror', err => console.error('pageerror', err.message))
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await page.evaluate(() => globalThis.__U2_FIXTURES.mountContrast(document.getElementById('root')))
+  await page.waitForSelector('[data-testid="night-button"]')
+  await page.waitForSelector('[data-testid="paper-text-button"]')
 
-async function tabTo(testId) {
-  const handle = page.locator(`[data-testid="${testId}"]`)
-  await handle.focus()
-  // Re-enter via keyboard so Chromium applies :focus-visible and MUI adds Mui-focusVisible.
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
-  assert.equal(focused, testId, `expected focus on ${testId}, got ${focused}`)
-}
+  async function tabTo(testId) {
+    const handle = page.locator(`[data-testid="${testId}"]`)
+    await handle.focus()
+    // Re-enter via keyboard so Chromium applies :focus-visible and MUI adds Mui-focusVisible.
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
+    assert.equal(focused, testId, `expected focus on ${testId}, got ${focused}`)
+  }
 
-async function ring(testId) {
-  return page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="${id}"]`)
-    const s = getComputedStyle(el)
-    return {
-      outlineStyle: s.outlineStyle,
-      outlineColor: s.outlineColor,
-      outlineWidth: s.outlineWidth,
-      className: el.className,
+  async function ring(testId) {
+    return page.evaluate((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`)
+      const s = getComputedStyle(el)
+      return {
+        outlineStyle: s.outlineStyle,
+        outlineColor: s.outlineColor,
+        outlineWidth: s.outlineWidth,
+        className: el.className,
+      }
+    }, testId)
+  }
+
+  await tabTo('night-button')
+  night = await ring('night-button')
+  await tabTo('paper-text-button')
+  paper = await ring('paper-text-button')
+  await ctx.close()
+
+  // Real MobileLearnerNav at a 390px phone viewport.
+  const navCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })
+  const navPage = await navCtx.newPage()
+  navPage.on('pageerror', err => console.error('pageerror (nav)', err.message))
+  await navPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await navPage.evaluate(() => globalThis.__U2_FIXTURES.mountNav(document.getElementById('root')))
+  const triggerId = await navPage.evaluate(() => globalThis.__U2_FIXTURES.learnerMobileNavTriggerId)
+
+  // Wait past the pre-hydration <Button href="/learn">; the real trigger is a button with this id.
+  await navPage.waitForFunction((id) => {
+    const trigger = document.getElementById(id)
+    const stale = document.querySelector('a[aria-label="תפריט ניווט"][href="/learn"]')
+    return Boolean(trigger) && trigger.tagName === 'BUTTON' && !stale
+  }, triggerId)
+  await navPage.locator(`#${triggerId}`).click()
+  await navPage.waitForSelector('#learner-mobile-nav nav')
+  await navPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'סגירת תפריט')
+
+  async function tabToNavLink(label) {
+    for (let i = 0; i < 8; i += 1) {
+      const active = await navPage.evaluate(() => ({
+        text: document.activeElement?.textContent?.trim() ?? '',
+        focusVisible: document.activeElement?.classList.contains('Mui-focusVisible') ?? false,
+      }))
+      if (active.text === label && active.focusVisible) return
+      await navPage.keyboard.press('Tab')
     }
-  }, testId)
+    const active = await navPage.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    throw new Error(`could not Tab to ${label}; stopped at "${active}"`)
+  }
+
+  async function navRing(label) {
+    return navPage.evaluate((wanted) => {
+      const nav = document.querySelector('#learner-mobile-nav nav')
+      if (!nav) return { error: 'nav scroll container not found' }
+      const links = Array.from(nav.querySelectorAll('a, button'))
+      const button = links.find(el => (el.textContent || '').trim() === wanted)
+      if (!button) return { error: `link not found: ${wanted}`, links: links.map(el => (el.textContent || '').trim()) }
+      const s = getComputedStyle(button)
+      const b = button.getBoundingClientRect()
+      const n = nav.getBoundingClientRect()
+      const grow = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+      return {
+        label: wanted,
+        outlineStyle: s.outlineStyle,
+        outlineColor: s.outlineColor,
+        outlineWidth: s.outlineWidth,
+        outlineOffset: s.outlineOffset,
+        grow,
+        inside: Number.isFinite(grow)
+          && b.left - grow >= n.left && b.top - grow >= n.top
+          && b.right + grow <= n.right && b.bottom + grow <= n.bottom,
+        button: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+        nav: { left: n.left, top: n.top, right: n.right, bottom: n.bottom },
+        className: button.className,
+      }
+    }, label)
+  }
+
+  await tabToNavLink('הקורסים שלי')
+  firstNav = await navRing('הקורסים שלי')
+  await maybeScreenshot(navPage, 'nav-first-focus.png')
+  await tabToNavLink('עזרה ויצירת קשר')
+  lastNav = await navRing('עזרה ויצירת קשר')
+  await maybeScreenshot(navPage, 'nav-last-focus.png')
+  await navCtx.close()
+} finally {
+  await browser.close()
+  server.close()
 }
-
-await tabTo('night-button')
-const night = await ring('night-button')
-await tabTo('paper-text-button')
-const paper = await ring('paper-text-button')
-
-await browser.close()
-server.close()
 
 assert.notEqual(night.outlineStyle, 'none', `night outline-style is ${night.outlineStyle}`)
 assert.ok(night.outlineStyle && night.outlineStyle !== '', 'night button has an outline-style')
@@ -143,4 +299,12 @@ assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outl
 assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
 assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
 
-console.log('ok', { night, paper })
+for (const ring of [firstNav, lastNav]) {
+  assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
+  assert.notEqual(ring.outlineStyle, 'none', `${ring.label} outline-style is ${ring.outlineStyle}`)
+  assert.ok(sameColor(ring.outlineColor, '#8c482b'), `${ring.label} ring should be terra #8c482b, got ${ring.outlineColor} (class=${ring.className})`)
+  assert.ok(ring.grow >= 6, `${ring.label} ring should extend at least 6px, got ${ring.grow}px`)
+  assert.ok(ring.inside, `${ring.label} ring extends ${ring.grow}px outside the button ${JSON.stringify(ring.button)} but the nav clip is ${JSON.stringify(ring.nav)}`)
+}
+
+console.log('ok', { night, paper, firstNav, lastNav })

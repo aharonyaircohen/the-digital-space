@@ -62,8 +62,9 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </IconButton>
       </Stack>
+      {/* p: 1 (8px) keeps the 3px + 3px keyboard focus ring of edge buttons inside this scroll clip. */}
       <Stack component="nav" aria-label="ניווט ראשי" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
-        gap: 0.25, alignItems: 'stretch', '& .MuiButton-root': { minHeight: 44, minWidth: 44, justifyContent: 'flex-start', textAlign: 'start', whiteSpace: 'normal' } }}>
+        p: 1, gap: 0.25, alignItems: 'stretch', '& .MuiButton-root': { minHeight: 44, minWidth: 44, justifyContent: 'flex-start', textAlign: 'start', whiteSpace: 'normal' } }}>
         <Button href="/learn" aria-current={isCurrentCoursesHome(pathname) ? 'page' : undefined}>הקורסים שלי</Button>
         {courses.map(course => <Button key={course.id} href={`/learn/${course.id}`} aria-current={isCurrentCourse(pathname, course.id) ? 'page' : undefined}
           sx={{ paddingInlineStart: 2, color: 'var(--ink-muted)' }}>{course.title}</Button>)}
