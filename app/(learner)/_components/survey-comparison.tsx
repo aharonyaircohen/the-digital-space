@@ -48,7 +48,7 @@ export function SurveyComparisonSection({comparison}: {comparison: SurveyCompari
           </TableRow>
         </TableHead>
         <TableBody>
-          {comparison.pairs.map(pair => <TableRow key={pair.key}>
+          {comparison.pairs.map(pair => <TableRow key={`${pair.beforeIndex}-${pair.afterIndex}`}>
             <TableCell component="th" scope="row" sx={{fontWeight: 500, whiteSpace: 'normal', overflowWrap: 'anywhere'}}>
               {pair.label}
             </TableCell>

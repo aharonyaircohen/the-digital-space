@@ -25,8 +25,8 @@ test('comparison includes only paired scale questions and keeps unanswered sides
   assert.deepEqual(comparison, {
     beforeMissing: false,
     pairs: [
-      {key: 'a', label: 'א', min: 0, max: 10, before: 2, after: 4},
-      {key: 'b', label: 'ב', min: 0, max: 10, before: null, after: 7},
+      {key: 'a', label: 'א', min: 0, max: 10, before: 2, after: 4, beforeIndex: 0, afterIndex: 0},
+      {key: 'b', label: 'ב', min: 0, max: 10, before: null, after: 7, beforeIndex: 2, afterIndex: 1},
     ],
   })
 })

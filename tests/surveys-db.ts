@@ -223,8 +223,8 @@ try {
   assert.equal(comparison.beforeMissing, false)
   assert.equal(comparison.pairs.length, 9)
   assert.deepEqual(comparison.pairs.map(pair => pair.key), ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep'])
-  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10})
-  assert.deepEqual(comparison.pairs[8], {key: 'sleep', label: 'שינה', min: 0, max: 10, before: 9, after: null})
+  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10, beforeIndex: 0, afterIndex: 0})
+  assert.deepEqual(comparison.pairs[8], {key: 'sleep', label: 'שינה', min: 0, max: 10, before: 9, after: null, beforeIndex: 8, afterIndex: 8})
   assert.equal(await readLearnerSurveyComparison(db, comparisonOther, comparisonCourse.id), null)
   const otherForm = (await readLearnerSurvey(db, comparisonOther.id, comparisonCourse.id))!
   assert.equal(await submitSurvey(db, comparisonOther, comparisonCourse.id, 'before', {
@@ -235,7 +235,7 @@ try {
   }), 'ok')
   const otherComparison = await readLearnerSurveyComparison(db, comparisonOther, comparisonCourse.id)
   assert.deepEqual(otherComparison?.pairs.map(pair => [pair.before, pair.after]), Array(9).fill([0, 1]))
-  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10})
+  assert.deepEqual(comparison.pairs[0], {key: 'physical', label: 'גופני', min: 0, max: 10, before: 1, after: 10, beforeIndex: 0, afterIndex: 0})
   assert.equal(await readLearnerSurveyComparison(db, comparisonOutsider, comparisonCourse.id), null)
   assert.equal(await readLearnerSurveyComparison(db, {id: comparisonOther.id, role: 'admin'}, comparisonCourse.id), null)
   const missingOpeningLearner = {id: (await enrollStudent(db, {email: 'survey-comparison-missing@example.invalid', name: 'survey-comparison-missing', source: 'manual',

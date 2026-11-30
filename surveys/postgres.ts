@@ -179,7 +179,7 @@ export async function readLearnerSurveyComparison(
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [userId])
     if (!active.rowCount) return null
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR NO KEY UPDATE OF c`, [userId, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR SHARE OF c`, [userId, courseId])
     if (!grant.rowCount) return null
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
     if (!survey || (!survey.survey_enabled && !survey.locked)) return null

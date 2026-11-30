@@ -7,6 +7,8 @@ export type SurveyComparisonPair = {
   max: number
   before: number | null
   after: number | null
+  beforeIndex: number
+  afterIndex: number
 }
 
 export type SurveyComparison = {
@@ -63,6 +65,8 @@ export function buildLearnerSurveyComparison(input: {
         max: range.max,
         before: beforeAnswers ? scaleAnswer(beforeQuestion, beforeAnswers[pair.beforeIndex]) : null,
         after: scaleAnswer(afterQuestion, afterAnswers[pair.afterIndex]),
+        beforeIndex: pair.beforeIndex,
+        afterIndex: pair.afterIndex,
       }]
     }),
   }
