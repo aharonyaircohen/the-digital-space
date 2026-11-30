@@ -6,6 +6,48 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
 const landingNav = read('../app/(landing)/courses/masa-banishima/_components/LandingNav.tsx')
+const designCss = read('../public/courses/masa-banishima/design.css')
+
+// Collect the body of every top-level rule (at-rule blocks such as @media are skipped).
+function topLevelRules(css) {
+  const rules = []
+  let index = 0
+  while (index < css.length) {
+    const open = css.indexOf('{', index)
+    if (open === -1) break
+    const selector = css.slice(index, open).trim()
+    let depth = 1
+    let cursor = open + 1
+    while (cursor < css.length && depth > 0) {
+      if (css[cursor] === '{') depth++
+      else if (css[cursor] === '}') depth--
+      cursor++
+    }
+    if (!selector.startsWith('@')) rules.push({ selector, body: css.slice(open + 1, cursor - 1) })
+    index = cursor
+  }
+  return rules
+}
+
+// Collect the body of every `@media(max-width:620px){...}` block.
+function maxWidth620Blocks(css) {
+  const marker = '@media(max-width:620px){'
+  const blocks = []
+  let index = css.indexOf(marker)
+  while (index !== -1) {
+    const start = index + marker.length
+    let depth = 1
+    let cursor = start
+    while (cursor < css.length && depth > 0) {
+      if (css[cursor] === '{') depth++
+      else if (css[cursor] === '}') depth--
+      cursor++
+    }
+    blocks.push(css.slice(start, cursor - 1))
+    index = css.indexOf(marker, cursor)
+  }
+  return blocks
+}
 
 // Extract all section IDs from the page
 function extractSectionIds(source) {
@@ -120,4 +162,57 @@ test('LandingNav has theme toggle in mobile menu', () => {
   const mobileThemeEnd = landingNav.indexOf('</div>', mobileThemeStart)
   const mobileThemeContent = landingNav.slice(mobileThemeStart, mobileThemeEnd)
   assert.match(mobileThemeContent, /LearnerThemeControl/, 'Mobile menu should have LearnerThemeControl')
+})
+
+test('the 620px media query hides the desktop mast theme control', () => {
+  const blocks = maxWidth620Blocks(designCss)
+  assert.ok(blocks.length > 0, 'expected a max-width:620px media block')
+  const themeBlocks = blocks.filter((block) => block.includes('mast-theme'))
+  assert.ok(themeBlocks.length > 0, 'expected a 620px media block to handle .mast-theme')
+  assert.ok(
+    themeBlocks.some((block) => block.includes('.mast .mast-theme{display:none}')),
+    'the 620px block must hide .mast .mast-theme so the desktop toggle cannot win on specificity',
+  )
+  for (const block of themeBlocks) {
+    assert.doesNotMatch(block, /\.mobile-nav-theme\{display:none\}/, 'the mobile theme control must stay visible')
+  }
+})
+
+test('light-mode text accents use a darker token instead of --gold', () => {
+  const darkTokens = /var\(--terra\)|var\(--focus-on-paper\)/
+  const lightRules = topLevelRules(designCss).filter((rule) => rule.selector.includes('[data-light]'))
+  const accents = [
+    '.mast-cta',
+    '.journey-foot a',
+    '.hero-copy>.hero-intro-link',
+    '.nav a:hover',
+    '.backtop:hover',
+    '.mast-login:hover',
+    '.mobile-nav-link:hover',
+    '.mobile-nav-login:hover',
+    '.badge',
+  ]
+  for (const accent of accents) {
+    const matching = lightRules.filter((rule) =>
+      rule.selector.split(',').some((part) => part.trim().endsWith(accent)),
+    )
+    assert.ok(matching.length > 0, `expected a [data-light] rule for ${accent}`)
+    for (const rule of matching) {
+      assert.doesNotMatch(rule.body, /var\(--gold\)/, `[data-light] ${accent} must not use var(--gold)`)
+      assert.match(rule.body, darkTokens, `[data-light] ${accent} must use var(--terra) or var(--focus-on-paper)`)
+    }
+  }
+  // Filled buttons keep the light gold background.
+  assert.match(designCss, /\[data-light\] \.welcome-whatsapp \.button\{background:var\(--gold\);color:#181c16\}/)
+})
+
+test('LandingNav closes the menu when the viewport leaves the 620px breakpoint', () => {
+  const mqStart = landingNav.indexOf("window.matchMedia('(max-width: 620px)')")
+  assert.ok(mqStart !== -1, 'LandingNav should listen to the 620px media query')
+  const mqEnd = landingNav.indexOf('\n  return (', mqStart)
+  const effect = landingNav.slice(mqStart, mqEnd === -1 ? undefined : mqEnd)
+  assert.match(effect, /if\s*\(\s*!event\.matches\s*\)\s*closeMenu\(false\)/, 'leaving the mobile query must close the menu without moving focus')
+  assert.match(effect, /addEventListener\('change'/, 'the media query listener must be registered')
+  assert.match(effect, /removeEventListener\('change'/, 'the media query listener must be cleaned up')
+  assert.doesNotMatch(landingNav, /isMobile/, 'no isMobile render gate: it would flash the desktop nav on first paint')
 })
