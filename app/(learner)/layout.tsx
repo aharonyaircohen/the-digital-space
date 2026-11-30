@@ -1,13 +1,8 @@
 import type { Metadata } from 'next'
 import '../tokens.css'
-import { headers } from 'next/headers'
 import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import type { ReactNode } from 'react'
-import { LearnerTheme } from './_components/learner-theme'
-import { isTdspaceStaging, localPreviewEnabled } from '../../staging/environment'
-import { learnerPrivatePreviewEnabled } from './_components/preview-config'
-
-const modeStorageKey = 'tdspace-preview-theme'
+import { LearnerTheme, themeModeStorageKey } from './_components/learner-theme'
 
 export const metadata: Metadata = {
   title: { default: 'המרחב הדיגיטלי', template: '%s | המרחב הדיגיטלי' },
@@ -15,11 +10,10 @@ export const metadata: Metadata = {
 }
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled((await headers()).get('host'))
-  return <html lang="he" dir="rtl" suppressHydrationWarning={preview}>
+  return <html lang="he" dir="rtl" suppressHydrationWarning>
     <body>
-      {preview && <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={modeStorageKey} />}
-      <LearnerTheme previewEnabled={preview}>{children}</LearnerTheme>
+      <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />
+      <LearnerTheme previewEnabled={true}>{children}</LearnerTheme>
     </body>
   </html>
 }

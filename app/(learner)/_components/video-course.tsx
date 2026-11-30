@@ -267,10 +267,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             onPlaying={cancelAutoNextIfPending} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
             position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
-            bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
+            bgcolor: 'var(--paper)', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
             '--mui-palette-text-primary': 'var(--ink)',
             '--mui-palette-text-secondary': 'var(--ink-muted)',
             '--focus': 'var(--focus-on-paper, #8c482b)',
+            '--tds-focus-ring': 'var(--focus-on-paper, #8c482b)',
           }}>
             <Typography id={`${uid}-auto-next`} component="p" sx={{ fontWeight: 700 }}>לשיעור הבא</Typography>
             <Typography component="p" variant="body2" color="text.secondary">{autoNext.lesson.title}</Typography>
@@ -295,7 +296,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
           <Button variant="contained" size="large" disabled={!ready}
             sx={{
-              bgcolor: 'background.default', color: 'primary.dark', minHeight: 56, px: 2.75,
+              bgcolor: 'var(--paper)', color: 'var(--ink)', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
               '&:hover': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, #e4ece7)', color: 'var(--tds-lesson-disabled-ink, #41635b)' },
             }}
