@@ -43,8 +43,8 @@ function Pill({score, selected}: {score: number; selected: boolean}) {
   }}>{score}</Box>
 }
 
-export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope}: {
-  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null
+export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope, preview}: {
+  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null; preview?: boolean
 }) {
   const router = useRouter()
   const [values, setValues] = useState<SurveyValue[]>(() => emptySurveyValues(questions))
@@ -93,6 +93,22 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       }
     }
     setInvalid({})
+    
+    if (preview) {
+      // Preview mode: run validation, then show thank-you state without network request.
+      // Skip is not offered in preview mode, so we always show thanks if validation passes.
+      sending.current = true
+      setBusy(true)
+      setError('')
+      // Simulate a brief delay for UX, then show thanks.
+      setTimeout(() => {
+        setThanks(true)
+        sending.current = false
+        setBusy(false)
+      }, 300)
+      return
+    }
+    
     sending.current = true
     setBusy(true)
     setError('')
@@ -222,7 +238,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
             endIcon={busy ? <CircularProgress size={18} color="inherit" aria-hidden="true" /> : undefined}>
             {busy ? 'שולח…' : copy.submitLabel}
           </Button>
-          {allowSkip && <Button type="submit" value="skip" formNoValidate disabled={busy}
+          {allowSkip && !preview && <Button type="submit" value="skip" formNoValidate disabled={busy}
             sx={{minHeight: 44, flex: '1 1 auto'}}>דילוג והמשך לקורס</Button>}
         </Stack>
       </Box>

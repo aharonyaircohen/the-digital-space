@@ -78,7 +78,7 @@ const report: Endpoint['handler'] = async req => {
   if (id === null || (scope !== 'course' && scope !== 'learner') || !Number.isInteger(page) || page < 1 || page > 100000 ||
     (exporting && scope !== 'course')) throw bad()
 
-  const scopeFilter = scope === 'course' ? 'c.id=$1' : 'u.id=$1'
+  const scopeFilter = scope === 'course' ? 'c.id=$1 AND NOT u.test_user' : 'u.id=$1'
   const label = scope === 'course' ? "concat_ws(' · ',u.name,u.email)" : 'c.title'
   const {rows} = await req.payload.db.pool.query(`WITH selected AS (
     SELECT e.user_id, e.course_id, ${label} AS label

@@ -132,6 +132,26 @@ export function surveyLearner(actor: {role: string; disabled?: boolean | null} |
   return actor?.role === 'learner' && !actor.disabled
 }
 
+export type PreviewStage = 'before' | 'after' | null
+
+/**
+ * Determines whether preview mode is active and which stage to preview.
+ * Only test users (role learner, not disabled, testUser === true) can use preview mode.
+ * Returns the preview stage ('before' | 'after') or null if preview is not active.
+ */
+export function resolvePreviewStage(
+  previewParam: string | null | undefined,
+  user: {role?: string | null; disabled?: boolean | null; testUser?: boolean | null} | null | undefined,
+): PreviewStage {
+  if (!user || user.role !== 'learner' || user.disabled || user.testUser !== true) {
+    return null
+  }
+  if (previewParam === 'before' || previewParam === 'after') {
+    return previewParam
+  }
+  return null
+}
+
 export function surveyEvent(stage: Stage, userId: number, courseId: number) {
   const type = stage === 'before' ? 'survey_before_submitted' : 'survey_after_submitted'
   return {type, key: `${type}:${userId}:${courseId}`}

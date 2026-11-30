@@ -90,7 +90,7 @@ export const googleLearnerStrategy: AuthStrategy = {
     const {docs} = await payload.find({collection: 'users', where: {and: [
       {id: {equals: id}}, {role: {equals: 'learner'}}, {disabled: {equals: false}}, {googleSubject: {exists: true}},
     ]}, depth: 0, limit: 1, overrideAccess: true,
-    select: {email: true, role: true, disabled: true, createdAt: true, updatedAt: true}})
+    select: {email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
     return {user: docs[0] ? {...docs[0], collection: 'users', _strategy: 'google-learner-session'} : null}
   },
 }

@@ -4,9 +4,12 @@ import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
+import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import {
@@ -21,23 +24,37 @@ import { LearnerLoading } from '../../_components/learner-loading'
 
 export const dynamic = 'force-dynamic'
 
+// Only for team test users: quick links to the survey previews (never saved, never counted).
+function TestUserTools({courseId}: {courseId: number}) {
+  return <Paper variant="outlined" sx={{mb: 2, p: {xs: 2, sm: 3}}}>
+    <Typography component="strong" variant="body1" sx={{fontWeight: 700, mb: 1, display: 'block'}}>כלי בדיקה</Typography>
+    <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} sx={{minHeight: 44}}>
+      <Button component="a" variant="outlined" href={`/learn/${courseId}/survey?preview=before`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון פתיחה</Button>
+      <Button component="a" variant="outlined" href={`/learn/${courseId}/survey?preview=after`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון סיום</Button>
+    </Stack>
+  </Paper>
+}
+
 async function CourseContent({
   session,
   course,
   lessons,
   videoLessons,
   initialLessonId,
+  isTestUser,
 }: {
   session: Awaited<ReturnType<typeof learnerSession>>
   course: Awaited<ReturnType<typeof enrolledCourse>>
   lessons: Awaited<ReturnType<typeof orderedLessons>>
   videoLessons: Array<{ id: number; title: string; videoId: string }>
   initialLessonId: number | undefined
+  isTestUser: boolean
 }) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
+    {isTestUser && <TestUserTools courseId={course.id} />}
     <CourseSurvey courseId={course.id} stage="before" questions={survey.beforeQuestions} version={survey.versions.before} allowSkip={survey.allowSkip} envelope={survey.envelopes.before} />
   </PortalFrame>
   const comparison = survey?.afterSubmitted
@@ -58,6 +75,7 @@ async function CourseContent({
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
+    {isTestUser && <TestUserTools courseId={course.id} />}
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {comparison && <SurveyComparisonSection comparison={comparison} />}
@@ -82,6 +100,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     ? `/learn/${id}/${explicit}` : `/learn/${id}`
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
+  const isTestUser = session.user.testUser === true
 
   // Load lessons for every enrolled course before Suspense boundary.
   const lessons = await orderedLessons(session, course.id)
@@ -106,6 +125,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
         lessons={lessons}
         videoLessons={videoLessons}
         initialLessonId={initialLessonId}
+        isTestUser={isTestUser}
       />
     </Suspense>
   )
