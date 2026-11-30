@@ -32,9 +32,11 @@ export const EmailSuppressions: CollectionConfig = {
   },
   access: {read: admin, create: admin, update: deny, delete: deny},
   hooks: {
-    afterError: [async ({error}) => {
+    afterError: [({error}) => {
       if (!isActiveEmailUniqueError(error)) return
-      throw new APIError('הכתובת כבר ברשימת החסימה.', 409, null, true)
+      // routeError runs this hook for REST/GraphQL requests. Returning the response keeps the
+      // 409 and public Hebrew message instead of letting a raw 23505 escape.
+      return {response: {message: 'הכתובת כבר ברשימת החסימה.', errors: []}, status: 409}
     }],
     beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (!data) return data

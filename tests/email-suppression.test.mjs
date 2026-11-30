@@ -4,7 +4,10 @@ import {
   latestMarketingOptInByEmail,
   pickLatestMarketingOptInByEmail,
 } from '../landing/marketing-opt-in.ts'
-import {normalizeEmailAddress} from '../emails/normalize-address.ts'
+import {
+  createNormalizeEmailAddressFunctionSql, createSuppressionAddressLockSql,
+  lockSuppressionAddressSql, normalizeEmailAddress, suppressionLockNamespace, tryLockSuppressionAddressSql,
+} from '../emails/normalize-address.ts'
 import {activeSuppressionSql, emailPattern, isSuppressionReason, normalizeSuppressionEmail} from '../emails/suppression.ts'
 
 test('suppression emails are normalized and reasons are allowlisted', () => {
@@ -62,4 +65,17 @@ test('JS email normalization strips ASCII whitespace and ASCII case only', () =>
   assert.equal(normalizeEmailAddress('\u00A0User@Example.INVALID\u00A0'), '\u00A0user@example.invalid\u00A0')
   // Non-ASCII letters stay unchanged so JS and SQL cannot diverge on Unicode case.
   assert.equal(normalizeEmailAddress('İÉß@Example.INVALID'), 'İÉß@example.invalid')
+})
+
+test('suppression SQL helpers share one namespace and install the lock trigger', () => {
+  const namespace = String(suppressionLockNamespace)
+  assert.equal(namespace, '2026113012')
+  assert.match(createNormalizeEmailAddressFunctionSql, /CREATE OR REPLACE FUNCTION normalize_email_address/)
+  assert.match(createNormalizeEmailAddressFunctionSql, /translate\(regexp_replace/)
+  assert.match(createSuppressionAddressLockSql, /CREATE OR REPLACE FUNCTION lock_email_suppression_address/)
+  assert.match(createSuppressionAddressLockSql, /BEFORE INSERT OR UPDATE ON "email_suppressions"/)
+  assert.match(createSuppressionAddressLockSql, new RegExp(`pg_advisory_xact_lock\\(${namespace}::int`))
+  assert.match(lockSuppressionAddressSql, new RegExp(`pg_advisory_xact_lock\\(${namespace}::int`))
+  assert.match(tryLockSuppressionAddressSql, new RegExp(`pg_try_advisory_xact_lock\\(${namespace}::int`))
+  assert.match(tryLockSuppressionAddressSql, /AS locked/)
 })

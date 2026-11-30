@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict'
-import { inspect } from 'node:util'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import config from '../payload.config'
 import type { EmailConfig } from '../emails/config'
 import { logProvider, type EmailProvider, type SendResult } from '../emails/provider'
 import {
   addSuppression, clearSuppression, countActiveSuppressions, findActiveSuppression,
 } from '../emails/suppression'
-import { normalizeEmailAddress } from '../emails/normalize-address'
-import { isActiveEmailUniqueError } from '../emails/suppression-collection'
-import { workEmails } from '../emails/worker'
+import { lockSuppressionAddressSql, normalizeEmailAddress } from '../emails/normalize-address'
+import { holdInterruptedSends, stuckSendingMinutes, workEmails } from '../emails/worker'
 import { buildPayersCsv } from '../landing/export'
 import { latestMarketingOptInByEmail, marketingOptInVersion, marketingOptInWording } from '../landing/marketing-opt-in'
 import { enrollStudent } from '../students/postgres'
@@ -171,8 +169,69 @@ try {
   assert.equal(raceSend.status, 'skipped')
   assert.equal(raceSend.last_error, 'suppressed')
 
-  // Collection creates take the same table trigger lock. A concurrent pair for one
-  // address must not leave two active rows, and the loser is a conflict rather than a partial write.
+  // The REST collection route runs afterError, so a duplicate must surface as a public 409 with
+  // the Hebrew message rather than a raw 23505 or a 400 ValidationError. Local API skips that
+  // hook, so use Payload's REST handler directly (no Next server). Production blocks creating an
+  // admin except through create-admin, so log in as that bootstrap admin.
+  const restAdminEmail = process.env.ADMIN_EMAIL || 'admin@proof.invalid'
+  const restAdminPassword = process.env.ADMIN_PASSWORD || process.env.PROOF_ADMIN_PASSWORD
+  assert.ok(restAdminPassword, 'PROOF_ADMIN_PASSWORD is required for the collection 409 test')
+  const {token} = await payload.login({collection: 'users', data: {email: restAdminEmail, password: restAdminPassword}})
+  const restHeaders = new Headers({
+    'content-type': 'application/json', authorization: `JWT ${token}`, origin: settings.serverURL!,
+  })
+  const restCreateSuppression = async (email: string, note: string) => {
+    const response = await handleEndpoints({
+      config,
+      path: '/admin/api/email-suppressions',
+      request: new Request(`${settings.serverURL!}/admin/api/email-suppressions`, {
+        method: 'POST', headers: restHeaders, body: JSON.stringify({email, reason: 'manual', note}),
+      }),
+    })
+    const body = await response.json() as {
+      email?: string; message?: string; doc?: {email?: string}; errors?: Array<{message?: string}>
+    }
+    const message = body.message ?? body.errors?.[0]?.message
+    if (!response.ok) {
+      const error = new Error(String(message ?? `REST create failed (${response.status})`)) as Error & {status?: number}
+      error.status = response.status
+      throw error
+    }
+    return {email: body.email ?? body.doc?.email, message}
+  }
+  const restEmail = `s4-rest-${stamp}@example.invalid`
+  const restCreated = await restCreateSuppression(restEmail, 'מסלול REST')
+  assert.equal(restCreated.email, restEmail)
+  await assert.rejects(
+    restCreateSuppression(`  ${restEmail.toUpperCase()}  `, 'כפילות REST'),
+    (error: Error & {status?: number}) => error?.status === 409 && error.message === 'הכתובת כבר ברשימת החסימה.',
+  )
+
+  // A collection write must wait on the same advisory lock dispatch takes. Hold it on a second
+  // connection, confirm the create has not settled during a short wait, then let it through.
+  const waitEmail = `s4-collection-lock-${stamp}@example.invalid`
+  const holder = await db.connect()
+  let holderOpen = true
+  try {
+    await holder.query('BEGIN')
+    await holder.query(lockSuppressionAddressSql, [waitEmail])
+    const creating = payload.create({collection: 'email-suppressions', overrideAccess: true,
+      data: {email: waitEmail, reason: 'manual', note: 'ממתין למנעול'}})
+    const settled = await Promise.race([
+      creating.then(() => 'settled', () => 'settled'),
+      new Promise<'waiting'>(resolve => setTimeout(() => resolve('waiting'), 250)),
+    ])
+    assert.equal(settled, 'waiting', 'a collection write must wait on the dispatch lock')
+    await holder.query('COMMIT')
+    holderOpen = false
+    const created = await creating as {email: string}
+    assert.equal(created.email, waitEmail)
+  } finally {
+    if (holderOpen) await holder.query('ROLLBACK').catch(() => {})
+    holder.release()
+  }
+
+  // A concurrent pair for one address is still a uniqueness invariant: exactly one active row.
   const collectionEmail = `s4-collection-${stamp}@example.invalid`
   const collectionAttempts = await Promise.allSettled([
     payload.create({collection: 'email-suppressions', overrideAccess: true,
@@ -180,13 +239,8 @@ try {
     payload.create({collection: 'email-suppressions', overrideAccess: true,
       data: {email: collectionEmail, reason: 'manual', note: 'מסלול אוסף'}}),
   ])
-  const accepted = collectionAttempts.filter(item => item.status === 'fulfilled')
-  const rejected = collectionAttempts.filter(item => item.status === 'rejected')
-  assert.equal(accepted.length, 1)
-  assert.equal(rejected.length, 1)
-  const rejectedError = (rejected[0] as PromiseRejectedResult).reason
-  const rejectedStatus = (rejectedError as {status?: number} | null)?.status
-  assert.ok(rejectedStatus === 409 || isActiveEmailUniqueError(rejectedError), inspect(rejectedError, {depth: 6}))
+  assert.equal(collectionAttempts.filter(item => item.status === 'fulfilled').length, 1)
+  assert.equal(collectionAttempts.filter(item => item.status === 'rejected').length, 1)
   const {rows: collectionRows} = await db.query('SELECT id FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL', [collectionEmail])
   assert.equal(collectionRows.length, 1)
 
@@ -243,7 +297,58 @@ try {
   assert.equal(dedupeSend.last_error, 'resend_window_passed')
   assert.equal(dedupeSend.delivery_uncertain, true)
 
-  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, collection races stay unique, deadlines rechecked after the lock, JS and SQL normalize agree.')
+  // Recovery can move a claimed row to 'unknown' while the worker waits for the address lock.
+  // The worker must verify ownership after taking the lock and leave recovery's result alone.
+  // A dedicated course keeps this from also claiming the earlier welcome/window templates.
+  const stuckCourse = await payload.create({collection: 'courses', data: {
+    title: 'S4 stuck ' + stamp, format: 'video', state: 'draft', slug: 's4-stuck-' + stamp,
+  }})
+  await payload.create({collection: 'lessons', data: {course: stuckCourse.id, title: 'S4 stuck lesson', position: 1, state: 'published',
+    youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+  await payload.update({collection: 'courses', id: stuckCourse.id, data: {state: 'published'}})
+  await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+    course: stuckCourse.id, key: 'stuck-lock', title: 'Stuck lock', trigger: 'enrollment', status: 'approved',
+    subject: 'תקוע', body: 'גוף',
+  }})
+  const stuckEmail = `s4-stuck-${stamp}@example.invalid`
+  const stuckId = (await enrollStudent(db, {email: stuckEmail, name: 'תקוע', source: 'manual', courseIds: [stuckCourse.id]})).studentId!
+  const stuckHolder = await db.connect()
+  const releaseState: {promise: Promise<void> | null} = {promise: null}
+  try {
+    await stuckHolder.query('BEGIN')
+    await stuckHolder.query(lockSuppressionAddressSql, [stuckEmail])
+    const stuckStart = Date.now()
+    const stuckClock = stuckStart
+    const stuckProvider = fakeProvider()
+    await workEmails(db, {...settings, allowlist: [stuckEmail]}, stuckProvider.provider,
+      new Date(stuckStart), () => new Date(stuckClock), {
+        afterClaim: async claim => {
+          if (normalizeEmailAddress(claim.email) !== stuckEmail) return
+          await db.query(`UPDATE email_sends SET updated_at=now() - interval '${stuckSendingMinutes + 1} minutes' WHERE id=$1`, [claim.id])
+          await holdInterruptedSends(db)
+          // Keep the lock held briefly after afterClaim returns so the worker really enters the
+          // bounded lock wait, without an unbounded sleep in the test.
+          releaseState.promise = (async () => {
+            await new Promise<void>(resolve => setTimeout(resolve, 60))
+            await stuckHolder.query('COMMIT')
+          })()
+        },
+      })
+    if (releaseState.promise) await releaseState.promise
+    assert.deepEqual(stuckProvider.sent, [])
+    const {rows: [stuckSend]} = await db.query<{status: string; last_error: string | null; delivery_uncertain: boolean}>(
+      `SELECT s.status, s.last_error, s.delivery_uncertain FROM email_sends s
+       JOIN course_emails t ON t.id=s.course_email_id WHERE s.user_id=$1 AND t.key=$2`, [stuckId, 'stuck-lock'])
+    assert.equal(stuckSend.status, 'unknown')
+    assert.equal(stuckSend.last_error, 'interrupted')
+    assert.equal(stuckSend.delivery_uncertain, true)
+  } finally {
+    if (releaseState.promise) await releaseState.promise.catch(() => {})
+    else await stuckHolder.query('ROLLBACK').catch(() => {})
+    stuckHolder.release()
+  }
+
+  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, collection 409 and lock wait, recovery after claim is not overwritten, deadlines rechecked after the lock, JS and SQL normalize agree.')
 } finally {
   await payload.destroy()
 }

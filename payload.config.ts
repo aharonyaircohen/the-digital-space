@@ -28,7 +28,7 @@ import { emailEndpoints } from './emails/endpoints'
 import { suppressionEndpoints } from './emails/suppression-endpoints'
 import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
 import { readAppConfig } from './staging/environment'
-import { ensureNormalizeEmailAddressFunction } from './emails/normalize-address'
+import { ensureEmailSuppressionSql } from './emails/normalize-address'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
@@ -36,9 +36,9 @@ export default buildConfig({
   logger: payloadLogger,
   onInit: async payload => {
     applyPasswordSessionPolicy(payload)
-    // Schema-push local databases never run migrations, so bootstrap the SQL function there.
-    // Staging/production get it from migrations/20261130_012000_email_suppressions.ts.
-    if (mode === 'local') await ensureNormalizeEmailAddressFunction(payload.db.pool)
+    // Schema-push local databases never run migrations, so bootstrap the SQL function and
+    // dispatch-lock trigger there. Staging/production get both from the migration.
+    if (mode === 'local') await ensureEmailSuppressionSql(payload.db.pool)
   },
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
