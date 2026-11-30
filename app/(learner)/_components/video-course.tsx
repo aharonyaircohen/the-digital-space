@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -25,6 +26,15 @@ import { BackTo } from './back-to'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
+import {
+  parseLessonFromSearch,
+  decideHistoryAction,
+  buildLessonUrl,
+  computeSelectedIndex,
+  getNextLesson,
+  resolveSelectedLesson,
+  shouldAdvanceAutoNext,
+} from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 
 type VideoLesson = { id: number; title: string; videoId: string }
@@ -48,24 +58,33 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   useEffect(() => { if (desktop) setLessonsOpen(false) }, [desktop])
   const playerHeading = useRef<HTMLHeadingElement>(null)
   const storageKey = videoSelectionKey(learnerId, courseId)
-  const [choice, setChoice] = useState<{ key: string; id: number }>()
   const [activeKey, setActiveKey] = useState<string>()
   const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
   const [captureClock] = useState(createPlaybackCaptureClock)
   const [savedPositions, setSavedPositions] = useState(playbackSeconds)
+  const router = useRouter()
+  const searchParams = useSearchParams()
   // Restore after hydration without loading YouTube or mutating storage.
   const restored = useSyncExternalStore(subscribeToHydration,
     () => initialLessonId ?? readVideoSelection(storageKey),
     () => initialLessonId ?? null)
 
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
-  const selected = available.find(({ id }) => id === (choice?.key === storageKey ? choice.id : restored)) ?? available[0]
+  const urlLesson = parseLessonFromSearch(searchParams)
+  const hasUrlLessonParam = searchParams.has('lesson')
+
+  // Committed search params select the lesson; restoration is only a no-param fallback.
+  const selected = resolveSelectedLesson(urlLesson, restored, available)
   const selectedId = selected?.id
+
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
   const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
   const cancelAutoNext = useRef<HTMLButtonElement>(null)
   const nextLessonButton = useRef<HTMLButtonElement>(null)
+  const hasHydratedWithUrl = useRef(hasUrlLessonParam)
+  // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
+  const autoNextStartingLessonId = useRef<number | null>(null)
 
   const cancelAutoNextAndRestoreFocus = useCallback(() => {
     setAutoNext(null)
@@ -78,8 +97,18 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
 
   function choose(lesson: VideoLesson, fromDrawer = false) {
     setAutoNext(null)
-    setChoice({ key: storageKey, id: lesson.id })
     rememberVideoSelection(storageKey, lesson.id)
+
+    // Update URL to reflect the selection
+    const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
+    if (action === 'push') {
+      router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
+    } else if (action === 'replace') {
+      router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
+      hasHydratedWithUrl.current = true
+    }
+    // action === 'none' means URL already matches; do nothing
+
     if (fromDrawer) {
       restoreLesson.current = lesson.id !== selectedId
       setLessonsOpen(false)
@@ -87,6 +116,17 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       window.requestAnimationFrame(() => playerHeading.current?.focus())
     }
   }
+
+  // On first hydration without ?lesson=, replace the URL with the selected lesson
+  // so the page can be bookmarked. This runs once after hydration.
+  useEffect(() => {
+    if (!ready) return
+    if (!hasUrlLessonParam && !hasHydratedWithUrl.current && selectedId != null) {
+      router.replace(buildLessonUrl(courseId, selectedId), { scroll: false })
+      hasHydratedWithUrl.current = true
+    }
+  }, [ready, hasUrlLessonParam, courseId, selectedId, router])
+
   useEffect(() => {
     if (autoNext) cancelAutoNext.current?.focus()
   }, [autoNext])
@@ -103,36 +143,72 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   }, [autoNext, cancelAutoNextAndRestoreFocus])
   useEffect(() => {
     if (!autoNext) return
+    // autoNextStartingLessonId.current is set in handleEnded() when the countdown is armed.
+    // It holds the lesson that ENDED (the starting lesson), not the destination.
     const tick = () => {
       const now = Date.now()
+      // Cancel if the selected lesson is no longer the one that started the countdown.
+      if (!shouldAdvanceAutoNext(selected, autoNextStartingLessonId.current)) {
+        setAutoNext(null)
+        autoNextStartingLessonId.current = null
+        return
+      }
       if (autoNextReady(autoNext.deadline, now, false)) {
         const lesson = autoNext.lesson
         setAutoNext(null)
-        setChoice({ key: storageKey, id: lesson.id })
+        autoNextStartingLessonId.current = null
         rememberVideoSelection(storageKey, lesson.id)
         setActiveKey(storageKey)
+        // Update URL for auto-next advancement
+        const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
+        if (action === 'push') {
+          router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
+        } else if (action === 'replace') {
+          router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
+          hasHydratedWithUrl.current = true
+        }
         window.requestAnimationFrame(() => playerHeading.current?.focus())
         return
       }
       setAutoNextLeft(autoNextRemaining(autoNext.deadline, now))
     }
     const timer = setInterval(tick, 250)
-    return () => clearInterval(timer)
-  }, [autoNext, storageKey])
+    return () => {
+      clearInterval(timer)
+      autoNextStartingLessonId.current = null
+    }
+  }, [autoNext, storageKey, urlLesson, hasUrlLessonParam, courseId, router, selected])
 
-  if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
   const active = activeKey === storageKey
-  const number = available.findIndex(({ id }) => id === selected.id) + 1
-  const nextLesson = available[number]
+
+  // Compute number and nextLesson unconditionally using pure helpers that handle undefined selected.
+  // This keeps all hooks unconditional (before any early return).
+  const number = computeSelectedIndex(available, selected)
+  const nextLesson = getNextLesson(available, selected)
+
+  // Prefetch the next lesson's URL for faster navigation
+  useEffect(() => {
+    if (nextLesson) {
+      router.prefetch(buildLessonUrl(courseId, nextLesson.id))
+    }
+  }, [nextLesson, courseId, router])
+
+  // Empty state: no playable recordings — render after all hooks.
+  if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
 
   function handleEnded() {
+    if (!selected) return
     const plan = autoNextPlan(!!nextLesson, Date.now())
     if (!plan || !nextLesson) return
+    // Record the lesson that just ended (the starting lesson), so we can cancel
+    // if the user changes selection before the countdown expires.
+    autoNextStartingLessonId.current = selected.id
     setAutoNextLeft(AUTO_NEXT_SECONDS)
     setAutoNext({ lesson: nextLesson, deadline: plan.deadline })
   }
 
   function lessonList(fromDrawer: boolean) {
+    if (!selected) return null
     const label = `${uid}-lessons-${fromDrawer ? 'drawer' : 'desktop'}`
     return <Box component="ol" aria-labelledby={label} sx={{
       m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.25,
@@ -225,8 +301,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             }}
             onClick={() => {
             setActiveKey(storageKey)
-            setChoice({ key: storageKey, id: selected.id })
-            rememberVideoSelection(storageKey, selected.id)
+            // "לצפייה בשיעור" activates the current recording — must not add a history entry
             window.requestAnimationFrame(() => playerHeading.current?.focus())
           }}>
             לצפייה בשיעור

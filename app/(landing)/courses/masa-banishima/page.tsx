@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     locale: 'he_IL',
     siteName: landingTitle,
     title: landingTitle,
-    description: 'שבעה ערבים רצופים של נשימה ושקט, במפגשים חיים אונליין. אין צורך בניסיון קודם.',
+    description: 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.',
     url: canonical,
     images: [{
       url: image,
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: landingTitle,
-    description: 'שבעה ערבים רצופים של נשימה ושקט, במפגשים חיים אונליין. אין צורך בניסיון קודם.',
+    description: 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.',
     images: [{url: image, alt: 'מסע בנשימה — שבעה ערבים של נשימה ושקט. איור קווי בגוני ירוק וזהב על רקע כהה.'}],
   },
 }
@@ -68,7 +68,7 @@ export default function MasaBanishimaLanding() {
                 <p>מה אם הנשימה היא הדרך להיכנס אליו?</p>
               </div>
               <h1 id="title">כניסה לשקט דרך הנשימה</h1>
-              <p className="hero-sub">תהליך חווייתי מדורג ומעמיק של עבודת נשימה, בשבעה ערבים רצופים במפגשים חיים אונליין.</p>
+              <p className="hero-sub">אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין.</p>
               <a className="button primary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
               <a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a> : null}
@@ -83,21 +83,23 @@ export default function MasaBanishimaLanding() {
           </div>
         </section>
 
-        <section className="results-summary" id="results-summary" aria-labelledby="results-summary-title">
-          <div className="frame summary-grid">
-            <h2 id="results-summary-title">תוצאות מהמחזור הקודם</h2>
-              <aside className="hero-evidence" aria-labelledby="evidence-caption">
-                <table>
-                  <caption id="evidence-caption">ציונים ממוצעים לפי דיווח עצמי של 5 משתתפים מהמחזור הקודם</caption>
-                  <thead><tr><th scope="col">מדד</th><th scope="col">פתיחה</th><th scope="col">יום עד יומיים אחרי האתגר</th></tr></thead>
-                  <tbody>
-                    <tr className="evidence-primary"><th scope="row">רוגע ושקט פנימי</th><td><data value="6" dir="ltr">6</data></td><td><data value="8.8" dir="ltr">8.8</data></td></tr>
-                    <tr><th scope="row">איכות השינה</th><td><data value="6.4" dir="ltr">6.4</data></td><td><data value="8.2" dir="ltr">8.2</data></td></tr>
-                    <tr><th scope="row">חיוניות ואנרגיה</th><td><data value="7" dir="ltr">7</data></td><td><data value="8.4" dir="ltr">8.4</data></td></tr>
-                  </tbody>
-                </table>
-                <div className="evidence-foot"><p>ציונים מצרפיים</p><a href="#previous-challenge">לגרף השבועי המלא</a></div>
-              </aside>
+        <section className="journey" id="journey" aria-labelledby="journey-title">
+          <div className="frame">
+            <div className="journey-head" data-reveal>
+              <div><p className="label"><span className="pin"></span> המסגרת</p><h2 id="journey-title">שבעה ערבים.<br /><span>מסע אחד.</span></h2></div>
+              <div className="journey-copy">
+                <p>«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. «אתגר מסע בנשימה» הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.</p>
+                <p>זו לא הרפיה. נושמים באופן פעיל ועוצמתי, בתהליך מדורג שנבנה ערב אחרי ערב, ובכל פעם נכנסים עמוק יותר. משם נכנסים לדממה, ובסוף חוזרים בהדרגה לשגרה.</p>
+                <p>עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לדלג על חלק או לעצור בכל רגע.</p>
+                <p>למה שבעה ערבים ברצף? אחרי הרבה תהליכים, טיפולים, קורסים ומחקר, ראיתי שוב ושוב שרגיעה שאחרי מפגש חד־פעמי נוטה להתפוגג מהר. לכן כאן לא עושים תהליך אחד. חוזרים כל ערב, שבוע שלם, כדי שהשקט ייעשה מוכר יותר.</p>
+                <p>נפגשים בכל ערב, עד שעה, בתרגול קבוצתי חי. ההסברים וההנחיה מתאימים גם למי שלא תרגל נשימה בעבר.</p>
+              </div>
+            </div>
+            <div className="ribbon" aria-hidden="true">
+              <svg viewBox="0 0 1080 154" preserveAspectRatio="none"><path className="ribbon-muted" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><path className="ribbon-line" pathLength="1" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><g><circle cx="35" cy="99" r="6"/><circle cx="202" cy="52" r="6"/><circle cx="369" cy="106" r="6"/><circle cx="536" cy="58" r="6"/><circle cx="714" cy="89" r="6"/><circle cx="884" cy="50" r="6"/><circle cx="1045" cy="80" r="6"/></g></svg>
+              <ol><li>01</li><li>02</li><li>03</li><li>04</li><li>05</li><li>06</li><li>07</li></ol>
+            </div>
+            <div className="journey-foot" data-reveal><p>לא צריך להגיע רגוע כדי להתחיל.</p><a href="#faq">שאלות לפני שמתחילים <span aria-hidden="true">↙</span></a></div>
           </div>
         </section>
 
@@ -108,22 +110,15 @@ export default function MasaBanishimaLanding() {
             </div>
             <div className="practice-stage">
               <div className="practice-swatch" aria-hidden="true"><svg viewBox="0 0 400 130" fill="none"><path d="M-15 98C74 98 88 28 166 28s95 70 158 70 73-27 101-27"/><path d="M-15 108C86 108 92 46 166 46s93 62 158 62 74-26 101-26"/><path d="M-15 118C92 118 99 64 166 64s91 54 158 54 75-25 101-25"/><circle cx="166" cy="28" r="5"/><circle cx="325" cy="98" r="4"/></svg></div>
-              <p>יאיר מסביר על עבודת הנשימה ומנחה תרגול קבוצתי בשידור חי אונליין, ואתם מתרגלים יחד איתו. אין צורך בניסיון קודם, ואפשר להשתתף בקצב שלכם, להישאר בנשימה טבעית או לעצור.</p>
+              <p>יאיר מסביר על עבודת הנשימה ומנחה תרגול קבוצתי בשידור חי אונליין, ואתם מתרגלים יחד איתו. זו עבודת נשימה פעילה ומעמיקה. אין צורך בניסיון קודם. עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע.</p>
             </div>
           </div>
         </section>
 
-        <section className="journey" id="journey" aria-labelledby="journey-title">
-          <div className="frame">
-            <div className="journey-head" data-reveal>
-              <div><p className="label"><span className="pin"></span> המסגרת</p><h2 id="journey-title">שבעה ערבים.<br /><span>מסע אחד.</span></h2></div>
-              <p>נפגשים בכל ערב, עד שעה, בתרגול קבוצתי חי. ההסברים וההנחיה מתאימים גם למי שלא תרגל נשימה בעבר.</p>
-            </div>
-            <div className="ribbon" aria-hidden="true">
-              <svg viewBox="0 0 1080 154" preserveAspectRatio="none"><path className="ribbon-muted" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><path className="ribbon-line" pathLength="1" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><g><circle cx="35" cy="99" r="6"/><circle cx="202" cy="52" r="6"/><circle cx="369" cy="106" r="6"/><circle cx="536" cy="58" r="6"/><circle cx="714" cy="89" r="6"/><circle cx="884" cy="50" r="6"/><circle cx="1045" cy="80" r="6"/></g></svg>
-              <ol><li>01</li><li>02</li><li>03</li><li>04</li><li>05</li><li>06</li><li>07</li></ol>
-            </div>
-            <div className="journey-foot" data-reveal><p>לא צריך להגיע רגוע כדי להתחיל.</p><a href="#faq">שאלות לפני שמתחילים <span aria-hidden="true">↙</span></a></div>
+        <section className="guide" aria-labelledby="guide-title">
+          <div className="frame guide-grid">
+            <div data-reveal><p className="label"><span className="pin"></span> למי זה מתאים</p><h2 id="guide-title">גם אם זו<br /><span>הפעם הראשונה.</span></h2></div>
+            <div className="guide-copy" data-reveal><p>אם הימים שלך עמוסים וקשה לך לעבור מהם לשקט, אפשר להתחיל כאן. זו עבודת נשימה פעילה ומעמיקה, לא הרפיה, ואין צורך בניסיון קודם. לא צריך להגיע עם ציפייה להרגיש משהו מסוים.</p><div className="guide-note"><span className="guide-mark" aria-hidden="true">י</span><div><strong>יאיר</strong><p>מנחה את שבעת המפגשים</p></div></div></div>
           </div>
         </section>
 
@@ -144,44 +139,50 @@ export default function MasaBanishimaLanding() {
         </section>
         ) : null}
 
+        <section id="research" aria-labelledby="research-title" className="guide">
+          <div className="frame guide-grid">
+            <div data-reveal>
+              <p className="label"><span className="pin"></span> מה אומר המחקר</p>
+              <h2 id="research-title">מה אומר המחקר</h2>
+            </div>
+            <div className="guide-copy" data-reveal>
+              <p>המחקרים שאספנו לא בדקו את «דממה חיה» עצמה, אבל הם נוגעים ברכיבים שלה.</p>
+              <p><a href="https://aharonyaircohen.github.io/breath-and-silence-site/" target="_blank" rel="noopener noreferrer">לאתר המחקרים <span aria-hidden="true">↗</span></a></p>
+            </div>
+          </div>
+        </section>
+
         <section className="previous-results" id="previous-results" aria-labelledby="results-title">
           <div className="frame">
             <header className="results-intro" data-reveal>
               <p className="label"><span className="pin"></span> תוצאות קודמות</p>
               <h2 id="results-title">מה דיווחו המשתתפים</h2>
-              <p>הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא ״דממה חיה״. היום הוא נקרא ״מסע בנשימה״.</p>
+              <p>הגרפים מציגים תוצאות מצרפיות של שאלונים שמילאו המשתתפים כשהתהליך נקרא ״דממה חיה״. היום הוא נקרא ״מסע בנשימה״. זה דיווח עצמי ממדגם קטן, ואינו מוכיח מה יקרה במחזור הזה.</p>
             </header>
             <article className="result-group" aria-labelledby="previous-immediate">
               <h3 id="previous-immediate">מיד אחרי תרגול</h3>
-              <p className="result-count">סך הכול השוואות: 7</p>
+              <p className="result-count">7 זוגות של דירוג לפני ואחרי תרגול</p>
               <ul className="result-legend" aria-hidden="true"><li className="result-opening">פתיחה</li><li className="result-ending">מיד בסיום התרגול</li></ul>
               <ul className="result-measures">
               <li className="result-measure"><h4>דירוג סטרס ממוצע</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="67" height="10" rx="1" /></svg><data value="6.7">6.7</data></dd></div><div className="result-bar"><dt className="result-sr">מיד בסיום התרגול</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="33" height="10" rx="1" /></svg><data value="3.3">3.3</data></dd></div></dl></li></ul>
             </article>
             <article className="result-group" aria-labelledby="previous-challenge">
               <h3 id="previous-challenge">אחרי שבוע האתגר</h3>
-              <p className="result-count">סך הכול משתתפים: 5</p>
+              <p className="result-count">סך הכול משתתפים: 6</p>
               <ul className="result-legend" aria-hidden="true"><li className="result-opening">פתיחה</li><li className="result-ending">יום עד יומיים אחרי האתגר</li></ul>
               <ul className="result-measures">
-              <li className="result-measure"><h4>רוגע ושקט פנימי</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="60" height="10" rx="1" /></svg><data value="6">6</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="88" height="10" rx="1" /></svg><data value="8.8">8.8</data></dd></div></dl></li>
-              <li className="result-measure"><h4>הרגשה רגשית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="68" height="10" rx="1" /></svg><data value="6.8">6.8</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="86" height="10" rx="1" /></svg><data value="8.6">8.6</data></dd></div></dl></li>
-              <li className="result-measure"><h4>איכות השינה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="64" height="10" rx="1" /></svg><data value="6.4">6.4</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
-              <li className="result-measure"><h4>נינוחות בגוף</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="74" height="10" rx="1" /></svg><data value="7.4">7.4</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="88" height="10" rx="1" /></svg><data value="8.8">8.8</data></dd></div></dl></li>
-              <li className="result-measure"><h4>חיוניות ואנרגיה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="84" height="10" rx="1" /></svg><data value="8.4">8.4</data></dd></div></dl></li>
-              <li className="result-measure"><h4>בהירות מחשבתית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
-              <li className="result-measure"><h4>נוחות הנשימה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
-              <li className="result-measure"><h4>ריכוז</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="72" height="10" rx="1" /></svg><data value="7.2">7.2</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
-              <li className="result-measure"><h4>הרגשה גופנית כללית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="78" height="10" rx="1" /></svg><data value="7.8">7.8</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="80" height="10" rx="1" /></svg><data value="8">8</data></dd></div></dl></li></ul>
-              <p className="result-note">בהרגשה גופנית כללית נכללו 4 משתתפים שענו בשני השאלונים.</p>
+              <li className="result-measure"><h4>רוגע ושקט פנימי</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="62" height="10" rx="1" /></svg><data value="6.2">6.2</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="85" height="10" rx="1" /></svg><data value="8.5">8.5</data></dd></div></dl></li>
+              <li className="result-measure"><h4>הרגשה רגשית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="83" height="10" rx="1" /></svg><data value="8.3">8.3</data></dd></div></dl></li>
+              <li className="result-measure"><h4>איכות השינה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="67" height="10" rx="1" /></svg><data value="6.7">6.7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="80" height="10" rx="1" /></svg><data value="8">8</data></dd></div></dl></li>
+              <li className="result-measure"><h4>נינוחות בגוף</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="72" height="10" rx="1" /></svg><data value="7.2">7.2</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="83" height="10" rx="1" /></svg><data value="8.3">8.3</data></dd></div></dl></li>
+              <li className="result-measure"><h4>חיוניות ואנרגיה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="68" height="10" rx="1" /></svg><data value="6.8">6.8</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="83" height="10" rx="1" /></svg><data value="8.3">8.3</data></dd></div></dl></li>
+              <li className="result-measure"><h4>בהירות מחשבתית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="68" height="10" rx="1" /></svg><data value="6.8">6.8</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
+              <li className="result-measure"><h4>נוחות הנשימה</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="83" height="10" rx="1" /></svg><data value="8.3">8.3</data></dd></div></dl></li>
+              <li className="result-measure"><h4>ריכוז</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="70" height="10" rx="1" /></svg><data value="7">7</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="82" height="10" rx="1" /></svg><data value="8.2">8.2</data></dd></div></dl></li>
+              <li className="result-measure"><h4>הרגשה גופנית כללית</h4><dl><div className="result-bar"><dt className="result-sr">פתיחה</dt><dd className="result-opening" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="76" height="10" rx="1" /></svg><data value="7.6">7.6</data></dd></div><div className="result-bar"><dt className="result-sr">יום עד יומיים אחרי האתגר</dt><dd className="result-ending" dir="ltr"><svg aria-hidden="true" focusable="false" viewBox="0 0 100 10" preserveAspectRatio="none"><rect className="result-fill" width="78" height="10" rx="1" /></svg><data value="7.8">7.8</data></dd></div></dl></li></ul>
+              <p className="result-note">בהרגשה גופנית כללית נכללו 5 משתתפים שענו בשני השאלונים.</p>
             </article>
             <p className="results-source"><a href="https://aharonyaircohen.github.io/breath-and-silence-site/results/" target="_blank" rel="noopener noreferrer">למקור: תוצאות דממה חיה <span aria-hidden="true">↗</span></a></p>
-          </div>
-        </section>
-
-        <section className="guide" aria-labelledby="guide-title">
-          <div className="frame guide-grid">
-            <div data-reveal><p className="label"><span className="pin"></span> למי זה מתאים</p><h2 id="guide-title">גם אם זו<br /><span>הפעם הראשונה.</span></h2></div>
-            <div className="guide-copy" data-reveal><p>אם הימים שלך עמוסים וקשה לך לעבור מהם לשקט, או אם אתה מחפש דרך מעשית להתחיל להכיר את הנשימה שלך, אפשר להתחיל כאן. לא צריך ניסיון קודם ולא צריך להגיע עם ציפייה להרגיש משהו מסוים.</p><div className="guide-note"><span className="guide-mark" aria-hidden="true">י</span><div><strong>יאיר</strong><p>מנחה את שבעת המפגשים</p></div></div></div>
           </div>
         </section>
 
@@ -189,10 +190,10 @@ export default function MasaBanishimaLanding() {
           <div className="frame faq-grid">
             <div data-reveal><p className="label"><span className="pin"></span> לפני שמתחילים</p><h2 id="faq-title">שאלות<br /><span>נפוצות.</span></h2></div>
             <div className="faq-list">
-              <details><summary>צריך ניסיון בנשימה או במדיטציה?</summary><p>לא. ההסברים מתחילים מהבסיס, ואפשר להשתתף באופן חלקי או להישאר בנשימה טבעית.</p></details>
+              <details><summary>צריך ניסיון בנשימה או במדיטציה?</summary><p>לא. ההסברים מתחילים מהבסיס, ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע.</p></details>
               <details><summary>המפגשים מוקלטים או חיים?</summary><p>המפגשים מתקיימים בשידור חי אונליין. עדיין לא נקבע אם יהיו הקלטות.</p></details>
               <details><summary>מה מקבלים לתרגול ביום שאחרי?</summary><p>הסבר על שימוש בנשימה במהלך היום, כדי שתוכל לנסות לחזור אליה גם מחוץ למפגש. בשלב הזה התרגול בין הערבים מתמקד בנשימה בלבד.</p></details>
-              <details><summary>מה אם אני רוצה לעצור באמצע?</summary><p>ההשתתפות לבחירתך. אפשר לעצור, לעבור לנשימה טבעית או לדלג על תרגיל. אין חובה לעצום עיניים או לשתף משהו אישי.</p></details>
+              <details><summary>מה אם אני רוצה לעצור באמצע?</summary><p>ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי.</p></details>
               <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>ההרשמה פתוחה. המחיר 520 ₪, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p></details>
             </div>
           </div>
@@ -200,7 +201,7 @@ export default function MasaBanishimaLanding() {
 
         <section className="details" id="details" aria-labelledby="details-title">
           <div className="frame close-grid">
-            <div data-reveal><p className="label"><span className="pin"></span> המחזור השני</p><h2 id="details-title">מסע <em>בנשימה</em></h2><p>שבעה ערבים של תרגול נשימה ושקט, עם דרך להמשיך לתרגל גם למחרת.</p></div>
+            <div data-reveal><p className="label"><span className="pin"></span> המחזור השני</p><h2 id="details-title">מסע <em>בנשימה</em></h2><p>שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת.</p></div>
             <div className="status" data-reveal><span className="badge"><span className="pin"></span> ההרשמה פתוחה</span><p>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><div className="share-panel" aria-labelledby="share-title">
               <p id="share-title" className="share-title">שתפו את מסע בנשימה</p>
               <div className="share-actions" role="group" aria-label="אפשרויות שיתוף">
@@ -214,6 +215,6 @@ export default function MasaBanishimaLanding() {
           </div>
         </section>
       </main>
-      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />מסע בנשימה</a><small>תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.</small><a className="backtop" href="#top">לראש הדף <span aria-hidden="true">↑</span></a></div></footer>
+      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />מסע בנשימה</a><small>עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.</small><a className="backtop" href="#top">לראש הדף <span aria-hidden="true">↑</span></a></div></footer>
   </>
 }

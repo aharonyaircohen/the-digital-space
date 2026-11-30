@@ -6,6 +6,7 @@ import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { authCopy, coursePageHref, helpEmail, helpMailto, noAccessView } from './auth-notices'
+import { LearnerLink } from './learner-link'
 
 const mark = '/courses/masa-banishima/mark.svg'
 
@@ -52,10 +53,10 @@ export function AuthHelpLine() {
 
 export function AuthBackToCourse() {
   return <Box component="nav" aria-label="חזרה">
-    <Link href={coursePageHref} underline="hover" sx={{
+    <LearnerLink href={coursePageHref} underline="hover" sx={{
       display: 'inline-flex', alignItems: 'center', minHeight: 44,
       color: 'var(--on-night)', fontSize: 'var(--fs-small)',
-    }}>{authCopy.backToCourse}</Link>
+    }}>{authCopy.backToCourse}</LearnerLink>
   </Box>
 }
 

@@ -207,7 +207,7 @@ for (const [path, title] of [['/login', 'כניסה ללימוד'], ['/purchase/
   assert.match(html, new RegExp(title))
   assert.match(html, /mailto:the\.digital\.reality\.space@gmail\.com/)
   assert.match(html, /חזרה לדף הקורס/)
-  assert.match(html, /תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי/)
+  assert.match(html, /עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי/)
 }
 const noticePage = await query('/login?notice=google_denied')
 assert.equal(noticePage.status, 200)
@@ -278,7 +278,7 @@ assert.match(welcomeHtml, /noindex/)
 assert.match(welcomeHtml, /ההרשמה הושלמה/)
 assert.match(welcomeHtml, /chat\.whatsapp\.com\/F1vtwpZK33Z3ZZc3bA03Ie/)
 assert.match(welcomeHtml, /לעמוד הכניסה|\/auth\/google\/attempt/)
-assert.match(welcomeHtml, /תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי\./)
+assert.match(welcomeHtml, /עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי\./)
 assert.match(consentHtml, /קוד מלגה/)
 assert.doesNotMatch(consentHtml, /קוד מלגה \(הנחה מלאה\)/)
 assert.match(consentHtml, /name="scholarshipCode"/)
@@ -408,6 +408,30 @@ if (token) {
     migrations:'unverified_or_stale', outbox:null, emails:null, r2:'ok'})
 }
 console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')
+
+// Missing/inaccessible course/lesson must return real 404, not 200 skeleton or login redirect
+const learnerCookie = 'payload-token=' + learner
+const missingSerial = 2147483646
+const missingCourse = await fetch(root + '/learn/' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingCourse.status, 404, 'missing course returns 404, got ' + missingCourse.status)
+await missingCourse.text()
+const missingLesson = await fetch(root + '/learn/' + course.id + '/' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingLesson.status, 404, 'missing lesson returns 404, got ' + missingLesson.status)
+await missingLesson.text()
+console.log('PASS missing course/lesson returns 404 (no soft 404 from route-level loading)')
+
+// Video course: missing lesson query must return real 404 before Suspense commits 200
+const videoCourse = (await make('/api/courses', {title: 'וידאו ' + suffix, state: 'draft', format: 'video'})).doc
+await make('/api/lessons', {
+  title: 'שיעור וידאו', course: videoCourse.id, position: 10,
+  youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+})
+await publish(videoCourse.id)
+await make('/api/enrollments', {course: videoCourse.id, user: learnerUser.id})
+const missingLessonQuery = await fetch(root + '/learn/' + videoCourse.id + '?lesson=' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingLessonQuery.status, 404, 'video course missing lesson query returns 404, got ' + missingLessonQuery.status + ': ' + await missingLessonQuery.text())
+console.log('PASS video course missing lesson query returns 404 (no soft 404 from Suspense skeleton)')
+
 if (webhookSecret) {
   execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
     env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})

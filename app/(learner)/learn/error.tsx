@@ -8,6 +8,7 @@ import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import { SiteFooter } from '../_components/site-footer'
 import { SiteHeader } from '../_components/site-header'
 
@@ -27,7 +28,7 @@ export default function LearnerLoadError({error}: {error: Error}) {
         </Typography>
         <Stack direction="row" sx={{ mt: 2, gap: 1, flexWrap: 'wrap' }}>
           <Button variant="contained" onClick={() => window.location.reload()} sx={{ minHeight: 44 }}>לנסות שוב</Button>
-          {pathname !== '/learn' && <Button href="/learn" variant="outlined" sx={{ minHeight: 44 }}>
+          {pathname !== '/learn' && <Button component={NextLink} href="/learn" variant="outlined" sx={{ minHeight: 44 }}>
             לקורסים שלי
           </Button>}
         </Stack>

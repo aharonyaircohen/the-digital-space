@@ -29,7 +29,7 @@ test('the shared CSS uses a responsive --mast-height and no scroll-padding magic
   const css = read('../public/courses/masa-banishima/design.css')
   assert.match(css, /--mast-height:76px/)
   assert.match(css, /@media\(max-width:620px\)\{:root\{--mast-height:100px\}/)
-  assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form\{scroll-margin-top:var\(--mast-height\)\}/)
+  assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research\{scroll-margin-top:var\(--mast-height\)\}/)
   assert.match(css, /#top\{[^}]*scroll-margin-top:0\}/)
   assert.doesNotMatch(css, /#top:focus-visible\{outline:none\}/)
   assert.match(css, /:focus-visible\{outline:2px solid #b06a3d/)

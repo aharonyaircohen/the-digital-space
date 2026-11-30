@@ -28,7 +28,7 @@ test('existing course and library copy stays verbatim', () => {
   assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
   assert.doesNotMatch(video, /variant="outlined"[^>]*>לקורסים שלי/)
 
-  assert.equal(safetyNotice, 'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי')
+  assert.equal(safetyNotice, 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי')
   assert.match(source('app/(learner)/_components/auth-notices.ts'), /noAccessTitle: 'אין גישה לקורס בחשבון הזה'/)
   assert.match(source('app/(learner)/_components/auth-notices.ts'), /noAccessBody: 'כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב\.'/)
 })
@@ -43,7 +43,10 @@ test('the back link is a text control with a right-pointing chevron, not an outl
   assert.doesNotMatch(back, /→/)
   assert.doesNotMatch(back, /scaleX|transform/)
   assert.doesNotMatch(back, /variant="outlined"/)
-  assert.match(back, /<Link href=\{href\}/)
+  assert.match(back, /import \{ LearnerLink \} from '\.\/learner-link'/)
+  assert.match(back, /<LearnerLink href=\{href\}/)
+  assert.doesNotMatch(back, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(back, /component=\{NextLink\}/)
   assert.match(source('app/(learner)/_components/portal-frame.tsx'), /export \{ BackTo \} from '\.\/back-to'/)
 })
 

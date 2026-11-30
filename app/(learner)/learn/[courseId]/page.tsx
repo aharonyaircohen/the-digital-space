@@ -3,6 +3,7 @@ import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
@@ -18,6 +19,7 @@ import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
+import { LearnerLoading } from '../../_components/learner-loading'
 
 
 export const dynamic = 'force-dynamic'
@@ -33,16 +35,22 @@ function TestUserTools({courseId}: {courseId: number}) {
   </Paper>
 }
 
-export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
-  const id = parseId((await params).courseId)
-  const explicit = (await searchParams).lesson
-  // The login return policy accepts a lesson path, not a query string.
-  const requested = typeof explicit === 'string' && /^[1-9]\d{0,14}$/.test(explicit)
-    ? `/learn/${id}/${explicit}` : `/learn/${id}`
-  const session = await learnerSession(requested)
-  const course = await enrolledCourse(session, id)
+async function CourseContent({
+  session,
+  course,
+  lessons,
+  videoLessons,
+  initialLessonId,
+  isTestUser,
+}: {
+  session: Awaited<ReturnType<typeof learnerSession>>
+  course: Awaited<ReturnType<typeof enrolledCourse>>
+  lessons: Awaited<ReturnType<typeof orderedLessons>>
+  videoLessons: Array<{ id: number; title: string; videoId: string }>
+  initialLessonId: number | undefined
+  isTestUser: boolean
+}) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
-  const isTestUser = session.user.testUser === true
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
@@ -52,8 +60,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const comparison = survey?.afterSubmitted
     ? await readLearnerSurveyComparison(session.payload.db.pool, session.user, course.id)
     : null
-  const [lessons, progressRows, playbackRows] = await Promise.all([
-    orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
+  const [progressRows, playbackRows] = await Promise.all([
+    learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
     course.format === 'video'
       ? releasedLessonProgressSnapshot(session.payload.db.pool, session.user.id, [course.id])
       : Promise.resolve({lessons: [] as {lesson_id: number; last_position_seconds: number | null}[]}),
@@ -61,15 +69,6 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const progress = readCourseProgress(progressRows, course.id)
   const playbackSeconds: Record<number, number> = {}
   for (const [lessonId, seconds] of lessonPlaybackSeconds(playbackRows.lessons)) playbackSeconds[lessonId] = seconds
-  const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
-    const videoId = youtubeVideoId(youtubeUrl)
-    return videoId ? [{id, title, videoId}] : []
-  })
-  const initialLessonId = course.format === 'video' && explicit !== undefined
-    ? (typeof explicit === 'string' ? parseId(explicit) : notFound())
-    : undefined
-  if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
-
   const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
   return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
@@ -80,9 +79,54 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {comparison && <SurveyComparisonSection comparison={comparison} />}
-    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
-      <ProgressMeter summary={progress} />
-      <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
-    </>}
+    {course.format === 'video' ? (
+      <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
+        <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
+      </Suspense>
+    ) : (
+      <>
+        <ProgressMeter summary={progress} />
+        <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
+      </>
+    )}
   </PortalFrame>
+}
+
+export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
+  const id = parseId((await params).courseId)
+  const explicit = (await searchParams).lesson
+  // The login return policy accepts a lesson path, not a query string.
+  const requested = typeof explicit === 'string' && /^[1-9]\d{0,14}$/.test(explicit)
+    ? `/learn/${id}/${explicit}` : `/learn/${id}`
+  const session = await learnerSession(requested)
+  const course = await enrolledCourse(session, id)
+  const isTestUser = session.user.testUser === true
+
+  // Load lessons for every enrolled course before Suspense boundary.
+  const lessons = await orderedLessons(session, course.id)
+  const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
+    const videoId = youtubeVideoId(youtubeUrl)
+    return videoId ? [{id, title, videoId}] : []
+  })
+
+  // Validate ?lesson= query for video courses before Suspense boundary to avoid soft 404.
+  let initialLessonId: number | undefined = undefined
+  if (course.format === 'video' && explicit !== undefined) {
+    if (typeof explicit !== 'string') notFound()
+    initialLessonId = parseId(explicit)
+    if (!videoLessons.some(({id}) => id === initialLessonId)) notFound()
+  }
+
+  return (
+    <Suspense fallback={<LearnerLoading variant="course" />}>
+      <CourseContent
+        session={session}
+        course={course}
+        lessons={lessons}
+        videoLessons={videoLessons}
+        initialLessonId={initialLessonId}
+        isTestUser={isTestUser}
+      />
+    </Suspense>
+  )
 }

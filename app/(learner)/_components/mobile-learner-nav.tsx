@@ -13,6 +13,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
+import NextLink from 'next/link'
 import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
 
@@ -42,7 +43,7 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
     {ready
       ? <Button id={learnerMobileNavTriggerId} variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
           onClick={() => setOpen(true)} sx={triggerSx}>{menuIcon}</Button>
-      : <Button href="/learn" variant="outlined" aria-label="תפריט ניווט" sx={triggerSx}>{menuIcon}</Button>}
+      : <Button component={NextLink} href="/learn" variant="outlined" aria-label="תפריט ניווט" sx={triggerSx}>{menuIcon}</Button>}
     {/* B7: anchor="left" is logical start; the existing RTL theme already flips it to the physical right. Do not flip it a second time. */}
     <Drawer anchor="left" open={open && !desktop} onClose={() => setOpen(false)}
       ModalProps={{ disableRestoreFocus: desktop }} slotProps={{ paper: { id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'learner-mobile-nav-name', dir: 'rtl',
@@ -66,10 +67,10 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
           including when Tab scrolls a middle link flush against the scrollport. */}
       <Stack component="nav" aria-label="ניווט ראשי" sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain',
         scrollPaddingBlock: '8px', p: 1, gap: 0.25, alignItems: 'stretch', '& .MuiButton-root': { minHeight: 44, minWidth: 44, justifyContent: 'flex-start', textAlign: 'start', whiteSpace: 'normal', scrollMarginBlock: '8px' } }}>
-        <Button href="/learn" aria-current={isCurrentCoursesHome(pathname) ? 'page' : undefined}>הקורסים שלי</Button>
-        {courses.map(course => <Button key={course.id} href={`/learn/${course.id}`} aria-current={isCurrentCourse(pathname, course.id) ? 'page' : undefined}
+        <Button component={NextLink} href="/learn" aria-current={isCurrentCoursesHome(pathname) ? 'page' : undefined}>הקורסים שלי</Button>
+        {courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrentCourse(pathname, course.id) ? 'page' : undefined}
           sx={{ paddingInlineStart: 2, color: 'var(--ink-muted)' }}>{course.title}</Button>)}
-        {sampleAvailable && <Button href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
+        {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
           כניסה לדוגמת דממה חיה
         </Button>}
         <Button href="mailto:the.digital.reality.space@gmail.com">עזרה ויצירת קשר</Button>
