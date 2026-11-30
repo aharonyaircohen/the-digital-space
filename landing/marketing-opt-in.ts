@@ -89,6 +89,37 @@ type MarketingStatusDbRow = {
 }
 
 /**
+ * Shared CTE body for the latest marketing status. Assumes a preceding
+ * `requested(normalized)` CTE is in scope, and exposes `marketing_status` with
+ * `normalized_email`, `address` and `opted_in`. A later unticked/opt-out record cancels
+ * an older tick; any enrollment unsubscribe for that normalized email still wins.
+ */
+export const latestMarketingOptInCtes = `
+      latest_consent AS (
+        SELECT DISTINCT ON (lower(btrim(c.email)))
+          lower(btrim(c.email)) AS normalized,
+          btrim(c.email) AS address,
+          c.marketing_opt_in IS TRUE AS ticked
+        FROM course_consents c
+        WHERE lower(btrim(c.email)) IN (SELECT normalized FROM requested)
+        ORDER BY lower(btrim(c.email)), c.created_at DESC, c.id DESC
+      ),
+      unsubscribed AS (
+        SELECT DISTINCT lower(btrim(u.email)) AS normalized
+        FROM users u
+        JOIN enrollments e ON e.user_id = u.id
+        WHERE lower(btrim(u.email)) IN (SELECT normalized FROM requested)
+          AND e.emails_unsubscribed_at IS NOT NULL
+      ),
+      marketing_status AS (
+        SELECT COALESCE(c.normalized, u.normalized) AS normalized_email,
+               COALESCE(c.address, u.normalized) AS address,
+               (COALESCE(c.ticked, false) AND u.normalized IS NULL) AS opted_in
+        FROM latest_consent c
+        FULL JOIN unsubscribed u ON u.normalized = c.normalized
+      )`
+
+/**
  * Latest marketing opt-in per normalized email across all courses, computed in one SQL
  * statement so consent and unsubscribe are read from the same snapshot. A later unticked/opt-out
  * record cancels an older tick. Any enrollment unsubscribe for a user with that normalized email wins.
@@ -104,28 +135,9 @@ export async function latestMarketingOptInByEmail(
        SELECT DISTINCT lower(btrim(email)) AS normalized
        FROM unnest($1::text[]) AS raw(email)
        WHERE btrim(email) <> ''
-     ),
-     latest_consent AS (
-       SELECT DISTINCT ON (lower(btrim(c.email)))
-         lower(btrim(c.email)) AS normalized,
-         btrim(c.email) AS address,
-         c.marketing_opt_in IS TRUE AS ticked
-       FROM course_consents c
-       WHERE lower(btrim(c.email)) IN (SELECT normalized FROM requested)
-       ORDER BY lower(btrim(c.email)), c.created_at DESC, c.id DESC
-     ),
-     unsubscribed AS (
-       SELECT DISTINCT lower(btrim(u.email)) AS normalized
-       FROM users u
-       JOIN enrollments e ON e.user_id = u.id
-       WHERE lower(btrim(u.email)) IN (SELECT normalized FROM requested)
-         AND e.emails_unsubscribed_at IS NOT NULL
-     )
-     SELECT COALESCE(c.normalized, u.normalized) AS normalized_email,
-            COALESCE(c.address, u.normalized) AS address,
-            (COALESCE(c.ticked, false) AND u.normalized IS NULL) AS opted_in
-     FROM latest_consent c
-     FULL JOIN unsubscribed u ON u.normalized = c.normalized`,
+     ),${latestMarketingOptInCtes}
+     SELECT normalized_email, address, opted_in
+     FROM marketing_status`,
     [normalized],
   )
   const index = new Map<string, MarketingOptInRecord>()

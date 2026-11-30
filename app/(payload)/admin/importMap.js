@@ -3,6 +3,8 @@ import { LearnerEnrollments as LearnerEnrollments_4376bc89fd0989811037614de2d357
 import { LearnerLoginEmail as LearnerLoginEmail_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { CreateLearner as CreateLearner_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { StudentsLink as StudentsLink_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
+import { UnpaidConsentsLink as UnpaidConsentsLink_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
+import { UnpaidConsentsView as UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
 import { GoogleBinding as GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { SurveyQuestionsField as SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
 import { CourseSurveyReport as CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
@@ -90,6 +92,8 @@ export const importMap = {
   "./app/(payload)/admin/_components/email-preview-field#EmailPreviewField": EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa,
   "./app/(payload)/admin/_components/email-send-resolve#EmailSendResolve": EmailSendResolve_03ceacdc08c0a4a4ac890b6228cc2479,
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
+  "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsLink": UnpaidConsentsLink_becf427d822bba09e889f6adc3ac2f75,
+  "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView": UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75,
   "./app/(payload)/admin/_components/course-overview#DashboardCourseOverview": DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
