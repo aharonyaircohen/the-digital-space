@@ -128,11 +128,17 @@ const targetKeys = async (req: PayloadRequest, targetId: number, keys: readonly 
 // skip, not a conflict: the losing confirm rolls back and re-reads the target.
 function isUniqueViolation(error: unknown, depth = 0): boolean {
   if (!error || typeof error !== 'object' || depth > 4) return false
-  const value = error as {cause?: unknown; code?: unknown; constraint?: unknown; errors?: unknown; message?: unknown}
-  if (value.code === '23505') return true
-  const details = `${String(value.constraint ?? '')} ${String(value.message ?? '')}`
+  const value = error as {
+    cause?: unknown; code?: unknown; constraint?: unknown; errors?: unknown
+    message?: unknown; data?: unknown; path?: unknown
+  }
+  if (value.code === '23505' || value.code === 'SQLITE_CONSTRAINT_UNIQUE') return true
+  const details = `${String(value.constraint ?? '')} ${String(value.message ?? '')} ${String(value.path ?? '')}`
   if (details.includes('course_key_idx') && /duplicate key|unique/i.test(details)) return true
+  // Payload turns 23505 on (course, key) into a ValidationError that names those fields.
+  if (/course_id,\s*key|course,\s*key/.test(details) && /unique|ייחודי|אינו תקין/i.test(details)) return true
   if (Array.isArray(value.errors) && value.errors.some(item => isUniqueViolation(item, depth + 1))) return true
+  if (value.data && value.data !== error && isUniqueViolation(value.data, depth + 1)) return true
   return isUniqueViolation(value.cause, depth + 1)
 }
 
