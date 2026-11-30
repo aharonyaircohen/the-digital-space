@@ -15,9 +15,10 @@ export const metadata: Metadata = {
   title: 'העמוד לא נמצא',
 }
 
-// This app uses several root layouts via route groups, so the app-level not-found
-// renders its own document instead of nesting inside another layout's html/body.
-export default async function NotFound() {
+// This app uses several root layouts via route groups, so the global 404 for
+// unmatched URLs (experimental.globalNotFound) renders its own full document
+// instead of nesting inside another layout's html/body.
+export default async function GlobalNotFound() {
   const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled((await headers()).get('host'))
   const { user } = await readLearnerAuth()
   const signedIn = isSignedInLearner(user)

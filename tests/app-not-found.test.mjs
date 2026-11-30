@@ -7,8 +7,10 @@ import { isSignedInLearner } from '../app/(learner)/_components/learner-role.ts'
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const hasSource = file => existsSync(new URL('../' + file, import.meta.url))
 
-test('app-level not-found carries the approved Hebrew copy and a Hebrew document title', () => {
-  const page = source('app/not-found.tsx')
+const globalNotFound = 'app/global-not-found.tsx'
+
+test('the global 404 carries the approved Hebrew copy and a Hebrew document title', () => {
+  const page = source(globalNotFound)
   assert.ok(page.includes('העמוד לא נמצא'), 'approved title')
   assert.ok(page.includes('ייתכן שהקישור שגוי או שהעמוד הועבר.'), 'approved body')
   assert.ok(page.includes('לעמוד הבית'), 'approved home label')
@@ -19,7 +21,7 @@ test('app-level not-found carries the approved Hebrew copy and a Hebrew document
 })
 
 test('home always points to / and my-courses points to /learn only for a signed-in learner', () => {
-  const page = source('app/not-found.tsx')
+  const page = source(globalNotFound)
   // The home button is unconditional; the my-courses button is behind the auth predicate.
   assert.match(page, /<Button href="\/"[^>]*>לעמוד הבית<\/Button>/)
   assert.match(page, /\{signedIn && <Button href="\/learn"[^>]*>לקורסים שלי<\/Button>\}/)
@@ -35,15 +37,15 @@ test('home always points to / and my-courses points to /learn only for a signed-
   assert.equal(isSignedInLearner({}), false)
 })
 
-test('the app-level 404 imports the token stylesheet with a path relative to app/', () => {
-  const page = source('app/not-found.tsx')
+test('the global 404 imports the token stylesheet with a path relative to app/', () => {
+  const page = source(globalNotFound)
   assert.match(page, /import '\.\/tokens\.css'/, 'tokens.css must be imported as ./tokens.css from app/')
   assert.doesNotMatch(page, /import '\.\.\/tokens\.css'/, 'a ../tokens.css import escapes app/ and breaks compilation')
   assert.ok(hasSource('app/tokens.css'), 'the imported stylesheet must exist at app/tokens.css')
 })
 
-test('the app-level 404 resolves every relative import from its own directory', () => {
-  const page = source('app/not-found.tsx')
+test('the global 404 resolves every relative import from its own directory', () => {
+  const page = source(globalNotFound)
   const appDir = new URL('../app/', import.meta.url)
   const importSpecifiers = [...page.matchAll(/from '(\.[^']+)'/g)].map(match => match[1])
   for (const specifier of importSpecifiers) {
@@ -55,20 +57,30 @@ test('the app-level 404 resolves every relative import from its own directory', 
   assert.ok(hasSource('staging/environment.ts'))
 })
 
-test('the 404 is an App Router not-found with RTL Hebrew chrome and no extra root layout', () => {
-  assert.ok(hasSource('app/not-found.tsx'))
+test('the global 404 is a full document with RTL Hebrew chrome and no extra root layout', () => {
+  assert.ok(hasSource(globalNotFound), 'app/global-not-found.tsx must exist for unmatched URLs')
   assert.equal(hasSource('app/layout.tsx'), false, 'do not wrap the multiple root layouts in a second html/body')
-  const page = source('app/not-found.tsx')
-  assert.match(page, /export default async function NotFound\(\)/)
+  assert.equal(hasSource('app/not-found.tsx'), false, 'a root app/not-found.tsx without a root layout 500s on unmatched URLs')
+  const page = source(globalNotFound)
+  assert.match(page, /export default async function GlobalNotFound\(\)/)
   assert.match(page, /<html lang="he" dir="rtl"/)
+  assert.match(page, /<body>/)
   assert.match(page, /<PortalFrame/)
   assert.match(page, /<LearnerTheme previewEnabled=\{preview\}>/)
   assert.match(page, /InitColorSchemeScript[\s\S]*themeModeStorageKey/)
   assert.match(source('app/(learner)/_components/site-header.tsx'), />דילוג לתוכן<\/Link>/)
 })
 
-test('the app-level 404 leaves Payload admin layouts untouched', () => {
-  const page = source('app/not-found.tsx')
+test('next.config.mjs enables experimental.globalNotFound inside withPayload without other flags', () => {
+  const config = source('next.config.mjs')
+  assert.match(config, /withPayload\(\{/, 'the config must stay wrapped in withPayload')
+  const experimental = config.match(/experimental:\s*\{([^}]*)\}/)
+  assert.ok(experimental, 'next.config.mjs must set an experimental block')
+  assert.equal(experimental[1].trim(), 'globalNotFound: true', 'only the globalNotFound flag may be enabled')
+})
+
+test('the global 404 leaves Payload admin layouts untouched', () => {
+  const page = source(globalNotFound)
   assert.doesNotMatch(page, /\(payload\)|@payloadcms\/next\/layouts/)
   const payloadLayout = source('app/(payload)/layout.tsx')
   assert.match(payloadLayout, /RootLayout\(\{children, config, importMap, serverFunction\}\)/)
