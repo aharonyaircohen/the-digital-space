@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
-import { learnerCourseProgress, readCourseProgress } from '../../../../progress/postgres'
+import {
+  learnerCourseProgress, lessonPlaybackSeconds, readCourseProgress, releasedLessonProgressSnapshot,
+} from '../../../../progress/postgres'
 import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
@@ -27,10 +29,15 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     <PageHeading eyebrow="קורס" title={course.title} />
     <CourseSurvey courseId={course.id} stage="before" questions={survey.beforeQuestions} version={survey.versions.before} allowSkip={survey.allowSkip} envelope={survey.envelopes.before} />
   </PortalFrame>
-  const [lessons, progressRows] = await Promise.all([
+  const [lessons, progressRows, playbackRows] = await Promise.all([
     orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
+    course.format === 'video'
+      ? releasedLessonProgressSnapshot(session.payload.db.pool, session.user.id, [course.id])
+      : Promise.resolve({lessons: [] as {lesson_id: number; last_position_seconds: number | null}[]}),
   ])
   const progress = readCourseProgress(progressRows, course.id)
+  const playbackSeconds: Record<number, number> = {}
+  for (const [lessonId, seconds] of lessonPlaybackSeconds(playbackRows.lessons)) playbackSeconds[lessonId] = seconds
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
     const videoId = youtubeVideoId(youtubeUrl)
     return videoId ? [{id, title, videoId}] : []
@@ -47,7 +54,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
-    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
+    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
       <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
     </>}

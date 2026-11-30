@@ -11,6 +11,28 @@ export type LessonProgress = {
 type Lesson = { id: number; position: number; published: boolean }
 type ProgressRow = LessonProgress & { lessonId: number }
 
+// Auto-marking a lesson watched at a percentage is not enabled yet. Keep the
+// ratio at 0 until the product decision is made; (0, 1] would enable it.
+export const AUTO_MARK_WATCHED_RATIO = 0
+export function autoMarkWatchedEnabled() {
+  return AUTO_MARK_WATCHED_RATIO > 0 && AUTO_MARK_WATCHED_RATIO <= 1
+}
+
+const MAX_POSITION_SECONDS = 43_200
+
+export function normalizePositionSeconds(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_POSITION_SECONDS
+    ? value : null
+}
+
+export function resumeSeconds(saved: unknown, duration?: unknown): number {
+  const position = normalizePositionSeconds(saved)
+  if (position === null || position <= 0) return 0
+  // Starting inside the final five seconds would end (and auto-next) immediately.
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && position >= duration - 5) return 0
+  return Math.floor(position)
+}
+
 export function progressTotals(completed: number, total: number) {
   return {completed, total, percent: total ? Math.floor(completed * 100 / total) : 0, complete: total > 0 && completed === total}
 }

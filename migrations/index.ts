@@ -20,6 +20,7 @@ import * as migration_20261129_233500_consent_marketing_opt_in from './20261129_
 import * as migration_20261130_000500_email_test_sends from './20261130_000500_email_test_sends';
 import * as migration_20261130_003000_lesson_publish_at from './20261130_003000_lesson_publish_at';
 import * as migration_20261130_012000_email_suppressions from './20261130_012000_email_suppressions';
+import * as migration_20261130_064500_lesson_playback_position from './20261130_064500_lesson_playback_position';
 
 export const migrations = [
   {
@@ -131,5 +132,10 @@ export const migrations = [
     up: migration_20261130_012000_email_suppressions.up,
     down: migration_20261130_012000_email_suppressions.down,
     name: '20261130_012000_email_suppressions',
+  },
+  {
+    up: migration_20261130_064500_lesson_playback_position.up,
+    down: migration_20261130_064500_lesson_playback_position.down,
+    name: '20261130_064500_lesson_playback_position',
   },
 ];
