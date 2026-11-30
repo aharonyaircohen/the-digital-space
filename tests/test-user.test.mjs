@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { surveyReportEligiblePredicate, surveyReportCountsCte } from '../surveys/report-sql.ts'
-import { funnelQuery } from '../admin/course-overview.ts'
+import { funnelQuery, emailTemplatesQuery, emailSentTotalsQuery } from '../admin/course-overview.ts'
 
 const postgresSource = readFileSync(new URL('../surveys/postgres.ts', import.meta.url), 'utf8')
 const endpointsSource = readFileSync(new URL('../progress/endpoints.ts', import.meta.url), 'utf8')
@@ -80,6 +80,18 @@ test('funnelQuery excludes test_user from active enrollments', () => {
 
 test('funnelQuery excludes payments whose user_id belongs to a test user', () => {
   assert.match(funnelQuery, /FROM payments[\s\S]*?AND NOT EXISTS \(SELECT 1 FROM users u WHERE u\.id = payments\.user_id AND u\.test_user\)/)
+})
+
+test('funnelQuery consents CTE excludes test users by normalized email', () => {
+  assert.match(funnelQuery, /AND NOT EXISTS \(SELECT 1 FROM users u WHERE u\.test_user AND normalize_email_address\(u\.email\) = normalize_email_address\(course_consents\.email\)\)/)
+})
+
+test('emailTemplatesQuery excludes email_sends whose user_id belongs to a test user', () => {
+  assert.match(emailTemplatesQuery, /FROM email_sends[\s\S]*?AND NOT EXISTS \(SELECT 1 FROM users u WHERE u\.id = email_sends\.user_id AND u\.test_user\)/)
+})
+
+test('emailSentTotalsQuery excludes email_sends whose user_id belongs to a test user', () => {
+  assert.match(emailSentTotalsQuery, /FROM email_sends[\s\S]*?AND NOT EXISTS \(SELECT 1 FROM users u WHERE u\.id = email_sends\.user_id AND u\.test_user\)/)
 })
 
 test('configuration query in surveys/postgres.ts ignores test user responses for locking', () => {

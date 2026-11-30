@@ -101,7 +101,8 @@ export const unsubscribeListUrl = (courseId: number) => listUrl('enrollments', {
 
 // One query for the whole funnel, one for email counts. `$1` is null for every
 // course and an integer course id on an edit page. Only aggregate counts leave the DB.
-// Test users (users.test_user = true) are excluded from all learner counts.
+// Test users (users.test_user = true) are excluded from consents, payments, enrollments,
+// survey counts and email-send summaries.
 export const funnelQuery = `
 WITH active AS (
   SELECT e.course_id, e.user_id, e.emails_unsubscribed_at IS NOT NULL AS unsubscribed,
@@ -118,7 +119,9 @@ WITH active AS (
   FROM active GROUP BY course_id
 ), consents AS (
   SELECT course_id, count(*)::integer AS n FROM course_consents
-  WHERE ($1::integer IS NULL OR course_id = $1) GROUP BY course_id
+  WHERE ($1::integer IS NULL OR course_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.test_user AND normalize_email_address(u.email) = normalize_email_address(course_consents.email))
+  GROUP BY course_id
 ), payments AS (
   SELECT course_id,
     count(*) FILTER (WHERE provider = 'grow')::integer AS grow,
@@ -160,6 +163,7 @@ LEFT JOIN (
     count(*) FILTER (WHERE status = 'expired')::integer AS expired
   FROM email_sends
   WHERE ($1::integer IS NULL OR course_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = email_sends.user_id AND u.test_user)
   GROUP BY course_email_id
 ) s ON s.course_email_id = t.id
 WHERE ($1::integer IS NULL OR t.course_id = $1)
@@ -172,6 +176,7 @@ LEFT JOIN (
   SELECT course_id, count(*) FILTER (WHERE status = 'sent')::integer AS sent
   FROM email_sends
   WHERE ($1::integer IS NULL OR course_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = email_sends.user_id AND u.test_user)
   GROUP BY course_id
 ) s ON s.course_id = c.id
 WHERE ($1::integer IS NULL OR c.id = $1)`
