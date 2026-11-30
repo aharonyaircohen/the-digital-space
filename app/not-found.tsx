@@ -1,0 +1,38 @@
+import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import Button from '@mui/material/Button'
+import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
+import Stack from '@mui/material/Stack'
+import '../tokens.css'
+import { isTdspaceStaging, localPreviewEnabled } from '../staging/environment'
+import { readLearnerAuth } from './(learner)/_components/learner-data'
+import { isSignedInLearner } from './(learner)/_components/learner-role'
+import { LearnerTheme, themeModeStorageKey } from './(learner)/_components/learner-theme'
+import { learnerPrivatePreviewEnabled } from './(learner)/_components/preview-config'
+import { PageHeading, PortalFrame } from './(learner)/_components/portal-frame'
+
+export const metadata: Metadata = {
+  title: 'העמוד לא נמצא',
+}
+
+// This app uses several root layouts via route groups, so the app-level not-found
+// renders its own document instead of nesting inside another layout's html/body.
+export default async function NotFound() {
+  const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled((await headers()).get('host'))
+  const { user } = await readLearnerAuth()
+  const signedIn = isSignedInLearner(user)
+  return <html lang="he" dir="rtl" suppressHydrationWarning={preview}>
+    <body>
+      {preview && <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />}
+      <LearnerTheme previewEnabled={preview}>
+        <PortalFrame signedIn={signedIn} centered>
+          <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
+          <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button href="/" variant="contained" sx={{ minHeight: 44 }}>לעמוד הבית</Button>
+            {signedIn && <Button href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</Button>}
+          </Stack>
+        </PortalFrame>
+      </LearnerTheme>
+    </body>
+  </html>
+}
