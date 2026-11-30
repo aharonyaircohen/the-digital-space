@@ -158,6 +158,20 @@ test('shouldApplyUrlLesson: ignores stale URL while navigation is pending', () =
   assert.equal(shouldApplyUrlLesson(null, null), false)
 })
 
+test('shouldApplyUrlLesson: history traversal (popstate) is authoritative', () => {
+  // Pending target 3, URL 1, history traversal -> apply (authoritative Back/Forward)
+  assert.equal(shouldApplyUrlLesson(1, 3, true), true)
+  // Pending target 3, URL 2, history traversal -> apply
+  assert.equal(shouldApplyUrlLesson(2, 3, true), true)
+  // Pending target 3, URL 3, history traversal -> apply
+  assert.equal(shouldApplyUrlLesson(3, 3, true), true)
+  // No pending target, URL 2, history traversal -> apply
+  assert.equal(shouldApplyUrlLesson(2, null, true), true)
+  // URL has no lesson param -> never apply, even on history traversal
+  assert.equal(shouldApplyUrlLesson(null, 3, true), false)
+  assert.equal(shouldApplyUrlLesson(null, null, true), false)
+})
+
 test('shouldAdvanceAutoNext: cancels when selected lesson changed away', () => {
   // Countdown started for lesson 1 (the ended lesson), but selected is now lesson 2 -> cancel
   assert.equal(shouldAdvanceAutoNext({ id: 2 }, 1), false)
@@ -206,4 +220,16 @@ test('the Suspense fallback reuses existing loading copy and adds no new string'
   assert.ok(fallback.includes(existingLabel), 'fallback must reuse the existing loading label')
   assert.doesNotMatch(page, /טוען\s+שיעור/)
   assert.doesNotMatch(page, /LearnerLoading/)
+})
+
+test('video-course listens for popstate and passes history-traversal flag to shouldApplyUrlLesson', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  // Has a popstate listener
+  assert.match(video, /addEventListener\('popstate'/)
+  // Has a ref to track history traversal
+  assert.match(video, /historyTraversal\.current/)
+  // Passes the flag to shouldApplyUrlLesson
+  assert.match(video, /shouldApplyUrlLesson\(urlLesson, pendingTarget\.current, isHistoryTraversal\)/)
+  // Clears pendingTarget on history traversal even when urlLesson is null
+  assert.match(video, /} else if \(isHistoryTraversal\) \{[\s\S]{0,200}pendingTarget\.current = null/)
 })

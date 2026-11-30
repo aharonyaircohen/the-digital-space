@@ -94,6 +94,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   // Track the lesson ID we're navigating to via push/replace, so the URL-sync effect
   // can ignore stale URLs until the navigation lands.
   const pendingTarget = useRef<number | null>(null)
+  // Track whether a popstate (Back/Forward) occurred since the last effect run.
+  // This allows the URL-sync effect to treat history traversal as authoritative.
+  const historyTraversal = useRef(false)
   // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
   const autoNextStartingLessonId = useRef<number | null>(null)
 
@@ -132,17 +135,35 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     }
   }
 
+  // Listen for popstate (Back/Forward) to mark history traversal.
+  // This runs before the URL-sync effect so the flag is ready when urlLesson changes.
+  useEffect(() => {
+    const onPopState = () => {
+      historyTraversal.current = true
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
   // Sync choice with URL when browser Back/Forward changes ?lesson=
   // This setState in effect is intentional: we synchronize React state with the browser URL (an external system).
   // Ignore stale URLs while a push/replace navigation is pending (pendingTarget tracks the target).
+  // Treat history traversal (popstate) as authoritative: apply the URL lesson even if a push is pending.
   useEffect(() => {
-    if (shouldApplyUrlLesson(urlLesson, pendingTarget.current)) {
+    const isHistoryTraversal = historyTraversal.current
+    historyTraversal.current = false // Reset flag after reading
+
+    if (shouldApplyUrlLesson(urlLesson, pendingTarget.current, isHistoryTraversal)) {
       if (urlLesson !== null && urlLesson !== choiceLessonId && availableIds.includes(urlLesson)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setChoice({ key: storageKey, id: urlLesson })
         rememberVideoSelection(storageKey, urlLesson)
       }
-      // Navigation has landed; clear the pending target.
+      // Navigation has landed (or history traversal occurred); clear the pending target.
+      pendingTarget.current = null
+    } else if (isHistoryTraversal) {
+      // History traversal occurred but no lesson to apply (e.g., urlLesson === null).
+      // Still clear the pending target so future URL changes are not blocked.
       pendingTarget.current = null
     }
   }, [urlLesson, storageKey, choiceLessonId, availableIds])

@@ -104,15 +104,21 @@ export function getNextLesson<T extends { id: number }>(
 
 /**
  * Determine whether the URL-sync effect should apply a lesson from the URL.
- * Returns true only when there is no pending navigation, or the URL matches the pending target.
+ * Returns true when:
+ *   - urlLesson is a number and there is no pending navigation, OR
+ *   - urlLesson matches the pending target (navigation landed), OR
+ *   - isHistoryTraversal is true and urlLesson is a number (authoritative Back/Forward).
+ * Returns false when urlLesson is null (no lesson in URL).
  * Pure function for testing — no React, no browser APIs.
  */
 export function shouldApplyUrlLesson(
   urlLesson: number | null,
-  pendingTarget: number | null
+  pendingTarget: number | null,
+  isHistoryTraversal = false
 ): boolean {
   if (urlLesson === null) return false
-  if (pendingTarget === null) return true // No pending navigation — Back/Forward or initial load
+  if (isHistoryTraversal) return true // Back/Forward is authoritative
+  if (pendingTarget === null) return true // No pending navigation — initial load or prior sync
   return urlLesson === pendingTarget // Navigation landed; allow sync
 }
 
