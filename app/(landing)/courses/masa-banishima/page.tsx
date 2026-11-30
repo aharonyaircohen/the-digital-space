@@ -215,6 +215,6 @@ export default function MasaBanishimaLanding() {
           </div>
         </section>
       </main>
-      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />מסע בנשימה</a><small>תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.</small><a className="backtop" href="#top">לראש הדף <span aria-hidden="true">↑</span></a></div></footer>
+      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />מסע בנשימה</a><small>עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.</small><a className="backtop" href="#top">לראש הדף <span aria-hidden="true">↑</span></a></div></footer>
   </>
 }

@@ -56,7 +56,7 @@ test('section order in page.tsx matches approved DOM order', () => {
     'ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי', // FAQ A4 updated
     'id="details"',                        // #details
     'שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת', // Details paragraph updated
-    'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.', // Footer
+    'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.', // Footer (updated)
   ])
 })
 
@@ -181,9 +181,10 @@ test('safety wording in landing/site.ts is unchanged', () => {
 })
 
 test('landing footer still contains exact sentence', () => {
-  assert.ok(page.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should have exact sentence')
-  assert.ok(welcomePage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Welcome footer should have exact sentence')
-  assert.ok(consentPage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Consent footer should have exact sentence')
+  assert.ok(page.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should have new exact sentence')
+  assert.ok(!page.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should not contain old sentence')
+  assert.ok(welcomePage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Welcome footer should have old exact sentence')
+  assert.ok(consentPage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Consent footer should have old exact sentence')
 })
 
 test('consent page has required unchecked safety checkbox', () => {
