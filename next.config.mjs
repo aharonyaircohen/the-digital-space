@@ -23,4 +23,5 @@ export default withPayload({
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),
+  experimental: {globalNotFound: true},
 })
