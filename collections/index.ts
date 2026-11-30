@@ -12,6 +12,7 @@ import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
 import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources, type StudentSource } from '../students/enroll'
+import { assertTestLoginEligible, testLoginContext } from '../auth/test-login-guard'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
@@ -125,9 +126,14 @@ export const Users: CollectionConfig = {
       return {...data, marketingConsent: consent, marketingConsentAt: consentTimestamp(previous, consent,
         originalDoc?.marketingConsentAt ?? null, () => new Date().toISOString())}
     }],
-    beforeLogin: [({user}) => {
-      if (!passwordLoginAllowed(user)) throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
-    }],
+    beforeLogin: [
+      ({user}) => {
+        if (!passwordLoginAllowed(user)) throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
+      },
+      async ({req, user}) => {
+        if (req.context?.[testLoginContext] === true) await assertTestLoginEligible(req, user.id)
+      },
+    ],
     beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {

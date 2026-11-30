@@ -7,6 +7,8 @@ import { funnelQuery, emailTemplatesQuery, emailSentTotalsQuery } from '../admin
 const postgresSource = readFileSync(new URL('../surveys/postgres.ts', import.meta.url), 'utf8')
 const endpointsSource = readFileSync(new URL('../progress/endpoints.ts', import.meta.url), 'utf8')
 const workerSource = readFileSync(new URL('../integrations/worker.ts', import.meta.url), 'utf8')
+const collectionsSource = readFileSync(new URL('../collections/index.ts', import.meta.url), 'utf8')
+const routeSource = readFileSync(new URL('../app/auth/test-login/route.ts', import.meta.url), 'utf8')
 
 test('testLoginEligible matrix', async () => {
   const { testLoginEligible } = await import('../auth/test-login.ts')
@@ -134,4 +136,17 @@ test('progress report endpoint excludes test users for course scope only', () =>
 test('integrations worker contactFor returns null for test users', () => {
   // The contactFor query should filter NOT test_user
   assert.match(workerSource, /FROM users WHERE id=\$1 AND role='learner' AND NOT disabled AND NOT test_user/)
+})
+
+test('collections/index.ts beforeLogin includes testLoginOnly guard', () => {
+  // The Users collection hooks.beforeLogin should have a second hook that checks testLoginContext
+  assert.match(collectionsSource, /testLoginContext/)
+  assert.match(collectionsSource, /assertTestLoginEligible/)
+  assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?\{user\}[\s\S]*?async \(\{req, user\}\)/)
+})
+
+test('app/auth/test-login/route.ts does not pass hooks argument to handleTestLogin', () => {
+  // The route should call handleTestLogin with only payload and request
+  assert.match(routeSource, /handleTestLogin\(payload, request\)/)
+  assert.doesNotMatch(routeSource, /handleTestLogin\(payload, request,/)
 })
