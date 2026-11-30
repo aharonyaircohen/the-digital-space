@@ -8,6 +8,7 @@ import {
   addSuppression, clearSuppression, countActiveSuppressions, findActiveSuppression,
 } from '../emails/suppression'
 import { normalizeEmailAddress } from '../emails/normalize-address'
+import { isActiveEmailUniqueError } from '../emails/suppression-collection'
 import { workEmails } from '../emails/worker'
 import { buildPayersCsv } from '../landing/export'
 import { latestMarketingOptInByEmail, marketingOptInVersion, marketingOptInWording } from '../landing/marketing-opt-in'
@@ -19,21 +20,6 @@ const stamp = Date.now().toString(36)
 const settings: EmailConfig = {
   enabled: true, provider: 'brevo', allowlist: null,
   serverURL: 'https://test.example.invalid', linkSecret: 'synthetic-email-link-secret-0123456789',
-}
-
-function describesUniqueConflict(error: unknown, depth = 0): boolean {
-  if (!error || depth > 6) return false
-  if (typeof error === 'string') return /חסימה|unique|already|23505|duplicate/i.test(error)
-  if (typeof error !== 'object') return false
-  const value = error as {status?: unknown; code?: unknown; message?: unknown; cause?: unknown; data?: unknown; errors?: unknown; constraint?: unknown}
-  if (value.status === 409 || value.code === '23505') return true
-  if (Array.isArray(error)) return error.some(item => describesUniqueConflict(item, depth + 1))
-  return describesUniqueConflict(value.message, depth + 1)
-    || describesUniqueConflict(value.code, depth + 1)
-    || describesUniqueConflict(value.constraint, depth + 1)
-    || describesUniqueConflict(value.cause, depth + 1)
-    || describesUniqueConflict(value.data, depth + 1)
-    || describesUniqueConflict(value.errors, depth + 1)
 }
 
 function fakeProvider(result: (to: string) => SendResult = () => ({ok: true, messageId: 'synthetic'})) {
@@ -199,7 +185,8 @@ try {
   assert.equal(accepted.length, 1)
   assert.equal(rejected.length, 1)
   const rejectedError = (rejected[0] as PromiseRejectedResult).reason
-  assert.ok(describesUniqueConflict(rejectedError), inspect(rejectedError, {depth: 6}))
+  const rejectedStatus = (rejectedError as {status?: number} | null)?.status
+  assert.ok(rejectedStatus === 409 || isActiveEmailUniqueError(rejectedError), inspect(rejectedError, {depth: 6}))
   const {rows: collectionRows} = await db.query('SELECT id FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL', [collectionEmail])
   assert.equal(collectionRows.length, 1)
 
@@ -238,8 +225,9 @@ try {
   await db.query(
     `INSERT INTO email_sends (course_email_id, user_id, course_id, status, attempts, next_attempt_at, first_attempted_at,
        idempotency_key, dedupe_until, updated_at, created_at)
-     VALUES ($1, $2, $3, 'failed', 1, now(), now(), $4, $5, now(), now())`,
-    [dedupeTemplate.id, dedupeId, course.id, `dedupe-lock:${dedupeId}`, new Date(dedupeStart + 5 * 60_000).toISOString()])
+     VALUES ($1, $2, $3, 'failed', 1, $6, now(), $4, $5, now(), now())`,
+    [dedupeTemplate.id, dedupeId, course.id, `dedupe-lock:${dedupeId}`, new Date(dedupeStart + 5 * 60_000).toISOString(),
+      new Date(dedupeStart - 60_000).toISOString()])
   const dedupeProvider = fakeProvider()
   await workEmails(db, {...settings, allowlist: [dedupeEmail]}, dedupeProvider.provider,
     new Date(dedupeStart), () => new Date(dedupeClock), {

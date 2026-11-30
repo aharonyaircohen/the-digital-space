@@ -5,14 +5,20 @@ type AdminUser = {role?: string; disabled?: boolean} | null
 const admin: Access = ({req}) => (req.user as AdminUser)?.role === 'admin' && !(req.user as AdminUser)?.disabled
 const deny = () => false
 
-function isActiveEmailUniqueError(error: unknown, depth = 0): boolean {
-  if (!error || typeof error !== 'object' || depth > 5) return false
-  const value = error as {cause?: unknown; code?: unknown; constraint?: unknown; message?: unknown; data?: unknown}
+export function isActiveEmailUniqueError(error: unknown, depth = 0): boolean {
+  if (!error || depth > 6) return false
+  if (typeof error === 'string') {
+    return /email_suppressions_email_active_idx|value must be unique|חייב להיות ייחודי/i.test(error)
+  }
+  if (typeof error !== 'object') return false
+  if (Array.isArray(error)) return error.some(item => isActiveEmailUniqueError(item, depth + 1))
+  const value = error as {cause?: unknown; code?: unknown; constraint?: unknown; message?: unknown; data?: unknown; errors?: unknown}
   if (value.code === '23505') return true
-  const details = `${String(value.constraint ?? '')} ${String(value.message ?? '')}`
-  if (/email_suppressions_email_active_idx/.test(details) || /value must be unique/i.test(details)) return true
-  if (value.data && value.data !== error && isActiveEmailUniqueError(value.data, depth + 1)) return true
-  return isActiveEmailUniqueError(value.cause, depth + 1)
+  return isActiveEmailUniqueError(String(value.constraint ?? ''), depth + 1)
+    || isActiveEmailUniqueError(String(value.message ?? ''), depth + 1)
+    || isActiveEmailUniqueError(value.errors, depth + 1)
+    || isActiveEmailUniqueError(value.data, depth + 1)
+    || isActiveEmailUniqueError(value.cause, depth + 1)
 }
 
 export const EmailSuppressions: CollectionConfig = {
