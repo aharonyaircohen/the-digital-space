@@ -259,6 +259,10 @@ export interface Lesson {
   title: string;
   state: 'published' | 'draft';
   /**
+   * ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.
+   */
+  publishAt?: string | null;
+  /**
    * הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.
    */
   position: number;
@@ -889,6 +893,7 @@ export interface LessonsSelect<T extends boolean = true> {
   course?: T;
   title?: T;
   state?: T;
+  publishAt?: T;
   position?: T;
   youtubeUrl?: T;
   body?: T;

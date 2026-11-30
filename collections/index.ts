@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
+import { databaseNow, learnerReleasedWhere, releasedToLearnersSql } from './lesson-visibility'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
@@ -38,6 +39,23 @@ const courseChildRead: Access = async ({req}) => {
   if (req.user?.role !== 'learner' || req.user.disabled) return false
   const ids = await readableLessonCourses(req.payload.db.pool, req.user.id)
   return ids.length ? {course: {in: ids}} : false
+}
+
+const mediaRead: Access = async ({req}) => {
+  if (isAdmin(req)) return true
+  if (req.user?.role !== 'learner' || req.user.disabled) return false
+  const courseIds = await readableLessonCourses(req.payload.db.pool, req.user.id)
+  if (!courseIds.length) return false
+  const {rows} = await req.payload.db.pool.query<{id: number | string}>(`
+    SELECT DISTINCT l.attachment_id AS id
+      FROM lessons l
+      WHERE l.course_id = ANY($1::int[])
+        AND l.attachment_id IS NOT NULL
+        AND ${releasedToLearnersSql}
+  `, [courseIds])
+  const ids = rows.map(row => row.id).filter((id): id is number | string => id !== null && id !== undefined)
+  // An enrolled learner with no released attachments should get an empty list, not 403.
+  return {id: {in: ids.length ? ids : [0]}}
 }
 
 export const Users: CollectionConfig = {
@@ -186,16 +204,27 @@ export const Lessons: CollectionConfig = {
   slug: 'lessons',
   labels: {singular: 'שיעור', plural: 'שיעורים'},
   defaultSort: ['position', 'id'],
-  admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'updatedAt']},
+  admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'publishAt', 'updatedAt']},
   access: {read: async args => {
+    if (isAdmin(args.req)) return true
     const scope = await courseChildRead(args)
-    return typeof scope === 'object' ? {and: [scope, isPublished]} : scope
+    // A scheduled lesson is withheld by Payload itself, so REST/find cannot
+    // return its body, video URL or attachment to a learner.
+    return typeof scope === 'object'
+      ? {and: [scope, learnerReleasedWhere(await databaseNow(args.req.payload.db.pool))]}
+      : scope
   }, create: admin, update: admin, delete: admin},
   fields: [
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
      options: [{value: 'published', label: 'מפורסם'}, {value: 'draft', label: 'טיוטה'}]},
+    {name: 'publishAt', type: 'date', label: 'מועד פרסום ללומדים',
+     admin: {
+       date: {pickerAppearance: 'dayAndTime'},
+       description: 'ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.',
+       components: {Cell: './app/(payload)/admin/_components/lesson-publish-at#LessonPublishAtCell'},
+     }},
     {
       name: 'position',
       label: 'מיקום בסדר השיעורים',
@@ -261,7 +290,7 @@ export const Media: CollectionConfig = {
   labels: {singular: 'קובץ מדיה', plural: 'קובצי מדיה'},
   // Render free storage is ephemeral; only a synthetic boot fixture is allowed there.
   access: {
-    read: courseChildRead,
+    read: mediaRead,
     create: ({req}) => !isRenderStaging() && isAdmin(req),
     update: ({req}) => !isRenderStaging() && isAdmin(req),
     delete: ({req}) => !isRenderStaging() && isAdmin(req),

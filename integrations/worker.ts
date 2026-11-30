@@ -3,6 +3,7 @@ import { deliverBrevo, type Contact } from './brevo.ts'
 import { deliverGrow } from '../grow/approve.ts'
 import type { GrowApprovalConfig } from '../grow/config.ts'
 import type { BrevoConfig, EventType } from './config.ts'
+import { releasedToLearnersSql } from '../collections/lesson-visibility.ts'
 
 export const maxAttempts = 8
 export const batchSize = 10
@@ -21,7 +22,7 @@ async function contactFor(db: Connection, event: Event) {
       FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published'), '') AS courses,
       COALESCE((100 * count(p.lesson_id) / NULLIF(count(l.id),0))::int, 0) AS progress
     FROM lessons l LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=$1 AND p.status='completed'
-    WHERE l.course_id=$2 AND l.state='published'`, [event.user_id, event.course_id])
+    WHERE l.course_id=$2 AND ${releasedToLearnersSql}`, [event.user_id, event.course_id])
   return {...user, courses, progress}
 }
 

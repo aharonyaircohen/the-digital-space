@@ -15,6 +15,9 @@ import { ProgressMeter } from '../../_components/progress-meter'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
+
+export const dynamic = 'force-dynamic'
+
 export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
   const id = parseId((await params).courseId)
   const explicit = (await searchParams).lesson
