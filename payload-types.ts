@@ -83,6 +83,8 @@ export interface Config {
     'coupon-guesses': CouponGuess;
     'course-emails': CourseEmail;
     'email-sends': EmailSend;
+    'email-test-sends': EmailTestSend;
+    'email-suppressions': EmailSuppression;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -106,6 +108,8 @@ export interface Config {
     'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
     'course-emails': CourseEmailsSelect<false> | CourseEmailsSelect<true>;
     'email-sends': EmailSendsSelect<false> | EmailSendsSelect<true>;
+    'email-test-sends': EmailTestSendsSelect<false> | EmailTestSendsSelect<true>;
+    'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -254,6 +258,10 @@ export interface Lesson {
   course: number | Course;
   title: string;
   state: 'published' | 'draft';
+  /**
+   * ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.
+   */
+  publishAt?: string | null;
   /**
    * הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.
    */
@@ -498,6 +506,9 @@ export interface CourseConsent {
   slug: string;
   wordingVersion: string;
   wording: string;
+  marketingOptIn?: boolean | null;
+  marketingWordingVersion?: string | null;
+  marketingWording?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -601,7 +612,7 @@ export interface EmailSend {
   courseEmail: number | CourseEmail;
   user: number | User;
   course: number | Course;
-  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired';
+  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired' | 'skipped';
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
@@ -620,6 +631,46 @@ export interface EmailSend {
    */
   deliveryUncertain: boolean;
   resendConfirmedNotDelivered?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+export type TestSendDisplayStatus = 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
+/**
+ * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-test-sends".
+ */
+export interface EmailTestSend {
+  id: number;
+  courseEmail?: (number | null) | CourseEmail;
+  admin?: (number | null) | User;
+  recipient: string;
+  status: 'pending' | 'sent' | 'failed' | 'unknown';
+  displayStatus?: TestSendDisplayStatus | null;
+  providerMessageId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions".
+ */
+export interface EmailSuppression {
+  id: number;
+  /**
+   * מנורמלת לאותיות קטנות. חסימה לפי כתובת, לכל הקורסים.
+   */
+  email: string;
+  reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
+  /**
+   * סיבה / הערה
+   */
+  note?: string | null;
+  createdBy?: (number | null) | User;
+  clearedAt?: string | null;
+  clearedBy?: (number | null) | User;
+  clearedNote?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -710,6 +761,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'email-sends';
         value: number | EmailSend;
+      } | null)
+    | ({
+        relationTo: 'email-test-sends';
+        value: number | EmailTestSend;
+      } | null)
+    | ({
+        relationTo: 'email-suppressions';
+        value: number | EmailSuppression;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -834,6 +893,7 @@ export interface LessonsSelect<T extends boolean = true> {
   course?: T;
   title?: T;
   state?: T;
+  publishAt?: T;
   position?: T;
   youtubeUrl?: T;
   body?: T;
@@ -981,6 +1041,9 @@ export interface CourseConsentsSelect<T extends boolean = true> {
   slug?: T;
   wordingVersion?: T;
   wording?: T;
+  marketingOptIn?: T;
+  marketingWordingVersion?: T;
+  marketingWording?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1062,6 +1125,35 @@ export interface EmailSendsSelect<T extends boolean = true> {
   resolvedAt?: T;
   deliveryUncertain?: T;
   resendConfirmedNotDelivered?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-test-sends_select".
+ */
+export interface EmailTestSendsSelect<T extends boolean = true> {
+  courseEmail?: T;
+  admin?: T;
+  recipient?: T;
+  status?: T;
+  displayStatus?: T;
+  providerMessageId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions_select".
+ */
+export interface EmailSuppressionsSelect<T extends boolean = true> {
+  email?: T;
+  reason?: T;
+  note?: T;
+  createdBy?: T;
+  clearedAt?: T;
+  clearedBy?: T;
+  clearedNote?: T;
   updatedAt?: T;
   createdAt?: T;
 }

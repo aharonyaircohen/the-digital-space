@@ -200,6 +200,19 @@ assert.match(landingHtml, /\/courses\/masa-banishima\/consent/)
 assert.doesNotMatch(landingHtml, /googletagmanager|facebook\.net|pixel/i)
 assert.equal((await query('/courses/not-a-real-course')).status, 404)
 
+for (const [path, title] of [['/login', 'כניסה ללימוד'], ['/purchase/thanks', 'התשלום התקבל']]) {
+  const page = await query(path)
+  assert.equal(page.status, 200, path)
+  const html = await page.text()
+  assert.match(html, new RegExp(title))
+  assert.match(html, /mailto:the\.digital\.reality\.space@gmail\.com/)
+  assert.match(html, /חזרה לדף הקורס/)
+  assert.match(html, /תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי/)
+}
+const noticePage = await query('/login?notice=google_denied')
+assert.equal(noticePage.status, 200)
+assert.match(await noticePage.text(), /לא מצאנו הרשמה לכתובת הזו/)
+
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)
 const consentHtml = await consentPage.text()
@@ -207,6 +220,10 @@ assert.match(consentHtml, /הנשימה בעבודה הזו חזקה, ולפעמ
 assert.doesNotMatch(consentHtml, /<form[^>]*\bnovalidate\b/i)
 assert.match(consentHtml, /<input(?=[^>]*name="safety")(?=[^>]*\brequired\b)[^>]*>/)
 assert.doesNotMatch(consentHtml, /name="safety"[^>]*\bchecked\b/)
+assert.match(consentHtml, /כן, אני רוצה לקבל מיילים על קורסים ומפגשים חדשים של אהרון כהן \(כולל דיוור שיווקי\)\. אפשר להסיר בכל רגע\./)
+assert.match(consentHtml, /<input(?=[^>]*name="marketing")(?![^>]*\brequired\b)(?![^>]*\bchecked\b)[^>]*>/)
+assert.doesNotMatch(consentHtml, /name="marketing"[^>]*\brequired\b/)
+assert.doesNotMatch(consentHtml, /name="marketing"[^>]*\bchecked\b/)
 
 const postConsent = fields => fetch(root + '/courses/masa-banishima/consent/submit', {
   method:'POST', redirect:'manual', headers:{'content-type':'application/x-www-form-urlencoded'},
@@ -227,6 +244,21 @@ const consents = await read('/admin/api/course-consents?where[email][equals]=' +
 assert.equal(consents.totalDocs, 1)
 assert.equal(consents.docs[0].wordingVersion, 'v1')
 assert.equal(consents.docs[0].phone, '+972500000001')
+assert.equal(consents.docs[0].marketingOptIn, false)
+assert.equal(consents.docs[0].marketingWordingVersion, 'v1')
+assert.equal(
+  consents.docs[0].marketingWording,
+  'כן, אני רוצה לקבל מיילים על קורסים ומפגשים חדשים של אהרון כהן (כולל דיוור שיווקי). אפשר להסיר בכל רגע.',
+)
+const marketingEmail = 'consent-mkt-' + suffix + '@example.invalid'
+const tickedConsent = await postConsent({
+  safety:'on', firstName:'דנה', lastName:'בדיקה', email:marketingEmail, marketing:'on',
+})
+assert.equal(tickedConsent.status, 303)
+const tickedConsents = await read('/admin/api/course-consents?where[email][equals]=' + encodeURIComponent(marketingEmail), {token:admin}, 200)
+assert.equal(tickedConsents.totalDocs, 1)
+assert.equal(tickedConsents.docs[0].marketingOptIn, true)
+assert.equal(tickedConsents.docs[0].marketingWordingVersion, 'v1')
 await denied('/admin/api/course-consents', {token:learner})
 
 const exportDenied = await query('/admin/api/payments-export', {token:learner})
@@ -234,7 +266,9 @@ assert.equal(exportDenied.status, 403)
 const exportCsv = await query('/admin/api/payments-export', {token:admin})
 assert.equal(exportCsv.status, 200)
 assert.match(exportCsv.headers.get('content-type') ?? '', /text\/csv/)
-assert.match(await exportCsv.text(), /אימייל/)
+const exportText = await exportCsv.text()
+assert.match(exportText, /אימייל/)
+assert.match(exportText, /הסכמה לדיוור/)
 console.log('PASS public landing, consent record and payments CSV export.')
 
 const welcomePage = await query('/courses/masa-banishima/welcome')

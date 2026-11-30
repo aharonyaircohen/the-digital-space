@@ -57,6 +57,8 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
           } else {
             const name = receipt.payerName ?? existing?.name
             if (!name) throw new StudentInputError('invalid name')
+            // Public form/coupon/Grow/login evidence never promotes users.marketingConsent;
+            // the account flag changes only through an explicit action by the signed-in user.
             const result = await createEnrollStudent(repository)({
               email:receipt.loginEmail, name, ...(receipt.payerPhone ? {phone:receipt.payerPhone} : {}),
               source:'payment_webhook',courseIds:[course.id],

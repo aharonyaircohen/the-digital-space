@@ -4,19 +4,21 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
 import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import Link from '@mui/material/Link'
-import List from '@mui/material/List'
-import ListItem from '@mui/material/ListItem'
 import ListItemButton from '@mui/material/ListItemButton'
-import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
+import { CheckMark, LessonNumber } from './lesson-card'
+import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
+import { BackTo } from './back-to'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
@@ -69,32 +71,34 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
 
   function lessonList(fromDrawer: boolean) {
     const label = `${uid}-lessons-${fromDrawer ? 'drawer' : 'desktop'}`
-    return <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-
-        <List component="ol" disablePadding aria-labelledby={label}>
-          {available.map((lesson, index) => {
-            const current = lesson.id === selected.id
-            return <ListItem key={lesson.id} disablePadding divider={index < available.length - 1}>
-              <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
-                onClick={() => choose(lesson, fromDrawer)}
-                sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1, textAlign: 'start',
-                  '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
-                  '&:focus-visible': {
-                    outline: '3px solid var(--tds-focus-ring, #936513)',
-                    outlineOffset: -3,
-                  } }}>
-                <Box aria-hidden sx={{ display: 'grid', placeItems: 'center', width: 30, height: 30, flexShrink: 0,
-                  borderRadius: '50%', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)' }}>{index + 1}</Box>
-                <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
-                  {lesson.title}
-                </Typography>
-                {current && <Chip component="span" size="small" label="שיעור נוכחי" aria-hidden />}
-              </ListItemButton>
-            </ListItem>
-          })}
-        </List>
-
-    </Paper>
+    return <Box component="ol" aria-labelledby={label} sx={{
+      m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.25,
+    }}>
+      {available.map((lesson, index) => {
+        const current = lesson.id === selected.id
+        const done = isLessonComplete(summary.completedLessonIds, lesson.id)
+        return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
+          <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+            <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
+              aria-label={done ? `${lesson.title}, הושלם` : undefined}
+              onClick={() => choose(lesson, fromDrawer)}
+              sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
+                '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
+                '&:focus-visible': {
+                  outline: '3px solid var(--tds-focus-ring, #936513)',
+                  outlineOffset: -3,
+                } }}>
+              <LessonNumber index={index + 1} />
+              {done && <CheckMark />}
+              <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
+                {lesson.title}
+              </Typography>
+              {current && <Chip component="span" size="small" label="שיעור נוכחי" aria-hidden />}
+            </ListItemButton>
+          </CardContent>
+        </Card>
+      })}
+    </Box>
   }
 
   return <Box sx={{
@@ -162,7 +166,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           {nextLesson.title}
         </Typography>
       </Stack>}
-      <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
+      <Box sx={{ mt: 2 }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
     </Box>
 
     <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}

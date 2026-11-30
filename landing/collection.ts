@@ -8,7 +8,7 @@ const adminOnly: Access = admin
 export const CourseConsents: CollectionConfig = {
   slug: 'course-consents',
   labels: {singular: 'הסכמה לתשלום', plural: 'הסכמות לתשלום'},
-  admin: {useAsTitle: 'email', defaultColumns: ['createdAt', 'email', 'firstName', 'lastName', 'course', 'wordingVersion']},
+  admin: {useAsTitle: 'email', defaultColumns: ['createdAt', 'email', 'firstName', 'lastName', 'course', 'wordingVersion', 'marketingOptIn'], components: {beforeListTable: ['./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsLink']}},
   access: {read: adminOnly, create: () => false, update: () => false, delete: adminOnly},
   fields: [
     {name: 'firstName', type: 'text', label: 'שם פרטי', required: true, maxLength: 80},
@@ -19,5 +19,8 @@ export const CourseConsents: CollectionConfig = {
     {name: 'slug', type: 'text', label: 'מזהה קורס', required: true, maxLength: 100},
     {name: 'wordingVersion', type: 'text', label: 'גרסת ניסוח', required: true, maxLength: 20},
     {name: 'wording', type: 'textarea', label: 'ניסוח שאושר', required: true},
+    {name: 'marketingOptIn', type: 'checkbox', label: 'הסכמה לדיוור', defaultValue: false, admin: {readOnly: true}},
+    {name: 'marketingWordingVersion', type: 'text', label: 'גרסת ניסוח דיוור', maxLength: 20, admin: {readOnly: true}},
+    {name: 'marketingWording', type: 'textarea', label: 'ניסוח דיוור שהוצג', admin: {readOnly: true}},
   ],
 }

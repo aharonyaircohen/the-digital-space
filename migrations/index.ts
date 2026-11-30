@@ -16,6 +16,10 @@ import * as migration_20261129_161500_coupons from './20261129_161500_coupons';
 import * as migration_20261129_174305_course_emails from './20261129_174305_course_emails';
 import * as migration_20261129_221000_survey_model from './20261129_221000_survey_model';
 import * as migration_20261129_230000_survey_response_lock from './20261129_230000_survey_response_lock';
+import * as migration_20261129_233500_consent_marketing_opt_in from './20261129_233500_consent_marketing_opt_in';
+import * as migration_20261130_000500_email_test_sends from './20261130_000500_email_test_sends';
+import * as migration_20261130_003000_lesson_publish_at from './20261130_003000_lesson_publish_at';
+import * as migration_20261130_012000_email_suppressions from './20261130_012000_email_suppressions';
 
 export const migrations = [
   {
@@ -107,5 +111,25 @@ export const migrations = [
     up: migration_20261129_230000_survey_response_lock.up,
     down: migration_20261129_230000_survey_response_lock.down,
     name: '20261129_230000_survey_response_lock'
+  },
+  {
+    up: migration_20261129_233500_consent_marketing_opt_in.up,
+    down: migration_20261129_233500_consent_marketing_opt_in.down,
+    name: '20261129_233500_consent_marketing_opt_in',
+  },
+  {
+    up: migration_20261130_000500_email_test_sends.up,
+    down: migration_20261130_000500_email_test_sends.down,
+    name: '20261130_000500_email_test_sends',
+  },
+  {
+    up: migration_20261130_003000_lesson_publish_at.up,
+    down: migration_20261130_003000_lesson_publish_at.down,
+    name: '20261130_003000_lesson_publish_at',
+  },
+  {
+    up: migration_20261130_012000_email_suppressions.up,
+    down: migration_20261130_012000_email_suppressions.down,
+    name: '20261130_012000_email_suppressions',
   },
 ];

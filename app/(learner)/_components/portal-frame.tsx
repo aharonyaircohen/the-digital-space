@@ -1,88 +1,40 @@
 import type { ReactNode } from 'react'
 import { headers } from 'next/headers'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
-import Link from '@mui/material/Link'
-import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { LogoutButton } from './session-actions'
-import { LearnerThemeControl } from './learner-theme'
 import { learnerPrivatePreviewEnabled } from './preview-config'
-import { learnerBrandId, learnerDesktopCoursesId } from './learner-nav-identity'
 import { loadLearnerNav } from './learner-data'
-import { MobileLearnerNav } from './mobile-learner-nav'
+import { SiteFooter } from './site-footer'
+import { SiteHeader } from './site-header'
 
-export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean
+export { BackTo } from './back-to'
+
+export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false, courseLabel, centered = false }: {
+  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseLabel?: string; centered?: boolean
 }) {
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   const nav = signedIn ? await loadLearnerNav() : null
   return <>
-    <Link href="#learner-main" sx={{
-      position: 'absolute', insetInlineStart: 12, top: -100, zIndex: 10,
-      '&:focus-visible': { top: 8, bgcolor: 'background.paper', p: 1 },
-    }}>דילוג לתוכן</Link>
-    <Box component="header" id="learner-top" tabIndex={-1} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-      <Container maxWidth={wide ? 'lg' : 'md'}>
-        <Stack direction="row" sx={{ minHeight: 60, py: 0.75, gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link id={learnerBrandId} href={publicPreview ? "/" : "/learn"} color="inherit" underline="hover" sx={{
-            minHeight: 44, display: 'inline-flex', gap: 1.25, alignItems: 'center',
-            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2, borderRadius: 1 },
-          }}>
-            <Box aria-hidden sx={{
-              display: 'grid', placeItems: 'center', width: 32, height: 32, flexShrink: 0,
-              borderRadius: '50%', bgcolor: 'primary.main', color: 'primary.contrastText',
-            }}>
-              <Box sx={{ width: 20, height: 11, border: '1px solid #b6d9bd', borderRadius: '50%', display: 'grid', placeItems: 'center' }}>
-                <Box sx={{ width: 11, height: 5, border: '1px solid #e7f1e6', borderRadius: '50%' }} />
-              </Box>
-            </Box>
-            <Typography component="span" sx={{ fontWeight: 800 }}>המרחב הדיגיטלי</Typography>
-          </Link>
-          {publicPreview && <Button href="/login?next=%2Flearn" sx={{ minHeight: 44 }}>כניסה ללימוד</Button>}
-          <Stack direction="row" sx={{ gap: 0.5, alignItems: 'center', marginInlineStart: 'auto' }}>
-          <LearnerThemeControl />
-          {signedIn && nav && <>
-            <MobileLearnerNav sampleAvailable={sampleAvailable} user={nav.user} courses={nav.courses} />
-            <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
-              display: { xs: 'none', sm: 'flex' }, gap: 1, alignItems: 'center', '& button': { minHeight: 44 },
-            }}>
-              <Link id={learnerDesktopCoursesId} href="/learn" underline="hover" sx={{ minHeight: 44, px: 1, display: 'flex', alignItems: 'center' }}>הקורסים שלי</Link>
-              <LogoutButton iconOnly />
-            </Stack>
-          </>}
-          </Stack>
-        </Stack>
-      </Container>
-    </Box>
-    <Container component="main" id="learner-main" tabIndex={-1} maxWidth={wide ? 'lg' : 'md'} sx={{ py: { xs: 2.25, sm: 4 } }}>
+    <SiteHeader signedIn={signedIn} publicPreview={publicPreview} wide={wide} courseLabel={courseLabel}
+      sampleAvailable={sampleAvailable} user={nav?.user} courses={nav?.courses} />
+    <Container component="main" id="learner-main" tabIndex={-1} maxWidth={wide ? 'lg' : 'md'} sx={{
+      py: { xs: 2.25, sm: 4 },
+      ...(centered ? {
+        minHeight: 'calc(100svh - var(--header-h) - 10rem)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      } : {}),
+    }}>
       {children}
     </Container>
-    <Container component="footer" maxWidth={wide ? 'lg' : 'md'} sx={{ pb: 2.5 }}>
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary">המרחב הדיגיטלי</Typography>
-      </Stack>
-    </Container>
+    <SiteFooter wide={wide} />
   </>
 }
 
 export function PageHeading({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string | null }) {
   return <Box component="header" sx={{ mb: 3 }}>
-    {eyebrow && <Typography variant="subtitle2" color="primary" sx={{ mb: 0.5 }}>{eyebrow}</Typography>}
-    <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 30, sm: 42 } }}>{title}</Typography>
-    {subtitle && <Typography color="text.secondary" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{subtitle}</Typography>}
-  </Box>
-}
-
-export function BackTo({ href, children }: { href: string; children: string }) {
-  return <Box component="nav" aria-label="חזרה" sx={{ mb: 1.5 }}>
-    <Button href={href} variant="outlined" sx={{
-      minHeight: 44, minWidth: 44, px: 1.5, gap: 0.75, maxWidth: '100%', bgcolor: 'background.paper',
-      borderColor: 'divider', lineHeight: 1.35, textAlign: 'start', whiteSpace: 'normal',
-    }}>
-      <Box component="span" dir="ltr" aria-hidden="true" sx={{ fontSize: '1.15em', lineHeight: 1 }}>→</Box>
-      {children}
-    </Button>
+    {eyebrow && <Typography variant="subtitle2" sx={{ mb: 0.5, color: 'var(--water)', fontWeight: 700, letterSpacing: '0.12em', fontSize: 'var(--fs-eyebrow)' }}>{eyebrow}</Typography>}
+    <Typography component="h1" variant="h1">{title}</Typography>
+    {subtitle && <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap', color: 'var(--on-night-muted)' }}>{subtitle}</Typography>}
   </Box>
 }

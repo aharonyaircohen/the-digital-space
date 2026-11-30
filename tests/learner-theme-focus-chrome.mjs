@@ -1,0 +1,426 @@
+/**
+ * Local Chromium check for keyboard-focused MUI button rings, the mobile
+ * drawer's scroll clip, and the branded auth night card. Not part of
+ * `npm run test:unit` (no Playwright in CI).
+ *
+ * Dependencies are resolved locally only, in this order:
+ *   playwright-core: PLAYWRIGHT_CORE (module path or package directory), then
+ *                    createRequire(import.meta.url).resolve('playwright-core').
+ *   Chrome:          CHROME_PATH, then PATH (google-chrome / chromium /
+ *                    chromium-browser), then /usr/bin/google-chrome.
+ *
+ * Run with, for example:
+ *   PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core \
+ *     CHROME_PATH=/usr/bin/google-chrome node tests/learner-theme-focus-chrome.mjs
+ *
+ * If either dependency is missing, this local-only check exits 1 with setup
+ * instructions. Set SKIP_CHROME_FOCUS=1 to skip it with exit 0 instead.
+ * Screenshots of focused links are written only when U2_FOCUS_SCREENSHOT_DIR
+ * is set (never to ux-review by default).
+ *
+ * Asserts Tab-focused buttons have outline-style != none:
+ *   paper: terra #8c482b, night: gold #f1b875
+ * and that the mobile nav's rings fit inside the nav clip: first/last on a
+ * short list, and every link while Tab scrolls a 390x500 overflowing list.
+ * The auth card's Google button, help/back links and reauthenticate button
+ * must be gold on night, while a TextField in its paper inset keeps the terra notched border.
+ */
+import assert from 'node:assert/strict'
+import { accessSync, constants, existsSync } from 'node:fs'
+import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+if (process.env.SKIP_CHROME_FOCUS === '1') {
+  console.log('skip: local Chromium focus check (SKIP_CHROME_FOCUS=1)')
+  process.exit(0)
+}
+
+function isExecutable(path) {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function findOnPath(name) {
+  for (const dir of (process.env.PATH || '').split(delimiter)) {
+    const candidate = join(dir, name)
+    if (isExecutable(candidate)) return candidate
+  }
+  return null
+}
+
+function findChrome() {
+  const configured = process.env.CHROME_PATH?.trim()
+  if (configured) {
+    if (configured.includes('/')) {
+      const path = resolve(configured)
+      if (isExecutable(path)) return path
+    } else {
+      const found = findOnPath(configured)
+      if (found) return found
+    }
+  }
+  for (const name of ['google-chrome', 'chromium', 'chromium-browser']) {
+    const found = findOnPath(name)
+    if (found) return found
+  }
+  return isExecutable('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : null
+}
+
+let chromium = null
+let playwrightError = null
+try {
+  const configured = process.env.PLAYWRIGHT_CORE?.trim()
+  const spec = configured ? (existsSync(configured) ? resolve(configured) : configured) : 'playwright-core'
+  ;({ chromium } = require(require.resolve(spec)))
+} catch (error) {
+  playwrightError = error
+}
+
+const chromePath = findChrome()
+const missing = []
+if (!chromePath) missing.push('Chrome/Chromium')
+if (!chromium) missing.push('playwright-core')
+
+if (missing.length) {
+  console.error(`local Chromium focus check requires ${missing.join(' and ')}.`)
+  if (playwrightError) console.error(`playwright-core resolution failed: ${playwrightError.message}`)
+  console.error('Set PLAYWRIGHT_CORE to a playwright-core module path or package directory (for example /path/to/node_modules/playwright-core).')
+  console.error('Set CHROME_PATH to a Chrome/Chromium executable, or put google-chrome, chromium or chromium-browser on PATH.')
+  console.error('This is a local-only check; set SKIP_CHROME_FOCUS=1 to skip it with exit 0.')
+  process.exit(1)
+}
+
+const esbuild = require('esbuild')
+
+function parseRgb(color) {
+  const hex = color.trim().match(/^#([0-9a-f]{6})$/i)
+  if (hex) return [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16))
+  const m = color.trim().match(/^rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i)
+  assert.ok(m, `expected a parsed color, got ${color}`)
+  return m.slice(1, 4).map(Number)
+}
+
+function sameColor(a, b) {
+  const [ar, ag, ab] = parseRgb(a)
+  const [br, bg, bb] = parseRgb(b)
+  return ar === br && ag === bg && ab === bb
+}
+
+const outdir = await mkdtemp(join(tmpdir(), 'u2-focus-chrome-'))
+const entry = join(outdir, 'entry.tsx')
+const bundle = join(outdir, 'fixture.js')
+const html = join(outdir, 'index.html')
+const tokensCss = await readFile(join(root, 'app/tokens.css'), 'utf8')
+await writeFile(entry, `
+import { mount as mountContrast } from ${JSON.stringify(join(root, 'tests/learner-theme-contrast-fixture.tsx'))}
+import { mount as mountNav, learnerMobileNavTriggerId } from ${JSON.stringify(join(root, 'tests/learner-theme-nav-fixture.tsx'))}
+import { mount as mountAuth } from ${JSON.stringify(join(root, 'tests/auth-card-focus-fixture.tsx'))}
+const style = document.createElement('style')
+style.textContent = ${JSON.stringify(tokensCss)}
+document.head.append(style)
+globalThis.__U2_FIXTURES = { mountContrast, mountNav, mountAuth, learnerMobileNavTriggerId }
+`)
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: [entry],
+  outfile: bundle,
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  jsx: 'automatic',
+  sourcemap: false,
+  alias: {
+    'next/navigation': join(root, 'tests/next-navigation-mock.mjs'),
+    'next/link': join(root, 'tests/next-navigation-mock.mjs'),
+  },
+  define: { 'process.env.NODE_ENV': '"test"' },
+  logLevel: 'silent',
+})
+await writeFile(html, `<!doctype html>
+<html lang="he" dir="rtl">
+  <head><meta charset="utf-8"><title>U2 focus chrome</title></head>
+  <body><div id="root"></div><script src="./fixture.js"></script></body>
+</html>`)
+
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+}
+const server = createServer(async (req, res) => {
+  const name = (req.url || '/').split('?')[0]
+  const file = name === '/' || name === '/index.html' ? html : name === '/fixture.js' ? bundle : null
+  if (!file) {
+    res.writeHead(404)
+    res.end('not found')
+    return
+  }
+  const body = await readFile(file)
+  res.writeHead(200, { 'content-type': types[name === '/fixture.js' ? '.js' : '.html'] })
+  res.end(body)
+})
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+const { port } = server.address()
+const url = `http://127.0.0.1:${port}/`
+
+async function maybeScreenshot(page, name) {
+  const dir = process.env.U2_FOCUS_SCREENSHOT_DIR?.trim()
+  if (!dir) return
+  await mkdir(dir, { recursive: true })
+  await page.screenshot({ path: join(dir, name) })
+}
+
+async function navLinkRing(page, { label, index }) {
+  return page.evaluate(({ label, index }) => {
+    const nav = document.querySelector('#learner-mobile-nav nav')
+    if (!nav) return { error: 'nav scroll container not found' }
+    const links = Array.from(nav.querySelectorAll('a, button'))
+    const button = typeof index === 'number' ? links[index] : links.find(el => (el.textContent || '').trim() === label)
+    if (!button) return { error: `link not found: ${label ?? index}`, links: links.map(el => (el.textContent || '').trim()) }
+    const s = getComputedStyle(button)
+    const b = button.getBoundingClientRect()
+    const n = nav.getBoundingClientRect()
+    const grow = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+    return {
+      label: (button.textContent || '').trim(),
+      index: typeof index === 'number' ? index : links.indexOf(button),
+      outlineStyle: s.outlineStyle,
+      outlineColor: s.outlineColor,
+      outlineWidth: s.outlineWidth,
+      outlineOffset: s.outlineOffset,
+      grow,
+      inside: Number.isFinite(grow)
+        && b.left - grow >= n.left && b.top - grow >= n.top
+        && b.right + grow <= n.right && b.bottom + grow <= n.bottom,
+      button: { left: b.left, top: b.top, right: b.right, bottom: b.bottom },
+      nav: { left: n.left, top: n.top, right: n.right, bottom: n.bottom },
+      scrollTop: nav.scrollTop,
+      scrollHeight: nav.scrollHeight,
+      clientHeight: nav.clientHeight,
+      className: button.className,
+    }
+  }, { label, index })
+}
+
+async function tabTo(page, testId) {
+  const handle = page.locator(`[data-testid="${testId}"]`)
+  await handle.focus()
+  // Re-enter via keyboard so Chromium applies :focus-visible and MUI adds Mui-focusVisible.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
+  assert.equal(focused, testId, `expected focus on ${testId}, got ${focused}`)
+}
+
+async function ring(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)
+    const s = getComputedStyle(el)
+    return {
+      outlineStyle: s.outlineStyle,
+      outlineColor: s.outlineColor,
+      outlineWidth: s.outlineWidth,
+      outlineOffset: s.outlineOffset,
+      className: el.className,
+    }
+  }, testId)
+}
+
+async function inputNotch(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)
+    const root = el?.closest('.MuiOutlinedInput-root') || el
+    const notch = root?.querySelector('.MuiOutlinedInput-notchedOutline')
+    const border = getComputedStyle(notch || root)
+    return {
+      borderColor: border.borderColor,
+      focused: root?.classList.contains('Mui-focused') ?? false,
+      className: root?.className ?? '',
+    }
+  }, testId)
+}
+
+let night
+let paper
+let authRings = []
+let authPassword
+let firstNav
+let lastNav
+let overflowLinkCount = 0
+let overflowRings = []
+
+const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] })
+try {
+  // Existing whole-theme focus chrome check.
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, locale: 'he-IL' })
+  const page = await ctx.newPage()
+  page.on('pageerror', err => console.error('pageerror', err.message))
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await page.evaluate(() => globalThis.__U2_FIXTURES.mountContrast(document.getElementById('root')))
+  await page.waitForSelector('[data-testid="night-button"]')
+  await page.waitForSelector('[data-testid="paper-text-button"]')
+
+  await tabTo(page, 'night-button')
+  night = await ring(page, 'night-button')
+  await tabTo(page, 'paper-text-button')
+  paper = await ring(page, 'paper-text-button')
+  await ctx.close()
+
+  // Branded auth card: night controls use gold; the password field inside the paper inset uses terra.
+  const authCtx = await browser.newContext({ viewport: { width: 800, height: 900 }, locale: 'he-IL' })
+  const authPage = await authCtx.newPage()
+  authPage.on('pageerror', err => console.error('pageerror (auth)', err.message))
+  await authPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await authPage.evaluate(() => globalThis.__U2_FIXTURES.mountAuth(document.getElementById('root')))
+  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button', 'auth-password-input']) {
+    await authPage.waitForSelector(`[data-testid="${testId}"]`)
+  }
+  // Reauthentication and the password submit are disabled until hydration finishes.
+  await authPage.waitForFunction(() => !document.querySelector('[data-testid="auth-reauthenticate-button"]')?.hasAttribute('disabled'))
+
+  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button']) {
+    await tabTo(authPage, testId)
+    authRings.push({ testId, ...await ring(authPage, testId) })
+  }
+  await maybeScreenshot(authPage, 'auth-night-focus.png')
+  await tabTo(authPage, 'auth-password-input')
+  authPassword = await inputNotch(authPage, 'auth-password-input')
+  await maybeScreenshot(authPage, 'auth-paper-field-focus.png')
+  await authCtx.close()
+
+  // Real MobileLearnerNav at a 390px phone viewport.
+  const navCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })
+  const navPage = await navCtx.newPage()
+  navPage.on('pageerror', err => console.error('pageerror (nav)', err.message))
+  await navPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await navPage.evaluate(() => globalThis.__U2_FIXTURES.mountNav(document.getElementById('root')))
+  const triggerId = await navPage.evaluate(() => globalThis.__U2_FIXTURES.learnerMobileNavTriggerId)
+
+  // Wait past the pre-hydration <Button href="/learn">; the real trigger is a button with this id.
+  await navPage.waitForFunction((id) => {
+    const trigger = document.getElementById(id)
+    const stale = document.querySelector('a[aria-label="תפריט ניווט"][href="/learn"]')
+    return Boolean(trigger) && trigger.tagName === 'BUTTON' && !stale
+  }, triggerId)
+  await navPage.locator(`#${triggerId}`).click()
+  await navPage.waitForSelector('#learner-mobile-nav nav')
+  await navPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'סגירת תפריט')
+
+  async function tabToNavLink(label) {
+    for (let i = 0; i < 8; i += 1) {
+      const active = await navPage.evaluate(() => ({
+        text: document.activeElement?.textContent?.trim() ?? '',
+        focusVisible: document.activeElement?.classList.contains('Mui-focusVisible') ?? false,
+      }))
+      if (active.text === label && active.focusVisible) return
+      await navPage.keyboard.press('Tab')
+    }
+    const active = await navPage.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    throw new Error(`could not Tab to ${label}; stopped at "${active}"`)
+  }
+
+  await tabToNavLink('הקורסים שלי')
+  firstNav = await navLinkRing(navPage, { label: 'הקורסים שלי' })
+  await maybeScreenshot(navPage, 'nav-first-focus.png')
+  await tabToNavLink('עזרה ויצירת קשר')
+  lastNav = await navLinkRing(navPage, { label: 'עזרה ויצירת קשר' })
+  await maybeScreenshot(navPage, 'nav-last-focus.png')
+  await navCtx.close()
+
+  // Overflowing drawer: Tab through every link in the real nav scroll container.
+  const overflowCtx = await browser.newContext({ viewport: { width: 390, height: 500 }, locale: 'he-IL' })
+  const overflowPage = await overflowCtx.newPage()
+  overflowPage.on('pageerror', err => console.error('pageerror (overflow nav)', err.message))
+  await overflowPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await overflowPage.evaluate(() => globalThis.__U2_FIXTURES.mountNav(document.getElementById('root'), 20))
+  const overflowTriggerId = await overflowPage.evaluate(() => globalThis.__U2_FIXTURES.learnerMobileNavTriggerId)
+  await overflowPage.waitForFunction((id) => {
+    const trigger = document.getElementById(id)
+    const stale = document.querySelector('a[aria-label="תפריט ניווט"][href="/learn"]')
+    return Boolean(trigger) && trigger.tagName === 'BUTTON' && !stale
+  }, overflowTriggerId)
+  await overflowPage.locator(`#${overflowTriggerId}`).click()
+  await overflowPage.waitForSelector('#learner-mobile-nav nav')
+  await overflowPage.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'סגירת תפריט')
+
+  overflowLinkCount = await overflowPage.evaluate(() => document.querySelectorAll('#learner-mobile-nav nav a, #learner-mobile-nav nav button').length)
+  assert.ok(overflowLinkCount >= 23, `expected 20 course links plus home/sample/help, got ${overflowLinkCount}`)
+  const overflowScroll = await overflowPage.evaluate(() => {
+    const nav = document.querySelector('#learner-mobile-nav nav')
+    const s = getComputedStyle(nav)
+    return { scrollHeight: nav.scrollHeight, clientHeight: nav.clientHeight, scrollPaddingBlock: s.scrollPaddingBlock, scrollMarginBlock: getComputedStyle(nav.querySelector('a, button')).scrollMarginBlock }
+  })
+  assert.ok(overflowScroll.scrollHeight > overflowScroll.clientHeight + 40, `nav must overflow: ${JSON.stringify(overflowScroll)}`)
+  assert.match(overflowScroll.scrollPaddingBlock, /8px/, `nav needs 8px block scroll padding: ${overflowScroll.scrollPaddingBlock}`)
+  assert.match(overflowScroll.scrollMarginBlock, /8px/, `nav links need 8px block scroll margin: ${overflowScroll.scrollMarginBlock}`)
+
+  for (let index = 0; index < overflowLinkCount; index += 1) {
+    await overflowPage.keyboard.press('Tab')
+    const focused = await overflowPage.evaluate((expected) => {
+      const nav = document.querySelector('#learner-mobile-nav nav')
+      const links = Array.from(nav.querySelectorAll('a, button'))
+      const active = document.activeElement
+      return {
+        inNav: nav.contains(active),
+        index: links.indexOf(active),
+        expected,
+        text: active?.textContent?.trim() ?? '',
+        focusVisible: active?.classList.contains('Mui-focusVisible') ?? false,
+      }
+    }, index)
+    assert.ok(focused.inNav && focused.index === focused.expected,
+      `Tab ${index + 1} should focus nav link ${index}, got ${JSON.stringify(focused)}`)
+    assert.ok(focused.focusVisible, `nav link ${index} ("${focused.text}") should be keyboard-focused`)
+    const ring = await navLinkRing(overflowPage, { index })
+    overflowRings.push(ring)
+    if (index === Math.floor(overflowLinkCount / 2)) await maybeScreenshot(overflowPage, 'nav-overflow-middle-focus.png')
+  }
+  await overflowCtx.close()
+} finally {
+  await browser.close()
+  server.close()
+}
+
+assert.notEqual(night.outlineStyle, 'none', `night outline-style is ${night.outlineStyle}`)
+assert.ok(night.outlineStyle && night.outlineStyle !== '', 'night button has an outline-style')
+assert.ok(sameColor(night.outlineColor, '#f1b875'), `night ring should be gold #f1b875, got ${night.outlineColor} (class=${night.className})`)
+
+assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outlineStyle}`)
+assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
+assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
+
+for (const measured of authRings) {
+  assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
+  assert.ok(sameColor(measured.outlineColor, '#f1b875'),
+    `${measured.testId} ring should be gold #f1b875, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
+  assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
+}
+assert.equal(authRings.length, 4, `measured all four night auth controls, got ${authRings.length}`)
+
+// MUI TextFields use the notched outline border, not the 3px :focus-visible ring.
+assert.ok(authPassword.focused, `paper-inset field should be Mui-focused, class=${authPassword.className}`)
+assert.ok(sameColor(authPassword.borderColor, '#8c482b'),
+  `paper-inset field border should stay terra #8c482b, got ${authPassword.borderColor} (class=${authPassword.className})`)
+
+for (const ring of [firstNav, lastNav, ...overflowRings]) {
+  assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
+  assert.notEqual(ring.outlineStyle, 'none', `${ring.label} outline-style is ${ring.outlineStyle}`)
+  assert.ok(sameColor(ring.outlineColor, '#8c482b'), `${ring.label} ring should be terra #8c482b, got ${ring.outlineColor} (class=${ring.className})`)
+  assert.ok(ring.grow >= 6, `${ring.label} ring should extend at least 6px, got ${ring.grow}px`)
+  assert.ok(ring.inside, `${ring.label}[#${ring.index}] ring extends ${ring.grow}px outside the button ${JSON.stringify(ring.button)} but the nav clip is ${JSON.stringify(ring.nav)} (scrollTop=${ring.scrollTop})`)
+}
+
+assert.equal(overflowRings.length, overflowLinkCount, `tabbed all overflowing links, got ${overflowRings.length} of ${overflowLinkCount}`)
+const middle = overflowRings[Math.floor(overflowLinkCount / 2)]
+console.log('ok', { night, paper, authRings, authPassword, firstNav, lastNav, overflowLinkCount, middle })

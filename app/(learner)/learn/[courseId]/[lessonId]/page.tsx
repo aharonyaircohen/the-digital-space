@@ -14,6 +14,9 @@ import { LessonProgress } from '../../../_components/lesson-progress'
 import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
+
+export const dynamic = 'force-dynamic'
+
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
   const ids = await params
   const courseId = parseId(ids.courseId)
@@ -45,7 +48,7 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <PortalFrame signedIn>
+  return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
     <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
     <Stack spacing={2}>

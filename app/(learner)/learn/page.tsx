@@ -6,6 +6,7 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { AccessNoticeCard, AuthHelpLine, nightSurface } from '../_components/auth-card'
 import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
@@ -15,6 +16,9 @@ import { PageHeading, PortalFrame } from '../_components/portal-frame'
 import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
 import { ProgressMeter } from '../_components/progress-meter'
 import { youtubeVideoId } from '../../../collections/youtube-url'
+
+
+export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = { title: 'הקורסים שלי' }
 
@@ -46,13 +50,9 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
       <PageHeading title="הקורסים שלי" />
       {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
     </Box>
-    {denied && (
-      <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">
-        כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.
-      </LibraryState>
-    )}
+    {denied && <AccessNoticeCard><LogoutButton reauthenticate /></AccessNoticeCard>}
     {!docs.length && !denied && (
-      <LibraryState title="עדיין אין לך קורסים פתוחים" kind="empty">
+      <LibraryState title="עדיין אין לך קורסים פתוחים">
         אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.
       </LibraryState>
     )}
@@ -68,9 +68,9 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
           return <Card component="li" variant="outlined" key={course.id} sx={{
             minWidth: 0, borderRadius: 2, display: 'flex', flexDirection: 'column',
           }}>
-            {single && <Box aria-hidden sx={{
-              ...courseArt, height: { xs: 76, sm: 124 }, opacity: 0.93,
-            }} />}
+            <Box aria-hidden sx={{
+              ...courseArt, height: { xs: 76, sm: single ? 124 : 88 }, opacity: 0.93,
+            }} />
             <CardContent sx={{
               px: { xs: 2.25, sm: single ? 4 : 2.75 }, py: { xs: 2, sm: single ? 3 : 2.5 },
               flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch',
@@ -79,8 +79,9 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
               <Typography component="p" color="text.secondary" sx={{
                 fontWeight: 700, fontSize: '0.8125rem', mb: 0.75,
               }}>{video ? 'קורס וידאו' : 'קורס טקסט ומסמכים'}</Typography>
-              <Typography component="h2" variant="h6" sx={{
-                fontWeight: 800, lineHeight: 1.23, fontSize: single ? { xs: '1.5rem', sm: '2rem' } : '1.25rem',
+              <Typography component="h2" variant="h2" sx={{
+                fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.23,
+                fontSize: single ? { xs: '1.5rem', sm: '2rem' } : 'var(--fs-h3)',
               }}>{course.title}</Typography>
               {course.description && <Typography color="text.secondary" sx={{
                 mt: 1, whiteSpace: 'pre-wrap', lineHeight: 1.55, maxWidth: '60ch',
@@ -97,15 +98,19 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   </PortalFrame>
 }
 
-function LibraryState({title, kind, children}: {title: string; kind: 'access' | 'empty'; children: string | string[]}) {
+function LibraryState({title, children}: {title: string; children: string | string[]}) {
   return <Card component="section" aria-labelledby="library-state" variant="outlined" sx={{
-    maxWidth: 600, mb: 2, bgcolor: kind === 'access' ? 'var(--tds-access-surface, #f1f6f3)' : 'background.paper', borderRadius: 2,
+    ...nightSurface, maxWidth: 600, mb: 2,
   }}>
     <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
-      <Stack spacing={0.75}>
-        <Typography id="library-state" component="h2" variant="h6" sx={{ fontWeight: 800 }}>{title}</Typography>
-        <Typography color="text.secondary">{children}</Typography>
-      <Box sx={{ mt: 1 }}><LogoutButton reauthenticate /></Box>
+      <Stack spacing={1.5}>
+        <Box component="img" src="/courses/masa-banishima/mark.svg" alt="" width={48} height={48} sx={{ display: 'block' }} />
+        <Typography id="library-state" component="h2" variant="h2" sx={{
+          fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--on-night)',
+        }}>{title}</Typography>
+        <Typography sx={{ color: 'var(--on-night-muted)' }}>{children}</Typography>
+        <AuthHelpLine />
+        <Box><LogoutButton reauthenticate /></Box>
       </Stack>
     </CardContent>
   </Card>

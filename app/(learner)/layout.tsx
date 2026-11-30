@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import '../tokens.css'
 import { headers } from 'next/headers'
 import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import type { ReactNode } from 'react'

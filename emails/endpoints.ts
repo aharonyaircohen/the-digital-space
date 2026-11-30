@@ -1,9 +1,21 @@
-import { APIError, type Endpoint } from 'payload'
+import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
+import { readWebhookBody } from '../integrations/webhook-body'
+import { hashCopyPlan, isFullyCopied, planCopy, shiftDaysForFirstDate,
+  type CopyableEmail, type PlannedEmail } from './copy-set'
+import { readTestSendConfig, sendTestEmail, testSendProvider, testSendStore } from './test-send.ts'
 import { resolveEmailSend } from './worker'
 
+const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
+const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+const invalid = () => new APIError('הבקשה אינה תקינה.', 400, null, true)
+const badCourse = () => new APIError('קורס המקור או קורס היעד אינו תקין.', 400, null, true)
+const stalePlan = () => new APIError('הנתונים השתנו. יש להריץ תצוגה מקדימה מחדש.', 409, null, true)
+const invalidDates = () => new APIError('לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.', 400, null, true)
+const hashPattern = /^[a-f0-9]{64}$/
+const headers = {'Cache-Control': 'no-store'}
+
 const resolve: Endpoint['handler'] = async req => {
-  const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
   if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
   const url = new URL(req.url!)
   const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
@@ -12,15 +24,232 @@ const resolve: Endpoint['handler'] = async req => {
   const resolution = url.searchParams.get('resolution')
   const confirmation = url.searchParams.get('confirmNotDelivered')
   if (id === null || (resolution !== 'sent' && resolution !== 'resend') || (confirmation !== null && confirmation !== '1')) {
-    throw new APIError('הבקשה אינה תקינה.', 400, null, true)
+    throw invalid()
   }
   try {
     const status = await resolveEmailSend(req.payload.db.pool, id,
       {resolution, adminId: Number(req.user.id), confirmedNotDelivered: confirmation === '1'})
-    return Response.json({status}, {status: status === 'confirmation_required' ? 409 : 200, headers: {'Cache-Control': 'no-store'}})
+    return Response.json({status}, {status: status === 'confirmation_required' ? 409 : 200, headers})
   } catch {
-    return Response.json({status: 'unavailable'}, {status: 503, headers: {'Cache-Control': 'no-store'}})
+    return Response.json({status: 'unavailable'}, {status: 503, headers})
   }
 }
 
-export const emailEndpoints: Endpoint[] = [{path: '/email-send-resolve', method: 'post', handler: resolve}]
+async function readTestSendBody(req: Parameters<Endpoint['handler']>[0]) {
+  if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw invalid()
+  const reader = req.body.getReader()
+  const decoder = new TextDecoder()
+  let size = 0
+  let text = ''
+  for (;;) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    size += chunk.value.byteLength
+    if (size > 4096) { await reader.cancel(); throw invalid() }
+    text += decoder.decode(chunk.value, {stream: true})
+  }
+  try { return JSON.parse(text + decoder.decode()) } catch { throw invalid() }
+}
+
+const testSend: Endpoint['handler'] = async req => {
+  if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
+  const url = new URL(req.url!)
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  if (req.headers.get('origin') !== origin) throw forbidden()
+  const config = readTestSendConfig()
+  if (!config.enabled) return Response.json({message: 'לא נמצא.'}, {status: 404, headers})
+  const body = await readTestSendBody(req)
+  const id = typeof body?.id === 'number' || typeof body?.id === 'string' ? learnerRecordId(String(body.id)) : null
+  const to = typeof body?.to === 'string' ? body.to : ''
+  if (id === null || !to) throw invalid()
+  let provider
+  try { provider = testSendProvider() } catch {
+    return Response.json({message: 'שליחת הניסיון אינה מוגדרת כרגע.'}, {status: 503, headers})
+  }
+  try {
+    const result = await sendTestEmail({
+      config, store: testSendStore(req.payload.db.pool), provider,
+      input: {templateId: id, to, admin: {id: Number(req.user.id), email: String(req.user.email ?? ''), name: typeof req.user.name === 'string' ? req.user.name : null}},
+    })
+    return Response.json(
+      result.status === 200 ? {message: result.message, providerMessageId: result.providerMessageId} : {message: result.message},
+      {status: result.status, headers},
+    )
+  } catch {
+    return Response.json({message: 'לא ניתן לשלוח כרגע.'}, {status: 503, headers})
+  }
+}
+
+async function readCopyRequest(req: PayloadRequest) {
+  if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
+  const url = new URL(req.url!)
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  if (req.headers.get('origin') !== origin) throw forbidden()
+  const {body, oversized} = await readWebhookBody(req)
+  if (oversized) throw invalid()
+  let raw: unknown
+  try {
+    raw = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    throw invalid()
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid()
+  return raw as Record<string, unknown>
+}
+
+async function courseId(req: PayloadRequest, value: unknown) {
+  const id = typeof value === 'string' ? Number(value.trim()) : value
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw badCourse()
+  try {
+    await req.payload.findByID({collection: 'courses', id, depth: 0, overrideAccess: true, req})
+  } catch {
+    throw badCourse()
+  }
+  return id
+}
+
+// Every read in a confirm shares the request's transaction with every create.
+const sourceEmails = async (req: PayloadRequest, sourceId: number) =>
+  (await req.payload.find({
+    req, collection: 'course-emails', where: {course: {equals: sourceId}},
+    depth: 0, pagination: false, sort: 'key', overrideAccess: true,
+    select: {id: true, updatedAt: true, key: true, title: true, trigger: true, subject: true,
+      body: true, ctaLabel: true, ctaUrl: true, sendAt: true, sendUntil: true, notBefore: true, status: true},
+  })).docs as unknown as CopyableEmail[]
+
+// Full rows, not just keys: a replay or a unique collision must compare content.
+const targetEmails = async (req: PayloadRequest, targetId: number, keys: readonly string[]): Promise<CopyableEmail[]> => keys.length
+  ? (await req.payload.find({
+      req, collection: 'course-emails',
+      where: {and: [{course: {equals: targetId}}, {key: {in: [...keys]}}]},
+      depth: 0, pagination: false,
+      select: {key: true, title: true, trigger: true, subject: true, body: true,
+        ctaLabel: true, ctaUrl: true, sendAt: true, sendUntil: true, notBefore: true, status: true},
+      overrideAccess: true,
+    })).docs as unknown as CopyableEmail[]
+  : []
+
+// A concurrent double-click loses the race on course_key_idx. That is a normal
+// skip, not a conflict: the losing confirm rolls back and re-reads the target.
+function isUniqueViolation(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== 'object' || depth > 4) return false
+  const value = error as {
+    cause?: unknown; code?: unknown; constraint?: unknown; errors?: unknown
+    message?: unknown; data?: unknown; path?: unknown
+  }
+  if (value.code === '23505' || value.code === 'SQLITE_CONSTRAINT_UNIQUE') return true
+  const details = `${String(value.constraint ?? '')} ${String(value.message ?? '')} ${String(value.path ?? '')}`
+  if (details.includes('course_key_idx') && /duplicate key|unique/i.test(details)) return true
+  // Payload turns 23505 on (course, key) into a ValidationError that names those fields.
+  if (/course_id,\s*key|course,\s*key/.test(details) && /unique|ייחודי|אינו תקין/i.test(details)) return true
+  if (Array.isArray(value.errors) && value.errors.some(item => isUniqueViolation(item, depth + 1))) return true
+  if (value.data && value.data !== error && isUniqueViolation(value.data, depth + 1)) return true
+  return isUniqueViolation(value.cause, depth + 1)
+}
+
+const readKeys = (value: unknown): string[] | null => {
+  if (!Array.isArray(value) || value.some(key => typeof key !== 'string' || !key)) return null
+  const keys = value as string[]
+  return new Set(keys).size === keys.length ? keys : null
+}
+
+// Set comparison: the admin may send the preview's keys in any order.
+const sameKeys = (submitted: readonly string[], planned: readonly string[]) => {
+  const expected = new Set(planned.map(String))
+  return submitted.length === expected.size && submitted.every(key => expected.has(key))
+}
+
+// One server-side plan for both routes. Confirm never receives shifted dates from
+// the client: it reads the current source, rebuilds the plan from the submitted
+// skip list, and checks both key lists and the digest the admin saw in preview.
+const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req => {
+  const body = await readCopyRequest(req)
+  let submitted: {hash: string; createdKeys: string[]; skippedKeys: string[]} | null = null
+  if (confirm) {
+    const hash = body.planHash
+    if (typeof hash !== 'string' || !hashPattern.test(hash)) throw invalid()
+    const createdKeys = readKeys(body.createdKeys)
+    const skippedKeys = readKeys(body.skippedKeys)
+    if (!createdKeys || !skippedKeys) throw invalid()
+    submitted = {hash, createdKeys, skippedKeys}
+  }
+  const hasShift = body.shiftDays !== undefined && body.shiftDays !== null
+  const hasDate = body.newFirstDate !== undefined && body.newFirstDate !== null
+  if (hasShift === hasDate) throw invalid()
+  let requestedShift = 0
+  if (hasShift) {
+    const raw = body.shiftDays
+    if (typeof raw === 'string' && !/^-?\d+$/.test(raw.trim())) throw invalid()
+    const value = typeof raw === 'string' ? Number(raw.trim()) : raw
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw invalid()
+    requestedShift = value
+  } else if (typeof body.newFirstDate !== 'string' || !body.newFirstDate.trim()) {
+    throw invalid()
+  }
+  const shouldCommit = confirm ? await initTransaction(req) : false
+  let sourceId = 0
+  let targetId = 0
+  let source: CopyableEmail[] = []
+  let shiftDays = requestedShift
+  let plannedCreated: PlannedEmail[] = []
+  try {
+    sourceId = await courseId(req, body.sourceCourseId)
+    targetId = await courseId(req, body.targetCourseId)
+    if (sourceId === targetId) throw badCourse()
+    source = await sourceEmails(req, sourceId)
+    if (!hasShift) {
+      try {
+        shiftDays = shiftDaysForFirstDate(source, body.newFirstDate as string)
+      } catch (error) {
+        throw new APIError(error instanceof Error ? error.message : 'אין בקורס המקור תאריך לחישוב מועד ראשון חדש.', 400, null, true)
+      }
+    }
+    const targetRows = await targetEmails(req, targetId, source.map(email => String(email.key)))
+    const existing = targetRows.map(email => String(email.key))
+    const plan = planCopy(source, targetId, existing, shiftDays)
+    plannedCreated = plan.created
+    const currentHash = hashCopyPlan(plan, source, targetId)
+    if (submitted) {
+      // The confirmed plan is rebuilt from the submitted skip list, never from the
+      // current target: an exact-match skip stays skipped even after a replay.
+      const submittedPlan = planCopy(source, targetId, submitted.skippedKeys, shiftDays)
+      if (!sameKeys(submitted.createdKeys, submittedPlan.created.map(item => item.key))
+        || !sameKeys(submitted.skippedKeys, submittedPlan.skipped.map(item => item.key))
+        || hashCopyPlan(submittedPlan, source, targetId) !== submitted.hash) throw stalePlan()
+      if (isFullyCopied(submittedPlan.created, targetRows)) {
+        if (shouldCommit) await commitTransaction(req)
+        return json({created: [], skipped: plan.skipped, shiftDays: plan.shiftDays,
+          planHash: submitted.hash, note: 'כבר הועתק'})
+      }
+      if (currentHash !== submitted.hash) throw stalePlan()
+      if (submittedPlan.created.some(item => item.error)) throw invalidDates()
+      plannedCreated = submittedPlan.created
+      for (const item of submittedPlan.created) {
+        await req.payload.create({collection: 'course-emails', data: item.data as never, req})
+      }
+    }
+    if (shouldCommit) await commitTransaction(req)
+    return json({created: plan.created, skipped: plan.skipped, shiftDays: plan.shiftDays, planHash: currentHash})
+  } catch (error) {
+    // Rolls back every insert of this confirm, including one that failed mid-loop.
+    await killTransaction(req)
+    if (confirm && isUniqueViolation(error)) {
+      const rows = await targetEmails(req, targetId, plannedCreated.map(item => item.key))
+      // A partial target is a real conflict. Never report rolled-back drafts as created.
+      if (!isFullyCopied(plannedCreated, rows)) throw stalePlan()
+      return json({created: [], skipped: plannedCreated.map(item => ({key: item.key, title: item.title})),
+        shiftDays, planHash: submitted?.hash ?? '', note: 'כבר הועתק'})
+    }
+    throw error
+  }
+}
+
+export const copyCourseEmailsPreview: Endpoint['handler'] = copyCourseEmails(false)
+export const copyCourseEmailsConfirm: Endpoint['handler'] = copyCourseEmails(true)
+
+export const emailEndpoints: Endpoint[] = [
+  {path: '/email-send-resolve', method: 'post', handler: resolve},
+  {path: '/email-test-send', method: 'post', handler: testSend},
+  {path: '/copy-course-emails-preview', method: 'post', handler: copyCourseEmailsPreview},
+  {path: '/copy-course-emails', method: 'post', handler: copyCourseEmailsConfirm},
+]

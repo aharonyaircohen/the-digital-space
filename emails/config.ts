@@ -1,3 +1,5 @@
+import {normalizeEmailAddress} from './normalize-address.ts'
+
 type Environment = Record<string, string | undefined>
 export type EmailProviderName = 'log' | 'brevo'
 export type EmailConfig = {
@@ -11,7 +13,7 @@ export type EmailConfig = {
   serverURL?: string
 }
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // Sender approved by Aharon (29.11.2026). Each value can be overridden by its env variable.
 // Reply-to: Aharon's general course mailbox. EMAIL_REPLY_TO overrides it; an explicitly empty
 // EMAIL_REPLY_TO sends without a replyTo, so replies go to the sender address.
@@ -44,7 +46,7 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
   const provider = (env.EMAIL_PROVIDER || 'log') as EmailProviderName
   if (provider !== 'log' && provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be log or brevo')
   const allowlist = env.EMAIL_ALLOWLIST?.trim()
-    ? env.EMAIL_ALLOWLIST.split(',').map(item => item.trim().toLowerCase()).filter(Boolean)
+    ? env.EMAIL_ALLOWLIST.split(',').map(item => normalizeEmailAddress(item)).filter(Boolean)
     : null
   if (allowlist?.some(item => !emailPattern.test(item))) throw new Error('EMAIL_ALLOWLIST must be comma-separated email addresses')
   const config: EmailConfig = {enabled: flag === 'true', provider, allowlist}
