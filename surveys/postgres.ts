@@ -38,7 +38,7 @@ const configuration = `
   ) first_after ON true
   WHERE c.id=$1`
 
-function version(questions: Question[]) {
+export function version(questions: Question[]) {
   return createHash('sha256').update(JSON.stringify(questions.map(q => {
     if (q.kind === 'scale') return [q.kind, q.label, q.low, q.high, q.min ?? null, q.max ?? null, q.required ?? null, q.key ?? null]
     if (q.kind === 'choice') return [q.kind, q.label, q.options, q.placeholder ?? null, q.required ?? null, q.key ?? null]
@@ -201,4 +201,24 @@ export async function readLearnerSurveyComparison(
     if (!after) return null
     return buildLearnerSurveyComparison({before, after, beforeQuestions, afterQuestions})
   })
+}
+
+/**
+ * Reads the current configured survey questions and envelope for a course,
+ * for preview mode. This ignores surveyEnabled, open dates, and previous answers.
+ * Returns the questions and envelope for both stages.
+ */
+export type SurveyPreview = {
+  beforeQuestions: Question[]
+  afterQuestions: Question[]
+  beforeEnvelope: Envelope
+  afterEnvelope: Envelope
+}
+
+export async function readSurveyPreview(db: Pick<Pool, 'query'>, courseId: number): Promise<SurveyPreview | null> {
+  const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
+  if (!survey) return null
+  const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
+  const {before, after} = envelopes(survey)
+  return {beforeQuestions, afterQuestions, beforeEnvelope: before, afterEnvelope: after}
 }

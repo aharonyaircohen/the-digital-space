@@ -3,6 +3,7 @@ import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
+import Alert from '@mui/material/Alert'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
@@ -55,11 +56,19 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
 
   const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
+  const isTestUser = session.user.testUser === true
   return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
+    {isTestUser && <Alert severity="info" variant="outlined" sx={{mb: 2, p: 2}}>
+      <Typography component="strong" sx={{display: 'block', mb: 1}}>כלי בדיקה</Typography>
+      <Box sx={{display: 'flex', flexWrap: 'wrap', gap: 1}}>
+        <Link href={`/learn/${id}/survey?preview=before`} sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>תצוגה מקדימה: שאלון פתיחה</Link>
+        <Link href={`/learn/${id}/survey?preview=after`} sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>תצוגה מקדימה: שאלון סיום</Link>
+      </Box>
+    </Alert>}
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {comparison && <SurveyComparisonSection comparison={comparison} />}
