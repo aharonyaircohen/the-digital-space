@@ -32,7 +32,7 @@ export default async function SurveyPage({params}: {params: Promise<{courseId: s
     <BackTo href={courseHref}>חזרה לעמוד הקורס</BackTo>
     {survey && stage ? <>
       <PageHeading eyebrow="קורס" title={course.title} />
-      <CourseSurvey courseId={course.id} stage={stage}
+      <CourseSurvey key={stage} courseId={course.id} stage={stage}
         questions={stage === 'before' ? survey.beforeQuestions : survey.afterQuestions}
         version={survey.versions[stage]} allowSkip={stage === 'before' && survey.allowSkip}
         envelope={survey.envelopes[stage]} />
