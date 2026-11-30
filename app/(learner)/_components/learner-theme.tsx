@@ -8,33 +8,117 @@ import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
 import { prefixer } from 'stylis'
 
+/** MUI's ButtonBase reset (`outline: 0`) beats the global :focus-visible rule; restate the ring on the class MUI adds. */
+const focusVisibleRing = {
+  '&.Mui-focusVisible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
+} as const
+
+/** Colors and focus for warm paper surfaces sitting on the night frame. */
+const paperSurfaceStyles = {
+  backgroundColor: 'var(--paper)',
+  color: 'var(--ink)',
+  backgroundImage: 'none',
+  colorScheme: 'light',
+  borderColor: 'var(--line-paper)',
+  // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.
+  '--focus': 'var(--focus-on-paper)',
+  '--mui-palette-text-primary': 'var(--ink)',
+  '--mui-palette-text-secondary': 'var(--ink-muted)',
+  '--mui-palette-error-main': 'var(--terra)',
+  '--mui-palette-divider': 'var(--line-paper-ui)',
+  '& .MuiTypography-colorTextPrimary': { color: 'var(--ink)' },
+  '& .MuiTypography-colorTextSecondary': { color: 'var(--ink-muted)' },
+  '& .MuiLink-root': { color: 'var(--ink)' },
+  '& .MuiIconButton-root': { color: 'var(--ink)' },
+  '& .MuiButton-text, & .MuiButton-textPrimary, & .MuiButton-root.MuiButton-text': { color: 'var(--ink)' },
+  '& .MuiButton-outlined': { color: 'var(--ink)', borderColor: 'var(--line-paper-ui)' },
+  '& .MuiButton-root:not(.MuiButton-contained)': { color: 'var(--ink)' },
+  '& .MuiOutlinedInput-root .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
+  '& .MuiOutlinedInput-root:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
+  '& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--focus-on-paper)' },
+  '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--terra)' },
+} as const
+
 const learnerOptions: ThemeOptions = {
   direction: 'rtl',
   palette: {
-    mode: 'light',
-    primary: { main: '#184f48', dark: '#123b36', contrastText: '#ffffff' },
-    background: { default: '#fbfaf5', paper: '#ffffff' },
-    text: { primary: '#172e2c', secondary: '#526b66' },
-    divider: '#dce5dd',
+    mode: 'dark',
+    primary: { main: '#f1b875', dark: '#d49a58', contrastText: '#1a140a' },
+    background: { default: '#101b18', paper: '#efe9db' },
+    text: { primary: '#f6eddc', secondary: '#b9c7b9' },
+    divider: 'rgba(195,218,201,.18)',
+    error: { main: '#e08a6a' },
   },
-  shape: { borderRadius: 14 },
+  shape: { borderRadius: 16 },
   typography: {
-    fontFamily: 'system-ui, Arial, sans-serif',
-    h1: { fontWeight: 800, lineHeight: 1.15 },
-    h2: { fontWeight: 700 },
-    button: { fontWeight: 700, textTransform: 'none' },
+    fontFamily: 'var(--font-body)',
+    h1: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h1)' },
+    h2: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h2)' },
+    h3: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h3)' },
+    h6: { fontFamily: 'var(--font-heading)', fontWeight: 500 },
+    body1: { fontSize: 'var(--fs-body)', lineHeight: 1.75 },
+    button: { fontWeight: 700, textTransform: 'none', fontFamily: 'var(--font-body)' },
   },
   components: {
-    MuiButton: { defaultProps: { disableElevation: true } },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: {
+        root: { minHeight: 44, borderRadius: 'var(--r-pill)', ...focusVisibleRing },
+        contained: { backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
+        outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
+      },
+    },
+    MuiIconButton: { styleOverrides: { root: focusVisibleRing } },
+    MuiButtonBase: { styleOverrides: { root: focusVisibleRing } },
+    MuiPaper: { styleOverrides: { root: paperSurfaceStyles } },
+    MuiCard: { styleOverrides: { root: paperSurfaceStyles } },
+    MuiDrawer: { styleOverrides: { paper: paperSurfaceStyles } },
+    MuiMenu: { styleOverrides: { paper: paperSurfaceStyles } },
+    MuiPopover: { styleOverrides: { paper: paperSurfaceStyles } },
+    MuiFormLabel: {
+      styleOverrides: {
+        root: { color: 'var(--ink)', '&.Mui-focused': { color: 'var(--ink)' }, '&.Mui-error': { color: 'var(--terra)' } },
+      },
+    },
+    MuiFormHelperText: {
+      styleOverrides: { root: { color: 'var(--ink-muted)', '&.Mui-error': { color: 'var(--terra)' } } },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: { color: 'var(--ink-muted)', '&.Mui-focused': { color: 'var(--ink)' }, '&.Mui-error': { color: 'var(--terra)' } },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          color: 'var(--ink)',
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
+          '&:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ink-muted)' },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--focus-on-paper)' },
+          '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--terra)' },
+          '&.Mui-disabled': { color: 'var(--ink-muted)' },
+          '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--line-paper-ui)' },
+        },
+      },
+    },
+    MuiSelect: {
+      styleOverrides: { icon: { color: 'var(--ink)' } },
+    },
     MuiCssBaseline: {
       styleOverrides: {
-        ':focus-visible': { outline: '3px solid #936513', outlineOffset: '3px' },
+        'html, body': {
+          backgroundColor: 'var(--night)', color: 'var(--on-night)', fontFamily: 'var(--font-body)',
+          '--mui-palette-text-primary': 'var(--on-night)',
+          '--mui-palette-text-secondary': 'var(--on-night-muted)',
+        },
+        ':focus-visible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
         'a, p, li, h1, h2, h3, pre': { overflowWrap: 'anywhere' },
       },
     },
   },
 }
-const theme = createTheme(learnerOptions)
+// cssVariables so sx={{ color: 'text.secondary' }} emits var(--mui-palette-text-*), which paper remaps to ink.
+const theme = createTheme({ ...learnerOptions, cssVariables: true })
 const { palette, ...sharedOptions } = learnerOptions
 const previewTheme = createTheme({
   ...sharedOptions,
@@ -73,11 +157,14 @@ export const themeModeStorageKey = 'tdspace-preview-theme'
 const cache = { key: 'mui-rtl', stylisPlugins: [prefixer, rtlPlugin] }
 
 export function LearnerTheme({ children, previewEnabled = false }: { children: ReactNode; previewEnabled?: boolean }) {
-  return <AppRouterCacheProvider options={cache}>
-    <ThemeProvider theme={previewEnabled ? previewTheme : theme} defaultMode="system" modeStorageKey={themeModeStorageKey} disableTransitionOnChange>
-      <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
-    </ThemeProvider>
-  </AppRouterCacheProvider>
+  const provider = previewEnabled
+    ? <ThemeProvider theme={previewTheme} defaultMode="system" modeStorageKey={themeModeStorageKey} disableTransitionOnChange>
+        <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
+      </ThemeProvider>
+    : <ThemeProvider theme={theme} defaultMode="dark" disableTransitionOnChange>
+        <PreviewThemeEnabled.Provider value={previewEnabled}><CssBaseline />{children}</PreviewThemeEnabled.Provider>
+      </ThemeProvider>
+  return <AppRouterCacheProvider options={cache}>{provider}</AppRouterCacheProvider>
 }
 
 function ColorModeIcon({ mode }: {mode: 'system' | 'light' | 'dark'}) {
