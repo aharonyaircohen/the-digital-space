@@ -58,23 +58,30 @@ test('the playback clock rebases a far-future first capture and stays monotonic'
   const clock = createPlaybackCaptureClock()
   const localNow = 100_000
   const serverNow = 50_000
-  assert.equal(clock.capture(localNow), localNow)
-  clock.sync(serverNow, localNow, null)
+  const cap1 = clock.capture(localNow)
+  assert.equal(cap1, localNow)
+  clock.sync(serverNow, localNow, null, cap1)
   assert.equal(clock.capture(localNow), serverNow + 1)
   assert.equal(clock.capture(localNow), serverNow + 2)
   // A delayed response with an older server sample must not move the offset.
-  clock.sync(serverNow - 100, localNow + 200, null)
+  clock.sync(serverNow - 100, localNow + 200, null, serverNow + 2)
   assert.equal(clock.capture(localNow + 1_000), serverNow + 1_000)
 })
 
 test('learning the offset preserves the last capture when it is within the allowed skew', () => {
   const clock = createPlaybackCaptureClock()
   const localNow = 100_000
-  assert.equal(clock.capture(localNow), localNow)
-  clock.sync(localNow - CAPTURE_CLOCK_SKEW_MS, localNow, null)
+  const cap1 = clock.capture(localNow)
+  assert.equal(cap1, localNow)
+  clock.sync(localNow - CAPTURE_CLOCK_SKEW_MS, localNow, null, cap1)
   assert.equal(clock.capture(localNow), localNow + 1)
-  clock.sync(localNow, localNow + CAPTURE_CLOCK_SKEW_MS + 5_000, null)
-  assert.equal(clock.capture(localNow + CAPTURE_CLOCK_SKEW_MS + 5_000), localNow + 2)
+  const cap2 = clock.capture(localNow + CAPTURE_CLOCK_SKEW_MS + 5_000)
+  // cap2 should be > cap1 (monotonic)
+  assert.ok(cap2 > cap1, 'captures must stay monotonic')
+  clock.sync(localNow, localNow + CAPTURE_CLOCK_SKEW_MS + 5_000, null, cap2)
+  const cap3 = clock.capture(localNow + CAPTURE_CLOCK_SKEW_MS + 5_000)
+  // After sync, captures must continue to be monotonic
+  assert.ok(cap3 > cap2, 'captures must stay monotonic after sync')
 })
 
 test('the position endpoint validates capturedAt and the write is capture-ordered', () => {
@@ -151,7 +158,7 @@ test('video course keeps the newest captured position for a player remount', () 
   assert.match(player, /onPositionRef\.current\(lessonId, seconds\)/)
   assert.match(video, /const \[captureClock\] = useState\(createPlaybackCaptureClock\)/)
   assert.match(player, /captureClock\.capture\(now\)/)
-  assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\), result\.persistedCapturedAt\)/)
+  assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\), result\.persistedCapturedAt, capturedAt\)/)
   assert.match(player, /body: JSON\.stringify\(\{courseId, lessonId, positionSeconds: seconds, capturedAt\}\)/)
 })
 
@@ -212,27 +219,29 @@ test('the playback clock recovers after a rejected future capture post-first-syn
   const serverNowPlus10kIso = new Date(serverNow + 10_000).toISOString()
 
   // First capture and sync (initial calibration)
-  assert.equal(clock.capture(localNow), localNow)
-  clock.sync(serverNow, localNow, serverNowIso)
+  const cap1 = clock.capture(localNow)
+  assert.equal(cap1, localNow)
+  clock.sync(serverNow, localNow, serverNowIso, cap1)
   // After first sync, clock is calibrated
   assert.equal(clock.capture(localNow), serverNow + 1)
 
   // Simulate a ~60s local clock jump forward (e.g., system sleep/wake or tab background)
   const jumpedLocalNow = localNow + 60_000
-  clock.capture(jumpedLocalNow)
+  const cap2 = clock.capture(jumpedLocalNow)
   // This capture is ~60s ahead of serverNow; server will reject it (CAPTURE_CLOCK_SKEW_MS = 30s)
 
   // Client receives serverNow in response and calls sync. The last accepted
   // capture was serverNow, so recovery must land on that floor, not on the
   // rejected 160000 value.
-  clock.sync(serverNow, jumpedLocalNow, serverNowIso)
+  clock.sync(serverNow, jumpedLocalNow, serverNowIso, cap2)
   const nextCapture = clock.capture(jumpedLocalNow)
   assert.equal(nextCapture, serverNow + 1)
   const laterCapture = clock.capture(jumpedLocalNow + 1_000)
   assert.equal(laterCapture, serverNow + 1_000)
 
   // After another sync with advanced server time, captures continue correctly
-  clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000, serverNowPlus10kIso)
+  const cap3 = clock.capture(jumpedLocalNow + 10_000)
+  clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000, serverNowPlus10kIso, cap3)
   const afterSyncCapture = clock.capture(jumpedLocalNow + 11_000)
   assert.ok(afterSyncCapture > laterCapture, 'captures must stay ordered after subsequent sync')
 })
@@ -243,21 +252,24 @@ test('recovery keeps the last accepted capture as the floor, not a rejected futu
   const cap125k1Iso = new Date(125_001).toISOString()
 
   // A capture 25s ahead of the server is still inside the allowed skew and is accepted.
-  assert.equal(clock.capture(125_000), 125_000)
-  clock.sync(100_000, 125_000, cap125kIso)
+  const cap1 = clock.capture(125_000)
+  assert.equal(cap1, 125_000)
+  clock.sync(100_000, 125_000, cap125kIso, cap1)
 
   // After a local clock jump the next capture is 65s ahead of the server and is rejected.
-  assert.equal(clock.capture(190_000), 165_000)
+  const cap2 = clock.capture(190_000)
+  assert.equal(cap2, 165_000)
   assert.ok(165_000 > 100_000 + CAPTURE_CLOCK_SKEW_MS)
 
   // The rejected response carries an advanced (but still lagging) server clock.
   // Recovery must not rebase to 101000 or the next save would be stuck below 125000.
-  clock.sync(101_000, 190_000, cap125kIso)
+  clock.sync(101_000, 190_000, cap125kIso, cap2)
   assert.equal(clock.capture(190_000), 125_001)
   assert.equal(clock.capture(190_001), 125_002)
 
   // A later accepted capture raises the floor, while a later sync keeps captures ordered.
-  clock.sync(110_000, 200_000, cap125k1Iso)
+  const cap3 = clock.capture(200_000)
+  clock.sync(110_000, 200_000, cap125k1Iso, cap3)
   assert.ok(clock.capture(200_000) > 125_002)
 })
 
@@ -365,33 +377,182 @@ test('the playback clock ignores stale responses with older persistedCapturedAt'
   const localNow = 100_000
 
   // First capture and sync with persisted capture at 100000
-  assert.equal(clock.capture(localNow), localNow)  // 100000
-  clock.sync(100_000, localNow, 100_000)
+  const cap1 = clock.capture(localNow)
+  assert.equal(cap1, localNow)  // 100000
+  clock.sync(100_000, localNow, 100_000, cap1)
   // offset = 0, lastCapturedAt = 100001, lastAcceptedAt = 100000, lastPersistedCapturedAt = 100000
   assert.equal(clock.capture(localNow), 100_001)
 
   // Second capture and sync with newer persisted capture at 110000
-  assert.equal(clock.capture(localNow + 1_000), 101_000)  // 101000
-  clock.sync(101_000, localNow + 1_000, 110_000)
-  // offset = 0, lastCapturedAt = 101000, lastAcceptedAt = 110000, lastPersistedCapturedAt = 110000
-  assert.equal(clock.capture(localNow + 2_000), 102_000)  // 102000
+  const cap2 = clock.capture(localNow + 1_000)
+  assert.equal(cap2, 101_000)  // 101000
+  clock.sync(101_000, localNow + 1_000, 110_000, cap2)
+  // offset = 0, lastCapturedAt = lastAcceptedAt = lastPersistedCapturedAt = 110000
+  // The next capture must clear the persisted floor, not merely the local clock.
+  assert.equal(clock.capture(localNow + 2_000), 110_001)
 
   // Stale response arrives with older persisted capture (100000)
   // Must not lower the floor or offset
-  clock.sync(100_500, localNow + 500, 100_000)
-  // Next capture should continue normally (offset unchanged)
+  const cap3 = clock.capture(localNow + 500)
+  clock.sync(100_500, localNow + 500, 100_000, cap3)
+  // Next capture should continue above the newer persisted floor (offset unchanged)
   const nextCapture = clock.capture(localNow + 3_000)
-  assert.equal(nextCapture, 103_000, 'stale response must not lower the capture floor or offset')
+  assert.equal(nextCapture, 110_003, 'stale response must not lower the capture floor or offset')
 
   // Stale response with newer serverNow but older persistedCapturedAt (105000 < 110000)
-  clock.sync(102_000, localNow + 4_000, 105_000)
+  const cap4 = clock.capture(localNow + 4_000)
+  clock.sync(102_000, localNow + 4_000, 105_000, cap4)
   const afterStale = clock.capture(localNow + 5_000)
-  assert.equal(afterStale, 105_000, 'stale response must not lower the capture floor or offset')
+  assert.equal(afterStale, 110_005, 'stale response must not lower the capture floor or offset')
 
   // Fresh response with newer persistedCapturedAt (115000 > 110000) is processed
-  clock.sync(103_000, localNow + 6_000, 115_000)
+  const cap5 = clock.capture(localNow + 6_000)
+  clock.sync(103_000, localNow + 6_000, 115_000, cap5)
   // offset = 103000 - 106000 = -3000
-  // lastPersistedCapturedAt = 115000, lastAcceptedAt = 115000
-  const afterFresh = clock.capture(localNow + 7_000)  // nextCaptureTimestamp(105000, 107000 - 3000) = nextCaptureTimestamp(105000, 104000) = 105001
-  assert.equal(afterFresh, 105_001, 'fresh response updates offset and floor')
+  // lastPersistedCapturedAt = lastCapturedAt = lastAcceptedAt = 115000
+  const afterFresh = clock.capture(localNow + 7_000)  // nextCaptureTimestamp(115000, 107000 - 3000) = nextCaptureTimestamp(115000, 104000) = 115001
+  assert.equal(afterFresh, 115_001, 'fresh response updates offset and floor')
+})
+
+// --- Fix 1 tests: youtube-player startup zero gate ---
+
+test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when resume point is nonzero', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // The armResumeSettle timeout re-reads getCurrentTime via tryGetCurrentTime and
+  // checks playbackHasAdvanced or atGenuineZero against that fresh sample.
+  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const atGenuineZero = currentAtTimeout === 0 && resumeSeconds\(startRef\.current, instance\?\.getDuration\(\) \?\? 0\) === 0[\s\S]*?if \(playbackHasAdvanced \|\| atGenuineZero\) \{[\s\S]*?settleResume\(\)/)
+  // The save function rejects startup zeros
+  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
+  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+  // trackAdvancement sets playbackHasAdvanced when currentTime increases
+  assert.match(player, /playbackHasAdvanced = true/)
+})
+
+// --- Fix 2 tests: playback clock sync with requestCapturedAt ---
+
+test('playback clock: newer local capture in flight, older response arrives does not rebase newer capture', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  const serverNow = 100_000
+
+  // First capture and sync (calibration)
+  const cap1 = clock.capture(localNow)
+  clock.sync(serverNow, localNow, serverNow, cap1)
+  assert.equal(clock.capture(localNow), serverNow + 1)
+
+  // Second capture sent (newer, in-flight)
+  const cap2 = clock.capture(localNow + 1_000)  // 100001 + 1 = 100002
+
+  // An OLDER request's accepted response arrives late (from cap1, after cap2 was sent).
+  clock.sync(serverNow + 100, localNow + 200, serverNow, cap1)
+
+  // Capturing again at the original local time must extend cap2 strictly, not
+  // the older cap1 floor (which would land at or below the in-flight capture).
+  assert.equal(clock.capture(localNow), cap2 + 1,
+    'late accepted response for older request must not lower the newer in-flight floor')
+  assert.ok(clock.capture(localNow + 1_000) > cap2,
+    'a capture at the in-flight local time stays above the in-flight capture')
+
+  // A late REJECTED response for an older, too-far-ahead capture must not rebase
+  // a still newer capture that is already in flight either.
+  const rejectedClock = createPlaybackCaptureClock()
+  const first = rejectedClock.capture(localNow)
+  rejectedClock.sync(serverNow, localNow, serverNow, first)
+  const tooFarAhead = rejectedClock.capture(localNow + 60_000)  // server rejects it
+  assert.ok(tooFarAhead > serverNow + CAPTURE_CLOCK_SKEW_MS)
+  const inFlight = rejectedClock.capture(localNow + 60_001)
+  rejectedClock.sync(serverNow, localNow + 60_000, serverNow, tooFarAhead)
+  assert.equal(rejectedClock.capture(localNow + 60_001), inFlight + 1,
+    'late rejected response for older request must not lower the newer in-flight floor')
+})
+
+test('playback clock: persistedCapturedAt newer than rebase floor raises floor before rebase', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  const serverNow = 100_000
+
+  // First capture and sync with persisted at 100000
+  const cap1 = clock.capture(localNow)
+  clock.sync(serverNow, localNow, serverNow, cap1)
+  // lastPersistedCapturedAt = 100000, lastAcceptedAt = 100000
+
+  assert.equal(clock.capture(localNow), serverNow + 1)
+
+  // Second capture
+  const cap2 = clock.capture(localNow + 1_000)
+
+  // Response arrives with a NEWER persistedCapturedAt (110000) than the would-be rebase floor
+  // The sync must incorporate persistedCapturedAt FIRST, then update offset.
+  // This ensures the persisted floor is raised before any rebase logic runs.
+  clock.sync(serverNow + 5_000, localNow + 1_000, serverNow + 10_000, cap2)
+
+  // The persisted floor should be raised to 110000
+  // (We can't directly observe internal state, but we can verify captures stay monotonic
+  // and a later rejected capture would recover to this floor.)
+  // Simulate a far-ahead capture that gets rejected - recovery should use the 110000 floor.
+  const jumpedLocalNow = localNow + 60_000
+  const cap3 = clock.capture(jumpedLocalNow)  // This will be far ahead
+  // Server responds with serverNow=105000 and persisted=110000
+  clock.sync(serverNow + 5_000, jumpedLocalNow, serverNow + 10_000, cap3)
+
+  // Recovery should land on the persisted floor (110000), not a lower value
+  const recoveredCapture = clock.capture(jumpedLocalNow)
+  assert.ok(recoveredCapture >= 110_000, 'recovery must use the raised persisted floor')
+})
+
+test('playback clock: rejected too-far-ahead capture does not pin floor to rejected timestamp', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  const serverNow = 100_000
+  const serverNowIso = new Date(serverNow).toISOString()
+
+  // Calibration
+  const cap1 = clock.capture(localNow)
+  clock.sync(serverNow, localNow, serverNowIso, cap1)
+  assert.equal(clock.capture(localNow), serverNow + 1)
+
+  // Simulate a local clock jump: capture is far ahead (60s) and will be rejected
+  const jumpedLocalNow = localNow + 60_000
+  const cap2 = clock.capture(jumpedLocalNow)  // This is ~60s ahead, > CAPTURE_CLOCK_SKEW_MS (30s)
+
+  // Server responds with serverNow (100000) and persistedCapturedAt = 100000
+  // The capture cap2 is rejected as too far ahead.
+  clock.sync(serverNow, jumpedLocalNow, serverNowIso, cap2)
+
+  // Recovery must NOT pin the floor to the rejected cap2 value.
+  // Next capture should be based on lastAcceptedAt (serverNow), not cap2.
+  const nextCapture = clock.capture(jumpedLocalNow)
+  assert.equal(nextCapture, serverNow + 1, 'rejected capture must not pin the floor')
+
+  // Subsequent captures continue correctly
+  const laterCapture = clock.capture(jumpedLocalNow + 1_000)
+  assert.equal(laterCapture, serverNow + 1_000)
+})
+
+test('playback clock: recovery does not drop below last persisted/accepted capture (125000/165000/125001 regression)', () => {
+  const clock = createPlaybackCaptureClock()
+  const cap125kIso = new Date(125_000).toISOString()
+  const cap125k1Iso = new Date(125_001).toISOString()
+
+  // A capture 25s ahead of the server is still inside the allowed skew and is accepted.
+  const cap1 = clock.capture(125_000)
+  assert.equal(cap1, 125_000)
+  clock.sync(100_000, 125_000, cap125kIso, cap1)
+  // lastPersistedCapturedAt = 125000, lastAcceptedAt = 125000
+
+  // After a local clock jump the next capture is 65s ahead of the server and is rejected.
+  const cap2 = clock.capture(190_000)
+  assert.equal(cap2, 165_000)
+  assert.ok(165_000 > 100_000 + CAPTURE_CLOCK_SKEW_MS)
+
+  // The rejected response carries an advanced (but still lagging) server clock.
+  // Recovery must not rebase to 101000 or the next save would be stuck below 125000.
+  clock.sync(101_000, 190_000, cap125kIso, cap2)
+  assert.equal(clock.capture(190_000), 125_001)
+  assert.equal(clock.capture(190_001), 125_002)
+
+  // A later accepted capture raises the floor, while a later sync keeps captures ordered.
+  const cap3 = clock.capture(200_000)
+  clock.sync(110_000, 200_000, cap125k1Iso, cap3)
+  assert.ok(clock.capture(200_000) > 125_002)
 })

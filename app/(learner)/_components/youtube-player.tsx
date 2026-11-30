@@ -130,6 +130,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     const ADVANCING_TICKS_REQUIRED = 2
     const PLAYING_ADVANCE_TIMEOUT_MS = 5_000
     let playingAdvanceTimer: ReturnType<typeof setTimeout> | undefined
+    // Once playback has genuinely advanced (currentTime increased), startup zeros
+    // become eligible for saving. This prevents a 5s PLAYING timeout from opening
+    // the gate while currentTime is still a startup 0.
+    let playbackHasAdvanced = false
 
     function tryGetCurrentTime(): number | null {
       if (!instance) return null
@@ -187,7 +191,17 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
             playingAdvanceTimer = setTimeout(() => {
               playingAdvanceTimer = undefined
               if (disposed || failed || !seekPending) return
-              settleResume()
+              // Re-read the player: the time sampled when the timer was armed may
+              // be long stale by the time it fires.
+              const currentAtTimeout = tryGetCurrentTime()
+              if (currentAtTimeout === null) return
+              // Only settle if playback has genuinely advanced (currentTime increased)
+              // or if we're at a genuine zero seek (resume point is 0 and we reached it).
+              // A startup 0 after 5s of PLAYING must not open the gate.
+              const atGenuineZero = currentAtTimeout === 0 && resumeSeconds(startRef.current, instance?.getDuration() ?? 0) === 0
+              if (playbackHasAdvanced || atGenuineZero) {
+                settleResume()
+              }
             }, PLAYING_ADVANCE_TIMEOUT_MS)
           }
         }
@@ -198,6 +212,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (lastSeenTime !== null && current > lastSeenTime) {
         advancingTicks++
         if (advancingTicks >= ADVANCING_TICKS_REQUIRED) {
+          playbackHasAdvanced = true
           clearPlayingAdvanceTimer()
           settleResume()
           return
@@ -212,6 +227,15 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (currentTime === null) return
       const seconds = normalizePositionSeconds(Math.floor(currentTime))
       if (seconds === null) return
+      // Reject startup zeros: if currentTime is 0 but playback hasn't genuinely
+      // advanced and this isn't an explicit seek to zero (resume point is 0),
+      // don't save. This prevents a pause/page-hide/periodic flush from
+      // overwriting a legitimate resume point with 0.
+      const resumePoint = resumeSeconds(startRef.current, instance.getDuration())
+      const isGenuineZeroSeek = seconds === 0 && resumePoint === 0
+      if (seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek) {
+        return
+      }
       const now = Date.now()
       if (!force && !playbackSaveDue(lastSavedAt, now)) return
       lastSavedAt = now
@@ -226,7 +250,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       }).then(async response => {
         if (!response.ok) return
         const result = await response.json() as {serverNow?: unknown; persistedCapturedAt?: unknown}
-        captureClock.sync(result.serverNow, Date.now(), result.persistedCapturedAt)
+        captureClock.sync(result.serverNow, Date.now(), result.persistedCapturedAt, capturedAt)
       }).catch(() => {})
     }
     const flush = () => save(true)

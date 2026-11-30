@@ -18,6 +18,9 @@ const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 const capturedBase = Date.now() - 60 * 60 * 1000
 const captured = (offset: number) => capturedBase + offset
 
+// What the database currently holds for each learner/lesson, across assertPosition calls.
+const storedCapturedAt = new Map<string, string | null>()
+
 async function assertPosition(
   actor: Parameters<typeof writePlaybackPosition>[1],
   courseId: number, lessonId: number, seconds: number, capturedAt: number, expected: number | null,
@@ -27,7 +30,16 @@ async function assertPosition(
   assert.ok(result)
   assert.ok(Number.isSafeInteger(result.serverNow) && result.serverNow >= before && result.serverNow <= Date.now())
   assert.ok(result.persistedCapturedAt === null || typeof result.persistedCapturedAt === 'string')
-  assert.deepEqual(result, {lastPositionSeconds: expected, persistedCapturedAt: result.persistedCapturedAt, serverNow: result.serverNow})
+  const key = `${actor.id}:${courseId}:${lessonId}`
+  const previousIso = storedCapturedAt.get(key) ?? null
+  // Only an applied write stores the submitted capture; stale/rejected writes
+  // return whatever was already stored (null when nothing has been stored yet).
+  const applied = expected === seconds
+  const expectedPersistedIso = applied ? new Date(capturedAt).toISOString() : previousIso
+  assert.equal(result.persistedCapturedAt, expectedPersistedIso,
+    `persistedCapturedAt must equal the submitted capture timestamp for applied writes, or the previously stored timestamp (or null) for stale/rejected writes`)
+  assert.deepEqual(result, {lastPositionSeconds: expected, persistedCapturedAt: expectedPersistedIso, serverNow: result.serverNow})
+  storedCapturedAt.set(key, expectedPersistedIso)
 }
 
 try {

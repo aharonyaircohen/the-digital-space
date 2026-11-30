@@ -36,12 +36,16 @@ export function createPlaybackCaptureClock() {
       lastCapturedAt = nextCaptureTimestamp(lastCapturedAt, now + offset)
       return lastCapturedAt
     },
-    sync(serverNow: unknown, now: number, persistedCapturedAt: unknown) {
+    /**
+     * Sync the clock with a server response.
+     * @param serverNow - Server's current timestamp (ms since epoch)
+     * @param now - Local timestamp when the response was received (ms since epoch)
+     * @param persistedCapturedAt - The server's persisted capture timestamp (ISO string or ms)
+     * @param requestCapturedAt - The capture timestamp that was sent with this request (ms since epoch).
+     *   Used to determine if *this specific capture* was rejected as too far ahead.
+     */
+    sync(serverNow: unknown, now: number, persistedCapturedAt: unknown, requestCapturedAt: number) {
       if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow)) return
-
-      // If the last captured timestamp is too far ahead of the server (beyond allowed skew),
-      // it was rejected by the server. We must rebase even if serverNow hasn't advanced.
-      const captureTooFarAhead = lastCapturedAt !== null && lastCapturedAt > serverNow + CAPTURE_CLOCK_SKEW_MS
 
       // Parse persistedCapturedAt from the server response.
       const persisted = normalizeCapturedAt(persistedCapturedAt)
@@ -55,24 +59,42 @@ export function createPlaybackCaptureClock() {
         return
       }
 
-      // Only skip offset update if serverNow hasn't advanced AND no recovery is needed.
-      if (lastServerNow !== null && serverNow <= lastServerNow && !captureTooFarAhead) return
+      // Determine if *this specific request's capture* was too far ahead of the server.
+      // Use requestCapturedAt (the capture timestamp sent with the request), not lastCapturedAt,
+      // so a late response for an earlier request cannot rebase a newer in-flight capture.
+      const captureTooFarAhead = requestCapturedAt > serverNow + CAPTURE_CLOCK_SKEW_MS
 
-      offset = serverNow - now
-      if (captureTooFarAhead) {
-        // Recover from the rejected future capture without dropping below the last
-        // accepted one; the server ignores later saves that are not strictly newer.
-        lastCapturedAt = Math.max(serverNow, lastAcceptedAt ?? serverNow)
-      } else if (lastCapturedAt !== null) {
-        // A capture inside the allowed skew reached the server and is a safe floor.
-        lastAcceptedAt = Math.max(lastAcceptedAt ?? lastCapturedAt, lastCapturedAt)
-      }
+      // Incorporate persistedCapturedAt FIRST, before any rebase.
+      // This ensures a response whose persistedCapturedAt is newer than the pre-persist
+      // floor cannot leave the next capture below that persisted timestamp.
       if (persistedMs !== null) {
         // Raise the persisted floor monotonically.
         lastPersistedCapturedAt = Math.max(lastPersistedCapturedAt ?? persistedMs, persistedMs)
         // The persisted capture is also a safe accepted floor.
         lastAcceptedAt = Math.max(lastAcceptedAt ?? persistedMs, persistedMs)
+        // The next capture must be strictly above what the server already stored,
+        // so raise the capture floor too. Never lower it.
+        if (lastCapturedAt !== null) lastCapturedAt = Math.max(lastCapturedAt, persistedMs)
       }
+
+      // Only skip offset update if serverNow hasn't advanced AND no recovery is needed.
+      if (lastServerNow !== null && serverNow <= lastServerNow && !captureTooFarAhead) return
+
+      offset = serverNow - now
+
+      if (captureTooFarAhead) {
+        // Recover from the rejected future capture without dropping below the last
+        // accepted one; the server ignores later saves that are not strictly newer.
+        // A rejected too-far-ahead capture must not pin the floor to the rejected timestamp.
+        // A late response for an older request must not rebase a newer in-flight capture.
+        if (lastCapturedAt === null || lastCapturedAt <= requestCapturedAt) {
+          lastCapturedAt = Math.max(serverNow, lastAcceptedAt ?? serverNow)
+        }
+      } else if (requestCapturedAt !== null) {
+        // A capture inside the allowed skew reached the server and is a safe floor.
+        lastAcceptedAt = Math.max(lastAcceptedAt ?? requestCapturedAt, requestCapturedAt)
+      }
+
       if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
         // The initial capture used an uncorrected clock and was too far ahead to persist.
         lastCapturedAt = now + offset
