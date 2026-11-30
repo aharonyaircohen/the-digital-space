@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { inspect } from 'node:util'
 import { getPayload } from 'payload'
 import config from '../payload.config'
 import type { EmailConfig } from '../emails/config'
@@ -18,6 +19,21 @@ const stamp = Date.now().toString(36)
 const settings: EmailConfig = {
   enabled: true, provider: 'brevo', allowlist: null,
   serverURL: 'https://test.example.invalid', linkSecret: 'synthetic-email-link-secret-0123456789',
+}
+
+function describesUniqueConflict(error: unknown, depth = 0): boolean {
+  if (!error || depth > 6) return false
+  if (typeof error === 'string') return /חסימה|unique|already|23505|duplicate/i.test(error)
+  if (typeof error !== 'object') return false
+  const value = error as {status?: unknown; code?: unknown; message?: unknown; cause?: unknown; data?: unknown; errors?: unknown; constraint?: unknown}
+  if (value.status === 409 || value.code === '23505') return true
+  if (Array.isArray(error)) return error.some(item => describesUniqueConflict(item, depth + 1))
+  return describesUniqueConflict(value.message, depth + 1)
+    || describesUniqueConflict(value.code, depth + 1)
+    || describesUniqueConflict(value.constraint, depth + 1)
+    || describesUniqueConflict(value.cause, depth + 1)
+    || describesUniqueConflict(value.data, depth + 1)
+    || describesUniqueConflict(value.errors, depth + 1)
 }
 
 function fakeProvider(result: (to: string) => SendResult = () => ({ok: true, messageId: 'synthetic'})) {
@@ -182,8 +198,8 @@ try {
   const rejected = collectionAttempts.filter(item => item.status === 'rejected')
   assert.equal(accepted.length, 1)
   assert.equal(rejected.length, 1)
-  const rejectedError = (rejected[0] as PromiseRejectedResult).reason as {status?: number; code?: string; message?: string}
-  assert.ok(rejectedError.status === 409 || rejectedError.code === '23505' || /חסימה|unique|already/i.test(String(rejectedError.message)))
+  const rejectedError = (rejected[0] as PromiseRejectedResult).reason
+  assert.ok(describesUniqueConflict(rejectedError), inspect(rejectedError, {depth: 6}))
   const {rows: collectionRows} = await db.query('SELECT id FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL', [collectionEmail])
   assert.equal(collectionRows.length, 1)
 
