@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {getPayload} from 'payload'
 import config from '../payload.config'
-import {learnerCourseProgress, readCourseProgress, writeProgress} from '../progress/postgres'
+import {learnerCourseProgress, readCourseProgress, releasedLessonProgressSnapshot, writeProgress} from '../progress/postgres'
 import {enrollStudent} from '../students/postgres'
+import {defaultQuestions} from '../surveys/domain'
+import {readLearnerSurvey, submitSurvey} from '../surveys/postgres'
 
 const payload = await getPayload({config})
 const db = payload.db.pool
@@ -138,8 +140,11 @@ try {
   })
   assert.equal(hiddenSharedLesson.docs.length, 0)
 
-  // Finding 2: do not complete course while published lessons are still scheduled.
-  const defCourse = await payload.create({collection: 'courses', data: {title: 'S6 defer ' + stamp, format: 'video', state: 'draft'}})
+  // Finding 1 and 2: do not complete course while published lessons are still scheduled,
+  // and offer the closing survey only when a new course_completed row is inserted.
+  const defCourse = await payload.create({collection: 'courses', data: {
+    title: 'S6 defer ' + stamp, format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: defaultQuestions,
+  }})
   const defCourseId = defCourse.id as number
   const defLesson = (title: string, position: number, extra: Record<string, unknown> = {}) =>
     payload.create({collection: 'lessons', overrideAccess: true,
@@ -152,6 +157,27 @@ try {
   })
   assert.ok(defEnrolled.studentId)
   const defActor = {id: defEnrolled.studentId, role: 'learner' as const}
+  const form = await readLearnerSurvey(db, defActor.id, defCourseId)
+  assert.ok(form)
+  assert.equal(form.showBefore, true)
+  assert.equal(await submitSurvey(db, defActor, defCourseId, 'before',
+    {skip: false, version: form.versions.before, answers: [3]}), 'ok')
+  assert.equal((await readLearnerSurvey(db, defActor.id, defCourseId))?.showBefore, false)
+
+  // The one-statement snapshot sees the released lesson and the scheduled course together.
+  const snapshot = await releasedLessonProgressSnapshot(db, defActor.id, [defCourseId])
+  assert.deepEqual(snapshot.lessons.map(row => row.lesson_id), [Number(defReleased.id)])
+  assert.equal(snapshot.lessons[0].scheduled_published, true)
+  assert.equal(snapshot.scheduledCourseIds.has(defCourseId), true)
+  let snapshotQueries = 0
+  const countingDb = {
+    query: (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM lessons') && sql.includes('lesson_progress')) snapshotQueries++
+      return db.query(sql, values as never[])
+    },
+  } as unknown as typeof db
+  await learnerCourseProgress(countingDb, defActor.id, [defCourseId])
+  assert.equal(snapshotQueries, 1, 'one snapshot query serves released lessons and the scheduled set')
   const beforeComplete = await writeProgress(db, defActor, defCourseId, defReleased.id as number, 'complete')
   assert.equal(beforeComplete?.status, 'completed')
   assert.equal(beforeComplete?.summary.total, 1)
@@ -163,24 +189,41 @@ try {
     "SELECT type, idempotency_key FROM domain_events WHERE user_id=$1 AND course_id=$2 ORDER BY id",
     [defActor.id, defCourseId],
   )).rows
-  assert.deepEqual((await defEvents()).map(row => row.type), ['lesson_completed'])
+  assert.deepEqual((await defEvents()).map(row => row.type), ['survey_before_submitted', 'lesson_completed'])
   const deferredRead = readCourseProgress(await learnerCourseProgress(db, defActor.id, [defCourseId]), defCourseId)
   assert.equal(deferredRead.total, 1)
   assert.equal(deferredRead.complete, false)
 
   await payload.update({collection: 'lessons', id: defScheduled.id, data: {publishAt: new Date(Date.now() - 1000).toISOString()}})
+  const releasedSnapshot = await releasedLessonProgressSnapshot(db, defActor.id, [defCourseId])
+  assert.deepEqual(releasedSnapshot.lessons.map(row => row.lesson_id).sort((a, b) => a - b),
+    [Number(defReleased.id), Number(defScheduled.id)].sort((a, b) => a - b))
+  assert.equal(releasedSnapshot.lessons.every(row => !row.scheduled_published), true)
+  assert.equal(releasedSnapshot.scheduledCourseIds.size, 0)
   const afterRelease = readCourseProgress(await learnerCourseProgress(db, defActor.id, [defCourseId]), defCourseId)
   assert.equal(afterRelease.total, 2)
   assert.equal(afterRelease.complete, false)
   const finish = await writeProgress(db, defActor, defCourseId, defScheduled.id as number, 'complete')
   assert.equal(finish?.summary.complete, true)
   assert.equal(finish?.summary.total, 2)
+  assert.equal(finish?.offerAfterSurvey, true)
+  const courseKey = `course_completed:${defActor.id}:${defCourseId}`
   const afterEvents = await defEvents()
-  assert.deepEqual(afterEvents.filter(row => row.type === 'course_completed').map(row => row.idempotency_key),
-    [`course_completed:${defActor.id}:${defCourseId}`])
-  assert.deepEqual(afterEvents.map(row => row.type), ['lesson_completed', 'lesson_completed', 'course_completed'])
+  assert.deepEqual(afterEvents.filter(row => row.type === 'course_completed').map(row => row.idempotency_key), [courseKey])
+  assert.deepEqual(afterEvents.map(row => row.type),
+    ['survey_before_submitted', 'lesson_completed', 'lesson_completed', 'course_completed'])
 
-  console.log('PASS lesson publishAt: null and past are visible, future is withheld from learners/progress/media, and course completion defers until scheduled lessons release.')
+  // Undo and redo of the last lesson cannot re-offer the closing survey or add an event.
+  const undone = await writeProgress(db, defActor, defCourseId, defScheduled.id as number, 'undo')
+  assert.equal(undone?.summary.complete, false)
+  const redo = await writeProgress(db, defActor, defCourseId, defScheduled.id as number, 'complete')
+  assert.equal(redo?.summary.complete, true)
+  assert.equal(redo?.offerAfterSurvey, false)
+  const redoEvents = await defEvents()
+  assert.deepEqual(redoEvents, afterEvents)
+  assert.deepEqual(redoEvents.filter(row => row.type === 'course_completed').map(row => row.idempotency_key), [courseKey])
+
+  console.log('PASS lesson publishAt: null and past are visible, future is withheld from learners/progress/media, course completion defers until scheduled lessons release, and the survey offer fires only once.')
 } finally {
   await payload.destroy()
 }
