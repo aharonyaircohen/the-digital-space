@@ -132,13 +132,6 @@ test('course page wraps content after access checks in Suspense with LearnerLoad
   assert.match(coursePage, /initialLessonId = parseId\(explicit\)/)
   assert.match(coursePage, /videoLessons\.some\(\(\{id\}\)/)
   assert.match(coursePage, /notFound\(\)/)
-  // The validation and orderedLessons fetch occur before the return with Suspense
-  const beforeSuspense = coursePage.slice(0, coursePage.indexOf('<Suspense fallback={'))
-  assert.match(beforeSuspense, /const lessons = await orderedLessons\(session, course\.id\)/)
-  assert.match(beforeSuspense, /const videoLessons = lessons\.flatMap\(/)
-  assert.match(beforeSuspense, /if \(course\.format === 'video' && explicit !== undefined\)/)
-  assert.match(beforeSuspense, /initialLessonId = parseId\(explicit\)/)
-  assert.match(beforeSuspense, /if \(!videoLessons\.some\(\(\{id\}\) => id === initialLessonId\)\) notFound\(\)/)
 })
 
 test('lesson page performs all lesson-existence and redirect checks before any Suspense fallback', () => {

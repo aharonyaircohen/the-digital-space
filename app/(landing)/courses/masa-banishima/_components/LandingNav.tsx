@@ -16,10 +16,11 @@ export function LandingNav() {
   const panelRef = useRef<HTMLDivElement>(null)
   const previousActiveElement = useRef<HTMLElement | null>(null)
 
-  const closeMenu = useCallback(() => {
+  const closeMenu = useCallback((focusHamburger = true) => {
     setIsOpen(false)
-    // Restore focus to hamburger button
-    buttonRef.current?.focus({ preventScroll: true })
+    if (focusHamburger && buttonRef.current) {
+      buttonRef.current.focus({ preventScroll: true })
+    }
   }, [])
 
   const openMenu = useCallback(() => {
@@ -33,7 +34,7 @@ export function LandingNav() {
   }, [])
 
   const onNavLinkClick = useCallback(() => {
-    if (isOpen) closeMenu()
+    if (isOpen) closeMenu(false)
   }, [isOpen, closeMenu])
 
   const toggleMenu = useCallback(() => {
@@ -45,7 +46,7 @@ export function LandingNav() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && isOpen) {
-        closeMenu()
+        closeMenu(true)
       }
     }
     document.addEventListener('keydown', onKeyDown)
@@ -59,7 +60,7 @@ export function LandingNav() {
       const target = event.target as Node
       if (panelRef.current?.contains(target)) return
       if (buttonRef.current?.contains(target)) return
-      closeMenu()
+      closeMenu(false)
     }
     document.addEventListener('click', onClick)
     return () => document.removeEventListener('click', onClick)
@@ -97,7 +98,9 @@ export function LandingNav() {
           <a href="/login" className="mast-login" onClick={onNavLinkClick}>
             כניסה ללימוד
           </a>
-          <LearnerThemeControl />
+          <div className="mast-theme">
+            <LearnerThemeControl />
+          </div>
 
           <button
             ref={buttonRef}

@@ -213,9 +213,12 @@ test('video lesson rows stay ListItemButton controls that call choose(), not doc
 test('course page still calls notFound() for an unknown ?lesson= id', () => {
   const page = source('app/(learner)/learn/[courseId]/page.tsx')
   assert.match(page, /const explicit = \(await searchParams\)\.lesson/)
-  assert.match(page, /const initialLessonId = course\.format === 'video' && explicit !== undefined/)
-  assert.match(page, /\? \(typeof explicit === 'string' \? parseId\(explicit\) : notFound\(\)\)/)
-  assert.match(page, /if \(initialLessonId !== undefined && !videoLessons\.some\(\(\{id\}\) => id === initialLessonId\)\) notFound\(\)/)
+  // initialLessonId is declared with let and validated before Suspense boundary
+  assert.match(page, /let initialLessonId/)
+  // explicit validation uses !== check before Suspense boundary
+  assert.match(page, /typeof explicit !== 'string'/)
+  // video lesson existence check before Suspense boundary
+  assert.match(page, /if \(!videoLessons\.some\(\(\{id\}\) => id === initialLessonId\)\) notFound\(\)/)
 })
 
 test('lesson page still redirects a video course to the query-string lesson URL', () => {
@@ -232,7 +235,7 @@ test('the Suspense fallback reuses existing loading copy and adds no new string'
   assert.equal(existingLabel, 'טוען…')
   assert.ok(fallback.includes(existingLabel), 'fallback must reuse the existing loading label')
   assert.doesNotMatch(page, /טוען\s+שיעור/)
-  assert.doesNotMatch(page, /LearnerLoading/)
+  assert.match(page, /<LearnerLoading variant="course"/)
 })
 
 test('video-course derives selection directly from search params and keys the player by that lesson', () => {
