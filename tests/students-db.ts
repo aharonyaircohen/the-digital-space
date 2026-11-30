@@ -74,8 +74,11 @@ try {
   // Verify choices view still works (unchanged - admins can find/manage test accounts)
   const choicesReq = {payload, user: {role: 'admin'}, url: origin + '/admin/api/students?view=choices&q=' + encodeURIComponent('test-' + stamp)} as unknown as PayloadRequest
   const choicesRes = await getHandler(choicesReq)
-  await choicesRes.json() // just verify it doesn't crash
-  // choices search includes test users per requirements (unchanged behavior)
+  const choicesJson = await choicesRes.json()
+  const choicesLabels = (choicesJson.choices || []).map((c: {label: string}) => c.label)
+  // The test learner should be present in choices, labelled with name and email
+  assert.ok(choicesLabels.some((label: string) => label.includes('לומד בדיקה') && label.includes('test-' + stamp + '@example.invalid')),
+    'Test user should appear in choices view (admins can find/manage test accounts)')
 
   console.log('PASS PostgreSQL normalized concurrent enrollment, consent transitions, Google session deletion and admin-only recovery.')
   console.log('PASS Test users excluded from students list and export; choices/enrollments unchanged.')

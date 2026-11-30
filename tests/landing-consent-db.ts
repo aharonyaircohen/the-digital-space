@@ -365,23 +365,34 @@ try {
   assert.ok(testUser.studentId)
   await db.query('UPDATE users SET test_user=true WHERE id=$1', [testUser.studentId])
 
-  // Payment with user_id = test user
-  await insertPaid({
-    transactionId: `d2-test-user-id-${stamp}`,
-    courseId: course.id,
-    loginEmail: `test-user-${stamp}@example.invalid`,
-    payerEmail: `test-user-${stamp}@example.invalid`,
-    asmachta: `d2-test-user-id-${stamp}`,
-  })
+  // (a) ID-only: user_id = test user, login_email and payer_email are unrelated synthetic emails
+  await db.query(
+    `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id, user_id, outcome, approve_status, paid_at)
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, $4, $5, $6, 'enrolled', 'not_configured', now())`,
+    [`d2-test-user-idonly-${stamp}`, `d2-test-user-idonly-${stamp}`, `unrelated-payer-${stamp}@example.invalid`, `unrelated-login-${stamp}@example.invalid`, course.id, testUser.studentId],
+  )
 
-  // Payment with login_email matching test user email (user_id null)
-  await insertPaid({
-    transactionId: `d2-test-user-email-${stamp}`,
-    courseId: course.id,
-    loginEmail: `test-user-${stamp}@example.invalid`,
-    payerEmail: `payer-for-test-${stamp}@example.invalid`,
-    asmachta: `d2-test-user-email-${stamp}`,
-  })
+  // (b) Email normalization: user_id NULL, login_email = test user's email in MIXED CASE with surrounding whitespace
+  const mixedCaseTestEmail = `  Test-User-${stamp}@Example.INVALID  `
+  await db.query(
+    `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id, user_id, outcome, approve_status, paid_at)
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, $4, $5, NULL, 'enrolled', 'not_configured', now())`,
+    [`d2-test-user-norm-${stamp}`, `d2-test-user-norm-${stamp}`, `payer-norm-${stamp}@example.invalid`, mixedCaseTestEmail, course.id],
+  )
+
+  // (c) Retained: real payment with login_email NULL
+  await db.query(
+    `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id, user_id, outcome, approve_status, paid_at)
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, NULL, $4, NULL, 'enrolled', 'not_configured', now())`,
+    [`d2-retained-null-login-${stamp}`, `d2-retained-null-login-${stamp}`, `retained-null-login-${stamp}@example.invalid`, course.id],
+  )
+
+  // (c) Retained: real payment with both user_id and login_email NULL
+  await db.query(
+    `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id, user_id, outcome, approve_status, paid_at)
+     VALUES ('grow', $1, $2, 'לומד סינתטי', $3, NULL, $4, NULL, 'enrolled', 'not_configured', now())`,
+    [`d2-retained-null-both-${stamp}`, `d2-retained-null-both-${stamp}`, `retained-null-both-${stamp}@example.invalid`, course.id],
+  )
 
   // Normal payment (should appear)
   await insertPaid({
@@ -393,9 +404,16 @@ try {
   })
 
   const csvTestUser = await buildPayersCsv(db)
+  // Normal payer should appear
   assert.ok(csvTestUser.includes(`normal-${stamp}@example.invalid`), 'Normal payer should appear in CSV')
-  assert.ok(!csvTestUser.includes(`test-user-${stamp}@example.invalid`), 'Test user (via user_id) should NOT appear in CSV')
-  assert.ok(!csvTestUser.includes(`payer-for-test-${stamp}@example.invalid`), 'Test user (via login_email) should NOT appear in CSV')
+  // (a) ID-only excluded: assert by unique asmachta
+  assert.ok(!csvTestUser.includes(`d2-test-user-idonly-${stamp}`), 'Test user (via user_id) should NOT appear in CSV')
+  // (b) Email normalization excluded: assert by unique payer email
+  assert.ok(!csvTestUser.includes(`payer-norm-${stamp}@example.invalid`), 'Test user (via normalized login_email) should NOT appear in CSV')
+  // (c) Retained with login_email NULL: should be present, assert by unique payer email
+  assert.ok(csvTestUser.includes(`retained-null-login-${stamp}@example.invalid`), 'Payment with login_email NULL should appear in CSV')
+  // (c) Retained with both user_id and login_email NULL: should be present, assert by unique payer email
+  assert.ok(csvTestUser.includes(`retained-null-both-${stamp}@example.invalid`), 'Payment with both user_id and login_email NULL should appear in CSV')
 
   console.log('PASS public marketing evidence never promotes account flag; latest-record + unsubscribe win.')
   console.log('PASS Test users excluded from payers CSV (by user_id and login_email).')
