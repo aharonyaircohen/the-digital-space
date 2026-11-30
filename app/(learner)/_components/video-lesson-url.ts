@@ -103,25 +103,17 @@ export function getNextLesson<T extends { id: number }>(
 }
 
 /**
- * Decide when committed search params can synchronize the player.
- * historyDestination is undefined when no traversal is pending, null when the
- * history destination has no valid lesson, or the destination lesson ID.
- * Keep both guards until search params catch up to a recorded destination.
+ * Resolve selection from the committed URL, then a valid restored lesson, then
+ * the first available recording. Unknown URL IDs stay unresolved; the course
+ * page validates explicit lesson params and returns 404 for invalid IDs.
  */
-export function resolveUrlLessonSync(
+export function resolveSelectedLesson<T extends { id: number }>(
   urlLesson: number | null,
-  pendingTarget: number | null,
-  historyDestination: number | null | undefined = undefined
-): { applyLesson: boolean; clearPendingTarget: boolean; clearHistoryDestination: boolean } {
-  const historyLanded = historyDestination !== undefined && urlLesson === historyDestination
-  const canSync = historyDestination !== undefined
-    ? historyLanded
-    : urlLesson !== null && (pendingTarget === null || urlLesson === pendingTarget)
-  return {
-    applyLesson: canSync && urlLesson !== null,
-    clearPendingTarget: canSync,
-    clearHistoryDestination: historyLanded,
-  }
+  restoredLesson: number | null,
+  available: T[]
+): T | undefined {
+  const lessonId = resolveInitialLesson(urlLesson, restoredLesson, available.map(({ id }) => id))
+  return lessonId === undefined ? available[0] : available.find(({ id }) => id === lessonId)
 }
 
 /**

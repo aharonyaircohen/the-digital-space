@@ -10,7 +10,7 @@ import {
   decideHistoryAction,
   computeSelectedIndex,
   getNextLesson,
-  resolveUrlLessonSync,
+  resolveSelectedLesson,
   shouldAdvanceAutoNext,
 } from '../app/(learner)/_components/video-lesson-url.ts'
 
@@ -146,58 +146,43 @@ test('getNextLesson: returns undefined when selected not in available', () => {
   assert.equal(getNextLesson(available, { id: 99 }), undefined)
 })
 
-test('resolveUrlLessonSync: stale push URLs are ignored; landing on the target applies', () => {
-  assert.deepEqual(resolveUrlLessonSync(1, 3), {
-    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
-  })
-  assert.deepEqual(resolveUrlLessonSync(3, 3), {
-    applyLesson: true, clearPendingTarget: true, clearHistoryDestination: false,
-  })
-  assert.equal(resolveUrlLessonSync(2, null).applyLesson, true)
-  assert.equal(resolveUrlLessonSync(null, 3).applyLesson, false)
-  assert.equal(resolveUrlLessonSync(null, null).applyLesson, false)
+const recordings = [{ id: 101 }, { id: 202 }, { id: 303 }]
+
+// Each render reads committed search params afresh; navigation intentions are not inputs.
+function selectedFromUrl(lesson, restored = 303) {
+  const search = new URLSearchParams(lesson === null ? '' : `lesson=${lesson}`)
+  return resolveSelectedLesson(parseLessonFromSearch(search), restored, recordings)
+}
+
+test('resolveSelectedLesson: URL wins, then valid restoration, then first available', () => {
+  assert.equal(selectedFromUrl(101, 202), recordings[0])
+  assert.equal(selectedFromUrl(null, 202), recordings[1])
+  assert.equal(selectedFromUrl(null, null), recordings[0])
+  assert.equal(selectedFromUrl(null, 999), recordings[0])
+  assert.equal(resolveSelectedLesson(null, null, []), undefined)
+  assert.equal(resolveSelectedLesson(null, 101, []), undefined)
+  // Unknown explicit IDs never silently select another recording (page returns 404).
+  assert.equal(selectedFromUrl(999, 202), undefined)
 })
 
-test('resolveUrlLessonSync: interrupted push retains history destination through an unrelated render', () => {
-  let pendingTarget = 3
-  let historyDestination = 2
-  const render = (urlLesson) => {
-    const sync = resolveUrlLessonSync(urlLesson, pendingTarget, historyDestination)
-    if (sync.clearPendingTarget) pendingTarget = null
-    if (sync.clearHistoryDestination) historyDestination = undefined
-    return sync
+test('selection follows committed URL on Back and Forward despite a different restored lesson', () => {
+  const committed = [101, 202, 303, 202, 101, 202, 303]
+  assert.deepEqual(committed.map(id => selectedFromUrl(id)?.id), committed)
+})
+
+test('a click superseding pending Back follows the later clicked URL without a leftover guard', () => {
+  // Lesson 303 is current; Back requests 202, then a click requests 101.
+  // Whichever commits is rendered; the later clicked URL must win.
+  assert.equal(selectedFromUrl(303)?.id, 303)
+  assert.equal(selectedFromUrl(202)?.id, 202)
+  assert.equal(selectedFromUrl(101)?.id, 101)
+})
+
+test('an interrupted push cannot reject either a committed history URL or clicked URL', () => {
+  // A push to 303 is interrupted by Back to 101; no target is stored in selection.
+  for (const committed of [[202, 101], [202, 303, 101], [202, 101, 303]]) {
+    assert.deepEqual(committed.map(id => selectedFromUrl(id)?.id), committed)
   }
-
-  // Countdown tick: Next still exposes the old entry after popstate.
-  assert.deepEqual(render(1), {
-    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
-  })
-  assert.equal(pendingTarget, 3)
-  assert.equal(historyDestination, 2)
-  // Even a late push landing cannot consume a different history destination.
-  assert.equal(render(3).applyLesson, false)
-  assert.equal(pendingTarget, 3)
-  assert.equal(historyDestination, 2)
-
-  // Search params finally commit the recorded history destination.
-  assert.deepEqual(render(2), {
-    applyLesson: true, clearPendingTarget: true, clearHistoryDestination: true,
-  })
-  assert.equal(pendingTarget, null)
-  assert.equal(historyDestination, undefined)
-})
-
-test('resolveUrlLessonSync: history without a lesson waits for null and clears guards without applying', () => {
-  assert.deepEqual(resolveUrlLessonSync(1, 3, null), {
-    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
-  })
-  assert.deepEqual(resolveUrlLessonSync(null, 3, null), {
-    applyLesson: false, clearPendingTarget: true, clearHistoryDestination: true,
-  })
-  assert.deepEqual(resolveUrlLessonSync(null, 3, 2), {
-    applyLesson: false, clearPendingTarget: false, clearHistoryDestination: false,
-  })
-  assert.equal(resolveUrlLessonSync(2, null, 2).applyLesson, true)
 })
 
 test('shouldAdvanceAutoNext: cancels when selected lesson changed away', () => {
@@ -250,21 +235,49 @@ test('the Suspense fallback reuses existing loading copy and adds no new string'
   assert.doesNotMatch(page, /LearnerLoading/)
 })
 
-test('video-course records popstate destination and only clears guards when search params catch up', () => {
+test('video-course derives selection directly from search params and keys the player by that lesson', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
-  assert.match(video, /const historyDestination = useRef<number \| null \| undefined>\(undefined\)/)
-  assert.match(video, /const onPopState = \(\) => \{\s*historyDestination\.current = parseLessonFromSearch\(new URLSearchParams\(window\.location\.search\)\)/)
-  assert.match(video, /addEventListener\('popstate', onPopState\)/)
-  assert.match(video, /removeEventListener\('popstate', onPopState\)/)
-  const effect = video.match(/useEffect\(\(\) => \{\s*const sync = resolveUrlLessonSync[\s\S]*?\}, \[urlLesson, storageKey, choiceLessonId, availableIds\]\)/)?.[0]
-  assert.ok(effect, 'URL-sync effect must use the destination-aware helper')
-  assert.match(effect, /resolveUrlLessonSync\(urlLesson, pendingTarget\.current, historyDestination\.current\)/)
-  assert.match(effect, /if \(sync\.applyLesson\) \{[\s\S]*?availableIds\.includes\(urlLesson\)[\s\S]*?setChoice\(\{ key: storageKey, id: urlLesson \}\)[\s\S]*?rememberVideoSelection\(storageKey, urlLesson\)/)
-  assert.match(effect, /if \(sync\.clearPendingTarget\) pendingTarget\.current = null/)
-  assert.match(effect, /if \(sync\.clearHistoryDestination\) historyDestination\.current = undefined/)
-  assert.equal((effect.match(/historyDestination\.current =/g) ?? []).length, 1,
-    'history destination must only be cleared by the helper decision')
-  assert.equal((effect.match(/pendingTarget\.current =/g) ?? []).length, 1,
-    'pending target must only be cleared by the helper decision')
-  assert.doesNotMatch(video, /historyTraversal|isHistoryTraversal/)
+  assert.match(video, /const searchParams = useSearchParams\(\)/)
+  assert.match(video, /const urlLesson = parseLessonFromSearch\(searchParams\)/)
+  assert.match(video, /const selected = resolveSelectedLesson\(urlLesson, restored, available\)/)
+  assert.match(video, /<YouTubePlayer key=\{selected\.id\}[^>]*lessonId=\{selected\.id\}[^>]*videoId=\{selected\.videoId\}/)
+  assert.doesNotMatch(video, /\b(?:choice|setChoice|pendingTarget|historyDestination|resolveUrlLessonSync|shouldApplyUrlLesson|popstate)\b/)
+  const helpers = source('app/(learner)/_components/video-lesson-url.ts')
+  assert.doesNotMatch(helpers, /pendingTarget|historyDestination|resolveUrlLessonSync|shouldApplyUrlLesson/)
+})
+
+test('choose and auto-next navigate through the router without a client lesson selection', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  const choose = video.slice(video.indexOf('  function choose('), video.indexOf('  // On first hydration'))
+  const advance = video.match(/if \(autoNextReady\(autoNext\.deadline, now, false\)\) \{([\s\S]*?)\n        return/)?.[1]
+  assert.ok(advance, 'auto-next advancement must navigate only after the deadline')
+  for (const navigation of [choose, advance]) {
+    assert.match(navigation, /rememberVideoSelection\(storageKey, lesson\.id\)/)
+    assert.match(navigation, /decideHistoryAction\(urlLesson, lesson\.id, hasUrlLessonParam\)/)
+    assert.match(navigation, /if \(action === 'push'\) \{\s*router\.push\(buildLessonUrl\(courseId, lesson\.id\), \{ scroll: false \}\)/)
+    assert.match(navigation, /else if \(action === 'replace'\) \{\s*router\.replace\(buildLessonUrl\(courseId, lesson\.id\), \{ scroll: false \}\)/)
+    assert.doesNotMatch(navigation, /\b(?:setChoice|setSelected|setLesson)\b/)
+  }
+  assert.match(video, /onClick=\{\(\) => choose\(nextLesson\)\}/)
+  assert.match(video, /if \(!hasUrlLessonParam && !hasHydratedWithUrl\.current && selectedId != null\) \{\s*router\.replace\(buildLessonUrl\(courseId, selectedId\), \{ scroll: false \}\)/)
+})
+
+test('empty course stays safe and returns its existing alert after all hooks', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  const emptyReturn = video.indexOf('if (!selected) return <Alert')
+  assert.ok(emptyReturn > 0)
+  const before = video.slice(0, emptyReturn)
+  assert.match(before, /const selectedId = selected\?\.id/)
+  assert.match(before, /const number = computeSelectedIndex\(available, selected\)/)
+  assert.match(before, /const nextLesson = getNextLesson\(available, selected\)/)
+  assert.doesNotMatch(before, /selected\.id/)
+  assert.doesNotMatch(video.slice(emptyReturn), /\buse[A-Z]\w*\(/)
+  assert.match(video, /if \(!selected\) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה\.<\/Alert>/)
+})
+
+test('auto-next records its starting lesson in handleEnded and cancels after selection changes', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  assert.match(video, /function handleEnded\(\) \{[\s\S]*?autoNextStartingLessonId\.current = selected\.id[\s\S]*?setAutoNext\(\{ lesson: nextLesson, deadline: plan\.deadline \}\)/)
+  assert.match(video, /if \(!shouldAdvanceAutoNext\(selected, autoNextStartingLessonId\.current\)\) \{\s*setAutoNext\(null\)\s*autoNextStartingLessonId\.current = null\s*return/)
+  assert.ok(video.indexOf('if (!shouldAdvanceAutoNext') < video.indexOf('if (autoNextReady'))
 })

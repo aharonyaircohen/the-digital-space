@@ -32,7 +32,7 @@ import {
   buildLessonUrl,
   computeSelectedIndex,
   getNextLesson,
-  resolveUrlLessonSync,
+  resolveSelectedLesson,
   shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
@@ -58,7 +58,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   useEffect(() => { if (desktop) setLessonsOpen(false) }, [desktop])
   const playerHeading = useRef<HTMLHeadingElement>(null)
   const storageKey = videoSelectionKey(learnerId, courseId)
-  const [choice, setChoice] = useState<{ key: string; id: number }>()
   const [activeKey, setActiveKey] = useState<string>()
   const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
@@ -72,18 +71,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     () => initialLessonId ?? null)
 
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
-  const availableIds = available.map(({ id }) => id)
   const urlLesson = parseLessonFromSearch(searchParams)
   const hasUrlLessonParam = searchParams.has('lesson')
 
-  // Determine the effective selected lesson:
-  // 1. User's explicit choice (choice state)
-  // 2. URL lesson param (when browser Back/Forward changes it)
-  // 3. Restored from localStorage/initialLessonId (on first load)
-  // 4. First available lesson
-  const choiceLessonId = choice?.key === storageKey ? choice.id : null
-  const effectiveLessonId = choiceLessonId ?? urlLesson ?? restored ?? availableIds[0]
-  const selected = available.find(({ id }) => id === effectiveLessonId) ?? available[0]
+  // Committed search params select the lesson; restoration is only a no-param fallback.
+  const selected = resolveSelectedLesson(urlLesson, restored, available)
   const selectedId = selected?.id
 
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
@@ -91,12 +83,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const cancelAutoNext = useRef<HTMLButtonElement>(null)
   const nextLessonButton = useRef<HTMLButtonElement>(null)
   const hasHydratedWithUrl = useRef(hasUrlLessonParam)
-  // Track the lesson ID we're navigating to via push/replace, so the URL-sync effect
-  // can ignore stale URLs until the navigation lands.
-  const pendingTarget = useRef<number | null>(null)
-  // undefined means no traversal; null records a destination without a lesson.
-  // Retain the destination until Next's search params catch up to window.location.
-  const historyDestination = useRef<number | null | undefined>(undefined)
   // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
   const autoNextStartingLessonId = useRef<number | null>(null)
 
@@ -111,17 +97,13 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
 
   function choose(lesson: VideoLesson, fromDrawer = false) {
     setAutoNext(null)
-    const newChoice = { key: storageKey, id: lesson.id }
-    setChoice(newChoice)
     rememberVideoSelection(storageKey, lesson.id)
 
     // Update URL to reflect the selection
     const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
     if (action === 'push') {
-      pendingTarget.current = lesson.id
       router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
     } else if (action === 'replace') {
-      pendingTarget.current = lesson.id
       router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
       hasHydratedWithUrl.current = true
     }
@@ -134,32 +116,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       window.requestAnimationFrame(() => playerHeading.current?.focus())
     }
   }
-
-  // Record the actual Back/Forward destination before Next commits search params.
-  useEffect(() => {
-    const onPopState = () => {
-      historyDestination.current = parseLessonFromSearch(new URLSearchParams(window.location.search))
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
-
-  // Sync choice with URL when browser Back/Forward changes ?lesson=
-  // This setState in effect is intentional: we synchronize React state with the browser URL (an external system).
-  // Ignore stale URLs while a push/replace navigation is pending (pendingTarget tracks the target).
-  // A history destination is authoritative only once search params match it.
-  useEffect(() => {
-    const sync = resolveUrlLessonSync(urlLesson, pendingTarget.current, historyDestination.current)
-    if (sync.applyLesson) {
-      if (urlLesson !== null && urlLesson !== choiceLessonId && availableIds.includes(urlLesson)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setChoice({ key: storageKey, id: urlLesson })
-        rememberVideoSelection(storageKey, urlLesson)
-      }
-    }
-    if (sync.clearPendingTarget) pendingTarget.current = null
-    if (sync.clearHistoryDestination) historyDestination.current = undefined
-  }, [urlLesson, storageKey, choiceLessonId, availableIds])
 
   // On first hydration without ?lesson=, replace the URL with the selected lesson
   // so the page can be bookmarked. This runs once after hydration.
@@ -201,17 +157,13 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         const lesson = autoNext.lesson
         setAutoNext(null)
         autoNextStartingLessonId.current = null
-        const newChoice = { key: storageKey, id: lesson.id }
-        setChoice(newChoice)
         rememberVideoSelection(storageKey, lesson.id)
         setActiveKey(storageKey)
         // Update URL for auto-next advancement
         const action = decideHistoryAction(urlLesson, lesson.id, hasUrlLessonParam)
         if (action === 'push') {
-          pendingTarget.current = lesson.id
           router.push(buildLessonUrl(courseId, lesson.id), { scroll: false })
         } else if (action === 'replace') {
-          pendingTarget.current = lesson.id
           router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
           hasHydratedWithUrl.current = true
         }
@@ -245,6 +197,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
 
   function handleEnded() {
+    if (!selected) return
     const plan = autoNextPlan(!!nextLesson, Date.now())
     if (!plan || !nextLesson) return
     // Record the lesson that just ended (the starting lesson), so we can cancel
@@ -255,6 +208,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   }
 
   function lessonList(fromDrawer: boolean) {
+    if (!selected) return null
     const label = `${uid}-lessons-${fromDrawer ? 'drawer' : 'desktop'}`
     return <Box component="ol" aria-labelledby={label} sx={{
       m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.25,
