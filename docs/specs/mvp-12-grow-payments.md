@@ -19,7 +19,7 @@ Base: main 9a522c4. Docs: https://developers.grow.business (grow-il.readme.io re
 - Optional, log-only in v1: compare client IP (Render X-Forwarded-For first hop) to Grow's published list (developers.grow.business/reference/ip-address) → opsLog `grow_ip_unexpected`. Env GROW_ENFORCE_IP=true later.
 
 ## 2. Course fields (admin, Hebrew)
-- `growWebhookTokenHash` (hidden). UI field "חיבור Grow" with button "צור כתובת Webhook" / "החלף כתובת" that generates 32 random bytes hex, shows the full URL once (`https://tdspace.onrender.com/api/webhooks/grow/<hex>`), and stores only sha256. Replacing invalidates the old URL at once (warn in Hebrew).
+- `growWebhookTokenHash` (hidden). UI field "חיבור Grow" with button "צור כתובת Webhook" / "החלף כתובת" that generates 32 random bytes hex, shows the full URL once (`https://gameofcreation.tech/api/webhooks/grow/<hex>`), and stores only sha256. Replacing invalidates the old URL at once (warn in Hebrew).
 - `growPageUrl` (text, https only): "קישור לדף התשלום ב-Grow" (for reference and a future buy button).
 - `growExpectedSum` (number, optional): "מחיר צפוי (₪)". If set and data.sum < expected → needs_review (no enrollment).
 - `growPageId` (text, optional): "מזהה דף Grow". If set and payload's paymentLinkProcessId/purchasePageKey differs → needs_review. Payments view shows the received id with a "קבע כמזהה הדף של הקורס" action, so it can be pinned after the first real payment.

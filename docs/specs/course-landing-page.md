@@ -4,7 +4,7 @@
 
 - **תאריך:** 29 בנובמבר 2026
 - **קורס בפורטל:** מזהה 1, slug `masa-banishima`, מחיר 520 ₪, דף תשלום עצמאי ב-Grow (הקישור שמור בשדה `growPageUrl`)
-- **מקור הדף הקיים:** הריפו הציבורי `aharonyaircohen/masa-banishima`, ענף `main`, commmit `eee88c8`, שפורסם בעבר ב־GitHub Pages של הריפו. הדף הזה הוצא משימוש ב־29.11.2026, ודף הנחיתה הציבורי היחיד הוא [tdspace.onrender.com/courses/masa-banishima](https://tdspace.onrender.com/courses/masa-banishima)
+- **מקור הדף הקיים:** הריפו הציבורי `aharonyaircohen/masa-banishima`, ענף `main`, commmit `eee88c8`, שפורסם בעבר ב־GitHub Pages של הריפו. הדף הזה הוצא משימוש ב־29.11.2026, ודף הנחיתה הציבורי היחיד הוא [gameofcreation.tech/courses/masa-banishima](https://gameofcreation.tech/courses/masa-banishima)
 - **אתר GitHub Pages הקיים:** לא משנים אותו במסגרת העבודה הזו
 - **יעד זמן:** ערב מבוא ביום ראשון 6.12 בשעה 20:00, פתיחת המחזור ביום שני 7.12 בשעה 21:00 (שעון ישראל)
 
@@ -49,7 +49,7 @@
 
 ### 2.3 מה הפורטל עושה היום, ומה חייב להישאר מאחורי כניסה
 
-הפורטל הוא Next.js 16 ו-Payload 3, עם MUI ו-RTL. הייצור ב-`https://tdspace.onrender.com`.
+הפורטל הוא Next.js 16 ו-Payload 3, עם MUI ו-RTL. הייצור ב-`https://gameofcreation.tech`.
 
 - `learnerSession()` מפנה אורח ל-`/login` (עם `next` אם זה לא `/learn`). כך מתנהגים `/learn` וכל דפי השיעורים.
 - הרשאת הקריאה לקורסים (`courseRead`) מחזירה לאורח רשימה ריקה. שיעורים, קבצים והרשמות אינם ציבוריים.
@@ -58,7 +58,7 @@
 - הדף הראשי `/` מפנה ל-`/learn` בייצור, כלומר לכניסה. אין לשנות את זה.
 - גיליון #51 מגדיר מרחב ממותג **ללומד מחובר ומורשה**: שם הקורס הוא הזהות הראשית (לא «המרחב הדיגיטלי»), בלי לחשוף שיעורים לאורח, ובלי להתחייב אז לדף נחיתה כללי. המפרט הזה מוסיף שכבה ציבורית נפרדת, ומתיישר עם #51 כך שאחרי התשלום והכניסה הלומד מגיע למרחב הקורס, והדף הציבורי אינו חושף תוכן לימוד.
 
-חיבור Grow כבר קיים בקוד, והדגל `GROW_ENABLED` כבוי כברירת מחדל עד שהקורס יחובר. דף התודה שמוגדר ב-Grow צריך להישאר `https://tdspace.onrender.com/purchase/thanks`, בלי פרטי תשלום בכתובת.
+חיבור Grow כבר קיים בקוד, והדגל `GROW_ENABLED` כבוי כברירת מחדל עד שהקורס יחובר. דף התודה שמוגדר ב-Grow צריך להישאר `https://gameofcreation.tech/purchase/thanks`, בלי פרטי תשלום בכתובת.
 
 ## 3. הזרימה המוצעת
 
@@ -145,7 +145,7 @@
 
 ## 8. SEO ושיתוף
 
-- הכתובת הקנונית: `https://tdspace.onrender.com/courses/masa-banishima`
+- הכתובת הקנונית: `https://gameofcreation.tech/courses/masa-banishima`
 - תגיות כותרת, תיאור, Open Graph ו-X לפי הדף הקיים, עם התמונה `social-card.jpg` (1200×630) וה-favicon `mark.svg`, ועם כתובות HTTPS מלאות של הפורטל.
 - בניגוד לדף ה-GitHub (שם יש `noindex`), בדף הרשמי בפורטל מומלץ להרשות אינדוקס אחרי ההעברה המאושרת. עד ההעברה אפשר להשאיר `noindex`, כדי שלא יתחרה בדף הישן בזמן בדיקות.
 - אין פיקסלים, תגיות מודעות, או כלי אנליטיקה.
