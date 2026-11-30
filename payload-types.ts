@@ -343,6 +343,7 @@ export interface LessonProgress {
   completedAt?: string | null;
   lastViewedAt?: string | null;
   lastPositionSeconds?: number | null;
+  lastPositionCapturedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -947,6 +948,7 @@ export interface LessonProgressSelect<T extends boolean = true> {
   completedAt?: T;
   lastViewedAt?: T;
   lastPositionSeconds?: T;
+  lastPositionCapturedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

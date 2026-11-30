@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { normalizePositionSeconds, resumeSeconds } from '../../../progress/domain'
-import { playbackSaveDue } from '../../../progress/playback'
+import { nextCaptureTimestamp, playbackSaveDue } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
   destroy: () => void
@@ -37,42 +37,68 @@ declare global {
   }
 }
 
+const API_LOAD_TIMEOUT_MS = 9_000
 let apiPromise: Promise<YouTubeNamespace> | null = null
 
 function loadYouTubeApi(): Promise<YouTubeNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT)
   if (apiPromise) return apiPromise
   apiPromise = new Promise((resolve, reject) => {
+    let settled = false
+    let script: HTMLScriptElement | undefined
     const previous = window.onYouTubeIframeAPIReady
-    window.onYouTubeIframeAPIReady = () => {
-      previous?.()
-      if (window.YT?.Player) resolve(window.YT)
-      else reject(new Error('YouTube IFrame API unavailable'))
+
+    function settle(error?: Error) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (window.onYouTubeIframeAPIReady === onReady) window.onYouTubeIframeAPIReady = previous
+      if (!error) {
+        resolve(window.YT as YouTubeNamespace)
+        return
+      }
+      // Drop the failed script and promise so a later mount can try again.
+      script?.remove()
+      apiPromise = null
+      reject(error)
     }
-    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
-      const script = document.createElement('script')
+    function onReady() {
+      previous?.()
+      if (window.YT?.Player) settle()
+      else settle(new Error('YouTube IFrame API unavailable'))
+    }
+
+    window.onYouTubeIframeAPIReady = onReady
+    const timer = setTimeout(() => settle(new Error('YouTube IFrame API timed out')), API_LOAD_TIMEOUT_MS)
+    script = document.querySelector<HTMLScriptElement>('script[src="https://www.youtube.com/iframe_api"]') ?? undefined
+    if (!script) {
+      script = document.createElement('script')
       script.src = 'https://www.youtube.com/iframe_api'
       script.async = true
-      script.onerror = () => reject(new Error('YouTube IFrame API failed to load'))
       document.head.appendChild(script)
     }
+    script.addEventListener('error', () => settle(new Error('YouTube IFrame API failed to load')), {once: true})
   })
   return apiPromise
 }
 
-export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, onEnded }: {
+export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, onEnded, onPosition }: {
   courseId: number
   lessonId: number
   videoId: string
   title: string
   startSeconds: number
   onEnded: () => void
+  onPosition: (lessonId: number, seconds: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const onEndedRef = useRef(onEnded)
+  const onPositionRef = useRef(onPosition)
   const startRef = useRef(startSeconds)
+  const [fallback, setFallback] = useState(false)
 
   useEffect(() => { onEndedRef.current = onEnded }, [onEnded])
+  useEffect(() => { onPositionRef.current = onPosition }, [onPosition])
   useEffect(() => { startRef.current = startSeconds }, [startSeconds])
 
   useEffect(() => {
@@ -82,6 +108,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let instance: YouTubePlayerInstance | undefined
     let timer: ReturnType<typeof setInterval> | undefined
     let lastSavedAt: number | null = null
+    let lastCapturedAt: number | null = null
 
     const save = (force: boolean) => {
       if (!instance) return
@@ -90,11 +117,15 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       const now = Date.now()
       if (!force && !playbackSaveDue(lastSavedAt, now)) return
       lastSavedAt = now
+      const capturedAt = nextCaptureTimestamp(lastCapturedAt, now)
+      lastCapturedAt = capturedAt
+      // Keep the remount source current immediately; the network can lag.
+      onPositionRef.current(lessonId, seconds)
       // Network and abort failures are intentionally ignored; playback continues.
       void fetch('/api/progress-position', {
         method: 'POST', credentials: 'same-origin', keepalive: force,
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({courseId, lessonId, positionSeconds: seconds}),
+        body: JSON.stringify({courseId, lessonId, positionSeconds: seconds, capturedAt}),
       }).catch(() => {})
     }
     const stopTimer = () => {
@@ -109,43 +140,55 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     target.style.height = '100%'
     wrapper.appendChild(target)
 
+    const showFallback = () => {
+      if (disposed) return
+      target.remove()
+      setFallback(true)
+    }
+
     loadYouTubeApi().then(YT => {
       if (disposed) { target.remove(); return }
-      instance = new YT.Player(target, {
-        videoId,
-        host: 'https://www.youtube-nocookie.com',
-        width: '100%',
-        height: '100%',
-        playerVars: {
-          autoplay: 1, playsinline: 1, enablejsapi: 1, origin: window.location.origin,
-          rel: 0, hl: 'he', start: resumeSeconds(startRef.current),
-        },
-        events: {
-          onReady: () => {
-            const iframe = instance?.getIframe()
-            if (iframe) {
-              iframe.title = `נגן וידאו: ${title}`
-              iframe.referrerPolicy = 'strict-origin-when-cross-origin'
-              iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
-              iframe.allowFullscreen = true
-            }
-            const start = resumeSeconds(startRef.current, instance?.getDuration())
-            const current = instance?.getCurrentTime() ?? 0
-            if (start > 0 && current < start - 1) instance?.seekTo(start, true)
-            else if (start === 0 && current > 1) instance?.seekTo(0, true)
+      try {
+        instance = new YT.Player(target, {
+          videoId,
+          host: 'https://www.youtube-nocookie.com',
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            autoplay: 1, playsinline: 1, enablejsapi: 1, origin: window.location.origin,
+            rel: 0, hl: 'he', start: resumeSeconds(startRef.current),
           },
-          onStateChange: event => {
-            if (event.data === YT.PlayerState.PLAYING) {
-              if (!timer) timer = setInterval(() => save(false), 1000)
-              return
-            }
-            stopTimer()
-            if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) save(true)
-            if (event.data === YT.PlayerState.ENDED) onEndedRef.current()
+          events: {
+            onReady: () => {
+              if (disposed) return
+              const iframe = instance?.getIframe()
+              if (iframe) {
+                iframe.title = `נגן וידאו: ${title}`
+                iframe.referrerPolicy = 'strict-origin-when-cross-origin'
+                iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+                iframe.allowFullscreen = true
+              }
+              const start = resumeSeconds(startRef.current, instance?.getDuration())
+              const current = instance?.getCurrentTime() ?? 0
+              if (start > 0 && current < start - 1) instance?.seekTo(start, true)
+              else if (start === 0 && current > 1) instance?.seekTo(0, true)
+            },
+            onStateChange: event => {
+              if (disposed) return
+              if (event.data === YT.PlayerState.PLAYING) {
+                if (!timer) timer = setInterval(() => save(false), 1000)
+                return
+              }
+              stopTimer()
+              if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) save(true)
+              if (event.data === YT.PlayerState.ENDED) onEndedRef.current()
+            },
           },
-        },
-      })
-    }).catch(() => {})
+        })
+      } catch {
+        showFallback()
+      }
+    }).catch(showFallback)
 
     window.addEventListener('pagehide', flush)
     document.addEventListener('visibilitychange', onVisibility)
@@ -161,8 +204,14 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     }
   }, [courseId, lessonId, videoId, title])
 
+  const fallbackSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&playsinline=1`
+
   return <Box ref={host} sx={{
     position: 'absolute', inset: 0, bgcolor: '#153b36', borderRadius: 2, overflow: 'hidden',
     '& iframe': { position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', border: 0 },
-  }} />
+  }}>
+    {fallback && <Box component="iframe" src={fallbackSrc} title={`נגן וידאו: ${title}`}
+      referrerPolicy="strict-origin-when-cross-origin"
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
+  </Box>
 }

@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled, normalizePositionSeconds, resumeSeconds } from '../progress/domain.ts'
 import {
-  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
+  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, nextCaptureTimestamp,
+  normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS, rememberPlaybackPosition,
 } from '../progress/playback.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -43,6 +44,41 @@ test('position saves are throttled to one per interval while playing', () => {
   assert.equal(playbackSaveDue(1_000, 15_000, 5_000), true)
 })
 
+test('captured timestamps accept ISO strings and epoch milliseconds', () => {
+  const iso = '2026-11-30T06:45:00.000Z'
+  assert.equal(normalizeCapturedAt(iso), iso)
+  assert.equal(normalizeCapturedAt(Date.parse(iso)), iso)
+  for (const value of ['', 'not-a-time', NaN, Infinity, null, undefined, {}, []]) {
+    assert.equal(normalizeCapturedAt(value), null)
+  }
+})
+
+test('the position endpoint validates capturedAt and the write is capture-ordered', () => {
+  const endpoint = source('progress/endpoints.ts')
+  const postgres = source('progress/postgres.ts')
+  const migration = source('migrations/20261130_064500_lesson_playback_position.ts')
+  assert.match(endpoint, /normalizeCapturedAt\(data\?\.capturedAt\)/)
+  assert.match(endpoint, /capturedAt === null/)
+  assert.match(postgres, /last_position_captured_at IS NULL/)
+  assert.match(postgres, /excluded\.last_position_captured_at > lesson_progress\.last_position_captured_at/)
+  assert.match(migration, /ADD COLUMN "last_position_captured_at" timestamptz/)
+  assert.match(migration, /DROP COLUMN "last_position_captured_at"/)
+  assert.match(migration, /DROP COLUMN "last_position_seconds"/)
+})
+
+test('capture timestamps stay strictly increasing for saves in the same millisecond', () => {
+  assert.equal(nextCaptureTimestamp(null, 1_000), 1_000)
+  assert.equal(nextCaptureTimestamp(1_000, 2_000), 2_000)
+  assert.equal(nextCaptureTimestamp(2_000, 2_000), 2_001)
+  assert.equal(nextCaptureTimestamp(2_000, 1_500), 2_001)
+})
+
+test('remembering a playback position replaces only that lesson', () => {
+  const initial = {1: 20, 2: 40}
+  assert.deepEqual(rememberPlaybackPosition(initial, 2, 90), {1: 20, 2: 90})
+  assert.equal(rememberPlaybackPosition(initial, 1, 20), initial)
+})
+
 test('auto-next waits six seconds, can be cancelled, and advances at the deadline', () => {
   const now = 1_000_000
   const plan = autoNextPlan(true, now)
@@ -79,6 +115,46 @@ test('the video player uses the IFrame API and posts throttled positions', () =>
   assert.match(video, />ביטול</)
   assert.match(video, /prefers-reduced-motion: reduce/)
   assert.doesNotMatch(video, /component="iframe"/)
+})
+
+test('video course keeps the newest captured position for a player remount', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  assert.match(video, /const \[savedPositions, setSavedPositions\] = useState\(playbackSeconds\)/)
+  assert.match(video, /onPosition=\{\(lessonId, seconds\) => setSavedPositions\(current => rememberPlaybackPosition\(current, lessonId, seconds\)\)\}/)
+  assert.match(video, /startSeconds=\{savedPositions\[selected\.id\] \?\? 0\}/)
+  assert.match(player, /onPositionRef\.current\(lessonId, seconds\)/)
+  assert.match(player, /nextCaptureTimestamp\(lastCapturedAt, now\)/)
+  assert.match(player, /body: JSON\.stringify\(\{courseId, lessonId, positionSeconds: seconds, capturedAt\}\)/)
+})
+
+test('the player times out, clears the cached API promise and falls back without resume', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  assert.match(player, /API_LOAD_TIMEOUT_MS = 9_000/)
+  assert.match(player, /setTimeout\(\(\) => settle\(new Error\('YouTube IFrame API timed out'\)\), API_LOAD_TIMEOUT_MS\)/)
+  assert.match(player, /apiPromise = null/)
+  assert.match(player, /script\?\.remove\(\)/)
+  assert.match(player, /setFallback\(true\)/)
+  assert.match(player, /component="iframe"/)
+  assert.match(player, /youtube-nocookie\.com\/embed/)
+  assert.match(player, /autoplay=1&playsinline=1/)
+  assert.match(player, /referrerPolicy="strict-origin-when-cross-origin"/)
+  assert.match(player, /allow="autoplay; encrypted-media; picture-in-picture; fullscreen"/)
+  const fallbackSrc = player.match(/const fallbackSrc = `([^`]+)`/)?.[1] ?? ''
+  assert.ok(fallbackSrc, 'the fallback embed URL is present')
+  assert.doesNotMatch(fallbackSrc, /start/, 'the fallback embed does not resume from a saved position')
+})
+
+test('the auto-next overlay is a focused, cancellable dialog on the paper surface', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  assert.match(video, /role="dialog" aria-modal=\{true\} aria-labelledby=\{`\$\{uid\}-auto-next`\}/)
+  assert.match(video, /aria-live="polite" aria-atomic="true"/)
+  assert.match(video, /if \(event\.key === 'Escape'\)/)
+  assert.match(video, /cancelAutoNext\.current\?\.focus\(\)/)
+  assert.match(video, /ref=\{cancelAutoNext\}/)
+  assert.match(video, /color: 'var\(--ink\)'/)
+  assert.match(video, /var\(--tds-focus-ring, #936513\)/)
+  assert.match(video, /minHeight: 44/)
 })
 
 test('document lessons and the outline do not load the player or save positions', () => {

@@ -4,6 +4,7 @@ import {
   completionEventCandidates, normalizePositionSeconds, summarizeProgress, transitionProgress,
   type ProgressAction, type ProgressStatus,
 } from './domain'
+import { normalizeCapturedAt } from './playback'
 
 type ProgressData = {
   lesson_id: number
@@ -118,8 +119,8 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const before = deferred.has(courseId) ? {...beforeRaw, complete: false} : beforeRaw
     if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before, offerAfterSurvey: false}
 
-    // The column list deliberately omits last_position_seconds so view,
-    // complete and undo keep the learner's saved playback position.
+    // The column list deliberately omits both playback columns so view,
+    // complete and undo keep the learner's saved position and capture time.
     await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,updated_at)
       VALUES($1,$2,$3,$4,$5,$6,$7)
       ON CONFLICT(user_id,lesson_id) DO UPDATE SET status=excluded.status, first_viewed_at=excluded.first_viewed_at,
@@ -151,9 +152,11 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
  */
 export async function writePlaybackPosition(
   pool: Pool, actor: {id: number; role: string}, courseId: number, lessonId: number, positionSeconds: number,
+  capturedAt: unknown,
 ) {
   const seconds = normalizePositionSeconds(positionSeconds)
-  if (seconds === null || actor.role !== 'learner') return null
+  const captured = normalizeCapturedAt(capturedAt)
+  if (seconds === null || captured === null || actor.role !== 'learner') return null
   return inTransaction(pool, async db => {
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return null
@@ -167,13 +170,23 @@ export async function writePlaybackPosition(
 
     const at = new Date().toISOString()
     // A new row is an in-progress view. An existing row keeps its status and
-    // completedAt; only the position and view timestamps move.
-    await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,last_position_seconds,updated_at)
-      VALUES($1,$2,'in_progress',$3,NULL,$3,$4,$3)
-      ON CONFLICT(user_id,lesson_id) DO UPDATE SET last_position_seconds=excluded.last_position_seconds,
-        last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at`,
-    [actor.id, lessonId, at, seconds])
-    return {lastPositionSeconds: seconds}
+    // completedAt; only the position and view timestamps move. Capture time,
+    // not arrival order, decides whether a write is newer, so backward seeks
+    // still apply while stale in-flight saves are ignored.
+    const applied = await db.query<{last_position_seconds: number | null}>(`
+      INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,last_position_seconds,last_position_captured_at,updated_at)
+        VALUES($1,$2,'in_progress',$3,NULL,$3,$4,$5,$3)
+        ON CONFLICT(user_id,lesson_id) DO UPDATE SET last_position_seconds=excluded.last_position_seconds,
+          last_position_captured_at=excluded.last_position_captured_at,
+          last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at
+        WHERE lesson_progress.last_position_captured_at IS NULL
+          OR excluded.last_position_captured_at > lesson_progress.last_position_captured_at
+        RETURNING last_position_seconds`, [actor.id, lessonId, at, seconds, captured])
+    if (applied.rowCount) return {lastPositionSeconds: applied.rows[0].last_position_seconds}
+    const stored = await db.query<{last_position_seconds: number | null}>(
+      'SELECT last_position_seconds FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2',
+      [actor.id, lessonId])
+    return {lastPositionSeconds: stored.rows[0]?.last_position_seconds ?? seconds}
   })
 }
 

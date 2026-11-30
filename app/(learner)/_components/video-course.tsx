@@ -15,7 +15,9 @@ import ListItemButton from '@mui/material/ListItemButton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
-import { AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining } from '../../../progress/playback'
+import {
+  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, rememberPlaybackPosition,
+} from '../../../progress/playback'
 import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
@@ -50,6 +52,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [activeKey, setActiveKey] = useState<string>()
   const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
+  const [savedPositions, setSavedPositions] = useState(playbackSeconds)
   // Restore after hydration without loading YouTube or mutating storage.
   const restored = useSyncExternalStore(subscribeToHydration,
     () => initialLessonId ?? readVideoSelection(storageKey),
@@ -60,6 +63,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const selectedId = selected?.id
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
   const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
+  const cancelAutoNext = useRef<HTMLButtonElement>(null)
 
   function choose(lesson: VideoLesson, fromDrawer = false) {
     setAutoNext(null)
@@ -72,6 +76,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       window.requestAnimationFrame(() => playerHeading.current?.focus())
     }
   }
+  useEffect(() => {
+    if (autoNext) cancelAutoNext.current?.focus()
+  }, [autoNext])
   useEffect(() => {
     if (!autoNext) return
     const tick = () => {
@@ -156,15 +163,25 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {active ? (
         <>
           <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
-            title={selected.title} startSeconds={playbackSeconds[selected.id] ?? 0}
+            title={selected.title} startSeconds={savedPositions[selected.id] ?? 0}
+            onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
             onEnded={handleEnded} />
-          {autoNext && <Box role="dialog" aria-modal={false} aria-labelledby={`${uid}-auto-next`} sx={{
+          {autoNext && <Box role="dialog" aria-modal={true} aria-labelledby={`${uid}-auto-next`} sx={{
             position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
-            bgcolor: 'background.paper', boxShadow: 3, display: 'grid', gap: 0.75,
+            bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
+            '--mui-palette-text-primary': 'var(--ink)',
+            '--mui-palette-text-secondary': 'var(--ink-muted)',
+            '--focus': 'var(--focus-on-paper, #8c482b)',
+          }} onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              setAutoNext(null)
+            }
           }}>
             <Typography id={`${uid}-auto-next`} component="p" sx={{ fontWeight: 700 }}>לשיעור הבא</Typography>
             <Typography component="p" variant="body2" color="text.secondary">{autoNext.lesson.title}</Typography>
-            <Typography component="p" role="status" aria-live="polite" variant="body2">
+            <Typography component="p" role="status" aria-live="polite" aria-atomic="true" variant="body2">
               השיעור הבא ייפתח בעוד {autoNextLeft} שניות
             </Typography>
             <Box aria-hidden sx={{ height: 3, bgcolor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
@@ -173,8 +190,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                 transition: reduceMotion ? 'none' : 'width 250ms linear',
               }} />
             </Box>
-            <Button type="button" variant="outlined" onClick={() => setAutoNext(null)}
-              sx={{ minHeight: 44, justifySelf: 'start' }}>ביטול</Button>
+            <Button ref={cancelAutoNext} type="button" variant="outlined" onClick={() => setAutoNext(null)}
+              sx={{ minHeight: 44, justifySelf: 'start', color: 'var(--ink)', borderColor: 'var(--line-paper-ui)',
+                '&:hover': { borderColor: 'var(--ink)', bgcolor: 'var(--paper-2)' },
+                '&.Mui-focusVisible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: 2 },
+              }}>ביטול</Button>
           </Box>}
         </>
       ) : (

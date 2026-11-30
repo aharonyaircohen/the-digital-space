@@ -3,6 +3,7 @@ import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { releasedToLearnersSql } from '../collections/lesson-visibility'
 import { encodeStudentCsv } from '../students/csv'
 import { normalizePositionSeconds, progressActions, progressTotals, type ProgressAction } from './domain'
+import { normalizeCapturedAt } from './playback'
 import { writePlaybackPosition, writeProgress } from './postgres'
 
 const privateHeaders = {'Cache-Control': 'no-store'}
@@ -60,8 +61,9 @@ const position: Endpoint['handler'] = async req => {
   const course = typeof data?.courseId === 'number' ? learnerRecordId(String(data.courseId)) : null
   const lesson = typeof data?.lessonId === 'number' ? learnerRecordId(String(data.lessonId)) : null
   const seconds = normalizePositionSeconds(data?.positionSeconds)
-  if (course === null || lesson === null || seconds === null) throw bad()
-  const updated = await writePlaybackPosition(req.payload.db.pool, req.user, course, lesson, seconds)
+  const capturedAt = normalizeCapturedAt(data?.capturedAt)
+  if (course === null || lesson === null || seconds === null || capturedAt === null) throw bad()
+  const updated = await writePlaybackPosition(req.payload.db.pool, req.user, course, lesson, seconds, capturedAt)
   if (!updated) throw noAccess()
   return Response.json(updated, {headers: privateHeaders})
 }
