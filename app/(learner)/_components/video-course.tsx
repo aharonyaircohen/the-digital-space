@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -15,6 +15,9 @@ import ListItemButton from '@mui/material/ListItemButton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
+import {
+  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, createPlaybackCaptureClock, rememberPlaybackPosition,
+} from '../../../progress/playback'
 import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
@@ -22,20 +25,23 @@ import { BackTo } from './back-to'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
+import { YouTubePlayer } from './youtube-player'
 
 type VideoLesson = { id: number; title: string; videoId: string }
 
-export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress }: {
+export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress, playbackSeconds }: {
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
   initialLessonId?: number
   progress: ProgressSummary
+  playbackSeconds: Record<number, number>
 }) {
   const uid = useId()
   const lessonsTrigger = useRef<HTMLButtonElement>(null)
   const restoreLesson = useRef(false)
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [lessonsOpen, setLessonsOpen] = useState(false)
   // Close the user's open drawer when the external media query switches to desktop.
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
@@ -46,6 +52,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [activeKey, setActiveKey] = useState<string>()
   const ready = useHydrated()
   const [summary, setSummary] = useState(progress)
+  const [captureClock] = useState(createPlaybackCaptureClock)
+  const [savedPositions, setSavedPositions] = useState(playbackSeconds)
   // Restore after hydration without loading YouTube or mutating storage.
   const restored = useSyncExternalStore(subscribeToHydration,
     () => initialLessonId ?? readVideoSelection(storageKey),
@@ -53,20 +61,75 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
 
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
   const selected = available.find(({ id }) => id === (choice?.key === storageKey ? choice.id : restored)) ?? available[0]
+  const selectedId = selected?.id
+  const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
+  const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
+  const cancelAutoNext = useRef<HTMLButtonElement>(null)
+  const nextLessonButton = useRef<HTMLButtonElement>(null)
+
+  const cancelAutoNextAndRestoreFocus = useCallback(() => {
+    setAutoNext(null)
+    window.requestAnimationFrame(() => (nextLessonButton.current ?? playerHeading.current)?.focus())
+  }, [])
+  // PLAYING also fires on the first autoplay, so only cancel when an overlay is actually pending.
+  const cancelAutoNextIfPending = useCallback(() => {
+    if (autoNext) cancelAutoNextAndRestoreFocus()
+  }, [autoNext, cancelAutoNextAndRestoreFocus])
+
+  function choose(lesson: VideoLesson, fromDrawer = false) {
+    setAutoNext(null)
+    setChoice({ key: storageKey, id: lesson.id })
+    rememberVideoSelection(storageKey, lesson.id)
+    if (fromDrawer) {
+      restoreLesson.current = lesson.id !== selectedId
+      setLessonsOpen(false)
+    } else if (lesson.id !== selectedId) {
+      window.requestAnimationFrame(() => playerHeading.current?.focus())
+    }
+  }
+  useEffect(() => {
+    if (autoNext) cancelAutoNext.current?.focus()
+  }, [autoNext])
+  // The overlay is nonmodal, so Escape must work even after focus leaves it.
+  useEffect(() => {
+    if (!autoNext) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      cancelAutoNextAndRestoreFocus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [autoNext, cancelAutoNextAndRestoreFocus])
+  useEffect(() => {
+    if (!autoNext) return
+    const tick = () => {
+      const now = Date.now()
+      if (autoNextReady(autoNext.deadline, now, false)) {
+        const lesson = autoNext.lesson
+        setAutoNext(null)
+        setChoice({ key: storageKey, id: lesson.id })
+        rememberVideoSelection(storageKey, lesson.id)
+        setActiveKey(storageKey)
+        window.requestAnimationFrame(() => playerHeading.current?.focus())
+        return
+      }
+      setAutoNextLeft(autoNextRemaining(autoNext.deadline, now))
+    }
+    const timer = setInterval(tick, 250)
+    return () => clearInterval(timer)
+  }, [autoNext, storageKey])
+
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
   const active = activeKey === storageKey
   const number = available.findIndex(({ id }) => id === selected.id) + 1
   const nextLesson = available[number]
 
-  function choose(lesson: VideoLesson, fromDrawer = false) {
-    setChoice({ key: storageKey, id: lesson.id })
-    rememberVideoSelection(storageKey, lesson.id)
-    if (fromDrawer) {
-      restoreLesson.current = lesson.id !== selected?.id
-      setLessonsOpen(false)
-    } else if (lesson.id !== selected?.id) {
-      window.requestAnimationFrame(() => playerHeading.current?.focus())
-    }
+  function handleEnded() {
+    const plan = autoNextPlan(!!nextLesson, Date.now())
+    if (!plan || !nextLesson) return
+    setAutoNextLeft(AUTO_NEXT_SECONDS)
+    setAutoNext({ lesson: nextLesson, deadline: plan.deadline })
   }
 
   function lessonList(fromDrawer: boolean) {
@@ -120,13 +183,37 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
         aspectRatio: '16 / 9', borderRadius: 2 }}>
       {active ? (
-        <Box component="iframe" key={selected.id}
-          src={`https://www.youtube-nocookie.com/embed/${selected.videoId}?autoplay=1&playsinline=1`}
-          title={`נגן וידאו: ${selected.title}`}
-          referrerPolicy="strict-origin-when-cross-origin"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-          sx={{ position: 'absolute', inset: 0, display: 'block', border: 0, width: '100%', height: '100%', borderRadius: 2, bgcolor: '#153b36' }} />
+        <>
+          <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
+            title={selected.title} captureClock={captureClock} startSeconds={savedPositions[selected.id] ?? 0}
+            onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
+            onEnded={handleEnded}
+            onPlaying={cancelAutoNextIfPending} />
+          {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
+            position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
+            bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
+            '--mui-palette-text-primary': 'var(--ink)',
+            '--mui-palette-text-secondary': 'var(--ink-muted)',
+            '--focus': 'var(--focus-on-paper, #8c482b)',
+          }}>
+            <Typography id={`${uid}-auto-next`} component="p" sx={{ fontWeight: 700 }}>לשיעור הבא</Typography>
+            <Typography component="p" variant="body2" color="text.secondary">{autoNext.lesson.title}</Typography>
+            <Typography component="p" role="status" aria-live="polite" aria-atomic="true" variant="body2">
+              השיעור הבא ייפתח בעוד {autoNextLeft} שניות
+            </Typography>
+            <Box aria-hidden sx={{ height: 3, bgcolor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+              <Box sx={{
+                height: '100%', bgcolor: 'primary.main', width: `${(autoNextLeft / AUTO_NEXT_SECONDS) * 100}%`,
+                transition: reduceMotion ? 'none' : 'width 250ms linear',
+              }} />
+            </Box>
+            <Button ref={cancelAutoNext} type="button" variant="outlined" onClick={cancelAutoNextAndRestoreFocus}
+              sx={{ minHeight: 44, justifySelf: 'start', color: 'var(--ink)', borderColor: 'var(--line-paper-ui)',
+                '&:hover': { borderColor: 'var(--ink)', bgcolor: 'var(--paper-2)' },
+                '&.Mui-focusVisible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: 2 },
+              }}>ביטול</Button>
+          </Box>}
+        </>
       ) : (
           <Stack sx={{ position: 'absolute', inset: 0, p: 2,
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
@@ -158,7 +245,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>
-        <Button type="button" variant="contained" disableElevation disabled={!ready}
+        <Button ref={nextLessonButton} type="button" variant="contained" disableElevation disabled={!ready}
           aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
           לשיעור הבא
         </Button>

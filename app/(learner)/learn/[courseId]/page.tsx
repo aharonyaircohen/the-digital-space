@@ -8,7 +8,9 @@ import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
-import { learnerCourseProgress, readCourseProgress } from '../../../../progress/postgres'
+import {
+  learnerCourseProgress, lessonPlaybackSeconds, readCourseProgress, releasedLessonProgressSnapshot,
+} from '../../../../progress/postgres'
 import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
@@ -34,10 +36,15 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const comparison = survey?.afterSubmitted
     ? await readLearnerSurveyComparison(session.payload.db.pool, session.user, course.id)
     : null
-  const [lessons, progressRows] = await Promise.all([
+  const [lessons, progressRows, playbackRows] = await Promise.all([
     orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
+    course.format === 'video'
+      ? releasedLessonProgressSnapshot(session.payload.db.pool, session.user.id, [course.id])
+      : Promise.resolve({lessons: [] as {lesson_id: number; last_position_seconds: number | null}[]}),
   ])
   const progress = readCourseProgress(progressRows, course.id)
+  const playbackSeconds: Record<number, number> = {}
+  for (const [lessonId, seconds] of lessonPlaybackSeconds(playbackRows.lessons)) playbackSeconds[lessonId] = seconds
   const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
     const videoId = youtubeVideoId(youtubeUrl)
     return videoId ? [{id, title, videoId}] : []
@@ -56,7 +63,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {comparison && <SurveyComparisonSection comparison={comparison} />}
-    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
+    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
       <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
     </>}

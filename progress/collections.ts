@@ -18,6 +18,8 @@ export const LessonProgressRecords: CollectionConfig = {
     {name: 'firstViewedAt', type: 'date'},
     {name: 'completedAt', type: 'date'},
     {name: 'lastViewedAt', type: 'date'},
+    {name: 'lastPositionSeconds', type: 'number', min: 0},
+    {name: 'lastPositionCapturedAt', type: 'date'},
   ],
 }
 

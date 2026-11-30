@@ -1,6 +1,10 @@
 import { readLearnerSurvey } from '../surveys/postgres'
 import { inTransaction, type Pool } from '../database/transaction'
-import { completionEventCandidates, summarizeProgress, transitionProgress, type ProgressAction, type ProgressStatus } from './domain'
+import {
+  completionEventCandidates, normalizePositionSeconds, summarizeProgress, transitionProgress,
+  type ProgressAction, type ProgressStatus,
+} from './domain'
+import { CAPTURE_CLOCK_SKEW_MS, normalizeCapturedAt } from './playback'
 
 type ProgressData = {
   lesson_id: number
@@ -8,6 +12,7 @@ type ProgressData = {
   first_viewed_at: Date | null
   completed_at: Date | null
   last_viewed_at: Date | null
+  last_position_seconds?: number | null
 }
 function fromDatabase(row: ProgressData) {
   return {
@@ -45,7 +50,7 @@ export async function releasedLessonProgressSnapshot(db: Pick<Pool, 'query'>, us
           WHERE future.course_id=l.course_id AND future.state='published'
             AND future.publish_at IS NOT NULL AND future.publish_at > clock.t
       ) AS scheduled_published,
-      p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at
+      p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at, p.last_position_seconds
       FROM clock
       JOIN enrollments e ON e.user_id=$1 AND e.revoked_at IS NULL AND e.course_id=ANY($2::int[])
       JOIN courses c ON c.id=e.course_id AND c.state='published'
@@ -60,6 +65,16 @@ export async function releasedLessonProgressSnapshot(db: Pick<Pool, 'query'>, us
     if (row.scheduled_published) scheduledCourseIds.add(row.course_id)
   }
   return {lessons: rows, scheduledCourseIds}
+}
+
+/** Saved positions keyed by lesson id, for the video course page only. */
+export function lessonPlaybackSeconds(rows: readonly Pick<SnapshotRow, 'lesson_id' | 'last_position_seconds'>[]) {
+  const positions = new Map<number, number>()
+  for (const row of rows) {
+    const seconds = normalizePositionSeconds(row.last_position_seconds)
+    if (seconds !== null) positions.set(row.lesson_id, seconds)
+  }
+  return positions
 }
 
 export async function learnerCourseProgress(pool: Pool, userId: number, courseIds: number[]) {
@@ -104,6 +119,8 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     const before = deferred.has(courseId) ? {...beforeRaw, complete: false} : beforeRaw
     if (!next || next === previous) return {status: previous?.status ?? 'not_started', summary: before, offerAfterSurvey: false}
 
+    // The column list deliberately omits both playback columns so view,
+    // complete and undo keep the learner's saved position and capture time.
     await db.query(`INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,updated_at)
       VALUES($1,$2,$3,$4,$5,$6,$7)
       ON CONFLICT(user_id,lesson_id) DO UPDATE SET status=excluded.status, first_viewed_at=excluded.first_viewed_at,
@@ -126,6 +143,67 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     // replays the same idempotency key and must not offer it again.
     return {status: next.status, summary,
       offerAfterSurvey: insertedTypes.has('course_completed') && !!survey && !survey.afterSubmitted}
+  })
+}
+
+/**
+ * Saves a video position without touching completion. It repeats every access
+ * check from writeProgress and returns null for the endpoint's 403 path.
+ */
+export async function writePlaybackPosition(
+  pool: Pool, actor: {id: number; role: string}, courseId: number, lessonId: number, positionSeconds: number,
+  capturedAt: unknown,
+) {
+  const seconds = normalizePositionSeconds(positionSeconds)
+  const captured = normalizeCapturedAt(capturedAt)
+  if (seconds === null || captured === null || actor.role !== 'learner') return null
+  return inTransaction(pool, async db => {
+    const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
+    if (!active.rowCount) return null
+    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+    if (!grant.rowCount) return null
+    const survey = await readLearnerSurvey(db, actor.id, courseId)
+    if (survey?.showBefore) return null
+    const {lessons: lessonRows} = await releasedLessonProgressSnapshot(db, actor.id, [courseId], true)
+    if (!lessonRows.some(lesson => lesson.lesson_id === lessonId)) return null
+
+    const serverNow = Date.now()
+    const at = new Date(serverNow).toISOString()
+    const storedPosition = async () => {
+      const stored = await db.query<{last_position_seconds: number | null, last_position_captured_at: Date | null}>(
+        'SELECT last_position_seconds, last_position_captured_at FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2',
+        [actor.id, lessonId])
+      return {
+        lastPositionSeconds: stored.rows[0]?.last_position_seconds ?? null,
+        persistedCapturedAt: stored.rows[0]?.last_position_captured_at?.toISOString() ?? null,
+        serverNow
+      }
+    }
+    if (Date.parse(captured) > serverNow + CAPTURE_CLOCK_SKEW_MS) return storedPosition()
+
+    // A new row is an in-progress view. An existing row keeps its status and
+    // completedAt; only the position and view timestamps move. Capture time,
+    // not arrival order, decides whether a write is newer, so backward seeks
+    // still apply while stale in-flight saves are ignored.
+    const applied = await db.query<{last_position_seconds: number | null, last_position_captured_at: Date | null}>(`
+      INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,last_position_seconds,last_position_captured_at,updated_at)
+        VALUES($1,$2,'in_progress',$3,NULL,$3,$4,$5,$3)
+        ON CONFLICT(user_id,lesson_id) DO UPDATE SET last_position_seconds=excluded.last_position_seconds,
+          last_position_captured_at=excluded.last_position_captured_at,
+          last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at
+        WHERE lesson_progress.last_position_captured_at IS NULL
+          OR excluded.last_position_captured_at > lesson_progress.last_position_captured_at
+        RETURNING last_position_seconds, last_position_captured_at`, [actor.id, lessonId, at, seconds, captured])
+    if (applied.rowCount) {
+      const row = applied.rows[0]
+      return {
+        lastPositionSeconds: row.last_position_seconds,
+        persistedCapturedAt: row.last_position_captured_at?.toISOString() ?? null,
+        serverNow
+      }
+    }
+    return storedPosition()
   })
 }
 

@@ -11,6 +11,106 @@ export type LessonProgress = {
 type Lesson = { id: number; position: number; published: boolean }
 type ProgressRow = LessonProgress & { lessonId: number }
 
+// Auto-marking a lesson watched at a percentage is not enabled yet. Keep the
+// ratio at 0 until the product decision is made; (0, 1] would enable it.
+export const AUTO_MARK_WATCHED_RATIO = 0
+export function autoMarkWatchedEnabled() {
+  return AUTO_MARK_WATCHED_RATIO > 0 && AUTO_MARK_WATCHED_RATIO <= 1
+}
+
+const MAX_POSITION_SECONDS = 43_200
+
+export function normalizePositionSeconds(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_POSITION_SECONDS
+    ? value : null
+}
+
+export function resumeSeconds(saved: unknown, duration?: unknown): number {
+  const position = normalizePositionSeconds(saved)
+  if (position === null || position <= 0) return 0
+  // Starting inside the final five seconds would end (and auto-next) immediately.
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && position >= duration - 5) return 0
+  return Math.floor(position)
+}
+
+// Persistence writes whole seconds, so startup and settle checks must use the
+// same floor: a subsecond reading (e.g. 0.5) floors to 0 and is a startup zero.
+export function persistedPositionSeconds(reading: number): number | null {
+  return normalizePositionSeconds(Math.floor(reading))
+}
+
+// Compare whole seconds to whole seconds: a reading that floors to 0 cannot
+// settle a nonzero resume target even when it is inside the 1s tolerance.
+export function resumePositionReached(persisted: number | null, target: number): boolean {
+  if (persisted === null) return false
+  return target > 0
+    ? persisted >= 1 && Math.abs(persisted - target) <= 1
+    : Math.abs(persisted - target) <= 1
+}
+
+// Bounded recovery also compares whole seconds, never raw floats. Increasing
+// subsecond samples (0.25 -> 0.5 -> 0.75) all persist as 0 and must not open
+// the zero-save gate for a nonzero resume point.
+export const ADVANCING_TICKS_REQUIRED = 2
+
+export type AdvancementTracker = {lastPersisted: number | null; ticks: number}
+
+export function primeAdvancement(reading: number | null): AdvancementTracker {
+  const persisted = reading === null ? null : persistedPositionSeconds(reading)
+  return {lastPersisted: persisted !== null && persisted >= 1 ? persisted : null, ticks: 0}
+}
+
+export type AdvancementReading = {tracker: AdvancementTracker; advanced: boolean; persisted: number | null}
+
+export function recordAdvancementReading(
+  tracker: AdvancementTracker, reading: number | null,
+): AdvancementReading {
+  const persisted = reading === null ? null : persistedPositionSeconds(reading)
+  // A reading that persists as 0 is a startup zero, not proof of advancement,
+  // however many increasing subsecond samples precede it.
+  if (persisted === null || persisted < 1) return {tracker, advanced: false, persisted}
+  if (tracker.lastPersisted === null) {
+    return {tracker: {lastPersisted: persisted, ticks: 0}, advanced: false, persisted}
+  }
+  if (persisted <= tracker.lastPersisted) return {tracker, advanced: false, persisted}
+  const ticks = tracker.ticks + 1
+  return {tracker: {lastPersisted: persisted, ticks}, advanced: ticks >= ADVANCING_TICKS_REQUIRED, persisted}
+}
+
+// The advancement fallback is the only way bounded recovery may open the
+// zero-save gate. Require the required whole-second ticks AND a sample that
+// persists as >= 1, so 0.25 -> 0.5 -> 0.75 can never settle any target. A zero
+// resume target is allowed as well: there is nothing stored to overwrite, so
+// confirmed whole-second advancement (e.g. 2 -> 3 -> 4 after an unavailable
+// first sample) may open the gate and settle. The target itself no longer
+// gates anything, so it is not a parameter.
+export function mayOpenSaveGateFromAdvancement(result: AdvancementReading): boolean {
+  return result.advanced && result.persisted !== null && result.persisted >= 1
+}
+
+export function isGenuineZeroResume(persisted: number | null, target: number): boolean {
+  return target === 0 && persisted === 0
+}
+
+// The 5s PLAYING fallback settles only if a valid path already opened the gate
+// or the resume target is genuinely zero. A stale/unavailable sample, or a
+// startup zero against a nonzero target, must leave the gate closed.
+export function maySettleFromPlayingTimeout(
+  persisted: number | null, target: number, playbackHasAdvanced: boolean,
+): boolean {
+  return playbackHasAdvanced || isGenuineZeroResume(persisted, target)
+}
+
+// A flush may only write a persisted zero after a valid settle, or when the
+// resume point itself is genuinely zero. Positive whole seconds are unchanged.
+export function maySavePersistedPosition(
+  seconds: number | null, target: number, playbackHasAdvanced: boolean,
+): boolean {
+  if (seconds === null) return false
+  if (seconds > 0) return true
+  return playbackHasAdvanced || isGenuineZeroResume(seconds, target)
+}
+
 export function progressTotals(completed: number, total: number) {
   return {completed, total, percent: total ? Math.floor(completed * 100 / total) : 0, complete: total > 0 && completed === total}
 }
