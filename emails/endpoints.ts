@@ -1,7 +1,7 @@
 import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { readWebhookBody } from '../integrations/webhook-body'
-import { hashCopyPlan, isFullyCopied, planBeforeCopy, planCopy, shiftDaysForFirstDate,
+import { hashCopyPlan, isFullyCopied, planCopy, shiftDaysForFirstDate,
   type CopyableEmail, type PlannedEmail } from './copy-set'
 import { readTestSendConfig, sendTestEmail, testSendProvider, testSendStore } from './test-send.ts'
 import { resolveEmailSend } from './worker'
@@ -147,13 +147,32 @@ function isUniqueViolation(error: unknown, depth = 0): boolean {
   return isUniqueViolation(value.cause, depth + 1)
 }
 
+const readKeys = (value: unknown): string[] | null => {
+  if (!Array.isArray(value) || value.some(key => typeof key !== 'string' || !key)) return null
+  const keys = value as string[]
+  return new Set(keys).size === keys.length ? keys : null
+}
+
+// Set comparison: the admin may send the preview's keys in any order.
+const sameKeys = (submitted: readonly string[], planned: readonly string[]) => {
+  const expected = new Set(planned.map(String))
+  return submitted.length === expected.size && submitted.every(key => expected.has(key))
+}
+
 // One server-side plan for both routes. Confirm never receives shifted dates from
-// the client: it reads the current source and target, recomputes from the shift,
-// and checks the digest the admin saw in preview.
+// the client: it reads the current source, rebuilds the plan from the submitted
+// skip list, and checks both key lists and the digest the admin saw in preview.
 const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req => {
   const body = await readCopyRequest(req)
-  const submittedHash = body.planHash
-  if (confirm && (typeof submittedHash !== 'string' || !hashPattern.test(submittedHash))) throw invalid()
+  let submitted: {hash: string; createdKeys: string[]; skippedKeys: string[]} | null = null
+  if (confirm) {
+    const hash = body.planHash
+    if (typeof hash !== 'string' || !hashPattern.test(hash)) throw invalid()
+    const createdKeys = readKeys(body.createdKeys)
+    const skippedKeys = readKeys(body.skippedKeys)
+    if (!createdKeys || !skippedKeys) throw invalid()
+    submitted = {hash, createdKeys, skippedKeys}
+  }
   const hasShift = body.shiftDays !== undefined && body.shiftDays !== null
   const hasDate = body.newFirstDate !== undefined && body.newFirstDate !== null
   if (hasShift === hasDate) throw invalid()
@@ -190,19 +209,22 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
     const plan = planCopy(source, targetId, existing, shiftDays)
     plannedCreated = plan.created
     const currentHash = hashCopyPlan(plan, source, targetId)
-    if (confirm) {
-      // Replay detection rebuilds the plan from before the copy: keys on the target
-      // that match this copy's drafts were written by it, and any differing overlap
-      // was skipped by the preview. Only that plan's digest may be called a replay.
-      const prior = planBeforeCopy(source, targetId, targetRows, shiftDays)
-      if (hashCopyPlan(prior, source, targetId) === submittedHash && isFullyCopied(prior.created, targetRows)) {
+    if (submitted) {
+      // The confirmed plan is rebuilt from the submitted skip list, never from the
+      // current target: an exact-match skip stays skipped even after a replay.
+      const submittedPlan = planCopy(source, targetId, submitted.skippedKeys, shiftDays)
+      if (!sameKeys(submitted.createdKeys, submittedPlan.created.map(item => item.key))
+        || !sameKeys(submitted.skippedKeys, submittedPlan.skipped.map(item => item.key))
+        || hashCopyPlan(submittedPlan, source, targetId) !== submitted.hash) throw stalePlan()
+      if (isFullyCopied(submittedPlan.created, targetRows)) {
         if (shouldCommit) await commitTransaction(req)
-        return json({created: [], skipped: plan.skipped, shiftDays: prior.shiftDays,
-          planHash: submittedHash, note: 'כבר הועתק'})
+        return json({created: [], skipped: plan.skipped, shiftDays: plan.shiftDays,
+          planHash: submitted.hash, note: 'כבר הועתק'})
       }
-      if (currentHash !== submittedHash) throw stalePlan()
-      if (plan.created.some(item => item.error)) throw invalidDates()
-      for (const item of plan.created) {
+      if (currentHash !== submitted.hash) throw stalePlan()
+      if (submittedPlan.created.some(item => item.error)) throw invalidDates()
+      plannedCreated = submittedPlan.created
+      for (const item of submittedPlan.created) {
         await req.payload.create({collection: 'course-emails', data: item.data as never, req})
       }
     }
@@ -216,7 +238,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
       // A partial target is a real conflict. Never report rolled-back drafts as created.
       if (!isFullyCopied(plannedCreated, rows)) throw stalePlan()
       return json({created: [], skipped: plannedCreated.map(item => ({key: item.key, title: item.title})),
-        shiftDays, planHash: submittedHash, note: 'כבר הועתק'})
+        shiftDays, planHash: submitted?.hash ?? '', note: 'כבר הועתק'})
     }
     throw error
   }

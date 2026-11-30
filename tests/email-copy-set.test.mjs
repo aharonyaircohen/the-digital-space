@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {hashCopyPlan, isFullyCopied, keysNotCopied, markBodyDates, planBeforeCopy, planCopy,
+import {hashCopyPlan, isFullyCopied, markBodyDates, planCopy,
   shiftByDays, shiftDaysForFirstDate} from '../emails/copy-set.ts'
 
 const at = iso => new Date(iso)
@@ -144,56 +144,6 @@ test('a copy counts as already present only when every planned draft matches the
   assert.equal(isFullyCopied(plan.created, changed(1, {sendAt: '2026-01-01T00:00:00.000Z'})), false)
   const failing = planCopy([template('gap', {sendAt: '2026-03-26T00:50:00.000Z'})], 42, [], 1)
   assert.equal(isFullyCopied(failing.created, [{...rows[0], key: 'gap'}]), false, 'a row with no insertable data never counts')
-})
-
-const shiftedSource = [
-  template('a', {sendAt: '2026-03-26T19:00:00.000Z', sendUntil: '2026-03-27T19:00:00.000Z',
-    body: '7.12', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'}),
-  template('b', {title: 'שני', status: 'draft', notBefore: '2026-03-20T19:00:00.000Z'}),
-  template('c', {title: 'שלישי'}),
-]
-const copiedRows = items => items.map(item => ({
-  key: item.data.key, title: item.data.title, trigger: item.data.trigger,
-  status: item.data.status, subject: item.data.subject, body: item.data.body,
-  ctaLabel: item.data.ctaLabel, ctaUrl: item.data.ctaUrl,
-  sendAt: item.data.sendAt ? new Date(item.data.sendAt) : null,
-  sendUntil: item.data.sendUntil, notBefore: item.data.notBefore,
-}))
-
-test('planBeforeCopy on an empty target is the original create-all preview plan', () => {
-  const requested = planCopy(shiftedSource, 42, [], 2)
-  const prior = planBeforeCopy(shiftedSource, 42, [], 2)
-  assert.deepEqual(prior, requested)
-  assert.equal(hashCopyPlan(prior, shiftedSource, 42), hashCopyPlan(requested, shiftedSource, 42))
-  assert.equal(isFullyCopied(prior.created, []), false)
-})
-
-test('planBeforeCopy on a fully copied target still matches the create-all preview', () => {
-  const requested = planCopy(shiftedSource, 42, [], 2)
-  const rows = copiedRows(requested.created)
-  assert.deepEqual(keysNotCopied(requested.created, rows), [])
-  const prior = planBeforeCopy(shiftedSource, 42, rows, 2)
-  assert.deepEqual(prior, requested)
-  assert.equal(isFullyCopied(prior.created, rows), true)
-  assert.equal(hashCopyPlan(prior, shiftedSource, 42), hashCopyPlan(requested, shiftedSource, 42))
-})
-
-test('planBeforeCopy keeps a differing overlapping key as skipped before the copy', () => {
-  const requested = planCopy(shiftedSource, 42, [], 2)
-  const rows = copiedRows(requested.created)
-  const overlap = 1
-  const overlappingKey = requested.created[overlap].key
-  rows[overlap] = {...rows[overlap], title: 'Existing title', body: 'Original body',
-    sendAt: '2027-01-01T10:00:00.000Z'}
-  assert.deepEqual(keysNotCopied(requested.created, rows), [overlappingKey])
-  const skipped = planCopy(shiftedSource, 42, [overlappingKey], 2)
-  const prior = planBeforeCopy(shiftedSource, 42, rows, 2)
-  assert.deepEqual(prior, skipped)
-  assert.equal(isFullyCopied(prior.created, rows), true)
-  assert.equal(hashCopyPlan(prior, shiftedSource, 42), hashCopyPlan(skipped, shiftedSource, 42))
-  assert.notEqual(hashCopyPlan(prior, shiftedSource, 42), hashCopyPlan(requested, shiftedSource, 42))
-  assert.equal(isFullyCopied(planCopy(shiftedSource, 42, [], 3).created, rows), false, 'a different shift does not fit')
-  assert.equal(isFullyCopied(requested.created, rows), false, 'an empty skip list does not fit a differing overlap')
 })
 
 test('a plan hash is stable and covers source revisions, target, shift and planned rows', () => {

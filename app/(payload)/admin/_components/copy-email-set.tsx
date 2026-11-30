@@ -5,7 +5,8 @@ import { useState } from 'react'
 
 type CourseOption = {id: string | number; title?: string | null}
 type Mode = 'shift' | 'date'
-type RequestBody = {sourceCourseId: string; targetCourseId: string; shiftDays?: number; newFirstDate?: string; planHash?: string}
+type RequestBody = {sourceCourseId: string; targetCourseId: string; shiftDays?: number; newFirstDate?: string; planHash?: string;
+  createdKeys?: string[]; skippedKeys?: string[]}
 type PlanRow = {
   key: string
   title: string
@@ -99,7 +100,9 @@ export function CopyEmailSet() {
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'preview failed')
       if (typeof payload.planHash !== 'string') throw new Error('התצוגה המקדימה נכשלה.')
       setPreview({key: signature(source, target, mode, shift, firstDate),
-        request: {...request, planHash: payload.planHash}, plan: payload})
+        request: {...request, planHash: payload.planHash,
+          createdKeys: payload.created.map(row => row.key),
+          skippedKeys: payload.skipped.map(row => row.key)}, plan: payload})
     } catch (error) {
       setError(error instanceof Error && error.message && error.message !== 'preview failed'
         ? error.message
@@ -111,7 +114,9 @@ export function CopyEmailSet() {
 
   async function confirmCopy() {
     if (busy || !current || current.plan.created.some(row => row.error)) return
-    const request = {...current.request, planHash: current.plan.planHash}
+    const request = {...current.request, planHash: current.plan.planHash,
+      createdKeys: current.plan.created.map(row => row.key),
+      skippedKeys: current.plan.skipped.map(row => row.key)}
     if (!window.confirm('ליצור את העותקים בקורס היעד כטיוטות?')) return
     setPreview(null)
     setBusy(true)

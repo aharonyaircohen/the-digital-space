@@ -23,6 +23,13 @@ const preview = (body: Body, user?: Record<string, unknown>, headers?: Record<st
   call(copyCourseEmailsPreview, '/copy-course-emails-preview', body, user, headers)
 const confirm = (body: Body, user?: Record<string, unknown>, headers?: Record<string, string>) =>
   call(copyCourseEmailsConfirm, '/copy-course-emails', body, user, headers)
+// A real confirm carries the preview's keys alongside its digest.
+const planKeys = (plan: Plan) => ({
+  createdKeys: plan.created.map(item => String(item.key)),
+  skippedKeys: plan.skipped.map(item => String(item.key)),
+})
+const confirmPlan = (body: Body, plan: Plan, user?: Record<string, unknown>, headers?: Record<string, string>) =>
+  confirm({...body, planHash: plan.planHash, ...planKeys(plan)}, user, headers)
 const previewJson = async (body: Body) => {
   const response = await preview(body)
   assert.equal(response.status, 200)
@@ -121,7 +128,7 @@ try {
   assert.equal(await sendsFor(source.id, target.id), 0)
 
   // Confirm writes drafts only: no approvals, no recipients, no source changes.
-  const copyResponse = await confirm({...body, planHash: previewResult.planHash})
+  const copyResponse = await confirmPlan(body, previewResult)
   assert.equal(copyResponse.status, 200)
   const copied = await emailsFor(target.id)
   assert.equal(copied.length, 4)
@@ -146,7 +153,7 @@ try {
   // A sequential replay of the original confirmation is idempotent: its hash no
   // longer matches the recomputed plan, but the whole requested copy is present.
   const replayBefore = fingerprint(await emailsFor(target.id))
-  const replay = await confirm({...body, planHash: previewResult.planHash})
+  const replay = await confirmPlan(body, previewResult)
   assert.equal(replay.status, 200)
   const replayPlan = await replay.json() as Plan
   assert.equal(replayPlan.note, 'כבר הועתק')
@@ -162,7 +169,7 @@ try {
 
   // A replay must carry the hash of the plan that was actually confirmed: a
   // well-formed but unrelated digest cannot claim an already-copied set.
-  await rejectsStatus(confirm({...body, planHash: 'a'.repeat(64)}), 409, /הנתונים השתנו/)
+  await rejectsStatus(confirm({...body, planHash: 'a'.repeat(64), ...planKeys(previewResult)}), 409, /הנתונים השתנו/)
   assert.equal(fingerprint(await emailsFor(target.id)), replayBefore, 'a rejected replay changed no row')
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   assert.equal(await sendsFor(source.id, target.id), 0)
@@ -171,7 +178,7 @@ try {
   // the stale preview hash no longer describes the new plan.
   const retryPreview = await previewJson(body)
   assert.equal(retryPreview.created.length, 0)
-  const again = await (await confirm({...body, planHash: retryPreview.planHash})).json() as Plan
+  const again = await (await confirmPlan(body, retryPreview)).json() as Plan
   assert.equal(again.created.length, 0)
   assert.deepEqual(again.skipped.map(item => item.key).sort(), ['plain', 'scheduled', 'welcome', 'window-only'])
   assert.equal((await emailsFor(target.id)).length, 4)
@@ -184,7 +191,7 @@ try {
   assert.deepEqual(overlapPreview.skipped, [{key: 'scheduled', title: 'Scheduled'}])
   assert.equal(overlapPreview.created.length, 3)
   assert.equal((await emailsFor(overlap.id)).length, 1, 'preview wrote nothing')
-  const overlapConfirm = await (await confirm({...overlapBody, planHash: overlapPreview.planHash})).json() as Plan
+  const overlapConfirm = await (await confirmPlan(overlapBody, overlapPreview)).json() as Plan
   assert.equal(overlapConfirm.created.length, 3)
   assert.equal(overlapConfirm.skipped.length, 1)
   const overlapDocs = await emailsFor(overlap.id)
@@ -193,10 +200,10 @@ try {
     ['Existing scheduled', '2027-01-01T10:00:00.000Z'])
   assert.equal(one(overlapDocs, 'welcome').body, 'מיום שני [[לבדוק 7.12]] עד [[לבדוק 13.12]]')
 
-  // Replaying the overlapping copy reconstructs the preview with 'scheduled'
-  // skipped, so the differing row is not required to match a rebuilt draft.
+  // Replaying the overlapping copy sends the original skip/create lists, so the
+  // differing 'scheduled' row is not required to match a copied draft.
   const overlapBefore = fingerprint(overlapDocs)
-  const overlapReplay = await confirm({...overlapBody, planHash: overlapPreview.planHash})
+  const overlapReplay = await confirmPlan(overlapBody, overlapPreview)
   assert.equal(overlapReplay.status, 200)
   const overlapReplayPlan = await overlapReplay.json() as Plan
   assert.equal(overlapReplayPlan.note, 'כבר הועתק')
@@ -210,26 +217,69 @@ try {
     ['Existing scheduled', '2027-01-01T10:00:00.000Z'])
   assert.equal(await sendsFor(source.id, overlap.id), 0)
 
+  // Two drafts, one already on the target with the exact content a copy would
+  // write: preview skips it, confirm creates only the other, and a replay of
+  // the original lists still counts as already copied.
+  const matchSource = await course('S7 synthetic matching-skip source')
+  const matchTarget = await course('S7 synthetic matching-skip target')
+  const sameDraft = {title: 'Same', trigger: 'enrollment', status: 'draft',
+    subject: 'Same subject', body: 'גוף בלי תאריך', sendAt: '2026-04-01T10:00:00.000Z',
+    sendUntil: '2026-04-01T22:00:00.000Z'}
+  await make(matchSource.id, {key: 'fresh', title: 'Fresh', trigger: 'enrollment', status: 'draft',
+    subject: 'Fresh subject', body: 'גוף בלי תאריך'})
+  await make(matchSource.id, {key: 'same', ...sameDraft})
+  await make(matchTarget.id, {key: 'same', ...sameDraft})
+  const matchBody = {sourceCourseId: String(matchSource.id), targetCourseId: String(matchTarget.id), shiftDays: 0}
+  const matchPreview = await previewJson(matchBody)
+  assert.deepEqual(matchPreview.skipped, [{key: 'same', title: 'Same'}])
+  assert.deepEqual(matchPreview.created.map(item => item.key), ['fresh'])
+  assert.equal((await emailsFor(matchTarget.id)).length, 1, 'preview wrote nothing')
+  // A tampered key list keeps the original digest and must not write.
+  await rejectsStatus(confirm({...matchBody, planHash: matchPreview.planHash,
+    createdKeys: planKeys(matchPreview).skippedKeys, skippedKeys: planKeys(matchPreview).createdKeys}),
+    409, /הנתונים השתנו/)
+  assert.equal((await emailsFor(matchTarget.id)).length, 1, 'a tampered list wrote nothing')
+  const matchConfirm = await (await confirmPlan(matchBody, matchPreview)).json() as Plan
+  assert.equal(matchConfirm.created.length, 1)
+  assert.equal(matchConfirm.created[0].key, 'fresh')
+  assert.equal(matchConfirm.skipped.length, 1)
+  const matchDocs = await emailsFor(matchTarget.id)
+  assert.equal(matchDocs.length, 2)
+  assert.deepEqual([one(matchDocs, 'same').title, one(matchDocs, 'same').subject, iso(one(matchDocs, 'same').sendAt)],
+    ['Same', 'Same subject', '2026-04-01T10:00:00.000Z'])
+  const matchBefore = fingerprint(matchDocs)
+  const matchReplay = await confirmPlan(matchBody, matchPreview)
+  assert.equal(matchReplay.status, 200)
+  const matchReplayPlan = await matchReplay.json() as Plan
+  assert.equal(matchReplayPlan.note, 'כבר הועתק')
+  assert.deepEqual(matchReplayPlan.created, [])
+  assert.deepEqual(matchReplayPlan.skipped.map(item => item.key).sort(), ['fresh', 'same'])
+  assert.equal(matchReplayPlan.planHash, matchPreview.planHash)
+  assert.equal(fingerprint(await emailsFor(matchTarget.id)), matchBefore, 'the replay inserted nothing and changed no row')
+  assert.equal(await sendsFor(matchSource.id, matchTarget.id), 0)
+
   // A chosen first date is turned into a day shift on the server, not copied from the client.
   const firstDateBody = {sourceCourseId: String(source.id), targetCourseId: String(firstDateTarget.id),
     newFirstDate: '2026-03-28'}
   const anchored = await previewJson(firstDateBody)
   assert.equal(anchored.shiftDays, 2)
   assert.equal(anchored.created.find(item => item.key === 'welcome')!.newSendAt, '2026-03-28T18:00:00.000Z')
-  await confirm({...firstDateBody, planHash: anchored.planHash})
+  await confirmPlan(firstDateBody, anchored)
   assert.equal(iso(one(await emailsFor(firstDateTarget.id), 'welcome').sendAt), '2026-03-28T18:00:00.000Z')
   assert.equal(await sendsFor(firstDateTarget.id), 0)
 
   // Confirm needs the preview digest; a source edit between preview and confirm is a 409.
   await rejectsStatus(confirm(body), 400, /הבקשה אינה תקינה/)
   await rejectsStatus(confirm({...body, planHash: 'not-a-digest'}), 400, /הבקשה אינה תקינה/)
+  await rejectsStatus(confirm({...body, planHash: previewResult.planHash}), 400, /הבקשה אינה תקינה/)
+  await rejectsStatus(confirm({...body, planHash: previewResult.planHash, createdKeys: 'plain', skippedKeys: []}), 400, /הבקשה אינה תקינה/)
   const staleTarget = await course('S7 synthetic stale target')
   const staleBody = {...body, targetCourseId: String(staleTarget.id)}
   const stalePreview = await previewJson(staleBody)
   const welcomeSource = one(await emailsFor(source.id), 'welcome')
   await db.query('UPDATE course_emails SET updated_at = $1 WHERE id = $2',
     [new Date(Date.now() + 86_400_000).toISOString(), welcomeSource.id])
-  await rejectsStatus(confirm({...staleBody, planHash: stalePreview.planHash}), 409, /הנתונים השתנו/)
+  await rejectsStatus(confirmPlan(staleBody, stalePreview), 409, /הנתונים השתנו/)
   assert.equal((await emailsFor(staleTarget.id)).length, 0, 'a stale plan wrote nothing')
   await db.query('UPDATE course_emails SET updated_at = $1 WHERE id = $2', [iso(welcomeSource.updatedAt), welcomeSource.id])
 
@@ -243,7 +293,7 @@ try {
   assert.equal(gapPlan.created.length, 1)
   assert.match(String(gapPlan.created[0].error), /המועד המקומי אינו קיים אחרי המעבר לשעון קיץ/)
   assert.equal(gapPlan.created[0].data, null)
-  await rejectsStatus(confirm({...gapBody, planHash: gapPlan.planHash}), 400, /לא ניתן לאשר/)
+  await rejectsStatus(confirmPlan(gapBody, gapPlan), 400, /לא ניתן לאשר/)
   assert.equal((await emailsFor(gapTarget.id)).length, 0)
 
   // The repeated fall-back hour still exists: the source offset wins and the window stays valid.
@@ -257,7 +307,7 @@ try {
   assert.equal(fallbackPlan.created[0].error, null)
   assert.equal(fallbackPlan.created[0].newSendAt, '2026-10-24T22:20:00.000Z')
   assert.equal(fallbackPlan.created[0].newSendUntil, '2026-10-24T22:50:00.000Z')
-  await confirm({...fallbackBody, planHash: fallbackPlan.planHash})
+  await confirmPlan(fallbackBody, fallbackPlan)
   const fallbackCopied = one(await emailsFor(fallbackTarget.id), 'fallback')
   assert.equal(iso(fallbackCopied.sendAt), '2026-10-24T22:20:00.000Z')
   assert.equal(iso(fallbackCopied.sendUntil), '2026-10-24T22:50:00.000Z')
@@ -281,7 +331,7 @@ END $$ LANGUAGE plpgsql`)
   await db.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
   await db.query('CREATE TRIGGER s7_fail_second_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_fail_second_insert()')
   try {
-    await assert.rejects(confirm({...rollbackBody, planHash: rollbackPlan.planHash}), (error: unknown) =>
+    await assert.rejects(confirmPlan(rollbackBody, rollbackPlan), (error: unknown) =>
       /synthetic second insert failure/.test(errorChain(error)))
     assert.equal((await emailsFor(rollbackTarget.id)).length, 0)
   } finally {
@@ -297,8 +347,8 @@ END $$ LANGUAGE plpgsql`)
   const raceBody = {sourceCourseId: String(raceSource.id), targetCourseId: String(raceTarget.id), shiftDays: 0}
   const racePlan = await previewJson(raceBody)
   const raceRequests = [
-    confirm({...raceBody, planHash: racePlan.planHash}),
-    confirm({...raceBody, planHash: racePlan.planHash}),
+    confirmPlan(raceBody, racePlan),
+    confirmPlan(raceBody, racePlan),
   ]
   const raceResponses = await Promise.all(raceRequests)
   for (const response of raceResponses) assert.equal(response.status, 200)
@@ -335,7 +385,7 @@ END $$ LANGUAGE plpgsql`)
     await db.query('CREATE TRIGGER s7_hold_first_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_hold_first_insert()')
     triggerInstalled = true
     await blocker.query('SELECT pg_advisory_lock($1)', [lockId])
-    const pending = assert.rejects(confirm({...midBody, planHash: midPlan.planHash}), (error: unknown) => {
+    const pending = assert.rejects(confirmPlan(midBody, midPlan), (error: unknown) => {
       const api = error as {status?: number; message?: string}
       const chain = errorChain(error)
       return api.status === 409 && /הנתונים השתנו/.test(api.message ?? '')
