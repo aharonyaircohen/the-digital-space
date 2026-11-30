@@ -6,7 +6,7 @@ import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} 
 import {brevoProvider, classifyNetworkError, emailProvider, logProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
-import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendDisplayStatus, testSendFailedMessage, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnknownMessage, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
+import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail as sendTestEmailWithEnv, testSendDisplayStatus, testSendFailedMessage, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnknownMessage, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
 import {EmailTestSends} from '../emails/collections.ts'
 
 const secret = 'synthetic-link-secret-0123456789abcdef'
@@ -119,8 +119,8 @@ test('cycle 2 schedule matches the agreed dates and the approved copy', () => {
   assert.doesNotMatch(byKey['opening-survey'].body, /הערב בשעה 21:00/)
   assert.match(byKey['closing-survey'].body, /ועוזר לנו לשפר את המחזור הבא/)
   assert.doesNotMatch(byKey['closing-survey'].body, /להבין מה השתנה אצלך/)
-  assert.equal(byKey['opening-survey'].ctaUrl, '{{courseUrl}}')
-  assert.equal(byKey['closing-survey'].ctaUrl, '{{courseUrl}}')
+  assert.equal(byKey['opening-survey'].ctaUrl, '{{courseUrl}}/survey')
+  assert.equal(byKey['closing-survey'].ctaUrl, '{{courseUrl}}/survey')
   for (const email of masaCycle2Emails) {
     assert.doesNotMatch(email.body + (email.ctaUrl ?? ''), /smoove|vp4\.me|vp-fr/i)
     assert.doesNotMatch(email.subject + email.body + (email.ctaLabel ?? '') + (email.ctaUrl ?? ''), /\[\[|חסר: קישור הזום|הצטרפות למפגש/)
@@ -176,6 +176,9 @@ const template = {
   ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}', courseId: 3, courseTitle: 'מסע בדיקה',
 }
 const admin = {id: 9, email: 'admin@example.invalid', name: 'Admin Fixture'}
+
+const testSendEnv = {SERVER_URL: 'https://portal.test.invalid'}
+const sendTestEmail = (options, env = testSendEnv) => sendTestEmailWithEnv(options, env)
 
 function memoryStore({recent = 0, missing = false} = {}) {
   const audits = []
@@ -245,6 +248,37 @@ test('test send is 404 when the flag is off and does not write email-sends', asy
   assert.equal(store.audits.length, 1)
   assert.deepEqual(store.audits[0], {templateId: 12, adminId: 9, recipient: 'admin@example.invalid', status: 'sent', providerMessageId: null})
   assert.equal('insertEmailSend' in store, false)
+})
+
+test('test send uses the configured portal for course and unsigned unsubscribe links', async () => {
+  const sent = []
+  const provider = {name: 'log', dryRun: true, async send(email) { sent.push(email); return {ok: true, messageId: null} }}
+  const options = {config: {enabled: true, extraRecipients: []}, store: memoryStore(), provider,
+    input: {templateId: 12, to: admin.email, admin}}
+  for (const env of [
+    testSendEnv,
+    {SERVER_URL: 'https://portal.test.invalid/', NEXT_PUBLIC_SERVER_URL: 'https://other.test.invalid'},
+    {NEXT_PUBLIC_SERVER_URL: 'https://portal.test.invalid'},
+  ]) {
+    assert.equal((await sendTestEmail(options, env)).status, 200)
+    const email = sent.at(-1)
+    assert.match(email.html, /href="https:\/\/portal\.test\.invalid\/learn\/3"/)
+    assert.match(email.text, /https:\/\/portal\.test\.invalid\/learn\/3/)
+    assert.match(email.html, /href="https:\/\/portal\.test\.invalid\/emails\/unsubscribe"/)
+    assert.equal(email.unsubscribeUrl, 'https://portal.test.invalid/emails/unsubscribe')
+    assert.doesNotMatch(email.html + email.text, /example\.invalid/)
+  }
+})
+
+test('test send with a missing or invalid origin returns 503 before reserving or sending', async () => {
+  const store = memoryStore()
+  const provider = {name: 'log', dryRun: true, async send() { assert.fail('provider must not be called') }}
+  const options = {config: {enabled: true, extraRecipients: []}, store, provider,
+    input: {templateId: 12, to: admin.email, admin}}
+  for (const env of [{}, {SERVER_URL: 'ftp://portal.test.invalid'}, {SERVER_URL: 'https://portal.test.invalid/learn'}]) {
+    assert.deepEqual(await sendTestEmail(options, env), {status: 503, message: 'שליחת הניסיון אינה מוגדרת כרגע.'})
+  }
+  assert.deepEqual(store.audits, [])
 })
 
 test('test send rate-limits an admin to 5 in 10 minutes and prefixes the subject', async () => {
