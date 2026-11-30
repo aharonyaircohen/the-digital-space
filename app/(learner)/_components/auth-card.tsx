@@ -7,8 +7,10 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { authCopy, coursePageHref, helpEmail, helpMailto, noAccessView } from './auth-notices'
 
+const mark = '/courses/masa-banishima/mark.svg'
+
 /** MUI's Card is a paper surface by default; these auth surfaces stay on the night palette. */
-const nightSurface = {
+export const nightSurface = {
   bgcolor: 'var(--night-2)',
   backgroundImage: 'none',
   colorScheme: 'dark',
@@ -88,6 +90,7 @@ export function AccessNoticeCard({ children }: { children: ReactNode }) {
   }}>
     <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
       <Stack spacing={1.5}>
+        <Box component="img" src={mark} alt="" width={48} height={48} sx={{ display: 'block' }} />
         <Typography id="access-notice-title" component="h2" variant="h2" sx={{
           fontFamily: 'var(--font-heading)', color: 'var(--on-night)',
         }}>{view.title}</Typography>

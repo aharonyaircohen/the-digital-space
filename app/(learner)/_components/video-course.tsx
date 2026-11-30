@@ -17,6 +17,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { ProgressSummary } from '../../../progress/domain'
 import { LessonProgress } from './lesson-progress'
+import { BackTo } from './back-to'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
@@ -162,7 +163,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           {nextLesson.title}
         </Typography>
       </Stack>}
-      <Button href="/learn" variant="outlined" sx={{ mt: 2, minHeight: 44 }}>לקורסים שלי</Button>
+      <Box sx={{ mt: 2 }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
     </Box>
 
     <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}

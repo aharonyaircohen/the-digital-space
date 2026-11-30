@@ -1,17 +1,12 @@
 import { readLearnerSurvey } from '../../../../surveys/postgres'
 import { CourseSurvey } from '../../_components/course-survey'
 import { notFound } from 'next/navigation'
-import Alert from '@mui/material/Alert'
-import Box from '@mui/material/Box'
-import Link from '@mui/material/Link'
-import List from '@mui/material/List'
-import ListItem from '@mui/material/ListItem'
-import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import { learnerCourseProgress, readCourseProgress } from '../../../../progress/postgres'
 import { ProgressMeter } from '../../_components/progress-meter'
+import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 
@@ -54,17 +49,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
       <ProgressMeter summary={progress} />
-      <Typography id="lesson-outline" component="h2" variant="h6" sx={{ mb: 1.25, fontWeight: 700 }}>סדר השיעורים</Typography>
-      {lessons.length === 0 ? <Alert severity="info">עדיין לא נוספו שיעורים לקורס.</Alert> : (
-        <Paper variant="outlined">
-          <List component="ol" disablePadding aria-labelledby="lesson-outline">
-            {lessons.map((lesson, i) => <ListItem divider={i < lessons.length - 1} key={lesson.id} sx={{ px: 2, py: 0.5, gap: 1.5 }}>
-              <Box aria-hidden sx={{ width: 30, height: 30, borderRadius: '50%', placeItems: 'center', display: 'grid', bgcolor: 'var(--tds-lesson-badge, #e3eeeb)', flex: '0 0 auto' }}>{i + 1}</Box>
-              <Link href={`/learn/${course.id}/${lesson.id}`} sx={{ minHeight: 44, display: 'flex', alignItems: 'center', flex: '1 1 auto', py: 1, fontWeight: 700 }}>{lesson.title}</Link>
-            </ListItem>)}
-          </List>
-        </Paper>
-      )}
+      <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
     </>}
   </PortalFrame>
 }
