@@ -87,6 +87,36 @@ test('passwordLoginAllowed matrix (behavioural)', async () => {
   }
 })
 
+test('nativePasswordLoginAllowed matrix', async () => {
+  const { nativePasswordLoginAllowed } = await import('../auth/user-access.ts')
+  const { testLoginContext } = await import('../auth/test-login-guard.ts')
+
+  // Production + admin without context: allowed
+  assert.equal(nativePasswordLoginAllowed('admin', undefined, true), true)
+  assert.equal(nativePasswordLoginAllowed('admin', {}, true), true)
+  assert.equal(nativePasswordLoginAllowed('admin', {[testLoginContext]: false}, true), true)
+  assert.equal(nativePasswordLoginAllowed('admin', {[testLoginContext]: true}, true), true)
+
+  // Production + learner without context: refused
+  assert.equal(nativePasswordLoginAllowed('learner', undefined, true), false)
+  assert.equal(nativePasswordLoginAllowed('learner', {}, true), false)
+  assert.equal(nativePasswordLoginAllowed('learner', {[testLoginContext]: false}, true), false)
+
+  // Production + learner with context: allowed
+  assert.equal(nativePasswordLoginAllowed('learner', {[testLoginContext]: true}, true), true)
+
+  // Non-production + learner: allowed (context doesn't matter)
+  assert.equal(nativePasswordLoginAllowed('learner', undefined, false), true)
+  assert.equal(nativePasswordLoginAllowed('learner', {}, false), true)
+  assert.equal(nativePasswordLoginAllowed('learner', {[testLoginContext]: false}, false), true)
+  assert.equal(nativePasswordLoginAllowed('learner', {[testLoginContext]: true}, false), true)
+
+  // Non-production + admin: allowed
+  assert.equal(nativePasswordLoginAllowed('admin', undefined, false), true)
+  assert.equal(nativePasswordLoginAllowed('admin', {}, false), true)
+  assert.equal(nativePasswordLoginAllowed('admin', {[testLoginContext]: true}, false), true)
+})
+
 test('surveyReportEligiblePredicate excludes test_user', () => {
   const predicate = surveyReportEligiblePredicate('$1')
   assert.match(predicate, /AND NOT u\.test_user/)
@@ -143,7 +173,15 @@ test('collections/index.ts beforeLogin includes testLoginOnly guard', () => {
   // The Users collection hooks.beforeLogin should have a second hook that checks testLoginContext
   assert.match(collectionsSource, /testLoginContext/)
   assert.match(collectionsSource, /assertTestLoginEligible/)
-  assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?\{user\}[\s\S]*?async \(\{req, user\}\)/)
+  assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?\{req, user\}[\s\S]*?async \(\{req, user\}\)/)
+})
+
+test('collections/index.ts beforeLogin uses passwordLoginAllowed and nativePasswordLoginAllowed helpers', () => {
+  // The Users collection hooks.beforeLogin should use both passwordLoginAllowed and nativePasswordLoginAllowed helpers
+  assert.match(collectionsSource, /passwordLoginAllowed/)
+  assert.match(collectionsSource, /nativePasswordLoginAllowed/)
+  assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?passwordLoginAllowed\(/)
+  assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?nativePasswordLoginAllowed\(/)
 })
 
 test('auth/test-login.ts checks the committed state after payload.login and before commitTransaction', () => {

@@ -4,7 +4,7 @@ import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
 import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
-import { googleBindingEndpoints, passwordLoginAllowed, restrictProductionRecovery } from '../auth/user-access'
+import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
 import { databaseNow, learnerReleasedWhere, releasedToLearnersSql } from './lesson-visibility'
@@ -127,8 +127,10 @@ export const Users: CollectionConfig = {
         originalDoc?.marketingConsentAt ?? null, () => new Date().toISOString())}
     }],
     beforeLogin: [
-      ({user}) => {
-        if (!passwordLoginAllowed(user)) throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
+      ({req, user}) => {
+        if (!passwordLoginAllowed(user) || !nativePasswordLoginAllowed(user.role, req.context, appEnvironment() === 'production')) {
+          throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
+        }
       },
       async ({req, user}) => {
         if (req.context?.[testLoginContext] === true) await assertTestLoginEligible(req, user.id)

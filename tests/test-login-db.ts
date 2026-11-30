@@ -347,6 +347,21 @@ try {
   assert.equal(raceELaterResponse.headers.get('Set-Cookie'), null, 'race E: later login must not set a cookie')
   assert.equal(await countSessions(raceELearner.id), raceESessionsAfter, 'race E: later login must not add a session')
 
+  // Native payload.login for eligible test learner must be rejected (production only allows via handleTestLogin)
+  const testLearnerSessionsBeforeNative = await countSessions(testLearner.id)
+  await assert.rejects(
+    payload.login({ collection: 'users', data: { email: 'test-learner@example.invalid', password: testPassword } }),
+    /האימייל או הסיסמה שגויים|Invalid login credentials/
+  )
+  const testLearnerSessionsAfterNative = await countSessions(testLearner.id)
+  assert.equal(testLearnerSessionsAfterNative, testLearnerSessionsBeforeNative, 'native login must not create a session')
+
+  // Same credentials through handleTestLogin still work
+  const successResp2 = await handleTestLogin(payload, makeRequest({ email: 'test-learner@example.invalid', password: testPassword }, serverOrigin))
+  assert.equal(successResp2.status, 200)
+  assert.ok(successResp2.headers.get('Set-Cookie'))
+  assert.equal(await countSessions(testLearner.id), testLearnerSessionsAfterNative + 1)
+
   // Direct guard check: admin login with testLoginOnly context must reject
   const adminSessionsBeforeGuard = await countSessions(admin.user.id)
   const adminReq = await createLocalReq({ context: { [testLoginContext]: true } }, payload)
@@ -365,7 +380,7 @@ try {
   assert.ok(adminLogin2.user)
   assert.equal(adminLogin2.user.role, 'admin')
 
-  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected quickly, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, race A/B/C rejected with rollback, race F (role/test_user/disabled) rejected with committed change preserved, race E consistent with concurrent change winning, direct guard check passed')
+  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected quickly, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, native payload.login for test learner rejected, handleTestLogin still works, race A/B/C rejected with rollback, race F (role/test_user/disabled) rejected with committed change preserved, race E consistent with concurrent change winning, direct guard check passed')
 } finally {
   await payload.destroy()
 }
