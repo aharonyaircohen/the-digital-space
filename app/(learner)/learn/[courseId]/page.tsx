@@ -3,10 +3,13 @@ import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
 import { notFound } from 'next/navigation'
-import Alert from '@mui/material/Alert'
-import Typography from '@mui/material/Typography'
+import NextLink from 'next/link'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
+import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
 import { enrolledCourse, learnerSession, orderedLessons, parseId } from '../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame'
 import {
@@ -22,13 +25,13 @@ export const dynamic = 'force-dynamic'
 
 // Only for team test users: quick links to the survey previews (never saved, never counted).
 function TestUserTools({courseId}: {courseId: number}) {
-  return <Alert severity="info" variant="outlined" sx={{mb: 2, p: 2}}>
-    <Typography component="strong" sx={{display: 'block', mb: 1}}>כלי בדיקה</Typography>
-    <Box sx={{display: 'flex', flexWrap: 'wrap', gap: 1}}>
-      <Link href={`/learn/${courseId}/survey?preview=before`} sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>תצוגה מקדימה: שאלון פתיחה</Link>
-      <Link href={`/learn/${courseId}/survey?preview=after`} sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>תצוגה מקדימה: שאלון סיום</Link>
-    </Box>
-  </Alert>
+  return <Paper variant="outlined" sx={{mb: 2, p: {xs: 2, sm: 3}}}>
+    <Typography component="strong" variant="body1" sx={{fontWeight: 700, mb: 1, display: 'block'}}>כלי בדיקה</Typography>
+    <Stack direction={{xs: 'column', sm: 'row'}} spacing={1} sx={{minHeight: 44}}>
+      <Button component={NextLink} prefetch={false} variant="outlined" href={`/learn/${courseId}/survey?preview=before`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון פתיחה</Button>
+      <Button component={NextLink} prefetch={false} variant="outlined" href={`/learn/${courseId}/survey?preview=after`} sx={{minHeight: 44, flex: '1 1 auto'}}>תצוגה מקדימה: שאלון סיום</Button>
+    </Stack>
+  </Paper>
 }
 
 export default async function CoursePage({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ lesson?: string | string[] }> }) {
