@@ -92,13 +92,22 @@ test('course/resume links are prefetched by the App Router', () => {
   // course-action.tsx is a client component, so it passes NextLink directly
 })
 
-test('the /learn my-courses route shows the shared branded skeleton', () => {
-  const file = 'app/(learner)/learn/loading.tsx'
-  assert.ok(hasSource(file), file)
-  const text = source(file)
-  assert.match(text, /<LearnerLoading/)
-  assert.match(text, /variant="courses"/)
-  assert.match(text, /from '(?:\.\.\/)+_components\/learner-loading'/)
+test('no route-level loading.tsx exists under the /learn tree', () => {
+  assert.ok(!hasSource('app/(learner)/learn/loading.tsx'), 'app/(learner)/learn/loading.tsx must not exist')
+  assert.ok(!hasSource('app/(learner)/learn/[courseId]/loading.tsx'), 'app/(learner)/learn/[courseId]/loading.tsx must not exist')
+  assert.ok(!hasSource('app/(learner)/learn/[courseId]/[lessonId]/loading.tsx'), 'app/(learner)/learn/[courseId]/[lessonId]/loading.tsx must not exist')
+})
+
+test('the /learn my-courses page wraps the course list in Suspense with LearnerLoading after access check', () => {
+  const page = source('app/(learner)/learn/page.tsx')
+  // Access check happens first
+  assert.match(page, /const \{ session, docs \} = await loadEnrolledCourses\(\)/)
+  // Then Suspense wraps the course list
+  assert.match(page, /import \{ Suspense \} from 'react'/)
+  assert.match(page, /import \{ LearnerLoading \} from/)
+  assert.match(page, /<Suspense fallback=\{<LearnerLoading variant="courses" \/>}>/)
+  // The Suspense wraps the list content, not the whole page
+  assert.match(page, /docs\.length > 0 && \(\s*<Suspense fallback=\{<LearnerLoading variant="courses" \/>}>/)
 })
 
 test('course page wraps content after access checks in Suspense with LearnerLoading fallback', () => {

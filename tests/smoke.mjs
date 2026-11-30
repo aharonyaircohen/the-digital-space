@@ -411,11 +411,12 @@ console.log('PASS cheap health and authenticated deep health with R2 reachabilit
 
 // Missing/inaccessible course/lesson must return real 404, not 200 skeleton or login redirect
 const learnerCookie = 'payload-token=' + learner
-const missingCourse = await fetch(root + '/learn/900000000000000', {headers: {cookie: learnerCookie}, redirect: 'manual'})
-assert.equal(missingCourse.status, 404, 'missing course returns 404')
+const missingSerial = 2147483646
+const missingCourse = await fetch(root + '/learn/' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingCourse.status, 404, 'missing course returns 404, got ' + missingCourse.status)
 await missingCourse.text()
-const missingLesson = await fetch(root + '/learn/' + course.id + '/900000000000000', {headers: {cookie: learnerCookie}, redirect: 'manual'})
-assert.equal(missingLesson.status, 404, 'missing lesson returns 404')
+const missingLesson = await fetch(root + '/learn/' + course.id + '/' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingLesson.status, 404, 'missing lesson returns 404, got ' + missingLesson.status)
 await missingLesson.text()
 console.log('PASS missing course/lesson returns 404 (no soft 404 from route-level loading)')
 
