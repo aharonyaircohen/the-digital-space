@@ -53,6 +53,18 @@ The migration's `down` refuses while any `email-sends` row or unsubscribe record
 | `EMAIL_REPLY_TO` | Optional override. The default is Aharon's general course mailbox, the.digital.reality.space@gmail.com. Set it to an empty value to send without a `replyTo` (replies then go to the sender address). The admin preview shows the sender and the reply-to (`reply-to: none` when empty). |
 | `EMAIL_ALLOWLIST` | Optional comma-separated test recipients. Everyone else is held back and sent to once it is removed, if their windows are still open. |
 
+
+## Test send
+
+The admin email preview has a **שליחת ניסיון** button. It renders the template with the same `renderEmail` helper and footer as a real send, prefixes the subject with `[ניסיון] `, and delivers it to **one** address: the signed-in admin's own email, or an address listed in `EMAIL_TEST_RECIPIENTS`. The form is a dropdown; the server rejects any other address with 403. Draft templates can be test-sent. A test send never writes `email-sends`, never uses `EMAIL_ALLOWLIST`, and never changes idempotency or real-send state. It only writes an audit row in `email-test-sends` (template, admin, recipient, time, provider id).
+
+| Variable | Purpose |
+|---|---|
+| `EMAIL_TEST_SEND_ENABLED` | `true` turns the button and route on. Default `false` (unset is off). Independent of `EMAIL_SENDING_ENABLED`. When off, the route returns 404 and merging this feature sends nothing. |
+| `EMAIL_TEST_RECIPIENTS` | Optional comma-separated extra recipients. The signed-in admin's address is always allowed when the flag is on. |
+
+Rate limit: 5 test sends per admin per 10 minutes (pending, sent, failed and unknown all count). The audit status is `sent` on success, `failed` only for a clear provider rejection, and `unknown` for a timeout, network error, 5xx or thrown error; a `pending` row older than 5 minutes appears as «לא הוכרע» (`unresolved`) in a separate read-only display column, not as a stored or filterable status, and is never written. `EMAIL_PROVIDER=log` (the default) is a dry run and shows «נשלח (סימולציה)». A real test, including one to ron.coen@gmail.com, needs Aharon's approval and the flag set in the Render dashboard; this change does not set it.
+
 ## Rollout
 
 1. Deploy the web service (runs the migration), then the cron.
