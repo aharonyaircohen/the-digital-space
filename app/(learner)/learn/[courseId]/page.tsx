@@ -61,10 +61,16 @@ async function CourseContent({
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
     {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
     {comparison && <SurveyComparisonSection comparison={comparison} />}
-    {course.format === 'video' ? <VideoCourse key={initialLessonId ?? 'resume'} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} /> : <>
-      <ProgressMeter summary={progress} />
-      <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
-    </>}
+    {course.format === 'video' ? (
+      <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
+        <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
+      </Suspense>
+    ) : (
+      <>
+        <ProgressMeter summary={progress} />
+        <LessonOutline courseId={course.id} lessons={lessons} completedLessonIds={progress.completedLessonIds} />
+      </>
+    )}
   </PortalFrame>
 }
 

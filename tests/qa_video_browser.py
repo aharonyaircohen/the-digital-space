@@ -155,29 +155,29 @@ def run(browser, base):
     next_lesson = page.get_by_role("button", name="לשיעור הבא", exact=True)
     expect(resume_label).to_have_count(0)
     expect(next_lesson).to_have_accessible_description(TITLES[1])
-    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    confirm_player(VIDEO_IDS[0], course_url + "?lesson=" + str(lesson_ids[0]), TITLES[0])
     next_lesson.click()
-    confirm_player(VIDEO_IDS[1], course_url, TITLES[1], activate=False)
+    confirm_player(VIDEO_IDS[1], course_url + "?lesson=" + str(lesson_ids[1]), TITLES[1], activate=False)
     page.reload(wait_until="domcontentloaded")
     expect(resume_label).to_have_count(0)
     expect(page.get_by_role("heading", name=TITLES[1], exact=True)).to_be_visible()
     expect(next_lesson).to_have_accessible_description(TITLES[2])
     expect(page.locator("iframe")).to_have_count(0)
     next_lesson.click()
-    expect(page).to_have_url(course_url)
+    expect(page).to_have_url(course_url + "?lesson=" + str(lesson_ids[2]))
     expect(page.get_by_role("heading", name=TITLES[2], exact=True)).to_be_focused()
     expect(next_lesson).to_have_count(0)
     expect(page.locator("iframe")).to_have_count(0)
     page.get_by_role("button", name=re.compile(TITLES[1])).click()
-    confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
-    print("PASS discoverable resume and next lesson on the same URL, before and after explicit playback activation")
+    confirm_player(VIDEO_IDS[1], course_url + "?lesson=" + str(lesson_ids[1]), TITLES[1])
+    print("PASS discoverable resume and next lesson with URL change, before and after explicit playback activation")
     # Return to the normal entry point: the CTA now advertises resume.
     page.goto(base + "/learn", wait_until="domcontentloaded")
     course_link(VIDEO, resume=True)
-    confirm_player(VIDEO_IDS[1], course_url, TITLES[1])
+    confirm_player(VIDEO_IDS[1], course_url + "?lesson=" + str(lesson_ids[1]), TITLES[1])
     # Opening another course must not inherit the first course's selection.
     page.goto(second_url, wait_until="domcontentloaded")
-    confirm_player(VIDEO_IDS[0], second_url, "וידאו נוסף 1")
+    confirm_player(VIDEO_IDS[0], second_url + "?lesson=" + str(lesson_ids[0]), "וידאו נוסף 1")
     direct = course_url + "/" + str(lesson_ids[2])
     expected = course_url + "?lesson=" + str(lesson_ids[2])
     seen = len(embeds)
@@ -190,7 +190,7 @@ def run(browser, base):
     expect(page.get_by_role("heading", name=TITLES[1], exact=True)).to_be_visible()
     reply = ctx.request.get(course_url + "?lesson=900000000000000")
     assert reply.status == 404 and TITLES[0] not in reply.text()
-    print("PASS Chromium 360px RTL: one bounded allowed embed after activation only, lesson switch without URL change, reload state, old bookmark redirected, course isolation")
+    print("PASS Chromium 360px RTL: one bounded allowed embed after activation only, lesson switch with URL change, reload state, old bookmark redirected, course isolation")
 
     # Model an unpublished/deleted lesson in this synthetic browser's local resume state.
     page.evaluate("""(course) => {
@@ -201,7 +201,7 @@ def run(browser, base):
     }""", first)
     page.goto(base + "/learn", wait_until="domcontentloaded")
     course_link(VIDEO)
-    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    confirm_player(VIDEO_IDS[0], course_url + "?lesson=" + str(lesson_ids[0]), TITLES[0])
     print("PASS a stale stored lesson displays entry CTA and falls back to the first available lesson")
 
     # Keep localStorage intact on sign-out: state from the first account must not appear for the second.
@@ -210,7 +210,7 @@ def run(browser, base):
     expect(page).to_have_url(base + "/login")
     login_learner(page, base, accounts[1])
     course_link(VIDEO)
-    confirm_player(VIDEO_IDS[0], course_url, TITLES[0])
+    confirm_player(VIDEO_IDS[0], course_url + "?lesson=" + str(lesson_ids[0]), TITLES[0])
     print("PASS different learner on same browser receives first lesson, not prior learner's selection")
 
     page.goto(base + "/learn", wait_until="domcontentloaded")
