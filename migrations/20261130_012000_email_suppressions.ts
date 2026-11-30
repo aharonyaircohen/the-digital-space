@@ -3,7 +3,8 @@ import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
   -- Must stay identical to normalizeEmailAddress in emails/normalize-address.ts:
-  -- lowercase, and strip leading/trailing space, tab, LF, CR, FF, VT, and NBSP (U+00A0).
+  -- strip only leading/trailing ASCII whitespace (space, tab, LF, CR, FF, VT), then
+  -- lowercase only ASCII A-Z. Non-ASCII characters are left untouched.
   CREATE OR REPLACE FUNCTION normalize_email_address(value text)
   RETURNS text
   LANGUAGE sql
@@ -11,9 +12,10 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   PARALLEL SAFE
   STRICT
   AS $normalize_email_address$
-    SELECT lower(regexp_replace(value,
-      '^[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || chr(160) || ']+|[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || chr(160) || ']+$',
-      '', 'g'))
+    SELECT translate(regexp_replace(value,
+      '^[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || ']+|[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || ']+$',
+      '', 'g'),
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
   $normalize_email_address$;
 
   ALTER TYPE "enum_email_sends_status" ADD VALUE IF NOT EXISTS 'skipped';
@@ -46,6 +48,24 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   CREATE INDEX "email_suppressions_created_by_idx" ON "email_suppressions" USING btree ("created_by_id");
   CREATE INDEX "email_suppressions_cleared_by_idx" ON "email_suppressions" USING btree ("cleared_by_id");
 
+  -- Every insert/update takes the same per-address advisory lock as addSuppression, so
+  -- collection creates and raw SQL cannot race a send or another suppression. The trigger
+  -- also stores the canonical address used for lookup, locking, and dispatch.
+  CREATE OR REPLACE FUNCTION lock_email_suppression_address()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  AS $lock_email_suppression_address$
+  BEGIN
+    NEW.email := normalize_email_address(NEW.email);
+    PERFORM pg_advisory_xact_lock(2026113012::int, hashtext(NEW.email));
+    RETURN NEW;
+  END;
+  $lock_email_suppression_address$;
+
+  CREATE TRIGGER "email_suppressions_lock_address"
+    BEFORE INSERT OR UPDATE ON "email_suppressions"
+    FOR EACH ROW EXECUTE FUNCTION lock_email_suppression_address();
+
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "email_suppressions_id" integer;
   ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_email_suppressions_fk"
     FOREIGN KEY ("email_suppressions_id") REFERENCES "public"."email_suppressions"("id") ON DELETE cascade ON UPDATE no action;
@@ -58,7 +78,9 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
   ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_email_suppressions_fk";
   DROP INDEX IF EXISTS "payload_locked_documents_rels_email_suppressions_id_idx";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "email_suppressions_id";
+  DROP TRIGGER IF EXISTS "email_suppressions_lock_address" ON "email_suppressions";
   DROP TABLE IF EXISTS "email_suppressions" CASCADE;
+  DROP FUNCTION IF EXISTS lock_email_suppression_address();
   DROP TYPE IF EXISTS "enum_email_suppressions_reason";
   DROP FUNCTION IF EXISTS normalize_email_address(text);
   `)

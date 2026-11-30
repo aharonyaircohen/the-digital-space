@@ -51,11 +51,15 @@ test('the DB status lookup stays one query and includes suppressions', async () 
   assert.deepEqual([...index], [['s4-suppressed@example.invalid', {email: 's4-suppressed@example.invalid', optedIn: false}]])
 })
 
-test('JS email normalization strips tabs, NBSP and case the same way as the documented rule', () => {
+test('JS email normalization strips ASCII whitespace and ASCII case only', () => {
   const expected = 'user@example.invalid'
   assert.equal(normalizeEmailAddress('  User@Example.INVALID  '), expected)
   assert.equal(normalizeEmailAddress('\tUser@Example.INVALID\n'), expected)
-  assert.equal(normalizeEmailAddress('\u00A0User@Example.INVALID\u00A0'), expected)
   assert.equal(normalizeEmailAddress('User@Example.INVALID'), expected)
   assert.equal(normalizeSuppressionEmail('\tS4-User@Example.INVALID\n'), 's4-user@example.invalid')
+  // Unicode whitespace is not trimmed; JS trim() would have removed these.
+  assert.equal(normalizeEmailAddress('\u2003User@Example.INVALID\u2003'), '\u2003user@example.invalid\u2003')
+  assert.equal(normalizeEmailAddress('\u00A0User@Example.INVALID\u00A0'), '\u00A0user@example.invalid\u00A0')
+  // Non-ASCII letters stay unchanged so JS and SQL cannot diverge on Unicode case.
+  assert.equal(normalizeEmailAddress('İÉß@Example.INVALID'), 'İÉß@example.invalid')
 })

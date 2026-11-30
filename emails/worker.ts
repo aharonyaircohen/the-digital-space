@@ -37,7 +37,7 @@ function timing(template: Template): Timing {
 // $2 = user id, $3 = allowlist or null.
 const deadline = `COALESCE(t.send_until, CASE WHEN t.trigger='scheduled' THEN t.send_at + interval '${defaultWindowHours} hours' END, 'infinity'::timestamptz)`
 const allowed = `($3::text[] IS NULL OR normalize_email_address(u.email) = ANY($3::text[]))`
-const claimed = `u.email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title,
+const claimed = `normalize_email_address(u.email) AS email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title,
   NULLIF(${deadline}, 'infinity'::timestamptz) AS deadline`
 // Reads the claimed row's recipient and template in the same statement as the claim. Within one
 // statement every subquery sees the same snapshot, so these are the values the claim rechecked.
@@ -177,7 +177,19 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
           await db.query(`UPDATE email_sends SET status='skipped', last_error='suppressed', updated_at=now() WHERE id=$1`, [claim.id])
           return 'skipped' as const
         }
-        const result = await provider.send({...rendered, to: {email: claim.email.trim(), name: claim.name ?? ''},
+        // The claim checked both deadlines before hooks.afterClaim and before this lock,
+        // either of which can wait. Recheck here so a deadline that passed while waiting never sends.
+        if (claim.deadline && clock() >= claim.deadline) {
+          await db.query(`UPDATE email_sends SET status='expired', last_error='window_closed', updated_at=now() WHERE id=$1`, [claim.id])
+          return 'expired' as const
+        }
+        const {rows: [dedupe]} = await db.query<{dedupe_until: Date | null}>(
+          'SELECT dedupe_until FROM email_sends WHERE id=$1', [claim.id])
+        if (dedupe?.dedupe_until && clock() >= dedupe.dedupe_until) {
+          await db.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now() WHERE id=$1`, [claim.id])
+          return 'unknown' as const
+        }
+        const result = await provider.send({...rendered, to: {email: claim.email, name: claim.name ?? ''},
           unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key})
         if (result.ok) {
           await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
@@ -196,6 +208,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
       if (outcome === 'skipped') stats.skipped++
       else if (outcome === 'sent') stats.sent++
       else if (outcome === 'unknown') stats.unknown++
+      else if (outcome === 'expired') stats.expired++
       else stats.failed++
       if (remaining <= 0) break
     }

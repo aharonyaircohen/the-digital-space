@@ -36,7 +36,9 @@ export default buildConfig({
   logger: payloadLogger,
   onInit: async payload => {
     applyPasswordSessionPolicy(payload)
-    await ensureNormalizeEmailAddressFunction(payload.db.pool)
+    // Schema-push local databases never run migrations, so bootstrap the SQL function there.
+    // Staging/production get it from migrations/20261130_012000_email_suppressions.ts.
+    if (mode === 'local') await ensureNormalizeEmailAddressFunction(payload.db.pool)
   },
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },

@@ -139,15 +139,18 @@ try {
   await workEmails(db, settings, logProvider)
 
   const expectedNormalized = 'user@example.invalid'
-  for (const sample of [
-    '  User@Example.INVALID  ',
-    '\tUser@Example.INVALID\n',
-    '\u00A0User@Example.INVALID\u00A0',
-    'User@Example.INVALID',
-  ]) {
+  const parity = [
+    ['  User@Example.INVALID  ', expectedNormalized],
+    ['\tUser@Example.INVALID\n', expectedNormalized],
+    ['User@Example.INVALID', expectedNormalized],
+    ['\u2003User@Example.INVALID\u2003', '\u2003user@example.invalid\u2003'],
+    ['\u00A0User@Example.INVALID\u00A0', '\u00A0user@example.invalid\u00A0'],
+    ['İÉß@Example.INVALID', 'İÉß@example.invalid'],
+  ] as const
+  for (const [sample, expected] of parity) {
     const {rows: [row]} = await db.query<{v: string | null}>('SELECT normalize_email_address($1) AS v', [sample])
-    assert.equal(row.v, normalizeEmailAddress(sample))
-    assert.equal(row.v, expectedNormalized)
+    assert.equal(row.v, normalizeEmailAddress(sample), sample)
+    assert.equal(row.v, expected, sample)
   }
 
   const raceEmail = `s4-race-${stamp}@example.invalid`
@@ -166,7 +169,77 @@ try {
   assert.equal(raceSend.status, 'skipped')
   assert.equal(raceSend.last_error, 'suppressed')
 
-  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, JS and SQL normalize agree.')
+  // Collection creates take the same table trigger lock. A concurrent pair for one
+  // address must not leave two active rows, and the loser is a conflict rather than a partial write.
+  const collectionEmail = `s4-collection-${stamp}@example.invalid`
+  const collectionAttempts = await Promise.allSettled([
+    payload.create({collection: 'email-suppressions', overrideAccess: true,
+      data: {email: `  ${collectionEmail.toUpperCase()}  `, reason: 'manual', note: 'מסלול אוסף'}}),
+    payload.create({collection: 'email-suppressions', overrideAccess: true,
+      data: {email: collectionEmail, reason: 'manual', note: 'מסלול אוסף'}}),
+  ])
+  const accepted = collectionAttempts.filter(item => item.status === 'fulfilled')
+  const rejected = collectionAttempts.filter(item => item.status === 'rejected')
+  assert.equal(accepted.length, 1)
+  assert.equal(rejected.length, 1)
+  const rejectedError = (rejected[0] as PromiseRejectedResult).reason as {status?: number; code?: string; message?: string}
+  assert.ok(rejectedError.status === 409 || rejectedError.code === '23505' || /חסימה|unique|already/i.test(String(rejectedError.message)))
+  const {rows: collectionRows} = await db.query('SELECT id FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL', [collectionEmail])
+  assert.equal(collectionRows.length, 1)
+
+  // Deadlines that were still open at claim time must be rechecked after the lock, just before send.
+  const windowEmail = `s4-window-${stamp}@example.invalid`
+  const windowId = (await enrollStudent(db, {email: windowEmail, name: 'חלון', source: 'manual', courseIds: [course.id]})).studentId!
+  const windowStart = Date.now()
+  let windowClock = windowStart
+  await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+    course: course.id, key: 'window-lock', title: 'Window lock', trigger: 'scheduled', status: 'approved',
+    subject: 'חלון', body: 'גוף', sendAt: new Date(windowStart - 3_600_000).toISOString(),
+    sendUntil: new Date(windowStart + 10 * 60_000).toISOString(),
+  }})
+  const windowProvider = fakeProvider()
+  await workEmails(db, {...settings, allowlist: [windowEmail]}, windowProvider.provider,
+    new Date(windowStart), () => new Date(windowClock), {
+      afterClaim: async claim => {
+        if (normalizeEmailAddress(claim.email) === windowEmail) windowClock = windowStart + 20 * 60_000
+      },
+    })
+  assert.equal(windowProvider.sent.includes(`${windowEmail}:window-lock`), false)
+  const {rows: [windowSend]} = await db.query<{status: string; last_error: string | null}>(
+    'SELECT s.status, s.last_error FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id WHERE s.user_id=$1 AND t.key=$2',
+    [windowId, 'window-lock'])
+  assert.equal(windowSend.status, 'expired')
+  assert.equal(windowSend.last_error, 'window_closed')
+
+  const dedupeEmail = `s4-dedupe-${stamp}@example.invalid`
+  const dedupeId = (await enrollStudent(db, {email: dedupeEmail, name: 'שכפול', source: 'manual', courseIds: [course.id]})).studentId!
+  const dedupeTemplate = await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+    course: course.id, key: 'dedupe-lock', title: 'Dedupe lock', trigger: 'enrollment', status: 'approved',
+    subject: 'שכפול', body: 'גוף',
+  }})
+  const dedupeStart = Date.now()
+  let dedupeClock = dedupeStart
+  await db.query(
+    `INSERT INTO email_sends (course_email_id, user_id, course_id, status, attempts, next_attempt_at, first_attempted_at,
+       idempotency_key, dedupe_until, updated_at, created_at)
+     VALUES ($1, $2, $3, 'failed', 1, now(), now(), $4, $5, now(), now())`,
+    [dedupeTemplate.id, dedupeId, course.id, `dedupe-lock:${dedupeId}`, new Date(dedupeStart + 5 * 60_000).toISOString()])
+  const dedupeProvider = fakeProvider()
+  await workEmails(db, {...settings, allowlist: [dedupeEmail]}, dedupeProvider.provider,
+    new Date(dedupeStart), () => new Date(dedupeClock), {
+      afterClaim: async claim => {
+        if (normalizeEmailAddress(claim.email) === dedupeEmail) dedupeClock = dedupeStart + 10 * 60_000
+      },
+    })
+  assert.equal(dedupeProvider.sent.includes(`${dedupeEmail}:dedupe-lock`), false)
+  const {rows: [dedupeSend]} = await db.query<{status: string; last_error: string | null; delivery_uncertain: boolean}>(
+    'SELECT s.status, s.last_error, s.delivery_uncertain FROM email_sends s JOIN course_emails t ON t.id=s.course_email_id WHERE s.user_id=$1 AND t.key=$2',
+    [dedupeId, 'dedupe-lock'])
+  assert.equal(dedupeSend.status, 'unknown')
+  assert.equal(dedupeSend.last_error, 'resend_window_passed')
+  assert.equal(dedupeSend.delivery_uncertain, true)
+
+  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, collection races stay unique, deadlines rechecked after the lock, JS and SQL normalize agree.')
 } finally {
   await payload.destroy()
 }
