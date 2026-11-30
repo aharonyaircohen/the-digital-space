@@ -83,6 +83,7 @@ export interface Config {
     'coupon-guesses': CouponGuess;
     'course-emails': CourseEmail;
     'email-sends': EmailSend;
+    'email-test-sends': EmailTestSend;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -106,6 +107,7 @@ export interface Config {
     'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
     'course-emails': CourseEmailsSelect<false> | CourseEmailsSelect<true>;
     'email-sends': EmailSendsSelect<false> | EmailSendsSelect<true>;
+    'email-test-sends': EmailTestSendsSelect<false> | EmailTestSendsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -626,6 +628,24 @@ export interface EmailSend {
   updatedAt: string;
   createdAt: string;
 }
+export type TestSendDisplayStatus = 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
+/**
+ * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-test-sends".
+ */
+export interface EmailTestSend {
+  id: number;
+  courseEmail?: (number | null) | CourseEmail;
+  admin?: (number | null) | User;
+  recipient: string;
+  status: 'pending' | 'sent' | 'failed' | 'unknown';
+  displayStatus?: TestSendDisplayStatus | null;
+  providerMessageId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
@@ -713,6 +733,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'email-sends';
         value: number | EmailSend;
+      } | null)
+    | ({
+        relationTo: 'email-test-sends';
+        value: number | EmailTestSend;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1068,6 +1092,20 @@ export interface EmailSendsSelect<T extends boolean = true> {
   resolvedAt?: T;
   deliveryUncertain?: T;
   resendConfirmedNotDelivered?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-test-sends_select".
+ */
+export interface EmailTestSendsSelect<T extends boolean = true> {
+  courseEmail?: T;
+  admin?: T;
+  recipient?: T;
+  status?: T;
+  displayStatus?: T;
+  providerMessageId?: T;
   updatedAt?: T;
   createdAt?: T;
 }

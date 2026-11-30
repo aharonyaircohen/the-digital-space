@@ -21,7 +21,7 @@ import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
-import { CourseEmails, EmailSends } from './emails/collections'
+import { CourseEmails, EmailSends, EmailTestSends } from './emails/collections'
 import { emailEndpoints } from './emails/endpoints'
 import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
 import { readAppConfig } from './staging/environment'
@@ -41,7 +41,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...emailEndpoints, ...courseOverviewEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
