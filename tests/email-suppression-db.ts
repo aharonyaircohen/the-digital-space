@@ -6,6 +6,7 @@ import { logProvider, type EmailProvider, type SendResult } from '../emails/prov
 import {
   addSuppression, clearSuppression, countActiveSuppressions, findActiveSuppression,
 } from '../emails/suppression'
+import { normalizeEmailAddress } from '../emails/normalize-address'
 import { workEmails } from '../emails/worker'
 import { buildPayersCsv } from '../landing/export'
 import { latestMarketingOptInByEmail, marketingOptInVersion, marketingOptInWording } from '../landing/marketing-opt-in'
@@ -137,7 +138,35 @@ try {
   await assert.rejects(addSuppression(db, {email: 'not-an-email', reason: 'manual'}), /כתובת המייל אינה תקינה/)
   await workEmails(db, settings, logProvider)
 
-  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept.')
+  const expectedNormalized = 'user@example.invalid'
+  for (const sample of [
+    '  User@Example.INVALID  ',
+    '\tUser@Example.INVALID\n',
+    '\u00A0User@Example.INVALID\u00A0',
+    'User@Example.INVALID',
+  ]) {
+    const {rows: [row]} = await db.query<{v: string | null}>('SELECT normalize_email_address($1) AS v', [sample])
+    assert.equal(row.v, normalizeEmailAddress(sample))
+    assert.equal(row.v, expectedNormalized)
+  }
+
+  const raceEmail = `s4-race-${stamp}@example.invalid`
+  const raceId = (await enrollStudent(db, {email: raceEmail, name: 'מירוץ', source: 'manual', courseIds: [course.id]})).studentId!
+  const raceProvider = fakeProvider()
+  await workEmails(db, settings, raceProvider.provider, new Date(), () => new Date(), {
+    afterClaim: async claim => {
+      if (normalizeEmailAddress(claim.email) === raceEmail) {
+        await addSuppression(db, {email: raceEmail, reason: 'manual', note: 'אחרי claim לפני send'})
+      }
+    },
+  })
+  assert.equal(raceProvider.sent.includes(`${raceEmail}:welcome`), false)
+  const {rows: [raceSend]} = await db.query<{status: string; last_error: string | null}>(
+    'SELECT status, last_error FROM email_sends WHERE user_id=$1', [raceId])
+  assert.equal(raceSend.status, 'skipped')
+  assert.equal(raceSend.last_error, 'suppressed')
+
+  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, JS and SQL normalize agree.')
 } finally {
   await payload.destroy()
 }

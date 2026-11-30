@@ -608,7 +608,7 @@ export interface EmailSend {
   courseEmail: number | CourseEmail;
   user: number | User;
   course: number | Course;
-  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired';
+  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired' | 'skipped';
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;

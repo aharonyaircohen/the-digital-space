@@ -4,6 +4,7 @@ import {
   latestMarketingOptInByEmail,
   pickLatestMarketingOptInByEmail,
 } from '../landing/marketing-opt-in.ts'
+import {normalizeEmailAddress} from '../emails/normalize-address.ts'
 import {activeSuppressionSql, emailPattern, isSuppressionReason, normalizeSuppressionEmail} from '../emails/suppression.ts'
 
 test('suppression emails are normalized and reasons are allowlisted', () => {
@@ -48,4 +49,13 @@ test('the DB status lookup stays one query and includes suppressions', async () 
   assert.match(calls[0].sql, /email_suppressions/)
   assert.deepEqual(calls[0].params, [['s4-suppressed@example.invalid']])
   assert.deepEqual([...index], [['s4-suppressed@example.invalid', {email: 's4-suppressed@example.invalid', optedIn: false}]])
+})
+
+test('JS email normalization strips tabs, NBSP and case the same way as the documented rule', () => {
+  const expected = 'user@example.invalid'
+  assert.equal(normalizeEmailAddress('  User@Example.INVALID  '), expected)
+  assert.equal(normalizeEmailAddress('\tUser@Example.INVALID\n'), expected)
+  assert.equal(normalizeEmailAddress('\u00A0User@Example.INVALID\u00A0'), expected)
+  assert.equal(normalizeEmailAddress('User@Example.INVALID'), expected)
+  assert.equal(normalizeSuppressionEmail('\tS4-User@Example.INVALID\n'), 's4-user@example.invalid')
 })

@@ -1,9 +1,10 @@
-import type { Pool } from '../database/transaction.ts'
+import { inTransaction, type Pool } from '../database/transaction.ts'
 import type { EmailConfig } from './config.ts'
 import { courseUrl, unsubscribeUrl } from './links.ts'
 import type { EmailProvider } from './provider.ts'
 import { contentProblems, firstName, renderEmail } from './render.ts'
 import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Trigger } from './schedule.ts'
+import { lockSuppressionAddressSql } from './normalize-address.ts'
 import { activeSuppressionSql } from './suppression.ts'
 
 export const sendBatch = 200
@@ -35,7 +36,7 @@ function timing(template: Template): Timing {
 // active, enrolled, not revoked, not unsubscribed, not on the global suppression list, and (when set) allowlisted. $1 = template id,
 // $2 = user id, $3 = allowlist or null.
 const deadline = `COALESCE(t.send_until, CASE WHEN t.trigger='scheduled' THEN t.send_at + interval '${defaultWindowHours} hours' END, 'infinity'::timestamptz)`
-const allowed = `($3::text[] IS NULL OR lower(btrim(u.email)) = ANY($3::text[]))`
+const allowed = `($3::text[] IS NULL OR normalize_email_address(u.email) = ANY($3::text[]))`
 const claimed = `u.email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title,
   NULLIF(${deadline}, 'infinity'::timestamptz) AS deadline`
 // Reads the claimed row's recipient and template in the same statement as the claim. Within one
@@ -71,8 +72,14 @@ export async function holdInterruptedSends(pool: Pool) {
 // Sends every approved, open course email to each eligible enrollment at most once. The
 // (course_email_id, user_id) unique index is the idempotency key. A row is committed as 'sending'
 // before the provider call; an ambiguous outcome is held as 'unknown' for an admin, never resent.
+export type WorkEmailsHooks = {
+  // Tests use this to enter the window after a row is claimed as 'sending' and
+  // before the per-address suppression lock is taken.
+  afterClaim?: (claim: {id: number; email: string}) => Promise<void>
+}
+
 export async function workEmails(pool: Pool, config: EmailConfig, provider: EmailProvider, now = new Date(),
-  clock: () => Date = () => new Date()): Promise<EmailRunSummary> {
+  clock: () => Date = () => new Date(), hooks: WorkEmailsHooks = {}): Promise<EmailRunSummary> {
   const summary: EmailRunSummary = {templates: {}, dryRun: provider.dryRun, heldAsUnknown: 0}
   if (!config.enabled || !config.serverURL || !config.linkSecret) return {...summary, disabled: true}
   const {serverURL, linkSecret} = config
@@ -104,7 +111,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         AND (s.id IS NULL OR (s.status='failed' AND s.attempts < $3 AND s.next_attempt_at <= $4))
         AND ($5::timestamptz IS NULL OR e.created_at >= $5)
         AND ($6::timestamptz IS NULL OR e.created_at < $6)
-        AND ($8::text[] IS NULL OR lower(btrim(u.email)) = ANY($8::text[]))
+        AND ($8::text[] IS NULL OR normalize_email_address(u.email) = ANY($8::text[]))
         AND ${notSuppressed}
       ORDER BY e.created_at, e.user_id LIMIT $7`,
     [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist])
@@ -154,21 +161,42 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
       const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, template.course_id)
       const rendered = renderEmail(content,
         {firstName: firstName(claim.name), courseTitle: claim.course_title, courseUrl: courseUrl(serverURL, template.course_id), unsubscribeUrl: link})
-      const result = await provider.send({...rendered, to: {email: claim.email.trim(), name: claim.name ?? ''},
-        unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key})
-      if (result.ok) {
-        stats.sent++
-        await pool.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
-          [claim.id, result.messageId, result.note ?? null])
-      } else if (result.outcome === 'unknown') {
-        stats.unknown++
-        await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error=$2, updated_at=now() WHERE id=$1`, [claim.id, result.code])
-      } else {
-        stats.failed++
+      if (hooks.afterClaim) await hooks.afterClaim(claim)
+      // Re-check suppression under the same per-address advisory lock that addSuppression
+      // takes, so a suppression that commits after the claim either waits for this send
+      // to finish or is visible here and the delivery is marked skipped. The transaction
+      // (and therefore the lock) stays open during provider.send(); it is bounded by the
+      // provider abort of 15 seconds (emailProviderTimeoutMs) plus the status write.
+      const outcome = await inTransaction(pool, async db => {
+        await db.query(lockSuppressionAddressSql, [claim.email])
+        const {rows: suppressedRows} = await db.query(
+          `SELECT 1 FROM email_suppressions WHERE cleared_at IS NULL AND email = normalize_email_address($1) LIMIT 1`,
+          [claim.email],
+        )
+        if (suppressedRows.length) {
+          await db.query(`UPDATE email_sends SET status='skipped', last_error='suppressed', updated_at=now() WHERE id=$1`, [claim.id])
+          return 'skipped' as const
+        }
+        const result = await provider.send({...rendered, to: {email: claim.email.trim(), name: claim.name ?? ''},
+          unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key})
+        if (result.ok) {
+          await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
+            [claim.id, result.messageId, result.note ?? null])
+          return 'sent' as const
+        }
+        if (result.outcome === 'unknown') {
+          await db.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error=$2, updated_at=now() WHERE id=$1`, [claim.id, result.code])
+          return 'unknown' as const
+        }
         const dead = result.outcome === 'rejected' || claim.attempts >= maxSendAttempts
-        await pool.query(`UPDATE email_sends SET status=$2, last_error=$3, next_attempt_at=now()+($4 * interval '1 second'), updated_at=now() WHERE id=$1`,
+        await db.query(`UPDATE email_sends SET status=$2, last_error=$3, next_attempt_at=now()+($4 * interval '1 second'), updated_at=now() WHERE id=$1`,
           [claim.id, dead ? 'dead' : 'failed', result.code, retryDelaySeconds(claim.attempts)])
-      }
+        return 'failed' as const
+      })
+      if (outcome === 'skipped') stats.skipped++
+      else if (outcome === 'sent') stats.sent++
+      else if (outcome === 'unknown') stats.unknown++
+      else stats.failed++
       if (remaining <= 0) break
     }
   }

@@ -2,6 +2,22 @@ import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'
 
 export async function up({ db }: MigrateUpArgs): Promise<void> {
   await db.execute(sql`
+  -- Must stay identical to normalizeEmailAddress in emails/normalize-address.ts:
+  -- lowercase, and strip leading/trailing space, tab, LF, CR, FF, VT, and NBSP (U+00A0).
+  CREATE OR REPLACE FUNCTION normalize_email_address(value text)
+  RETURNS text
+  LANGUAGE sql
+  IMMUTABLE
+  PARALLEL SAFE
+  STRICT
+  AS $normalize_email_address$
+    SELECT lower(regexp_replace(value,
+      '^[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || chr(160) || ']+|[ ' || chr(9) || chr(10) || chr(13) || chr(12) || chr(11) || chr(160) || ']+$',
+      '', 'g'))
+  $normalize_email_address$;
+
+  ALTER TYPE "enum_email_sends_status" ADD VALUE IF NOT EXISTS 'skipped';
+
   CREATE TYPE "enum_email_suppressions_reason" AS ENUM('manual', 'hard_bounce', 'complaint', 'invalid');
 
   CREATE TABLE "email_suppressions" (
@@ -44,5 +60,6 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "email_suppressions_id";
   DROP TABLE IF EXISTS "email_suppressions" CASCADE;
   DROP TYPE IF EXISTS "enum_email_suppressions_reason";
+  DROP FUNCTION IF EXISTS normalize_email_address(text);
   `)
 }

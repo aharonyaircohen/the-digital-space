@@ -1,11 +1,11 @@
 import { APIError } from 'payload'
-import type { Pool } from '../database/transaction.ts'
-import { normalizeMarketingEmail } from '../landing/marketing-opt-in.ts'
+import { inTransaction, type Pool } from '../database/transaction.ts'
+import { lockSuppressionAddressSql, normalizeEmailAddress } from './normalize-address.ts'
 
 export const suppressionReasons = ['manual', 'hard_bounce', 'complaint', 'invalid'] as const
 export type SuppressionReason = (typeof suppressionReasons)[number]
 export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-export const normalizeSuppressionEmail = normalizeMarketingEmail
+export const normalizeSuppressionEmail = normalizeEmailAddress
 
 export function isSuppressionReason(value: unknown): value is SuppressionReason {
   return typeof value === 'string' && (suppressionReasons as readonly string[]).includes(value)
@@ -13,7 +13,7 @@ export function isSuppressionReason(value: unknown): value is SuppressionReason 
 
 // Active rows only; email is stored already normalized. Used by the outbox email worker.
 export const activeSuppressionSql = (emailExpr = 'u.email') =>
-  `NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE s.cleared_at IS NULL AND s.email = lower(btrim(${emailExpr})))`
+  `NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE s.cleared_at IS NULL AND s.email = normalize_email_address(${emailExpr}))`
 
 export type ActiveSuppression = {
   id: number
@@ -37,7 +37,7 @@ export async function findActiveSuppression(db: Db, email: string): Promise<Acti
   if (!normalized) return null
   const {rows} = await db.query<ActiveSuppression>(
     `SELECT id, email, reason, note, created_at AS "createdAt", created_by_id AS "createdById"
-     FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL LIMIT 1`,
+     FROM email_suppressions WHERE email=normalize_email_address($1) AND cleared_at IS NULL LIMIT 1`,
     [normalized],
   )
   return rows[0] ?? null
@@ -61,18 +61,21 @@ function noteText(value: unknown) {
   return note || null
 }
 
-export async function addSuppression(db: Db, input: {email: unknown; reason: unknown; note?: unknown; adminId?: number | null}) {
+export async function addSuppression(db: Pool, input: {email: unknown; reason: unknown; note?: unknown; adminId?: number | null}) {
   const email = requireEmail(input.email)
   const reason = requireReason(input.reason)
   const note = noteText(input.note)
   try {
-    const {rows} = await db.query<ActiveSuppression>(
-      `INSERT INTO email_suppressions (email, reason, note, created_by_id, updated_at, created_at)
-       VALUES ($1, $2, $3, $4, now(), now())
-       RETURNING id, email, reason, note, created_at AS "createdAt", created_by_id AS "createdById"`,
-      [email, reason, note, input.adminId ?? null],
-    )
-    return rows[0]
+    return await inTransaction(db, async connection => {
+      await connection.query(lockSuppressionAddressSql, [email])
+      const {rows} = await connection.query<ActiveSuppression>(
+        `INSERT INTO email_suppressions (email, reason, note, created_by_id, updated_at, created_at)
+         VALUES ($1, $2, $3, $4, now(), now())
+         RETURNING id, email, reason, note, created_at AS "createdAt", created_by_id AS "createdById"`,
+        [email, reason, note, input.adminId ?? null],
+      )
+      return rows[0]
+    })
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String((error as {code: unknown}).code) : ''
     if (code === '23505') throw new APIError('הכתובת כבר ברשימת החסימה.', 409, null, true)
