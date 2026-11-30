@@ -133,8 +133,13 @@ test('masa-banishima seed questions match smoove and pair nine rating items', ()
   assert.equal(masaClosingQuestions.length, 17)
   const {pairs, beforeOnly, afterOnly} = pairQuestions(masaOpeningQuestions, masaClosingQuestions)
   assert.equal(pairs.length, 9)
+  assert.deepEqual(pairs.map(pair => pair.key), ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep'])
   assert.deepEqual(beforeOnly, [9])
   assert.equal(afterOnly.length, 8)
+  for (const key of ['physical', 'emotional', 'calm', 'body-ease', 'breath', 'clarity', 'focus', 'vitality', 'sleep']) {
+    assert.equal(masaOpeningQuestions.find(question => question.key === key)?.kind, 'scale')
+    assert.equal(masaClosingQuestions.find(question => question.key === key)?.kind, 'scale')
+  }
   assert.equal(masaOpeningQuestions[0].min, 0)
   assert.equal(masaOpeningQuestions[0].max, 10)
   assert.equal(questionRequired(masaOpeningQuestions[0]), false)
