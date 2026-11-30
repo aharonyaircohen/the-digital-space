@@ -428,6 +428,19 @@ test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when r
   assert.match(player, /playbackHasAdvanced = true/)
 })
 
+test('youtube-player: a landed resume permits a later zero, a startup zero stays blocked', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // settleResume (resumeReached, bounded recovery or timeout) marks the seek as landed.
+  assert.match(player, /const settleResume = \(\) => \{[\s\S]*?playbackHasAdvanced = true[\s\S]*?seekPending = false[\s\S]*?positionSettled = true/)
+  // The already-at-resume-point path marks eligibility without needing a seek.
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?\} else \{[\s\S]*?seekPending = false[\s\S]*?playbackHasAdvanced = true[\s\S]*?positionSettled = true/)
+  // Advancing playback still opens the gate during failed-seek recovery.
+  assert.match(player, /if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?playbackHasAdvanced = true/)
+  // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
+  assert.match(player, /const isGenuineZeroSeek = seconds === 0 && resumePoint === 0/)
+  assert.match(player, /if \(seconds === 0 && !playbackHasAdvanced && !isGenuineZeroSeek\) \{[\s\S]*?return/)
+})
+
 // --- Fix 2 tests: playback clock sync with requestCapturedAt ---
 
 test('playback clock: newer local capture in flight, older response arrives does not rebase newer capture', () => {
@@ -464,6 +477,22 @@ test('playback clock: newer local capture in flight, older response arrives does
   rejectedClock.sync(serverNow, localNow + 60_000, serverNow, tooFarAhead)
   assert.equal(rejectedClock.capture(localNow + 60_001), inFlight + 1,
     'late rejected response for older request must not lower the newer in-flight floor')
+})
+
+test('playback clock: a late first response cannot rebase below a newer in-flight capture', () => {
+  const clock = createPlaybackCaptureClock()
+  const first = clock.capture(100_000)
+  const newerInFlight = clock.capture(135_000)
+  assert.equal(first, 100_000)
+  assert.equal(newerInFlight, 135_000)
+
+  // The 135000 save already persisted, but the first request's response arrives late.
+  clock.sync(100_000, 100_000, 135_000, first)
+
+  const nextCapture = clock.capture(100_000)
+  assert.equal(nextCapture, 135_001)
+  assert.ok(nextCapture > newerInFlight,
+    'a late response for the 100000 capture must not lower the floor under the 135000 capture')
 })
 
 test('playback clock: persistedCapturedAt newer than rebase floor raises floor before rebase', () => {

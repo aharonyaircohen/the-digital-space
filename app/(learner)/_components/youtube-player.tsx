@@ -130,9 +130,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     const ADVANCING_TICKS_REQUIRED = 2
     const PLAYING_ADVANCE_TIMEOUT_MS = 5_000
     let playingAdvanceTimer: ReturnType<typeof setTimeout> | undefined
-    // Once playback has genuinely advanced (currentTime increased), startup zeros
-    // become eligible for saving. This prevents a 5s PLAYING timeout from opening
-    // the gate while currentTime is still a startup 0.
+    // A landed resume/seek or genuinely advancing playback makes later zeros
+    // eligible to save. Until then a PLAYING timeout or a flush must not turn
+    // a startup 0 into a write over a nonzero resume point.
     let playbackHasAdvanced = false
 
     function tryGetCurrentTime(): number | null {
@@ -167,6 +167,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (disposed || failed || !seekPending) return
       clearSettleTimer()
       clearPlayingAdvanceTimer()
+      // The initial seek has landed; a later deliberate seek to zero is real.
+      playbackHasAdvanced = true
       seekPending = false
       positionSettled = true
     }
@@ -314,6 +316,9 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                 armResumeSettle()
               } else {
                 seekPending = false
+                // Already at the resume point: no seek was needed, so a later
+                // deliberate seek to zero is not a startup zero either.
+                playbackHasAdvanced = true
                 positionSettled = true
               }
             },

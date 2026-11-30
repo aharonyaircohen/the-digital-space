@@ -95,9 +95,16 @@ export function createPlaybackCaptureClock() {
         lastAcceptedAt = Math.max(lastAcceptedAt ?? requestCapturedAt, requestCapturedAt)
       }
 
-      if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
+      if (
+        lastServerNow === null && lastCapturedAt !== null &&
+        // The response must belong to the latest capture: a newer in-flight
+        // capture stays the floor even when this is the first response.
+        lastCapturedAt <= requestCapturedAt &&
+        lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS
+      ) {
         // The initial capture used an uncorrected clock and was too far ahead to persist.
-        lastCapturedAt = now + offset
+        // Rebase without dropping below a floor the server already accepted.
+        lastCapturedAt = Math.max(now + offset, lastAcceptedAt ?? now + offset)
       }
       lastServerNow = serverNow
     },
