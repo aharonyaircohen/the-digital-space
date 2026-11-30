@@ -420,6 +420,18 @@ assert.equal(missingLesson.status, 404, 'missing lesson returns 404, got ' + mis
 await missingLesson.text()
 console.log('PASS missing course/lesson returns 404 (no soft 404 from route-level loading)')
 
+// Video course: missing lesson query must return real 404 before Suspense commits 200
+const videoCourse = (await make('/api/courses', {title: 'וידאו ' + suffix, state: 'draft', format: 'video'})).doc
+await make('/api/lessons', {
+  title: 'שיעור וידאו', course: videoCourse.id, position: 10,
+  youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+})
+await publish(videoCourse.id)
+await make('/api/enrollments', {course: videoCourse.id, user: learnerUser.id})
+const missingLessonQuery = await fetch(root + '/learn/' + videoCourse.id + '?lesson=' + missingSerial, {headers: {cookie: learnerCookie}, redirect: 'manual'})
+assert.equal(missingLessonQuery.status, 404, 'video course missing lesson query returns 404, got ' + missingLessonQuery.status + ': ' + await missingLessonQuery.text())
+console.log('PASS video course missing lesson query returns 404 (no soft 404 from Suspense skeleton)')
+
 if (webhookSecret) {
   execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
     env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})

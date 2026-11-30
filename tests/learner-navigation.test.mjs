@@ -121,6 +121,24 @@ test('course page wraps content after access checks in Suspense with LearnerLoad
   assert.match(coursePage, /const session = await learnerSession\(/)
   assert.match(coursePage, /const course = await enrolledCourse\(session/)
   assert.match(coursePage, /variant="course"/)
+  // orderedLessons is loaded for every enrolled course before Suspense
+  assert.match(coursePage, /const lessons = await orderedLessons\(session, course\.id\)/)
+  assert.match(coursePage, /const videoLessons = lessons\.flatMap\(/)
+  assert.match(coursePage, /youtubeVideoId\(youtubeUrl\)/)
+  // ?lesson= validation for video courses happens before Suspense boundary
+  assert.match(coursePage, /course\.format === 'video'/)
+  assert.match(coursePage, /explicit !== undefined/)
+  assert.match(coursePage, /typeof explicit !== 'string'/)
+  assert.match(coursePage, /initialLessonId = parseId\(explicit\)/)
+  assert.match(coursePage, /videoLessons\.some\(\(\{id\}\)/)
+  assert.match(coursePage, /notFound\(\)/)
+  // The validation and orderedLessons fetch occur before the return with Suspense
+  const beforeSuspense = coursePage.slice(0, coursePage.indexOf('<Suspense fallback={'))
+  assert.match(beforeSuspense, /const lessons = await orderedLessons\(session, course\.id\)/)
+  assert.match(beforeSuspense, /const videoLessons = lessons\.flatMap\(/)
+  assert.match(beforeSuspense, /if \(course\.format === 'video' && explicit !== undefined\)/)
+  assert.match(beforeSuspense, /initialLessonId = parseId\(explicit\)/)
+  assert.match(beforeSuspense, /if \(!videoLessons\.some\(\(\{id\}\) => id === initialLessonId\)\) notFound\(\)/)
 })
 
 test('lesson page performs all lesson-existence and redirect checks before any Suspense fallback', () => {

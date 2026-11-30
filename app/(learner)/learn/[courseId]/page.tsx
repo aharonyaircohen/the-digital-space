@@ -24,11 +24,15 @@ export const dynamic = 'force-dynamic'
 async function CourseContent({
   session,
   course,
-  explicit,
+  lessons,
+  videoLessons,
+  initialLessonId,
 }: {
   session: Awaited<ReturnType<typeof learnerSession>>
   course: Awaited<ReturnType<typeof enrolledCourse>>
-  explicit: string | string[] | undefined
+  lessons: Awaited<ReturnType<typeof orderedLessons>>
+  videoLessons: Array<{ id: number; title: string; videoId: string }>
+  initialLessonId: number | undefined
 }) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
@@ -39,8 +43,8 @@ async function CourseContent({
   const comparison = survey?.afterSubmitted
     ? await readLearnerSurveyComparison(session.payload.db.pool, session.user, course.id)
     : null
-  const [lessons, progressRows, playbackRows] = await Promise.all([
-    orderedLessons(session, course.id), learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
+  const [progressRows, playbackRows] = await Promise.all([
+    learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
     course.format === 'video'
       ? releasedLessonProgressSnapshot(session.payload.db.pool, session.user.id, [course.id])
       : Promise.resolve({lessons: [] as {lesson_id: number; last_position_seconds: number | null}[]}),
@@ -48,15 +52,6 @@ async function CourseContent({
   const progress = readCourseProgress(progressRows, course.id)
   const playbackSeconds: Record<number, number> = {}
   for (const [lessonId, seconds] of lessonPlaybackSeconds(playbackRows.lessons)) playbackSeconds[lessonId] = seconds
-  const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
-    const videoId = youtubeVideoId(youtubeUrl)
-    return videoId ? [{id, title, videoId}] : []
-  })
-  const initialLessonId = course.format === 'video' && explicit !== undefined
-    ? (typeof explicit === 'string' ? parseId(explicit) : notFound())
-    : undefined
-  if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
-
   const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
   return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
@@ -81,9 +76,31 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     ? `/learn/${id}/${explicit}` : `/learn/${id}`
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
+
+  // Load lessons for every enrolled course before Suspense boundary.
+  const lessons = await orderedLessons(session, course.id)
+  const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
+    const videoId = youtubeVideoId(youtubeUrl)
+    return videoId ? [{id, title, videoId}] : []
+  })
+
+  // Validate ?lesson= query for video courses before Suspense boundary to avoid soft 404.
+  let initialLessonId: number | undefined = undefined
+  if (course.format === 'video' && explicit !== undefined) {
+    if (typeof explicit !== 'string') notFound()
+    initialLessonId = parseId(explicit)
+    if (!videoLessons.some(({id}) => id === initialLessonId)) notFound()
+  }
+
   return (
     <Suspense fallback={<LearnerLoading variant="course" />}>
-      <CourseContent session={session} course={course} explicit={explicit} />
+      <CourseContent
+        session={session}
+        course={course}
+        lessons={lessons}
+        videoLessons={videoLessons}
+        initialLessonId={initialLessonId}
+      />
     </Suspense>
   )
 }
