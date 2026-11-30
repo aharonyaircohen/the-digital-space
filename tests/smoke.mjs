@@ -200,6 +200,19 @@ assert.match(landingHtml, /\/courses\/masa-banishima\/consent/)
 assert.doesNotMatch(landingHtml, /googletagmanager|facebook\.net|pixel/i)
 assert.equal((await query('/courses/not-a-real-course')).status, 404)
 
+for (const [path, title] of [['/login', 'כניסה ללימוד'], ['/purchase/thanks', 'התשלום התקבל']]) {
+  const page = await query(path)
+  assert.equal(page.status, 200, path)
+  const html = await page.text()
+  assert.match(html, new RegExp(title))
+  assert.match(html, /mailto:the\.digital\.reality\.space@gmail\.com/)
+  assert.match(html, /חזרה לדף הקורס/)
+  assert.match(html, /תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי/)
+}
+const noticePage = await query('/login?notice=google_denied')
+assert.equal(noticePage.status, 200)
+assert.match(await noticePage.text(), /לא מצאנו הרשמה לכתובת הזו/)
+
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)
 const consentHtml = await consentPage.text()

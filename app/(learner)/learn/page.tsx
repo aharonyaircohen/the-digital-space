@@ -6,6 +6,7 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { AccessNoticeCard } from '../_components/auth-card'
 import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
 import { courseArt } from '../_components/course-art'
@@ -46,11 +47,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
       <PageHeading title="הקורסים שלי" />
       {privatePreview && <Button href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
     </Box>
-    {denied && (
-      <LibraryState title="אין גישה לקורס בחשבון הזה" kind="access">
-        כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.
-      </LibraryState>
-    )}
+    {denied && <AccessNoticeCard><LogoutButton reauthenticate /></AccessNoticeCard>}
     {!docs.length && !denied && (
       <LibraryState title="עדיין אין לך קורסים פתוחים" kind="empty">
         אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.

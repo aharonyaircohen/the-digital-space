@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import {
+  authCopy, coursePageHref, helpEmail, helpMailto, loginNotice, loginView, noAccessView, safetyNotice, thanksView,
+} from '../app/(learner)/_components/auth-notices.ts'
+
+const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+
+test('shared copy keeps the existing Hebrew wording verbatim', () => {
+  assert.equal(authCopy.googleDenied, 'לא מצאנו הרשמה לכתובת הזו. אם שילמת עם כתובת אחרת, פנה אלינו ונעדכן.')
+  assert.equal(authCopy.googleRetry, 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב.')
+  assert.equal(authCopy.loginTitle, 'כניסה ללימוד')
+  assert.equal(authCopy.loginGoogleSubtitle, 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.')
+  assert.equal(authCopy.loginPasswordSubtitle, 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.')
+  assert.equal(authCopy.googleUnavailable, 'הכניסה עם Google אינה זמינה כרגע.')
+  assert.equal(authCopy.thanksTitle, 'התשלום התקבל')
+  assert.equal(authCopy.thanksSubtitle, 'היכנסו עם חשבון Google באותה כתובת אימייל שהזנתם בתשלום.')
+  assert.equal(authCopy.noAccessTitle, 'אין גישה לקורס בחשבון הזה')
+  assert.equal(authCopy.noAccessBody, 'כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.')
+  assert.equal(authCopy.googleButton, 'כניסה עם Google')
+  assert.equal(authCopy.backToCourse, 'חזרה לדף הקורס')
+  assert.equal(helpEmail, 'the.digital.reality.space@gmail.com')
+  assert.equal(helpMailto, 'mailto:the.digital.reality.space@gmail.com')
+  assert.equal(coursePageHref, '/courses/masa-banishima')
+  assert.equal(safetyNotice, 'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי')
+  // R5 extends the denied wording later; U3 must leave this sentence untouched.
+  assert.doesNotMatch(authCopy.googleDenied, /אם שילמת עם כתובת אחרת, צריך להיכנס/)
+})
+
+test('login notices resolve only from the two agreed query values', () => {
+  assert.equal(loginNotice('google_denied'), authCopy.googleDenied)
+  assert.equal(loginNotice('google_retry'), authCopy.googleRetry)
+  assert.equal(loginNotice(undefined), null)
+  assert.equal(loginNotice('something_else'), null)
+})
+
+test('every auth state has a next step, the help mailto and the back link where required', () => {
+  const login = loginView({google: true, passwordAllowed: false})
+  const denied = loginView({notice: 'google_denied', google: true, passwordAllowed: false})
+  const retry = loginView({notice: 'google_retry', google: true, passwordAllowed: false})
+  const paid = thanksView(true)
+  const fallback = thanksView(false)
+  const access = noAccessView()
+  const states = [login, denied, retry, paid, fallback, access]
+
+  for (const state of states) {
+    assert.equal(state.helpMailto, helpMailto)
+    assert.ok(state.nextStep, 'no state is a dead end')
+  }
+  for (const state of [login, denied, retry, paid, fallback]) assert.equal(state.backHref, coursePageHref)
+
+  assert.equal(login.nextStep, 'google')
+  assert.equal(login.subtitle, authCopy.loginGoogleSubtitle)
+  assert.equal(denied.nextStep, 'google')
+  assert.equal(denied.notice, authCopy.googleDenied)
+  assert.equal(retry.nextStep, 'google')
+  assert.equal(retry.notice, authCopy.googleRetry)
+  assert.equal(paid.nextStep, 'google')
+  assert.equal(paid.title, authCopy.thanksTitle)
+  assert.equal(paid.subtitle, authCopy.thanksSubtitle)
+  assert.equal(fallback.nextStep, 'login')
+  assert.equal(fallback.loginHref, '/login')
+  assert.equal(access.nextStep, 'reauthenticate')
+  assert.equal(access.title, authCopy.noAccessTitle)
+  assert.equal(access.body, authCopy.noAccessBody)
+})
+
+test('local login keeps its password and unconfigured fallbacks on the branded card', () => {
+  const password = loginView({google: false, passwordAllowed: true})
+  assert.equal(password.nextStep, 'password')
+  assert.equal(password.subtitle, authCopy.loginPasswordSubtitle)
+  assert.equal(password.google, false)
+  assert.equal(password.password, true)
+  assert.equal(password.helpMailto, helpMailto)
+  assert.equal(password.backHref, coursePageHref)
+
+  const unavailable = loginView({google: false, passwordAllowed: false})
+  assert.equal(unavailable.nextStep, 'help')
+  assert.equal(unavailable.subtitle, null)
+  assert.equal(unavailable.unavailableNotice, authCopy.googleUnavailable)
+  assert.equal(unavailable.helpMailto, helpMailto)
+  assert.equal(unavailable.backHref, coursePageHref)
+})
+
+test('pages and shared components wire the card, notices, contact and next steps', () => {
+  const loginPage = source('app/(learner)/login/page.tsx')
+  assert.match(loginPage, /<PortalFrame centered>/)
+  assert.match(loginPage, /<AuthCard title=\{view\.title\} subtitle=\{view\.subtitle\} notice=\{view\.notice \?\? view\.unavailableNotice\}>/)
+  assert.match(loginPage, /authCopy\.googleButton/)
+  assert.match(loginPage, /<LoginForm destination=\{requested\} \/>/)
+  assert.match(loginPage, /view\.unavailableNotice/)
+
+  const thanksPage = source('app/(learner)/purchase/thanks/page.tsx')
+  assert.match(thanksPage, /<PortalFrame centered>/)
+  assert.match(thanksPage, /<AuthCard title=\{view\.title\} subtitle=\{view\.subtitle\}>/)
+  assert.match(thanksPage, /authCopy\.googleButton/)
+  assert.match(thanksPage, /href=\{view\.loginHref\}/)
+
+  const card = source('app/(learner)/_components/auth-card.tsx')
+  assert.match(card, /role="status"/)
+  assert.match(card, /borderInlineStart: '3px solid var\(--gold\)'/)
+  assert.match(card, /export function AuthNotice\([\s\S]*?<AuthHelpLine \/>/)
+  assert.match(card, /<Link href=\{helpMailto\}/)
+  assert.match(card, /\{helpEmail\}/)
+  assert.match(card, /<Link href=\{coursePageHref\}/)
+  assert.match(card, /\{authCopy\.backToCourse\}/)
+  assert.match(card, /maxWidth: 480/)
+
+  const learnPage = source('app/(learner)/learn/page.tsx')
+  assert.match(learnPage, /<AccessNoticeCard><LogoutButton reauthenticate \/><\/AccessNoticeCard>/)
+  assert.doesNotMatch(learnPage, /kind="access"/)
+
+  assert.match(source('app/(learner)/_components/site-footer.tsx'), /\{safetyNotice\}/)
+})
