@@ -16,6 +16,9 @@ import { learnerCourseProgress, readCourseProgress } from '../../../progress/pos
 import { ProgressMeter } from '../_components/progress-meter'
 import { youtubeVideoId } from '../../../collections/youtube-url'
 
+
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = { title: 'הקורסים שלי' }
 
 export default async function LearnPage({searchParams}: {searchParams: Promise<{notice?: string}>}) {

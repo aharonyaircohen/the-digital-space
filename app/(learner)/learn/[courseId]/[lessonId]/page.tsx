@@ -14,6 +14,9 @@ import { LessonProgress } from '../../../_components/lesson-progress'
 import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
 
+
+export const dynamic = 'force-dynamic'
+
 export default async function LessonPage({ params }: { params: Promise<{ courseId: string; lessonId: string }> }) {
   const ids = await params
   const courseId = parseId(ids.courseId)
