@@ -23,7 +23,7 @@ test('shared copy keeps the existing Hebrew wording verbatim', () => {
   assert.equal(helpEmail, 'the.digital.reality.space@gmail.com')
   assert.equal(helpMailto, 'mailto:the.digital.reality.space@gmail.com')
   assert.equal(coursePageHref, '/courses/masa-banishima')
-  assert.equal(safetyNotice, 'תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי')
+  assert.equal(safetyNotice, 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי')
   // R5 extends the denied wording later; U3 must leave this sentence untouched.
   assert.doesNotMatch(authCopy.googleDenied, /אם שילמת עם כתובת אחרת, צריך להיכנס/)
 })

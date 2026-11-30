@@ -43,7 +43,7 @@ export default function WelcomePage() {
     </main>
     <footer className="footer"><div className="frame">
       <a className="brand" href={landingPath}><img src={landingAsset('mark.svg')} width="30" height="30" alt="" />מסע בנשימה</a>
-      <small>תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.</small>
+      <small>עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.</small>
     </div></footer>
   </>
 }

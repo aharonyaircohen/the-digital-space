@@ -183,8 +183,8 @@ test('safety wording in landing/site.ts is unchanged', () => {
 test('landing footer still contains exact sentence', () => {
   assert.ok(page.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should have new exact sentence')
   assert.ok(!page.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Landing footer should not contain old sentence')
-  assert.ok(welcomePage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Welcome footer should have old exact sentence')
-  assert.ok(consentPage.includes('תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי.'), 'Consent footer should have old exact sentence')
+  assert.ok(welcomePage.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'), 'Welcome footer should have the new exact sentence')
+  assert.ok(consentPage.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'), 'Consent footer should have the new exact sentence')
 })
 
 test('consent page has required unchecked safety checkbox', () => {
