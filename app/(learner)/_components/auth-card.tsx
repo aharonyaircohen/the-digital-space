@@ -18,13 +18,15 @@ const nightSurface = {
   '--mui-palette-text-primary': 'var(--on-night)',
   '--mui-palette-text-secondary': 'var(--on-night-muted)',
   '--mui-palette-divider': 'var(--line)',
+  // MuiPaper/MuiCard theme overrides set this to the paper (terra) token; night controls need the gold ring.
+  '--focus': 'var(--gold)',
   '& .MuiTypography-colorTextSecondary': { color: 'var(--on-night-muted)' },
   '& .MuiLink-root': { color: 'var(--gold)' },
   '& .MuiButton-root:not(.MuiButton-contained)': { color: 'var(--on-night)' },
   '& .MuiButton-outlined': { borderColor: 'var(--line)', color: 'var(--on-night)' },
 } as const
 
-export function AuthNotice({ children }: { children: ReactNode }) {
+export function AuthNotice({ children, showHelp = true }: { children: ReactNode; showHelp?: boolean }) {
   return <Box role="status" sx={{
     p: 1.75, bgcolor: 'var(--night-3)', color: 'var(--on-night)',
     border: '1px solid var(--line)', borderInlineStart: '3px solid var(--gold)',
@@ -32,7 +34,7 @@ export function AuthNotice({ children }: { children: ReactNode }) {
   }}>
     <Stack spacing={1}>
       <Typography component="p" sx={{ m: 0, lineHeight: 1.55 }}>{children}</Typography>
-      <AuthHelpLine />
+      {showHelp && <AuthHelpLine />}
     </Stack>
   </Box>
 }
@@ -55,8 +57,8 @@ export function AuthBackToCourse() {
   </Box>
 }
 
-export function AuthCard({ title, subtitle, notice, children }: {
-  title: string; subtitle?: string | null; notice?: string | null; children: ReactNode
+export function AuthCard({ title, subtitle, notice, secondaryNotice, children }: {
+  title: string; subtitle?: string | null; notice?: string | null; secondaryNotice?: string | null; children: ReactNode
 }) {
   return <Card component="section" aria-labelledby="auth-card-title" variant="outlined" sx={{
     ...nightSurface, width: '100%', maxWidth: 480,
@@ -69,9 +71,10 @@ export function AuthCard({ title, subtitle, notice, children }: {
           }}>{title}</Typography>
           {subtitle && <Typography sx={{ mt: 1, color: 'var(--on-night-muted)' }}>{subtitle}</Typography>}
         </Box>
-        {notice && <AuthNotice>{notice}</AuthNotice>}
+        {notice && <AuthNotice showHelp={!secondaryNotice}>{notice}</AuthNotice>}
+        {secondaryNotice && <AuthNotice>{secondaryNotice}</AuthNotice>}
         {children}
-        {!notice && <AuthHelpLine />}
+        {!notice && !secondaryNotice && <AuthHelpLine />}
         <AuthBackToCourse />
       </Stack>
     </CardContent>
@@ -90,6 +93,7 @@ export function AccessNoticeCard({ children }: { children: ReactNode }) {
         }}>{view.title}</Typography>
         <AuthNotice>{view.body}</AuthNotice>
         {children}
+        <AuthBackToCourse />
       </Stack>
     </CardContent>
   </Card>

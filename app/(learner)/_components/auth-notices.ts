@@ -63,5 +63,6 @@ export function noAccessView() {
     body: authCopy.noAccessBody,
     nextStep: 'reauthenticate',
     helpMailto,
+    backHref: coursePageHref,
   }
 }

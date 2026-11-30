@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Button from '@mui/material/Button'
+import Paper from '@mui/material/Paper'
 import { googleConfig, learnerReturn } from '../../../auth/google-config'
 import { appEnvironment } from '../../../staging/environment'
 import { AuthCard } from '../_components/auth-card'
@@ -17,12 +18,16 @@ export default async function LoginPage({searchParams}: {searchParams: Promise<{
     google: Boolean(googleConfig()),
     passwordAllowed: appEnvironment() !== 'production',
   })
+  const primaryNotice = view.notice ?? view.unavailableNotice
+  const secondaryNotice = view.notice && view.unavailableNotice ? view.unavailableNotice : null
   return <PortalFrame centered>
-    <AuthCard title={view.title} subtitle={view.subtitle} notice={view.notice ?? view.unavailableNotice}>
+    <AuthCard title={view.title} subtitle={view.subtitle} notice={primaryNotice} secondaryNotice={secondaryNotice}>
       {view.google && <form method="post" action={'/auth/google/attempt?next=' + encodeURIComponent(requested)}>
         <Button variant="contained" type="submit" fullWidth>{authCopy.googleButton}</Button>
       </form>}
-      {view.password && <LoginForm destination={requested} />}
+      {view.password && <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 'var(--r-md)' }}>
+        <LoginForm destination={requested} />
+      </Paper>}
     </AuthCard>
   </PortalFrame>
 }

@@ -64,6 +64,7 @@ test('every auth state has a next step, the help mailto and the back link where 
   assert.equal(access.nextStep, 'reauthenticate')
   assert.equal(access.title, authCopy.noAccessTitle)
   assert.equal(access.body, authCopy.noAccessBody)
+  assert.equal(access.backHref, coursePageHref)
 })
 
 test('local login keeps its password and unconfigured fallbacks on the branded card', () => {
@@ -83,12 +84,38 @@ test('local login keeps its password and unconfigured fallbacks on the branded c
   assert.equal(unavailable.backHref, coursePageHref)
 })
 
+test('login shows the query notice and the unavailable message together, with one help line', () => {
+  for (const query of ['google_denied', 'google_retry']) {
+    const view = loginView({notice: query, google: false, passwordAllowed: false})
+    assert.ok(view.notice, `${query} must keep its own notice`)
+    assert.equal(view.unavailableNotice, authCopy.googleUnavailable)
+  }
+
+  const loginPage = source('app/(learner)/login/page.tsx')
+  assert.match(loginPage, /const primaryNotice = view\.notice \?\? view\.unavailableNotice/)
+  assert.match(loginPage, /const secondaryNotice = view\.notice && view\.unavailableNotice \? view\.unavailableNotice : null/)
+  assert.match(loginPage, /notice=\{primaryNotice\} secondaryNotice=\{secondaryNotice\}/)
+
+  const card = source('app/(learner)/_components/auth-card.tsx')
+  assert.match(card, /\{notice && <AuthNotice showHelp=\{!secondaryNotice\}>\{notice\}<\/AuthNotice>\}/)
+  assert.match(card, /\{secondaryNotice && <AuthNotice>\{secondaryNotice\}<\/AuthNotice>\}/)
+  assert.match(card, /\{!notice && !secondaryNotice && <AuthHelpLine \/>\}/)
+})
+
+test('no_access has a back link alongside contact and reauthentication', () => {
+  assert.equal(noAccessView().backHref, coursePageHref)
+  const card = source('app/(learner)/_components/auth-card.tsx')
+  assert.match(card, /export function AccessNoticeCard\([\s\S]*?<AuthNotice>\{view\.body\}<\/AuthNotice>[\s\S]*?\{children\}[\s\S]*?<AuthBackToCourse \/>/)
+  assert.match(card, /<Link href=\{helpMailto\}/)
+  assert.match(source('app/(learner)/learn/page.tsx'), /<AccessNoticeCard><LogoutButton reauthenticate \/><\/AccessNoticeCard>/)
+})
+
 test('pages and shared components wire the card, notices, contact and next steps', () => {
   const loginPage = source('app/(learner)/login/page.tsx')
   assert.match(loginPage, /<PortalFrame centered>/)
-  assert.match(loginPage, /<AuthCard title=\{view\.title\} subtitle=\{view\.subtitle\} notice=\{view\.notice \?\? view\.unavailableNotice\}>/)
+  assert.match(loginPage, /<AuthCard title=\{view\.title\} subtitle=\{view\.subtitle\} notice=\{primaryNotice\} secondaryNotice=\{secondaryNotice\}>/)
   assert.match(loginPage, /authCopy\.googleButton/)
-  assert.match(loginPage, /<LoginForm destination=\{requested\} \/>/)
+  assert.match(loginPage, /<Paper variant="outlined"[\s\S]*?<LoginForm destination=\{requested\} \/>/)
   assert.match(loginPage, /view\.unavailableNotice/)
 
   const thanksPage = source('app/(learner)/purchase/thanks/page.tsx')
@@ -100,6 +127,7 @@ test('pages and shared components wire the card, notices, contact and next steps
   const card = source('app/(learner)/_components/auth-card.tsx')
   assert.match(card, /role="status"/)
   assert.match(card, /borderInlineStart: '3px solid var\(--gold\)'/)
+  assert.match(card, /'--focus': 'var\(--gold\)'/)
   assert.match(card, /export function AuthNotice\([\s\S]*?<AuthHelpLine \/>/)
   assert.match(card, /<Link href=\{helpMailto\}/)
   assert.match(card, /\{helpEmail\}/)

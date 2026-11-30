@@ -1,6 +1,7 @@
 /**
- * Local Chromium check for keyboard-focused MUI button rings and the mobile
- * drawer's scroll clip. Not part of `npm run test:unit` (no Playwright in CI).
+ * Local Chromium check for keyboard-focused MUI button rings, the mobile
+ * drawer's scroll clip, and the branded auth night card. Not part of
+ * `npm run test:unit` (no Playwright in CI).
  *
  * Dependencies are resolved locally only, in this order:
  *   playwright-core: PLAYWRIGHT_CORE (module path or package directory), then
@@ -14,13 +15,15 @@
  *
  * If either dependency is missing, this local-only check exits 1 with setup
  * instructions. Set SKIP_CHROME_FOCUS=1 to skip it with exit 0 instead.
- * Screenshots of the focused drawer links are written only when
- * U2_FOCUS_SCREENSHOT_DIR is set (never to ux-review by default).
+ * Screenshots of focused links are written only when U2_FOCUS_SCREENSHOT_DIR
+ * is set (never to ux-review by default).
  *
  * Asserts Tab-focused buttons have outline-style != none:
  *   paper: terra #8c482b, night: gold #f1b875
  * and that the mobile nav's rings fit inside the nav clip: first/last on a
  * short list, and every link while Tab scrolls a 390x500 overflowing list.
+ * The auth card's Google button, help/back links and reauthenticate button
+ * must be gold on night, while a TextField in its paper inset keeps the terra notched border.
  */
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync } from 'node:fs'
@@ -122,10 +125,11 @@ const tokensCss = await readFile(join(root, 'app/tokens.css'), 'utf8')
 await writeFile(entry, `
 import { mount as mountContrast } from ${JSON.stringify(join(root, 'tests/learner-theme-contrast-fixture.tsx'))}
 import { mount as mountNav, learnerMobileNavTriggerId } from ${JSON.stringify(join(root, 'tests/learner-theme-nav-fixture.tsx'))}
+import { mount as mountAuth } from ${JSON.stringify(join(root, 'tests/auth-card-focus-fixture.tsx'))}
 const style = document.createElement('style')
 style.textContent = ${JSON.stringify(tokensCss)}
 document.head.append(style)
-globalThis.__U2_FIXTURES = { mountContrast, mountNav, learnerMobileNavTriggerId }
+globalThis.__U2_FIXTURES = { mountContrast, mountNav, mountAuth, learnerMobileNavTriggerId }
 `)
 await esbuild.build({
   absWorkingDir: root,
@@ -208,8 +212,48 @@ async function navLinkRing(page, { label, index }) {
   }, { label, index })
 }
 
+async function tabTo(page, testId) {
+  const handle = page.locator(`[data-testid="${testId}"]`)
+  await handle.focus()
+  // Re-enter via keyboard so Chromium applies :focus-visible and MUI adds Mui-focusVisible.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
+  assert.equal(focused, testId, `expected focus on ${testId}, got ${focused}`)
+}
+
+async function ring(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)
+    const s = getComputedStyle(el)
+    return {
+      outlineStyle: s.outlineStyle,
+      outlineColor: s.outlineColor,
+      outlineWidth: s.outlineWidth,
+      outlineOffset: s.outlineOffset,
+      className: el.className,
+    }
+  }, testId)
+}
+
+async function inputNotch(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)
+    const root = el?.closest('.MuiOutlinedInput-root') || el
+    const notch = root?.querySelector('.MuiOutlinedInput-notchedOutline')
+    const border = getComputedStyle(notch || root)
+    return {
+      borderColor: border.borderColor,
+      focused: root?.classList.contains('Mui-focused') ?? false,
+      className: root?.className ?? '',
+    }
+  }, testId)
+}
+
 let night
 let paper
+let authRings = []
+let authPassword
 let firstNav
 let lastNav
 let overflowLinkCount = 0
@@ -226,34 +270,33 @@ try {
   await page.waitForSelector('[data-testid="night-button"]')
   await page.waitForSelector('[data-testid="paper-text-button"]')
 
-  async function tabTo(testId) {
-    const handle = page.locator(`[data-testid="${testId}"]`)
-    await handle.focus()
-    // Re-enter via keyboard so Chromium applies :focus-visible and MUI adds Mui-focusVisible.
-    await page.keyboard.press('Shift+Tab')
-    await page.keyboard.press('Tab')
-    const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
-    assert.equal(focused, testId, `expected focus on ${testId}, got ${focused}`)
-  }
-
-  async function ring(testId) {
-    return page.evaluate((id) => {
-      const el = document.querySelector(`[data-testid="${id}"]`)
-      const s = getComputedStyle(el)
-      return {
-        outlineStyle: s.outlineStyle,
-        outlineColor: s.outlineColor,
-        outlineWidth: s.outlineWidth,
-        className: el.className,
-      }
-    }, testId)
-  }
-
-  await tabTo('night-button')
-  night = await ring('night-button')
-  await tabTo('paper-text-button')
-  paper = await ring('paper-text-button')
+  await tabTo(page, 'night-button')
+  night = await ring(page, 'night-button')
+  await tabTo(page, 'paper-text-button')
+  paper = await ring(page, 'paper-text-button')
   await ctx.close()
+
+  // Branded auth card: night controls use gold; the password field inside the paper inset uses terra.
+  const authCtx = await browser.newContext({ viewport: { width: 800, height: 900 }, locale: 'he-IL' })
+  const authPage = await authCtx.newPage()
+  authPage.on('pageerror', err => console.error('pageerror (auth)', err.message))
+  await authPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await authPage.evaluate(() => globalThis.__U2_FIXTURES.mountAuth(document.getElementById('root')))
+  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button', 'auth-password-input']) {
+    await authPage.waitForSelector(`[data-testid="${testId}"]`)
+  }
+  // Reauthentication and the password submit are disabled until hydration finishes.
+  await authPage.waitForFunction(() => !document.querySelector('[data-testid="auth-reauthenticate-button"]')?.hasAttribute('disabled'))
+
+  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button']) {
+    await tabTo(authPage, testId)
+    authRings.push({ testId, ...await ring(authPage, testId) })
+  }
+  await maybeScreenshot(authPage, 'auth-night-focus.png')
+  await tabTo(authPage, 'auth-password-input')
+  authPassword = await inputNotch(authPage, 'auth-password-input')
+  await maybeScreenshot(authPage, 'auth-paper-field-focus.png')
+  await authCtx.close()
 
   // Real MobileLearnerNav at a 390px phone viewport.
   const navCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })
@@ -356,6 +399,20 @@ assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outl
 assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
 assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
 
+for (const measured of authRings) {
+  assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
+  assert.ok(sameColor(measured.outlineColor, '#f1b875'),
+    `${measured.testId} ring should be gold #f1b875, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
+  assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
+}
+assert.equal(authRings.length, 4, `measured all four night auth controls, got ${authRings.length}`)
+
+// MUI TextFields use the notched outline border, not the 3px :focus-visible ring.
+assert.ok(authPassword.focused, `paper-inset field should be Mui-focused, class=${authPassword.className}`)
+assert.ok(sameColor(authPassword.borderColor, '#8c482b'),
+  `paper-inset field border should stay terra #8c482b, got ${authPassword.borderColor} (class=${authPassword.className})`)
+
 for (const ring of [firstNav, lastNav, ...overflowRings]) {
   assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
   assert.notEqual(ring.outlineStyle, 'none', `${ring.label} outline-style is ${ring.outlineStyle}`)
@@ -366,4 +423,4 @@ for (const ring of [firstNav, lastNav, ...overflowRings]) {
 
 assert.equal(overflowRings.length, overflowLinkCount, `tabbed all overflowing links, got ${overflowRings.length} of ${overflowLinkCount}`)
 const middle = overflowRings[Math.floor(overflowLinkCount / 2)]
-console.log('ok', { night, paper, firstNav, lastNav, overflowLinkCount, middle })
+console.log('ok', { night, paper, authRings, authPassword, firstNav, lastNav, overflowLinkCount, middle })
