@@ -1,5 +1,6 @@
 import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
+import { releasedToLearnersSql } from '../collections/lesson-visibility'
 import { encodeStudentCsv } from '../students/csv'
 import { progressActions, progressTotals, type ProgressAction } from './domain'
 import { writeProgress } from './postgres'
@@ -60,7 +61,7 @@ const report: Endpoint['handler'] = async req => {
       SELECT count(*)::int AS total, count(*) FILTER (WHERE p.status='completed')::int AS completed,
         max(p.updated_at) AS last_activity
       FROM lessons l LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=s.user_id
-      WHERE l.course_id=s.course_id AND l.state='published'
+      WHERE l.course_id=s.course_id AND ${releasedToLearnersSql}
     ) a ORDER BY s.label,s.user_id,s.course_id`, [id, exporting ? null : 51, exporting ? 0 : (page - 1) * 50])
   const mapped = rows.map(row => ({
     id: scope === 'course' ? row.user_id : row.course_id, label: row.label,
