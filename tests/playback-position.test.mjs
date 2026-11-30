@@ -59,11 +59,11 @@ test('the playback clock rebases a far-future first capture and stays monotonic'
   const localNow = 100_000
   const serverNow = 50_000
   assert.equal(clock.capture(localNow), localNow)
-  clock.sync(serverNow, localNow)
+  clock.sync(serverNow, localNow, null)
   assert.equal(clock.capture(localNow), serverNow + 1)
   assert.equal(clock.capture(localNow), serverNow + 2)
   // A delayed response with an older server sample must not move the offset.
-  clock.sync(serverNow - 100, localNow + 200)
+  clock.sync(serverNow - 100, localNow + 200, null)
   assert.equal(clock.capture(localNow + 1_000), serverNow + 1_000)
 })
 
@@ -71,9 +71,9 @@ test('learning the offset preserves the last capture when it is within the allow
   const clock = createPlaybackCaptureClock()
   const localNow = 100_000
   assert.equal(clock.capture(localNow), localNow)
-  clock.sync(localNow - CAPTURE_CLOCK_SKEW_MS, localNow)
+  clock.sync(localNow - CAPTURE_CLOCK_SKEW_MS, localNow, null)
   assert.equal(clock.capture(localNow), localNow + 1)
-  clock.sync(localNow, localNow + CAPTURE_CLOCK_SKEW_MS + 5_000)
+  clock.sync(localNow, localNow + CAPTURE_CLOCK_SKEW_MS + 5_000, null)
   assert.equal(clock.capture(localNow + CAPTURE_CLOCK_SKEW_MS + 5_000), localNow + 2)
 })
 
@@ -151,7 +151,7 @@ test('video course keeps the newest captured position for a player remount', () 
   assert.match(player, /onPositionRef\.current\(lessonId, seconds\)/)
   assert.match(video, /const \[captureClock\] = useState\(createPlaybackCaptureClock\)/)
   assert.match(player, /captureClock\.capture\(now\)/)
-  assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\)\)/)
+  assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\), result\.persistedCapturedAt\)/)
   assert.match(player, /body: JSON\.stringify\(\{courseId, lessonId, positionSeconds: seconds, capturedAt\}\)/)
 })
 
@@ -208,10 +208,12 @@ test('the playback clock recovers after a rejected future capture post-first-syn
   const clock = createPlaybackCaptureClock()
   const localNow = 100_000
   const serverNow = 100_000
+  const serverNowIso = new Date(serverNow).toISOString()
+  const serverNowPlus10kIso = new Date(serverNow + 10_000).toISOString()
 
   // First capture and sync (initial calibration)
   assert.equal(clock.capture(localNow), localNow)
-  clock.sync(serverNow, localNow)
+  clock.sync(serverNow, localNow, serverNowIso)
   // After first sync, clock is calibrated
   assert.equal(clock.capture(localNow), serverNow + 1)
 
@@ -223,24 +225,26 @@ test('the playback clock recovers after a rejected future capture post-first-syn
   // Client receives serverNow in response and calls sync. The last accepted
   // capture was serverNow, so recovery must land on that floor, not on the
   // rejected 160000 value.
-  clock.sync(serverNow, jumpedLocalNow)
+  clock.sync(serverNow, jumpedLocalNow, serverNowIso)
   const nextCapture = clock.capture(jumpedLocalNow)
   assert.equal(nextCapture, serverNow + 1)
   const laterCapture = clock.capture(jumpedLocalNow + 1_000)
   assert.equal(laterCapture, serverNow + 1_000)
 
   // After another sync with advanced server time, captures continue correctly
-  clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000)
+  clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000, serverNowPlus10kIso)
   const afterSyncCapture = clock.capture(jumpedLocalNow + 11_000)
   assert.ok(afterSyncCapture > laterCapture, 'captures must stay ordered after subsequent sync')
 })
 
 test('recovery keeps the last accepted capture as the floor, not a rejected future capture', () => {
   const clock = createPlaybackCaptureClock()
+  const cap125kIso = new Date(125_000).toISOString()
+  const cap125k1Iso = new Date(125_001).toISOString()
 
   // A capture 25s ahead of the server is still inside the allowed skew and is accepted.
   assert.equal(clock.capture(125_000), 125_000)
-  clock.sync(100_000, 125_000)
+  clock.sync(100_000, 125_000, cap125kIso)
 
   // After a local clock jump the next capture is 65s ahead of the server and is rejected.
   assert.equal(clock.capture(190_000), 165_000)
@@ -248,12 +252,12 @@ test('recovery keeps the last accepted capture as the floor, not a rejected futu
 
   // The rejected response carries an advanced (but still lagging) server clock.
   // Recovery must not rebase to 101000 or the next save would be stuck below 125000.
-  clock.sync(101_000, 190_000)
+  clock.sync(101_000, 190_000, cap125kIso)
   assert.equal(clock.capture(190_000), 125_001)
   assert.equal(clock.capture(190_001), 125_002)
 
   // A later accepted capture raises the floor, while a later sync keeps captures ordered.
-  clock.sync(110_000, 200_000)
+  clock.sync(110_000, 200_000, cap125k1Iso)
   assert.ok(clock.capture(200_000) > 125_002)
 })
 
@@ -305,7 +309,9 @@ test('the player gates saves until the initial resume seek settles', () => {
   assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current < start - 1 : current > 1\)/)
   assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?armResumeSettle\(\)/)
   assert.match(player, /if \(seekPending && resumeReached\(\)\) settleResume\(\)/)
-  assert.match(player, /if \(resumeReached\(\) \|\| \(current === null && playingOrPaused\)\) settleResume\(\)/)
+  // armResumeSettle settles immediately when resume reached OR time unavailable but playing/paused.
+  // Otherwise starts bounded recovery when playing/paused with concrete time.
+  assert.match(player, /if \(resumeReached\(\) \|\| \(current === null && playingOrPaused\)\) \{[\s\S]*?settleResume\(\)[\s\S]*?\} else if \(playingOrPaused && current !== null\) \{/)
   // Every flush path goes through the gate, including pagehide and pause.
   assert.match(player, /const flush = \(\) => save\(true\)/)
   assert.match(player, /if \(document\.visibilityState === 'hidden'\) flush\(\)/)
@@ -338,4 +344,54 @@ test('video course cancels auto-next on PLAYING only when an overlay is pending'
   assert.match(video, /onPlaying=\{cancelAutoNextIfPending\}/)
   assert.doesNotMatch(video, /onPlaying=\{cancelAutoNextAndRestoreFocus\}/)
   assert.match(video, /const cancelAutoNextIfPending = useCallback\(\(\) => \{[\s\S]*?if \(autoNext\) cancelAutoNextAndRestoreFocus\(\)/)
+})
+
+test('the player opens saves after bounded recovery when seek never lands but playback advances', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // armResumeSettle starts a bounded recovery when seekPending and playingOrPaused with concrete time
+  assert.match(player, /if \(playingOrPaused && current !== null\) \{[\s\S]*?if \(!playbackAdvancing\) \{[\s\S]*?playbackAdvancing = true/)
+  // trackAdvancement increments advancingTicks on increasing currentTime
+  assert.match(player, /const trackAdvancement = \(current: number\) => \{[\s\S]*?if \(lastSeenTime !== null && current > lastSeenTime\) \{[\s\S]*?advancingTicks\+\+[\s\S]*?if \(advancingTicks >= ADVANCING_TICKS_REQUIRED\) \{[\s\S]*?settleResume\(\)/)
+  // ADVANCING_TICKS_REQUIRED is 2
+  assert.match(player, /const ADVANCING_TICKS_REQUIRED = 2/)
+  // PLAYING_ADVANCE_TIMEOUT_MS provides a time-based fallback
+  assert.match(player, /const PLAYING_ADVANCE_TIMEOUT_MS = 5_000/)
+  // The interval calls trackAdvancement when seekPending
+  assert.match(player, /if \(seekPending\) \{[\s\S]*?if \(resumeReached\(\)\) settleResume\(\)[\s\S]*?else \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current !== null\) trackAdvancement\(current\)/)
+})
+
+test('the playback clock ignores stale responses with older persistedCapturedAt', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+
+  // First capture and sync with persisted capture at 100000
+  assert.equal(clock.capture(localNow), localNow)  // 100000
+  clock.sync(100_000, localNow, 100_000)
+  // offset = 0, lastCapturedAt = 100001, lastAcceptedAt = 100000, lastPersistedCapturedAt = 100000
+  assert.equal(clock.capture(localNow), 100_001)
+
+  // Second capture and sync with newer persisted capture at 110000
+  assert.equal(clock.capture(localNow + 1_000), 101_000)  // 101000
+  clock.sync(101_000, localNow + 1_000, 110_000)
+  // offset = 0, lastCapturedAt = 101000, lastAcceptedAt = 110000, lastPersistedCapturedAt = 110000
+  assert.equal(clock.capture(localNow + 2_000), 102_000)  // 102000
+
+  // Stale response arrives with older persisted capture (100000)
+  // Must not lower the floor or offset
+  clock.sync(100_500, localNow + 500, 100_000)
+  // Next capture should continue normally (offset unchanged)
+  const nextCapture = clock.capture(localNow + 3_000)
+  assert.equal(nextCapture, 103_000, 'stale response must not lower the capture floor or offset')
+
+  // Stale response with newer serverNow but older persistedCapturedAt (105000 < 110000)
+  clock.sync(102_000, localNow + 4_000, 105_000)
+  const afterStale = clock.capture(localNow + 5_000)
+  assert.equal(afterStale, 105_000, 'stale response must not lower the capture floor or offset')
+
+  // Fresh response with newer persistedCapturedAt (115000 > 110000) is processed
+  clock.sync(103_000, localNow + 6_000, 115_000)
+  // offset = 103000 - 106000 = -3000
+  // lastPersistedCapturedAt = 115000, lastAcceptedAt = 115000
+  const afterFresh = clock.capture(localNow + 7_000)  // nextCaptureTimestamp(105000, 107000 - 3000) = nextCaptureTimestamp(105000, 104000) = 105001
+  assert.equal(afterFresh, 105_001, 'fresh response updates offset and floor')
 })

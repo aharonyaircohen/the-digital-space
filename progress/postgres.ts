@@ -171,10 +171,14 @@ export async function writePlaybackPosition(
     const serverNow = Date.now()
     const at = new Date(serverNow).toISOString()
     const storedPosition = async () => {
-      const stored = await db.query<{last_position_seconds: number | null}>(
-        'SELECT last_position_seconds FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2',
+      const stored = await db.query<{last_position_seconds: number | null, last_position_captured_at: Date | null}>(
+        'SELECT last_position_seconds, last_position_captured_at FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2',
         [actor.id, lessonId])
-      return {lastPositionSeconds: stored.rows[0]?.last_position_seconds ?? null, serverNow}
+      return {
+        lastPositionSeconds: stored.rows[0]?.last_position_seconds ?? null,
+        persistedCapturedAt: stored.rows[0]?.last_position_captured_at?.toISOString() ?? null,
+        serverNow
+      }
     }
     if (Date.parse(captured) > serverNow + CAPTURE_CLOCK_SKEW_MS) return storedPosition()
 
@@ -182,7 +186,7 @@ export async function writePlaybackPosition(
     // completedAt; only the position and view timestamps move. Capture time,
     // not arrival order, decides whether a write is newer, so backward seeks
     // still apply while stale in-flight saves are ignored.
-    const applied = await db.query<{last_position_seconds: number | null}>(`
+    const applied = await db.query<{last_position_seconds: number | null, last_position_captured_at: Date | null}>(`
       INSERT INTO lesson_progress(user_id,lesson_id,status,first_viewed_at,completed_at,last_viewed_at,last_position_seconds,last_position_captured_at,updated_at)
         VALUES($1,$2,'in_progress',$3,NULL,$3,$4,$5,$3)
         ON CONFLICT(user_id,lesson_id) DO UPDATE SET last_position_seconds=excluded.last_position_seconds,
@@ -190,8 +194,15 @@ export async function writePlaybackPosition(
           last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at
         WHERE lesson_progress.last_position_captured_at IS NULL
           OR excluded.last_position_captured_at > lesson_progress.last_position_captured_at
-        RETURNING last_position_seconds`, [actor.id, lessonId, at, seconds, captured])
-    if (applied.rowCount) return {lastPositionSeconds: applied.rows[0].last_position_seconds, serverNow}
+        RETURNING last_position_seconds, last_position_captured_at`, [actor.id, lessonId, at, seconds, captured])
+    if (applied.rowCount) {
+      const row = applied.rows[0]
+      return {
+        lastPositionSeconds: row.last_position_seconds,
+        persistedCapturedAt: row.last_position_captured_at?.toISOString() ?? null,
+        serverNow
+      }
+    }
     return storedPosition()
   })
 }

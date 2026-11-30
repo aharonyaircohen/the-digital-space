@@ -26,7 +26,8 @@ async function assertPosition(
   const result = await writePlaybackPosition(db, actor, courseId, lessonId, seconds, capturedAt)
   assert.ok(result)
   assert.ok(Number.isSafeInteger(result.serverNow) && result.serverNow >= before && result.serverNow <= Date.now())
-  assert.deepEqual(result, {lastPositionSeconds: expected, serverNow: result.serverNow})
+  assert.ok(result.persistedCapturedAt === null || typeof result.persistedCapturedAt === 'string')
+  assert.deepEqual(result, {lastPositionSeconds: expected, persistedCapturedAt: result.persistedCapturedAt, serverNow: result.serverNow})
 }
 
 try {

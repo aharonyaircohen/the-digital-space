@@ -27,6 +27,7 @@ export function nextCaptureTimestamp(previous: number | null, now: number) {
 export function createPlaybackCaptureClock() {
   let lastCapturedAt: number | null = null
   let lastAcceptedAt: number | null = null
+  let lastPersistedCapturedAt: number | null = null
   let lastServerNow: number | null = null
   let offset = 0
 
@@ -35,12 +36,24 @@ export function createPlaybackCaptureClock() {
       lastCapturedAt = nextCaptureTimestamp(lastCapturedAt, now + offset)
       return lastCapturedAt
     },
-    sync(serverNow: unknown, now: number) {
+    sync(serverNow: unknown, now: number, persistedCapturedAt: unknown) {
       if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow)) return
 
       // If the last captured timestamp is too far ahead of the server (beyond allowed skew),
       // it was rejected by the server. We must rebase even if serverNow hasn't advanced.
       const captureTooFarAhead = lastCapturedAt !== null && lastCapturedAt > serverNow + CAPTURE_CLOCK_SKEW_MS
+
+      // Parse persistedCapturedAt from the server response.
+      const persisted = normalizeCapturedAt(persistedCapturedAt)
+      const persistedMs = persisted ? Date.parse(persisted) : null
+
+      // Ignore genuinely stale responses: if the server's persisted capture is strictly older
+      // than our last known persisted capture, don't move the floor or offset backwards.
+      // (Equal is allowed: a rejected capture returns the same persisted capture we already know.)
+      if (persistedMs !== null && lastPersistedCapturedAt !== null && persistedMs < lastPersistedCapturedAt) {
+        // Stale response; keep our newer floor.
+        return
+      }
 
       // Only skip offset update if serverNow hasn't advanced AND no recovery is needed.
       if (lastServerNow !== null && serverNow <= lastServerNow && !captureTooFarAhead) return
@@ -53,6 +66,12 @@ export function createPlaybackCaptureClock() {
       } else if (lastCapturedAt !== null) {
         // A capture inside the allowed skew reached the server and is a safe floor.
         lastAcceptedAt = Math.max(lastAcceptedAt ?? lastCapturedAt, lastCapturedAt)
+      }
+      if (persistedMs !== null) {
+        // Raise the persisted floor monotonically.
+        lastPersistedCapturedAt = Math.max(lastPersistedCapturedAt ?? persistedMs, persistedMs)
+        // The persisted capture is also a safe accepted floor.
+        lastAcceptedAt = Math.max(lastAcceptedAt ?? persistedMs, persistedMs)
       }
       if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
         // The initial capture used an uncorrected clock and was too far ahead to persist.

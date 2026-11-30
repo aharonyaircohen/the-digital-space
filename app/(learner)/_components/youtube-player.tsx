@@ -124,6 +124,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let positionSettled = false
     let seekPending = false
     let playingOrPaused = false
+    let playbackAdvancing = false
+    let lastSeenTime: number | null = null
+    let advancingTicks = 0
+    const ADVANCING_TICKS_REQUIRED = 2
+    const PLAYING_ADVANCE_TIMEOUT_MS = 5_000
+    let playingAdvanceTimer: ReturnType<typeof setTimeout> | undefined
 
     function tryGetCurrentTime(): number | null {
       if (!instance) return null
@@ -139,8 +145,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     const clearSettleTimer = () => {
       if (settleTimer) { clearTimeout(settleTimer); settleTimer = undefined }
     }
+    const clearPlayingAdvanceTimer = () => {
+      if (playingAdvanceTimer) { clearTimeout(playingAdvanceTimer); playingAdvanceTimer = undefined }
+    }
     const stopTimer = () => {
       if (timer) { clearInterval(timer); timer = undefined }
+      clearPlayingAdvanceTimer()
     }
     const resumeReached = () => {
       if (!instance) return false
@@ -152,6 +162,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     const settleResume = () => {
       if (disposed || failed || !seekPending) return
       clearSettleTimer()
+      clearPlayingAdvanceTimer()
       seekPending = false
       positionSettled = true
     }
@@ -163,8 +174,36 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         const current = tryGetCurrentTime()
         // A concrete time far from the resume point means the seek has not
         // landed yet; a PLAYING/PAUSED state only helps when time is unavailable.
-        if (resumeReached() || (current === null && playingOrPaused)) settleResume()
+        if (resumeReached() || (current === null && playingOrPaused)) {
+          settleResume()
+        } else if (playingOrPaused && current !== null) {
+          // Start a bounded recovery: if playback keeps advancing, open the gate.
+          if (!playbackAdvancing) {
+            playbackAdvancing = true
+            lastSeenTime = current
+            advancingTicks = 0
+          }
+          if (!playingAdvanceTimer) {
+            playingAdvanceTimer = setTimeout(() => {
+              playingAdvanceTimer = undefined
+              if (disposed || failed || !seekPending) return
+              settleResume()
+            }, PLAYING_ADVANCE_TIMEOUT_MS)
+          }
+        }
       }, RESUME_SETTLE_MS)
+    }
+    const trackAdvancement = (current: number) => {
+      if (!playbackAdvancing || seekPending === false) return
+      if (lastSeenTime !== null && current > lastSeenTime) {
+        advancingTicks++
+        if (advancingTicks >= ADVANCING_TICKS_REQUIRED) {
+          clearPlayingAdvanceTimer()
+          settleResume()
+          return
+        }
+      }
+      lastSeenTime = current
     }
 
     const save = (force: boolean) => {
@@ -186,8 +225,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         body: JSON.stringify({courseId, lessonId, positionSeconds: seconds, capturedAt}),
       }).then(async response => {
         if (!response.ok) return
-        const result = await response.json() as {serverNow?: unknown}
-        captureClock.sync(result.serverNow, Date.now())
+        const result = await response.json() as {serverNow?: unknown; persistedCapturedAt?: unknown}
+        captureClock.sync(result.serverNow, Date.now(), result.persistedCapturedAt)
       }).catch(() => {})
     }
     const flush = () => save(true)
@@ -266,7 +305,13 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                 playingOrPaused = true
                 if (seekPending) armResumeSettle()
                 if (!timer) timer = setInterval(() => {
-                  if (seekPending && resumeReached()) settleResume()
+                  if (seekPending) {
+                    if (resumeReached()) settleResume()
+                    else {
+                      const current = tryGetCurrentTime()
+                      if (current !== null) trackAdvancement(current)
+                    }
+                  }
                   save(false)
                 }, 1000)
                 onPlayingRef.current?.()
