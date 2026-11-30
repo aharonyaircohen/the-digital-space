@@ -1,7 +1,7 @@
 import { commitTransaction, createLocalReq, initTransaction, killTransaction, type Payload, type PayloadRequest } from 'payload'
 import { generatePayloadCookie } from 'payload/shared'
 import { normalizeStudentEmail } from '../students/enroll.ts'
-import { assertTestLoginEligible, testLoginContext } from './test-login-guard.ts'
+import { assertCommittedTestLoginEligible, assertTestLoginEligible, testLoginContext } from './test-login-guard.ts'
 
 type TestLoginUser = { role?: string | null; disabled?: boolean | null; testUser?: boolean | null } | null | undefined
 
@@ -12,7 +12,7 @@ export function testLoginEligible(user: TestLoginUser): boolean {
 export async function handleTestLogin(
   payload: Payload,
   request: Request,
-  hooks?: { afterLookup?: (req: PayloadRequest, userId: number | string) => Promise<void> } // test seam only
+  hooks?: { beforeLogin?: (req: PayloadRequest, userId: number | string) => Promise<void> } // test seam only
 ): Promise<Response> {
   const headers = { 'Cache-Control': 'no-store' }
 
@@ -76,9 +76,9 @@ export async function handleTestLogin(
       return new Response(JSON.stringify({ error: 'האימייל או הסיסמה שגויים.' }), { status: 401, headers })
     }
 
-    // Test seam: allow tests to mutate the user within the same transaction
-    if (hooks?.afterLookup) {
-      await hooks.afterLookup(req, user.id)
+    // Test seam: allow tests to mutate the user after the pre-check and before login
+    if (hooks?.beforeLogin) {
+      await hooks.beforeLogin(req, user.id)
     }
 
     // Perform the login inside the same transaction
@@ -90,6 +90,12 @@ export async function handleTestLogin(
       return new Response(JSON.stringify({ error: 'האימייל או הסיסמה שגויים.' }), { status: 401, headers })
     }
     await assertTestLoginEligible(req, loginResult.user.id)
+
+    // Re-check the committed row on a separate connection before committing. Our tx holds
+    // the row lock from Payload's write, so a concurrent change that committed before that
+    // write is visible here and we refuse; a change that tries to commit afterwards blocks
+    // on our lock until we commit and is then applied normally (next login is refused).
+    await assertCommittedTestLoginEligible(payload, loginResult.user.id)
 
     // Commit the transaction; only then build and set the cookie
     await commitTransaction(req)

@@ -40,6 +40,38 @@ async function getUserDisabled(userId: number): Promise<boolean | null> {
   return rows[0]?.disabled ?? null
 }
 
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+type FindOneArgs = { collection: string; [key: string]: unknown }
+type LoginDb = { findOne: (args: FindOneArgs) => Promise<{ id?: unknown } | null> }
+
+/**
+ * Wraps payload.db.findOne so that the first users read returning this user runs
+ * `afterRead` before handing the (now possibly stale) result back to Payload.
+ */
+function interceptLoginUserRead(userId: number, afterRead: () => Promise<void>) {
+  const db = payload.db as unknown as LoginDb
+  const original = db.findOne
+  // Call the real method with its adapter as `this`; restoring the unbound original keeps
+  // payload.db untouched after the race.
+  const boundOriginal = original.bind(db)
+  let fired = false
+  db.findOne = async (args) => {
+    const result = await boundOriginal(args)
+    if (!fired && args.collection === 'users' && result && String(result.id) === String(userId)) {
+      fired = true
+      await afterRead()
+    }
+    return result
+  }
+  return {
+    fired: () => fired,
+    restore: () => {
+      db.findOne = original
+    },
+  }
+}
+
 try {
   const credentials = { email: 'admin@proof.invalid', password: process.env.PROOF_ADMIN_PASSWORD! }
   const admin = await payload.login({ collection: 'users', data: credentials })
@@ -102,10 +134,13 @@ try {
   const disabledSessionsAfter = await countSessions(disabledTestLearner.id)
   assert.equal(disabledSessionsAfter, disabledSessionsBefore)
 
-  // 4. Test learner with wrong password -> 401
+  // 4. Test learner with wrong password -> 401, quickly (deadlock regression)
+  const wrongPasswordStarted = Date.now()
   const wrongPasswordResp = await handleTestLogin(payload, makeRequest({ email: 'test-learner@example.invalid', password: 'wrong-password' }, serverOrigin))
+  const wrongPasswordElapsed = Date.now() - wrongPasswordStarted
   assert.equal(wrongPasswordResp.status, 401)
   assert.equal(wrongPasswordResp.headers.get('Set-Cookie'), null)
+  assert.ok(wrongPasswordElapsed < 5000, `wrong password took ${wrongPasswordElapsed}ms (expected under 5000ms)`)
 
   // 5. Foreign origin -> 403
   const foreignOriginResp = await handleTestLogin(payload, makeRequest({ email: 'test-learner@example.invalid', password: testPassword }, 'https://evil.example.invalid'))
@@ -140,7 +175,7 @@ try {
 
   const raceASessionsBefore = await countSessions(raceALearner.id)
   const raceAResp = await handleTestLogin(payload, makeRequest({ email: 'race-a@example.invalid', password: raceAPassword }, serverOrigin), {
-    afterLookup: async (req, userId) => {
+    beforeLogin: async (req, userId) => {
       await payload.update({ collection: 'users', id: userId, data: { role: 'admin' }, req, overrideAccess: true })
     },
   })
@@ -164,7 +199,7 @@ try {
 
   const raceBSessionsBefore = await countSessions(raceBLearner.id)
   const raceBResp = await handleTestLogin(payload, makeRequest({ email: 'race-b@example.invalid', password: raceBPassword }, serverOrigin), {
-    afterLookup: async (req, userId) => {
+    beforeLogin: async (req, userId) => {
       await payload.update({ collection: 'users', id: userId, data: { testUser: false }, req, overrideAccess: true })
     },
   })
@@ -188,7 +223,7 @@ try {
 
   const raceCSessionsBefore = await countSessions(raceCLearner.id)
   const raceCResp = await handleTestLogin(payload, makeRequest({ email: 'race-c@example.invalid', password: raceCPassword }, serverOrigin), {
-    afterLookup: async (req, userId) => {
+    beforeLogin: async (req, userId) => {
       await payload.update({ collection: 'users', id: userId, data: { disabled: true }, req, overrideAccess: true })
     },
   })
@@ -217,6 +252,101 @@ try {
   assert.ok(raceCSuccess.headers.get('Set-Cookie'))
   assert.equal(await countSessions(raceCLearner.id), raceCSessionsBefore + 1)
 
+  // Race F (the Codex case): a change commits on a separate connection after Payload's
+  // login read but before its snapshot write, so the transaction sees its own stale values.
+  const raceFCases = [
+    {
+      label: 'role',
+      email: 'race-f-role@example.invalid',
+      updateSql: "UPDATE users SET role = 'admin' WHERE id = $1",
+      assertCommitted: async (id: number) => assert.equal(await getUserRole(id), 'admin'),
+    },
+    {
+      label: 'test_user',
+      email: 'race-f-test-user@example.invalid',
+      updateSql: 'UPDATE users SET test_user = false WHERE id = $1',
+      assertCommitted: async (id: number) => assert.equal(await getUserTestUser(id), false),
+    },
+    {
+      label: 'disabled',
+      email: 'race-f-disabled@example.invalid',
+      updateSql: 'UPDATE users SET disabled = true WHERE id = $1',
+      assertCommitted: async (id: number) => assert.equal(await getUserDisabled(id), true),
+    },
+  ]
+
+  for (const raceF of raceFCases) {
+    const learner = await payload.create({
+      collection: 'users',
+      overrideAccess: false,
+      user: admin.user,
+      data: { name: `Race F ${raceF.label}`, email: raceF.email, role: 'learner', disabled: false, testUser: true },
+    })
+    const password = `race-f-${raceF.label}-password-123`
+    await payload.update({ collection: 'users', id: learner.id, data: { password }, overrideAccess: true })
+
+    const learnerId: number = learner.id
+    const sessionsBefore = await countSessions(learnerId)
+    const wrapper = interceptLoginUserRead(learnerId, async () => {
+      await payload.db.pool.query(raceF.updateSql, [learnerId])
+    })
+
+    const response = await handleTestLogin(payload, makeRequest({ email: raceF.email, password }, serverOrigin))
+      .finally(() => wrapper.restore())
+
+    assert.equal(wrapper.fired(), true, `race F ${raceF.label}: db.findOne wrapper did not fire`)
+    assert.equal(response.status, 401, `race F ${raceF.label}: expected 401`)
+    assert.equal(response.headers.get('Set-Cookie'), null, `race F ${raceF.label}: unexpected Set-Cookie`)
+    assert.equal(await countSessions(learnerId), sessionsBefore, `race F ${raceF.label}: session count changed`)
+    await raceF.assertCommitted(learnerId)
+  }
+
+  // Race E: a change attempted during login. Our tx has not written yet, so the change may
+  // commit first; either outcome is fine as long as it wins in the end and a later login is
+  // refused.
+  const raceELearner = await payload.create({
+    collection: 'users',
+    overrideAccess: false,
+    user: admin.user,
+    data: { name: 'Race E Learner', email: 'race-e@example.invalid', role: 'learner', disabled: false, testUser: true },
+  })
+  const raceEPassword = 'race-e-password-123'
+  await payload.update({ collection: 'users', id: raceELearner.id, data: { password: raceEPassword }, overrideAccess: true })
+
+  const raceESessionsBefore = await countSessions(raceELearner.id)
+  const raceE: { update: Promise<unknown> | null } = { update: null }
+  const raceEWrapper = interceptLoginUserRead(raceELearner.id, async () => {
+    const update = payload.db.pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [raceELearner.id])
+    raceE.update = update
+    await Promise.race([update, delay(300)])
+  })
+
+  // The seam itself does nothing; the concurrent change runs in the db.findOne wrapper.
+  const raceEResponse = await handleTestLogin(
+    payload,
+    makeRequest({ email: 'race-e@example.invalid', password: raceEPassword }, serverOrigin),
+    { beforeLogin: async () => undefined }
+  ).finally(() => raceEWrapper.restore())
+  const raceEUpdate = raceE.update
+  if (raceEUpdate) await raceEUpdate
+
+  assert.equal(raceEWrapper.fired(), true, 'race E: db.findOne wrapper did not fire')
+  assert.ok(raceEResponse.status === 401 || raceEResponse.status === 200, `race E: unexpected status ${raceEResponse.status}`)
+  if (raceEResponse.status === 401) {
+    assert.equal(raceEResponse.headers.get('Set-Cookie'), null, 'race E: 401 must not set a cookie')
+    assert.equal(await countSessions(raceELearner.id), raceESessionsBefore, 'race E: 401 must not add a session')
+  } else {
+    assert.ok(raceEResponse.headers.get('Set-Cookie'), 'race E: 200 must set a cookie')
+    assert.equal(await countSessions(raceELearner.id), raceESessionsBefore + 1, 'race E: 200 must add exactly one session')
+  }
+  assert.equal(await getUserRole(raceELearner.id), 'admin', 'race E: concurrent change must win')
+
+  const raceESessionsAfter = await countSessions(raceELearner.id)
+  const raceELaterResponse = await handleTestLogin(payload, makeRequest({ email: 'race-e@example.invalid', password: raceEPassword }, serverOrigin))
+  assert.equal(raceELaterResponse.status, 401, 'race E: later login must be refused')
+  assert.equal(raceELaterResponse.headers.get('Set-Cookie'), null, 'race E: later login must not set a cookie')
+  assert.equal(await countSessions(raceELearner.id), raceESessionsAfter, 'race E: later login must not add a session')
+
   // Direct guard check: admin login with testLoginOnly context must reject
   const adminSessionsBeforeGuard = await countSessions(admin.user.id)
   const adminReq = await createLocalReq({ context: { [testLoginContext]: true } }, payload)
@@ -235,7 +365,7 @@ try {
   assert.ok(adminLogin2.user)
   assert.equal(adminLogin2.user.role, 'admin')
 
-  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, race A/B/C rejected with rollback, direct guard check passed')
+  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected quickly, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, race A/B/C rejected with rollback, race F (role/test_user/disabled) rejected with committed change preserved, race E consistent with concurrent change winning, direct guard check passed')
 } finally {
   await payload.destroy()
 }

@@ -9,6 +9,7 @@ const endpointsSource = readFileSync(new URL('../progress/endpoints.ts', import.
 const workerSource = readFileSync(new URL('../integrations/worker.ts', import.meta.url), 'utf8')
 const collectionsSource = readFileSync(new URL('../collections/index.ts', import.meta.url), 'utf8')
 const routeSource = readFileSync(new URL('../app/auth/test-login/route.ts', import.meta.url), 'utf8')
+const testLoginSource = readFileSync(new URL('../auth/test-login.ts', import.meta.url), 'utf8')
 
 test('testLoginEligible matrix', async () => {
   const { testLoginEligible } = await import('../auth/test-login.ts')
@@ -143,6 +144,15 @@ test('collections/index.ts beforeLogin includes testLoginOnly guard', () => {
   assert.match(collectionsSource, /testLoginContext/)
   assert.match(collectionsSource, /assertTestLoginEligible/)
   assert.match(collectionsSource, /beforeLogin: \[[\s\S]*?\{user\}[\s\S]*?async \(\{req, user\}\)/)
+})
+
+test('auth/test-login.ts checks the committed state after payload.login and before commitTransaction', () => {
+  const loginIndex = testLoginSource.indexOf('await payload.login(')
+  const committedIndex = testLoginSource.indexOf('await assertCommittedTestLoginEligible(')
+  const commitIndex = testLoginSource.indexOf('await commitTransaction(')
+  assert.ok(loginIndex >= 0, 'payload.login call is missing')
+  assert.ok(committedIndex > loginIndex, 'committed-state check must run after payload.login')
+  assert.ok(commitIndex > committedIndex, 'committed-state check must run before commitTransaction')
 })
 
 test('app/auth/test-login/route.ts does not pass hooks argument to handleTestLogin', () => {

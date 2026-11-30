@@ -1,4 +1,4 @@
-import { APIError, type PayloadRequest } from 'payload'
+import { APIError, type Payload, type PayloadRequest } from 'payload'
 import { sql } from '@payloadcms/db-postgres'
 
 /**
@@ -46,6 +46,24 @@ export async function assertTestLoginEligible(req: PayloadRequest, userId: numbe
   `)
   const rows = Array.isArray(result) ? result : result.rows
   const user = rows?.[0]
+  if (!user || user.role !== 'learner' || user.disabled === true || user.test_user !== true) {
+    throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
+  }
+}
+
+/**
+ * Asserts that the user's committed row is still eligible for test login, reading it on a
+ * separate pooled connection outside the login transaction.
+ *
+ * Why this is enough: a concurrent change that committed before our snapshot write is
+ * visible to this committed read, so we refuse and the caller rolls back the session. A
+ * change that tries to commit after our write blocks on our row lock until we commit, and
+ * is then applied normally, so it stays committed and the next login is refused.
+ */
+export async function assertCommittedTestLoginEligible(payload: Payload, userId: number | string): Promise<void> {
+  type UserRow = { role: string; disabled: boolean; test_user: boolean }
+  const result = await payload.db.pool.query<UserRow>('SELECT role, disabled, test_user FROM users WHERE id = $1', [userId])
+  const user = result.rows[0]
   if (!user || user.role !== 'learner' || user.disabled === true || user.test_user !== true) {
     throw new APIError('האימייל או הסיסמה שגויים.', 401, null, true)
   }
