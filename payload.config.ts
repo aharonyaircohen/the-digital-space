@@ -31,7 +31,6 @@ import { readAppConfig } from './staging/environment'
 import { ensureEmailSuppressionSql } from './emails/normalize-address'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
-const csrfOrigins = [...new Set(['https://gameofcreation.tech', 'https://www.gameofcreation.tech', 'https://tdspace.onrender.com', ...(serverURL ? [serverURL] : [])])]
 export default buildConfig({
   secret,
   logger: payloadLogger,
@@ -41,7 +40,7 @@ export default buildConfig({
     // dispatch-lock trigger there. Staging/production get both from the migration.
     if (mode === 'local') await ensureEmailSuppressionSql(payload.db.pool)
   },
-  ...(serverURL ? { serverURL, csrf: csrfOrigins } : {}),
+  ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
   admin: {
     user: Users.slug, importMap: {baseDir},
