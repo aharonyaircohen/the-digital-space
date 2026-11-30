@@ -21,7 +21,7 @@ test('the marketing column uses opted-in address, otherwise לא', () => {
   assert.equal(marketingOptInLabel(undefined), 'לא')
 })
 
-test('the list and the CSV share one helper and one list query plus the marketing helper', async () => {
+test('the list and the CSV share one helper that issues exactly one query', async () => {
   const consentRows = [{
     id: 11,
     name: 'נועה בדיקה',
@@ -29,24 +29,23 @@ test('the list and the CSV share one helper and one list query plus the marketin
     phone: '0500000000',
     created_at: '2026-11-01T10:00:00.000Z',
     course: 'מסע בנשימה',
+    normalized_email: 's3@example.invalid',
+    address: 'S3@Example.INVALID',
+    opted_in: true,
   }]
   const sql = []
   const pool = {
     async query(text, params) {
-      sql.push(String(text))
-      if (String(text).includes('unpaid-consents')) {
-        assert.equal(params, undefined)
-        return {rows: consentRows}
-      }
-      return {rows: [{
-        normalized_email: 's3@example.invalid',
-        address: 'S3@Example.INVALID',
-        opted_in: true,
-      }]}
+      sql.push({text: String(text), params})
+      assert.equal(params, undefined)
+      return {rows: consentRows}
     },
   }
   const rows = await listUnpaidConsents(pool)
-  assert.equal(sql.filter(text => text.includes('unpaid-consents')).length, 1)
+  assert.equal(sql.length, 1)
+  assert.match(sql[0].text, /unpaid-consents/)
+  assert.match(sql[0].text, /marketing_status/)
+  assert.match(sql[0].text, /emails_unsubscribed_at/)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].name, 'נועה בדיקה')
   assert.equal(rows[0].email, 'S3@Example.INVALID')
@@ -54,7 +53,7 @@ test('the list and the CSV share one helper and one list query plus the marketin
 
   const before = sql.length
   const csv = await buildUnpaidConsentsCsv(pool)
-  assert.equal(sql.slice(before).filter(text => text.includes('unpaid-consents')).length, 1)
+  assert.equal(sql.length - before, 1)
   assert.match(csv, /"שם","אימייל","טלפון","מועד הסכמה","קורס","הסכמה לדיוור"/)
   assert.match(csv, /"נועה בדיקה","S3@Example.INVALID","0500000000","2026-11-01T10:00:00.000Z","מסע בנשימה","כן, S3@Example.INVALID"/)
   assert.equal(csv.includes(UNPAID_CONSENT_NOTICE), false)
