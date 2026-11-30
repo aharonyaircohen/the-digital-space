@@ -7,13 +7,13 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import NextLink from 'next/link'
 import { enrolledCourse, learnerSession, orderedLessons, parseId, visibleDocs } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
 import { youtubeVideoId } from '../../../../../collections/youtube-url'
 import { LessonProgress } from '../../../_components/lesson-progress'
 import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
+import { LearnerButton } from '../../../_components/learner-link'
 
 
 export const dynamic = 'force-dynamic'
@@ -75,8 +75,8 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
           {adjacent.map(({ lesson: neighbor, label, key }) => (
             <Card key={key} variant="outlined">
               <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                <Button component={NextLink} variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
-                  aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</Button>
+                <LearnerButton variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
+                  aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</LearnerButton>
                 <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
                   {neighbor.title}
                 </Typography>

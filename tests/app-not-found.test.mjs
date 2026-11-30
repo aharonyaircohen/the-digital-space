@@ -128,14 +128,13 @@ test('the global 404 leaves Payload admin layouts untouched', () => {
 })
 
 test('the learner route-group not-found keeps its original wording', () => {
-  assert.equal(source('app/(learner)/not-found.tsx'), `import Button from '@mui/material/Button'
-import NextLink from 'next/link'
-import { PageHeading, PortalFrame } from './_components/portal-frame'
+  assert.equal(source('app/(learner)/not-found.tsx'), `import { PageHeading, PortalFrame } from './_components/portal-frame'
+import { LearnerButton } from './_components/learner-link'
 
 export default function NotFound() {
   return <PortalFrame>
     <PageHeading title="העמוד אינו זמין" subtitle="ייתכן שהקישור השתנה או שאין לך גישה לתוכן." />
-    <Button component={NextLink} href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</Button>
+    <LearnerButton href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</LearnerButton>
   </PortalFrame>
 }
 `)

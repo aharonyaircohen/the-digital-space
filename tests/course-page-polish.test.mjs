@@ -43,8 +43,10 @@ test('the back link is a text control with a right-pointing chevron, not an outl
   assert.doesNotMatch(back, /→/)
   assert.doesNotMatch(back, /scaleX|transform/)
   assert.doesNotMatch(back, /variant="outlined"/)
-  assert.match(back, /import NextLink from 'next\/link'/)
-  assert.match(back, /<Link component=\{NextLink\} href=\{href\}/)
+  assert.match(back, /import \{ LearnerLink \} from '\.\/learner-link'/)
+  assert.match(back, /<LearnerLink href=\{href\}/)
+  assert.doesNotMatch(back, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(back, /component=\{NextLink\}/)
   assert.match(source('app/(learner)/_components/portal-frame.tsx'), /export \{ BackTo \} from '\.\/back-to'/)
 })
 

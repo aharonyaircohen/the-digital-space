@@ -1,12 +1,10 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import NextLink from 'next/link'
 import { AccessNoticeCard, AuthHelpLine, nightSurface } from '../_components/auth-card'
 import { LogoutButton } from '../_components/session-actions'
 import { CourseAction } from '../_components/course-action'
@@ -17,6 +15,7 @@ import { PageHeading, PortalFrame } from '../_components/portal-frame'
 import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
 import { ProgressMeter } from '../_components/progress-meter'
 import { youtubeVideoId } from '../../../collections/youtube-url'
+import { LearnerButton } from '../_components/learner-link'
 
 
 export const dynamic = 'force-dynamic'
@@ -49,7 +48,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   return <PortalFrame signedIn>
     <Box sx={{ mb: { xs: 2, sm: 3.5 }, maxWidth: 580 }}>
       <PageHeading title="הקורסים שלי" />
-      {privatePreview && <Button component={NextLink} href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</Button>}
+      {privatePreview && <LearnerButton href="/learn/preview" variant="outlined" sx={{minHeight: 44}}>כניסה לדוגמת דממה חיה</LearnerButton>}
     </Box>
     {denied && <AccessNoticeCard><LogoutButton reauthenticate /></AccessNoticeCard>}
     {!docs.length && !denied && (

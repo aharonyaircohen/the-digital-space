@@ -9,14 +9,16 @@ const hasSource = file => existsSync(new URL('../' + file, import.meta.url))
 
 test('shared learner back and outline links navigate on the client', () => {
   const back = source('app/(learner)/_components/back-to.tsx')
-  assert.match(back, /import NextLink from 'next\/link'/)
-  assert.match(back, /<Link component=\{NextLink\} href=\{href\}/)
-  assert.doesNotMatch(back, /<Link href=\{href\}/)
+  assert.match(back, /import \{ LearnerLink \} from '\.\/learner-link'/)
+  assert.match(back, /<LearnerLink href=\{href\}/)
+  assert.doesNotMatch(back, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(back, /component=\{NextLink\}/)
 
   const outline = source('app/(learner)/_components/lesson-outline.tsx')
-  assert.match(outline, /import NextLink from 'next\/link'/)
-  assert.match(outline, /<Link component=\{NextLink\} href={`\/learn\/\$\{courseId\}\/\$\{lesson.id\}`}/)
-  assert.doesNotMatch(outline, /<Link href={`\/learn/)
+  assert.match(outline, /import \{ LearnerLink \} from '\.\/learner-link'/)
+  assert.match(outline, /<LearnerLink href={`\/learn\/\$\{courseId\}\/\$\{lesson.id\}`}/)
+  assert.doesNotMatch(outline, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(outline, /component=\{NextLink\}/)
 })
 
 test('header, mobile nav and footer use Next Link for in-app hrefs only', () => {
@@ -39,16 +41,21 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.match(nav, /<Button href="mailto:/)
 
   const footer = source('app/(learner)/_components/site-footer.tsx')
-  assert.match(footer, /<Link component=\{NextLink\} href="\/learn"/)
+  assert.match(footer, /import \{ LearnerLink \} from '\.\/learner-link'/)
+  assert.match(footer, /<LearnerLink href="\/learn"/)
   assert.match(footer, /<Link href=\{help\}/)
+  assert.doesNotMatch(footer, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(footer, /component=\{NextLink\}/)
 })
 
 test('lesson prev/next and the other in-app learner buttons use Next Link', () => {
   const lesson = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
-  assert.match(lesson, /import NextLink from 'next\/link'/)
-  assert.match(lesson, /<Button component=\{NextLink\} variant="outlined" fullWidth href={`\/learn\/\$\{course.id\}\/\$\{neighbor.id\}`}/)
+  assert.match(lesson, /import \{ LearnerButton \} from '\.\.\/\.\.\/\.\.\/_components\/learner-link'/)
+  assert.match(lesson, /<LearnerButton variant="outlined" fullWidth href={`\/learn\/\$\{course.id\}\/\$\{neighbor.id\}`}/)
   assert.match(lesson, /<Button href=\{pdfHref\}/)
   assert.match(lesson, /\/learn\/\$\{course.id\}\?lesson=\$\{lessonId\}/, 'video ?lesson= behavior is untouched')
+  assert.doesNotMatch(lesson, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(lesson, /component=\{NextLink\}/)
 
   for (const file of [
     'app/(learner)/learn/page.tsx',
@@ -61,8 +68,17 @@ test('lesson prev/next and the other in-app learner buttons use Next Link', () =
     'app/(learner)/_components/public-course-preview.tsx',
   ]) {
     const text = source(file)
-    assert.match(text, /import NextLink from 'next\/link'/, file)
-    assert.match(text, /component=\{NextLink\}/, file)
+    if (file === 'app/(learner)/learn/error.tsx') {
+      // error.tsx is a client component, keeps NextLink
+      assert.match(text, /import NextLink from 'next\/link'/, file)
+      assert.match(text, /component=\{NextLink\}/, file)
+    } else {
+      // Server Components use the learner-link wrapper
+      assert.match(text, /import \{ (LearnerLink|LearnerButton) \} from/, file)
+      assert.match(text, /<(LearnerLink|LearnerButton)/, file)
+      assert.doesNotMatch(text, /import NextLink from 'next\/link'/, file)
+      assert.doesNotMatch(text, /component=\{NextLink\}/, file)
+    }
   }
   assert.match(source('app/(learner)/learn/error.tsx'), /onClick=\{\(\) => window\.location\.reload\(\)\}/)
   assert.doesNotMatch(source('app/(learner)/_components/video-course.tsx'), /next\/link|component=\{NextLink\}/)
@@ -73,6 +89,7 @@ test('course/resume links are prefetched by the App Router', () => {
   assert.match(action, /<Button component=\{NextLink\}/)
   assert.doesNotMatch(action, /prefetch=\{false\}/)
   assert.match(action, /'טוען…'/)
+  // course-action.tsx is a client component, so it passes NextLink directly
 })
 
 test('the three /learn routes show the shared branded skeleton', () => {
@@ -128,4 +145,29 @@ test('route fade applies the token-timed opacity transition on learner navigatio
   assert.deepEqual(routeFadeStyle('/learn', '/login', false), {
     opacity: 1, transition: 'opacity var(--t-fast) var(--ease)',
   })
+})
+
+test('Server Components under app/(learner) do not pass NextLink as component prop', () => {
+  const serverComponentFiles = [
+    'app/(learner)/_components/back-to.tsx',
+    'app/(learner)/_components/lesson-outline.tsx',
+    'app/(learner)/_components/auth-card.tsx',
+    'app/(learner)/_components/public-course-preview.tsx',
+    'app/(learner)/_components/site-footer.tsx',
+    'app/(learner)/learn/page.tsx',
+    'app/(learner)/learn/preview/page.tsx',
+    'app/(learner)/learn/preview/dmama-haya/page.tsx',
+    'app/(learner)/learn/[courseId]/[lessonId]/page.tsx',
+    'app/(learner)/purchase/thanks/page.tsx',
+    'app/(learner)/not-found.tsx',
+  ]
+  for (const file of serverComponentFiles) {
+    const text = source(file)
+    // These files must not import NextLink or use component={NextLink}
+    assert.doesNotMatch(text, /import NextLink from 'next\/link'/, file)
+    assert.doesNotMatch(text, /component=\{NextLink\}/, file)
+    // They should use the learner-link wrapper instead
+    assert.match(text, /import \{ (LearnerLink|LearnerButton) \} from/, file)
+    assert.match(text, /<(LearnerLink|LearnerButton)/, file)
+  }
 })

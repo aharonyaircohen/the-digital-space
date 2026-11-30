@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import NextLink from 'next/link'
+import { LearnerButton } from './learner-link'
 
 export type PublicCoursePreviewData = {
   title: string
@@ -118,7 +117,7 @@ export function PublicHome({ course }: PreviewProps) {
         <Typography component="p" color="text.secondary" sx={{ maxWidth: '42ch', fontSize: { xs: '1.12rem', md: '1.27rem' }, lineHeight: 1.75 }}>
           {course.summary}
         </Typography>
-        <Button component={NextLink} href={course.overviewHref} variant="contained" sx={actionStyles}>להכיר את {course.title}</Button>
+        <LearnerButton href={course.overviewHref} variant="contained" sx={actionStyles}>להכיר את {course.title}</LearnerButton>
       </Stack>
     </PreviewStage>
   )
@@ -134,7 +133,7 @@ export function PublicCourseOverview({ course, continueLabel = "כניסה לל�
           <Typography component="p" color="text.secondary" sx={{ maxWidth: '46ch', fontSize: { xs: '1.12rem', md: '1.27rem' }, lineHeight: 1.75 }}>
             {course.description}
           </Typography>
-          <Button component={NextLink} href={course.signInHref} variant="contained" sx={actionStyles}>{continueLabel}</Button>
+          <LearnerButton href={course.signInHref} variant="contained" sx={actionStyles}>{continueLabel}</LearnerButton>
         </Stack>
       </PreviewStage>
       {course.highlights.length > 0 && (
