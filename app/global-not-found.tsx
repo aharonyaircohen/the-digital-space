@@ -4,12 +4,10 @@ import Button from '@mui/material/Button'
 import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import Stack from '@mui/material/Stack'
 import './tokens.css'
-import { isTdspaceStaging, localPreviewEnabled } from '../staging/environment'
 import { hasSessionCredentials } from './(learner)/_components/learner-credentials'
 import { readLearnerAuth } from './(learner)/_components/learner-data'
 import { isSignedInLearner } from './(learner)/_components/learner-role'
 import { LearnerTheme, themeModeStorageKey } from './(learner)/_components/learner-theme'
-import { learnerPrivatePreviewEnabled } from './(learner)/_components/preview-config'
 import { PageHeading, PortalFrame } from './(learner)/_components/portal-frame'
 
 export const metadata: Metadata = {
@@ -34,13 +32,12 @@ async function optionalLearnerUser(requestHeaders: Headers) {
 // instead of nesting inside another layout's html/body.
 export default async function GlobalNotFound() {
   const requestHeaders = await headers()
-  const preview = (localPreviewEnabled() || isTdspaceStaging()) && learnerPrivatePreviewEnabled(requestHeaders.get('host'))
   const user = await optionalLearnerUser(requestHeaders)
   const signedIn = isSignedInLearner(user)
-  return <html lang="he" dir="rtl" suppressHydrationWarning={preview}>
+  return <html lang="he" dir="rtl" suppressHydrationWarning>
     <body>
-      {preview && <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />}
-      <LearnerTheme previewEnabled={preview}>
+      <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />
+      <LearnerTheme previewEnabled={true}>
         <PortalFrame signedIn={signedIn} centered>
           <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
           <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

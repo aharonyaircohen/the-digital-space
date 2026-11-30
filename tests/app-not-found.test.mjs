@@ -93,8 +93,12 @@ test('the global 404 resolves every relative import from its own directory', () 
     const resolved = [fileURLToPath(target), ...['.ts', '.tsx'].map(ext => fileURLToPath(target) + ext)]
     assert.ok(resolved.some(path => existsSync(path)), `import ${specifier} must resolve from app/`)
   }
-  assert.ok(importSpecifiers.includes('../staging/environment'), 'staging/environment lives at the repo root')
-  assert.ok(hasSource('staging/environment.ts'))
+  // Ensure learner-relative imports are present (no staging/environment import anymore)
+  assert.ok(importSpecifiers.includes('./(learner)/_components/learner-credentials'))
+  assert.ok(importSpecifiers.includes('./(learner)/_components/learner-data'))
+  assert.ok(importSpecifiers.includes('./(learner)/_components/learner-role'))
+  assert.ok(importSpecifiers.includes('./(learner)/_components/learner-theme'))
+  assert.ok(importSpecifiers.includes('./(learner)/_components/portal-frame'))
 })
 
 test('the global 404 is a full document with RTL Hebrew chrome and no extra root layout', () => {
@@ -103,10 +107,10 @@ test('the global 404 is a full document with RTL Hebrew chrome and no extra root
   assert.equal(hasSource('app/not-found.tsx'), false, 'a root app/not-found.tsx without a root layout 500s on unmatched URLs')
   const page = source(globalNotFound)
   assert.match(page, /export default async function GlobalNotFound\(\)/)
-  assert.match(page, /<html lang="he" dir="rtl"/)
+  assert.match(page, /<html lang="he" dir="rtl" suppressHydrationWarning>/)
   assert.match(page, /<body>/)
   assert.match(page, /<PortalFrame/)
-  assert.match(page, /<LearnerTheme previewEnabled=\{preview\}>/)
+  assert.match(page, /<LearnerTheme previewEnabled=\{true\}>/)
   assert.match(page, /InitColorSchemeScript[\s\S]*themeModeStorageKey/)
   assert.match(source('app/(learner)/_components/site-header.tsx'), />דילוג לתוכן<\/Link>/)
 })
