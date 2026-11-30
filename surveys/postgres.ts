@@ -6,6 +6,7 @@ import {
   afterSurveyOpen, defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyGates, surveyLearner,
   type Envelope, type Question, type ReportRow, type Stage,
 } from './domain'
+import { surveyReportEligiblePredicate } from './report-sql.ts'
 
 type Survey = {
   survey_enabled: boolean; survey_required: boolean; survey_after_opens_at: Date | null
@@ -162,11 +163,8 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
       FROM users u
       LEFT JOIN survey_responses b ON b.user_id=u.id AND b.course_id=$1 AND b.stage='before'
       LEFT JOIN survey_responses a ON a.user_id=u.id AND a.course_id=$1 AND a.stage='after'
-      WHERE u.role='learner' AND (
-        b.answers IS NOT NULL OR a.answers IS NOT NULL OR EXISTS (
-          SELECT 1 FROM enrollments e WHERE e.revoked_at IS NULL AND e.course_id=$1 AND e.user_id=u.id
-        )
-      ) ORDER BY u.name, u.email, u.id`, [courseId])
+      WHERE u.role='learner' AND ${surveyReportEligiblePredicate('$1')}
+      ORDER BY u.name, u.email, u.id`, [courseId])
     return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows}
   })
 }

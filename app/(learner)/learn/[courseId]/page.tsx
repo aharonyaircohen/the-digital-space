@@ -24,7 +24,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const session = await learnerSession(requested)
   const course = await enrolledCourse(session, id)
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
-  if (survey?.showBefore) return <PortalFrame signedIn>
+  if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
     <CourseSurvey courseId={course.id} stage="before" questions={survey.beforeQuestions} version={survey.versions.before} allowSkip={survey.allowSkip} envelope={survey.envelopes.before} />
@@ -43,7 +43,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (initialLessonId !== undefined && !videoLessons.some(({id}) => id === initialLessonId)) notFound()
 
   const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
-  return <PortalFrame signedIn wide={course.format === 'video'}>
+  return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>

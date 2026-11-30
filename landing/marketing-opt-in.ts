@@ -98,6 +98,46 @@ type MarketingStatusDbRow = {
 }
 
 /**
+ * Shared CTE body for the latest marketing status. Assumes a preceding
+ * `requested(normalized)` CTE is in scope, and exposes `marketing_status` with
+ * `normalized_email`, `address` and `opted_in`. A later unticked/opt-out record
+ * cancels an older tick; any enrollment unsubscribe or active suppression for
+ * that normalized email still wins. Consent, unsubscribe and suppression are
+ * read from the same snapshot.
+ */
+export const latestMarketingOptInCtes = `
+      latest_consent AS (
+        SELECT DISTINCT ON (normalize_email_address(c.email))
+          normalize_email_address(c.email) AS normalized,
+          btrim(c.email) AS address,
+          c.marketing_opt_in IS TRUE AS ticked
+        FROM course_consents c
+        WHERE normalize_email_address(c.email) IN (SELECT normalized FROM requested)
+        ORDER BY normalize_email_address(c.email), c.created_at DESC, c.id DESC
+      ),
+      unsubscribed AS (
+        SELECT DISTINCT normalize_email_address(u.email) AS normalized
+        FROM users u
+        JOIN enrollments e ON e.user_id = u.id
+        WHERE normalize_email_address(u.email) IN (SELECT normalized FROM requested)
+          AND e.emails_unsubscribed_at IS NOT NULL
+      ),
+      suppressed AS (
+        SELECT DISTINCT s.email AS normalized
+        FROM email_suppressions s
+        WHERE s.cleared_at IS NULL
+          AND s.email IN (SELECT normalized FROM requested)
+      ),
+      marketing_status AS (
+        SELECT COALESCE(c.normalized, u.normalized, s.normalized) AS normalized_email,
+               COALESCE(c.address, u.normalized, s.normalized) AS address,
+               (COALESCE(c.ticked, false) AND u.normalized IS NULL AND s.normalized IS NULL) AS opted_in
+        FROM latest_consent c
+        FULL JOIN unsubscribed u ON u.normalized = c.normalized
+        FULL JOIN suppressed s ON s.normalized = COALESCE(c.normalized, u.normalized)
+      )`
+
+/**
  * Latest marketing opt-in per normalized email across all courses, computed in one SQL
  * statement so consent, unsubscribe and the global suppression list are read from the same snapshot.
  * A later unticked/opt-out record cancels an older tick. Any enrollment unsubscribe for a user with
@@ -114,35 +154,9 @@ export async function latestMarketingOptInByEmail(
        SELECT DISTINCT normalize_email_address(email) AS normalized
        FROM unnest($1::text[]) AS raw(email)
        WHERE normalize_email_address(email) <> ''
-     ),
-     latest_consent AS (
-       SELECT DISTINCT ON (normalize_email_address(c.email))
-         normalize_email_address(c.email) AS normalized,
-         btrim(c.email) AS address,
-         c.marketing_opt_in IS TRUE AS ticked
-       FROM course_consents c
-       WHERE normalize_email_address(c.email) IN (SELECT normalized FROM requested)
-       ORDER BY normalize_email_address(c.email), c.created_at DESC, c.id DESC
-     ),
-     unsubscribed AS (
-       SELECT DISTINCT normalize_email_address(u.email) AS normalized
-       FROM users u
-       JOIN enrollments e ON e.user_id = u.id
-       WHERE normalize_email_address(u.email) IN (SELECT normalized FROM requested)
-         AND e.emails_unsubscribed_at IS NOT NULL
-     ),
-     suppressed AS (
-       SELECT DISTINCT s.email AS normalized
-       FROM email_suppressions s
-       WHERE s.cleared_at IS NULL
-         AND s.email IN (SELECT normalized FROM requested)
-     )
-     SELECT COALESCE(c.normalized, u.normalized, s.normalized) AS normalized_email,
-            COALESCE(c.address, u.normalized, s.normalized) AS address,
-            (COALESCE(c.ticked, false) AND u.normalized IS NULL AND s.normalized IS NULL) AS opted_in
-     FROM latest_consent c
-     FULL JOIN unsubscribed u ON u.normalized = c.normalized
-     FULL JOIN suppressed s ON s.normalized = COALESCE(c.normalized, u.normalized)`,
+     ),${latestMarketingOptInCtes}
+     SELECT normalized_email, address, opted_in
+     FROM marketing_status`,
     [normalized],
   )
   const index = new Map<string, MarketingOptInRecord>()

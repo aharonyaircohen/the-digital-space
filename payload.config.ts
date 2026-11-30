@@ -21,10 +21,12 @@ import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
+import { unpaidConsentsEndpoints } from './landing/unpaid-consents-endpoints'
 import { CourseEmails, EmailSends, EmailTestSends } from './emails/collections'
 import { EmailSuppressions } from './emails/suppression-collection'
 import { emailEndpoints } from './emails/endpoints'
 import { suppressionEndpoints } from './emails/suppression-endpoints'
+import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
 import { readAppConfig } from './staging/environment'
 import { ensureNormalizeEmailAddressFunction } from './emails/normalize-address'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
@@ -40,9 +42,12 @@ export default buildConfig({
   routes: { api: '/admin/api' },
   admin: {
     user: Users.slug, importMap: {baseDir},
-    components: {views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}}},
+    components: {
+      afterDashboard: ['./app/(payload)/admin/_components/course-overview#DashboardCourseOverview'],
+      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}},
+    },
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...emailEndpoints, ...suppressionEndpoints],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints],
   collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
