@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Alert from '@mui/material/Alert'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import { afterSurveyOpen, resolvePreviewStage } from '../../../../../surveys/domain'
-import { readLearnerSurvey, readSurveyPreview } from '../../../../../surveys/postgres'
+import { afterSurveyOpen, resolvePreviewStage, type Question, type Envelope, type Stage } from '../../../../../surveys/domain'
+import { readLearnerSurvey, readSurveyPreview, version } from '../../../../../surveys/postgres'
 import { CourseSurvey } from '../../../_components/course-survey'
 import { enrolledCourse, learnerSession, parseId } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
@@ -28,9 +28,9 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
   const previewStage = resolvePreviewStage(previewParam, session.user)
   const isPreview = previewStage !== null
 
-  let questions: import('../../../../../surveys/domain').Question[] | null = null
-  let envelope: import('../../../../../surveys/domain').Envelope | null = null
-  let stage: import('../../../../../surveys/domain').Stage | null = null
+  let questions: Question[] | null = null
+  let envelope: Envelope | null = null
+  let stage: Stage | null = null
   let versionHash: string | null = null
   let allowSkip = false
 
@@ -42,7 +42,6 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
       questions = stage === 'before' ? preview.beforeQuestions : preview.afterQuestions
       envelope = stage === 'before' ? preview.beforeEnvelope : preview.afterEnvelope
       // Generate a version hash for the current questions (used for validation, but submit is skipped in preview).
-      const {version} = await import('../../../../../surveys/postgres')
       versionHash = version(questions)
       allowSkip = false // Skip is not offered in preview mode
     }

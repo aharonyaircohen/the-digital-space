@@ -217,6 +217,40 @@ try {
   assert.equal(isolated.funnel.activeEnrollments, 1)
   assertNoPii(dashboard, emails)
 
+  // Team test users (users.test_user) are excluded from every funnel count that
+  // joins users or carries a user_id: enrollments, signed-in, unsubscribed,
+  // survey counts and payments.
+  const qaCourse = await payload.create({collection: 'courses', data: {title: 'S2 test user ' + stamp, format: 'document', state: 'draft'}})
+  const qaCourseId = qaCourse.id as number
+  await learner('qa-normal', qaCourseId)
+  const qaTest = await learner('qa-test', qaCourseId)
+  await db.query('UPDATE users SET test_user=true WHERE id=$1', [qaTest])
+  await db.query('UPDATE enrollments SET emails_unsubscribed_at=now() WHERE user_id=$1 AND course_id=$2', [qaTest, qaCourseId])
+  await db.query(
+    `INSERT INTO survey_responses (user_id, course_id, stage, questions, answers) VALUES
+      ($1, $2, 'before', $3, '[7]'),
+      ($1, $2, 'after', $3, '[8]')`,
+    [qaTest, qaCourseId, questions],
+  )
+  await db.query(
+    `INSERT INTO payments (provider, transaction_id, asmachta, payer_name, payer_email, login_email, course_id,
+       user_id, outcome, approve_status, paid_at)
+     VALUES ('grow', $1, 's2-proof', 'לומד סינתטי', $2, $2, $3, $4, 'enrolled', 'not_configured', $5)`,
+    [`s2-qa-pay-${stamp}`, emailOf('qa-pay'), qaCourseId, qaTest, paidAt],
+  )
+  const qaOverview = await loadCourseOverview(db, qaCourseId)
+  const qaCard = qaOverview.courses.find(row => row.id === qaCourseId)
+  assert.ok(qaCard)
+  assert.deepEqual(qaCard.funnel, {
+    consents: 0, growPayments: 0, couponPayments: 0, activeEnrollments: 1, signedIn: 0,
+    beforeCount: 0, beforePercent: 0, afterCount: 0, afterPercent: 0, unsubscribed: 0,
+  }, 'only the non-test enrollee is counted; the test user is excluded everywhere')
+  const qaReport = await readSurveyReport(db, qaCourseId)
+  assert.ok(qaReport)
+  assert.equal(qaReport.locked, false, 'a test-user response never locks the question set')
+  assert.deepEqual(qaReport.rows.map(row => row.email), [emailOf('qa-normal')])
+  assertNoPii(qaOverview, [emailOf('qa-normal'), emailOf('qa-test'), emailOf('qa-pay')])
+
   console.log('PASS course overview funnel, email buckets, zero-data card, timing and no PII.')
 } finally {
   await payload.destroy()

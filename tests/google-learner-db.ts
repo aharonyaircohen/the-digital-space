@@ -27,6 +27,34 @@ try {
   await assert.rejects(payload.login({collection: 'users', data: {email, password: oldPassword}}), /האימייל או הסיסמה שגויים|Invalid login credentials/)
   assert.equal((await payload.auth({headers: new Headers({authorization: 'JWT ' + oldLogin.token})})).user, null)
 
+  // Create a test user learner and verify password login works in production only when testUser=true
+  const testUserEmail = 'qa-test-user@example.invalid'
+  const testUserLearner = await payload.create({
+    collection: 'users', overrideAccess: false, user: admin.user,
+    data: {name: 'QA test user', email: testUserEmail, role: 'learner', disabled: false, testUser: false},
+  })
+  const testPassword = 'test-user-password-456'
+  await payload.update({collection: 'users', id: testUserLearner.id, data: {password: testPassword, testUser: true}})
+
+  // In production, password login succeeds for testUser=true
+  const testLogin = await payload.login({collection: 'users', data: {email: testUserEmail, password: testPassword}})
+  assert.ok(testLogin.token)
+  const authResult = await payload.auth({headers: new Headers({authorization: 'JWT ' + testLogin.token})})
+  assert.ok(authResult.user)
+  assert.equal(authResult.user.id, testUserLearner.id)
+  assert.equal(authResult.user.testUser, true)
+
+  // Set testUser=false; password login should be rejected with same regex, and auth with earlier JWT returns null
+  await payload.update({collection: 'users', id: testUserLearner.id, data: {testUser: false}})
+  await assert.rejects(payload.login({collection: 'users', data: {email: testUserEmail, password: testPassword}}), /האימייל או הסיסמה שגויים|Invalid login credentials/)
+  assert.equal((await payload.auth({headers: new Headers({authorization: 'JWT ' + testLogin.token})})).user, null)
+
+  // The existing non-test learner still cannot log in with password in production (already asserted above; keep it)
+  // Admin login still works exactly as before (no change from testUser flag)
+  const adminLoginAgain = await payload.login({collection: 'users', data: credentials})
+  assert.ok(adminLoginAgain.user)
+  assert.equal(adminLoginAgain.user.role, 'admin')
+
   const sessions = store(payload)
   const identity = {sub: 'proof-sub', email: '  Invited@example.invalid ', email_verified: true}
   const [first, rival] = await Promise.all([
@@ -58,7 +86,7 @@ try {
   await payload.update({collection: 'users', id: learner.id, data: {disabled: true}})
   assert.equal((await auth(rebound.session)).user, null)
   assert.deepEqual(await sessions.signIn({...identity, sub: 'different-sub'}, null), {reason: 'inactive_or_admin'})
-  console.log('PASS PostgreSQL Google binding, session and admin unbind; passwordless learner provisioning and production password denial.')
+  console.log('PASS PostgreSQL Google binding, session and admin unbind; passwordless learner provisioning and production password denial; testUser password login verified.')
 } finally {
   await payload.destroy()
 }

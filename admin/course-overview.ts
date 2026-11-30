@@ -126,6 +126,7 @@ WITH active AS (
   FROM payments
   WHERE provider IN ('grow', 'coupon') AND paid_at IS NOT NULL AND refunded_at IS NULL
     AND outcome IN ('enrolled', 'already_enrolled')
+    AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = payments.user_id AND u.test_user)
     AND ($1::integer IS NULL OR course_id = $1)
   GROUP BY course_id
 ), ${surveyReportCountsCte}

@@ -11,14 +11,17 @@ const workerSource = readFileSync(new URL('../integrations/worker.ts', import.me
 test('passwordLoginAllowed matrix (behavioural)', async () => {
   const { passwordLoginAllowed } = await import('../auth/user-access.ts')
   const originalEnv = process.env.APP_ENV
+  const hadEnv = 'APP_ENV' in process.env
   try {
-    // production admin -> true
+    // production admin -> true (testUser makes no difference)
     process.env.APP_ENV = 'production'
     assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: false}), true)
     assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: undefined}), true)
 
-    // production learner -> false
+    // production learner -> false when testUser is false/undefined
     assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), false)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: undefined}), false)
 
     // production learner testUser true -> true
     assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: true}), true)
@@ -26,16 +29,38 @@ test('passwordLoginAllowed matrix (behavioural)', async () => {
     // production learner testUser true disabled -> false
     assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: true}), false)
 
-    // production learner testUser false -> false
-    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), false)
+    // staging admin -> true (testUser makes no difference)
+    process.env.APP_ENV = 'staging'
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: false}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: undefined}), true)
 
-    // local learner -> true
-    process.env.APP_ENV = 'local'
+    // staging learner -> true (testUser makes no difference in non-production)
     assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), true)
     assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: undefined}), true)
+
+    // staging learner disabled -> false
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: false}), false)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: true}), false)
+
+    // local admin -> true (testUser makes no difference)
+    process.env.APP_ENV = 'local'
     assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: false}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'admin', disabled: false, testUser: undefined}), true)
+
+    // local learner -> true (testUser makes no difference in non-production)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: false}), true)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: true}), true)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: false, testUser: undefined}), true)
+
+    // local learner disabled -> false
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: false}), false)
+    assert.equal(passwordLoginAllowed({role: 'learner', disabled: true, testUser: true}), false)
   } finally {
-    process.env.APP_ENV = originalEnv
+    if (hadEnv) process.env.APP_ENV = originalEnv
+    else delete process.env.APP_ENV
   }
 })
 
@@ -51,6 +76,10 @@ test('surveyReportCountsCte excludes test_user in both branches', () => {
 
 test('funnelQuery excludes test_user from active enrollments', () => {
   assert.match(funnelQuery, /JOIN users u ON u\.id = e\.user_id AND u\.role = 'learner' AND NOT u\.test_user/)
+})
+
+test('funnelQuery excludes payments whose user_id belongs to a test user', () => {
+  assert.match(funnelQuery, /FROM payments[\s\S]*?AND NOT EXISTS \(SELECT 1 FROM users u WHERE u\.id = payments\.user_id AND u\.test_user\)/)
 })
 
 test('configuration query in surveys/postgres.ts ignores test user responses for locking', () => {
