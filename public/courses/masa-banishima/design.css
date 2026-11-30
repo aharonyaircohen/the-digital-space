@@ -5,7 +5,7 @@
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
 #top{position:absolute;top:0;width:0;height:0;scroll-margin-top:0}
-#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form{scroll-margin-top:var(--mast-height)}
+#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research{scroll-margin-top:var(--mast-height)}
 body{margin:0;background:var(--night);color:var(--pale);font:400 1rem/1.73 var(--text);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--gold);color:var(--night)}
 a{color:inherit;text-decoration:none}button,input{font:inherit}button{cursor:pointer}img,svg{display:block;max-width:100%}figure,p,ul,ol,h1,h2,h3{margin:0}h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}em{font-style:normal}

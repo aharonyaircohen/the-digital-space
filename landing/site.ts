@@ -7,8 +7,8 @@ export const introWhatsAppUrl = 'https://chat.whatsapp.com/F1vtwpZK33Z3ZZc3bA03I
 export const scholarshipFieldLabel = 'קוד מלגה'
 export const scholarshipFieldHint = 'קוד להנחה חלקית מזינים בעמוד התשלום של Grow, לא כאן.'
 export const landingTitle = 'מסע בנשימה'
-export const landingTagline = 'שבעה ערבים של נשימה ושקט'
-export const landingDescription = 'מסע בנשימה: שבעה ערבים רצופים של תרגול נשימה ושקט במפגשים חיים אונליין, גם למי שלא תרגל בעבר.'
+export const landingTagline = 'כניסה לשקט דרך הנשימה'
+export const landingDescription = 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.'
 export const safetyWordingVersion = 'v1'
 export const safetyWording = 'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
 
