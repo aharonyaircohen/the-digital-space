@@ -42,6 +42,7 @@ declare global {
 
 const API_LOAD_TIMEOUT_MS = 9_000
 const PLAYER_READY_TIMEOUT_MS = 10_000
+const RESUME_SETTLE_MS = 1_500
 let apiPromise: Promise<YouTubeNamespace> | null = null
 
 function loadYouTubeApi(): Promise<YouTubeNamespace> {
@@ -113,10 +114,16 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     const wrapper = host.current
     if (!wrapper) return
     let disposed = false
+    let failed = false
     let instance: YouTubePlayerInstance | undefined
     let timer: ReturnType<typeof setInterval> | undefined
+    let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
     let lastSavedAt: number | null = null
     let playerReady = false
+    let positionSettled = false
+    let seekPending = false
+    let playingOrPaused = false
 
     function tryGetCurrentTime(): number | null {
       if (!instance) return null
@@ -129,8 +136,39 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       }
     }
 
+    const clearSettleTimer = () => {
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = undefined }
+    }
+    const stopTimer = () => {
+      if (timer) { clearInterval(timer); timer = undefined }
+    }
+    const resumeReached = () => {
+      if (!instance) return false
+      const current = tryGetCurrentTime()
+      if (current === null) return false
+      const start = resumeSeconds(startRef.current, instance.getDuration())
+      return Math.abs(current - start) <= 1
+    }
+    const settleResume = () => {
+      if (disposed || failed || !seekPending) return
+      clearSettleTimer()
+      seekPending = false
+      positionSettled = true
+    }
+    const armResumeSettle = () => {
+      if (disposed || failed || !seekPending || settleTimer) return
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined
+        if (disposed || failed || !seekPending) return
+        const current = tryGetCurrentTime()
+        // A concrete time far from the resume point means the seek has not
+        // landed yet; a PLAYING/PAUSED state only helps when time is unavailable.
+        if (resumeReached() || (current === null && playingOrPaused)) settleResume()
+      }, RESUME_SETTLE_MS)
+    }
+
     const save = (force: boolean) => {
-      if (!instance || !playerReady) return
+      if (disposed || failed || !instance || !playerReady || !positionSettled) return
       const currentTime = tryGetCurrentTime()
       if (currentTime === null) return
       const seconds = normalizePositionSeconds(Math.floor(currentTime))
@@ -152,9 +190,6 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         captureClock.sync(result.serverNow, Date.now())
       }).catch(() => {})
     }
-    const stopTimer = () => {
-      if (timer) { clearInterval(timer); timer = undefined }
-    }
     const flush = () => save(true)
     const onVisibility = () => { if (document.visibilityState === 'hidden') flush() }
 
@@ -164,13 +199,18 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     target.style.height = '100%'
     wrapper.appendChild(target)
 
-    let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
-    let failed = false
-
     const showFallback = () => {
       if (disposed || failed) return
       failed = true
       if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
+      clearSettleTimer()
+      stopTimer()
+      playerReady = false
+      positionSettled = false
+      seekPending = false
+      playingOrPaused = false
+      instance?.destroy()
+      instance = undefined
       target.remove()
       setFallback(true)
     }
@@ -189,7 +229,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
           },
           events: {
             onReady: () => {
-              if (disposed) return
+              if (disposed || failed) return
               if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
               playerReady = true
               const iframe = instance?.getIframe()
@@ -201,22 +241,42 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               }
               const start = resumeSeconds(startRef.current, instance?.getDuration())
               const current = tryGetCurrentTime()
-              if (start > 0 && current !== null && current < start - 1) instance?.seekTo(start, true)
+              const needsSeek = current === null || (start > 0 ? current < start - 1 : current > 1)
+              if (start > 0 && (current === null || current < start - 1)) instance?.seekTo(start, true)
               else if (start === 0 && current !== null && current > 1) instance?.seekTo(0, true)
+              if (needsSeek) {
+                seekPending = true
+                positionSettled = false
+                playingOrPaused = false
+                armResumeSettle()
+              } else {
+                seekPending = false
+                positionSettled = true
+              }
             },
             onError: () => {
-              if (disposed) return
+              if (disposed || failed) return
               if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
               showFallback()
             },
             onStateChange: event => {
-              if (disposed) return
+              if (disposed || failed) return
+              if (seekPending && resumeReached()) settleResume()
               if (event.data === YT.PlayerState.PLAYING) {
-                if (!timer) timer = setInterval(() => save(false), 1000)
+                playingOrPaused = true
+                if (seekPending) armResumeSettle()
+                if (!timer) timer = setInterval(() => {
+                  if (seekPending && resumeReached()) settleResume()
+                  save(false)
+                }, 1000)
                 onPlayingRef.current?.()
                 return
               }
               stopTimer()
+              if (event.data === YT.PlayerState.PAUSED) {
+                playingOrPaused = true
+                if (seekPending) armResumeSettle()
+              }
               if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) save(true)
               if (event.data === YT.PlayerState.ENDED) onEndedRef.current()
             },
@@ -225,7 +285,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         // onReady may run during construction, so never arm a timeout that outlives it.
         if (!playerReady && !failed) {
           playerReadyTimeout = setTimeout(() => {
-            if (disposed || playerReady) return
+            if (disposed || failed || playerReady) return
             showFallback()
           }, PLAYER_READY_TIMEOUT_MS)
         }
@@ -237,12 +297,13 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     window.addEventListener('pagehide', flush)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
+      if (!failed && playerReady && positionSettled) save(true)
       disposed = true
       stopTimer()
+      clearSettleTimer()
       if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
-      if (playerReady) save(true)
       instance?.destroy()
       instance = undefined
       target.remove()

@@ -220,24 +220,41 @@ test('the playback clock recovers after a rejected future capture post-first-syn
   clock.capture(jumpedLocalNow)
   // This capture is ~60s ahead of serverNow; server will reject it (CAPTURE_CLOCK_SKEW_MS = 30s)
 
-  // Client receives serverNow in response and calls sync
+  // Client receives serverNow in response and calls sync. The last accepted
+  // capture was serverNow, so recovery must land on that floor, not on the
+  // rejected 160000 value.
   clock.sync(serverNow, jumpedLocalNow)
-  // The clock must recover: lastCapturedAt must NOT stay pinned to the rejected future value
-  // Next capture at the jumped local time should be based on serverNow, not the rejected value
   const nextCapture = clock.capture(jumpedLocalNow)
-  assert.ok(nextCapture <= serverNow + CAPTURE_CLOCK_SKEW_MS + 1,
-    `capture after recovery (${nextCapture}) must not exceed serverNow + skew (${serverNow + CAPTURE_CLOCK_SKEW_MS + 1})`)
-
-  // Later captures must stay ordered relative to accepted ones and be usable after sync
+  assert.equal(nextCapture, serverNow + 1)
   const laterCapture = clock.capture(jumpedLocalNow + 1_000)
-  assert.ok(laterCapture > nextCapture, 'captures must stay strictly increasing')
-  assert.ok(laterCapture <= serverNow + CAPTURE_CLOCK_SKEW_MS + 2,
-    `later capture (${laterCapture}) must be within skew after recovery`)
+  assert.equal(laterCapture, serverNow + 1_000)
 
   // After another sync with advanced server time, captures continue correctly
   clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000)
   const afterSyncCapture = clock.capture(jumpedLocalNow + 11_000)
   assert.ok(afterSyncCapture > laterCapture, 'captures must stay ordered after subsequent sync')
+})
+
+test('recovery keeps the last accepted capture as the floor, not a rejected future capture', () => {
+  const clock = createPlaybackCaptureClock()
+
+  // A capture 25s ahead of the server is still inside the allowed skew and is accepted.
+  assert.equal(clock.capture(125_000), 125_000)
+  clock.sync(100_000, 125_000)
+
+  // After a local clock jump the next capture is 65s ahead of the server and is rejected.
+  assert.equal(clock.capture(190_000), 165_000)
+  assert.ok(165_000 > 100_000 + CAPTURE_CLOCK_SKEW_MS)
+
+  // The rejected response carries an advanced (but still lagging) server clock.
+  // Recovery must not rebase to 101000 or the next save would be stuck below 125000.
+  clock.sync(101_000, 190_000)
+  assert.equal(clock.capture(190_000), 125_001)
+  assert.equal(clock.capture(190_001), 125_002)
+
+  // A later accepted capture raises the floor, while a later sync keeps captures ordered.
+  clock.sync(110_000, 200_000)
+  assert.ok(clock.capture(200_000) > 125_002)
 })
 
 test('the player adds a readiness timeout and onError handler', () => {
@@ -250,7 +267,7 @@ test('the player adds a readiness timeout and onError handler', () => {
   // A synchronous onReady (or a failed player) prevents arming a stale timeout,
   // and a timeout that already fired cannot fall back on a ready/disposed player.
   assert.match(player, /if \(!playerReady && !failed\) \{[\s\S]*?playerReadyTimeout = setTimeout/)
-  assert.match(player, /if \(disposed \|\| playerReady\) return/)
+  assert.match(player, /if \(disposed \|\| failed \|\| playerReady\) return/)
   // Timeout is cleared on onReady
   assert.match(player, /onReady: \(\) => \{[\s\S]*?if \(playerReadyTimeout\) \{ clearTimeout\(playerReadyTimeout\)/)
   // onError handler exists and clears timeout and shows fallback
@@ -262,21 +279,49 @@ test('the player adds a readiness timeout and onError handler', () => {
   assert.match(player, /onError\?: \(event: YouTubeErrorEvent\) => void/)
 })
 
-test('the save helper only flushes when player is ready and getCurrentTime is reliable', () => {
+test('the save helper only flushes when the resume position has settled', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
   // tryGetCurrentTime helper handles missing/non-finite/throwing getCurrentTime
   assert.match(player, /function tryGetCurrentTime\(\): number \| null \{/)
   assert.match(player, /typeof value !== 'number' \|\| !Number\.isFinite\(value\)\) return null/)
   assert.match(player, /catch \{[\s\S]*?return null[\s\S]*?\}/)
-  // save checks playerReady before proceeding
-  assert.match(player, /if \(!instance \|\| !playerReady\) return/)
+  // Saves are gated on API readiness AND the completed initial resume seek.
+  assert.match(player, /if \(disposed \|\| failed \|\| !instance \|\| !playerReady \|\| !positionSettled\) return/)
   // save uses tryGetCurrentTime and returns early if null
   assert.match(player, /const currentTime = tryGetCurrentTime\(\)/)
   assert.match(player, /if \(currentTime === null\) return/)
-  // flush on cleanup only saves if playerReady
-  assert.match(player, /if \(playerReady\) save\(true\)/)
-  // onReady sets playerReady = true
+  // A cleanup flush must not fire while the resume seek is still pending.
+  assert.match(player, /if \(!failed && playerReady && positionSettled\) save\(true\)/)
+  assert.doesNotMatch(player, /if \(playerReady\) save\(true\)/)
+  // onReady reports API readiness but does not enable saves on its own.
   assert.match(player, /playerReady = true/)
+})
+
+test('the player gates saves until the initial resume seek settles', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  assert.match(player, /const RESUME_SETTLE_MS = 1_500/)
+  assert.match(player, /let positionSettled = false/)
+  assert.match(player, /let seekPending = false/)
+  assert.match(player, /const needsSeek = current === null \|\| \(start > 0 \? current < start - 1 : current > 1\)/)
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?armResumeSettle\(\)/)
+  assert.match(player, /if \(seekPending && resumeReached\(\)\) settleResume\(\)/)
+  assert.match(player, /if \(resumeReached\(\) \|\| \(current === null && playingOrPaused\)\) settleResume\(\)/)
+  // Every flush path goes through the gate, including pagehide and pause.
+  assert.match(player, /const flush = \(\) => save\(true\)/)
+  assert.match(player, /if \(document\.visibilityState === 'hidden'\) flush\(\)/)
+  assert.match(player, /if \(event\.data === YT\.PlayerState\.PAUSED \|\| event\.data === YT\.PlayerState\.ENDED\) save\(true\)/)
+})
+
+test('fallback destroys the player, stops timers, and ignores late callbacks', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  assert.match(player, /const showFallback = \(\) => \{[\s\S]*?clearSettleTimer\(\)[\s\S]*?stopTimer\(\)[\s\S]*?instance\?\.destroy\(\)[\s\S]*?instance = undefined[\s\S]*?setFallback\(true\)/)
+  assert.match(player, /onReady: \(\) => \{[\s\S]*?if \(disposed \|\| failed\) return/)
+  assert.match(player, /onError: \(\) => \{[\s\S]*?if \(disposed \|\| failed\) return/)
+  assert.match(player, /onStateChange: event => \{[\s\S]*?if \(disposed \|\| failed\) return/)
+  // Neither auto-next nor onPlaying may fire from a late callback after fallback.
+  assert.match(player, /onStateChange: event => \{[\s\S]*?if \(disposed \|\| failed\) return[\s\S]*?onPlayingRef\.current\?\.\(\)/)
+  assert.match(player, /onStateChange: event => \{[\s\S]*?if \(disposed \|\| failed\) return[\s\S]*?onEndedRef\.current\(\)/)
+  assert.match(player, /if \(disposed \|\| failed \|\| !instance \|\| !playerReady \|\| !positionSettled\) return/)
 })
 
 test('video course cancels auto-next on PLAYING only when an overlay is pending', () => {

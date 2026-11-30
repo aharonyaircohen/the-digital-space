@@ -26,6 +26,7 @@ export function nextCaptureTimestamp(previous: number | null, now: number) {
 /** Share the playback clock across player remounts in the course. */
 export function createPlaybackCaptureClock() {
   let lastCapturedAt: number | null = null
+  let lastAcceptedAt: number | null = null
   let lastServerNow: number | null = null
   let offset = 0
 
@@ -46,8 +47,12 @@ export function createPlaybackCaptureClock() {
 
       offset = serverNow - now
       if (captureTooFarAhead) {
-        // Rebase the floor so future captures can be accepted.
-        lastCapturedAt = serverNow
+        // Recover from the rejected future capture without dropping below the last
+        // accepted one; the server ignores later saves that are not strictly newer.
+        lastCapturedAt = Math.max(serverNow, lastAcceptedAt ?? serverNow)
+      } else if (lastCapturedAt !== null) {
+        // A capture inside the allowed skew reached the server and is a safe floor.
+        lastAcceptedAt = Math.max(lastAcceptedAt ?? lastCapturedAt, lastCapturedAt)
       }
       if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
         // The initial capture used an uncorrected clock and was too far ahead to persist.
