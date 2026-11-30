@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {hashCopyPlan, markBodyDates, planCopy, shiftByDays, shiftDaysForFirstDate} from '../emails/copy-set.ts'
+import {hashCopyPlan, isFullyCopied, markBodyDates, planCopy, shiftByDays, shiftDaysForFirstDate} from '../emails/copy-set.ts'
 
 const at = iso => new Date(iso)
 const template = (key, extra = {}) => ({
@@ -115,6 +115,34 @@ test('a reversed shifted window is marked with the same rule as the collection h
   const item = planCopy(source, 42, [], 0).created[0]
   assert.equal(item.error, 'סוף חלון השליחה צריך להיות אחרי מועד השליחה.')
   assert.equal(item.data, null)
+})
+
+test('a copy counts as already present only when every planned draft matches the target row', () => {
+  const source = [
+    template('a', {sendAt: '2026-03-26T19:00:00.000Z', sendUntil: '2026-03-27T19:00:00.000Z',
+      body: '7.12', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'}),
+    template('b', {title: 'שני', status: 'draft'}),
+  ]
+  const plan = planCopy(source, 42, [], 2)
+  const rows = plan.created.map(item => ({
+    key: item.data.key, title: item.data.title, trigger: item.data.trigger,
+    status: item.data.status, subject: item.data.subject, body: item.data.body,
+    ctaLabel: item.data.ctaLabel, ctaUrl: item.data.ctaUrl,
+    sendAt: item.data.sendAt ? new Date(item.data.sendAt) : null,
+    sendUntil: item.data.sendUntil, notBefore: item.data.notBefore,
+  }))
+  assert.equal(isFullyCopied(plan.created, rows), true, 'Date objects and ISO strings compare alike')
+  assert.equal(isFullyCopied(plan.created, rows.slice(0, 1)), false, 'one missing key is not a full copy')
+  assert.equal(isFullyCopied([], rows), false)
+  const changed = (index, patch) => rows.map((row, i) => i === index ? {...row, ...patch} : row)
+  assert.equal(isFullyCopied(plan.created, changed(0, {status: 'approved'})), false)
+  assert.equal(isFullyCopied(plan.created, changed(0, {title: 'שונה'})), false)
+  assert.equal(isFullyCopied(plan.created, changed(0, {body: 'שונה'})), false)
+  assert.equal(isFullyCopied(plan.created, changed(0, {sendAt: '2026-03-26T19:00:00.000Z'})), false)
+  assert.equal(isFullyCopied(plan.created, changed(0, {ctaUrl: null})), false)
+  assert.equal(isFullyCopied(plan.created, changed(1, {sendAt: '2026-01-01T00:00:00.000Z'})), false)
+  const failing = planCopy([template('gap', {sendAt: '2026-03-26T00:50:00.000Z'})], 42, [], 1)
+  assert.equal(isFullyCopied(failing.created, [{...rows[0], key: 'gap'}]), false, 'a row with no insertable data never counts')
 })
 
 test('a plan hash is stable and covers source revisions, target, shift and planned rows', () => {

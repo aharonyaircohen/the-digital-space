@@ -1,7 +1,8 @@
 import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { readWebhookBody } from '../integrations/webhook-body'
-import { hashCopyPlan, planCopy, shiftDaysForFirstDate, type CopyableEmail } from './copy-set'
+import { hashCopyPlan, isFullyCopied, planCopy, shiftDaysForFirstDate,
+  type CopyableEmail, type PlannedEmail } from './copy-set'
 import { readTestSendConfig, sendTestEmail, testSendProvider, testSendStore } from './test-send.ts'
 import { resolveEmailSend } from './worker'
 
@@ -116,12 +117,16 @@ const sourceEmails = async (req: PayloadRequest, sourceId: number) =>
       body: true, ctaLabel: true, ctaUrl: true, sendAt: true, sendUntil: true, notBefore: true, status: true},
   })).docs as unknown as CopyableEmail[]
 
-const targetKeys = async (req: PayloadRequest, targetId: number, keys: readonly string[]) => keys.length
+// Full rows, not just keys: a replay or a unique collision must compare content.
+const targetEmails = async (req: PayloadRequest, targetId: number, keys: readonly string[]): Promise<CopyableEmail[]> => keys.length
   ? (await req.payload.find({
       req, collection: 'course-emails',
       where: {and: [{course: {equals: targetId}}, {key: {in: [...keys]}}]},
-      depth: 0, pagination: false, select: {key: true}, overrideAccess: true,
-    })).docs.map(doc => String(doc.key))
+      depth: 0, pagination: false,
+      select: {key: true, title: true, trigger: true, subject: true, body: true,
+        ctaLabel: true, ctaUrl: true, sendAt: true, sendUntil: true, notBefore: true, status: true},
+      overrideAccess: true,
+    })).docs as unknown as CopyableEmail[]
   : []
 
 // A concurrent double-click loses the race on course_key_idx. That is a normal
@@ -167,6 +172,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
   let targetId = 0
   let source: CopyableEmail[] = []
   let shiftDays = requestedShift
+  let plannedCreated: PlannedEmail[] = []
   try {
     sourceId = await courseId(req, body.sourceCourseId)
     targetId = await courseId(req, body.targetCourseId)
@@ -179,12 +185,22 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
         throw new APIError(error instanceof Error ? error.message : 'אין בקורס המקור תאריך לחישוב מועד ראשון חדש.', 400, null, true)
       }
     }
-    const existing = await targetKeys(req, targetId, source.map(email => String(email.key)))
+    const targetRows = await targetEmails(req, targetId, source.map(email => String(email.key)))
+    const existing = targetRows.map(email => String(email.key))
     const plan = planCopy(source, targetId, existing, shiftDays)
+    plannedCreated = plan.created
     const currentHash = hashCopyPlan(plan, source, targetId)
-    if (confirm && currentHash !== submittedHash) throw stalePlan()
-    if (confirm && plan.created.some(item => item.error)) throw invalidDates()
     if (confirm) {
+      // A replay of the original confirm now sees every key on the target, so its
+      // recomputed hash differs. Accept it only if all the copied content is there.
+      const requested = planCopy(source, targetId, [], shiftDays)
+      if (isFullyCopied(requested.created, targetRows)) {
+        if (shouldCommit) await commitTransaction(req)
+        return json({created: [], skipped: plan.skipped, shiftDays: requested.shiftDays,
+          planHash: submittedHash, note: 'כבר הועתק'})
+      }
+      if (currentHash !== submittedHash) throw stalePlan()
+      if (plan.created.some(item => item.error)) throw invalidDates()
       for (const item of plan.created) {
         await req.payload.create({collection: 'course-emails', data: item.data as never, req})
       }
@@ -195,10 +211,11 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
     // Rolls back every insert of this confirm, including one that failed mid-loop.
     await killTransaction(req)
     if (confirm && isUniqueViolation(error)) {
-      const freshKeys = await targetKeys(req, targetId, source.map(email => String(email.key)))
-      const retry = planCopy(source, targetId, freshKeys, shiftDays)
-      return json({created: retry.created, skipped: retry.skipped, shiftDays: retry.shiftDays,
-        planHash: submittedHash, note: 'כבר הועתק'})
+      const rows = await targetEmails(req, targetId, plannedCreated.map(item => item.key))
+      // A partial target is a real conflict. Never report rolled-back drafts as created.
+      if (!isFullyCopied(plannedCreated, rows)) throw stalePlan()
+      return json({created: [], skipped: plannedCreated.map(item => ({key: item.key, title: item.title})),
+        shiftDays, planHash: submittedHash, note: 'כבר הועתק'})
     }
     throw error
   }

@@ -214,6 +214,30 @@ export function planCopy(source: readonly CopyableEmail[], targetCourseId: strin
   return {created, skipped, shiftDays}
 }
 
+// True only when every row the plan would create is already on the target with
+// the exact draft a copy writes. Used for replay detection, never to plan writes.
+export function isFullyCopied(created: readonly PlannedEmail[], target: readonly CopyableEmail[]): boolean {
+  if (!created.length) return false
+  const byKey = new Map(target.map(email => [String(email.key), email]))
+  const text = (value: unknown) => value === null || value === undefined ? '' : String(value)
+  return created.every(item => {
+    const data = item.data
+    if (!data) return false
+    const actual = byKey.get(item.key)
+    if (!actual || text(actual.status) !== 'draft') return false
+    return text(actual.key) === text(data.key)
+      && text(actual.title) === text(data.title)
+      && text(actual.trigger) === text(data.trigger)
+      && text(actual.subject) === text(data.subject)
+      && text(actual.body) === text(data.body)
+      && text(actual.ctaLabel) === text(data.ctaLabel)
+      && text(actual.ctaUrl) === text(data.ctaUrl)
+      && iso(actual.sendAt) === iso(data.sendAt as CopyTiming)
+      && iso(actual.sendUntil) === iso(data.sendUntil as CopyTiming)
+      && iso(actual.notBefore) === iso(data.notBefore as CopyTiming)
+  })
+}
+
 // Preview returns this digest; confirm recomputes the plan and rejects a mismatch.
 // It covers the source identity, its edit stamps, the target and everything the
 // admin saw in the rows, including any error marker.

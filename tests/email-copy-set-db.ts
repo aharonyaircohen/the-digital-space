@@ -143,6 +143,23 @@ try {
   await assert.rejects(payload.update({collection: 'course-emails', id: copiedWelcome.id,
     data: {status: 'approved'} as never, overrideAccess: true}), /אי אפשר לאשר/, 'a copied dated body stays unapprovable')
 
+  // A sequential replay of the original confirmation is idempotent: its hash no
+  // longer matches the recomputed plan, but the whole requested copy is present.
+  const replayBefore = fingerprint(await emailsFor(target.id))
+  const replay = await confirm({...body, planHash: previewResult.planHash})
+  assert.equal(replay.status, 200)
+  const replayPlan = await replay.json() as Plan
+  assert.equal(replayPlan.note, 'כבר הועתק')
+  assert.deepEqual(replayPlan.created, [])
+  assert.deepEqual(replayPlan.skipped.map(item => item.key).sort(), ['plain', 'scheduled', 'welcome', 'window-only'])
+  assert.equal(replayPlan.shiftDays, 2)
+  assert.equal(replayPlan.planHash, previewResult.planHash)
+  const afterReplay = await emailsFor(target.id)
+  assert.equal(afterReplay.length, 4)
+  assert.equal(fingerprint(afterReplay), replayBefore, 'the replay inserted nothing and changed no row')
+  assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
+  assert.equal(await sendsFor(source.id, target.id), 0)
+
   // A fresh preview after a successful copy skips every key that is already there;
   // the stale preview hash no longer describes the new plan.
   const retryPreview = await previewJson(body)
@@ -267,6 +284,73 @@ END $$ LANGUAGE plpgsql`)
   assert.equal((await emailsFor(raceTarget.id)).length, 1)
   assert.equal(await sendsFor(raceTarget.id), 0)
 
+  // One planned key appears mid-confirm: the unique collision is a stale plan,
+  // not an already-copied set, and the rolled-back drafts are never reported.
+  const midSource = await course('S7 mid-copy conflict source')
+  const midTarget = await course('S7 mid-copy conflict target')
+  await make(midSource.id, {key: 'aaa-blocked', title: 'Blocked', trigger: 'enrollment', status: 'draft'})
+  await make(midSource.id, {key: 'zzz-conflict', title: 'Conflict', trigger: 'enrollment', status: 'draft'})
+  const midBefore = fingerprint(await emailsFor(midSource.id))
+  const midBody = {sourceCourseId: String(midSource.id), targetCourseId: String(midTarget.id), shiftDays: 0}
+  const midPlan = await previewJson(midBody)
+  assert.deepEqual(midPlan.created.map(item => item.key), ['aaa-blocked', 'zzz-conflict'])
+  assert.equal((await emailsFor(midTarget.id)).length, 0)
+
+  const lockId = 10910901
+  const blocker = await db.connect()
+  let triggerInstalled = false
+  try {
+    await db.query(`CREATE OR REPLACE FUNCTION s7_hold_first_insert() RETURNS trigger AS $$
+BEGIN
+  IF NEW.course_id = ${Number(midTarget.id)} AND NEW.key = 'aaa-blocked' THEN
+    PERFORM pg_advisory_xact_lock(${lockId});
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql`)
+    await db.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
+    await db.query('CREATE TRIGGER s7_hold_first_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_hold_first_insert()')
+    triggerInstalled = true
+    await blocker.query('SELECT pg_advisory_lock($1)', [lockId])
+    const pending = assert.rejects(confirm({...midBody, planHash: midPlan.planHash}), (error: unknown) => {
+      const api = error as {status?: number; message?: string}
+      const chain = errorChain(error)
+      return api.status === 409 && /הנתונים השתנו/.test(api.message ?? '')
+        && !chain.includes('aaa-blocked') && !/created/i.test(chain)
+    })
+    // The transaction blocks on the advisory lock only after its initial empty
+    // target read, so the competing insert here is correctly mid-confirm.
+    let blocked = false
+    for (let attempt = 0; attempt < 400 && !blocked; attempt++) {
+      const waiting = await db.query(
+        'SELECT count(*)::int AS n FROM pg_locks WHERE locktype = $1 AND objid = $2::oid AND granted = false',
+        ['advisory', lockId],
+      )
+      blocked = Number(waiting.rows[0].n) > 0
+      if (!blocked) await new Promise<void>(resolve => setTimeout(resolve, 25))
+    }
+    assert.ok(blocked, 'confirm reached its first insert before the competing row appeared')
+    await make(midTarget.id, {key: 'zzz-conflict', title: 'Pre-existing conflict', trigger: 'enrollment',
+      status: 'draft', subject: 'Different subject', body: 'Different body',
+      sendAt: '2027-01-01T10:00:00.000Z', sendUntil: '2027-01-02T10:00:00.000Z'})
+    await blocker.query('SELECT pg_advisory_unlock($1)', [lockId])
+    await pending
+    const afterConflict = await emailsFor(midTarget.id)
+    assert.equal(afterConflict.length, 1, 'the rolled-back confirm left no drafts')
+    const survivor = one(afterConflict, 'zzz-conflict')
+    assert.deepEqual([survivor.title, survivor.subject, survivor.body, survivor.trigger, iso(survivor.sendAt)],
+      ['Pre-existing conflict', 'Different subject', 'Different body', 'enrollment', '2027-01-01T10:00:00.000Z'])
+    assert.equal(afterConflict.some(doc => doc.key === 'aaa-blocked'), false)
+    assert.equal(fingerprint(await emailsFor(midSource.id)), midBefore)
+    assert.equal(await sendsFor(midSource.id, midTarget.id), 0)
+  } finally {
+    if (triggerInstalled) {
+      await db.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
+      await db.query('DROP FUNCTION IF EXISTS s7_hold_first_insert()')
+    }
+    await blocker.query('SELECT pg_advisory_unlock($1)', [lockId])
+    blocker.release()
+  }
+
   // Admin-only, origin-checked, valid courses and exactly one shift mode.
   await assert.rejects(preview(body, {id: 2, role: 'learner', disabled: false}), /אין הרשאה/)
   await assert.rejects(preview(body, {id: 1, role: 'admin', disabled: true}), /אין הרשאה/)
@@ -276,7 +360,7 @@ END $$ LANGUAGE plpgsql`)
   await assert.rejects(preview({...body, shiftDays: 1.5}), /הבקשה אינה תקינה/)
   await assert.rejects(preview({...body, newFirstDate: '2026-04-01'}), /הבקשה אינה תקינה/)
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
-  console.log('PASS email set copy: transactional drafts only, stale-plan rejection, DST-safe shifts, body markers, skipped keys, preview without writes and admin/origin checks.')
+  console.log('PASS email set copy: transactional drafts only, idempotent replay, partial-conflict rejection, stale-plan rejection, DST-safe shifts, body markers, skipped keys, preview without writes and admin/origin checks.')
 } finally {
   await payload.destroy()
 }
