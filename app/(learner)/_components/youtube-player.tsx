@@ -204,7 +204,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     }
   }, [courseId, lessonId, videoId, title])
 
-  const fallbackSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&playsinline=1`
+  const fallbackStart = resumeSeconds(startSeconds)
+  const fallbackSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&playsinline=1${fallbackStart > 0 ? `&start=${fallbackStart}` : ''}`
 
   return <Box ref={host} sx={{
     position: 'absolute', inset: 0, bgcolor: '#153b36', borderRadius: 2, overflow: 'hidden',

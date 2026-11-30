@@ -15,6 +15,21 @@ export function normalizeCapturedAt(value: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
+/** A client clock may lead the server slightly; never trust a larger future gap. */
+export const CAPTURE_CLOCK_SKEW_MS = 30_000
+
+/**
+ * Validate a capture time and clamp only times further than the allowed skew
+ * ahead of the server clock. Past times stay untouched so stale saves can still
+ * be ordered and ignored; invalid values stay null for the endpoint's 400 path.
+ */
+export function clampCapturedAt(value: unknown, now: number): string | null {
+  const captured = normalizeCapturedAt(value)
+  if (captured === null) return null
+  const limit = now + CAPTURE_CLOCK_SKEW_MS
+  return Date.parse(captured) > limit ? new Date(now).toISOString() : captured
+}
+
 /** Keep each client capture strictly newer, even when two saves share a millisecond. */
 export function nextCaptureTimestamp(previous: number | null, now: number) {
   return previous !== null && now <= previous ? previous + 1 : now

@@ -4,7 +4,7 @@ import {
   completionEventCandidates, normalizePositionSeconds, summarizeProgress, transitionProgress,
   type ProgressAction, type ProgressStatus,
 } from './domain'
-import { normalizeCapturedAt } from './playback'
+import { clampCapturedAt, normalizeCapturedAt } from './playback'
 
 type ProgressData = {
   lesson_id: number
@@ -169,6 +169,11 @@ export async function writePlaybackPosition(
     if (!lessonRows.some(lesson => lesson.lesson_id === lessonId)) return null
 
     const at = new Date().toISOString()
+    // Clamp a client clock running far ahead to this write's server time so a
+    // bad device clock cannot block later legitimate saves. Past captures keep
+    // their original time and still lose to a newer capture.
+    const storedCapture = clampCapturedAt(captured, Date.parse(at))
+    if (storedCapture === null) return null
     // A new row is an in-progress view. An existing row keeps its status and
     // completedAt; only the position and view timestamps move. Capture time,
     // not arrival order, decides whether a write is newer, so backward seeks
@@ -181,7 +186,7 @@ export async function writePlaybackPosition(
           last_viewed_at=excluded.last_viewed_at, updated_at=excluded.updated_at
         WHERE lesson_progress.last_position_captured_at IS NULL
           OR excluded.last_position_captured_at > lesson_progress.last_position_captured_at
-        RETURNING last_position_seconds`, [actor.id, lessonId, at, seconds, captured])
+        RETURNING last_position_seconds`, [actor.id, lessonId, at, seconds, storedCapture])
     if (applied.rowCount) return {lastPositionSeconds: applied.rows[0].last_position_seconds}
     const stored = await db.query<{last_position_seconds: number | null}>(
       'SELECT last_position_seconds FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2',

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled, normalizePositionSeconds, resumeSeconds } from '../progress/domain.ts'
 import {
-  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, nextCaptureTimestamp,
-  normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS, rememberPlaybackPosition,
+  AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
+  clampCapturedAt, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
+  rememberPlaybackPosition,
 } from '../progress/playback.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -53,12 +54,27 @@ test('captured timestamps accept ISO strings and epoch milliseconds', () => {
   }
 })
 
+test('capture times are clamped only when they run far ahead of the server clock', () => {
+  const now = Date.UTC(2026, 10, 30, 6, 45, 0)
+  assert.equal(CAPTURE_CLOCK_SKEW_MS, 30_000)
+  const withinSkew = new Date(now + CAPTURE_CLOCK_SKEW_MS).toISOString()
+  assert.equal(clampCapturedAt(withinSkew, now), withinSkew)
+  const past = new Date(now - 60_000).toISOString()
+  assert.equal(clampCapturedAt(past, now), past)
+  const farFuture = new Date(now + CAPTURE_CLOCK_SKEW_MS + 1).toISOString()
+  assert.equal(clampCapturedAt(farFuture, now), new Date(now).toISOString())
+  for (const invalid of ['', 'not-a-time', NaN, Infinity, null, undefined, {}, []]) {
+    assert.equal(clampCapturedAt(invalid, now), null)
+  }
+})
+
 test('the position endpoint validates capturedAt and the write is capture-ordered', () => {
   const endpoint = source('progress/endpoints.ts')
   const postgres = source('progress/postgres.ts')
   const migration = source('migrations/20261130_064500_lesson_playback_position.ts')
   assert.match(endpoint, /normalizeCapturedAt\(data\?\.capturedAt\)/)
   assert.match(endpoint, /capturedAt === null/)
+  assert.match(postgres, /clampCapturedAt\(captured, Date\.parse\(at\)\)/)
   assert.match(postgres, /last_position_captured_at IS NULL/)
   assert.match(postgres, /excluded\.last_position_captured_at > lesson_progress\.last_position_captured_at/)
   assert.match(migration, /ADD COLUMN "last_position_captured_at" timestamptz/)
@@ -128,7 +144,7 @@ test('video course keeps the newest captured position for a player remount', () 
   assert.match(player, /body: JSON\.stringify\(\{courseId, lessonId, positionSeconds: seconds, capturedAt\}\)/)
 })
 
-test('the player times out, clears the cached API promise and falls back without resume', () => {
+test('the player times out, clears the cached API promise and falls back with resume', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
   assert.match(player, /API_LOAD_TIMEOUT_MS = 9_000/)
   assert.match(player, /setTimeout\(\(\) => settle\(new Error\('YouTube IFrame API timed out'\)\), API_LOAD_TIMEOUT_MS\)/)
@@ -140,18 +156,27 @@ test('the player times out, clears the cached API promise and falls back without
   assert.match(player, /autoplay=1&playsinline=1/)
   assert.match(player, /referrerPolicy="strict-origin-when-cross-origin"/)
   assert.match(player, /allow="autoplay; encrypted-media; picture-in-picture; fullscreen"/)
+  assert.match(player, /const fallbackStart = resumeSeconds\(startSeconds\)/)
   const fallbackSrc = player.match(/const fallbackSrc = `([^`]+)`/)?.[1] ?? ''
   assert.ok(fallbackSrc, 'the fallback embed URL is present')
-  assert.doesNotMatch(fallbackSrc, /start/, 'the fallback embed does not resume from a saved position')
+  assert.match(player, /fallbackStart > 0 \? `&start=\$\{fallbackStart\}` : ''/,
+    'the fallback embed resumes from a saved position')
+  assert.doesNotMatch(player, /start=0/, 'a zero resume position omits the start parameter')
 })
 
-test('the auto-next overlay is a focused, cancellable dialog on the paper surface', () => {
+test('the auto-next overlay is a nonmodal, cancellable dialog that restores focus', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
-  assert.match(video, /role="dialog" aria-modal=\{true\} aria-labelledby=\{`\$\{uid\}-auto-next`\}/)
+  assert.match(video, /role="dialog" aria-labelledby=\{`\$\{uid\}-auto-next`\}/)
+  assert.doesNotMatch(video, /aria-modal=\{true\} aria-labelledby=\{`\$\{uid\}-auto-next`\}/)
   assert.match(video, /aria-live="polite" aria-atomic="true"/)
-  assert.match(video, /if \(event\.key === 'Escape'\)/)
+  assert.match(video, /document\.addEventListener\('keydown', onKeyDown\)/)
+  assert.match(video, /document\.removeEventListener\('keydown', onKeyDown\)/)
+  assert.match(video, /event\.key (?:===|!==) 'Escape'/)
   assert.match(video, /cancelAutoNext\.current\?\.focus\(\)/)
   assert.match(video, /ref=\{cancelAutoNext\}/)
+  assert.match(video, /const nextLessonButton = useRef<HTMLButtonElement>\(null\)/)
+  assert.match(video, /ref=\{nextLessonButton\}/)
+  assert.match(video, /\(nextLessonButton\.current \?\? playerHeading\.current\)\?\.focus\(\)/)
   assert.match(video, /color: 'var\(--ink\)'/)
   assert.match(video, /var\(--tds-focus-ring, #936513\)/)
   assert.match(video, /minHeight: 44/)

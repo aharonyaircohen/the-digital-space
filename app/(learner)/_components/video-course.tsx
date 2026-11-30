@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -64,6 +64,12 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
   const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
   const cancelAutoNext = useRef<HTMLButtonElement>(null)
+  const nextLessonButton = useRef<HTMLButtonElement>(null)
+
+  const cancelAutoNextAndRestoreFocus = useCallback(() => {
+    setAutoNext(null)
+    window.requestAnimationFrame(() => (nextLessonButton.current ?? playerHeading.current)?.focus())
+  }, [])
 
   function choose(lesson: VideoLesson, fromDrawer = false) {
     setAutoNext(null)
@@ -79,6 +85,17 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   useEffect(() => {
     if (autoNext) cancelAutoNext.current?.focus()
   }, [autoNext])
+  // The overlay is nonmodal, so Escape must work even after focus leaves it.
+  useEffect(() => {
+    if (!autoNext) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      cancelAutoNextAndRestoreFocus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [autoNext, cancelAutoNextAndRestoreFocus])
   useEffect(() => {
     if (!autoNext) return
     const tick = () => {
@@ -166,18 +183,12 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             title={selected.title} startSeconds={savedPositions[selected.id] ?? 0}
             onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
             onEnded={handleEnded} />
-          {autoNext && <Box role="dialog" aria-modal={true} aria-labelledby={`${uid}-auto-next`} sx={{
+          {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
             position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
             bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
             '--mui-palette-text-primary': 'var(--ink)',
             '--mui-palette-text-secondary': 'var(--ink-muted)',
             '--focus': 'var(--focus-on-paper, #8c482b)',
-          }} onKeyDown={event => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setAutoNext(null)
-            }
           }}>
             <Typography id={`${uid}-auto-next`} component="p" sx={{ fontWeight: 700 }}>לשיעור הבא</Typography>
             <Typography component="p" variant="body2" color="text.secondary">{autoNext.lesson.title}</Typography>
@@ -190,7 +201,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                 transition: reduceMotion ? 'none' : 'width 250ms linear',
               }} />
             </Box>
-            <Button ref={cancelAutoNext} type="button" variant="outlined" onClick={() => setAutoNext(null)}
+            <Button ref={cancelAutoNext} type="button" variant="outlined" onClick={cancelAutoNextAndRestoreFocus}
               sx={{ minHeight: 44, justifySelf: 'start', color: 'var(--ink)', borderColor: 'var(--line-paper-ui)',
                 '&:hover': { borderColor: 'var(--ink)', bgcolor: 'var(--paper-2)' },
                 '&.Mui-focusVisible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: 2 },
@@ -228,7 +239,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>
-        <Button type="button" variant="contained" disableElevation disabled={!ready}
+        <Button ref={nextLessonButton} type="button" variant="contained" disableElevation disabled={!ready}
           aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
           לשיעור הבא
         </Button>

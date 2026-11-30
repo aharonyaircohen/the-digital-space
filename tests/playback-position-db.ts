@@ -15,7 +15,10 @@ const db = payload.db.pool
 const stamp = Date.now().toString(36)
 const nonce = randomBytes(3).toString('hex')
 const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
-const captured = (offset: number) => Date.UTC(2026, 10, 30, 6, 45, 0) + offset
+// Keep synthetic captures in the past so the server's future-skew clamp does
+// not rewrite the ordering assertions below.
+const capturedBase = Date.now() - 60 * 60 * 1000
+const captured = (offset: number) => capturedBase + offset
 
 try {
   const course = await payload.create({collection: 'courses', data: {title: 'Playback proof ' + stamp, format: 'video', state: 'draft'}})
@@ -116,6 +119,16 @@ try {
   // Another later backward seek is stored.
   assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 10, captured(3000)), {lastPositionSeconds: 10})
   assert.equal((await row(actor.id, ordering.id)).last_position_seconds, 10)
+
+  // A device clock far in the future is clamped to the server clock, so it is
+  // not stored as a far-future timestamp and a later normal save still applies.
+  const farFuture = Date.now() + 24 * 60 * 60 * 1000
+  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 70, farFuture), {lastPositionSeconds: 70})
+  const clampedAt = (await row(actor.id, ordering.id)).last_position_captured_at.getTime()
+  assert.ok(clampedAt < farFuture - 1000, 'the far-future capture is not stored as sent')
+  assert.ok(clampedAt <= Date.now() + 60_000, 'the stored capture stays close to the server clock')
+  assert.deepEqual(await writePlaybackPosition(db, actor, course.id, ordering.id, 65, Date.now() + 1000), {lastPositionSeconds: 65})
+  assert.equal((await row(actor.id, ordering.id)).last_position_seconds, 65)
 
   // A second learner's position is stored separately and is not visible through the first learner's reads.
   assert.deepEqual(await writePlaybackPosition(db, peerActor, course.id, first.id, 300, captured(3000)), {lastPositionSeconds: 300})
