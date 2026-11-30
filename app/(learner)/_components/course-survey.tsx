@@ -210,7 +210,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
               value={typeof values[i] === 'string' ? values[i] : ''}
               onChange={event => setField(i, event.target.value)}
               renderValue={value => value ? String(value) : question.placeholder || 'בחירה'}
-              sx={{mt: 0.5, minHeight: 44, bgcolor: 'background.paper',
+              sx={{mt: 0.5, minHeight: 44, bgcolor: 'var(--paper)',
                 '& .MuiSelect-select': {minHeight: 44, display: 'flex', alignItems: 'center', py: 1}}}>
               <MenuItem value="">{question.placeholder || 'בחירה'}</MenuItem>
               {question.options.map(option => <MenuItem key={option} value={option}>{option}</MenuItem>)}
@@ -232,7 +232,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       <Box sx={{position: {xs: 'sticky', sm: 'static'}, bottom: 0, zIndex: 1, mt: 1,
         mx: {xs: -2, sm: 0}, px: {xs: 2, sm: 0}, py: 1.5,
         pb: {xs: 'calc(12px + env(safe-area-inset-bottom))', sm: 1.5},
-        bgcolor: 'background.paper', borderTop: {xs: '1px solid', sm: 0}, borderColor: 'var(--line-paper)'}}>
+        bgcolor: 'var(--paper)', borderTop: {xs: '1px solid', sm: 0}, borderColor: 'var(--line-paper)'}}>
         <Stack direction="row" sx={{flexWrap: 'wrap', gap: 1}}>
           <Button type="submit" variant="contained" disabled={busy} sx={{minHeight: 44, flex: '1 1 auto'}}
             endIcon={busy ? <CircularProgress size={18} color="inherit" aria-hidden="true" /> : undefined}>

@@ -6,9 +6,28 @@ const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf
 
 const learnerLayout = 'app/(learner)/layout.tsx'
 const learnerTheme = 'app/(learner)/_components/learner-theme.tsx'
+const courseSurvey = 'app/(learner)/_components/course-survey.tsx'
 const siteHeader = 'app/(learner)/_components/site-header.tsx'
 const portalFrame = 'app/(learner)/_components/portal-frame.tsx'
 const privatePreviewAccess = 'app/(learner)/_components/private-preview-access.ts'
+const tokens = 'app/tokens.css'
+
+function token(name) {
+  const value = source(tokens).match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i'))
+  assert.ok(value, `missing --${name} in ${tokens}`)
+  return value[1]
+}
+
+function luminance(hex) {
+  const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  const linear = channels.map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+function contrast(a, b) {
+  const [lo, hi] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+  return (hi + 0.05) / (lo + 0.05)
+}
 
 test('learner layout renders InitColorSchemeScript unconditionally with themeModeStorageKey', () => {
   const page = source(learnerLayout)
@@ -50,4 +69,50 @@ test('learner-theme exports themeModeStorageKey and LearnerThemeControl', () => 
   assert.match(theme, /export const themeModeStorageKey = 'tdspace-preview-theme'/)
   assert.match(theme, /export function LearnerThemeControl\(\)/)
   assert.match(theme, /return useContext\(PreviewThemeEnabled\) \? <ThemeModeSelect \/> : null/)
+})
+
+test('theme toggle keeps AA text and 3:1 border/icon contrast in light and dark', () => {
+  const theme = source(learnerTheme)
+  assert.match(theme, /bgcolor: 'var\(--paper\)', color: 'var\(--ink\)'/, 'light toggle text on paper')
+  assert.match(theme, /borderColor: 'var\(--line-paper-ui\)'/, 'light toggle border uses paper UI line')
+  assert.match(theme, /\[data-dark\] &': \{\s*borderColor: 'var\(--on-night-muted\)', bgcolor: 'var\(--night-2\)', color: 'var\(--on-night\)'/, 'dark toggle text on night surface')
+  assert.match(theme, /'& option': \{ bgcolor: 'var\(--paper\)', color: 'var\(--ink\)' \}/, 'light option text')
+  assert.match(theme, /'\[data-dark\] & option': \{ bgcolor: 'var\(--night-2\)', color: 'var\(--on-night\)' \}/, 'dark option text')
+
+  const lightText = contrast(token('ink'), token('paper'))
+  const darkText = contrast(token('on-night'), token('night-2'))
+  assert.ok(lightText >= 4.5, `light toggle text is ${lightText.toFixed(2)}:1`)
+  assert.ok(darkText >= 4.5, `dark toggle text is ${darkText.toFixed(2)}:1`)
+
+  const lightBorder = contrast(token('line-paper-ui'), token('paper'))
+  const darkBorder = contrast(token('on-night-muted'), token('night-2'))
+  assert.ok(lightBorder >= 3, `light toggle border is ${lightBorder.toFixed(2)}:1`)
+  assert.ok(darkBorder >= 3, `dark toggle border is ${darkBorder.toFixed(2)}:1`)
+})
+
+test('survey choice fields stay on paper with AA ink text in both schemes', () => {
+  const survey = source(courseSurvey)
+  assert.doesNotMatch(survey, /bgcolor:\s*'background\.paper'/, 'survey fields must not use the scheme-dependent paper color')
+  assert.match(survey, /<Select[\s\S]*?bgcolor: 'var\(--paper\)'/, 'choice Select sits on warm paper')
+  assert.match(survey, /bgcolor: 'var\(--paper\)', borderTop:/, 'sticky survey footer also stays on paper')
+
+  const theme = source(learnerTheme)
+  assert.match(theme, /MuiOutlinedInput:[\s\S]*?color: 'var\(--ink\)'/, 'shared input text stays ink')
+
+  const ratio = contrast(token('ink'), token('paper'))
+  assert.ok(ratio >= 4.5, `survey choice ink is ${ratio.toFixed(2)}:1 on paper`)
+})
+
+test('paper surfaces keep the paper focus ring at 3:1 in both schemes', () => {
+  const theme = source(learnerTheme)
+  assert.match(theme, /paperSurfaceStyles = \{[\s\S]*?'--tds-focus-ring': 'var\(--focus-on-paper\)'/, 'paper surfaces override the focus ring token')
+  assert.match(theme, /colorScheme: 'light'/, 'paper surfaces force their ink tokens in both schemes')
+
+  const survey = source(courseSurvey)
+  assert.match(survey, /outline: '3px solid var\(--tds-focus-ring, #936513\)'/, 'rating controls use the paper focus ring variable')
+
+  const ratio = contrast(token('focus-on-paper'), token('paper'))
+  for (const scheme of ['light', 'dark']) {
+    assert.ok(ratio >= 3, `${scheme} paper focus ring is ${ratio.toFixed(2)}:1`)
+  }
 })

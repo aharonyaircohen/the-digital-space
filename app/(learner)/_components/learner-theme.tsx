@@ -22,6 +22,7 @@ const paperSurfaceStyles = {
   borderColor: 'var(--line-paper)',
   // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.
   '--focus': 'var(--focus-on-paper)',
+  '--tds-focus-ring': 'var(--focus-on-paper)',
   '--mui-palette-text-primary': 'var(--ink)',
   '--mui-palette-text-secondary': 'var(--ink-muted)',
   '--mui-palette-error-main': 'var(--terra)',
@@ -183,8 +184,11 @@ function ThemeModeSelect() {
   const value = mode ?? 'system'
   return <Box sx={{
     display: 'inline-grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center',
-    borderRadius: 99, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper',
-    color: 'text.primary', minWidth: 0, paddingInlineStart: 1.25,
+    borderRadius: 99, border: '1px solid', borderColor: 'var(--line-paper-ui)',
+    bgcolor: 'var(--paper)', color: 'var(--ink)', minWidth: 0, paddingInlineStart: 1.25,
+    '[data-dark] &': {
+      borderColor: 'var(--on-night-muted)', bgcolor: 'var(--night-2)', color: 'var(--on-night)',
+    },
     '&:has(select:focus-visible)': {
       outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: '2px',
     },
@@ -200,7 +204,8 @@ function ThemeModeSelect() {
         paddingInline: '0.5rem 0.65rem', color: 'inherit', bgcolor: 'transparent',
         border: 0, borderRadius: 99,
         '&:focus-visible': { outline: 'none' },
-        '& option': { bgcolor: 'background.paper', color: 'text.primary' },
+        '& option': { bgcolor: 'var(--paper)', color: 'var(--ink)' },
+        '[data-dark] & option': { bgcolor: 'var(--night-2)', color: 'var(--on-night)' },
       }}>
       <option value="system">לפי המכשיר</option>
       <option value="light">בהיר</option>
