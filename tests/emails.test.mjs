@@ -3,9 +3,11 @@ import test from 'node:test'
 import {defaultSender, readEmailConfig, senderSettings} from '../emails/config.ts'
 import {courseUrl, unsubscribeUrl, verifyUnsubscribe} from '../emails/links.ts'
 import {masaCycle2Emails, masaSender, masaSurveyAfterOpensAt, zoomWhatsAppLine} from '../emails/masa-cycle2.ts'
-import {brevoProvider, classifyNetworkError, emailProvider} from '../emails/provider.ts'
+import {brevoProvider, classifyNetworkError, emailProvider, logProvider} from '../emails/provider.ts'
 import {contentProblems, firstName, renderEmail, sampleVars, unknownPlaceholders} from '../emails/render.ts'
 import {isOpen, israelWinter, qualifies, windowEnd} from '../emails/schedule.ts'
+import {allowedTestRecipients, isAllowedTestRecipient, readTestSendConfig, sendTestEmail, testSendDisplayStatus, testSendFailedMessage, testSendProvider, testSendRateLimit, testSendSubjectPrefix, testSendUnknownMessage, testSendUnresolvedAfterMs} from '../emails/test-send.ts'
+import {EmailTestSends} from '../emails/collections.ts'
 
 const secret = 'synthetic-link-secret-0123456789abcdef'
 const at = iso => new Date(iso)
@@ -166,4 +168,210 @@ test('Brevo adapter sends RTL content with idempotency and unsubscribe headers a
   const reset = Object.assign(new TypeError('fetch failed'), {cause: Object.assign(new Error('reset'), {code: 'ECONNRESET'})})
   assert.deepEqual(await failing(reset).send(email), {ok: false, code: 'network_error', outcome: 'unknown'})
   assert.equal(classifyNetworkError(new Error('anything')).outcome, 'unknown')
+})
+
+
+const template = {
+  id: 12, key: 'welcome', subject: 'שלום {{firstName}}', body: 'ברוכה הבאה ל{{courseTitle}}',
+  ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}', courseId: 3, courseTitle: 'מסע בדיקה',
+}
+const admin = {id: 9, email: 'admin@example.invalid', name: 'Admin Fixture'}
+
+function memoryStore({recent = 0, missing = false} = {}) {
+  const audits = []
+  return {
+    audits,
+    async loadTemplate(id) { return !missing && id === template.id ? template : null },
+    async reserveAttempt(attempt) {
+      if (recent + audits.length >= testSendRateLimit.max) return null
+      audits.push({...attempt, status: 'pending', providerMessageId: null})
+      return audits.length
+    },
+    async finalizeAttempt(id, status, providerMessageId) {
+      const row = audits[id - 1]
+      row.status = status
+      row.providerMessageId = providerMessageId
+    },
+  }
+}
+
+test('test send defaults off and validates its settings independently of course sending', () => {
+  assert.deepEqual(readTestSendConfig({}), {enabled: false, extraRecipients: []})
+  assert.deepEqual(readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'false'}), {enabled: false, extraRecipients: []})
+  assert.throws(() => readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'yes'}), /true or false/)
+  // With the flag off the admin preview still calls this: malformed recipients never throw.
+  assert.deepEqual(readTestSendConfig({EMAIL_TEST_RECIPIENTS: 'not-an-email'}), {enabled: false, extraRecipients: []})
+  assert.deepEqual(readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'false', EMAIL_TEST_RECIPIENTS: 'not-an-email'}), {enabled: false, extraRecipients: []})
+  assert.throws(() => readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'true', EMAIL_TEST_RECIPIENTS: 'not-an-email'}), /EMAIL_TEST_RECIPIENTS/)
+  const on = readTestSendConfig({EMAIL_TEST_SEND_ENABLED: 'true', EMAIL_TEST_RECIPIENTS: ' A@Example.invalid ,b@example.invalid'})
+  assert.deepEqual(on, {enabled: true, extraRecipients: ['a@example.invalid', 'b@example.invalid']})
+  assert.equal(testSendProvider({}).dryRun, true)
+  assert.equal(testSendProvider({EMAIL_PROVIDER: 'log', EMAIL_SENDING_ENABLED: 'false'}).dryRun, true)
+  assert.throws(() => testSendProvider({EMAIL_PROVIDER: 'brevo'}), /BREVO_API_KEY/)
+  const brevo = testSendProvider({EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'k'})
+  assert.equal(brevo.name, 'brevo')
+  assert.equal(brevo.dryRun, false)
+})
+
+test('test send allows only the admin or EMAIL_TEST_RECIPIENTS and rejects everything else with 403', async () => {
+  assert.deepEqual(allowedTestRecipients('Admin@Example.invalid', ['extra@example.invalid']),
+    ['admin@example.invalid', 'extra@example.invalid'])
+  assert.equal(isAllowedTestRecipient('ADMIN@example.invalid', 'admin@example.invalid', []), true)
+  const store = memoryStore()
+  const config = {enabled: true, extraRecipients: ['reviewer@example.invalid']}
+  const denied = await sendTestEmail({config, store, provider: logProvider, input: {...{templateId: 12, admin}, to: 'other@example.invalid'}})
+  assert.equal(denied.status, 403)
+  assert.equal(store.audits.length, 0)
+  const own = await sendTestEmail({config, store, provider: logProvider, input: {...{templateId: 12, admin}, to: 'Admin@Example.invalid'}})
+  assert.equal(own.status, 200)
+  const extra = await sendTestEmail({config, store, provider: logProvider, input: {...{templateId: 12, admin}, to: 'reviewer@example.invalid'}})
+  assert.equal(extra.status, 200)
+})
+
+test('test send is 404 when the flag is off and does not write email-sends', async () => {
+  const store = memoryStore()
+  const off = await sendTestEmail({config: {enabled: false, extraRecipients: []}, store, provider: logProvider,
+    input: {templateId: 12, to: admin.email, admin}})
+  assert.equal(off.status, 404)
+  assert.equal(store.audits.length, 0)
+  const unset = await sendTestEmail({config: readTestSendConfig({}), store, provider: logProvider,
+    input: {templateId: 12, to: admin.email, admin}})
+  assert.equal(unset.status, 404)
+  const sent = await sendTestEmail({config: {enabled: true, extraRecipients: []}, store, provider: logProvider,
+    input: {templateId: 12, to: admin.email, admin}})
+  assert.equal(sent.status, 200)
+  assert.equal(sent.message, 'נשלח (סימולציה)')
+  assert.equal(sent.providerMessageId, null)
+  assert.equal(store.audits.length, 1)
+  assert.deepEqual(store.audits[0], {templateId: 12, adminId: 9, recipient: 'admin@example.invalid', status: 'sent', providerMessageId: null})
+  assert.equal('insertEmailSend' in store, false)
+})
+
+test('test send rate-limits an admin to 5 in 10 minutes and prefixes the subject', async () => {
+  const sent = []
+  const provider = {name: 'log', dryRun: true, async send(email) { sent.push(email); return {ok: true, messageId: null} }}
+  const store = memoryStore()
+  const config = {enabled: true, extraRecipients: []}
+  const input = {templateId: 12, to: admin.email, admin}
+  for (let n = 0; n < 5; n++) {
+    assert.equal((await sendTestEmail({config, store, provider, input})).status, 200)
+  }
+  const sixth = await sendTestEmail({config, store, provider, input})
+  assert.equal(sixth.status, 429)
+  assert.equal(store.audits.length, 5)
+  assert.equal(sent.length, 5)
+  assert.equal(sent[0].subject, testSendSubjectPrefix + 'שלום נועה')
+  assert.match(sent[0].html, /מסע בדיקה/)
+  assert.equal(sent[0].to.email, 'admin@example.invalid')
+  assert.deepEqual(sent[0].tags, ['email-test', 'course-3', 'welcome'])
+  const prefilled = memoryStore({recent: 5})
+  const blocked = await sendTestEmail({config, store: prefilled, provider, input})
+  assert.equal(blocked.status, 429)
+  assert.equal(prefilled.audits.length, 0)
+  const failed = {name: 'log', dryRun: true, async send() { return {ok: false, code: 'http_500', outcome: 'unknown'} }}
+  const afterFail = memoryStore()
+  assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
+  assert.equal(afterFail.audits.length, 1, 'ambiguous attempts are counted')
+  assert.equal(afterFail.audits[0].status, 'unknown')
+  const throwing = {name: 'log', dryRun: true, async send() { throw new Error('synthetic provider failure') }}
+  const afterThrow = memoryStore()
+  assert.equal((await sendTestEmail({config, store: afterThrow, provider: throwing, input})).status, 502)
+  assert.equal(afterThrow.audits.length, 1, 'thrown provider errors are counted too')
+  assert.equal(afterThrow.audits[0].status, 'unknown')
+  for (let n = 1; n < testSendRateLimit.max; n++) {
+    assert.equal((await sendTestEmail({config, store: afterFail, provider: failed, input})).status, 502)
+  }
+  assert.equal(afterFail.audits.length, testSendRateLimit.max)
+  assert.equal((await sendTestEmail({config, store: afterFail, provider, input})).status, 429, 'five failures block the next send')
+  assert.equal(afterFail.audits.length, testSendRateLimit.max, 'a 429 does not add a sixth row')
+})
+
+test('test send records unknown for ambiguous outcomes and failed only for clear rejections', async () => {
+  const config = {enabled: true, extraRecipients: []}
+  const input = {templateId: 12, to: admin.email, admin}
+  assert.equal(testSendFailedMessage, 'השליחה נכשלה. אפשר לנסות שוב.')
+  assert.equal(testSendUnknownMessage, 'לא ברור אם המייל נשלח (תקלת תקשורת). בדקו את תיבת הדואר לפני שמנסים שוב.')
+  const outcomes = [
+    ['timeout', {ok: false, code: 'timeout', outcome: 'unknown'}, 'unknown', testSendUnknownMessage],
+    ['http_500', {ok: false, code: 'http_500', outcome: 'unknown'}, 'unknown', testSendUnknownMessage],
+    ['http_429', {ok: false, code: 'http_429', outcome: 'retry'}, 'unknown', testSendUnknownMessage],
+    ['connect_failed', {ok: false, code: 'connect_failed', outcome: 'retry'}, 'unknown', testSendUnknownMessage],
+    ['http_400', {ok: false, code: 'http_400', outcome: 'rejected'}, 'failed', testSendFailedMessage],
+  ]
+  for (const [code, result, expected, message] of outcomes) {
+    const store = memoryStore()
+    const provider = {name: 'fake', dryRun: false, async send() { return result }}
+    const response = await sendTestEmail({config, store, provider, input})
+    assert.equal(response.status, 502)
+    assert.equal(response.message, message, code)
+    if (expected === 'unknown') assert.notEqual(response.message, testSendFailedMessage, code)
+    assert.equal(store.audits.length, 1, `${code} still counts toward the rate limit`)
+    assert.equal(store.audits[0].status, expected, code)
+  }
+  const store = memoryStore()
+  const throwing = {name: 'fake', dryRun: false, async send() { throw new Error('synthetic provider failure') }}
+  const thrown = await sendTestEmail({config, store, provider: throwing, input})
+  assert.equal(thrown.status, 502)
+  assert.equal(thrown.message, testSendUnknownMessage)
+  assert.notEqual(thrown.message, testSendFailedMessage)
+  assert.equal(store.audits[0].status, 'unknown', 'a thrown send may have reached the provider')
+})
+
+test('stale pending test sends display as unresolved at read time only', () => {
+  const now = at('2026-11-30T12:00:00.000Z')
+  const fresh = new Date(now.getTime() - testSendUnresolvedAfterMs + 1000).toISOString()
+  const stale = new Date(now.getTime() - testSendUnresolvedAfterMs).toISOString()
+  assert.equal(testSendDisplayStatus('pending', fresh, now), 'pending')
+  assert.equal(testSendDisplayStatus('pending', stale, now), 'unresolved')
+  assert.equal(testSendDisplayStatus('pending', new Date(fresh), now), 'pending')
+  assert.equal(testSendDisplayStatus('pending', new Date(stale), now), 'unresolved')
+  for (const status of ['sent', 'failed', 'unknown']) {
+    assert.equal(testSendDisplayStatus(status, stale, now), status)
+  }
+  assert.equal(testSendDisplayStatus('pending', 'not-a-date', now), 'pending')
+})
+
+test('test-send collection keeps stored status filterable and shows unresolved in a virtual column', async () => {
+  const fields = EmailTestSends.fields
+  const status = fields.find(field => field.name === 'status')
+  const displayStatus = fields.find(field => field.name === 'displayStatus')
+  assert.ok(status, 'the stored status field exists')
+  assert.ok(displayStatus, 'the display field exists')
+  assert.deepEqual(status.options.map(option => option.value), ['pending', 'sent', 'failed', 'unknown'])
+  assert.equal(status.options.some(option => option.value === 'unresolved'), false)
+  assert.notEqual(status.virtual, true, 'the stored status is not virtual')
+  assert.notEqual(status.admin.disableListFilter, true, 'the stored status stays filterable')
+  assert.doesNotMatch(status.admin.description, /«לא הוכרע»/)
+  assert.equal(displayStatus.virtual, true)
+  assert.equal(displayStatus.admin.readOnly, true)
+  assert.equal(displayStatus.admin.disableListFilter, true)
+  assert.deepEqual(displayStatus.options.map(option => option.value), ['pending', 'sent', 'failed', 'unknown', 'unresolved'])
+  assert.deepEqual(displayStatus.options.map(option => option.label), ['בשליחה', 'נשלח', 'נכשל', 'לא ידוע', 'לא הוכרע'])
+  assert.ok(EmailTestSends.admin.defaultColumns.includes('displayStatus'))
+  assert.equal(EmailTestSends.admin.defaultColumns.includes('status'), false)
+  assert.equal(EmailTestSends.hooks?.afterRead, undefined, 'no read hook overwrites the stored status')
+  assert.deepEqual(EmailTestSends.forceSelect, {status: true, createdAt: true})
+
+  const hook = displayStatus.hooks.afterRead[0]
+  const now = Date.now()
+  const fresh = new Date(now - testSendUnresolvedAfterMs + 60_000).toISOString()
+  const stale = new Date(now - testSendUnresolvedAfterMs - 60_000).toISOString()
+  async function read(doc) {
+    const value = await hook({value: doc.displayStatus, siblingData: doc, data: doc})
+    // The collection afterRead hook was removed: status must survive unchanged.
+    return {...doc, status: doc.status, displayStatus: value}
+  }
+  const stalePending = await read({id: 1, status: 'pending', createdAt: stale})
+  assert.equal(stalePending.displayStatus, 'unresolved')
+  assert.equal(stalePending.status, 'pending')
+  const freshPending = await read({id: 2, status: 'pending', createdAt: fresh})
+  assert.equal(freshPending.displayStatus, 'pending')
+  assert.equal(freshPending.status, 'pending')
+  for (const status of ['sent', 'failed', 'unknown']) {
+    const row = await read({id: 3, status, createdAt: stale})
+    assert.equal(row.displayStatus, status)
+    assert.equal(row.status, status)
+  }
+  // createdAt lives on the document; the hook must still work if siblingData omits it.
+  assert.equal(await hook({siblingData: {status: 'pending'}, data: {status: 'pending', createdAt: stale}}), 'unresolved')
 })
