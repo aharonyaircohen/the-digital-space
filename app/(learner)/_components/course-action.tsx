@@ -18,7 +18,7 @@ export function CourseAction({ courseId, learnerId, title, availableLessonIds, r
   const saved = useSyncExternalStore(subscribeToHydration, () => readVideoSelection(key), () => null)
   const label = resumeLessonId !== null ? 'המשך מאיפה שעצרתי' : saved !== null && availableLessonIds.includes(saved)
     ? 'המשך לקורס' : 'כניסה לקורס'
-  return <Button component={NextLink} prefetch={false} variant="contained" href={resumeLessonId !== null ? `/learn/${courseId}/${resumeLessonId}` : `/learn/${courseId}`} fullWidth
+  return <Button component={NextLink} variant="contained" href={resumeLessonId !== null ? `/learn/${courseId}/${resumeLessonId}` : `/learn/${courseId}`} fullWidth
     aria-label={`${label}: ${title}`} sx={{ minHeight: 46 }}>
     {label}<CourseNavigationStatus />
   </Button>

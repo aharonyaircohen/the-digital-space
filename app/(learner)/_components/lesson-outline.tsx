@@ -1,10 +1,10 @@
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
-import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete, lessonOutlineHeading, noLessonsCopy } from './lesson-outline-copy'
+import { LearnerLink } from './learner-link'
 
 export { CheckMark, LessonNumber } from './lesson-card'
 export { isLessonComplete, lessonOutlineHeading, noLessonsCopy } from './lesson-outline-copy'
@@ -33,10 +33,10 @@ export function LessonOutline({ courseId, lessons, completedLessonIds }: {
             }}>
               <LessonNumber index={i + 1} />
               {done && <CheckMark />}
-              <Link href={`/learn/${courseId}/${lesson.id}`} sx={{
+              <LearnerLink href={`/learn/${courseId}/${lesson.id}`} sx={{
                 minHeight: 44, display: 'flex', alignItems: 'center', flex: '1 1 auto', py: 0.5,
                 fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--ink)',
-              }} aria-label={done ? `${lesson.title}, הושלם` : undefined}>{lesson.title}</Link>
+              }} aria-label={done ? `${lesson.title}, הושלם` : undefined}>{lesson.title}</LearnerLink>
             </CardContent>
           </Card>
         })}
