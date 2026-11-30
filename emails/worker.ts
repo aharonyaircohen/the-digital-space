@@ -184,7 +184,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
       LEFT JOIN email_sends s ON s.course_email_id=$1 AND s.user_id=e.user_id
       WHERE e.course_id=$2 AND e.revoked_at IS NULL AND e.emails_unsubscribed_at IS NULL
         AND u.role='learner' AND NOT u.disabled
-        AND (s.id IS NULL OR (s.status='failed' AND s.attempts < $3 AND s.next_attempt_at <= $4))
+        AND (s.id IS NULL OR (s.status='failed' AND s.attempts < $3 AND s.next_attempt_at <= GREATEST($4::timestamptz, clock_timestamp())))
         AND ($5::timestamptz IS NULL OR e.created_at >= $5)
         AND ($6::timestamptz IS NULL OR e.created_at < $6)
         AND ($8::text[] IS NULL OR normalize_email_address(u.email) = ANY($8::text[]))

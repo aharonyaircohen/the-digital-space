@@ -147,10 +147,11 @@ try {
   const unconfirmed = await audit(held['email-two@example.invalid'].id)
   assert.equal(unconfirmed.confirmed, false)
   assert.equal(unconfirmed.dedupe_until.getTime() - unconfirmed.first_attempted_at.getTime(), dedupeWindowMinutes * 60_000)
+  // Use a slightly-future `now` so the candidate query picks up the row even if JS clock lags PG clock.
   const released = fakeProvider()
   const keys: string[] = []
   released.provider.send = async email => { released.sent.push(`${email.to.email}:${email.tags[1]}`); keys.push(email.idempotencyKey); return {ok: true, messageId: 'synthetic'} }
-  await workEmails(db, settings, released.provider)
+  await workEmails(db, settings, released.provider, new Date(Date.now() + 1000))
   assert.ok(released.sent.includes('email-two@example.invalid:ambiguous'))
   assert.ok(!released.sent.includes('email-one@example.invalid:ambiguous'))
   assert.ok(keys.includes(held['email-two@example.invalid'].idempotency_key), 'a released send keeps its idempotency key')
@@ -166,9 +167,20 @@ try {
   const confirmed = await audit(twoId)
   assert.deepEqual([confirmed.status, confirmed.confirmed, confirmed.dedupe_until, confirmed.resolved_by_id, confirmed.resolved],
     ['failed', true, null, adminId, true])
+  // Use a slightly-future `now` so the candidate query picks up the row even if JS clock lags PG clock.
   const afterConfirm = fakeProvider()
-  await workEmails(db, settings, afterConfirm.provider)
+  await workEmails(db, settings, afterConfirm.provider, new Date(Date.now() + 1000))
   assert.ok(afterConfirm.sent.includes('email-two@example.invalid:ambiguous'))
+  // Regression: a just-released confirmed resend must be claimed even when workEmails is called with a JS `now`
+  // 1ms behind the release. The candidate filter uses GREATEST(js_now, clock_timestamp()) so the DB clock wins.
+  const twoIdForRegression = (await db.query("SELECT id FROM email_sends WHERE user_id=$1 AND course_email_id=(SELECT id FROM course_emails WHERE key='ambiguous' AND course_id=$2)", [two, course.id])).rows[0].id
+  await db.query("UPDATE email_sends SET status='unknown', first_attempted_at=now()-interval '1 hour', dedupe_until=NULL WHERE id=$1", [twoIdForRegression])
+  assert.equal(await resolveEmailSend(db, twoIdForRegression, {resolution: 'resend', adminId, confirmedNotDelivered: true}), 'resolved')
+  const regressionRun = fakeProvider()
+  // Read the row's next_attempt_at set by resolveEmailSend and pass 1ms before it to simulate JS clock lagging behind PG clock.
+  const {rows: [regRow]} = await db.query("SELECT next_attempt_at FROM email_sends WHERE id=$1", [twoIdForRegression])
+  await workEmails(db, settings, regressionRun.provider, new Date(regRow.next_attempt_at.getTime() - 1))
+  assert.ok(regressionRun.sent.includes('email-two@example.invalid:ambiguous'), '1ms-behind JS clock still picks up a row due on DB clock')
   // An unconfirmed release that is not retried before Brevo stops deduplicating lapses back to unknown.
   await db.query("UPDATE email_sends SET status='unknown', first_attempted_at=now()-interval '20 minutes', dedupe_until=NULL WHERE id=$1", [twoId])
   assert.equal(await resolveEmailSend(db, twoId, {resolution: 'resend', adminId}), 'resolved')
