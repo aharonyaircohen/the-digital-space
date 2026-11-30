@@ -183,7 +183,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
             title={selected.title} captureClock={captureClock} startSeconds={savedPositions[selected.id] ?? 0}
             onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
-            onEnded={handleEnded} />
+            onEnded={handleEnded}
+            onPlaying={cancelAutoNextAndRestoreFocus} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
             position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
             bgcolor: 'background.paper', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,

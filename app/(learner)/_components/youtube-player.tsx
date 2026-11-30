@@ -15,6 +15,8 @@ type YouTubePlayerInstance = {
 
 type YouTubeEvent = { data: number }
 
+type YouTubeErrorEvent = { data: number }
+
 type YouTubeNamespace = {
   Player: new (element: HTMLElement, options: {
     videoId: string
@@ -25,6 +27,7 @@ type YouTubeNamespace = {
     events?: {
       onReady?: () => void
       onStateChange?: (event: YouTubeEvent) => void
+      onError?: (event: YouTubeErrorEvent) => void
     }
   }) => YouTubePlayerInstance
   PlayerState: { ENDED: number; PLAYING: number; PAUSED: number; CUED: number; BUFFERING: number }
@@ -38,6 +41,7 @@ declare global {
 }
 
 const API_LOAD_TIMEOUT_MS = 9_000
+const PLAYER_READY_TIMEOUT_MS = 10_000
 let apiPromise: Promise<YouTubeNamespace> | null = null
 
 function loadYouTubeApi(): Promise<YouTubeNamespace> {
@@ -82,7 +86,7 @@ function loadYouTubeApi(): Promise<YouTubeNamespace> {
   return apiPromise
 }
 
-export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, captureClock, onEnded, onPosition }: {
+export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds, captureClock, onEnded, onPosition, onPlaying }: {
   courseId: number
   lessonId: number
   videoId: string
@@ -91,15 +95,18 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
   captureClock: ReturnType<typeof createPlaybackCaptureClock>
   onEnded: () => void
   onPosition: (lessonId: number, seconds: number) => void
+  onPlaying?: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const onEndedRef = useRef(onEnded)
   const onPositionRef = useRef(onPosition)
+  const onPlayingRef = useRef(onPlaying)
   const startRef = useRef(startSeconds)
   const [fallback, setFallback] = useState(false)
 
   useEffect(() => { onEndedRef.current = onEnded }, [onEnded])
   useEffect(() => { onPositionRef.current = onPosition }, [onPosition])
+  useEffect(() => { onPlayingRef.current = onPlaying }, [onPlaying])
   useEffect(() => { startRef.current = startSeconds }, [startSeconds])
 
   useEffect(() => {
@@ -109,10 +116,24 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let instance: YouTubePlayerInstance | undefined
     let timer: ReturnType<typeof setInterval> | undefined
     let lastSavedAt: number | null = null
+    let playerReady = false
+
+    function tryGetCurrentTime(): number | null {
+      if (!instance) return null
+      try {
+        const value = instance.getCurrentTime()
+        if (typeof value !== 'number' || !Number.isFinite(value)) return null
+        return value
+      } catch {
+        return null
+      }
+    }
 
     const save = (force: boolean) => {
-      if (!instance) return
-      const seconds = normalizePositionSeconds(Math.floor(instance.getCurrentTime() ?? 0))
+      if (!instance || !playerReady) return
+      const currentTime = tryGetCurrentTime()
+      if (currentTime === null) return
+      const seconds = normalizePositionSeconds(Math.floor(currentTime))
       if (seconds === null) return
       const now = Date.now()
       if (!force && !playbackSaveDue(lastSavedAt, now)) return
@@ -145,9 +166,12 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
 
     const showFallback = () => {
       if (disposed) return
+      if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       target.remove()
       setFallback(true)
     }
+
+    let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
 
     loadYouTubeApi().then(YT => {
       if (disposed) { target.remove(); return }
@@ -164,6 +188,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
           events: {
             onReady: () => {
               if (disposed) return
+              if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
+              playerReady = true
               const iframe = instance?.getIframe()
               if (iframe) {
                 iframe.title = `נגן וידאו: ${title}`
@@ -172,14 +198,20 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                 iframe.allowFullscreen = true
               }
               const start = resumeSeconds(startRef.current, instance?.getDuration())
-              const current = instance?.getCurrentTime() ?? 0
-              if (start > 0 && current < start - 1) instance?.seekTo(start, true)
-              else if (start === 0 && current > 1) instance?.seekTo(0, true)
+              const current = tryGetCurrentTime()
+              if (start > 0 && current !== null && current < start - 1) instance?.seekTo(start, true)
+              else if (start === 0 && current !== null && current > 1) instance?.seekTo(0, true)
+            },
+            onError: () => {
+              if (disposed) return
+              if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
+              showFallback()
             },
             onStateChange: event => {
               if (disposed) return
               if (event.data === YT.PlayerState.PLAYING) {
                 if (!timer) timer = setInterval(() => save(false), 1000)
+                onPlayingRef.current?.()
                 return
               }
               stopTimer()
@@ -188,6 +220,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
             },
           },
         })
+        playerReadyTimeout = setTimeout(() => {
+          if (disposed) return
+          showFallback()
+        }, PLAYER_READY_TIMEOUT_MS)
       } catch {
         showFallback()
       }
@@ -198,9 +234,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     return () => {
       disposed = true
       stopTimer()
+      if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)
-      save(true)
+      if (playerReady) save(true)
       instance?.destroy()
       instance = undefined
       target.remove()

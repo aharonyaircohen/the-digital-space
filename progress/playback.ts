@@ -36,9 +36,19 @@ export function createPlaybackCaptureClock() {
     },
     sync(serverNow: unknown, now: number) {
       if (typeof serverNow !== 'number' || !Number.isSafeInteger(serverNow)) return
-      if (lastServerNow !== null && serverNow <= lastServerNow) return
+
+      // If the last captured timestamp is too far ahead of the server (beyond allowed skew),
+      // it was rejected by the server. We must rebase even if serverNow hasn't advanced.
+      const captureTooFarAhead = lastCapturedAt !== null && lastCapturedAt > serverNow + CAPTURE_CLOCK_SKEW_MS
+
+      // Only skip offset update if serverNow hasn't advanced AND no recovery is needed.
+      if (lastServerNow !== null && serverNow <= lastServerNow && !captureTooFarAhead) return
 
       offset = serverNow - now
+      if (captureTooFarAhead) {
+        // Rebase the floor so future captures can be accepted.
+        lastCapturedAt = serverNow
+      }
       if (lastServerNow === null && lastCapturedAt !== null && lastCapturedAt > now + offset + CAPTURE_CLOCK_SKEW_MS) {
         // The initial capture used an uncorrected clock and was too far ahead to persist.
         lastCapturedAt = now + offset

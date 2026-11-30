@@ -203,3 +203,88 @@ test('document lessons and the outline do not load the player or save positions'
     assert.doesNotMatch(text, /iframe_api|YT\.Player|progress-position/)
   }
 })
+
+test('the playback clock recovers after a rejected future capture post-first-sync', () => {
+  const clock = createPlaybackCaptureClock()
+  const localNow = 100_000
+  const serverNow = 100_000
+
+  // First capture and sync (initial calibration)
+  assert.equal(clock.capture(localNow), localNow)
+  clock.sync(serverNow, localNow)
+  // After first sync, clock is calibrated
+  assert.equal(clock.capture(localNow), serverNow + 1)
+
+  // Simulate a ~60s local clock jump forward (e.g., system sleep/wake or tab background)
+  const jumpedLocalNow = localNow + 60_000
+  clock.capture(jumpedLocalNow)
+  // This capture is ~60s ahead of serverNow; server will reject it (CAPTURE_CLOCK_SKEW_MS = 30s)
+
+  // Client receives serverNow in response and calls sync
+  clock.sync(serverNow, jumpedLocalNow)
+  // The clock must recover: lastCapturedAt must NOT stay pinned to the rejected future value
+  // Next capture at the jumped local time should be based on serverNow, not the rejected value
+  const nextCapture = clock.capture(jumpedLocalNow)
+  assert.ok(nextCapture <= serverNow + CAPTURE_CLOCK_SKEW_MS + 1,
+    `capture after recovery (${nextCapture}) must not exceed serverNow + skew (${serverNow + CAPTURE_CLOCK_SKEW_MS + 1})`)
+
+  // Later captures must stay ordered relative to accepted ones and be usable after sync
+  const laterCapture = clock.capture(jumpedLocalNow + 1_000)
+  assert.ok(laterCapture > nextCapture, 'captures must stay strictly increasing')
+  assert.ok(laterCapture <= serverNow + CAPTURE_CLOCK_SKEW_MS + 2,
+    `later capture (${laterCapture}) must be within skew after recovery`)
+
+  // After another sync with advanced server time, captures continue correctly
+  clock.sync(serverNow + 10_000, jumpedLocalNow + 10_000)
+  const afterSyncCapture = clock.capture(jumpedLocalNow + 11_000)
+  assert.ok(afterSyncCapture > laterCapture, 'captures must stay ordered after subsequent sync')
+})
+
+test('the player adds a readiness timeout and onError handler', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // Player readiness timeout constant
+  assert.match(player, /PLAYER_READY_TIMEOUT_MS = 10_000/)
+  // Timeout is set after player construction
+  assert.match(player, /playerReadyTimeout = setTimeout\(\(\) => \{/)
+  assert.match(player, /PLAYER_READY_TIMEOUT_MS\)/)
+  // Timeout is cleared on onReady
+  assert.match(player, /onReady: \(\) => \{[\s\S]*?if \(playerReadyTimeout\) \{ clearTimeout\(playerReadyTimeout\)/)
+  // onError handler exists and clears timeout and shows fallback
+  assert.match(player, /onError: \(\) => \{[\s\S]*?if \(playerReadyTimeout\) \{ clearTimeout\(playerReadyTimeout\)/)
+  assert.match(player, /onError: \(\) => \{[\s\S]*?showFallback\(\)/)
+  // Timeout is cleared on cleanup
+  assert.match(player, /if \(playerReadyTimeout\) \{ clearTimeout\(playerReadyTimeout\)/)
+  // YouTube event types include onError
+  assert.match(player, /onError\?: \(event: YouTubeErrorEvent\) => void/)
+})
+
+test('the save helper only flushes when player is ready and getCurrentTime is reliable', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // tryGetCurrentTime helper handles missing/non-finite/throwing getCurrentTime
+  assert.match(player, /function tryGetCurrentTime\(\): number \| null \{/)
+  assert.match(player, /typeof value !== 'number' \|\| !Number\.isFinite\(value\)\) return null/)
+  assert.match(player, /catch \{[\s\S]*?return null[\s\S]*?\}/)
+  // save checks playerReady before proceeding
+  assert.match(player, /if \(!instance \|\| !playerReady\) return/)
+  // save uses tryGetCurrentTime and returns early if null
+  assert.match(player, /const currentTime = tryGetCurrentTime\(\)/)
+  assert.match(player, /if \(currentTime === null\) return/)
+  // flush on cleanup only saves if playerReady
+  assert.match(player, /if \(playerReady\) save\(true\)/)
+  // onReady sets playerReady = true
+  assert.match(player, /playerReady = true/)
+})
+
+test('video course cancels auto-next when the current video starts playing again', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // YouTubePlayer accepts onPlaying prop
+  assert.match(player, /onPlaying\?: \(\) => void/)
+  // onPlayingRef is kept in sync
+  assert.match(player, /const onPlayingRef = useRef\(onPlaying\)/)
+  assert.match(player, /useEffect\(\(\) => \{ onPlayingRef\.current = onPlaying \}, \[onPlaying\]\)/)
+  // onStateChange calls onPlayingRef.current when PLAYING
+  assert.match(player, /onPlayingRef\.current\?\.\(\)/)
+  // video-course passes cancelAutoNextAndRestoreFocus as onPlaying
+  assert.match(video, /onPlaying=\{cancelAutoNextAndRestoreFocus\}/)
+})
