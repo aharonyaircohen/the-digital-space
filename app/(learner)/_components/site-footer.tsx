@@ -3,6 +3,7 @@ import Container from '@mui/material/Container'
 import Link from '@mui/material/Link'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { safetyNotice } from './auth-notices'
 
 const mark = '/courses/masa-banishima/mark.svg'
 const help = 'mailto:the.digital.reality.space@gmail.com'
@@ -25,7 +26,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean } = {}) {
           עזרה ויצירת קשר
         </Link>
         <Typography variant="caption" sx={{ color: 'var(--on-night-muted)', fontFamily: 'var(--font-body)' }}>
-          תרגול חווייתי, לא טיפול או תחליף לייעוץ מקצועי
+          {safetyNotice}
         </Typography>
       </Stack>
     </Container>
