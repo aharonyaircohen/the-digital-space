@@ -43,6 +43,8 @@ import { PaymentActions as PaymentActions_540c0de291ef8552107c2b88bf6061b4 } fro
 import { PaymentFilters as PaymentFilters_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { EmailPreviewField as EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa } from '../../../app/(payload)/admin/_components/email-preview-field'
 import { EmailSendResolve as EmailSendResolve_03ceacdc08c0a4a4ac890b6228cc2479 } from '../../../app/(payload)/admin/_components/email-send-resolve'
+import { ClearEmailSuppression as ClearEmailSuppression_eec9402e66ff9c10eb4d3226add7f897 } from '../../../app/(payload)/admin/_components/email-suppression'
+import { LearnerSuppression as LearnerSuppression_fbb65d7b48e1d246b11311fee1703806 } from '../../../app/(payload)/admin/_components/learner-suppression'
 import { CopyEmailSet as CopyEmailSet_b2620012bbd598393d177ad3dfb5745e } from '../../../app/(payload)/admin/_components/copy-email-set'
 import { StudentsView as StudentsView_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { DashboardCourseOverview as DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
@@ -94,6 +96,8 @@ export const importMap = {
   "./app/(payload)/admin/_components/grow-admin#PaymentFilters": PaymentFilters_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/email-preview-field#EmailPreviewField": EmailPreviewField_19b3935a613a94e7cda32dc2bb8909fa,
   "./app/(payload)/admin/_components/email-send-resolve#EmailSendResolve": EmailSendResolve_03ceacdc08c0a4a4ac890b6228cc2479,
+  "./app/(payload)/admin/_components/email-suppression#ClearEmailSuppression": ClearEmailSuppression_eec9402e66ff9c10eb4d3226add7f897,
+  "./app/(payload)/admin/_components/learner-suppression#LearnerSuppression": LearnerSuppression_fbb65d7b48e1d246b11311fee1703806,
   "./app/(payload)/admin/_components/copy-email-set#CopyEmailSet": CopyEmailSet_b2620012bbd598393d177ad3dfb5745e,
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsLink": UnpaidConsentsLink_becf427d822bba09e889f6adc3ac2f75,

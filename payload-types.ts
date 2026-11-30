@@ -84,6 +84,7 @@ export interface Config {
     'course-emails': CourseEmail;
     'email-sends': EmailSend;
     'email-test-sends': EmailTestSend;
+    'email-suppressions': EmailSuppression;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -108,6 +109,7 @@ export interface Config {
     'course-emails': CourseEmailsSelect<false> | CourseEmailsSelect<true>;
     'email-sends': EmailSendsSelect<false> | EmailSendsSelect<true>;
     'email-test-sends': EmailTestSendsSelect<false> | EmailTestSendsSelect<true>;
+    'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -610,7 +612,7 @@ export interface EmailSend {
   courseEmail: number | CourseEmail;
   user: number | User;
   course: number | Course;
-  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired';
+  status: 'sending' | 'sent' | 'failed' | 'dead' | 'unknown' | 'expired' | 'skipped';
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
@@ -647,6 +649,28 @@ export interface EmailTestSend {
   status: 'pending' | 'sent' | 'failed' | 'unknown';
   displayStatus?: TestSendDisplayStatus | null;
   providerMessageId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions".
+ */
+export interface EmailSuppression {
+  id: number;
+  /**
+   * מנורמלת לאותיות קטנות. חסימה לפי כתובת, לכל הקורסים.
+   */
+  email: string;
+  reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
+  /**
+   * סיבה / הערה
+   */
+  note?: string | null;
+  createdBy?: (number | null) | User;
+  clearedAt?: string | null;
+  clearedBy?: (number | null) | User;
+  clearedNote?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -741,6 +765,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'email-test-sends';
         value: number | EmailTestSend;
+      } | null)
+    | ({
+        relationTo: 'email-suppressions';
+        value: number | EmailSuppression;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -1111,6 +1139,21 @@ export interface EmailTestSendsSelect<T extends boolean = true> {
   status?: T;
   displayStatus?: T;
   providerMessageId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions_select".
+ */
+export interface EmailSuppressionsSelect<T extends boolean = true> {
+  email?: T;
+  reason?: T;
+  note?: T;
+  createdBy?: T;
+  clearedAt?: T;
+  clearedBy?: T;
+  clearedNote?: T;
   updatedAt?: T;
   createdAt?: T;
 }

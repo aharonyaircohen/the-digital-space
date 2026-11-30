@@ -69,14 +69,14 @@ const listSql = `
       )
   ),
   requested AS (
-    SELECT DISTINCT lower(btrim(email)) AS normalized
+    SELECT DISTINCT normalize_email_address(email) AS normalized
     FROM unpaid
-    WHERE btrim(email) <> ''
+    WHERE normalize_email_address(email) <> ''
   ),${latestMarketingOptInCtes}
   SELECT u.id, u.name, u.email, u.phone, u.created_at, u.course,
          m.normalized_email, m.address, m.opted_in
   FROM unpaid u
-  LEFT JOIN marketing_status m ON m.normalized_email = lower(btrim(u.email))
+  LEFT JOIN marketing_status m ON m.normalized_email = normalize_email_address(u.email)
   ORDER BY u.created_at DESC, u.id DESC`
 
 export function marketingOptInLabel(record: MarketingOptInRecord | undefined): string {

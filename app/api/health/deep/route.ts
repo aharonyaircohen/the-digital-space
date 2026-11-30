@@ -5,6 +5,7 @@ import { migrations } from '../../../../migrations'
 import { healthAuthorization } from '../../../../ops/health-auth'
 import { opsLog, requestId } from '../../../../ops/log'
 import { emailHealth } from '../../../../emails/worker'
+import { countActiveSuppressions } from '../../../../emails/suppression'
 import { captureServerFailure } from '../../../../ops/sentry-server'
 import { readMediaStorage } from '../../../../staging/environment'
 import { r2ClientConfig } from '../../../../storage/s3'
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   let database = 'unavailable'
   let migrated = false
   let outbox: {pending: number; dead: number; overdue: number} | null = null
-  let emails: {unknown: number; stuck: number} | null = null
+  let emails: {unknown: number; stuck: number; suppressed?: number} | null = null
   try {
     const {db} = await getPayload({config})
     await db.pool.query(probe('SELECT 1'))
@@ -51,7 +52,11 @@ export async function GET(request: Request) {
           count(*) FILTER (WHERE status IN ('pending','failed') AND next_attempt_at < now() - interval '15 minutes')::int AS overdue
         FROM domain_events`))
       outbox = rows[0]
-      emails = await emailHealth({query: text => db.pool.query(probe(text))})
+      const healthQuery = {query: (text: string) => db.pool.query(probe(text))}
+      emails = {
+        ...await emailHealth(healthQuery),
+        suppressed: await countActiveSuppressions(healthQuery),
+      }
     }
   } catch (error) {
     captureServerFailure(error, 'request')

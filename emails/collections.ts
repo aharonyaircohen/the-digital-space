@@ -69,7 +69,7 @@ export const EmailSends: CollectionConfig = {
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'קורס', required: true, index: true},
     {name: 'status', type: 'select', label: 'מצב', required: true, defaultValue: 'sending', index: true, options: [
       {value: 'sending', label: 'בשליחה'}, {value: 'sent', label: 'נשלח'}, {value: 'failed', label: 'נכשל, ינוסה שוב'}, {value: 'dead', label: 'נכשל סופית'},
-      {value: 'unknown', label: 'לא ידוע, דורש בדיקה'}, {value: 'expired', label: 'חלון השליחה נסגר'},
+      {value: 'unknown', label: 'לא ידוע, דורש בדיקה'}, {value: 'expired', label: 'חלון השליחה נסגר'}, {value: 'skipped', label: 'דולג (חסום)'},
     ]},
     {name: 'attempts', type: 'number', label: 'ניסיונות', required: true, defaultValue: 0, min: 0},
     {name: 'nextAttemptAt', type: 'date', label: 'ניסיון הבא'},

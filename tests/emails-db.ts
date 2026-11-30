@@ -220,10 +220,17 @@ try {
   // before the claim (address, template copy, allowlist, deadline) are what count.
   const racing = (mutate: () => Promise<unknown>) => {
     let done = false
-    return {query: async (text: string, params?: unknown[]) => {
-      if (!done && text.includes('WITH k AS')) { done = true; await mutate() }
-      return db.query(text, params)
-    }} as never
+    return new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'query') {
+          return async (text: string, params?: unknown[]) => {
+            if (!done && text.includes('WITH k AS')) { done = true; await mutate() }
+            return target.query(text, params)
+          }
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+    })
   }
   await make({key: 'fresh', title: 'Fresh', trigger: 'enrollment', status: 'approved', subject: 'נושא ישן', body: 'גוף ישן'})
   const fresh = fakeProvider()

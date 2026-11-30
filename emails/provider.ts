@@ -1,5 +1,6 @@
 import type { EmailConfig } from './config.ts'
 import type { RenderedEmail } from './render.ts'
+export const emailProviderTimeoutMs = 15_000
 
 export type OutgoingEmail = RenderedEmail & {to: {email: string; name: string}; unsubscribeUrl: string; tags: string[]; idempotencyKey: string}
 // retry: clearly not accepted (429, connection refused before sending). rejected: refused for good (4xx).
@@ -41,7 +42,7 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
             // Brevo deduplicates repeats of the same idempotencyKey (UUID, 30-minute TTL) with 400 duplicate_parameter.
             headers: {idempotencyKey: email.idempotencyKey, 'List-Unsubscribe': `<${email.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'},
           }),
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(emailProviderTimeoutMs),
         })
       } catch (error) {
         return classifyNetworkError(error)

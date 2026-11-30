@@ -128,6 +128,7 @@ test('the DB status lookup issues exactly one query and keeps unsubscribe-only e
   assert.equal(calls.length, 1)
   assert.match(calls[0].sql, /course_consents/)
   assert.match(calls[0].sql, /emails_unsubscribed_at/)
+  assert.match(calls[0].sql, /email_suppressions/)
   assert.deepEqual(calls[0].params, [['only-unsub@example.invalid']])
   assert.deepEqual([...index], [['only-unsub@example.invalid', {email: 'only-unsub@example.invalid', optedIn: false}]])
 })

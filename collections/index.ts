@@ -108,6 +108,7 @@ export const Users: CollectionConfig = {
     {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'כתובת הכניסה שונתה על ידי',admin:{readOnly:true},
       access:{create:()=>false,update:()=>false}},
     {name:'growLoginEmail',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/grow-admin#LearnerLoginEmail'}}},
+    {name:'learnerSuppression',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/learner-suppression#LearnerSuppression'}}},
     {name: 'googleBoundAt', type: 'date', admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
