@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { approvalForm, deliverGrow } from '../grow/approve.ts'
 import { readGrowConfig } from '../grow/config.ts'
-import { approvalFields, growNotification, parseGrowBody, reviewReason } from '../grow/notification.ts'
+import { approvalDataForStorage, approvalFields, growNotification, parseGrowBody, reviewReason } from '../grow/notification.ts'
 import { growHash, matchesGrowHash, newGrowToken, validGrowToken } from '../grow/token.ts'
 import { readWebhookBody } from '../integrations/webhook-body.ts'
 
@@ -21,6 +21,22 @@ test('Grow JSON maps installments to the Gmail login and preserves the payment c
   assert.equal(approval.transactionToken,'token-one')
   assert.equal(growNotification({data:{...modern.data,statusCode:'1'}}).receipt.paid,false)
   assert.equal(growNotification({data:{...modern.data,dynamicFields:[{key:'gmail',value:'invalid'}]}}).receipt.loginEmail,'payer@example.invalid')
+})
+
+test('approvalDataForStorage omits cardExp but keeps other approval fields', async () => {
+  const payload = {data:{...modern.data, cardSuffix:'1234', cardType:'Visa', cardTypeCode:'1', cardBrand:'Visa', cardBrandCode:'1', cardExp:'1299'}}
+  const {approval} = growNotification(await parseGrowBody(Buffer.from(JSON.stringify(payload)), 'application/json;charset=utf-8'))
+  const stored = approvalDataForStorage(approval)
+  assert.ok(stored)
+  assert.equal(stored.cardSuffix, '1234')
+  assert.equal(stored.cardType, 'Visa')
+  assert.equal(stored.cardTypeCode, '1')
+  assert.equal(stored.cardBrand, 'Visa')
+  assert.equal(stored.cardBrandCode, '1')
+  assert.equal('cardExp' in stored, false)
+  const json = JSON.stringify(stored)
+  assert.equal(json.includes('1299'), false)
+  assert.equal(json.includes('cardExp'), false)
 })
 
 test('Grow bracketed form and multipart payloads and legacy variants', async () => {

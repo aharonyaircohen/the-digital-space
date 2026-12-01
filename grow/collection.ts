@@ -67,6 +67,7 @@ export const Payments: CollectionConfig = {
          consentInputFromPaymentData(data, siblingData),
        )
      }]}},
+    // cardExp (Grow) is intentionally not written anymore; stored historical values may still exist.
     {name:'approvalData',type:'json',admin:{hidden:true},access:hidden},
     {name:'paidAt',type:'date',label:'מועד תשלום'},
     {name:'refundedAt',type:'date',label:'מועד רישום החזר'},

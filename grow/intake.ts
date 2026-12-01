@@ -2,7 +2,7 @@ import { inTransaction, type Connection, type Pool } from '../database/transacti
 import { createEnrollStudent, StudentInputError } from '../students/enroll.ts'
 import { studentRepository } from '../students/postgres.ts'
 import { readGrowConfig } from './config.ts'
-import { growEmail, growNotification, growText, parseGrowBody, reviewReason, type GrowReceipt } from './notification.ts'
+import { approvalDataForStorage, growEmail, growNotification, growText, parseGrowBody, reviewReason, type GrowReceipt } from './notification.ts'
 import { growHash, matchesGrowHash, validGrowToken } from './token.ts'
 
 type PaymentRow = {id:number; course_id:number|null; user_id:number|null; login_email:string|null; approve_status:string; outcome:string}
@@ -82,7 +82,7 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
   const values = [inbox.id,receipt.transaction,receipt.asmachta,receipt.statusCode,receipt.statusText,
     receipt.sum,receipt.paymentsNum,receipt.allPaymentsNum,receipt.paymentType,receipt.transactionTypeId,
     receipt.payerName,receipt.payerEmail,receipt.payerPhone,receipt.loginEmail,course?.id ?? null,
-    userId,receipt.pageId,outcome,reason,approvalStatus,queue ? JSON.stringify(approval) : null,
+    userId,receipt.pageId,outcome,reason,approvalStatus,queue ? JSON.stringify(approvalDataForStorage(approval)) : null,
     receipt.paid ? stored.receivedAt : null]
   const {rows:[payment]} = await db.query<{id:number}>(`
     INSERT INTO payments(inbox_id,transaction_id,asmachta,status_code,status_text,sum,payments_num,all_payments_num,
