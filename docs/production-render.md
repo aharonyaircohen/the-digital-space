@@ -2,7 +2,7 @@
 
 For the permanent free pre-production environment, see [staging](ops/staging.md).
 
-Production stays autodeploy-off and is deployed manually only, one deploy at a time, of the exact commit that already passed staging migrations and QA, with the Render deploy option `clearCache: do_not_clear`, followed by a live verification. See [the release flow](ops/staging.md#deploy-source-and-release-flow).
+Production stays autodeploy-off and is deployed manually only, one deploy at a time, of the exact commit that already passed staging migrations and QA, with the Render deploy option `clearCache: do_not_clear`, followed by a live verification. Every release also deploys the `tdspace-outbox` cron at the same `main` SHA and confirms a fresh heartbeat plus an authenticated `/api/health/deep` 200; email sending stays off. See [the release flow](ops/staging.md#deploy-source-and-release-flow).
 
 **Warning. The live `tdspace` web service is PRODUCTION.** Never sync the staging Blueprint (`staging/render.tdspace.yaml` on `tdspace-preview`) into this Render workspace until its service is renamed, for example to `tdspace-staging`. Only sync the production Blueprint after confirming that `tdspace` is the production service.
 
