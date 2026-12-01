@@ -79,6 +79,19 @@ test('light-theme links, the help mailto and the secondary button keep WCAG AA c
   }
 })
 
+test('the default dark brand link and its hover keep WCAG AA contrast', async () => {
+  const html = await successResponse().text()
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)
+  assert.ok(style, 'the branded page ships inline styles')
+  const css = style[1]
+  const brand = declarationsFor(css, '.brand')
+  const brandHover = declarationsFor(css, '.brand:hover')
+  assert.match(brand, /color:var\(--(?:on-night|ink|gold)\)/, 'the dark brand link uses a readable color')
+  assert.doesNotMatch(brand, /color:var\(--terra\)/, 'the dark brand link never uses terra text')
+  assert.match(brandHover, /color:var\(--(?:on-night|ink|gold)\)/, 'the dark brand hover uses a readable color')
+  assert.doesNotMatch(brandHover, /color:var\(--terra\)/, 'the dark brand hover never uses terra text')
+})
+
 test('without a link secret the unsubscribe page answers plain 404 Not found', async () => {
   const response = notFoundResponse()
   assert.equal(response.status, 404)

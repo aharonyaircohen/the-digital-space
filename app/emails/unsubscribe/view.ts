@@ -16,7 +16,7 @@ const unsubscribeStyles = `@font-face{font-family:JourneySerif;src:url(/courses/
 :root:not([data-light]) a,:root:not([data-light]) .help a{color:var(--terra)}
 :root:not([data-light]) a:hover,:root:not([data-light]) .help a:hover{color:var(--ink)}
 :root:not([data-light]) :focus-visible{outline-color:var(--focus-on-paper)}
-:root:not([data-light]) .brand{color:var(--ink)}
+:root:not([data-light]) .brand, :root:not([data-light]) .brand:hover{color:var(--on-night)}
 :root:not([data-light]) .button.secondary{color:var(--terra);border-color:var(--terra)}
 :root:not([data-light]) .button.secondary:hover{background:var(--gold);color:var(--on-gold);border-color:var(--gold)}}
 *,*::before,*::after{box-sizing:border-box}
@@ -30,7 +30,7 @@ a:hover{color:var(--terra)}
 .frame{width:min(var(--frame),calc(100% - clamp(2.2rem,9vw,9rem)));margin-inline:auto}
 .mast{position:sticky;top:0;z-index:8;background:var(--night);border-block-end:1px solid var(--line);min-height:var(--header-h)}
 .mast-inner{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);min-height:var(--header-h)}
-.brand{display:inline-flex;align-items:center;gap:.65rem;white-space:nowrap;font:700 var(--fs-small)/1 var(--font-body);letter-spacing:-.015em;color:var(--on-night)}
+.brand,.brand:hover{display:inline-flex;align-items:center;gap:.65rem;white-space:nowrap;font:700 var(--fs-small)/1 var(--font-body);letter-spacing:-.015em;color:var(--on-night)}
 .brand img{flex:none;width:38px;height:38px}
 .main{padding-block:var(--s-7)}
 .card{max-width:var(--reading);padding:var(--s-5);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--night-2);box-shadow:var(--sh-card);text-align:right}
@@ -51,6 +51,7 @@ a:hover{color:var(--terra)}
 [data-light] a:hover,[data-light] .help a:hover{color:var(--ink)}
 [data-light] :focus-visible{outline-color:var(--focus-on-paper)}
 [data-light] .brand{color:var(--ink)}
+[data-light] .brand:hover{color:var(--ink)}
 [data-light] .button.secondary{color:var(--terra);border-color:var(--terra)}
 [data-light] .button.secondary:hover{background:var(--gold);color:var(--on-gold);border-color:var(--gold)}
 [data-light] .card{background:var(--paper-2);border-color:var(--line-paper);color:var(--ink);box-shadow:none}
