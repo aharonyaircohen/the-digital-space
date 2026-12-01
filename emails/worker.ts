@@ -7,6 +7,7 @@ import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Tri
 import { tryLockSuppressionAddressSql } from './normalize-address.ts'
 import { emailProviderTimeoutMs } from './provider.ts'
 import { activeSuppressionSql } from './suppression.ts'
+import { lessonIsReleased } from '../collections/lesson-visibility.ts'
 
 export const sendBatch = 200
 export const maxSendAttempts = 3
@@ -27,7 +28,7 @@ export function retryDelaySeconds(attempts: number) {
 }
 
 type Template = {id: number; course_id: number; key: string; trigger: Trigger; send_at: Date | null; send_until: Date | null;
-  not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string}
+  not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; requires_lesson_id?: number | null}
 type Candidate = {user_id: number; created_at: Date; email: string; name: string | null; send_id: number | null}
 // Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
 type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
@@ -65,7 +66,14 @@ const eligible = `
     AND e.created_at < ${deadline}
     AND (t.trigger<>'enrollment' OR t.not_before IS NULL OR e.created_at >= t.not_before)
     AND ${allowed}
-    AND ${notSuppressed}`
+    AND ${notSuppressed}
+    AND (t.requires_lesson_id IS NULL OR EXISTS (
+      SELECT 1 FROM lessons l
+      WHERE l.id = t.requires_lesson_id
+        AND l.course_id = t.course_id
+        AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock_timestamp()))
+    ))
+    AND NOT (t.key ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)`
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
@@ -169,7 +177,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
   if (!provider.dryRun) summary.heldAsUnknown = await holdInterruptedSends(pool)
   const {rows: templates} = await pool.query<Template>(`
     SELECT t.id, t.course_id, t.key, t.trigger, t.send_at, t.send_until, t.not_before, t.subject, t.body,
-      t.cta_label, t.cta_url, c.title AS course_title
+      t.cta_label, t.cta_url, c.title AS course_title, t.requires_lesson_id
     FROM course_emails t JOIN courses c ON c.id=t.course_id
     WHERE t.status='approved' AND c.state='published'
     ORDER BY t.send_at NULLS FIRST, t.id`)
@@ -178,6 +186,29 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
     if (remaining <= 0) break
     const when = timing(template)
     if (!isOpen(when, now)) continue
+
+    // --- lesson-release gate for all templates with requires_lesson_id ---
+    // Templates whose key matches /^day-[1-9]\d*$/ need a released lesson
+    // in the same course before they may send. If no linked lesson exists
+    // the email is held and the job will try again on the next cron tick.
+    // Templates with requires_lesson_id set (any key) also wait for that
+    // specific lesson to be released in the same course. Other templates
+    // without requires_lesson_id and without a day-N key are unaffected.
+    if (template.requires_lesson_id != null) {
+      const lessonId = template.requires_lesson_id
+      const {rows: [lesson]} = await pool.query<{id: number; course_id: number; state: string; publish_at: string | null}>(
+        `SELECT l.id, l.course_id, l.state, l.publish_at FROM lessons l WHERE l.id = $1 AND l.course_id = $2`,
+        [lessonId, template.course_id]
+      )
+      if (!lesson || !lessonIsReleased(lesson.state, lesson.publish_at, now)) {
+        // Lesson not released yet (draft, future publish_at, or missing); HOLD.
+        continue
+      }
+    } else if (/^day-[1-9]\d*$/.test(template.key)) {
+      // No requires_lesson_id set + day-N key → treat recording as missing → HOLD
+      continue
+    }
+    // Other templates (welcome, reminder, surveys without requires_lesson_id) are unaffected
     const stats: Stats = {due: 0, sent: 0, failed: 0, unknown: 0, expired: 0, skipped: 0, released: 0}
     summary.templates[`${template.course_id}:${template.key}`] = stats
     if (contentProblems({subject: template.subject, body: template.body, ctaLabel: template.cta_label, ctaUrl: template.cta_url}).length) {

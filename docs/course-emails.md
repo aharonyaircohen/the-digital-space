@@ -22,6 +22,18 @@ Admins can add a normalized address to **רשימת חסימת מיילים** (`
 
 The `tdspace-outbox` cron (every 5 minutes) runs the email pass after the outbox. Delivery is at most once. Every run upserts a single `email_job_heartbeats` row (job `outbox`) with its start and finish time, `ok`/`failed` status, error code, dry-run flag and per-template counters. It stores no recipients or message content. `/api/health/deep` returns `lastRun`; in production it is non-ok when no run succeeded in the last 15 minutes, and `EMAIL_SENDING_ENABLED=false` does not relax that requirement. Staging has no outbox cron, so its deep health tolerates a null or stale `lastRun` and overdue outbox rows while still failing on database, migration, email-health, dead-row or storage problems. The admin dashboard shows a red Hebrew banner (`משימת המיילים לא רצה מאז …`) when the job is stale or the last run failed.
 
+### Daily-email gate (requiresLesson)
+
+A daily email (key matching `/^day-[1-9]\d*$/`) or an email with `requiresLesson` set will be **held** until a released same-course lesson is available:
+
+- **`requires_lesson_id` is set**: the email waits for that specific lesson to be released (state=`published`, and `publish_at` is `NULL` or in the past). A draft or future‑dated lesson does **not** count – the email stays held until the lesson is published.
+- **`requires_lesson_id` is unset + key is day‑N**: the email is held because no linked recording is specified. The job retries on the next cron tick. If the window ends before a lesson is released, no `email_sends` row is created (this is not a suppression `skipped` send).
+- **Welcome, reminder, opening‑survey, closing‑survey**: these are ungated unless `requires_lesson_id` is explicitly set.
+- **Claim recheck**: the eligibility SQL rechecks the lesson release at claim time, so a lesson that is unpublished between the batch read and the claim will prevent the send.
+- **Window closes**: if the send window closes while the lesson is still not released, the email is simply not sent; no `email_sends` row is created.
+
+Non‑day‑N emails without `requiresLesson` are unaffected by this gate.
+
 - **Claim.** The `(course_email_id, user_id)` unique index is the idempotency key. Each delivery is claimed with one statement that also rechecks, against the database clock at that moment, that the template is approved and its window open, the course is published, and the learner is active, enrolled, not revoked, not unsubscribed and, when `EMAIL_ALLOWLIST` is set, allowlisted. A retry claim also requires `next_attempt_at` to have passed. The same statement returns the recipient address and name, the allowlist decision, the template subject, body and button, the course title and the deadline; delivery renders and sends from those values only, never from the earlier batch read. The window is checked again, against that returned deadline, just before the provider call. If it has closed, the row becomes `expired` and nothing is sent.
 - **Outcomes.** Success sets `sent`. A clearly-not-accepted failure (HTTP 429, or a connection refused or DNS failure before the request was sent) retries after 5 and then 10 minutes, up to 3 attempts, then goes `dead`. Other 4xx responses go `dead` at once. **Any ambiguous outcome is held as `unknown` and never retried automatically:** a timeout, a dropped connection, or a 5xx response after Brevo may have accepted the message. A row stuck in `sending` for 15 minutes (a crash mid-send) also becomes `unknown`.
 - **Reconciliation.** Open the row in **יומן שליחת מיילים** and look the recipient up in Brevo's transactional log (filter by the recipient address and the `course-<id>` / template-key tags).

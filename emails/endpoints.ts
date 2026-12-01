@@ -8,6 +8,8 @@ import { prepareCourseEmailPreviews, type PreviewTemplate } from './dry-run.ts'
 import { masaCourseSlug } from './masa-cycle2.ts'
 import { resolveEmailSend } from './worker.ts'
 
+type LessonInfo = {id: number; course: number; state: string | null; publishAt: string | null}
+
 const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
 const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
 const invalid = () => new APIError('הבקשה אינה תקינה.', 400, null, true)
@@ -129,7 +131,7 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
       req, collection: 'course-emails', where: {course: {equals: course.id}},
       depth: 0, pagination: false, sort: 'sendAt', overrideAccess: true,
       select: {id: true, key: true, title: true, trigger: true, sendAt: true, sendUntil: true,
-        subject: true, body: true, ctaLabel: true, ctaUrl: true, status: true},
+        subject: true, body: true, ctaLabel: true, ctaUrl: true, status: true, requiresLesson: true},
     })).docs as unknown as PreviewTemplate[]
     // Seed copy belongs to masa only. A found course without templates must never
     // render masa's subjects under that course's id and title, even when its slug is missing.
@@ -142,12 +144,29 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
     // must 404 even with a title, instead of rendering masa emails under that id.
     return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
   }
+  let lessons: readonly LessonInfo[] | null = null
+  if (course) {
+    const {docs} = await req.payload.find({
+      req, collection: 'lessons', where: {course: {equals: course.id}}, depth: 0, pagination: false, overrideAccess: true,
+      select: {id: true, course: true, state: true, publishAt: true},
+    })
+    lessons = docs.map(l => {
+      const courseId = l.course && typeof l.course === 'object' ? (l.course as {id: number}).id : (l.course ?? 0)
+      return {id: l.id, course: courseId, state: l.state, publishAt: l.publishAt}
+    }) as readonly LessonInfo[]
+  }
+  // Pass each template's requiresLesson and the course's lessons to the preview gate
+  const templatesWithRequires = templates.map((t: PreviewTemplate) => ({
+    ...t,
+    requiresLesson: t.requiresLesson,
+  }))
   const result = prepareCourseEmailPreviews({
     origin: url.searchParams.get('origin'),
     courseId: course?.id ?? validId ?? requestedId ?? 1,
     courseTitle: url.searchParams.get('courseTitle') ?? course?.title ?? undefined,
     courseSlug: slug ?? course?.slug ?? lookupSlug,
-    templates,
+    templates: templatesWithRequires,
+    lessons,
   }, process.env)
   return Response.json(result, {status: result.status, headers})
 }

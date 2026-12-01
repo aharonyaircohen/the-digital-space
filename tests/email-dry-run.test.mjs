@@ -303,3 +303,164 @@ test('preview endpoint returns 503 with no previews when the origin is invalid',
   assert.deepEqual(body.previews, [])
   assert.match(body.message, /כתובת הפורטל/)
 })
+test('requiresLesson gate: day-N held when unlinked', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [] // no lessons = unlinked
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'held')
+  assert.equal(day1.heldReason, 'linked lesson not found')
+})
+
+test('requiresLesson gate: day-N held when lesson is draft', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [{id: 999, course: 1, state: 'draft', publishAt: null}]
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'held')
+  assert.equal(day1.heldReason, 'lesson is not published')
+})
+
+test('requiresLesson gate: day-N held when lesson has future publish_at', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [{id: 999, course: 1, state: 'published', publishAt: '2099-12-01T00:00:00Z'}]
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'held')
+  assert.equal(day1.heldReason, 'lesson not yet released (future publish date)')
+})
+
+test('requiresLesson gate: day-N ready when same-course lesson is published and released', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [{id: 999, course: 1, state: 'published', publishAt: null}]
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'ready')
+  assert.equal(day1.heldReason, null)
+})
+
+test('requiresLesson gate: non-day-N template with requiresLesson held when lesson missing', () => {
+  const templates = [
+    {key: 'welcome', title: 'Welcome', trigger: 'enrollment', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [] // no lessons
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const welcome = result.previews.find(p => p.key === 'welcome')
+  assert.equal(welcome.delivery, 'held')
+  assert.equal(welcome.heldReason, 'linked lesson not found')
+})
+
+test('requiresLesson gate: non-day-N template with requiresLesson ready when same-course lesson released', () => {
+  const templates = [
+    {key: 'welcome', title: 'Welcome', trigger: 'enrollment', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [{id: 999, course: 1, state: 'published', publishAt: null}]
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const welcome = result.previews.find(p => p.key === 'welcome')
+  assert.equal(welcome.delivery, 'ready')
+  assert.equal(welcome.heldReason, null)
+})
+
+test('requiresLesson gate: day-N held when lesson belongs to other course', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved', requiresLesson: 999},
+  ]
+  const lessons = [{id: 999, course: 99, state: 'published', publishAt: null}] // different course
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'held')
+  assert.equal(day1.heldReason, 'lesson does not belong to this course')
+})
+
+test('welcome without requiresLesson still ready', () => {
+  const templates = [
+    {key: 'welcome', title: 'Welcome', trigger: 'enrollment', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved'},
+  ]
+  const lessons = []
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const welcome = result.previews.find(p => p.key === 'welcome')
+  assert.equal(welcome.delivery, 'ready')
+  assert.equal(welcome.heldReason, null)
+})
+
+test('requiresLesson gate: day-N held when unlinked (no requiresLesson)', () => {
+  const templates = [
+    {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved'},
+  ]
+  const lessons = [] // no lessons = unlinked
+  const result = prepareCourseEmailPreviews({
+    origin: 'https://gameofcreation.tech',
+    courseId: 1,
+    courseTitle: 'מסע בנשימה',
+    templates,
+    lessons,
+  }, {})
+  assert.equal(result.status, 200)
+  const day1 = result.previews.find(p => p.key === 'day-1')
+  assert.equal(day1.delivery, 'held')
+  assert.equal(day1.heldReason, 'recording not published yet')
+})
