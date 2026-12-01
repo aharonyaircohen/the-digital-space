@@ -70,6 +70,14 @@ Test sends use `SERVER_URL` (or `NEXT_PUBLIC_SERVER_URL`) and the template’s a
 
 Rate limit: 5 test sends per admin per 10 minutes (pending, sent, failed and unknown all count). The audit status is `sent` on success, `failed` only for a clear provider rejection, and `unknown` for a timeout, network error, 5xx or thrown error; a `pending` row older than 5 minutes appears as «לא הוכרע» (`unresolved`) in a separate read-only display column, not as a stored or filterable status, and is never written. `EMAIL_PROVIDER=log` (the default) is a dry run and shows «נשלח (סימולציה)». A real test, including one to ron.coen@gmail.com, needs Aharon's approval and the flag set in the Render dashboard; this change does not set it.
 
+## Copy-approval dry run
+
+Admins have **תצוגה מקדימה של מיילי קורס** at `/admin/email-preview` (linked from the dashboard). It calls the read-only `/admin/api/email-course-preview` endpoint, which prepares and displays every course email exactly as the outbox would render it: real subject (no `[ניסיון] ` prefix), the configured sender and reply-to, the `renderEmail` HTML and text, `{{courseUrl}}` from `courseUrl(origin, courseId)`, and the bare unsigned `{origin}/emails/unsubscribe`. Only a synthetic first name (`נועה`) is used; no learner data is read. Drafts are included, and no template, survey, enrollment or delivery data is written.
+
+The admin form accepts a course id or the slug `masa-banishima`, and an optional HTTP(S) origin. With no origin the server uses `SERVER_URL`, then `NEXT_PUBLIC_SERVER_URL`. A missing or invalid origin returns 503 with no previews. Setting the origin to `https://gameofcreation.tech` lets staging render **production links** for the approval packet without writing to production or using staging's onrender URL. If the course exists, its real id and title are used and its CMS templates (including drafts) are the source; otherwise, for the masa slug, the in-repo `emails/masa-cycle2.ts` texts are rendered read-only with course id 1 (or the id supplied by the caller). Staging has no masa course yet, so the seed fallback works without running `npx payload run emails/seed-masa-cycle2.ts`. That optional seed only creates missing drafts and never changes existing templates; the dry run does not run it.
+
+**Nothing is sent.** The dry run does not check `EMAIL_SENDING_ENABLED` and never calls an email provider (Brevo included) under any flag combination, even `EMAIL_SENDING_ENABLED=true` with `EMAIL_PROVIDER=brevo`. It writes nothing: no `email-sends`, no `email-test-sends`, no templates. Unit tests install a throwing `fetch` spy and assert zero provider calls. Template copy is unchanged by this path; Chief can send the displayed texts to Aharon for the 3.12 approval.
+
 ## Rollout
 
 1. Deploy the web service (runs the migration), then the cron.
