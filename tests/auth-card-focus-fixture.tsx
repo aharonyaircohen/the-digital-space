@@ -5,7 +5,7 @@ import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import { createRoot, type Root } from 'react-dom/client'
 import { AccessNoticeCard, AuthCard } from '../app/(learner)/_components/auth-card'
-import { authCopy } from '../app/(learner)/_components/auth-notices'
+import { authCopy, googleDeniedNotice } from '../app/(learner)/_components/auth-notices'
 import { LoginForm, LogoutButton } from '../app/(learner)/_components/session-actions'
 import { LearnerTheme } from '../app/(learner)/_components/learner-theme'
 
@@ -22,9 +22,9 @@ function Fixture() {
   }, [])
 
   return <LearnerTheme>
-    <AuthCard title={authCopy.loginTitle} subtitle={authCopy.loginGoogleSubtitle} notice={authCopy.googleDenied}>
+    <AuthCard title={authCopy.googleDeniedTitle} subtitle={authCopy.loginGoogleSubtitle} notice={googleDeniedNotice('ro***@gmail.com')} isDenied={true}>
       <form method="post" action="/auth/google/attempt">
-        <Button data-testid="auth-google-button" variant="contained" type="submit" fullWidth>{authCopy.googleButton}</Button>
+        <Button data-testid="auth-google-button" variant="contained" type="submit" fullWidth>{authCopy.googleButtonDenied}</Button>
       </form>
       <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 'var(--r-md)' }}>
         <LoginForm destination="/learn" />

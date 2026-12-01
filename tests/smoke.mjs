@@ -211,7 +211,27 @@ for (const [path, title] of [['/login', 'כניסה ללימוד'], ['/purchase/
 }
 const noticePage = await query('/login?notice=google_denied')
 assert.equal(noticePage.status, 200)
-assert.match(await noticePage.text(), /לא מצאנו הרשמה לכתובת הזו/)
+const noticeHtml = await noticePage.text()
+assert.match(noticeHtml, /לא מצאנו הרשמה לחשבון הזה/)
+assert.match(noticeHtml, /אם נרשמת עם כתובת אחרת, התחבר עם חשבון ה-Google שלה/)
+assert.match(noticeHtml, /עדיין לא מסתדר\? כתבו לנו ונעזור/)
+assert.match(noticeHtml, /לא מצאנו הרשמה/, 'title')
+assert.match(noticeHtml, /אם נרשמת עם כתובת אחרת/, 'body fallback - omits first sentence')
+assert.match(noticeHtml, /עדיין לא מסתדר\? כתבו לנו ונעזור/, 'footer button text')
+assert.doesNotMatch(noticeHtml, /ניסית להיכנס עם/, 'no invented address')
+
+const favicon = await query('/favicon.ico')
+assert.equal(favicon.status, 200)
+const faviconBytes = new Uint8Array(await favicon.arrayBuffer())
+assert.ok(faviconBytes.length > 0, 'favicon body is not empty')
+assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.microsoft\.icon|png)/)
+
+// Guest GET / with manual redirect following (same pattern as other smoke redirect checks)
+const guestResponse = await fetch(root + '/', { redirect: 'manual' })
+assert.ok(guestResponse.status >= 300 && guestResponse.status < 400, 'guest home redirects: expected 3xx, got ' + guestResponse.status)
+const location = guestResponse.headers.get('location')
+const guestLoc = new URL(location ?? 'http://local.invalid', 'http://local.invalid')
+assert.equal(guestLoc.pathname, '/courses/masa-banishima', 'guest redirect to course')
 
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)
