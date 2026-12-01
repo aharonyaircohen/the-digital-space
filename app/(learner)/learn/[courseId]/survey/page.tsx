@@ -12,11 +12,6 @@ import { isExactPreviewQuery } from './preview-query'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {title: 'שאלון'}
 
-const dateFormat = new Intl.DateTimeFormat('he-IL', {timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric'})
-const timeFormat = new Intl.DateTimeFormat('he-IL', {
-  timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-})
-
 export default async function SurveyPage({params, searchParams}: {params: Promise<{courseId: string}>; searchParams: Promise<Record<string, string | string[] | undefined>>}) {
   const id = parseId((await params).courseId)
   const allSearchParams = await searchParams
