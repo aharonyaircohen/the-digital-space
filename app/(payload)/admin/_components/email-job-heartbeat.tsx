@@ -1,9 +1,10 @@
 'use client'
 
 import {useAuth} from '@payloadcms/ui'
-import {useEffect, useState} from 'react'
+import {useEffect, useState, useCallback} from 'react'
 import {
   emailJobBannerText, emailJobBannerVisible, type EmailJobHeartbeatResult,
+  emailJobRefreshTimer, emailJobCheckFailedText,
 } from '../../../../admin/email-job-heartbeat'
 
 const bannerStyle = {
@@ -15,6 +16,21 @@ const bannerStyle = {
   color: '#7a0016',
 } as const
 
+const errorBannerStyle = {
+  ...bannerStyle,
+  border: '1px solid #a4001d',
+  background: '#fdecef',
+  color: '#7a0016',
+} as const
+
+function fetchHeartbeat(signal: AbortSignal): Promise<EmailJobHeartbeatResult> {
+  return fetch('/admin/api/email-job-heartbeat', {cache: 'no-store', signal})
+    .then(response => {
+      if (!response.ok) throw new Error('Unable to load email job heartbeat')
+      return response.json() as Promise<EmailJobHeartbeatResult>
+    })
+}
+
 export function EmailJobHeartbeatBanner() {
   const {user} = useAuth()
   const active = user?.role === 'admin' && !user.disabled
@@ -22,20 +38,40 @@ export function EmailJobHeartbeatBanner() {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
 
+  const load = useCallback(async (signal: AbortSignal) => {
+    try {
+      const result = await fetchHeartbeat(signal)
+      if (!signal.aborted) {
+        setLastRun(result.lastRun)
+        setFailed(false)
+      }
+    } catch {
+      if (!signal.aborted) setFailed(true)
+    } finally {
+      if (!signal.aborted) setLoaded(true)
+    }
+  }, [])
+
   useEffect(() => {
     if (!active) return
     const controller = new AbortController()
-    fetch('/admin/api/email-job-heartbeat', {cache: 'no-store', signal: controller.signal})
-      .then(response => {
-        if (!response.ok) throw new Error('Unable to load email job heartbeat')
-        return response.json() as Promise<EmailJobHeartbeatResult>
-      })
-      .then(result => { setLastRun(result.lastRun); setFailed(false) })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
-      .finally(() => { if (!controller.signal.aborted) setLoaded(true) })
-    return () => controller.abort()
-  }, [active])
+    const stopTimer = emailJobRefreshTimer(() => load(new AbortController().signal))
+    queueMicrotask(() => load(controller.signal))
+    return () => {
+      controller.abort()
+      stopTimer()
+    }
+  }, [active, load])
 
-  if (!active || !loaded || failed || !emailJobBannerVisible(lastRun)) return null
-  return <div dir="rtl" role="alert" style={bannerStyle}>{emailJobBannerText(lastRun)}</div>
+  if (!active) return null
+  if (!loaded && !failed) return null
+  if (failed) {
+    return (
+      <div dir="rtl" role="alert" style={errorBannerStyle}>
+        {emailJobCheckFailedText}
+      </div>
+    )
+  }
+  if (!emailJobBannerVisible({lastRun})) return null
+  return <div dir="rtl" role="alert" style={bannerStyle}>{emailJobBannerText({lastRun})}</div>
 }

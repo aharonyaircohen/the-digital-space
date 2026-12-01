@@ -1,7 +1,7 @@
 import { type Connection, type Pool } from '../database/transaction.ts'
 import type { EmailConfig } from './config.ts'
 import { courseUrl, unsubscribeUrl } from './links.ts'
-import type { EmailProvider } from './provider.ts'
+import { type EmailProvider } from './provider.ts'
 import { contentProblems, firstName, renderEmail } from './render.ts'
 import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Trigger } from './schedule.ts'
 import { tryLockSuppressionAddressSql } from './normalize-address.ts'
@@ -151,11 +151,18 @@ export type WorkEmailsHooks = {
   afterClaim?: (claim: {id: number; email: string}) => Promise<void>
   // Tests shorten the lock wait so cap paths finish quickly. Production uses the default.
   lockWaitCapMs?: number
+  // Optional mutable summary object that accumulates counters as work progresses.
+  // If provided, workEmails mutates this same object so a failure partway through
+  // still records the work completed so far (including dryRun).
+  summary?: EmailRunSummary
 }
 
 export async function workEmails(pool: Pool, config: EmailConfig, provider: EmailProvider, now = new Date(),
   clock: () => Date = () => new Date(), hooks: WorkEmailsHooks = {}): Promise<EmailRunSummary> {
-  const summary: EmailRunSummary = {templates: {}, dryRun: provider.dryRun, heldAsUnknown: 0}
+  const summary = hooks.summary ?? {templates: {}, dryRun: provider.dryRun, heldAsUnknown: 0}
+  // Ensure dryRun reflects the provider at call time so a throw leaves it set correctly.
+  summary.dryRun = provider.dryRun
+  summary.templates = summary.templates ?? {}
   const lockWaitCapMs = hooks.lockWaitCapMs ?? defaultAddressLockWaitCapMs
   if (!config.enabled || !config.serverURL || !config.linkSecret) return {...summary, disabled: true}
   const {serverURL, linkSecret} = config

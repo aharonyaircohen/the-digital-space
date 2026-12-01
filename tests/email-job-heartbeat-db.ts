@@ -24,8 +24,8 @@ assert.equal(await readJobHeartbeat(db), null)
 
 const templates = {'7:welcome': {due: 2, sent: 1, failed: 1, unknown: 0, expired: 0, skipped: 0, released: 0}}
 await recordJobHeartbeat(db, {
-  startedAt: new Date(Date.now() - 2000), finishedAt: new Date(), status: 'ok',
-  errorCode: null, dryRun: true, templates,
+  status: 'ok',
+  errorCode: null, dryRun: true, templates, durationMs: 2000,
 })
 const ok = await readJobHeartbeat(db)
 assert.ok(ok)
@@ -35,11 +35,16 @@ assert.equal(ok.errorCode, null)
 assert.deepEqual(ok.templates, templates)
 assert.equal(ok.stale, false)
 assert.match(ok.startedAt, /^\d{4}-\d{2}-\d{2}T/)
+// Both instants come from the database clock: started_at is now() minus the stored duration.
+const {rows: [{duration}]} = await db.query<{duration: number}>(
+  `SELECT extract(epoch from (finished_at - started_at))::float8 AS duration
+   FROM email_job_heartbeats WHERE job=$1`, [heartbeatJob])
+assert.ok(Math.abs(duration - 2) < 1, 'started_at must be the database now() minus the 2s duration')
 assert.equal(/@|subject|body|recipient|content|address/i.test(JSON.stringify(ok.templates)), false)
 
 await recordJobHeartbeat(db, {
-  startedAt: new Date(Date.now() - 1000), finishedAt: new Date(), status: 'failed',
-  errorCode: 'CONFIG_INVALID', dryRun: true, templates: {},
+  status: 'failed',
+  errorCode: 'CONFIG_INVALID', dryRun: true, templates: {}, durationMs: 1000,
 })
 const {rows: [{count}]} = await db.query<{count: number}>(
   'SELECT count(*)::int AS count FROM email_job_heartbeats')

@@ -1,3 +1,5 @@
+import {JobError} from '../ops/job-error.ts'
+
 export const heartbeatJob = 'outbox'
 export const heartbeatStaleMinutes = 15
 
@@ -14,12 +16,11 @@ export type HeartbeatTemplateCounts = {
 export type HeartbeatTemplates = Record<string, HeartbeatTemplateCounts>
 
 export type JobHeartbeatInput = {
-  startedAt: Date
-  finishedAt: Date
   status: HeartbeatStatus
   errorCode?: string | null
   dryRun: boolean
   templates?: HeartbeatTemplates
+  durationMs: number
 }
 
 export type JobHeartbeatRow = {
@@ -87,8 +88,7 @@ export function lastRunFromRow(row: JobHeartbeatRow, now = new Date(row.read_at 
 export function heartbeatParams(input: JobHeartbeatInput): unknown[] {
   return [
     heartbeatJob,
-    input.startedAt,
-    input.finishedAt,
+    input.durationMs,
     input.status,
     input.errorCode ?? null,
     input.dryRun,
@@ -99,15 +99,15 @@ export function heartbeatParams(input: JobHeartbeatInput): unknown[] {
 export async function recordJobHeartbeat(db: HeartbeatReader, input: JobHeartbeatInput): Promise<void> {
   await db.query(`
     INSERT INTO email_job_heartbeats (job, started_at, finished_at, status, error_code, dry_run, templates, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())
+    VALUES ($1, now() - make_interval(secs => $2::double precision / 1000), now(), $3, $4, $5, $6::jsonb, now())
     ON CONFLICT (job) DO UPDATE SET
-      started_at=EXCLUDED.started_at,
-      finished_at=EXCLUDED.finished_at,
-      status=EXCLUDED.status,
-      error_code=EXCLUDED.error_code,
-      dry_run=EXCLUDED.dry_run,
-      templates=EXCLUDED.templates,
-      updated_at=now()`, heartbeatParams(input))
+      started_at = EXCLUDED.started_at,
+      finished_at = EXCLUDED.finished_at,
+      status = EXCLUDED.status,
+      error_code = EXCLUDED.error_code,
+      dry_run = EXCLUDED.dry_run,
+      templates = EXCLUDED.templates,
+      updated_at = now()`, heartbeatParams(input))
 }
 
 export async function readJobHeartbeat(db: HeartbeatReader, job = heartbeatJob): Promise<JobLastRun | null> {
@@ -115,4 +115,32 @@ export async function readJobHeartbeat(db: HeartbeatReader, job = heartbeatJob):
     SELECT job, started_at, finished_at, status, error_code, dry_run, templates, now() AS read_at
     FROM email_job_heartbeats WHERE job=$1`, [job])
   return row ? lastRunFromRow(row) : null
+}
+
+export type HeartbeatState = {dryRun: boolean; templates: HeartbeatTemplates}
+
+export async function runWithHeartbeat(
+  db: HeartbeatReader,
+  state: HeartbeatState,
+  work: () => Promise<void>,
+): Promise<void> {
+  const runStart = process.hrtime.bigint()
+  let status: HeartbeatStatus = 'ok'
+  let errorCode: string | null = null
+  try {
+    await work()
+  } catch (error) {
+    status = 'failed'
+    errorCode = error instanceof JobError ? error.code : 'STEP_FAILED'
+    throw error
+  } finally {
+    const durationMs = Number(process.hrtime.bigint() - runStart) / 1_000_000
+    await recordJobHeartbeat(db, {
+      status,
+      errorCode,
+      dryRun: state.dryRun,
+      templates: state.templates,
+      durationMs,
+    })
+  }
 }
