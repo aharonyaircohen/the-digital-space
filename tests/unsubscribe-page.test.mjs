@@ -39,6 +39,46 @@ async function brandedPage(response, expectedStatus, title) {
   return html
 }
 
+function declarationsFor(css, selector) {
+  const rule = /([^{}]+)\{([^{}]*)\}/g
+  let match
+  while ((match = rule.exec(css))) {
+    if (match[1].split(',').map(part => part.trim()).includes(selector)) return match[2]
+  }
+  return ''
+}
+
+test('light-theme links, the help mailto and the secondary button keep WCAG AA contrast', async () => {
+  const html = await successResponse().text()
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)
+  assert.ok(style, 'the branded page ships inline styles')
+  const css = style[1]
+  assert.match(css, /@media \(prefers-color-scheme:light\)/, 'automatic light mode is handled')
+
+  const light = '[data-light]'
+  const auto = ':root:not([data-light])'
+  for (const [mode, prefix] of [['explicit light', light], ['automatic light', auto]]) {
+    const link = declarationsFor(css, `${prefix} a`)
+    const helpLink = declarationsFor(css, `${prefix} .help a`)
+    const linkHover = declarationsFor(css, `${prefix} a:hover`)
+    const helpHover = declarationsFor(css, `${prefix} .help a:hover`)
+    const focus = declarationsFor(css, `${prefix} :focus-visible`)
+    const secondary = declarationsFor(css, `${prefix} .button.secondary`)
+    const secondaryHover = declarationsFor(css, `${prefix} .button.secondary:hover`)
+
+    for (const [name, body] of [['a', link], ['.help a', helpLink], ['a:hover', linkHover], ['.help a:hover', helpHover]]) {
+      assert.match(body, /color:var\(--(?:terra|ink)\)/, `${mode}: ${name} uses readable link text`)
+      assert.doesNotMatch(body, /color:var\(--gold\)/, `${mode}: ${name} never uses gold text on cream`)
+    }
+    assert.match(focus, /outline-color:var\(--focus-on-paper\)/, `${mode}: focus ring uses the paper-safe token`)
+    assert.match(secondary, /color:var\(--(?:terra|ink)\)/, `${mode}: secondary button text is readable`)
+    assert.doesNotMatch(secondary, /color:var\(--gold\)/, `${mode}: secondary button never uses gold text`)
+    assert.match(secondaryHover, /background:var\(--gold\)/, `${mode}: secondary hover keeps the gold fill`)
+    assert.match(secondaryHover, /color:var\(--(?:on-gold|ink)\)/, `${mode}: secondary hover uses readable text on gold`)
+    assert.doesNotMatch(secondaryHover, /color:var\(--(?:paper|night)\)/, `${mode}: secondary hover never uses cream text on gold`)
+  }
+})
+
 test('without a link secret the unsubscribe page answers plain 404 Not found', async () => {
   const response = notFoundResponse()
   assert.equal(response.status, 404)
