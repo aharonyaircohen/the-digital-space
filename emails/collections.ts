@@ -51,6 +51,7 @@ export const CourseEmails: CollectionConfig = {
       description: 'טקסט רגיל. שורה ריקה מפרידה פסקאות. שדות: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. סימון [[...]] מסמן פרט חסר וחוסם אישור.'}},
     {name: 'ctaLabel', type: 'text', label: 'טקסט הכפתור', maxLength: 60},
     {name: 'ctaUrl', type: 'text', label: 'קישור הכפתור', maxLength: 500, admin: {description: 'למשל {{courseUrl}}.'}},
+    {name: 'requiresLesson', type: 'relationship', relationTo: 'lessons', label: 'שיעור ההקלטה שאליו מחכה המייל', admin: {description: 'המייל היומי מחכה להקלטת שיעור זה. השאירו ריק רק אם אינו רלוונטי – במצב זה המייל יוחזק.'}, index: false},
     {name: 'preview', type: 'ui', admin: {components: {Field: './app/(payload)/admin/_components/email-preview-field#EmailPreviewField'}}},
   ],
 }

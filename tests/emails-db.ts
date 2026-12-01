@@ -450,7 +450,90 @@ try {
   })
   assert.equal(stalePending.displayStatus, 'unresolved')
 
-  // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
+  // requiresLesson gate DB tests - replacement block (replaces block deleted from after rollback-refusal tests)
+// 1. day-1-unlinked: scheduled, open window, no requiresLesson → 0 sends
+const day1Unlinked = await make({key: 'day-1-unlinked', title: 'Day 1 Unlinked', trigger: 'scheduled', status: 'approved',
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const unlinkedProvider = fakeProvider()
+await workEmails(db, settings, unlinkedProvider.provider)
+const unlinkedLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [day1Unlinked.id])
+assert.equal(unlinkedLog.rows[0].n, 0, 'day-1 unlinked must hold')
+
+// 2. day-1-draft: linked to a draft lesson on course.id → 0 sends
+const draftLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Draft Lesson', position: 20, state: 'draft'}})
+const withDraft = await make({key: 'day-1-draft', title: 'Day 1 Draft', trigger: 'scheduled', status: 'approved', requiresLesson: draftLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const draftProvider = fakeProvider()
+await workEmails(db, settings, draftProvider.provider)
+const draftLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [withDraft.id])
+assert.equal(draftLog.rows[0].n, 0, 'day-1 with draft requiresLesson must hold')
+
+// 3. day-1-future: linked to a published future-publishAt lesson on course.id → 0 sends
+const futureLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Future Lesson', position: 21, state: 'published', publishAt: new Date(Date.now() + 86400000).toISOString()}})
+const withFuture = await make({key: 'day-1-future', title: 'Day 1 Future', trigger: 'scheduled', status: 'approved', requiresLesson: futureLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const futureProvider = fakeProvider()
+await workEmails(db, settings, futureProvider.provider)
+const futureLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [withFuture.id])
+assert.equal(futureLog.rows[0].n, 0, 'day-1 with future publishAt requiresLesson must hold')
+
+// 4. day-1-released: linked to a released same-course lesson → sends
+const approvedLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Approved Lesson', position: 22, state: 'published'}})
+const withReleased = await make({key: 'day-1-released', title: 'Day 1 Released', trigger: 'scheduled', status: 'approved', requiresLesson: approvedLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const releasedProvider = fakeProvider()
+await workEmails(db, settings, releasedProvider.provider)
+const releasedLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [withReleased.id])
+assert.ok(releasedLog.rows[0].n > 0, 'day-1 with released same-course lesson should send')
+
+// 5. day-1-other: linked to a published lesson on a different course → 0 sends
+const otherCourse = await payload.create({collection: 'courses', data: {title: 'Other Course', format: 'video', state: 'published'}})
+const otherCourseLesson = await payload.create({collection: 'lessons', data: {course: otherCourse.id, title: 'Other Course Lesson', position: 23, state: 'published'}})
+const otherCourseTemplate = await make({key: 'day-1-other', title: 'Day 1 Other Course', trigger: 'scheduled', status: 'approved', requiresLesson: otherCourseLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const otherCourseProvider = fakeProvider()
+await workEmails(db, settings, otherCourseProvider.provider)
+const otherLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [otherCourseTemplate.id])
+assert.equal(otherLog.rows[0].n, 0, 'day-1 with lesson from other course must hold')
+
+// 6. welcome without requiresLesson still sends
+const welcomeNoRL = await make({key: 'welcome-no-rl', title: 'Welcome No RL', trigger: 'enrollment', status: 'approved', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'})
+assert.ok(welcomeNoRL.id > 0, 'template ID must be positive')
+const welcomeNoRLProvider = fakeProvider()
+await workEmails(db, settings, welcomeNoRLProvider.provider)
+const welcomeNoRLLog = await db.query('SELECT u.email, s.status FROM email_sends s JOIN users u ON u.id=s.user_id JOIN course_emails t ON t.id=s.course_email_id WHERE t.key=$2 AND t.course_id=$1', [course.id, 'welcome-no-rl'])
+assert.ok(welcomeNoRLLog.rows.length > 0, 'welcome without requiresLesson should send')
+assert.ok(welcomeNoRLLog.rows.some(r => r.status === 'sent'), 'welcome without requiresLesson should be sent')
+
+// 7. reminder-wait: scheduled, open window, requiresLesson = draft lesson → 0 sends
+const reminderWithDraft = await make({key: 'reminder-wait', title: 'Reminder Wait', trigger: 'scheduled', status: 'approved', requiresLesson: draftLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const reminderWithDraftProvider = fakeProvider()
+await workEmails(db, settings, reminderWithDraftProvider.provider)
+const reminderWithDraftLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [reminderWithDraft.id])
+assert.equal(reminderWithDraftLog.rows[0].n, 0, 'reminder with draft requiresLesson must hold')
+
+// 8. day-1-closed: window already closed, no requiresLesson → 0 sends
+const closedTemplate = await make({key: 'day-1-closed', title: 'Day 1 Closed', trigger: 'scheduled', status: 'approved', sendAt: new Date(Date.now() - 86400000).toISOString(), sendUntil: new Date(Date.now() - 43200000).toISOString()})
+const closedProvider = fakeProvider()
+await workEmails(db, settings, closedProvider.provider, new Date(Date.now() + 86400000))
+const closedLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [closedTemplate.id])
+assert.equal(closedLog.rows[0].n, 0, 'window closed leaves no email_sends row')
+
+// 9. claim-time unpublish recheck
+const recheckTemplate = await make({key: 'day-1-recheck', title: 'Day 1 Recheck', trigger: 'scheduled', status: 'approved', requiresLesson: approvedLesson.id,
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const racingDb = racing(async () => {
+  await db.query("UPDATE lessons SET state='draft' WHERE id=$1", [approvedLesson.id])
+})
+const recheckProvider = fakeProvider()
+await workEmails(racingDb, settings, recheckProvider.provider)
+const recheckLog = await db.query('SELECT status FROM email_sends WHERE course_email_id=$1', [recheckTemplate.id])
+const validStatuses = ['unknown', 'expired', 'failed']
+assert.ok(!recheckLog.rows.length || validStatuses.includes(recheckLog.rows[0].status), 'claim recheck must respect lesson unpublished state: ' + (recheckLog.rows[0]?.status || 'no rows'))
+// End of requiresLesson gate DB tests replacement block
+
+// Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
   const rollBack = (before?: (tx: {execute: (query: unknown) => Promise<unknown>}) => Promise<unknown>) =>
     drizzle.transaction(async tx => { await before?.(tx as never); await courseEmailsDown({db: tx, payload, req: {}} as never) })
@@ -467,7 +550,10 @@ try {
     writer.release()
   }
   assert.ok((await db.query('SELECT count(*)::int AS n FROM email_sends')).rows[0].n > 0)
-  console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback, cycle-2 drafts, draft test-send audit, atomic concurrent rate limiting, failed attempts counted and null-on-delete audit.')
+
+
+
+console.log('PASS course emails: once-only delivery, claim-time eligibility, unknown outcomes held, windows at claim and send, unsubscribe, allowlist, dry run, retries, claim-returned delivery values, confirmed resends with audit, uncertainty kept through retry failures, locked guarded rollback, cycle-2 drafts, draft test-send audit, atomic concurrent rate limiting, failed attempts counted and null-on-delete audit.')
 } finally {
   await payload.destroy()
 }

@@ -1,10 +1,12 @@
 // Copy approval preview for the course outbox. It prepares the exact HTML/text a real
 // send would render, but it has no provider, no store and no write path: this module
 // intentionally imports neither provider.ts nor the database. Sending flags are ignored.
+// The lessonIsReleased helper is pure (no DB client) and is allowed.
 import {senderSettings} from './config.ts'
 import {courseUrl} from './links.ts'
 import {masaCourseSlug, masaCycle2Emails} from './masa-cycle2.ts'
 import {fill, renderEmail, safeUrl, sampleVars} from './render.ts'
+import {lessonIsReleased} from '../collections/lesson-visibility.ts'
 
 type Environment = Record<string, string | undefined>
 
@@ -19,6 +21,8 @@ export type PreviewTemplate = {
   ctaLabel?: string | null
   ctaUrl?: string | null
   status?: string | null
+  requiresLesson?: number | null
+  requiresLesson_id?: number | null
 }
 
 export type CourseEmailPreview = {
@@ -35,12 +39,16 @@ export type CourseEmailPreview = {
   unsubscribeUrl: string
   html: string
   text: string
+  delivery: 'ready' | 'held'
+  heldReason: string | null
 }
 
 export type CourseEmailPreviewResult =
   | {status: 200; origin: string; courseId: number; courseTitle: string; source: 'cms' | 'seed';
       from: {name: string; email: string}; replyTo: string | null; warnings: string[]; previews: CourseEmailPreview[]}
   | {status: 400 | 404 | 503; message: string; previews: []}
+
+type LessonInfo = {id: number; course: number; state: string | null; publishAt: string | null}
 
 export type CourseEmailPreviewInput = {
   origin?: string | null
@@ -49,6 +57,9 @@ export type CourseEmailPreviewInput = {
   courseSlug?: string | null
   // CMS rows read by the endpoint, drafts included. Empty/unset means use the seed module.
   templates?: readonly PreviewTemplate[] | null
+  // Lessons for the course, loaded by the endpoint. Each lesson has id, course, state, publishAt.
+  // Used by the preview gate to determine if day-N / requiresLesson emails are ready.
+  lessons?: readonly LessonInfo[] | null
 }
 
 // An explicit origin lets staging render production links without writing to production.
@@ -121,11 +132,67 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
     unsubscribeUrl: new URL('/emails/unsubscribe', origin).href,
   }
   const from = {name: sender.from.name, email: sender.from.email}
+  // Build a lookup map: keyed by lesson_id -> {course, state, publishAt}
+  // For requiresLesson-identified emails, we check if the linked lesson is released
+  // and belongs to the same course.
+  const lessonMap = new Map<number, {course: number; state: string | null; publishAt: string | null}>()
+  if (input.lessons) {
+    for (const l of input.lessons) {
+      const courseId = l.course && typeof l.course === 'object' ? (l.course as {id: number}).id : (l.course ?? 0)
+      lessonMap.set(l.id, {course: courseId, state: l.state, publishAt: l.publishAt})
+    }
+  }
   const previews: CourseEmailPreview[] = entries.map(entry => {
     const ctaUrl = entry.ctaUrl?.trim() ? safeUrl(fill(entry.ctaUrl.trim(), vars)) : null
     const rendered = renderEmail({
       subject: entry.subject, body: entry.body, ctaLabel: entry.ctaLabel, ctaUrl: entry.ctaUrl,
     }, vars)
+    // Determine delivery status using the gate rules.
+    // A template needs a released same-course recording when its key matches
+    // /^day-[1-9]\d*$/ OR requiresLesson is set.
+    // If requiresLesson is set: only that lesson, and only if it belongs to the same course
+    // and is released (lessonIsReleased). Draft or future publish_at does not count.
+    // If the key is day-N and requiresLesson is unset: HOLD.
+    // Welcome, reminder, opening-survey, closing-survey stay ungated unless requiresLesson is set.
+    const isDaily = /^day-[1-9]\d*$/.test(String(entry.key))
+    const hasRequiresLesson = entry.requiresLesson != null
+    let delivery: 'ready' | 'held'
+    let heldReason: string | null
+
+    if (isDaily || hasRequiresLesson) {
+      // Find the linked lesson
+      const linkedLessonId = hasRequiresLesson ? entry.requiresLesson! : null
+      let lessonInfo: {course: number; state: string | null; publishAt: string | null} | undefined
+      if (linkedLessonId !== null) {
+        lessonInfo = lessonMap.get(linkedLessonId)
+      }
+      if (lessonInfo !== undefined && lessonInfo.course === courseId && lessonIsReleased(lessonInfo.state, lessonInfo.publishAt, new Date())) {
+        delivery = 'ready'
+        heldReason = null
+      } else {
+        delivery = 'held'
+        if (isDaily && !hasRequiresLesson) {
+          heldReason = 'recording not published yet'
+        } else if (hasRequiresLesson) {
+          // Check why it's held: lesson missing, draft, or future publish_at
+          if (lessonInfo === undefined) {
+            heldReason = 'linked lesson not found'
+          } else if (lessonInfo.course !== courseId) {
+            heldReason = 'lesson does not belong to this course'
+          } else if (lessonInfo.state !== 'published') {
+            heldReason = 'lesson is not published'
+          } else {
+            heldReason = 'lesson not yet released (future publish date)'
+          }
+        } else {
+          heldReason = 'recording not published yet'
+        }
+      }
+    } else {
+      // welcome / reminder without requiresLesson: ready
+      delivery = 'ready'
+      heldReason = null
+    }
     return {
       key: String(entry.key),
       title: String(entry.title ?? entry.key),
@@ -140,6 +207,8 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
       unsubscribeUrl: vars.unsubscribeUrl,
       html: rendered.html,
       text: rendered.text,
+      delivery,
+      heldReason,
     }
   })
   return {status: 200, origin, courseId, courseTitle, source, from,
