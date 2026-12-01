@@ -272,6 +272,10 @@ export interface Lesson {
    */
   youtubeUrl?: string | null;
   /**
+   * נשמר אוטומטית מהנגן כשהסרטון נטען.
+   */
+  durationSeconds?: number | null;
+  /**
    * תוכן לשיעור בקורס טקסט בלבד.
    */
   body?: {
@@ -900,6 +904,7 @@ export interface LessonsSelect<T extends boolean = true> {
   publishAt?: T;
   position?: T;
   youtubeUrl?: T;
+  durationSeconds?: T;
   body?: T;
   attachment?: T;
   updatedAt?: T;

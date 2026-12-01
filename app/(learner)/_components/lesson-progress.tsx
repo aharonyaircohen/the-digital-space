@@ -6,7 +6,7 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import type { ProgressResult } from '../../../progress/postgres'
-import type { ProgressAction, ProgressSummary } from '../../../progress/domain'
+import type { ProgressAction, ProgressStatus, ProgressSummary } from '../../../progress/domain'
 import { ProgressMeter } from './progress-meter'
 
 async function saveProgress(courseId: number, lessonId: number, action: ProgressAction, signal?: AbortSignal): Promise<ProgressResult> {
@@ -18,8 +18,10 @@ async function saveProgress(courseId: number, lessonId: number, action: Progress
   return response.json()
 }
 
-export function LessonProgress({courseId, lessonId, initial, onSummary}: {
-  courseId: number; lessonId: number; initial: ProgressSummary; onSummary?: (summary: ProgressSummary) => void
+export function LessonProgress({courseId, lessonId, initial, onSummary, onStatus}: {
+  courseId: number; lessonId: number; initial: ProgressSummary
+  onSummary?: (summary: ProgressSummary) => void
+  onStatus?: (lessonId: number, status: ProgressStatus) => void
 }) {
   const router = useRouter()
   const [summary, setSummary] = useState(initial)
@@ -29,17 +31,21 @@ export function LessonProgress({courseId, lessonId, initial, onSummary}: {
   const sending = useRef(false)
   const active = useRef(false)
   const onSummaryRef = useRef(onSummary)
+  const onStatusRef = useRef(onStatus)
 
   // A new inline callback must not restart the lesson view POST.
   useLayoutEffect(() => {
     onSummaryRef.current = onSummary
-  }, [onSummary])
+    onStatusRef.current = onStatus
+  }, [onSummary, onStatus])
 
   const apply = useCallback((result: ProgressResult) => {
     setSummary(result.summary)
     setComplete(result.status === 'completed')
     onSummaryRef.current?.(result.summary)
-  }, [])
+    // The row badge follows the applied status (view, complete and undo alike).
+    onStatusRef.current?.(lessonId, result.status)
+  }, [lessonId])
 
   useEffect(() => {
     active.current = true

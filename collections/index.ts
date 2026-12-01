@@ -255,6 +255,9 @@ export const Lessons: CollectionConfig = {
     },
     {name: 'youtubeUrl', type: 'text', label: 'קישור לסרטון YouTube',
      admin: {description: 'בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.'}},
+    // Filled automatically from the existing IFrame player; no API key or scraping.
+    {name: 'durationSeconds', type: 'number', label: 'משך הסרטון (שניות)', min: 1, max: 86400,
+     admin: {readOnly: true, description: 'נשמר אוטומטית מהנגן כשהסרטון נטען.'}},
     {name: 'body', type: 'richText', label: 'תוכן שיעור', admin: {description: 'תוכן לשיעור בקורס טקסט בלבד.'}},
     {name: 'attachment', type: 'upload', label: 'קובץ מצורף', relationTo: 'media',
      admin: {description: 'קובץ עזר אופציונלי לקורס טקסט בלבד.'}},

@@ -63,7 +63,9 @@ export async function orderedLessons(session: LearnerSession, courseId: number) 
   const { payload, user, overrideAccess } = session
   const lessons = await visibleDocs(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 0,
-    pagination: false, select: { title: true, position: true, youtubeUrl: true }, where: { course: { equals: courseId } },
+    pagination: false,
+    select: { title: true, position: true, youtubeUrl: true, publishAt: true, createdAt: true, durationSeconds: true },
+    where: { course: { equals: courseId } },
   }))
   // Earlier test documents may not have a stored value yet.
   return lessons.sort((a, b) => (a.position ?? 100) - (b.position ?? 100) || a.id - b.id)

@@ -11,8 +11,20 @@ test('existing course and library copy stays verbatim', () => {
   assert.match(action, /'כניסה לקורס'/)
   assert.match(action, /'המשך לקורס'/)
   assert.match(action, /'המשך מאיפה שעצרתי'/)
+  // The resume CTA is tied to a real saved minute, not just a viewed lesson.
+  assert.match(action, /resumePositionSeconds/)
+  assert.match(action, /const hasSavedMinute = resumeLessonId !== null && resumePositionSeconds > 0/)
+  assert.match(action, /hasSavedMinute \? 'המשך מאיפה שעצרתי'/)
+  assert.match(action, /buildLessonUrl\(courseId, resumeLessonId\)/)
+  assert.match(action, /<ContinueHint target=\{\{lesson: resumeLesson, positionSeconds: resumePositionSeconds, timeLabel\}\} \/>/)
 
   const learn = source('app/(learner)/learn/page.tsx')
+  assert.match(learn, /releasedLessonProgressSnapshot\(payload\.db\.pool, user\.id, videoCourses\)/)
+  // The card resolves its continue target the same way the course page does.
+  assert.match(learn, /findContinueTarget\(playableLessons, summary\.completedLessonIds, playbackByCourse\.get\(course\.id\) \?\? \[\]\)/)
+  assert.doesNotMatch(learn, /playbackSeconds\.get\(summary\.resumeLessonId\)/)
+  assert.match(learn, /resumeLessonId=\{resumeLessonId\} resumePositionSeconds=\{resumePositionSeconds\}/)
+  assert.match(learn, /resumeLesson=\{resumeLesson\} video=\{video\}/)
   assert.match(learn, /עדיין אין לך קורסים פתוחים/)
   assert.match(learn, /אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו\./)
   assert.doesNotMatch(learn, /kind="empty"/)
@@ -88,12 +100,18 @@ test('the lesson outline uses completedLessonIds for a check mark and does not a
   assert.doesNotMatch(coursePage, /להמשיך:/)
 })
 
-test('the video lesson list shares the numbered card and check mark, using only the learner summary', () => {
+test('the video lesson list shares lessonList() and shows thumbnails, durations and exclusive badges', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
   assert.match(video, /import \{ CheckMark, LessonNumber \} from '\.\/lesson-card'/)
   assert.match(video, /const done = isLessonComplete\(summary\.completedLessonIds, lesson\.id\)/)
   assert.match(video, /\{done && <CheckMark \/>\}/)
-  assert.match(video, /aria-label=\{done \? `\$\{lesson\.title\}, הושלם` : undefined\}/)
+  assert.match(video, /const badge = recordingBadge\(\{/)
+  assert.match(video, /const duration = formatDurationLabel\(lesson\.durationSeconds\)/)
+  assert.match(video, /const thumbnail = youtubeThumbnailUrl\(lesson\.videoId\)/)
+  assert.match(video, /<Box component="img" src=\{thumbnail\} alt="" width=\{80\} height=\{45\}/)
+  assert.match(video, /aria-label=\{badge \|\| duration \? ariaLabel : undefined\}/)
+  assert.match(video, /\{badge === 'in_progress' && <Chip[^>]*label=\{recordingStateLabel\(badge\)\}/)
+  assert.match(video, /\{badge === 'new' && <Chip[^>]*label=\{recordingStateLabel\(badge\)\}/)
   assert.match(video, /<LessonNumber index=\{index \+ 1\} \/>/)
   assert.match(video, /<Card component="li" key=\{lesson\.id\} variant="outlined" sx=\{\{ borderRadius: 'var\(--r-md\)' \}\}>/)
   assert.match(video, /aria-pressed=\{current\}/)
@@ -103,14 +121,35 @@ test('the video lesson list shares the numbered card and check mark, using only 
   assert.match(video, /'&:focus-visible'/)
   assert.match(video, /label="שיעור נוכחי"/)
   assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
+  // The continue card is rendered above the list and uses the shared target helper.
+  assert.match(video, /findContinueTarget\(available, summary\.completedLessonIds/)
+  assert.match(video, /<ContinueCard target=\{continueTarget\}/)
+  assert.match(video, /gridTemplateAreas:/)
+  // Without a continue target the grid has no top row, so no blank strip from the gap.
+  assert.match(video, /gridTemplateAreas: continueTarget/)
+  assert.match(video, /\{ xs: '"continue" "player"', md: '"continue continue" "lessons player"' \}/)
+  assert.match(video, /\{ xs: '"player"', md: '"lessons player"' \}/)
+  assert.doesNotMatch(video, /gridTemplateAreas: \{\s*xs: '"continue" "player"'/)
   // Desktop and the mobile drawer share the same lessonList() implementation.
   assert.match(video, /\{lessonList\(false\)\}/)
   assert.match(video, /\{lessonList\(true\)\}/)
-  // Video lessons stay buttons that call choose(), not document links, and gain no v3 copy.
+  // Video lessons stay buttons that call choose(), not document links.
   assert.doesNotMatch(video, /component=\{Link\}/)
   assert.doesNotMatch(video, /href=\{`\/learn\/\$\{courseId\}\/\$\{lesson\.id\}`\}/)
-  assert.doesNotMatch(video, /'חדש'|"חדש"|>חדש<|להמשיך:/)
-  assert.doesNotMatch(video, /thumbnail|duration/i)
+
+  const learner = source('progress/learner.ts')
+  assert.match(learner, /'בצפייה'/)
+  assert.match(learner, /'חדש'/)
+  assert.match(learner, /export function continueLabel/)
+  assert.match(learner, /return `להמשיך: \$\{title\} · מ-\$\{timeLabel\}`/)
+  assert.match(learner, /NEW_RECORDING_WINDOW_HOURS = 48/)
+
+  const continueCard = source('app/(learner)/_components/continue-lesson.tsx')
+  assert.match(continueCard, /import \{ continueLabel/)
+  assert.match(continueCard, /aria-label=\{label\}/)
+  assert.match(continueCard, /alt=""/)
+  assert.match(continueCard, /reduceMotion \? 'none'/)
+  assert.match(continueCard, /export function ContinueHint/)
 
   const shared = source('app/(learner)/_components/lesson-card.tsx')
   assert.match(shared, /export function CheckMark/)

@@ -1,7 +1,7 @@
 import { readLearnerSurvey } from '../surveys/postgres'
 import { inTransaction, type Pool } from '../database/transaction'
 import {
-  completionEventCandidates, normalizePositionSeconds, summarizeProgress, transitionProgress,
+  completionEventCandidates, normalizeDurationSeconds, normalizePositionSeconds, summarizeProgress, transitionProgress,
   type ProgressAction, type ProgressStatus,
 } from './domain'
 import { CAPTURE_CLOCK_SKEW_MS, normalizeCapturedAt } from './playback'
@@ -32,6 +32,7 @@ type SnapshotRow = ProgressData & {
   lesson_id: number
   position: number | string
   scheduled_published: boolean
+  last_position_captured_at?: Date | null
 }
 
 /**
@@ -50,7 +51,8 @@ export async function releasedLessonProgressSnapshot(db: Pick<Pool, 'query'>, us
           WHERE future.course_id=l.course_id AND future.state='published'
             AND future.publish_at IS NOT NULL AND future.publish_at > clock.t
       ) AS scheduled_published,
-      p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at, p.last_position_seconds
+      p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at, p.last_position_seconds,
+      p.last_position_captured_at
       FROM clock
       JOIN enrollments e ON e.user_id=$1 AND e.revoked_at IS NULL AND e.course_id=ANY($2::int[])
       JOIN courses c ON c.id=e.course_id AND c.state='published'
@@ -204,6 +206,47 @@ export async function writePlaybackPosition(
       }
     }
     return storedPosition()
+  })
+}
+
+/**
+ * Cache the duration reported by the existing IFrame player. There is no API
+ * key or scraped HTML: only an enrolled learner's player can fill the column,
+ * and the value is written once when empty or corrected when it changed.
+ */
+export async function writeLessonDuration(
+  pool: Pool, actor: {id: number; role: string}, courseId: number, lessonId: number, durationSeconds: number,
+) {
+  const duration = normalizeDurationSeconds(durationSeconds)
+  if (duration === null || actor.role !== 'learner') return null
+  return inTransaction(pool, async db => {
+    const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
+    if (!active.rowCount) return null
+    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+    if (!grant.rowCount) return null
+    const survey = await readLearnerSurvey(db, actor.id, courseId)
+    if (survey?.showBefore) return null
+    // Lock the target lesson only: taking FOR SHARE of every released lesson
+    // made two concurrent duration writes in one course deadlock. The lesson
+    // must still be released right now — published course, published lesson,
+    // publishAt not in the future — which is the snapshot's own condition.
+    const target = await db.query<{id: number}>(`
+      SELECT l.id FROM lessons l
+        JOIN courses c ON c.id=l.course_id
+        WHERE l.id=$1 AND l.course_id=$2 AND c.state='published' AND l.state='published'
+          AND (l.publish_at IS NULL OR l.publish_at <= now())
+        FOR UPDATE OF l`, [lessonId, courseId])
+    if (!target.rowCount) return null
+
+    const updated = await db.query<{duration_seconds: number | null}>(`
+      UPDATE lessons SET duration_seconds=$1, updated_at=now()
+        WHERE id=$2 AND (duration_seconds IS NULL OR duration_seconds <> $1)
+        RETURNING duration_seconds`, [duration, lessonId])
+    if (updated.rowCount) return {durationSeconds: updated.rows[0].duration_seconds}
+    const stored = await db.query<{duration_seconds: number | null}>(
+      'SELECT duration_seconds FROM lessons WHERE id=$1', [lessonId])
+    return {durationSeconds: stored.rows[0]?.duration_seconds ?? null}
   })
 }
 

@@ -13,7 +13,9 @@ import { courseArt } from '../_components/course-art'
 import { loadEnrolledCourses, visibleDocs } from '../_components/learner-data'
 import { learnerPrivatePreviewEnabled } from '../_components/preview-config'
 import { PageHeading, PortalFrame } from '../_components/portal-frame'
-import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
+import { learnerCourseProgress, readCourseProgress, releasedLessonProgressSnapshot } from '../../../progress/postgres'
+import { normalizePositionSeconds } from '../../../progress/domain'
+import { findContinueTarget, type ContinuePlayback } from '../../../progress/learner'
 import { ProgressMeter } from '../_components/progress-meter'
 import { youtubeVideoId } from '../../../collections/youtube-url'
 import { LearnerButton } from '../_components/learner-link'
@@ -29,21 +31,38 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
   const { session, docs } = await loadEnrolledCourses()
   const { payload, user, overrideAccess } = session
   const videoCourses = docs.filter(course => course.format === 'video').map(course => course.id)
-  const videoLessonIds = new Map<number, number[]>()
+  const videoLessonsByCourse = new Map<number, Array<{id: number; title: string; videoId: string}>>()
   if (videoCourses.length > 0) {
     const lessons = await visibleDocs(() => payload.find({
       collection: 'lessons', user, overrideAccess, depth: 0, pagination: false,
-      select: { course: true, youtubeUrl: true }, where: { course: { in: videoCourses } },
+      select: { course: true, title: true, youtubeUrl: true }, where: { course: { in: videoCourses } },
     }))
     for (const lesson of lessons) {
       const courseId = typeof lesson.course === 'object' ? lesson.course.id : lesson.course
-      if (!videoCourses.includes(courseId) || !youtubeVideoId(lesson.youtubeUrl)) continue
-      const ids = videoLessonIds.get(courseId) ?? []
-      ids.push(lesson.id)
-      videoLessonIds.set(courseId, ids)
+      const videoId = youtubeVideoId(lesson.youtubeUrl)
+      if (!videoCourses.includes(courseId) || !videoId) continue
+      const playable = videoLessonsByCourse.get(courseId) ?? []
+      playable.push({id: lesson.id, title: lesson.title, videoId})
+      videoLessonsByCourse.set(courseId, playable)
     }
   }
   const progress = await learnerCourseProgress(payload.db.pool, user.id, docs.map(course => course.id))
+  const playback = videoCourses.length
+    ? await releasedLessonProgressSnapshot(payload.db.pool, user.id, videoCourses)
+    : {lessons: [] as Awaited<ReturnType<typeof releasedLessonProgressSnapshot>>['lessons']}
+  // Same playback shape the course page feeds to findContinueTarget, grouped per course.
+  const playbackByCourse = new Map<number, ContinuePlayback[]>()
+  for (const row of playback.lessons) {
+    const positionSeconds = normalizePositionSeconds(row.last_position_seconds)
+    if (positionSeconds === null) continue
+    const group = playbackByCourse.get(row.course_id) ?? []
+    group.push({
+      lessonId: row.lesson_id, positionSeconds,
+      lastPositionCapturedAt: row.last_position_captured_at?.toISOString() ?? null,
+      lastViewedAt: row.last_viewed_at?.toISOString() ?? null,
+    })
+    playbackByCourse.set(row.course_id, group)
+  }
   const single = docs.length === 1
   const privatePreview = learnerPrivatePreviewEnabled((await headers()).get('host'))
   const denied = notice === 'no_access'
@@ -67,7 +86,20 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
           {docs.map(course => {
             const summary = readCourseProgress(progress, course.id)
             const video = course.format === 'video'
-            const playableIds = videoLessonIds.get(course.id) ?? []
+            const playableLessons = videoLessonsByCourse.get(course.id) ?? []
+            const playableIds = playableLessons.map(lesson => lesson.id)
+            // The library card must offer the same continue target as the course page.
+            const continueTarget = video
+              ? findContinueTarget(playableLessons, summary.completedLessonIds, playbackByCourse.get(course.id) ?? [])
+              : null
+            // A viewed course with no saved minute still resumes the last opened
+            // lesson (video included), so the CTA reads "המשך לקורס" and not
+            // "כניסה לקורס". The saved minute and the thumbnail hint stay tied
+            // to continueTarget alone.
+            const resumeLessonId = summary.complete
+              ? null : continueTarget?.lesson.id ?? summary.resumeLessonId
+            const resumePositionSeconds = summary.complete ? 0 : continueTarget?.positionSeconds ?? 0
+            const resumeLesson = summary.complete ? null : continueTarget?.lesson ?? null
             return <Card component="li" variant="outlined" key={course.id} sx={{
               minWidth: 0, borderRadius: 2, display: 'flex', flexDirection: 'column',
             }}>
@@ -91,7 +123,9 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
                 }}>{course.description}</Typography>}
                 <Box sx={{ mt: 'auto', pt: 2, inlineSize: { xs: '100%', sm: single ? 260 : '100%' }, maxWidth: '100%' }}>
                   <ProgressMeter summary={summary} />
-                  <CourseAction resumeLessonId={summary.resumeLessonId} courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={summary.complete ? [] : playableIds} />
+                  <CourseAction resumeLessonId={resumeLessonId} resumePositionSeconds={resumePositionSeconds}
+                    resumeLesson={resumeLesson} video={video}
+                    courseId={course.id} learnerId={user.id} title={course.title} availableLessonIds={summary.complete ? [] : playableIds} />
                 </Box>
               </CardContent>
             </Card>

@@ -19,10 +19,21 @@ export function autoMarkWatchedEnabled() {
 }
 
 const MAX_POSITION_SECONDS = 43_200
+// A cached YouTube duration is only a display hint; accept up to a full day and
+// treat zero/unknown as missing so the list never renders a fake `0:00`.
+const MAX_DURATION_SECONDS = 86_400
 
 export function normalizePositionSeconds(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_POSITION_SECONDS
     ? value : null
+}
+
+// The IFrame API does not guarantee an integer reading (760.5), so floor a
+// finite number first and then apply the bounds: a subsecond reading floors
+// to 0 and is still unknown, and non-numbers/NaN/Infinity stay rejected.
+export function normalizeDurationSeconds(value: unknown): number | null {
+  const whole = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : null
+  return whole !== null && whole > 0 && whole <= MAX_DURATION_SECONDS ? whole : null
 }
 
 export function resumeSeconds(saved: unknown, duration?: unknown): number {

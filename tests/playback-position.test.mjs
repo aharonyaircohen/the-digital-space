@@ -4,7 +4,7 @@ import test from 'node:test'
 import {
   ADVANCING_TICKS_REQUIRED, AUTO_MARK_WATCHED_RATIO, autoMarkWatchedEnabled,
   isGenuineZeroResume, mayOpenSaveGateFromAdvancement, maySavePersistedPosition,
-  maySettleFromPlayingTimeout, normalizePositionSeconds, persistedPositionSeconds,
+  maySettleFromPlayingTimeout, normalizeDurationSeconds, normalizePositionSeconds, persistedPositionSeconds,
   primeAdvancement, recordAdvancementReading, resumePositionReached, resumeSeconds,
 } from '../progress/domain.ts'
 import {
@@ -21,6 +21,31 @@ test('playback positions are whole seconds within twelve hours', () => {
   assert.equal(normalizePositionSeconds(43_200), 43_200)
   for (const value of [-1, 1.5, 43_201, NaN, Infinity, '10', null, undefined]) {
     assert.equal(normalizePositionSeconds(value), null)
+  }
+})
+
+test('durations are whole seconds after flooring, bounded to a day', () => {
+  // The IFrame API may hand back a fractional reading, which used to be dropped.
+  assert.equal(normalizeDurationSeconds(760.5), 760)
+  assert.equal(normalizeDurationSeconds(1.9), 1)
+  assert.equal(normalizeDurationSeconds(0.9), null)
+  // Readings that were already whole seconds are unchanged.
+  assert.equal(normalizeDurationSeconds(1), 1)
+  assert.equal(normalizeDurationSeconds(760), 760)
+  assert.equal(normalizeDurationSeconds(86_400), 86_400)
+  // Floored first, then the existing upper bound still applies.
+  assert.equal(normalizeDurationSeconds(86_400.5), 86_400)
+  assert.equal(normalizeDurationSeconds(86_401), null)
+  assert.equal(normalizeDurationSeconds(86_401.5), null)
+  // Still rejected: non-numbers, NaN, Infinity, zero and negatives.
+  assert.equal(normalizeDurationSeconds(0), null)
+  assert.equal(normalizeDurationSeconds(-1), null)
+  assert.equal(normalizeDurationSeconds(-0.5), null)
+  assert.equal(normalizeDurationSeconds(NaN), null)
+  assert.equal(normalizeDurationSeconds(Infinity), null)
+  assert.equal(normalizeDurationSeconds(-Infinity), null)
+  for (const value of ['760', '', null, undefined, {}]) {
+    assert.equal(normalizeDurationSeconds(value), null)
   }
 })
 
@@ -158,9 +183,9 @@ test('video course keeps the newest captured position for a player remount', () 
   const video = source('app/(learner)/_components/video-course.tsx')
   const player = source('app/(learner)/_components/youtube-player.tsx')
   assert.match(video, /const \[savedPositions, setSavedPositions\] = useState\(playbackSeconds\)/)
-  assert.match(video, /onPosition=\{\(lessonId, seconds\) => setSavedPositions\(current => rememberPlaybackPosition\(current, lessonId, seconds\)\)\}/)
+  assert.match(video, /onPosition=\{\(lessonId, seconds, capturedAt\) => \{\s*setSavedPositions\(current => rememberPlaybackPosition\(current, lessonId, seconds\)\)/)
   assert.match(video, /startSeconds=\{savedPositions\[selected\.id\] \?\? 0\}/)
-  assert.match(player, /onPositionRef\.current\(lessonId, seconds\)/)
+  assert.match(player, /onPositionRef\.current\(lessonId, seconds, capturedAt\)/)
   assert.match(video, /const \[captureClock\] = useState\(createPlaybackCaptureClock\)/)
   assert.match(player, /captureClock\.capture\(now\)/)
   assert.match(player, /captureClock\.sync\(result\.serverNow, Date\.now\(\), result\.persistedCapturedAt, capturedAt\)/)

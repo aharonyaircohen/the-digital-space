@@ -2,9 +2,9 @@ import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { releasedToLearnersSql } from '../collections/lesson-visibility'
 import { encodeStudentCsv } from '../students/csv'
-import { normalizePositionSeconds, progressActions, progressTotals, type ProgressAction } from './domain'
+import { normalizeDurationSeconds, normalizePositionSeconds, progressActions, progressTotals, type ProgressAction } from './domain'
 import { normalizeCapturedAt } from './playback'
-import { writePlaybackPosition, writeProgress } from './postgres'
+import { writeLessonDuration, writePlaybackPosition, writeProgress } from './postgres'
 
 const privateHeaders = {'Cache-Control': 'no-store'}
 const noAccess = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
@@ -68,6 +68,34 @@ const position: Endpoint['handler'] = async req => {
   return Response.json(updated, {headers: privateHeaders})
 }
 
+const duration: Endpoint['handler'] = async req => {
+  if (req.user?.role !== 'learner' || req.user.disabled) throw noAccess()
+  const url = new URL(req.url!)
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  if (req.headers.get('origin') !== origin) throw noAccess()
+  if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw bad()
+  const reader = req.body.getReader()
+  let text = ''
+  let bytes = 0
+  const decoder = new TextDecoder()
+  for (;;) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    bytes += chunk.value.byteLength
+    if (bytes > 2048) { await reader.cancel(); throw bad() }
+    text += decoder.decode(chunk.value, {stream: true})
+  }
+  let data
+  try { data = JSON.parse(text + decoder.decode()) } catch { throw bad() }
+  const course = typeof data?.courseId === 'number' ? learnerRecordId(String(data.courseId)) : null
+  const lesson = typeof data?.lessonId === 'number' ? learnerRecordId(String(data.lessonId)) : null
+  const seconds = normalizeDurationSeconds(data?.durationSeconds)
+  if (course === null || lesson === null || seconds === null) throw bad()
+  const updated = await writeLessonDuration(req.payload.db.pool, req.user, course, lesson, seconds)
+  if (!updated) throw noAccess()
+  return Response.json(updated, {headers: privateHeaders})
+}
+
 const report: Endpoint['handler'] = async req => {
   if (req.user?.role !== 'admin' || req.user.disabled) throw noAccess()
   const query = new URL(req.url!).searchParams
@@ -107,5 +135,6 @@ const report: Endpoint['handler'] = async req => {
 export const progressEndpoints: Endpoint[] = [
   {path: '/progress-action', method: 'post', handler: change},
   {path: '/progress-position', method: 'post', handler: position},
+  {path: '/lesson-duration', method: 'post', handler: duration},
   {path: '/progress-report', method: 'get', handler: report},
 ]

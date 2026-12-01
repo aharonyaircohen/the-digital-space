@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import {
   mayOpenSaveGateFromAdvancement, maySavePersistedPosition, maySettleFromPlayingTimeout,
-  persistedPositionSeconds, primeAdvancement, recordAdvancementReading,
+  normalizeDurationSeconds, persistedPositionSeconds, primeAdvancement, recordAdvancementReading,
   resumePositionReached, resumeSeconds,
 } from '../../../progress/domain'
 import { playbackSaveDue, type createPlaybackCaptureClock } from '../../../progress/playback'
@@ -99,7 +99,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
   startSeconds: number
   captureClock: ReturnType<typeof createPlaybackCaptureClock>
   onEnded: () => void
-  onPosition: (lessonId: number, seconds: number) => void
+  /** `capturedAt` is the same capture clock value posted with the save. */
+  onPosition: (lessonId: number, seconds: number, capturedAt: number) => void
   onPlaying?: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -129,6 +130,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let seekPending = false
     let playingOrPaused = false
     let playbackAdvancing = false
+    let durationReported = false
     // Primed and updated through the shared helper: only whole-second readings
     // count as advancement evidence for a nonzero resume point.
     let advancementTracker = primeAdvancement(null)
@@ -148,6 +150,26 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       } catch {
         return null
       }
+    }
+
+    // Cache the duration for later list views. The server writes it once when
+    // empty (or corrects a change); no API key and no YouTube HTML is fetched.
+    const reportDuration = () => {
+      if (disposed || failed || !instance || durationReported) return
+      let raw: number
+      try {
+        raw = instance.getDuration()
+      } catch {
+        return
+      }
+      const duration = normalizeDurationSeconds(raw)
+      if (duration === null) return
+      durationReported = true
+      void fetch('/api/lesson-duration', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({courseId, lessonId, durationSeconds: duration}),
+      }).catch(() => {})
     }
 
     const clearSettleTimer = () => {
@@ -264,7 +286,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       lastSavedAt = now
       const capturedAt = captureClock.capture(now)
       // Keep the remount source current immediately; the network can lag.
-      onPositionRef.current(lessonId, seconds)
+      onPositionRef.current(lessonId, seconds, capturedAt)
       // Network and abort failures are intentionally ignored; playback continues.
       void fetch('/api/progress-position', {
         method: 'POST', credentials: 'same-origin', keepalive: force,
@@ -321,6 +343,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               if (disposed || failed) return
               if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
               playerReady = true
+              reportDuration()
               const iframe = instance?.getIframe()
               if (iframe) {
                 iframe.title = `נגן וידאו: ${title}`
@@ -356,6 +379,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
             },
             onStateChange: event => {
               if (disposed || failed) return
+              // onReady may report 0; retry until the state change exposes it.
+              reportDuration()
               if (seekPending && resumeReached()) settleResume()
               if (event.data === YT.PlayerState.PLAYING) {
                 playingOrPaused = true
