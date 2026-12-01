@@ -227,8 +227,17 @@ export async function writeLessonDuration(
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
-    const {lessons} = await releasedLessonProgressSnapshot(db, actor.id, [courseId], true)
-    if (!lessons.some(lesson => lesson.lesson_id === lessonId)) return null
+    // Lock the target lesson only: taking FOR SHARE of every released lesson
+    // made two concurrent duration writes in one course deadlock. The lesson
+    // must still be released right now — published course, published lesson,
+    // publishAt not in the future — which is the snapshot's own condition.
+    const target = await db.query<{id: number}>(`
+      SELECT l.id FROM lessons l
+        JOIN courses c ON c.id=l.course_id
+        WHERE l.id=$1 AND l.course_id=$2 AND c.state='published' AND l.state='published'
+          AND (l.publish_at IS NULL OR l.publish_at <= now())
+        FOR UPDATE OF l`, [lessonId, courseId])
+    if (!target.rowCount) return null
 
     const updated = await db.query<{duration_seconds: number | null}>(`
       UPDATE lessons SET duration_seconds=$1, updated_at=now()

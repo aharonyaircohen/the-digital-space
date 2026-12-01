@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   NEW_RECORDING_WINDOW_HOURS, continueLabel, findContinueTarget, formatDurationLabel, formatPlaybackTime,
-  recordingAriaLabel, recordingBadge, recordingStateLabel, recordingVisibleAt,
+  recordingAriaLabel, recordingBadge, recordingStateLabel, recordingVisibleAt, rememberContinuePlayback,
 } from '../progress/learner.ts'
 import { youtubeThumbnailUrl } from '../app/(learner)/_components/video-lesson-url.ts'
 
@@ -66,6 +66,31 @@ test('the continue target prefers the newest captured position, then the newest 
   assert.equal(byView?.lesson.id, 3)
 })
 
+test('a live position save refreshes the continue record, not only savedPositions', () => {
+  // Source contract: onPosition moves the playback record together with the position.
+  const video = source('app/(learner)/_components/video-course.tsx')
+  assert.match(video, /const \[continuePlayback, setContinuePlayback\] = useState<readonly ContinuePlayback\[\]>\(playback\)/)
+  assert.match(video, /new Map\(continuePlayback\.map\(record => \[record\.lessonId, record\]\)\)/)
+  assert.doesNotMatch(video, /new Map\(playback\.map\(record => \[record\.lessonId, record\]\)\)/)
+  assert.match(video, /setContinuePlayback\(current => rememberContinuePlayback\(current, lessonId, seconds,\s*new Date\(capturedAt\)\.toISOString\(\)\)\)/)
+  // The player forwards the capture time it already produced for the position POST.
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  assert.match(player, /const capturedAt = captureClock\.capture\(now\)/)
+  assert.match(player, /onPositionRef\.current\(lessonId, seconds, capturedAt\)/)
+
+  // The record carries the new capture timestamp, so recency follows at once.
+  const lessons = [{id: 1, title: 'א'}, {id: 2, title: 'ב'}]
+  const initial = [{lessonId: 1, positionSeconds: 120, lastPositionCapturedAt: hoursAgo(5), lastViewedAt: hoursAgo(5)}]
+  assert.equal(findContinueTarget(lessons, [], initial)?.lesson.id, 1)
+  const watched = rememberContinuePlayback(initial, 2, 90, hoursAgo(0))
+  assert.equal(watched[1].lessonId, 2)
+  assert.equal(watched[1].positionSeconds, 90)
+  assert.equal(watched[1].lastPositionCapturedAt, hoursAgo(0))
+  assert.equal(findContinueTarget(lessons, [], watched)?.lesson.id, 2, 'lesson B wins without a reload')
+  assert.equal(watched[0].lastViewedAt, hoursAgo(5), 'an existing record keeps its view time')
+  assert.equal(rememberContinuePlayback(watched, 2, 90, hoursAgo(0)), watched, 'an identical save keeps the array identity')
+})
+
 test('the my-courses card resolves its continue target like the course page, not from resumeLessonId', () => {
   const learn = source('app/(learner)/learn/page.tsx')
   assert.match(learn, /import \{ findContinueTarget, type ContinuePlayback \} from/)
@@ -109,6 +134,25 @@ test('the new badge uses a 48-hour window from publishAt, otherwise createdAt', 
   assert.equal(recordingVisibleAt(null, hoursAgo(1)), Date.parse(hoursAgo(1)))
 })
 
+test('the video course wires live badge status from the progress result, not only statuses', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  assert.match(video, /const \[liveStatuses, setLiveStatuses\] = useState\(statuses\)/)
+  assert.match(video, /status: liveStatuses\[lesson\.id\]/)
+  assert.doesNotMatch(video, /status: statuses\[lesson\.id\]/)
+  assert.match(video, /onStatus=\{\(lessonId, status\) => setLiveStatuses\(current => \(\{\.\.\.current, \[lessonId\]: status\}\)\)\}/)
+  const progress = source('app/(learner)/_components/lesson-progress.tsx')
+  assert.match(progress, /onStatusRef\.current\?\.\(lessonId, result\.status\)/)
+  assert.match(progress, /onSummaryRef\.current\?\.\(result\.summary\)/)
+  assert.match(progress, /setComplete\(result\.status === 'completed'\)/)
+
+  // A successful view at 0:00 (and an undo) shows the in-progress label; completion shows the completed one.
+  const recent = {publishAt: hoursAgo(1), createdAt: hoursAgo(72)}
+  assert.equal(recordingBadge({completed: false, status: 'in_progress', positionSeconds: 0, ...recent, now}), 'in_progress')
+  assert.equal(recordingStateLabel('in_progress'), 'בצפייה')
+  assert.equal(recordingBadge({completed: true, status: 'completed', positionSeconds: 0, ...recent, now}), 'completed')
+  assert.equal(recordingStateLabel('completed'), 'הושלם')
+})
+
 test('badge labels and accessible names use the approved Hebrew copy', () => {
   assert.equal(recordingStateLabel('completed'), 'הושלם')
   assert.equal(recordingStateLabel('in_progress'), 'בצפייה')
@@ -140,4 +184,32 @@ test('the duration cache is additive, nullable, and filled by the existing playe
   const collection = source('collections/index.ts')
   assert.match(collection, /name: 'durationSeconds'/)
   assert.match(collection, /readOnly: true/)
+})
+
+test('writeLessonDuration locks only the target lesson, never the released set', () => {
+  const postgres = source('progress/postgres.ts')
+  const start = postgres.indexOf('export async function writeLessonDuration')
+  const end = postgres.indexOf('export type ProgressResult')
+  assert.ok(start >= 0 && end > start, 'the duration writer is in the source')
+  const body = postgres.slice(start, end)
+
+  // No FOR SHARE over every released lesson: two concurrent duration writes in
+  // one course must not queue on each other's lock set and deadlock.
+  assert.doesNotMatch(body, /releasedLessonProgressSnapshot/)
+  assert.doesNotMatch(body, /FOR SHARE OF l/)
+  assert.equal((body.match(/FOR UPDATE/g) ?? []).length, 1, 'exactly one write lock')
+  assert.match(body, /FOR UPDATE OF l/)
+
+  // The locked lesson must still be released to this learner right now.
+  assert.match(body, /l\.id=\$1 AND l\.course_id=\$2/)
+  assert.match(body, /c\.state='published' AND l\.state='published'/)
+  assert.match(body, /l\.publish_at IS NULL OR l\.publish_at <= now\(\)/)
+
+  // Access checks, the survey gate and duration normalization are unchanged.
+  assert.match(body, /NOT disabled FOR SHARE/)
+  assert.match(body, /e\.revoked_at IS NULL AND e\.user_id=\$1 AND e\.course_id=\$2 AND c\.state='published' FOR SHARE OF e,c/)
+  assert.match(body, /readLearnerSurvey\(db, actor\.id, courseId\)/)
+  assert.match(body, /actor\.role !== 'learner'/)
+  assert.match(body, /normalizeDurationSeconds\(durationSeconds\)/)
+  assert.match(body, /duration_seconds IS NULL OR duration_seconds <> \$1/)
 })

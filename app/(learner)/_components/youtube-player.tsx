@@ -99,7 +99,8 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
   startSeconds: number
   captureClock: ReturnType<typeof createPlaybackCaptureClock>
   onEnded: () => void
-  onPosition: (lessonId: number, seconds: number) => void
+  /** `capturedAt` is the same capture clock value posted with the save. */
+  onPosition: (lessonId: number, seconds: number, capturedAt: number) => void
   onPlaying?: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -285,7 +286,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       lastSavedAt = now
       const capturedAt = captureClock.capture(now)
       // Keep the remount source current immediately; the network can lag.
-      onPositionRef.current(lessonId, seconds)
+      onPositionRef.current(lessonId, seconds, capturedAt)
       // Network and abort failures are intentionally ignored; playback continues.
       void fetch('/api/progress-position', {
         method: 'POST', credentials: 'same-origin', keepalive: force,

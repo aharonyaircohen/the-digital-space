@@ -79,6 +79,26 @@ export function findContinueTarget<T extends ContinueLesson>(
   return { lesson: best.lesson, positionSeconds: best.seconds, timeLabel: formatPlaybackTime(best.seconds) as string }
 }
 
+/**
+ * One lesson's continue record after a live position save. The position and
+ * its capture time move together (a first save appends the record), so
+ * `findContinueTarget` sees the watched lesson as the newest without a reload.
+ */
+export function rememberContinuePlayback(
+  records: readonly ContinuePlayback[],
+  lessonId: number,
+  positionSeconds: number,
+  lastPositionCapturedAt: string,
+): readonly ContinuePlayback[] {
+  const index = records.findIndex(record => record.lessonId === lessonId)
+  if (index === -1) return [...records, {lessonId, positionSeconds, lastPositionCapturedAt}]
+  const current = records[index]
+  if (current.positionSeconds === positionSeconds && current.lastPositionCapturedAt === lastPositionCapturedAt) return records
+  const next = records.slice()
+  next[index] = {...current, positionSeconds, lastPositionCapturedAt}
+  return next
+}
+
 export type RecordingBadge = 'completed' | 'in_progress' | 'new'
 
 /** `publishAt` is the learner-visible moment; otherwise the lesson creation date. */

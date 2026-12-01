@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography'
 import type { ProgressStatus, ProgressSummary } from '../../../progress/domain'
 import {
   findContinueTarget, formatDurationLabel, recordingAriaLabel, recordingBadge, recordingStateLabel,
-  type ContinuePlayback,
+  rememberContinuePlayback, type ContinuePlayback,
 } from '../../../progress/learner'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, createPlaybackCaptureClock, rememberPlaybackPosition,
@@ -78,6 +78,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [summary, setSummary] = useState(progress)
   const [captureClock] = useState(createPlaybackCaptureClock)
   const [savedPositions, setSavedPositions] = useState(playbackSeconds)
+  // Live continue records: a position save moves this lesson's recency forward.
+  const [continuePlayback, setContinuePlayback] = useState<readonly ContinuePlayback[]>(playback)
+  // Badge status follows the applied progress results, not only the initial prop.
+  const [liveStatuses, setLiveStatuses] = useState(statuses)
   // Freeze the 48-hour "new" window once per mount; the pure helper still takes it as an argument.
   const [nowMs] = useState(() => Date.now())
   const router = useRouter()
@@ -95,8 +99,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const selected = resolveSelectedLesson(urlLesson, restored, available)
   const selectedId = selected?.id
 
-  // The card follows in-session position saves, so finishing the recording hides it.
-  const playbackByLesson = new Map(playback.map(record => [record.lessonId, record]))
+  // The card follows in-session position saves (position plus capture time),
+  // so finishing the recording hides it and a newer lesson takes over.
+  const playbackByLesson = new Map(continuePlayback.map(record => [record.lessonId, record]))
   const continueTarget = findContinueTarget(available, summary.completedLessonIds,
     available.map(lesson => {
       const record = playbackByLesson.get(lesson.id)
@@ -248,7 +253,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         const current = lesson.id === selected.id
         const done = isLessonComplete(summary.completedLessonIds, lesson.id)
         const badge = recordingBadge({
-          completed: done, status: statuses[lesson.id], positionSeconds: savedPositions[lesson.id] ?? 0,
+          completed: done, status: liveStatuses[lesson.id], positionSeconds: savedPositions[lesson.id] ?? 0,
           publishAt: lesson.publishAt, createdAt: lesson.createdAt, now: nowMs,
         })
         const duration = formatDurationLabel(lesson.durationSeconds)
@@ -317,7 +322,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         <>
           <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
             title={selected.title} captureClock={captureClock} startSeconds={savedPositions[selected.id] ?? 0}
-            onPosition={(lessonId, seconds) => setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))}
+            onPosition={(lessonId, seconds, capturedAt) => {
+              setSavedPositions(current => rememberPlaybackPosition(current, lessonId, seconds))
+              setContinuePlayback(current => rememberContinuePlayback(current, lessonId, seconds,
+                new Date(capturedAt).toISOString()))
+            }}
             onEnded={handleEnded}
             onPlaying={cancelAutoNextIfPending} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
@@ -372,7 +381,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
-      {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary} onSummary={setSummary} />}
+      {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
+        onSummary={setSummary}
+        onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
       }}>
