@@ -76,12 +76,16 @@ test('OAuth is configured on any staging or production HTTPS origin', () => {
 })
 
 test('learner return accepts a course survey and rejects malformed destinations', () => {
-  for (const url of ['/learn', '/learn/1', '/learn/1/2', '/learn/1/survey', '/learn/2147483647/survey']) {
+  for (const url of ['/learn', '/learn/1', '/learn/1/2', '/learn/1/survey', '/learn/2147483647/survey',
+    '/learn/1/survey?preview=before', '/learn/1/survey?preview=after']) {
     assert.equal(learnerReturn(url), url)
   }
   for (const url of ['/learn/survey', '/learn/0/survey', '/learn/2147483648/survey', '/learn/1/2147483648',
     '/learn/1/survey/', '/learn/1/survey?next=other', '/learn/1/survey#other', '/learn/1/survey\n',
-    '/learn/1/survey\r', '//foreign.test.invalid/learn/1/survey', '/learn/1/survey/extra']) {
+    '/learn/1/survey\r', '//foreign.test.invalid/learn/1/survey', '/learn/1/survey/extra',
+    '/learn/1/survey?preview=evil', '/learn/1/survey?preview=before&next=https://evil.example',
+    '/learn/1/survey?preview=after&next=https://evil.example', '/learn/1/survey?preview=before#frag',
+    'https://evil.example/learn/1/survey?preview=before', '/learn/1?preview=before', '/learn?preview=before']) {
     assert.equal(learnerReturn(url), '/learn')
   }
 })

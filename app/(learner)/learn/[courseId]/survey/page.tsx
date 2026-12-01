@@ -7,20 +7,31 @@ import { readLearnerSurvey, readSurveyPreview, version } from '../../../../../su
 import { CourseSurvey } from '../../../_components/course-survey'
 import { enrolledCourse, learnerSession, parseId } from '../../../_components/learner-data'
 import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-frame'
+import { isExactPreviewQuery } from './preview-query'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {title: 'שאלון'}
 
-export default async function SurveyPage({params, searchParams}: {params: Promise<{courseId: string}>; searchParams: Promise<{preview?: string}>}) {
+export default async function SurveyPage({params, searchParams}: {params: Promise<{courseId: string}>; searchParams: Promise<Record<string, string | string[] | undefined>>}) {
   const id = parseId((await params).courseId)
-  const {preview: previewParam} = await searchParams
+  const allSearchParams = await searchParams
   const courseHref = `/learn/${id}`
-  const session = await learnerSession(`${courseHref}/survey`)
+
+  // Reconstruct the full query string from all search params to pass through learnerReturn validation.
+  const searchParamsEntries = Object.entries(allSearchParams).flatMap(([key, value]) =>
+    Array.isArray(value) ? value.map(v => [key, v]) : value !== undefined ? [[key, value]] : []
+  )
+  const fullQueryString = searchParamsEntries.length > 0 ? '?' + new URLSearchParams(searchParamsEntries).toString() : ''
+  const requestedPath = `${courseHref}/survey${fullQueryString}`
+  const session = await learnerSession(requestedPath)
   const course = await enrolledCourse(session, id)
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
 
-  // Determine preview mode: only for test users (learner, not disabled, testUser === true) who are enrolled.
-  const previewStage = resolvePreviewStage(previewParam, session.user)
+  // Determine preview mode: only for test users (learner, not disabled, testUser === true) who are enrolled,
+  // AND only when the raw query is exactly "preview=before" or "preview=after" (no extra keys, no duplicates).
+  const previewParam = allSearchParams.preview
+  const previewValue = isExactPreviewQuery(allSearchParams) ? (typeof previewParam === 'string' ? previewParam : null) : null
+  const previewStage = previewValue ? resolvePreviewStage(previewValue, session.user) : null
   const isPreview = previewStage !== null
 
   let questions: Question[] | null = null

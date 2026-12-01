@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 import { Forbidden, getPayload } from 'payload'
 import { learnerRecordId } from './learner-record-id'
+import { learnerReturn } from '../../../auth/google-config'
 
 // One auth read per request; the requested path only affects the redirect below.
 // Optional auth read: callers that only need to know who is signed in can use this
@@ -16,7 +17,8 @@ export const readLearnerAuth = cache(async () => {
 
 export async function learnerSession(requested = '/learn') {
   const { payload, user } = await readLearnerAuth()
-  if (!user) redirect(requested === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(requested))
+  const validated = learnerReturn(requested)
+  if (!user) redirect(validated === '/learn' ? '/login' : '/login?next=' + encodeURIComponent(validated))
   // The UI is the learner entry point, not an alternate admin panel.
   if (user.role !== 'learner') redirect('/admin')
   return { payload, user, overrideAccess: false as const }

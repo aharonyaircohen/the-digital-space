@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {defaultQuestions, pairQuestions, questionRequired, readAnswers, resolveEnvelope, scaleRange, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
+import {defaultQuestions, pairQuestions, questionRequired, readAnswers, resolveEnvelope, resolvePreviewStage, scaleRange, submissionStatus, surveyEvent, surveyGates, surveyLearner, surveyReport, validQuestions} from '../surveys/domain.ts'
 import {masaClosingEnvelope, masaClosingQuestions, masaOpeningEnvelope, masaOpeningQuestions, surveyDisplayName} from '../surveys/masa-cycle2.ts'
 
 const questions = [...defaultQuestions, {kind: 'text', label: 'משוב'}]
@@ -47,6 +47,17 @@ test('a draft opening survey rejects new submissions while the closing survey st
   assert.equal(submissionStatus(state, 'after', false), 'new')
   assert.equal(submissionStatus({...state, beforeResolved: true}, 'before', false), 'replay')
   assert.equal(submissionStatus({...state, showBefore: true}, 'after', false), 'forbidden')
+})
+
+test('preview mode is only for enrolled test learners with an exact preview param', () => {
+  const testUser = {role: 'learner', disabled: false, testUser: true}
+  assert.equal(resolvePreviewStage('before', testUser), 'before')
+  assert.equal(resolvePreviewStage('after', testUser), 'after')
+  assert.equal(resolvePreviewStage('before', {role: 'learner', disabled: false, testUser: false}), null)
+  assert.equal(resolvePreviewStage('before', {role: 'learner', disabled: true, testUser: true}), null)
+  assert.equal(resolvePreviewStage('before', {role: 'admin', disabled: false, testUser: true}), null)
+  assert.equal(resolvePreviewStage('evil', testUser), null)
+  assert.equal(resolvePreviewStage(null, testUser), null)
 })
 
 test('once-ever event key is stable across retries and scoped by stage, learner and course', () => {
