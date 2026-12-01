@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useHydrated } from './use-hydrated'
 import Avatar from '@mui/material/Avatar'
@@ -17,17 +17,55 @@ import NextLink from 'next/link'
 import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
 
-function CloseDrawerOnRouteChange({ onRouteChange }: { onRouteChange: () => void }) {
+// App Router navigation replaces the per-page SiteHeader, so these module values
+// keep the "drawer was open" signal across the remount.
+let openMobileNavRouteKey: string | null = null
+let pendingMobileNavFocusRestore = false
+
+function isDesktopViewport(query: string): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query.replace(/^@media( ?)/m, '')).matches
+}
+
+function CloseDrawerOnRouteChange({ open, onRouteChange }: { open: boolean; onRouteChange: (restoreFocus: boolean) => void }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const routeKey = `${pathname}?${searchParams.toString()}`
   const previousRouteKey = useRef(routeKey)
 
   useEffect(() => {
-    if (previousRouteKey.current === routeKey) return
+    if (open) openMobileNavRouteKey = routeKey
+    else if (openMobileNavRouteKey === routeKey) openMobileNavRouteKey = null
+  }, [open, routeKey])
+
+  useEffect(() => {
+    const openedOn = openMobileNavRouteKey
+    const routeChanged = previousRouteKey.current !== routeKey
     previousRouteKey.current = routeKey
-    onRouteChange()
-  }, [onRouteChange, routeKey])
+
+    // A remounted header starts closed, but a drawer was open on the previous route.
+    if (!open && openedOn !== null && openedOn !== routeKey) {
+      openMobileNavRouteKey = null
+      pendingMobileNavFocusRestore = false
+      onRouteChange(true)
+      return
+    }
+
+    if (!routeChanged) return
+    if (open || openedOn !== null) {
+      openMobileNavRouteKey = null
+      pendingMobileNavFocusRestore = true
+      onRouteChange(true)
+    } else {
+      onRouteChange(false)
+    }
+  }, [onRouteChange, open, routeKey])
+
+  // An instance can unmount mid-navigation before its own focus effect runs.
+  useEffect(() => {
+    if (!pendingMobileNavFocusRestore) return
+    pendingMobileNavFocusRestore = false
+    onRouteChange(true)
+  }, [onRouteChange])
 
   return null
 }
@@ -36,26 +74,55 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
   sampleAvailable: boolean; user: { name?: string | null; email?: string | null }; courses: { id: number; title: string }[]
 }) {
   const pathname = usePathname()
-  const desktop = useMediaQuery(useTheme().breakpoints.up('sm'))
+  const desktopQuery = useTheme().breakpoints.up('sm')
+  const desktop = useMediaQuery(desktopQuery)
   const ready = useHydrated()
   const [open, setOpen] = useState(false)
+  const [focusRequest, setFocusRequest] = useState(0)
+  const wasOpen = useRef(false)
+  const pendingFocus = useRef(false)
+  const closeDrawerOnRouteChange = useCallback((restoreFocus: boolean) => {
+    if (restoreFocus) {
+      pendingFocus.current = true
+      setFocusRequest(request => request + 1)
+    }
+    setOpen(false)
+  }, [])
   // Close the user's open drawer when the external media query switches to desktop.
   useEffect(() => {
-    if (!desktop) return
+    if (!desktop || !isDesktopViewport(desktopQuery)) return
     const burger = document.getElementById(learnerMobileNavTriggerId)
     const drawer = document.getElementById('learner-mobile-nav')
     const active = document.activeElement
     if (open || active === burger || (drawer && active && drawer.contains(active))) moveFocusAfterBreakpointDismissal()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset persistent mobile state on viewport change.
     setOpen(false)
-  }, [desktop, open])
+  }, [desktop, desktopQuery, open])
 
   // Return focus to the menu trigger after every dismissal (Escape, route change, close button, backdrop).
-  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!open && wasOpen.current && !desktop) document.getElementById(learnerMobileNavTriggerId)?.focus()
-    wasOpen.current = open
-  }, [desktop, open])
+    if (open) {
+      wasOpen.current = true
+      return
+    }
+    if (!pendingFocus.current && !wasOpen.current) return
+    // useMediaQuery can briefly read desktop while the route tree remounts; only the
+    // real viewport decides whether focusing the mobile trigger is safe.
+    if (isDesktopViewport(desktopQuery)) {
+      if (desktop) {
+        pendingFocus.current = false
+        wasOpen.current = false
+        pendingMobileNavFocusRestore = false
+      }
+      return
+    }
+    const trigger = document.getElementById(learnerMobileNavTriggerId)
+    if (!trigger) return // Keep the request; readiness changes rerun this effect.
+    trigger.focus()
+    pendingFocus.current = false
+    wasOpen.current = false
+    pendingMobileNavFocusRestore = false
+  }, [desktop, desktopQuery, focusRequest, open, ready])
 
   const name = displayName(user)
   const menuIcon = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -63,7 +130,7 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
 
   return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
     <Suspense fallback={null}>
-      <CloseDrawerOnRouteChange onRouteChange={() => setOpen(false)} />
+      <CloseDrawerOnRouteChange open={open} onRouteChange={closeDrawerOnRouteChange} />
     </Suspense>
     {ready
       ? <Button id={learnerMobileNavTriggerId} variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
