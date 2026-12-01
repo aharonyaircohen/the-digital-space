@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Alert from '@mui/material/Alert'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import { afterSurveyOpen, resolvePreviewStage, type Question, type Envelope, type Stage } from '../../../../../surveys/domain'
+import { resolvePreviewStage, type Question, type Envelope, type Stage } from '../../../../../surveys/domain'
 import { readLearnerSurvey, readSurveyPreview, version } from '../../../../../surveys/postgres'
 import { CourseSurvey } from '../../../_components/course-survey'
 import { enrolledCourse, learnerSession, parseId } from '../../../_components/learner-data'
@@ -10,11 +10,6 @@ import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-fr
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {title: 'שאלון'}
-
-const dateFormat = new Intl.DateTimeFormat('he-IL', {timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric'})
-const timeFormat = new Intl.DateTimeFormat('he-IL', {
-  timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-})
 
 export default async function SurveyPage({params, searchParams}: {params: Promise<{courseId: string}>; searchParams: Promise<{preview?: string}>}) {
   const id = parseId((await params).courseId)
@@ -35,7 +30,7 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
   let allowSkip = false
 
   if (isPreview) {
-    // Preview mode: use current configured questions/envelope, ignore surveyEnabled, dates, previous answers.
+    // Preview mode: use current configured questions/envelope, ignore stage status, dates, and previous answers.
     const preview = await readSurveyPreview(session.payload.db.pool, course.id)
     if (preview) {
       stage = previewStage
@@ -56,11 +51,6 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
     }
   }
 
-  const opensAt = survey?.beforeResolved && !survey.afterSubmitted && course.surveyAfterOpensAt
-    ? new Date(course.surveyAfterOpensAt)
-    : null
-  const scheduled = opensAt && Number.isFinite(opensAt.getTime()) && !afterSurveyOpen(false, opensAt)
-
   return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href={courseHref}>חזרה לעמוד הקורס</BackTo>
     {stage && questions ? <>
@@ -73,9 +63,7 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
     </> : <>
       <PageHeading title="השאלון עדיין לא נפתח" />
       <Paper variant="outlined" sx={{p: {xs: 2, sm: 3}, maxWidth: 600}}>
-        <Typography>{scheduled
-          ? `הוא ייפתח כאן ב-${dateFormat.format(opensAt)} בשעה ${timeFormat.format(opensAt)}. בינתיים אפשר לחזור לעמוד הקורס.`
-          : 'הוא יופיע כאן כשייפתח. בינתיים אפשר לחזור לעמוד הקורס.'}</Typography>
+        <Typography>הוא יופיע כאן כשייפתח. בינתיים אפשר לחזור לעמוד הקורס.</Typography>
       </Paper>
     </>}
   </PortalFrame>

@@ -5,7 +5,7 @@ import { getPayload } from 'payload'
 import config from '../payload.config'
 import { senderSettings } from './config'
 import { seedDraftEmail } from './seed-draft'
-import { masaCourseSlug, masaCycle2Emails, masaSurveyAfterOpensAt } from './masa-cycle2'
+import { masaCourseSlug, masaCycle2Emails } from './masa-cycle2'
 
 const payload = await getPayload({config})
 const {docs: [course]} = await payload.find({collection: 'courses', where: {slug: {equals: masaCourseSlug}}, limit: 1, depth: 0, overrideAccess: true})
@@ -17,12 +17,7 @@ for (const email of masaCycle2Emails) {
   if (result === 'created') created++
   if (result === 'updated') updated++
 }
-let surveyDateSet = false
-if (!course.surveyAfterOpensAt) {
-  await payload.update({collection: 'courses', id: course.id, overrideAccess: true, data: {surveyAfterOpensAt: masaSurveyAfterOpensAt.toISOString()}})
-  surveyDateSet = true
-}
 const sender = senderSettings()
-console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, updated, total: masaCycle2Emails.length, surveyDateSet,
+console.log(JSON.stringify({event: 'course_emails_seeded', course: course.id, created, updated, total: masaCycle2Emails.length,
   sender: `${sender.from.name} <${sender.from.email}>`, replyTo: sender.replyTo ?? 'none'}))
 process.exit(0)

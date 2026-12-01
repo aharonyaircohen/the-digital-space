@@ -6,7 +6,7 @@ import { getPayload } from 'payload'
 import config from '../payload.config'
 import {
   masaClosingEnvelope, masaClosingQuestions, masaCourseSlug, masaOpeningEnvelope, masaOpeningQuestions,
-  masaSurveyAfterOpensAt, surveyDisplayName,
+  surveyDisplayName,
 } from './masa-cycle2'
 import { validQuestions } from './domain'
 
@@ -37,7 +37,6 @@ const data = {
   surveyAfterIntro: masaClosingEnvelope.intro,
   surveyAfterThanks: masaClosingEnvelope.thanks,
   surveyAfterSubmitLabel: masaClosingEnvelope.submitLabel,
-  ...(!course.surveyAfterOpensAt ? {surveyAfterOpensAt: masaSurveyAfterOpensAt.toISOString()} : {}),
 }
 await payload.update({collection: 'courses', id: course.id, overrideAccess: true, data})
 console.log(JSON.stringify({event: 'course_survey_seeded', course: course.id, slug: masaCourseSlug, displayName: surveyDisplayName,

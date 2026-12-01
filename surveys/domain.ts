@@ -112,17 +112,13 @@ export function surveyGates(required: boolean, beforeResolved: boolean, afterOpe
   return {showBefore: !beforeResolved, allowSkip: !required && !beforeResolved, showAfter: afterOpen && !afterSubmitted}
 }
 
-export function afterSurveyOpen(completed: boolean, opensAt: Date | string | null | undefined, now: Date = new Date()) {
-  if (completed) return true
-  if (!opensAt) return false
-  const date = opensAt instanceof Date ? opensAt : new Date(opensAt)
-  return !Number.isNaN(date.getTime()) && now >= date
-}
+
 
 export function submissionStatus(
   state: ReturnType<typeof surveyGates> & {beforeResolved: boolean; afterSubmitted: boolean}, stage: Stage, skip: boolean,
 ) {
   if (stage === 'before' ? state.beforeResolved : state.afterSubmitted) return 'replay'
+  if (stage === 'before' && !state.showBefore) return 'forbidden'
   if (stage === 'after' && (!state.showAfter || state.showBefore)) return 'forbidden'
   if (skip && (stage !== 'before' || !state.allowSkip)) return 'forbidden'
   return 'new'
