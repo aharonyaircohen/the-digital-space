@@ -1,10 +1,12 @@
 import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
-import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
-import { readWebhookBody } from '../integrations/webhook-body'
+import { learnerRecordId } from '../app/(learner)/_components/learner-record-id.ts'
+import { readWebhookBody } from '../integrations/webhook-body.ts'
 import { hashCopyPlan, isFullyCopied, planCopy, shiftDaysForFirstDate,
-  type CopyableEmail, type PlannedEmail } from './copy-set'
+  type CopyableEmail, type PlannedEmail } from './copy-set.ts'
 import { readTestSendConfig, sendTestEmail, testSendProvider, testSendStore } from './test-send.ts'
-import { resolveEmailSend } from './worker'
+import { prepareCourseEmailPreviews, type PreviewTemplate } from './dry-run.ts'
+import { masaCourseSlug } from './masa-cycle2.ts'
+import { resolveEmailSend } from './worker.ts'
 
 const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
 const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
@@ -78,6 +80,69 @@ const testSend: Endpoint['handler'] = async req => {
   } catch {
     return Response.json({message: 'לא ניתן לשלוח כרגע.'}, {status: 503, headers})
   }
+}
+
+type PreviewCourse = {id: number; title: string; slug: string | null}
+
+// Read-only course lookup. A missing course is not an error here: staging has no masa
+// course yet, and the seed module can supply the copy and a caller-supplied course id.
+async function previewCourse(req: PayloadRequest, id: number | null, slug: string | null): Promise<PreviewCourse | null> {
+  if (id !== null) {
+    try {
+      const course = await req.payload.findByID({collection: 'courses', id, depth: 0, overrideAccess: true, req})
+      return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null}
+    } catch {
+      return null
+    }
+  }
+  if (slug) {
+    const {docs} = await req.payload.find({
+      req, collection: 'courses', where: {slug: {equals: slug}},
+      limit: 1, depth: 0, overrideAccess: true, select: {id: true, title: true, slug: true},
+    })
+    const course = docs[0]
+    if (!course) return null
+    return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null}
+  }
+  return null
+}
+
+// Copy-approval preview: renders every course email with synthetic data, including drafts.
+// It never imports a provider and never writes: no sends, audit rows, templates or enrollments.
+const courseEmailPreview: Endpoint['handler'] = async req => {
+  if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
+  const url = new URL(req.url!)
+  const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
+  // GET pattern (as in suppression-endpoints.ts): same-origin fetch() may omit Origin;
+  // when it is present it must still match the portal origin.
+  const headerOrigin = req.headers.get('origin')
+  if (headerOrigin !== null && headerOrigin !== origin) throw forbidden()
+  const rawId = url.searchParams.get('courseId')
+  const requestedId = rawId === null ? null : Number(rawId.trim())
+  const slug = url.searchParams.get('course') ?? url.searchParams.get('courseSlug')
+  const lookupSlug = slug ?? (rawId === null ? masaCourseSlug : null)
+  const validId = requestedId !== null && Number.isSafeInteger(requestedId) && requestedId > 0 ? requestedId : null
+  const course = validId !== null || lookupSlug ? await previewCourse(req, validId, lookupSlug) : null
+  let templates: PreviewTemplate[] = []
+  if (course) {
+    templates = (await req.payload.find({
+      req, collection: 'course-emails', where: {course: {equals: course.id}},
+      depth: 0, pagination: false, sort: 'sendAt', overrideAccess: true,
+      select: {id: true, key: true, title: true, trigger: true, sendAt: true, sendUntil: true,
+        subject: true, body: true, ctaLabel: true, ctaUrl: true, status: true},
+    })).docs as unknown as PreviewTemplate[]
+    if (!templates.length && course.slug && course.slug !== masaCourseSlug) {
+      return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
+    }
+  }
+  const result = prepareCourseEmailPreviews({
+    origin: url.searchParams.get('origin'),
+    courseId: course?.id ?? validId ?? requestedId ?? 1,
+    courseTitle: url.searchParams.get('courseTitle') ?? course?.title ?? undefined,
+    courseSlug: slug ?? course?.slug ?? lookupSlug,
+    templates,
+  }, process.env)
+  return Response.json(result, {status: result.status, headers})
 }
 
 async function readCopyRequest(req: PayloadRequest) {
@@ -250,6 +315,7 @@ export const copyCourseEmailsConfirm: Endpoint['handler'] = copyCourseEmails(tru
 export const emailEndpoints: Endpoint[] = [
   {path: '/email-send-resolve', method: 'post', handler: resolve},
   {path: '/email-test-send', method: 'post', handler: testSend},
+  {path: '/email-course-preview', method: 'get', handler: courseEmailPreview},
   {path: '/copy-course-emails-preview', method: 'post', handler: copyCourseEmailsPreview},
   {path: '/copy-course-emails', method: 'post', handler: copyCourseEmailsConfirm},
 ]
