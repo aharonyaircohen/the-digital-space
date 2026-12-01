@@ -8,13 +8,15 @@ export const safetyNotice = 'עבודת נשימה, לא טיפול או תחל�
 
 export const authCopy = {
   googleButton: 'כניסה עם Google',
+  googleButtonDenied: 'להתחבר עם חשבון אחר',
   backToCourse: 'חזרה לדף הקורס',
   helpLabel: 'עזרה ויצירת קשר:',
   loginTitle: 'כניסה ללימוד',
   loginGoogleSubtitle: 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.',
   loginPasswordSubtitle: 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.',
   googleUnavailable: 'הכניסה עם Google אינה זמינה כרגע.',
-  googleDenied: 'לא מצאנו הרשמה לכתובת הזו. אם שילמת עם כתובת אחרת, פנה אלינו ונעדכן.',
+  googleDeniedTitle: 'לא מצאנו הרשמה לחשבון הזה',
+  googleDeniedBody: 'ניסית להיכנס עם {MASKED}. אם נרשמת עם כתובת אחרת, התחבר עם חשבון ה-Google שלה. עדיין לא מסתדר? כתבו לנו ונעזור.',
   googleRetry: 'הכניסה עם Google לא הושלמה. אפשר לנסות שוב.',
   thanksTitle: 'התשלום התקבל',
   thanksSubtitle: 'היכנסו עם חשבון Google באותה כתובת אימייל שהזנתם בתשלום.',
@@ -23,18 +25,46 @@ export const authCopy = {
   noAccessBody: 'כדי לבחור חשבון Google אחר, יש לצאת ולהתחבר שוב.',
 } as const
 
-export function loginNotice(notice: string | undefined): string | null {
-  if (notice === 'google_denied') return authCopy.googleDenied
+export function maskEmail(email: string): string | null {
+  if (!email || typeof email !== 'string') return null
+  const normalized = email.trim().toLowerCase()
+  // Validate complete address: must match ^[^@\s]+@[^@\s]+\.[^@\s]+$ and be <= 254 chars
+  if (normalized.length > 254) return null
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) return null
+  // Reject any remaining whitespace (tabs, newlines etc.) - the regex already ensures no \s,
+  // but double-check by verifying no whitespace exists in the trimmed string
+  if (/\s/.test(normalized)) return null
+  const atIndex = normalized.indexOf('@')
+  const local = normalized.slice(0, atIndex)
+  const domain = normalized.slice(atIndex + 1)
+  const maskedLocal = local.length >= 2 ? local.slice(0, 2) + '***' : local + '***'
+  return maskedLocal + '@' + domain
+}
+
+export function googleDeniedNotice(maskedEmail: string | null): string {
+  if (maskedEmail) {
+    return authCopy.googleDeniedBody.replace('{MASKED}', maskedEmail)
+  }
+  return 'אם נרשמת עם כתובת אחרת, התחבר עם חשבון ה-Google שלה. עדיין לא מסתדר? כתבו לנו ונעזור.'
+}
+
+export function loginNotice(notice: string | undefined, maskedEmail?: string | null): string | null {
+  if (notice === 'google_denied') return googleDeniedNotice(maskedEmail ?? null)
   if (notice === 'google_retry') return authCopy.googleRetry
   return null
 }
 
-export function loginView({notice, google, passwordAllowed}: {notice?: string; google: boolean; passwordAllowed: boolean}) {
+export function loginView({
+  notice,
+  google,
+  passwordAllowed,
+  maskedEmail,
+}: {notice?: string; google: boolean; passwordAllowed: boolean; maskedEmail?: string | null}) {
   const unavailable = !google && !passwordAllowed
   return {
-    title: authCopy.loginTitle,
+    title: notice === 'google_denied' ? authCopy.googleDeniedTitle : authCopy.loginTitle,
     subtitle: google ? authCopy.loginGoogleSubtitle : passwordAllowed ? authCopy.loginPasswordSubtitle : null,
-    notice: loginNotice(notice),
+    notice: loginNotice(notice, maskedEmail),
     google,
     password: passwordAllowed,
     unavailable,
@@ -42,6 +72,7 @@ export function loginView({notice, google, passwordAllowed}: {notice?: string; g
     nextStep: google ? 'google' : passwordAllowed ? 'password' : 'help',
     helpMailto,
     backHref: coursePageHref,
+    isDenied: notice === 'google_denied',
   }
 }
 
