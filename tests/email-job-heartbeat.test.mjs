@@ -13,7 +13,7 @@ import {
   emailJobRefreshTimer, emailJobStalePrefix,
 } from '../admin/email-job-heartbeat.ts'
 import {emailJobHeartbeatEndpoints, requireEmailJobHeartbeatAdmin} from '../admin/email-job-heartbeat-endpoints.ts'
-import {deepHealthOk} from '../ops/deep-health.ts'
+import {deepHealthOk, migrationLedgerStatus} from '../ops/deep-health.ts'
 
 const now = new Date('2026-12-01T12:00:00.000Z')
 const freshRun = (overrides = {}) => ({
@@ -115,13 +115,41 @@ test('the banner re-checks the server-computed status every 60 seconds until it 
   assert.equal(refreshes, 3, 'the timer is cleared on unmount')
 })
 
-test('deep health is non-ok when lastRun is absent, stale or failed even if everything else is ok', () => {
+test('production deep health stays strict: no heartbeat, stale or failed heartbeat, or overdue outbox fails even when sending is disabled', () => {
   assert.equal(deepHealthOk({...healthy, lastRun: freshRun()}), true)
   assert.equal(deepHealthOk({...healthy, lastRun: null}), false)
   assert.equal(deepHealthOk({...healthy, lastRun: freshRun({stale: true})}), false)
   assert.equal(deepHealthOk({...healthy, lastRun: freshRun({status: 'failed'})}), false)
+  assert.equal(deepHealthOk({...healthy, lastRun: freshRun(), outbox: {dead: 0, overdue: 1}}), false)
   assert.equal(deepHealthOk({...healthy, lastRun: freshRun(), outbox: {dead: 1, overdue: 0}}), false)
   assert.equal(deepHealthOk({...healthy, lastRun: freshRun(), emails: {unknown: 1, stuck: 0}}), false)
+  assert.equal(deepHealthOk({...healthy, lastRun: freshRun(), emails: {unknown: 0, stuck: 1}}), false)
+})
+
+test('staging deep health passes with no worker heartbeat and overdue outbox, but keeps every structural check', () => {
+  const staging = {...healthy, lastRun: null, outbox: {dead: 0, overdue: 3}}
+  assert.equal(deepHealthOk(staging, true), true)
+  assert.equal(deepHealthOk({...staging, lastRun: freshRun({stale: true})}, true), true)
+  assert.equal(deepHealthOk({...staging, staging: true}), true, 'the environment flag may also live on the state')
+
+  assert.equal(deepHealthOk({...staging, database: 'unavailable'}, true), false)
+  assert.equal(deepHealthOk({...staging, migrated: false}, true), false)
+  assert.equal(deepHealthOk({...staging, storage: 'unavailable'}, true), false)
+  assert.equal(deepHealthOk({...staging, outbox: null}, true), false)
+  assert.equal(deepHealthOk({...staging, outbox: {dead: 1, overdue: 3}}, true), false)
+  assert.equal(deepHealthOk({...staging, emails: null}, true), false)
+  assert.equal(deepHealthOk({...staging, emails: {unknown: 1, stuck: 0}}, true), false)
+  assert.equal(deepHealthOk({...staging, emails: {unknown: 0, stuck: 1}}, true), false)
+  // Null outbox/emails because migrations were not current still fails: migrated is false here.
+  assert.equal(deepHealthOk({...staging, migrated: false, outbox: null, emails: null}, true), false)
+})
+
+test('extra ledger names are reported but do not make required migrations unverified', () => {
+  const required = ['20261201_090000_lesson_duration_seconds', '20261201_091500_email_job_heartbeats']
+  const extra = '20261127_202207_add_course_space_brand_preset'
+  assert.deepEqual(migrationLedgerStatus(required, required), {migrated: true, extras: []})
+  assert.deepEqual(migrationLedgerStatus([...required, extra], required), {migrated: true, extras: [extra]})
+  assert.deepEqual(migrationLedgerStatus([required[0], extra], required), {migrated: false, extras: [extra]})
 })
 
 test('heartbeat upsert stamps both instants from the database clock and carries counters only', async () => {

@@ -7,9 +7,9 @@ import { opsLog, requestId } from '../../../../ops/log'
 import { emailHealth } from '../../../../emails/worker'
 import { countActiveSuppressions } from '../../../../emails/suppression'
 import { readJobHeartbeat, type HeartbeatReader, type JobLastRun } from '../../../../emails/job-heartbeat'
-import { deepHealthOk } from '../../../../ops/deep-health'
+import { deepHealthOk, migrationLedgerStatus } from '../../../../ops/deep-health'
 import { captureServerFailure } from '../../../../ops/sentry-server'
-import { readMediaStorage } from '../../../../staging/environment'
+import { isRenderStaging, readMediaStorage } from '../../../../staging/environment'
 import { r2ClientConfig } from '../../../../storage/s3'
 
 export const dynamic = 'force-dynamic'
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
   const r2 = storageStatus()
   let database = 'unavailable'
   let migrated = false
+  let migrationExtras: string[] = []
   let outbox: {pending: number; dead: number; overdue: number} | null = null
   let emails: {unknown: number; stuck: number; suppressed?: number} | null = null
   let lastRun: JobLastRun | null = null
@@ -46,8 +47,9 @@ export async function GET(request: Request) {
     await db.pool.query(probe('SELECT 1'))
     database = 'ok'
     const ledger = await db.pool.query(probe('SELECT name FROM payload_migrations WHERE batch >= 0'))
-    const applied = new Set(ledger.rows.map(row => row.name))
-    migrated = applied.size === migrations.length && migrations.every(({name}) => applied.has(name))
+    const status = migrationLedgerStatus(ledger.rows.map(row => row.name), migrations.map(({name}) => name))
+    migrated = status.migrated
+    migrationExtras = status.extras
     if (migrated) {
       const {rows} = await db.pool.query(probe(`
         SELECT count(*) FILTER (WHERE status IN ('pending','failed'))::int AS pending,
@@ -67,9 +69,9 @@ export async function GET(request: Request) {
     captureServerFailure(error, 'request')
   }
   const storage = await r2
-  const ok = deepHealthOk({database, migrated, outbox, emails, storage, lastRun})
+  const ok = deepHealthOk({database, migrated, outbox, emails, storage, lastRun}, isRenderStaging())
   const status = ok ? 200 : 503
   opsLog('deep_health', id, status)
-  return Response.json({status: ok ? 'ok' : 'degraded', database, migrations: migrated ? 'current' : 'unverified_or_stale', outbox, emails, lastRun, r2: storage},
-    {status, headers})
+  return Response.json({status: ok ? 'ok' : 'degraded', database, migrations: migrated ? 'current' : 'unverified_or_stale',
+    migrationExtras, outbox, emails, lastRun, r2: storage}, {status, headers})
 }
