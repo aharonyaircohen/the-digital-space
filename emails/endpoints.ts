@@ -84,8 +84,8 @@ const testSend: Endpoint['handler'] = async req => {
 
 type PreviewCourse = {id: number; title: string; slug: string | null}
 
-// Read-only course lookup. A missing course is not an error here: staging has no masa
-// course yet, and the seed module can supply the copy and a caller-supplied course id.
+// Read-only course lookup. A missing course is not an error in itself: staging has no
+// masa course yet. The caller decides whether that missing course may use masa seed.
 async function previewCourse(req: PayloadRequest, id: number | null, slug: string | null): Promise<PreviewCourse | null> {
   if (id !== null) {
     try {
@@ -136,8 +136,10 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
     if (!templates.length && course.slug !== masaCourseSlug) {
       return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
     }
-  } else if (slug && slug !== masaCourseSlug) {
-    // An explicit unknown course has no copy here either; only masa has a seed fallback.
+  } else if (rawId !== null || (slug && slug !== masaCourseSlug)) {
+    // Only an explicitly identified masa preview may use the seed copy when no course
+    // exists: its slug, or the no-id/no-slug default. A supplied id that names no course
+    // must 404 even with a title, instead of rendering masa emails under that id.
     return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
   }
   const result = prepareCourseEmailPreviews({

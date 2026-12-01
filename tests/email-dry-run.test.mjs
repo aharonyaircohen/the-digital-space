@@ -200,7 +200,7 @@ test('preview endpoint gives admins CMS previews and seed previews without write
     process.env.EMAIL_SENDING_ENABLED = 'true'
     process.env.EMAIL_PROVIDER = 'brevo'
     process.env.BREVO_API_KEY = 'synthetic-key'
-    const enabled = request({course: null, query: `?courseId=1&courseTitle=%D7%9E%D7%A1%D7%A2%20%D7%91%D7%A0%D7%A9%D7%99%D7%9E%D7%94&origin=${encodeURIComponent(origin)}`})
+    const enabled = request({course: null, query: `?course=${masaCourseSlug}&origin=${encodeURIComponent(origin)}`})
     const response = await handler(enabled.req)
     assert.equal(response.status, 200)
     assert.equal((await response.json()).previews.length, masaCycle2Emails.length)
@@ -277,8 +277,26 @@ test('a found course without templates and without a slug never falls back to ma
   assert.ok(reads.some(([, collection]) => collection === 'course-emails'), 'templates were checked')
 })
 
+test('a missing course id with a caller-supplied title does not inherit masa seed copy', async () => {
+  const title = encodeURIComponent('קורס אחר')
+  const {req, reads} = request({query: `?courseId=5&courseTitle=${title}&origin=${encodeURIComponent(origin)}`})
+  const response = await handler(req)
+  assert.equal(response.status, 404)
+  const body = await response.json()
+  assert.equal(body.status, 404)
+  assert.deepEqual(body.previews, [])
+  const text = JSON.stringify(body)
+  for (const seed of masaCycle2Emails) {
+    assert.ok(!text.includes(seed.subject), `must not expose masa subject: ${seed.key}`)
+  }
+  assert.ok(!text.includes(`${origin}/learn/5`), 'must not invent links for the unknown course')
+  assert.ok(!text.includes(`${origin}/learn/5/survey`))
+  assert.ok(reads.some(([, collection, id]) => collection === 'courses' && id === 5), 'the id was looked up')
+  assert.ok(!reads.some(([, collection]) => collection === 'course-emails'), 'a missing course has no templates')
+})
+
 test('preview endpoint returns 503 with no previews when the origin is invalid', async () => {
-  const {req} = request({query: '?courseId=1&origin=ftp%3A%2F%2Fgameofcreation.tech'})
+  const {req} = request({query: `?course=${masaCourseSlug}&origin=ftp%3A%2F%2Fgameofcreation.tech`})
   const response = await handler(req)
   assert.equal(response.status, 503)
   const body = await response.json()
