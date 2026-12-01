@@ -141,10 +141,10 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
         JSON.stringify({lessonId, completedLessons: summary.completed, totalLessons: summary.total}), at])
       if (inserted.rowCount) insertedTypes.add(inserted.rows[0].type)
     }
-    // Only a new course_completed row opens the closing survey; undo/redo
-    // replays the same idempotency key and must not offer it again.
+    // Offer the closing survey only when the course just completed and the closing
+    // survey is currently available to show; undo/redo replay the same key and must not offer it again.
     return {status: next.status, summary,
-      offerAfterSurvey: insertedTypes.has('course_completed') && !!survey && !survey.afterSubmitted}
+      offerAfterSurvey: insertedTypes.has('course_completed') && !!survey && survey.showAfter && !survey.showBefore}
   })
 }
 

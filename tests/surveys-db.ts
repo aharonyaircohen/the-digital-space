@@ -55,8 +55,18 @@ try {
   assert.equal(await submitSurvey(db, optional, course.id, 'before', {skip: true, answers: null, version: null}), 'ok')
   assert.equal(await submitSurvey(db, optional, course.id, 'before', {skip: true, answers: null, version: null}), 'ok')
   assert.equal((await readLearnerSurvey(db, optional.id, course.id))?.showBefore, false)
-  assert.equal((await progress('complete'))?.offerAfterSurvey, true)
+  assert.equal((await progress('complete'))?.offerAfterSurvey, false)
   await progress('undo')
+  assert.equal((await readLearnerSurvey(db, actor.id, course.id))?.showAfter, false)
+  // A course-level opening date does not open the closing survey; the closing toggle does.
+  const pending = () => readLearnerSurvey(db, optional.id, course.id)
+  const submitAfter = () => submitSurvey(db, optional, course.id, 'after', {skip: false, answers: [4, ''], version: form.versions.after})
+  assert.equal((await pending())?.showAfter, false)
+  assert.equal(await submitAfter(), 'forbidden')
+  await payload.update({collection: 'courses', id: course.id, data: {surveyAfterOpensAt: new Date(Date.now() - 3_600_000).toISOString()}})
+  assert.equal((await pending())?.showAfter, false)
+  assert.equal(await submitAfter(), 'forbidden')
+  await payload.update({collection: 'courses', id: course.id, data: {surveyClosingEnabled: true}})
   assert.equal((await readLearnerSurvey(db, actor.id, course.id))?.showAfter, true)
   assert.deepEqual(await Promise.all(Array.from({length: 4}, () => submit('after', [1, '']))), Array(4).fill('ok'))
   assert.equal((await readLearnerSurvey(db, actor.id, course.id))?.showAfter, false)
@@ -93,19 +103,8 @@ try {
     {idempotency_key: `survey_before_submitted:${actor.id}:${course.id}`, payload: {}},
     {idempotency_key: `survey_after_submitted:${actor.id}:${course.id}`, payload: {}},
   ])
-  // A course-level opening date opens the after survey for enrolled learners who have not completed the course.
-  const pending = () => readLearnerSurvey(db, optional.id, course.id)
-  const submitAfter = () => submitSurvey(db, optional, course.id, 'after', {skip: false, answers: [4, ''], version: form.version})
-  assert.equal((await pending())?.showAfter, false)
-  assert.equal(await submitAfter(), 'forbidden')
-  const opensAt = new Date(Date.now() + 3_600_000)
-  await payload.update({collection: 'courses', id: course.id, data: {surveyAfterOpensAt: opensAt.toISOString()}})
-  assert.equal((await pending())?.showAfter, false)
-  assert.equal(await submitAfter(), 'forbidden')
-  assert.equal((await readLearnerSurvey(db, optional.id, course.id, new Date(opensAt.getTime() + 1000)))?.showAfter, true)
-  await payload.update({collection: 'courses', id: course.id, data: {surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString()}})
   assert.equal((await pending())?.showAfter, true)
-  assert.equal(await submitSurvey(db, outsider, course.id, 'after', {skip: false, answers: [4, ''], version: form.version}), 'forbidden')
+  assert.equal(await submitSurvey(db, outsider, course.id, 'after', {skip: false, answers: [4, ''], version: form.versions.after}), 'forbidden')
   assert.equal(await submitAfter(), 'ok')
   assert.equal((await pending())?.showAfter, false)
   assert.equal((await db.query("SELECT count(*)::int AS n FROM domain_events WHERE idempotency_key=$1", [`survey_after_submitted:${optional.id}:${course.id}`])).rows[0].n, 1)
@@ -113,8 +112,7 @@ try {
   assert.equal(await submit('after', [1, '']), 'forbidden')
 
   const split = await payload.create({collection: 'courses', data: {
-    title: 'Split survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyRequired: false,
-    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    title: 'Split survey proof', format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: true, surveyRequired: false,
     surveyBeforeTitle: 'פתיחה מותאמת', surveyBeforeSubmitLabel: 'שליחה והמשך',
     surveyQuestions: [
       {kind: 'scale', label: 'רוגע', low: 'אין', high: 'רב', min: 0, max: 10, required: false},
@@ -170,10 +168,11 @@ try {
   await assert.rejects(
     db.query("UPDATE courses SET survey_questions_after=jsonb_set(survey_questions_after, '{0,max}', '11') WHERE id=$1", [split.id]), lockError,
   )
+  await assert.rejects(payload.update({collection: 'courses', id: split.id, data: {surveyClosingEnabled: false}}), /לא ניתן לכבות/)
+  await assert.rejects(db.query('UPDATE courses SET survey_closing_enabled=false WHERE id=$1', [split.id]), lockError)
 
   const comparisonCourse = await payload.create({collection: 'courses', data: {
-    title: 'Survey comparison proof', format: 'video', state: 'draft', surveyEnabled: true, surveyRequired: false,
-    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    title: 'Survey comparison proof', format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: true, surveyRequired: false,
     surveyQuestions: [
       {kind: 'scale', label: 'גופני', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'physical'},
       {kind: 'scale', label: 'רגשי', low: 'נמוך', high: 'גבוה', min: 0, max: 10, required: false, key: 'emotional'},
@@ -290,8 +289,7 @@ try {
 
   // Test user exclusion from survey reports and locking
   const testUserCourse = await payload.create({collection: 'courses', data: {
-    title: 'Test user exclusion', format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: questions, surveyQuestionsAfter: [],
-    surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    title: 'Test user exclusion', format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: true, surveyQuestions: questions, surveyQuestionsAfter: [],
   }})
   await payload.create({collection: 'lessons', data: {
     course: testUserCourse.id, title: 'Test lesson', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -368,6 +366,75 @@ try {
   // The normal enrolled learner with no responses should still get the course from readableLessonCourses
   const readable = await readableLessonCourses(db, otherNormalLearner.id)
   assert.deepEqual(readable, [noSurveyCourse.id])
+
+  // New required cases
+  {
+    // Opening active + closing draft: showBefore works, showAfter false even after completion and even if date set
+    const c1 = await payload.create({collection: 'courses', data: {
+      title: 'Case opening-on closing-off', format: 'video', state: 'published', surveyEnabled: true, surveyClosingEnabled: false,
+      surveyQuestions: questions, surveyQuestionsAfter: [],
+      surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
+    }})
+    const l1 = await payload.create({collection: 'lessons', data: {course: c1.id, title: 'L', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    const a1 = {id: (await enrollStudent(db, {email: 'case1a@example.invalid', name: 'case1a', source: 'manual', courseIds: [c1.id]})).studentId!, role: 'learner'}
+    const s1 = await readLearnerSurvey(db, a1.id, c1.id)
+    assert.ok(s1?.showBefore)
+    assert.equal(s1?.showAfter, false)
+    assert.equal(await submitSurvey(db, a1, c1.id, 'before', {skip: false, answers: [2, ''], version: s1!.versions.before}), 'ok')
+    await writeProgress(db, a1, c1.id, l1.id, 'complete')
+    const s1After = await readLearnerSurvey(db, a1.id, c1.id)
+    assert.equal(s1After?.showAfter, false)
+  }
+
+  {
+    // Opening draft + closing active: no opening form, no lesson gate; showAfter true immediately
+    const c2 = await payload.create({collection: 'courses', data: {
+      title: 'Case opening-off closing-on', format: 'video', state: 'published', surveyEnabled: false, surveyClosingEnabled: true,
+      surveyQuestions: questions, surveyQuestionsAfter: [],
+    }})
+    await payload.create({collection: 'lessons', data: {course: c2.id, title: 'L2', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    const a2 = {id: (await enrollStudent(db, {email: 'case2a@example.invalid', name: 'case2a', source: 'manual', courseIds: [c2.id]})).studentId!, role: 'learner'}
+    const s2 = await readLearnerSurvey(db, a2.id, c2.id)
+    assert.ok(s2)
+    assert.equal(s2.showBefore, false)
+    assert.equal(s2.showAfter, true)
+    const readable2 = await readableLessonCourses(db, a2.id)
+    assert.ok(readable2.includes(c2.id))
+  }
+
+  {
+    // Both draft: neither form, no lesson gate (unless locked - follow existing readableLessonCourses rules)
+    const c3 = await payload.create({collection: 'courses', data: {
+      title: 'Case both-off', format: 'video', state: 'published', surveyEnabled: false, surveyClosingEnabled: false,
+      surveyQuestions: questions, surveyQuestionsAfter: [],
+    }})
+    await payload.create({collection: 'lessons', data: {course: c3.id, title: 'L3', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    const a3 = {id: (await enrollStudent(db, {email: 'case3a@example.invalid', name: 'case3a', source: 'manual', courseIds: [c3.id]})).studentId!, role: 'learner'}
+    const s3 = await readLearnerSurvey(db, a3.id, c3.id)
+    assert.equal(s3, null)
+    const readable3 = await readableLessonCourses(db, a3.id)
+    assert.ok(readable3.includes(c3.id))
+    // Locked (real response exists) + both draft: follow existing readableLessonCourses rules.
+    const locker = {id: (await enrollStudent(db, {email: 'case3-locker@example.invalid', name: 'case3-locker', source: 'manual', courseIds: [c3.id]})).studentId!, role: 'learner'}
+    await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers) VALUES ($1,$2,'before',$3,$4)`,
+      [locker.id, c3.id, JSON.stringify(questions), JSON.stringify([5, 'x'])])
+    const readable3Locked = await readableLessonCourses(db, a3.id)
+    assert.equal(readable3Locked.includes(c3.id), false)
+  }
+
+  {
+    // Both active, opening not resolved: opening shown first; after submit forbidden
+    const c4 = await payload.create({collection: 'courses', data: {
+      title: 'Case both-on', format: 'video', state: 'published', surveyEnabled: true, surveyClosingEnabled: true,
+      surveyQuestions: questions, surveyQuestionsAfter: [],
+    }})
+    await payload.create({collection: 'lessons', data: {course: c4.id, title: 'L4', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    const a4 = {id: (await enrollStudent(db, {email: 'case4a@example.invalid', name: 'case4a', source: 'manual', courseIds: [c4.id]})).studentId!, role: 'learner'}
+    const s4 = await readLearnerSurvey(db, a4.id, c4.id)
+    assert.ok(s4?.showBefore)
+    assert.equal(s4?.showAfter, true)
+    assert.equal(await submitSurvey(db, a4, c4.id, 'after', {skip: false, answers: [1, ''], version: s4!.versions.after}), 'forbidden')
+  }
 
   console.log('PASS PostgreSQL survey gating, immutable question set, concurrent submissions and admin edits, report handler access, CSV and once-ever outbox keys, test user exclusion.')
 } finally {

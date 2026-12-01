@@ -31,7 +31,7 @@ with sync_playwright() as p:
     def create_course(required):
         questions = [{"kind": "scale", "label": "מידת הביטחון בידע", "low": "מעט", "high": "הרבה"},
                      {"kind": "text", "label": "הערות"}]
-        course_id = api(admin, "/api/courses", "POST", {"title": "קורס לסקר", "surveyEnabled": True,
+        course_id = api(admin, "/api/courses", "POST", {"title": "קורס לסקר", "surveyEnabled": True, "surveyClosingEnabled": True,
                          "surveyRequired": required, "surveyQuestions": questions}, 201).json()["doc"]["id"]
         lesson_id = api(admin, "/api/lessons", "POST", {"course": course_id, "title": "שיעור לבדיקה",
                         "body": body}, 201).json()["doc"]["id"]

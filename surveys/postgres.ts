@@ -4,20 +4,20 @@ import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
 import { buildLearnerSurveyComparison, type SurveyComparison } from './comparison'
 import {
-  afterSurveyOpen, defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyGates, surveyLearner,
+  defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyLearner,
   type Answer, type Envelope, type Question, type ReportRow, type Stage,
 } from './domain'
 import { surveyReportEligiblePredicate } from './report-sql.ts'
 
 type Survey = {
-  survey_enabled: boolean; survey_required: boolean; survey_after_opens_at: Date | null
+  survey_enabled: boolean; survey_closing_enabled: boolean; survey_required: boolean
   before_questions: Question[] | null; after_questions: Question[] | null; locked: boolean
   survey_before_title: string | null; survey_before_intro: string | null; survey_before_thanks: string | null
   survey_before_submit_label: string | null; survey_after_title: string | null; survey_after_intro: string | null
   survey_after_thanks: string | null; survey_after_submit_label: string | null
 }
 const configuration = `
-  SELECT c.survey_enabled, c.survey_required, c.survey_after_opens_at,
+  SELECT c.survey_enabled, c.survey_closing_enabled, c.survey_required,
     COALESCE(first_before.questions, c.survey_questions) AS before_questions,
     COALESCE(first_after.questions, COALESCE(NULLIF(c.survey_questions_after, '[]'::jsonb), c.survey_questions)) AS after_questions,
     (first_before.questions IS NOT NULL OR first_after.questions IS NOT NULL) AS locked,
@@ -61,21 +61,23 @@ function envelopes(row: Survey) {
 
 type Reader = Pick<Pool, 'query'>
 
-async function learnerState(db: Reader, userId: number, courseId: number, now: Date = new Date()) {
-  const {rows: [row]} = await db.query<Survey & {before_resolved: boolean; after_submitted: boolean; completed: boolean}>(`
+async function learnerState(db: Reader, userId: number, courseId: number) {
+  const {rows: [row]} = await db.query<Survey & {before_resolved: boolean; after_submitted: boolean}>(`
     SELECT s.*,
       EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='before') AS before_resolved,
-      EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='after') AS after_submitted,
-      EXISTS(SELECT 1 FROM domain_events WHERE idempotency_key=$3) AS completed
-    FROM (${configuration}) s`, [courseId, userId, `course_completed:${userId}:${courseId}`])
-  if (!row || (!row.survey_enabled && !row.locked)) return null
+      EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='after') AS after_submitted
+    FROM (${configuration}) s`, [courseId, userId])
+  const openingActive = row?.survey_enabled === true
+  const closingActive = row?.survey_closing_enabled === true
+  if (!row || (!openingActive && !closingActive && !row.locked)) return null
   const {beforeQuestions, afterQuestions} = surveyQuestions(row)
+  const showBefore = openingActive && !row.before_resolved
   return {
     questions: beforeQuestions, beforeQuestions, afterQuestions,
     version: version(beforeQuestions), versions: {before: version(beforeQuestions), after: version(afterQuestions)},
     envelopes: envelopes(row),
     beforeResolved: row.before_resolved, afterSubmitted: row.after_submitted,
-    ...surveyGates(row.survey_required ?? true, row.before_resolved, afterSurveyOpen(row.completed, row.survey_after_opens_at, now), row.after_submitted),
+    showBefore, allowSkip: showBefore && !(row.survey_required ?? true), showAfter: closingActive && !row.after_submitted,
   }
 }
 
@@ -116,10 +118,12 @@ export async function readableLessonCourses(db: Reader, userId: number) {
     SELECT c.id FROM enrollments e JOIN courses c ON c.id=e.course_id
     WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' AND (
       EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
-      OR (c.survey_enabled IS NOT TRUE AND NOT EXISTS (
-        SELECT 1 FROM survey_responses r
-        JOIN users u ON u.id = r.user_id
-        WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
+      OR (c.survey_enabled IS NOT TRUE AND NOT (
+        c.survey_closing_enabled IS NOT TRUE AND EXISTS (
+          SELECT 1 FROM survey_responses r
+          JOIN users u ON u.id = r.user_id
+          WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
+        )
       ))
     )`, [userId])
   return rows.map(row => row.id)
@@ -132,10 +136,11 @@ const lockedFields = ['surveyQuestions', 'surveyQuestionsAfter', 'surveyBeforeTi
   'surveyAfterSubmitLabel']
 
 export async function lockSurveyEdits(req: PayloadRequest, original: {id: number}, data: Record<string, unknown>) {
-  if (!lockedFields.some(field => field in data) && data.surveyEnabled !== false) return
+  const toggleOff = data.surveyEnabled === false || data.surveyClosingEnabled === false
+  if (!lockedFields.some(field => field in data) && !toggleOff) return
   const {rows: [row]} = await req.payload.db.pool.query<Survey>(configuration, [original.id])
   if (!row?.locked) return
-  if (data.surveyEnabled === false) {
+  if (toggleOff) {
     throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
   const currentBefore = row.before_questions
@@ -190,7 +195,7 @@ export async function readLearnerSurveyComparison(
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR SHARE OF c`, [userId, courseId])
     if (!grant.rowCount) return null
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
-    if (!survey || (!survey.survey_enabled && !survey.locked)) return null
+    if (!survey || (!survey.survey_enabled && !survey.survey_closing_enabled && !survey.locked)) return null
     const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
     // Own data only: every response row is filtered by the authenticated user id.
     const {rows} = await db.query<{stage: Stage; questions: Question[] | null; answers: Answer[] | null}>(`

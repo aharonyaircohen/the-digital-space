@@ -209,13 +209,14 @@ export interface Course {
   format: 'document' | 'video';
   state: 'draft' | 'published';
   /**
-   * הפעלת הסקר בקורס עם לומדים רשומים תציג גם להם את סקר הפתיחה לפני הגישה הבאה לשיעורים, אפילו אם כבר התחילו את הקורס.
+   * כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.
    */
   surveyEnabled?: boolean | null;
-  surveyRequired?: boolean | null;
   /**
-   * אופציונלי. מהמועד הזה סקר הסיום פתוח לכל לומד רשום, גם בלי להשלים את הקורס. השלמת הקורס ממשיכה לפתוח אותו כרגיל.
+   * כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.
    */
+  surveyClosingEnabled?: boolean | null;
+  surveyRequired?: boolean | null;
   surveyAfterOpensAt?: string | null;
   surveyQuestions?:
     | {
@@ -874,6 +875,7 @@ export interface CoursesSelect<T extends boolean = true> {
   format?: T;
   state?: T;
   surveyEnabled?: T;
+  surveyClosingEnabled?: T;
   surveyRequired?: T;
   surveyAfterOpensAt?: T;
   surveyQuestions?: T;

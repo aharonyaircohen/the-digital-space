@@ -143,7 +143,7 @@ try {
   // Finding 1 and 2: do not complete course while published lessons are still scheduled,
   // and offer the closing survey only when a new course_completed row is inserted.
   const defCourse = await payload.create({collection: 'courses', data: {
-    title: 'S6 defer ' + stamp, format: 'video', state: 'draft', surveyEnabled: true, surveyQuestions: defaultQuestions,
+    title: 'S6 defer ' + stamp, format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: true, surveyQuestions: defaultQuestions,
   }})
   const defCourseId = defCourse.id as number
   const defLesson = (title: string, position: number, extra: Record<string, unknown> = {}) =>
