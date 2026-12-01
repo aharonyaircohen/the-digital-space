@@ -158,3 +158,15 @@ test('the video lesson list shares lessonList() and shows thumbnails, durations 
   assert.match(outline, /import \{ CheckMark, LessonNumber \} from '\.\/lesson-card'/)
   assert.match(outline, /\{done && <CheckMark \/>\}/)
 })
+
+test('video lesson title stays readable on narrow rows and never collapses letter-by-letter', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  // Row may wrap metadata to another line, but the title must keep a sensible width.
+  assert.match(video, /flexWrap: 'wrap'/)
+  assert.match(video, /minWidth: 'min\(100%, 8rem\)'/)
+  assert.match(video, /overflowWrap: 'normal'/)
+  assert.match(video, /wordBreak: 'normal'/)
+  assert.match(video, /flex: '1 1 auto'/)
+  // Title must not inherit the global anywhere wrap that caused vertical stacking.
+  assert.doesNotMatch(video, /minWidth: 0, flex: 1, fontWeight: current \? 700 : 500/)
+})

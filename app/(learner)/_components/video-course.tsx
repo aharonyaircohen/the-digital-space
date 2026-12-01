@@ -277,7 +277,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                 }} />}
               <LessonNumber index={index + 1} />
               {done && <CheckMark />}
-              <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
+              <Typography component="span" sx={{ minWidth: 'min(100%, 8rem)', flex: '1 1 auto', overflowWrap: 'normal', wordBreak: 'normal', fontWeight: current ? 700 : 500 }}>
                 {lesson.title}
               </Typography>
               {duration && <Typography component="span" variant="caption" color="text.secondary"
