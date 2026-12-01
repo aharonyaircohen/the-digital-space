@@ -15,7 +15,11 @@ import Link from '@mui/material/Link'
 import ListItemButton from '@mui/material/ListItemButton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import type { ProgressSummary } from '../../../progress/domain'
+import type { ProgressStatus, ProgressSummary } from '../../../progress/domain'
+import {
+  findContinueTarget, formatDurationLabel, recordingAriaLabel, recordingBadge, recordingStateLabel,
+  type ContinuePlayback,
+} from '../../../progress/learner'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, createPlaybackCaptureClock, rememberPlaybackPosition,
 } from '../../../progress/playback'
@@ -23,6 +27,7 @@ import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
 import { BackTo } from './back-to'
+import { ContinueCard } from './continue-lesson'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
@@ -34,18 +39,28 @@ import {
   getNextLesson,
   resolveSelectedLesson,
   shouldAdvanceAutoNext,
+  youtubeThumbnailUrl,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 
-type VideoLesson = { id: number; title: string; videoId: string }
+type VideoLesson = {
+  id: number
+  title: string
+  videoId: string
+  durationSeconds?: number | null
+  publishAt?: string | null
+  createdAt?: string | null
+}
 
-export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress, playbackSeconds }: {
+export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress, playbackSeconds, playback, statuses = {} }: {
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
   initialLessonId?: number
   progress: ProgressSummary
   playbackSeconds: Record<number, number>
+  playback: ContinuePlayback[]
+  statuses?: Record<number, ProgressStatus>
 }) {
   const uid = useId()
   const lessonsTrigger = useRef<HTMLButtonElement>(null)
@@ -63,6 +78,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [summary, setSummary] = useState(progress)
   const [captureClock] = useState(createPlaybackCaptureClock)
   const [savedPositions, setSavedPositions] = useState(playbackSeconds)
+  // Freeze the 48-hour "new" window once per mount; the pure helper still takes it as an argument.
+  const [nowMs] = useState(() => Date.now())
   const router = useRouter()
   const searchParams = useSearchParams()
   // Restore after hydration without loading YouTube or mutating storage.
@@ -77,6 +94,20 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   // Committed search params select the lesson; restoration is only a no-param fallback.
   const selected = resolveSelectedLesson(urlLesson, restored, available)
   const selectedId = selected?.id
+
+  // The card follows in-session position saves, so finishing the recording hides it.
+  const playbackByLesson = new Map(playback.map(record => [record.lessonId, record]))
+  const continueTarget = findContinueTarget(available, summary.completedLessonIds,
+    available.map(lesson => {
+      const record = playbackByLesson.get(lesson.id)
+      return {
+        lessonId: lesson.id,
+        positionSeconds: Object.hasOwn(savedPositions, lesson.id)
+          ? savedPositions[lesson.id] : record?.positionSeconds,
+        lastPositionCapturedAt: record?.lastPositionCapturedAt,
+        lastViewedAt: record?.lastViewedAt,
+      }
+    }))
 
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
   const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
@@ -216,10 +247,17 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {available.map((lesson, index) => {
         const current = lesson.id === selected.id
         const done = isLessonComplete(summary.completedLessonIds, lesson.id)
+        const badge = recordingBadge({
+          completed: done, status: statuses[lesson.id], positionSeconds: savedPositions[lesson.id] ?? 0,
+          publishAt: lesson.publishAt, createdAt: lesson.createdAt, now: nowMs,
+        })
+        const duration = formatDurationLabel(lesson.durationSeconds)
+        const thumbnail = youtubeThumbnailUrl(lesson.videoId)
+        const ariaLabel = recordingAriaLabel(lesson.title, badge, duration)
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
-              aria-label={done ? `${lesson.title}, הושלם` : undefined}
+              aria-label={badge || duration ? ariaLabel : undefined}
               onClick={() => choose(lesson, fromDrawer)}
               sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
                 '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
@@ -227,11 +265,22 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                   outline: '3px solid var(--tds-focus-ring, #936513)',
                   outlineOffset: -3,
                 } }}>
+              {thumbnail && <Box component="img" src={thumbnail} alt="" width={80} height={45}
+                loading="lazy" decoding="async" sx={{
+                  width: 80, height: 45, flex: '0 0 auto', borderRadius: 0.75, objectFit: 'cover',
+                  bgcolor: 'var(--paper-2)',
+                }} />}
               <LessonNumber index={index + 1} />
               {done && <CheckMark />}
               <Typography component="span" sx={{ minWidth: 0, flex: 1, fontWeight: current ? 700 : 500 }}>
                 {lesson.title}
               </Typography>
+              {duration && <Typography component="span" variant="caption" color="text.secondary"
+                sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                {duration}
+              </Typography>}
+              {badge === 'in_progress' && <Chip component="span" size="small" label={recordingStateLabel(badge)} />}
+              {badge === 'new' && <Chip component="span" size="small" label={recordingStateLabel(badge)} />}
               {current && <Chip component="span" size="small" label="שיעור נוכחי" aria-hidden />}
             </ListItemButton>
           </CardContent>
@@ -243,8 +292,14 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   return <Box sx={{
     display: 'grid', gap: { xs: 2, md: 3 }, alignItems: 'start',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 2.25fr)' },
-    gridTemplateAreas: { xs: '"player"', md: '"lessons player"' },
+    // Without a continue target there is no top row, so the gap must not leave a blank strip.
+    gridTemplateAreas: continueTarget
+      ? { xs: '"continue" "player"', md: '"continue continue" "lessons player"' }
+      : { xs: '"player"', md: '"lessons player"' },
   }}>
+    {continueTarget && <Box sx={{ gridArea: 'continue', minWidth: 0 }}>
+      <ContinueCard target={continueTarget} onOpen={lesson => choose(lesson)} reduceMotion={reduceMotion} />
+    </Box>}
     <Box component="section" sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{ fontSize: { xs: 18, sm: 22 }, mb: 1, fontWeight: 800, scrollMarginBlockStart: 12 }}>

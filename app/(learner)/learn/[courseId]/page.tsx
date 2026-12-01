@@ -15,6 +15,8 @@ import { BackTo, PageHeading, PortalFrame } from '../../_components/portal-frame
 import {
   learnerCourseProgress, lessonPlaybackSeconds, readCourseProgress, releasedLessonProgressSnapshot,
 } from '../../../../progress/postgres'
+import { normalizePositionSeconds, type ProgressStatus } from '../../../../progress/domain'
+import { findContinueTarget, type ContinuePlayback } from '../../../../progress/learner'
 import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
 import { VideoCourse } from '../../_components/video-course'
@@ -46,7 +48,10 @@ async function CourseContent({
   session: Awaited<ReturnType<typeof learnerSession>>
   course: Awaited<ReturnType<typeof enrolledCourse>>
   lessons: Awaited<ReturnType<typeof orderedLessons>>
-  videoLessons: Array<{ id: number; title: string; videoId: string }>
+  videoLessons: Array<{
+    id: number; title: string; videoId: string
+    durationSeconds?: number | null; publishAt?: string | null; createdAt?: string | null
+  }>
   initialLessonId: number | undefined
   isTestUser: boolean
 }) {
@@ -64,12 +69,27 @@ async function CourseContent({
     learnerCourseProgress(session.payload.db.pool, session.user.id, [course.id]),
     course.format === 'video'
       ? releasedLessonProgressSnapshot(session.payload.db.pool, session.user.id, [course.id])
-      : Promise.resolve({lessons: [] as {lesson_id: number; last_position_seconds: number | null}[]}),
+      : Promise.resolve({lessons: [] as Awaited<ReturnType<typeof releasedLessonProgressSnapshot>>['lessons']}),
   ])
   const progress = readCourseProgress(progressRows, course.id)
   const playbackSeconds: Record<number, number> = {}
   for (const [lessonId, seconds] of lessonPlaybackSeconds(playbackRows.lessons)) playbackSeconds[lessonId] = seconds
-  const resumeVideoId = videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined
+  const playback: ContinuePlayback[] = []
+  const statuses: Record<number, ProgressStatus> = {}
+  for (const row of playbackRows.lessons) {
+    const positionSeconds = normalizePositionSeconds(row.last_position_seconds)
+    if (positionSeconds !== null) {
+      playback.push({
+        lessonId: row.lesson_id, positionSeconds,
+        lastPositionCapturedAt: row.last_position_captured_at?.toISOString() ?? null,
+        lastViewedAt: row.last_viewed_at?.toISOString() ?? null,
+      })
+    }
+    if (row.status) statuses[row.lesson_id] = row.status
+  }
+  const continueTarget = findContinueTarget(videoLessons, progress.completedLessonIds, playback)
+  const resumeVideoId = continueTarget?.lesson.id
+    ?? (videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined)
   return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
@@ -81,7 +101,9 @@ async function CourseContent({
     {comparison && <SurveyComparisonSection comparison={comparison} />}
     {course.format === 'video' ? (
       <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
-        <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress} playbackSeconds={playbackSeconds} courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
+        <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress}
+          playbackSeconds={playbackSeconds} playback={playback} statuses={statuses}
+          courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
       </Suspense>
     ) : (
       <>
@@ -104,9 +126,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   // Load lessons for every enrolled course before Suspense boundary.
   const lessons = await orderedLessons(session, course.id)
-  const videoLessons = lessons.flatMap(({id, title, youtubeUrl}) => {
+  const videoLessons = lessons.flatMap(({id, title, youtubeUrl, durationSeconds, publishAt, createdAt}) => {
     const videoId = youtubeVideoId(youtubeUrl)
-    return videoId ? [{id, title, videoId}] : []
+    return videoId ? [{id, title, videoId, durationSeconds, publishAt, createdAt}] : []
   })
 
   // Validate ?lesson= query for video courses before Suspense boundary to avoid soft 404.

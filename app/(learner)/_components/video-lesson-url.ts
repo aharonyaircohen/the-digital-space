@@ -24,6 +24,11 @@ export function formatLessonQuery(lessonId: number): string {
   return `?lesson=${lessonId}`
 }
 
+/** Stable YouTube thumbnail URL, no API key and no page scraping. */
+export function youtubeThumbnailUrl(videoId: string): string | null {
+  return /^[A-Za-z0-9_-]{11}$/.test(videoId) ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null
+}
+
 /** Build the full course URL with lesson query. */
 export function buildLessonUrl(courseId: number, lessonId: number): string {
   return `/learn/${courseId}${formatLessonQuery(lessonId)}`
