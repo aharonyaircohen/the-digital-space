@@ -371,11 +371,12 @@ try {
   {
     // Opening active + closing draft: showBefore works, showAfter false even after completion and even if date set
     const c1 = await payload.create({collection: 'courses', data: {
-      title: 'Case opening-on closing-off', format: 'video', state: 'published', surveyEnabled: true, surveyClosingEnabled: false,
+      title: 'Case opening-on closing-off', format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: false,
       surveyQuestions: questions, surveyQuestionsAfter: [],
       surveyAfterOpensAt: new Date(Date.now() - 1000).toISOString(),
     }})
     const l1 = await payload.create({collection: 'lessons', data: {course: c1.id, title: 'L', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: c1.id, data: {state: 'published'}})
     const a1 = {id: (await enrollStudent(db, {email: 'case1a@example.invalid', name: 'case1a', source: 'manual', courseIds: [c1.id]})).studentId!, role: 'learner'}
     const s1 = await readLearnerSurvey(db, a1.id, c1.id)
     assert.ok(s1?.showBefore)
@@ -395,10 +396,11 @@ try {
   {
     // Opening draft + closing active: no opening form, no lesson gate; showAfter true immediately
     const c2 = await payload.create({collection: 'courses', data: {
-      title: 'Case opening-off closing-on', format: 'video', state: 'published', surveyEnabled: false, surveyClosingEnabled: true,
+      title: 'Case opening-off closing-on', format: 'video', state: 'draft', surveyEnabled: false, surveyClosingEnabled: true,
       surveyQuestions: questions, surveyQuestionsAfter: [],
     }})
     await payload.create({collection: 'lessons', data: {course: c2.id, title: 'L2', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: c2.id, data: {state: 'published'}})
     const a2 = {id: (await enrollStudent(db, {email: 'case2a@example.invalid', name: 'case2a', source: 'manual', courseIds: [c2.id]})).studentId!, role: 'learner'}
     const s2 = await readLearnerSurvey(db, a2.id, c2.id)
     assert.ok(s2)
@@ -421,10 +423,11 @@ try {
   {
     // Both draft: neither form, no lesson gate (unless locked - follow existing readableLessonCourses rules)
     const c3 = await payload.create({collection: 'courses', data: {
-      title: 'Case both-off', format: 'video', state: 'published', surveyEnabled: false, surveyClosingEnabled: false,
+      title: 'Case both-off', format: 'video', state: 'draft', surveyEnabled: false, surveyClosingEnabled: false,
       surveyQuestions: questions, surveyQuestionsAfter: [],
     }})
     await payload.create({collection: 'lessons', data: {course: c3.id, title: 'L3', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: c3.id, data: {state: 'published'}})
     const a3 = {id: (await enrollStudent(db, {email: 'case3a@example.invalid', name: 'case3a', source: 'manual', courseIds: [c3.id]})).studentId!, role: 'learner'}
     const s3 = await readLearnerSurvey(db, a3.id, c3.id)
     assert.equal(s3, null)
@@ -441,10 +444,11 @@ try {
   {
     // Both active, opening not resolved: opening shown first; after submit forbidden
     const c4 = await payload.create({collection: 'courses', data: {
-      title: 'Case both-on', format: 'video', state: 'published', surveyEnabled: true, surveyClosingEnabled: true,
+      title: 'Case both-on', format: 'video', state: 'draft', surveyEnabled: true, surveyClosingEnabled: true,
       surveyQuestions: questions, surveyQuestionsAfter: [],
     }})
     await payload.create({collection: 'lessons', data: {course: c4.id, title: 'L4', position: 1, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    await payload.update({collection: 'courses', id: c4.id, data: {state: 'published'}})
     const a4 = {id: (await enrollStudent(db, {email: 'case4a@example.invalid', name: 'case4a', source: 'manual', courseIds: [c4.id]})).studentId!, role: 'learner'}
     const s4 = await readLearnerSurvey(db, a4.id, c4.id)
     assert.ok(s4?.showBefore)
