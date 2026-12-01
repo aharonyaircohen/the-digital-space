@@ -9,6 +9,7 @@ export const scholarshipFieldHint = 'קוד להנחה חלקית מזינים �
 export const landingTitle = 'מסע בנשימה'
 export const landingTagline = 'כניסה לשקט דרך הנשימה'
 export const landingDescription = 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.'
+export const landingPriceLabel = '520 ₪'
 export const safetyWordingVersion = 'v1'
 export const safetyWording = 'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
 

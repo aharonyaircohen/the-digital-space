@@ -236,6 +236,7 @@ assert.equal(guestLoc.pathname, '/courses/masa-banishima', 'guest redirect to co
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)
 const consentHtml = await consentPage.text()
+assert.match(consentHtml, /520/)
 assert.match(consentHtml, /הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן\. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון\./)
 assert.doesNotMatch(consentHtml, /<form[^>]*\bnovalidate\b/i)
 assert.match(consentHtml, /<input(?=[^>]*name="safety")(?=[^>]*\brequired\b)[^>]*>/)
