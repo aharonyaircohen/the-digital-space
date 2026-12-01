@@ -42,21 +42,44 @@ Production remains the separate `tdspace` web service (`srv-dc5t55s9v7es73btkb3g
 1. A change goes through Codex CLEAN review and a green CI run on its pull request, before merge to `main`.
 2. After merge to `main`, staging autodeploys automatically.
 3. The staging start script applies migrations and then runs the synthetic bootstrap.
-4. Hermes post-deploy QA (KOD-43) runs on staging at mobile and desktop widths. It covers the landing page and login, and the learner area once #129 is on `main`.
+4. After the staging deploy is up, Kody runs the VPS Playwright post-deploy QA (KOD-46) over ssh against staging; see [VPS Playwright post-deploy QA (KOD-46)](#vps-playwright-post-deploy-qa-kod-46). This is the required routine post-deploy gate and replaces model-based Hermes post-deploy QA (KOD-43) for routine checks. Hermes may still be used for an occasional visual look, but it is not the required gate.
 5. Before promotion, check staging `GET /api/health/deep` with the staging `HEALTH_TOKEN` in the HTTP header `Authorization: Bearer <token>`. The token lives only in `/home/box/secrets/portal-staging-health-token.txt` on the shared box (`chmod 600`). Never print the token, never put its value in the repository or this document, and never copy it into chat. Staging has no outbox cron, so `lastRun` may be `null` and the response may be `degraded`/503; that is expected on staging and is not a reason to block promotion by itself. The check confirms the endpoint is reachable and authenticates, and unauthenticated requests must be refused (401 when the token is set).
 6. Only after staging migrations, staging QA, and the staging deep-health check pass may that same SHA be manually deployed to production, with `clearCache: do_not_clear`, one production deploy at a time.
 7. After the production web service `tdspace` (`srv-dc5t55s9v7es73btkb3g`) is deployed at that exact SHA, manually deploy the `tdspace-outbox` cron at the same `main` SHA. The cron has autodeploy off. The Render cron API rejects deploy-by-commitId, so deploy latest `main` only after confirming `origin/main` equals the SHA being released. Do not deploy the cron if `main` has moved past the released SHA.
 8. Confirm the next outbox run writes a fresh heartbeat, and that production `GET /api/health/deep` returns HTTP 200 with `status: ok`, authenticated with the production `HEALTH_TOKEN`. Do not document or print the production token value. Email sending stays off; do not set `EMAIL_SENDING_ENABLED` as part of this checklist.
 9. Verify the live production site after the production deploy.
+10. After production is up, Kody runs the same VPS Playwright post-deploy QA (KOD-46) over ssh against prod; see [VPS Playwright post-deploy QA (KOD-46)](#vps-playwright-post-deploy-qa-kod-46). This is the required routine gate after every production deploy. It does not replace the outbox same-SHA deploy or the heartbeat and production deep-health confirmation above.
 
-KOD-43 is planned for this week and may not exist in the repository yet. Document and use the intended flow now; the Hermes checklist and script will live in repo docs once they exist. Until then, do a manual live check on staging:
+### VPS Playwright post-deploy QA (KOD-46)
 
-- `GET /healthz` returns `ok`.
-- `GET /api/health` returns HTTP 200.
-- `GET /api/health/deep` authenticates with the staging `HEALTH_TOKEN` and refuses unauthenticated requests. `lastRun` may be `null` and the response may be `degraded`/503 on staging; that is expected.
-- `/login` renders the password form.
-- Responses carry `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` disallows all agents.
-- Email sending is off.
+Kody runs this Playwright check over ssh as a deploy checklist step. Run it after the staging deploy is up and again after the production deploy is up, using the argument for the target environment:
+
+```sh
+ssh -o BatchMode=yes root@187.7.73.77 '/srv/ops/qa/post-deploy-qa staging'
+ssh -o BatchMode=yes root@187.7.73.77 '/srv/ops/qa/post-deploy-qa prod'
+```
+
+Results are written to `/srv/ops/qa/runs/<timestamp>/` (screenshots, `qa-report.json`, `qa-log.txt`). Exit 0 means pass; a non-zero exit means fail and blocks sign-off.
+
+Secrets for the runner live in `/srv/ops/secrets/portal-qa.env` on the VPS, owned by `root` with mode `0600`. Box copies of the same kinds of secrets stay under `/home/box/secrets/` (`portal-test-user.txt`, `portal-staging-test-user.txt`, `portal-staging-health-token.txt`, and the production `HEALTH_TOKEN` already documented above as not to be printed). Never print tokens or passwords, and never put values in this document.
+
+The runner checks:
+
+- Key pages load.
+- Signed-out and test-user signed-in states.
+- Mobile and desktop widths, and light and dark themes.
+- No console or hydration errors.
+- Footer text on `/courses/masa-banishima`.
+- The exact safety notice and footer on `/courses/masa-banishima/consent` (GET only; no form submit).
+- Network guard blocks `POST /api/progress-action` and other writes, except the test login `POST`.
+
+Deep health is included in the script:
+
+- Production: `/api/health/deep` must return HTTP 200 with `status: ok`, authenticated with the production `HEALTH_TOKEN`.
+- Staging: `/api/health/deep` authenticates with the staging `HEALTH_TOKEN`; HTTP 200 is success. 503 with `status: degraded` (or `lastRun: null`) is expected on staging because there is no outbox cron, and is not a blocker.
+- Unauthenticated requests must be refused (401 when the token is set).
+
+The in-script deep-health checks do not replace the staging deep-health gate in step 5 or the production heartbeat and deep-health confirmation in step 8. Hermes remains optional for an occasional visual look only.
 
 ## Work cadence policy
 
