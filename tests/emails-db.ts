@@ -452,7 +452,7 @@ try {
 
   // requiresLesson gate DB tests - replacement block (replaces block deleted from after rollback-refusal tests)
 // 1. day-1-unlinked: scheduled, open window, no requiresLesson → 0 sends
-const day1Unlinked = await make({key: 'day-1-unlinked', title: 'Day 1 Unlinked', trigger: 'scheduled', status: 'approved',
+const day1Unlinked = await make({key: 'day-11', title: 'Day 1 Unlinked', trigger: 'scheduled', status: 'approved',
   sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
 const unlinkedProvider = fakeProvider()
 await workEmails(db, settings, unlinkedProvider.provider)
@@ -469,7 +469,7 @@ const draftLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHER
 assert.equal(draftLog.rows[0].n, 0, 'day-1 with draft requiresLesson must hold')
 
 // 3. day-1-future: linked to a published future-publishAt lesson on course.id → 0 sends
-const futureLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Future Lesson', position: 21, state: 'published', publishAt: new Date(Date.now() + 86400000).toISOString()}})
+const futureLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Future Lesson', position: 21, state: 'published', publishAt: new Date(Date.now() + 86400000).toISOString(), youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
 const withFuture = await make({key: 'day-1-future', title: 'Day 1 Future', trigger: 'scheduled', status: 'approved', requiresLesson: futureLesson.id,
   sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
 const futureProvider = fakeProvider()
@@ -478,7 +478,7 @@ const futureLog = await db.query('SELECT count(*)::int AS n FROM email_sends WHE
 assert.equal(futureLog.rows[0].n, 0, 'day-1 with future publishAt requiresLesson must hold')
 
 // 4. day-1-released: linked to a released same-course lesson → sends
-const approvedLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Approved Lesson', position: 22, state: 'published'}})
+const approvedLesson = await payload.create({collection: 'lessons', data: {course: course.id, title: 'Approved Lesson', position: 22, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
 const withReleased = await make({key: 'day-1-released', title: 'Day 1 Released', trigger: 'scheduled', status: 'approved', requiresLesson: approvedLesson.id,
   sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
 const releasedProvider = fakeProvider()
@@ -487,8 +487,9 @@ const releasedLog = await db.query('SELECT count(*)::int AS n FROM email_sends W
 assert.ok(releasedLog.rows[0].n > 0, 'day-1 with released same-course lesson should send')
 
 // 5. day-1-other: linked to a published lesson on a different course → 0 sends
-const otherCourse = await payload.create({collection: 'courses', data: {title: 'Other Course', format: 'video', state: 'published'}})
-const otherCourseLesson = await payload.create({collection: 'lessons', data: {course: otherCourse.id, title: 'Other Course Lesson', position: 23, state: 'published'}})
+const otherCourse = await payload.create({collection: 'courses', data: {title: 'Other Course', format: 'video', state: 'draft'}})
+const otherCourseLesson = await payload.create({collection: 'lessons', data: {course: otherCourse.id, title: 'Other Course Lesson', position: 23, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+await payload.update({collection: 'courses', id: otherCourse.id, data: {state: 'published'}})
 const otherCourseTemplate = await make({key: 'day-1-other', title: 'Day 1 Other Course', trigger: 'scheduled', status: 'approved', requiresLesson: otherCourseLesson.id,
   sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
 const otherCourseProvider = fakeProvider()
