@@ -65,7 +65,14 @@ export const approvalFields = [
   'cardSuffix','cardType','cardTypeCode','cardBrand','cardBrandCode','cardExp','processId','processToken',
   'paymentLinkProcessId','paymentLinkProcessToken',
 ] as const
-type ApprovalFields = Partial<Record<typeof approvalFields[number], string>>
+export type ApprovalFields = Partial<Record<typeof approvalFields[number], string>>
+
+export function approvalDataForStorage(approval: ApprovalFields | null | undefined) {
+  if (!approval) return null
+  const rest = {...approval}
+  delete (rest as Record<string, unknown>).cardExp
+  return rest
+}
 
 function gmailField(fields: unknown) {
   const items = Array.isArray(fields) ? fields : Object.values(record(fields) ?? {})
