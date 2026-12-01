@@ -1,4 +1,5 @@
 import { readLearnerSurvey } from '../surveys/postgres'
+import { youtubeVideoId } from '../collections/youtube-url'
 import { inTransaction, type Pool } from '../database/transaction'
 import {
   completionEventCandidates, normalizeDurationSeconds, normalizePositionSeconds, summarizeProgress, transitionProgress,
@@ -167,8 +168,15 @@ export async function writePlaybackPosition(
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
-    const {lessons: lessonRows} = await releasedLessonProgressSnapshot(db, actor.id, [courseId], true)
-    if (!lessonRows.some(lesson => lesson.lesson_id === lessonId)) return null
+    // Lock only the requested released video lesson, using the player's URL
+    // parser so a position cannot be saved for content the player cannot play.
+    const target = await db.query<{youtube_url: string | null}>(`
+      SELECT l.youtube_url FROM lessons l
+        JOIN courses c ON c.id=l.course_id
+        WHERE l.id=$1 AND l.course_id=$2 AND c.state='published' AND c.format='video' AND l.state='published'
+          AND (l.publish_at IS NULL OR l.publish_at <= now())
+        FOR SHARE OF l`, [lessonId, courseId])
+    if (!target.rowCount || youtubeVideoId(target.rows[0].youtube_url) === null) return null
 
     const serverNow = Date.now()
     const at = new Date(serverNow).toISOString()
