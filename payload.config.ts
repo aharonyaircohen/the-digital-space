@@ -49,8 +49,9 @@ export default buildConfig({
       afterDashboard: [
         './app/(payload)/admin/_components/email-job-heartbeat#EmailJobHeartbeatBanner',
         './app/(payload)/admin/_components/course-overview#DashboardCourseOverview',
+        './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewLink',
       ],
-      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}},
+      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
