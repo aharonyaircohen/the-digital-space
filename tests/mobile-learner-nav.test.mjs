@@ -120,7 +120,7 @@ async function waitFor(window, predicate, message) {
   assert.fail(message)
 }
 
-async function setupNav({ pathname = '/learn', search = '' } = {}) {
+async function setupNav({ pathname = '/learn', search = '', matchMediaWidth } = {}) {
   const outdir = await mkdtemp(join(tmpdir(), 'u2-mobile-nav-'))
   const outfile = join(outdir, 'fixture.mjs')
   await esbuild.build({
@@ -141,7 +141,7 @@ async function setupNav({ pathname = '/learn', search = '' } = {}) {
   })
 
   const url = `https://test.example.invalid${pathname}${search ? `?${search}` : ''}`
-  const window = new Window({ url, width: 390, height: 844 })
+  const window = new Window({ url, width: typeof matchMediaWidth === 'number' ? matchMediaWidth : 390, height: 844 })
   const { document } = window
   document.documentElement.lang = 'he'
   document.documentElement.dir = 'rtl'
@@ -167,6 +167,7 @@ async function setupNav({ pathname = '/learn', search = '' } = {}) {
   for (const [key, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
   }
+  const media = typeof matchMediaWidth === 'number' ? installNativeLikeMatchMedia(window, matchMediaWidth) : null
 
   const { mount, unmount, learnerMobileNavTriggerId } = await import(pathToFileURL(outfile).href)
   mount(mountNode)
@@ -205,7 +206,7 @@ async function setupNav({ pathname = '/learn', search = '' } = {}) {
     }
   }
 
-  return { window, document, trigger, triggerId: learnerMobileNavTriggerId, navigate, remount, teardown }
+  return { window, document, trigger, triggerId: learnerMobileNavTriggerId, navigate, remount, teardown, media }
 }
 
 function drawer(document) {
@@ -216,6 +217,54 @@ async function openDrawer({ window, document, trigger }) {
   trigger.click()
   await waitFor(window, () => drawer(document), 'drawer opens')
   await waitFor(window, () => document.activeElement?.getAttribute('aria-label') === 'סגירת תפריט', 'close button receives focus')
+}
+
+function installNativeLikeMatchMedia(window, initialWidth) {
+  let width = initialWidth
+  const listenersByQuery = new Map()
+  const matchMedia = query => {
+    const prefixed = query.startsWith('@media')
+    const normalized = query.replace(/^@media( ?)/m, '')
+    const listeners = listenersByQuery.get(normalized) ?? new Set()
+    listenersByQuery.set(normalized, listeners)
+    const mql = {
+      media: query,
+      get matches() {
+        if (prefixed) return false
+        if (normalized === '(min-width:600px)') return width >= 600
+        return false
+      },
+      addEventListener(type, listener) {
+        if (type === 'change') listeners.add(listener)
+      },
+      removeEventListener(type, listener) {
+        if (type === 'change') listeners.delete(listener)
+      },
+      addListener(listener) {
+        listeners.add(listener)
+      },
+      removeListener(listener) {
+        listeners.delete(listener)
+      },
+      dispatchEvent() { return true },
+    }
+    return mql
+  }
+
+  window.matchMedia = matchMedia
+  globalThis.matchMedia = matchMedia
+
+  return {
+    setWidth(nextWidth) {
+      width = nextWidth
+      window.innerWidth = nextWidth
+      const normalized = '(min-width:600px)'
+      const matches = width >= 600
+      for (const listener of listenersByQuery.get(normalized) ?? []) {
+        listener({ matches, media: normalized })
+      }
+    },
+  }
 }
 
 test('mobile nav opens, closes on pathname change, and returns focus', async () => {
@@ -287,6 +336,25 @@ test('the close button dismisses the drawer and returns focus', async () => {
     nav.document.querySelector('[aria-label="סגירת תפריט"]').click()
     await waitFor(nav.window, () => !drawer(nav.document), 'drawer closes from the close button')
     await waitFor(nav.window, () => nav.document.activeElement?.id === nav.triggerId, 'focus returns to the menu trigger')
+  } finally {
+    await nav.teardown()
+  }
+})
+
+test('mobile nav closes on desktop resize and stays closed when returning to mobile', async () => {
+  const nav = await setupNav({ matchMediaWidth: 390 })
+  try {
+    await openDrawer(nav)
+    assert.equal(nav.trigger.getAttribute('aria-expanded'), 'true')
+
+    nav.media.setWidth(800)
+    await waitFor(nav.window, () => !drawer(nav.document), 'drawer closes after resize to desktop')
+    await waitFor(nav.window, () => nav.trigger.getAttribute('aria-expanded') === 'false', 'trigger reports closed after desktop resize')
+
+    nav.media.setWidth(390)
+    await new Promise(resolve => nav.window.setTimeout(resolve, 60))
+    assert.equal(drawer(nav.document), null, 'drawer does not reopen after returning to mobile')
+    assert.equal(nav.trigger.getAttribute('aria-expanded'), 'false', 'trigger remains closed after returning to mobile')
   } finally {
     await nav.teardown()
   }

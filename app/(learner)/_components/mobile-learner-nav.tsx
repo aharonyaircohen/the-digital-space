@@ -23,7 +23,7 @@ let openMobileNavRouteKey: string | null = null
 let pendingMobileNavFocusRestore = false
 
 function isDesktopViewport(query: string): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query.replace(/^@media( ?)/m, '')).matches
 }
 
 function CloseDrawerOnRouteChange({ open, onRouteChange }: { open: boolean; onRouteChange: (restoreFocus: boolean) => void }) {
