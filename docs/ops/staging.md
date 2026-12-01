@@ -51,6 +51,22 @@ KOD-43 is planned for this week and may not exist in the repository yet. Documen
 - Responses carry `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` disallows all agents.
 - Email sending is off.
 
+## Work cadence policy
+
+Standing policy from Aharon, 1.12.2026 07:29 Asia/Jerusalem, passed via Chief. It applies to all portal work.
+
+- Work runs continuously, around the clock, including nights. There are no fixed hours.
+- Do not use daily clock-based check triggers.
+- When a task is done (live and verified), start the next task in the queue immediately.
+- Target dates are completion deadlines, not start times. Examples: 3.12 for the course list / v3 #3, and 5.12 for R4.
+- Long work and loops run on Codex on the VPS, so continuity does not depend on the PM agent being awake.
+- Allowed routines:
+  - Deadline reminders. Example: the staging database expiry reminder on 18.12.
+  - Event-driven routines: CI, PR, and Codex completion.
+- No routine starts work by the clock.
+- Release gates are unchanged, see [Deploy source and release flow](#deploy-source-and-release-flow): opencode/Codex write, Codex reviews until CLEAN, CI is green, R2 backup before migrations, staging first and then production on the same SHA.
+- All email sending stays off.
+
 ## Staging environment rules
 
 ### Emails must never go out from staging
