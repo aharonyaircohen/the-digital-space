@@ -92,8 +92,12 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
             const continueTarget = video
               ? findContinueTarget(playableLessons, summary.completedLessonIds, playbackByCourse.get(course.id) ?? [])
               : null
+            // A viewed course with no saved minute still resumes the last opened
+            // lesson (video included), so the CTA reads "המשך לקורס" and not
+            // "כניסה לקורס". The saved minute and the thumbnail hint stay tied
+            // to continueTarget alone.
             const resumeLessonId = summary.complete
-              ? null : continueTarget?.lesson.id ?? (video ? null : summary.resumeLessonId)
+              ? null : continueTarget?.lesson.id ?? summary.resumeLessonId
             const resumePositionSeconds = summary.complete ? 0 : continueTarget?.positionSeconds ?? 0
             const resumeLesson = summary.complete ? null : continueTarget?.lesson ?? null
             return <Card component="li" variant="outlined" key={course.id} sx={{

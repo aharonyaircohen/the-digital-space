@@ -91,7 +91,7 @@ test('a live position save refreshes the continue record, not only savedPosition
   assert.equal(rememberContinuePlayback(watched, 2, 90, hoursAgo(0)), watched, 'an identical save keeps the array identity')
 })
 
-test('the my-courses card resolves its continue target like the course page, not from resumeLessonId', () => {
+test('the my-courses card resolves its continue target like the course page, falling back to resumeLessonId only for the CTA', () => {
   const learn = source('app/(learner)/learn/page.tsx')
   assert.match(learn, /import \{ findContinueTarget, type ContinuePlayback \} from/)
   // Per-course playback in the same ContinuePlayback shape the course page builds.
@@ -103,8 +103,13 @@ test('the my-courses card resolves its continue target like the course page, not
   // The lesson the learner last opened at 0:00 can no longer pick the minute or the lesson.
   assert.doesNotMatch(learn, /playbackSeconds\.get\(summary\.resumeLessonId\)/)
   assert.doesNotMatch(learn, /lessonPlaybackSeconds\(/)
-  // No target means no saved minute, so the CTA stays "המשך לקורס"/"כניסה לקורס".
-  assert.match(learn, /const resumeLessonId = summary\.complete\s*\? null : continueTarget\?\.lesson\.id/)
+  // Without a saved minute the card still resumes the last opened lesson — video
+  // included — so a viewed recording reads "המשך לקורס", never "כניסה לקורס".
+  assert.match(learn, /const resumeLessonId = summary\.complete\s*\? null : continueTarget\?\.lesson\.id \?\? summary\.resumeLessonId/)
+  assert.doesNotMatch(learn, /continueTarget\?\.lesson\.id \?\? \(video/)
+  assert.doesNotMatch(learn, /video \? null : summary\.resumeLessonId/)
+  // The minute and the thumbnail hint still come only from continueTarget, so
+  // "המשך מאיפה שעצרתי" needs a saved minute greater than zero.
   assert.match(learn, /const resumePositionSeconds = summary\.complete \? 0 : continueTarget\?\.positionSeconds \?\? 0/)
   assert.match(learn, /const resumeLesson = summary\.complete \? null : continueTarget\?\.lesson \?\? null/)
   assert.match(learn, /resumeLessonId=\{resumeLessonId\} resumePositionSeconds=\{resumePositionSeconds\}/)
