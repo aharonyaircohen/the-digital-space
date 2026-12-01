@@ -6,6 +6,7 @@ import {
   lastRunFromRow, recordJobHeartbeat, runWithHeartbeat, sanitizeTemplates,
 } from '../emails/job-heartbeat.ts'
 import {workEmails} from '../emails/worker.ts'
+import {runWorker} from '../integrations/run-worker.ts'
 import {JobError} from '../ops/job-error.ts'
 import {
   emailJobBannerText, emailJobBannerVisible, emailJobCheckFailedText, emailJobRefreshIntervalMs,
@@ -178,6 +179,51 @@ test('a failed run still writes one failed row, keeping the JobError code', asyn
   assert.equal(calls.length, 1)
   assert.equal(calls[0].values[2], 'failed')
   assert.equal(calls[0].values[3], 'CONFIG_INVALID')
+})
+
+// The worker used to parse these configs in run(), before the pool existed: a malformed config
+// then exited with no failed heartbeat, leaving a previous ok row green until it expired.
+const configFailurePool = () => {
+  const calls = []
+  let ends = 0
+  return {
+    calls,
+    get ends() { return ends },
+    async query(text, values) { calls.push({text, values}); return {rows: []} },
+    async end() { ends++ },
+  }
+}
+
+async function assertConfigFailureRecorded(readers) {
+  const pool = configFailurePool()
+  await assert.rejects(runWorker(pool, undefined, undefined, readers), error => {
+    assert.equal(error.code, 'CONFIG_INVALID', 'a config throw keeps its JobError code')
+    assert.equal(error.step, 'config')
+    return true
+  })
+  assert.equal(pool.calls.length, 1, 'config fails before any outbox or email work query')
+  assert.match(pool.calls[0].text, /INSERT INTO email_job_heartbeats/)
+  const [, durationMs, status, errorCode, dryRun, templates] = pool.calls[0].values
+  assert.equal(typeof durationMs, 'number')
+  assert.equal(status, 'failed')
+  assert.equal(errorCode, 'CONFIG_INVALID')
+  assert.equal(dryRun, true)
+  assert.deepEqual(JSON.parse(templates), {})
+  assert.equal(pool.ends, 1, 'the pool closes after the failed heartbeat is recorded')
+}
+
+test('a malformed integrations config records one failed CONFIG_INVALID heartbeat', async () => {
+  await assertConfigFailureRecorded({
+    integrations() { throw new Error('BREVO_EVENT_LISTS must map event types to operational and marketing list ID arrays') },
+    grow: () => ({enabled: false, approval: undefined}),
+  })
+})
+
+test('a malformed Grow config records one failed CONFIG_INVALID heartbeat', async () => {
+  await assertConfigFailureRecorded({
+    integrations: () => ({webhookSecret: undefined, brevo: undefined}),
+    grow() { throw new Error('Invalid GROW_API_BASE') },
+  })
 })
 
 // A live (Brevo) run that dies after some work: the heartbeat must record dryRun=false and the
