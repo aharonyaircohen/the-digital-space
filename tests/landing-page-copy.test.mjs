@@ -9,6 +9,7 @@ const landingNav = read('../app/(landing)/courses/masa-banishima/_components/Lan
 const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
 const welcomePage = read('../app/(landing)/courses/masa-banishima/welcome/page.tsx')
 const css = read('../public/courses/masa-banishima/design.css')
+const consentCss = read('../public/courses/masa-banishima/consent.css')
 
 // Top-level imports from landing/site.ts
 import { landingPriceLabel, landingTagline, landingDescription, safetyWording } from '../landing/site.ts'
@@ -292,6 +293,7 @@ test('Yair note in guide section unchanged', () => {
 test('registration button labels unchanged', () => {
   assert.ok(page.includes('שמרו לי מקום <span aria-hidden="true">↗</span>'), 'Registration button label unchanged')
   assert.ok(page.includes('לפרטי האתגר <span aria-hidden="true">↙</span>'), 'Details button label unchanged')
+  assert.ok(consentPage.includes('המשך לתשלום <span aria-hidden="true">↗</span>'), 'Consent submit label unchanged')
 })
 
 test('shared price label is shown next to every public price CTA', () => {
@@ -299,15 +301,16 @@ test('shared price label is shown next to every public price CTA', () => {
   assert.ok(page.includes("landingPriceLabel, landingTagline"), 'Landing page should import the shared price label')
 
   const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
+  const saveSpotWithPrice = `<span className="save-spot-with-price">${saveSpot}<span className="cta-price">{landingPriceLabel}</span></span>`
   assert.equal(page.split(saveSpot).length - 1, 2, 'There should be exactly two save-spot links')
   assert.equal(
-    page.split(`${saveSpot}<span className="cta-price">{landingPriceLabel}</span>`).length - 1,
+    page.split(saveSpotWithPrice).length - 1,
     2,
-    'Both save-spot links should be immediately followed by the shared price label',
+    'Both save-spot links should be immediately followed by the shared price label inside the wrapper',
   )
 
   assert.ok(
-    consentPage.includes('<button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button><span className="cta-price">{landingPriceLabel}</span>'),
+    consentPage.includes('<div className="consent-cta"><button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button><span className="cta-price">{landingPriceLabel}</span></div>'),
     'Consent submit button should be immediately followed by the shared price label',
   )
   assert.ok(
@@ -316,12 +319,36 @@ test('shared price label is shown next to every public price CTA', () => {
   )
 })
 
+test('signup CTA and price stay together as one layout unit', () => {
+  assert.equal(page.split('<span className="save-spot-with-price">').length - 1, 2, 'Both signup CTAs should have the price wrapper')
+  assert.match(
+    css,
+    /\.save-spot-with-price\{[^}]*display:inline-flex[^}]*flex-wrap:wrap[^}]*align-items:center[^}]*gap:[^}]*max-width:100%[^}]*vertical-align:middle/,
+    'Price wrapper should be an inline-flex unit that keeps the CTA and price together and may wrap internally on narrow screens',
+  )
+  assert.match(css, /\.cta-price\{[^}]*white-space:nowrap/, 'Price text should not split across lines')
+  assert.match(css, /\.hero-copy>\.save-spot-with-price\{margin-inline-start:\.75rem\}/, 'Hero margin should move to the wrapper')
+  assert.match(css, /\.status>\.save-spot-with-price\{margin-block-end:1\.2rem\}/, 'Status margin should move to the wrapper')
+  assert.ok(
+    css.includes('.hero-copy>.save-spot-with-price{margin-inline-start:0;margin-block-start:.7rem}'),
+    'Narrow-screen hero margin should move to the wrapper',
+  )
+  assert.doesNotMatch(css, /\.hero-copy>\.save-spot\{/, 'No stale hero direct-child save-spot rule')
+  assert.doesNotMatch(css, /\.status>\.save-spot\{/, 'No stale status direct-child save-spot rule')
+  assert.doesNotMatch(css, /\.status>\.cta-price\{/, 'No stale status direct-child price rule')
+
+  assert.match(consentCss, /\.consent-cta\{display:flex;flex-wrap:wrap;align-items:center;gap:/, 'Consent CTA and price should share one wrapping flex unit')
+  assert.match(consentCss, /\.cta-price\{[^}]*white-space:nowrap/, 'Consent price should stay together with its submit button')
+})
+
 test('FAQ uses the shared price label without a second hardcoded price', () => {
   assert.ok(
     page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל).'),
     'FAQ answer should interpolate the shared price label',
   )
-  assert.doesNotMatch(page, /520\s*₪/, 'Landing and consent source should not hardcode the 520 ₪ price')
+  for (const source of [page, consentPage]) {
+    assert.doesNotMatch(source, /520\s*₪/, 'Landing and consent source should not hardcode the 520 ₪ price')
+  }
 })
 
 test('WhatsApp link and share/coupon logic unchanged', () => {
