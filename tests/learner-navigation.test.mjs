@@ -27,6 +27,9 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href=\{brandHref\}/)
   assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href="\/learn"/)
+  assert.match(header, /<MenuItem component=\{NextLink\} href=\{accountPageHref\}/)
+  assert.ok(header.includes('{accountNavLabel}'), 'the desktop avatar menu labels the account entry')
+  assert.match(header, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
   assert.doesNotMatch(header, /<MenuItem component="a" href="\/learn"/)
   assert.doesNotMatch(header, /<Link id=\{learnerDesktopCoursesId\} href=/)
   // Skip links and hash-only destinations stay plain anchors.
@@ -37,6 +40,9 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.match(nav, /<Button component=\{NextLink\} href="\/learn" aria-current=/)
   assert.match(nav, /<Button key=\{course.id\} component=\{NextLink\} href={`\/learn\/\$\{course.id\}`}/)
   assert.match(nav, /<Button component=\{NextLink\} href="\/learn\/preview"/)
+  assert.match(nav, /<Button component=\{NextLink\} href=\{accountPageHref\} aria-current=\{isCurrentAccount\(pathname\)/)
+  assert.ok(nav.includes('{accountNavLabel}'), 'the mobile drawer labels the account entry')
+  assert.match(nav, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
   assert.doesNotMatch(nav, /<Button href="\/learn/)
   assert.match(nav, /<Button href="mailto:/)
 
@@ -218,6 +224,7 @@ test('route fade applies the token-timed opacity transition on learner navigatio
 
 test('Server Components under app/(learner) do not pass NextLink as component prop', () => {
   const serverComponentFiles = [
+    'app/(learner)/account/page.tsx',
     'app/(learner)/_components/back-to.tsx',
     'app/(learner)/_components/lesson-outline.tsx',
     'app/(learner)/_components/auth-card.tsx',
@@ -236,7 +243,7 @@ test('Server Components under app/(learner) do not pass NextLink as component pr
     assert.doesNotMatch(text, /import NextLink from 'next\/link'/, file)
     assert.doesNotMatch(text, /component=\{NextLink\}/, file)
     // They should use the learner-link wrapper instead
-    assert.match(text, /import \{ (LearnerLink|LearnerButton) \} from/, file)
+    assert.match(text, /import \{ Learner(Link|Button)(, Learner(Link|Button))? \} from/, file)
     assert.match(text, /<(LearnerLink|LearnerButton)/, file)
   }
 })

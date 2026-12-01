@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { accountCopy, accountNavLabel, accountPageHref } from '../app/(learner)/_components/account-copy.ts'
+import { isCurrentAccount } from '../app/(learner)/_components/learner-nav-identity.ts'
+
+const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+
+test('the /account page renders the read-only learner account from the shared loaders', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  // Route and metadata
+  assert.match(page, /export const dynamic = 'force-dynamic'/)
+  assert.match(page, /export const metadata: Metadata = \{ title: accountCopy\.pageTitle \}/)
+  assert.match(page, /const \{ session, docs \} = await loadEnrolledCourses\(\)/)
+  assert.match(page, /const \{ payload, user \} = session/)
+  assert.doesNotMatch(page, /redirect\(/, 'the page must reuse the learnerSession redirect behaviour instead of inventing a path')
+  // Progress is reused from the shared helpers, never reimplemented
+  assert.match(page, /learnerCourseProgress\(payload\.db\.pool, user\.id, docs\.map\(course => course\.id\)\)/)
+  assert.match(page, /readCourseProgress\(progress, course\.id\)/)
+  assert.match(page, /<ProgressMeter summary=\{summary\} \/>/)
+  // Shell
+  assert.match(page, /<PortalFrame signedIn>/)
+  assert.match(page, /<PageHeading title=\{accountCopy\.pageTitle\} \/>/)
+  // Help and sign-out reuse the shared controls
+  assert.match(page, /<AuthHelpLine \/>/)
+  assert.doesNotMatch(page, /the\.digital\.reality\.space@gmail\.com/)
+  assert.match(page, /<LogoutButton \/>/)
+  assert.doesNotMatch(page, /<LogoutButton iconOnly/)
+})
+
+test('the /account help line sits on a night surface card so its muted text keeps contrast', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  const helpIndex = page.indexOf('<AuthHelpLine />')
+  assert.ok(helpIndex >= 0, 'the page renders the shared help line')
+  const cardIndex = page.lastIndexOf('<Card ', helpIndex)
+  assert.ok(cardIndex >= 0, 'the help line is wrapped in a card')
+  const cardTag = page.slice(cardIndex, helpIndex)
+  assert.match(cardTag, /nightSurface/, 'the wrapping card uses the night surface')
+  assert.match(page, /import \{ AuthHelpLine, nightSurface \} from '\.\.\/_components\/auth-card'/)
+  // The sign-out button shares the same night surface card.
+  const logoutIndex = page.indexOf('<LogoutButton />')
+  assert.ok(logoutIndex > helpIndex, 'the logout button follows the help line')
+  const logoutCardIndex = page.lastIndexOf('<Card ', logoutIndex)
+  assert.equal(logoutCardIndex, cardIndex, 'both controls live on the same night surface card')
+})
+
+test('the /account page shows the stored name and Google email read-only', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  assert.match(page, /const storedName = \(user\.name \?\? ''\)\.trim\(\)/)
+  assert.match(page, /const email = user\.email/)
+  // Read-only rendering: no input, no form, no update call, no name fallback to the email.
+  assert.doesNotMatch(page, /<input/)
+  assert.doesNotMatch(page, /<form/)
+  assert.doesNotMatch(page, /PATCH/)
+  assert.doesNotMatch(page, /users\.update/)
+  assert.doesNotMatch(page, /update\(/)
+  assert.match(page, /dir="ltr"/)
+  assert.doesNotMatch(page, /<CourseAction/)
+})
+
+test('the /account page links each enrolled course to the learner course page without a resume CTA', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  assert.match(page, /import \{ LearnerButton, LearnerLink \} from '\.\.\/_components\/learner-link'/)
+  assert.match(page, /href=\{`\/learn\/\$\{course\.id\}\`\}>/)
+  assert.match(page, /<LearnerButton href="\/learn"[\s\S]*?>\{accountCopy\.backToCourses\}<\/LearnerButton>/)
+})
+
+test('the /account page is a server component that does not pass NextLink down', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  assert.doesNotMatch(page, /import NextLink from 'next\/link'/)
+  assert.doesNotMatch(page, /component=\{NextLink\}/)
+})
+
+test('the /account copy module owns the new Hebrew strings and documents the read-only scope', () => {
+  assert.equal(accountCopy.pageTitle, 'החשבון שלי')
+  assert.equal(accountCopy.nameLabel, 'שם')
+  assert.equal(accountCopy.emptyName, 'לא צוין שם')
+  assert.equal(accountCopy.emailLabel, 'אימייל Google')
+  assert.equal(accountCopy.coursesHeading, 'הקורסים שלי')
+  assert.equal(accountCopy.noCoursesTitle, 'עדיין אין לך קורסים פתוחים')
+  assert.equal(accountCopy.noCoursesBody, 'אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.')
+  assert.equal(accountCopy.backToCourses, 'חזרה לקורסים שלי')
+  assert.equal(accountNavLabel, 'החשבון שלי')
+  assert.equal(accountPageHref, '/account')
+  const copySource = source('app/(learner)/_components/account-copy.ts')
+  // The read-only name decision is stated where the copy lives, for the PR body.
+  assert.match(copySource, /read-only/)
+  assert.match(copySource, /admin-only/)
+})
+
+test('the /account route marks itself dynamic and the current-page helper matches the new route', () => {
+  assert.equal(isCurrentAccount('/account'), true)
+  assert.equal(isCurrentAccount('/learn'), false)
+  assert.equal(isCurrentAccount('/account/1'), false)
+})
+
+test('the users collection keeps update access admin-only', () => {
+  const collections = source('collections/index.ts')
+  const usersStart = collections.indexOf("slug: 'users'")
+  const usersEnd = collections.indexOf("slug: 'courses'", usersStart)
+  assert.ok(usersStart >= 0, 'the users collection is declared')
+  assert.ok(usersEnd > usersStart, 'the users collection block ends before the next collection')
+  const usersBlock = collections.slice(usersStart, usersEnd)
+  assert.match(usersBlock, /update:\s*admin/, 'the users collection update access stays admin-only')
+  assert.doesNotMatch(usersBlock, /update: \(req\)/, 'the users collection must not gain a learner-writable update rule')
+})
