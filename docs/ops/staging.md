@@ -28,6 +28,9 @@ Production remains the separate `tdspace` web service (`srv-dc5t55s9v7es73btkb3g
 - Staging deploys from `main`. Merging a PR to `main` auto-deploys the staging service `course-hub-private-preview` (`srv-dc3hk5gu01pc73emb7n0`, <https://course-hub-private-preview.onrender.com>). Staging autodeploy from `main` is on.
 - Production web service `tdspace` (`srv-dc5t55s9v7es73btkb3g`, <https://tdspace.onrender.com> and <https://gameofcreation.tech>) stays autodeploy-off. Do not enable production autodeploy and do not change production Render settings.
 - Production gets a manual deploy only, one production deploy at a time, of the exact commit (same SHA) that already passed staging migrations and staging QA. Use the Render deploy option `clearCache: do_not_clear`.
+- Before promoting a SHA, check staging `GET /api/health/deep` with the staging `HEALTH_TOKEN`; see the gate below. Staging has no outbox cron, so `lastRun` may be `null` and the response may be `degraded`/503, which is expected and not a blocker by itself.
+- The `tdspace-outbox` cron also stays autodeploy-off. After the production web deploy, deploy the cron manually at the same `main` SHA. The Render cron API rejects deploy-by-commitId, so deploy latest `main` only after confirming `origin/main` equals the SHA being released; if `main` has moved past it, do not deploy the cron.
+- After the outbox deploy, confirm the next run writes a fresh heartbeat and that production deep health returns HTTP 200 `status: ok`. Email sending stays off.
 - Verify the live production site after every production deploy.
 - The staging start command is already `bash staging/start-render.sh`. The build typechecks and then runs `next build --webpack`. The health check path is `/healthz`.
 - Free Render has no pre-deploy command, so migrations stay inside the start script. The start script runs bounded forward migrations, then `staging/bootstrap.ts`, and only then opens the HTTP listener.
@@ -40,13 +43,17 @@ Production remains the separate `tdspace` web service (`srv-dc5t55s9v7es73btkb3g
 2. After merge to `main`, staging autodeploys automatically.
 3. The staging start script applies migrations and then runs the synthetic bootstrap.
 4. Hermes post-deploy QA (KOD-43) runs on staging at mobile and desktop widths. It covers the landing page and login, and the learner area once #129 is on `main`.
-5. Only after staging migrations and staging QA pass may that same SHA be manually deployed to production, with `clearCache: do_not_clear`, one production deploy at a time.
-6. Verify the live production site after the production deploy.
+5. Before promotion, check staging `GET /api/health/deep` with the staging `HEALTH_TOKEN` in the HTTP header `Authorization: Bearer <token>`. The token lives only in `/home/box/secrets/portal-staging-health-token.txt` on the shared box (`chmod 600`). Never print the token, never put its value in the repository or this document, and never copy it into chat. Staging has no outbox cron, so `lastRun` may be `null` and the response may be `degraded`/503; that is expected on staging and is not a reason to block promotion by itself. The check confirms the endpoint is reachable and authenticates, and unauthenticated requests must be refused (401 when the token is set).
+6. Only after staging migrations, staging QA, and the staging deep-health check pass may that same SHA be manually deployed to production, with `clearCache: do_not_clear`, one production deploy at a time.
+7. After the production web service `tdspace` (`srv-dc5t55s9v7es73btkb3g`) is deployed at that exact SHA, manually deploy the `tdspace-outbox` cron at the same `main` SHA. The cron has autodeploy off. The Render cron API rejects deploy-by-commitId, so deploy latest `main` only after confirming `origin/main` equals the SHA being released. Do not deploy the cron if `main` has moved past the released SHA.
+8. Confirm the next outbox run writes a fresh heartbeat, and that production `GET /api/health/deep` returns HTTP 200 with `status: ok`, authenticated with the production `HEALTH_TOKEN`. Do not document or print the production token value. Email sending stays off; do not set `EMAIL_SENDING_ENABLED` as part of this checklist.
+9. Verify the live production site after the production deploy.
 
 KOD-43 is planned for this week and may not exist in the repository yet. Document and use the intended flow now; the Hermes checklist and script will live in repo docs once they exist. Until then, do a manual live check on staging:
 
 - `GET /healthz` returns `ok`.
 - `GET /api/health` returns HTTP 200.
+- `GET /api/health/deep` authenticates with the staging `HEALTH_TOKEN` and refuses unauthenticated requests. `lastRun` may be `null` and the response may be `degraded`/503 on staging; that is expected.
 - `/login` renders the password form.
 - Responses carry `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` disallows all agents.
 - Email sending is off.
@@ -120,6 +127,7 @@ After #129 merges to `main`, a production-style test-login user may be added lat
 
 - `GET /healthz` returns `ok` on staging.
 - `GET /api/health` returns HTTP 200 when the database answers, and 503 when it cannot.
+- `GET /api/health/deep` is token-protected: send `Authorization: Bearer <staging HEALTH_TOKEN>`. Requests without valid credentials are refused (401 when the token is set). Staging has no outbox cron, so `lastRun` may be `null` and the response may be `degraded`/503. That is expected on staging.
 - Free web services sleep after about 15 minutes idle and may take about a minute to wake. A cold start is not an outage.
 - Staging must not be indexed. Staging responses send `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` disallows all agents. Local development uses the same noindex behavior. Production keeps its current indexing policy; landing-page-level noindex files are unchanged.
 
