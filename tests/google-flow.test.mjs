@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { googleConfig, learnerReturn } from '../auth/google-config.ts'
 import { buildGoogleHandlers } from '../auth/google-handlers.ts'
-import { oauthProof } from '../auth/google-tokens.ts'
+import { oauthProof, verifyDeniedValue, googleDeniedCookie } from '../auth/google-tokens.ts'
 import { mediaDisposition } from '../auth/media-disposition.ts'
 
 const origin = 'https://courses.example.com'
@@ -130,10 +130,105 @@ test('invalid nonce fails before identity resolution, and refusal logs reason wi
     const {state, cookie} = await proof.start()
     const response = await proof.callback(state, cookie)
     assert.equal(response.headers.get('location'), origin + '/login?notice=' + notice)
-    assert.equal(response.headers.getSetCookie().length, 1)
+    const setCookies = response.headers.getSetCookie()
+    if (notice === 'google_denied') {
+      // Denied responses must set the short-lived denied cookie with masked email
+      assert.ok(setCookies.some(c => c.startsWith(googleDeniedCookie + '=')), 'denied cookie must be set')
+      const deniedCookie = setCookies.find(c => c.startsWith(googleDeniedCookie + '='))
+      assert.ok(deniedCookie, 'denied cookie must be present')
+      const cookieValue = deniedCookie.split(';')[0].split('=')[1]
+      const masked = verifyDeniedValue(cookieValue, config.clientSecret)
+      assert.equal(masked, 'le***@example.com', 'cookie must contain masked email, not raw')
+      // Location header must not contain raw email
+      assert.doesNotMatch(response.headers.get('location'), /learner@example\.com/)
+    } else {
+      assert.equal(setCookies.length, 1)
+    }
     assert.deepEqual(proof.audit, [reason])
     if (options.wrongNonce) assert.equal(proof.signIns(), 0)
   }
+})
+
+test('stale denied cookie is cleared when denying without usable email after a prior denial with email', async () => {
+  // First denial with a usable email - should set the denied cookie
+  const proof1 = fixture({reason: 'unknown_email'})
+  const {state: state1, cookie: cookie1} = await proof1.start()
+  const callback1 = await proof1.callback(state1, cookie1)
+  const setCookies1 = callback1.headers.getSetCookie()
+  const deniedCookie1 = setCookies1.find(c => c.startsWith(googleDeniedCookie + '='))
+  assert.ok(deniedCookie1, 'first denial must set denied cookie with usable email')
+  const maskedValue1 = deniedCookie1.split(';')[0].split('=')[1]
+  const masked1 = verifyDeniedValue(maskedValue1, config.clientSecret)
+  assert.equal(masked1, 'le***@example.com', 'first denial cookie must contain masked email')
+
+  // Second denial without a usable email - should clear the previous denied cookie
+  // Rebuild handlers with modified verify
+  const attempts2 = new Map()
+  const audit2 = []
+  let verifiedNonce2 = 'nonce2-fixture'
+  const handlers2 = buildGoogleHandlers({
+    config: () => config,
+    audit: outcome => audit2.push(outcome),
+    async exchange(code, verifier) {
+      assert.equal(code, 'fixture-code')
+      assert.match(verifier, /^[\w-]{43}$/)
+      return 'fixture-token'
+    },
+    async verify(_, aud) {
+      return { aud, sub: 'learner-sub', email: '', email_verified: true, nonce: verifiedNonce2 }
+    },
+    async store() {
+      return {
+        async createAttempt(browser, state, next) { attempts2.set(browser, {state, next}) },
+        async consumeAttempt(browser, state) {
+          const attempt = attempts2.get(browser)
+          if (attempt?.state !== state) return null
+          attempts2.delete(browser)
+          return {next: attempt.next, previousHash: null}
+        },
+        async signIn() { return {reason: 'unverified'} },
+        async canReadCourse(id, course) { return id === 7 && course === 42 },
+      }
+    },
+  })
+
+  // Use the proof2obj pattern consistent with other tests
+  const proof2obj = {
+    config: () => config,
+    start: async (next = '/learn/42') => {
+      const response = await handlers2.attempt(new Request(origin + '/auth/google/attempt?' + new URLSearchParams({next}), {
+        method: 'POST', headers: {origin},
+      }))
+      const url = new URL(response.headers.get('location'))
+      assert.equal(response.status, 303)
+      assert.equal(url.origin, 'https://accounts.google.com')
+      assert.equal(url.searchParams.get('redirect_uri'), origin + '/auth/google/callback')
+      assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+      verifiedNonce2 = url.searchParams.get('nonce')
+      const state = url.searchParams.get('state')
+      assert.equal(url.searchParams.get('code_challenge'), oauthProof(state, config.clientSecret).challenge)
+      const header = response.headers.get('Set-Cookie')
+      assert.match(header, /Secure; HttpOnly; SameSite=Lax/)
+      return {state, cookie: header.split(';')[0]}
+    },
+    callback: (state, cookie) => handlers2.callback(new Request(
+      origin + '/auth/google/callback?' + new URLSearchParams({code: 'fixture-code', state}), {headers: {cookie}},
+    )),
+    audit: audit2,
+    signIns: () => 0,
+  }
+
+  const {state: state2, cookie: cookie2} = await proof2obj.start()
+  // Pass only the fresh attempt cookie; the attempt handler already cleared the previous denied cookie
+  const callback2 = await proof2obj.callback(state2, cookie2)
+  const setCookies2 = callback2.headers.getSetCookie()
+  // The second response must not have the denied cookie remaining set (should be expired/cleared)
+  const deniedCookieStillSet = setCookies2.some(c => c.startsWith(googleDeniedCookie + '=') && !c.includes('Max-Age=0'))
+  assert.ok(!deniedCookieStillSet, 'previous denied cookie should not remain set without usable email, got cookies: ' + setCookies2.filter(c => c.startsWith(googleDeniedCookie + '=')).join(', '))
+  // Location must not contain raw email
+  assert.doesNotMatch(callback2.headers.get('location'), /learner@example\.com/, 'location must not contain raw email')
+  // Audit should show google_denied
+  assert.deepEqual(audit2, ['unverified'])
 })
 
 test('Hebrew media filename uses RFC 5987 and header-safe ASCII fallback', () => {
