@@ -15,7 +15,8 @@ export default async function SurveyPage({params, searchParams}: {params: Promis
   const id = parseId((await params).courseId)
   const {preview: previewParam} = await searchParams
   const courseHref = `/learn/${id}`
-  const session = await learnerSession(`${courseHref}/survey`)
+  const previewQuery = previewParam === 'before' || previewParam === 'after' ? `?preview=${previewParam}` : ''
+  const session = await learnerSession(`${courseHref}/survey${previewQuery}`)
   const course = await enrolledCourse(session, id)
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
 

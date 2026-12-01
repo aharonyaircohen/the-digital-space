@@ -18,6 +18,6 @@ export type GoogleConfig = NonNullable<ReturnType<typeof googleConfig>>
 
 export function learnerReturn(input: unknown) {
   if (typeof input !== 'string' || /[\r\n]/.test(input)) return '/learn'
-  const match = /^\/learn(?:\/([1-9]\d{0,9})(?:\/([1-9]\d{0,9})|\/survey)?)?$/.exec(input)
+  const match = /^\/learn(?:\/([1-9]\d{0,9})(?:\/([1-9]\d{0,9})|\/survey(\?preview=(?:before|after))?)?)?$/.exec(input)
   return match && Number(match[1] ?? 0) <= 2147483647 && Number(match[2] ?? 0) <= 2147483647 ? input : '/learn'
 }

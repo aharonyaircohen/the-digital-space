@@ -3,7 +3,7 @@ import { inTransaction, type Pool } from '../database/transaction.ts'
 import { emailPattern, senderSettings, type EmailConfig } from './config.ts'
 import { courseUrl } from './links.ts'
 import { brevoProvider, logProvider, type EmailProvider, type OutgoingEmail } from './provider.ts'
-import { renderEmail, sampleVars } from './render.ts'
+import { fill, renderEmail, safeUrl, sampleVars, type EmailVars } from './render.ts'
 
 export type TestSendConfig = {enabled: boolean; extraRecipients: string[]}
 
@@ -27,6 +27,25 @@ export const testSendRateLimit = {max: 5, windowMs: 10 * 60 * 1000}
 export const testSendUnresolvedAfterMs = 5 * 60 * 1000
 export const testSendFailedMessage = 'השליחה נכשלה. אפשר לנסות שוב.'
 export const testSendUnknownMessage = 'לא ברור אם המייל נשלח (תקלת תקשורת). בדקו את תיבת הדואר לפני שמנסים שוב.'
+
+function surveyPreviewStage(key: string): 'before' | 'after' | null {
+  if (key === 'opening-survey') return 'before'
+  if (key === 'closing-survey') return 'after'
+  return null
+}
+
+function testSendCtaUrl(ctaUrl: string | null, vars: EmailVars, stage: 'before' | 'after' | null, origin: string) {
+  const trimmed = ctaUrl?.trim()
+  if (!trimmed || !stage) return ctaUrl
+  const resolved = safeUrl(fill(trimmed, vars))
+  if (!resolved) return ctaUrl
+  const url = new URL(resolved)
+  if (url.origin !== origin) return ctaUrl
+  if (!/^\/learn\/[1-9]\d{0,9}\/survey$/.test(url.pathname)) return ctaUrl
+  if (url.search || url.hash) return ctaUrl
+  url.searchParams.set('preview', stage)
+  return url.href
+}
 
 export type TestSendStoredStatus = 'pending' | 'sent' | 'failed' | 'unknown'
 export type TestSendDisplayStatus = TestSendStoredStatus | 'unresolved'
@@ -171,7 +190,7 @@ export async function sendTestEmail(opts: {
     subject: testSendSubjectPrefix + template.subject,
     body: template.body,
     ctaLabel: template.ctaLabel,
-    ctaUrl: template.ctaUrl,
+    ctaUrl: testSendCtaUrl(template.ctaUrl, vars, surveyPreviewStage(template.key), server.origin),
   }, vars)
   const email: OutgoingEmail = {
     ...rendered,
