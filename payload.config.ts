@@ -27,6 +27,7 @@ import { EmailSuppressions } from './emails/suppression-collection'
 import { emailEndpoints } from './emails/endpoints'
 import { suppressionEndpoints } from './emails/suppression-endpoints'
 import { courseOverviewEndpoints } from './admin/course-overview-endpoints'
+import { emailJobHeartbeatEndpoints } from './admin/email-job-heartbeat-endpoints'
 import { readAppConfig } from './staging/environment'
 import { ensureEmailSuppressionSql } from './emails/normalize-address'
 const baseDir = path.dirname(fileURLToPath(import.meta.url))
@@ -45,11 +46,14 @@ export default buildConfig({
   admin: {
     user: Users.slug, importMap: {baseDir},
     components: {
-      afterDashboard: ['./app/(payload)/admin/_components/course-overview#DashboardCourseOverview'],
+      afterDashboard: [
+        './app/(payload)/admin/_components/email-job-heartbeat#EmailJobHeartbeatBanner',
+        './app/(payload)/admin/_components/course-overview#DashboardCourseOverview',
+      ],
       views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}},
     },
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints],
+  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
   collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
