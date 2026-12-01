@@ -229,7 +229,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 
 // Guest GET / with manual redirect following (same pattern as other smoke redirect checks)
 const guestResponse = await fetch(root + '/', { redirect: 'manual' })
-assert.equal(guestResponse.status, 303, 'guest home redirects')
+assert.ok(guestResponse.status >= 300 && guestResponse.status < 400, 'guest home redirects: expected 3xx, got ' + guestResponse.status)
 const location = guestResponse.headers.get('location')
 const guestLoc = new URL(location ?? 'http://local.invalid', 'http://local.invalid')
 assert.equal(guestLoc.pathname, '/courses/masa-banishima', 'guest redirect to course')

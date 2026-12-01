@@ -45,6 +45,7 @@ function redirect(url: string, cookies: string[] = []) {
 
 export function buildGoogleHandlers(deps: Dependencies) {
   const expiredAttempt = secureCookie(googleAttemptCookie, '', 0)
+  const expiredDenied = secureCookie(googleDeniedCookie, '', 0)
   return {
     async attempt(req: Request) {
       const cfg = deps.config()
@@ -63,7 +64,8 @@ export function buildGoogleHandlers(deps: Dependencies) {
           scope: 'openid email', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
           prompt: 'select_account',
         }).toString()
-        return redirect(authorize.href, [secureCookie(googleAttemptCookie, browser, attemptLifetime)])
+        // Clear any previous denied cookie when starting a new Google attempt
+        return redirect(authorize.href, [secureCookie(googleAttemptCookie, browser, attemptLifetime), expiredDenied])
       } catch {
         deps.audit('attempt_failed', req)
         return redirect(cfg.origin + '/login?notice=google_retry', [expiredAttempt])
@@ -75,8 +77,12 @@ export function buildGoogleHandlers(deps: Dependencies) {
       const fail = (outcome: string, notice = 'google_retry', maskedEmail: string | null = null) => {
         deps.audit(outcome, req)
         const cookies = [expiredAttempt]
+        // When google_denied has no usable email, clear the previous denied cookie
         if (notice === 'google_denied' && maskedEmail) {
           cookies.push(secureCookie(googleDeniedCookie, signDeniedValue(maskedEmail, cfg.clientSecret), deniedLifetime))
+        } else if (notice === 'google_denied' && !maskedEmail) {
+          // Clear previous denied cookie when no usable email
+          cookies.push(expiredDenied)
         }
         return redirect(cfg.origin + '/login?notice=' + notice, cookies)
       }

@@ -28,13 +28,15 @@ export const authCopy = {
 export function maskEmail(email: string): string | null {
   if (!email || typeof email !== 'string') return null
   const normalized = email.trim().toLowerCase()
+  // Validate complete address: must match ^[^@\s]+@[^@\s]+\.[^@\s]+$ and be <= 254 chars
+  if (normalized.length > 254) return null
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) return null
+  // Reject any remaining whitespace (tabs, newlines etc.) - the regex already ensures no \s,
+  // but double-check by verifying no whitespace exists in the trimmed string
+  if (/\s/.test(normalized)) return null
   const atIndex = normalized.indexOf('@')
-  if (atIndex <= 0) return null
-  if (atIndex === normalized.length - 1) return null // no domain after @
-  if (normalized.includes(' ')) return null // spaces
   const local = normalized.slice(0, atIndex)
   const domain = normalized.slice(atIndex + 1)
-  if (!domain) return null // missing domain
   const maskedLocal = local.length >= 2 ? local.slice(0, 2) + '***' : local + '***'
   return maskedLocal + '@' + domain
 }

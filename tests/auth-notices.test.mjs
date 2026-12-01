@@ -38,7 +38,7 @@ test('maskEmail masks addresses per the specified rule', () => {
   assert.equal(maskEmail('user+tag@example.org'), 'us***@example.org')
 })
 
-test('maskEmail returns null for unusable values', () => {
+test('maskEmail returns null for invalid values', () => {
   assert.equal(maskEmail(''), null)
   assert.equal(maskEmail(null), null)
   assert.equal(maskEmail(undefined), null)
@@ -46,6 +46,11 @@ test('maskEmail returns null for unusable values', () => {
   assert.equal(maskEmail('@domain.com'), null)
   assert.equal(maskEmail('user@'), null)
   assert.equal(maskEmail('user @domain.com'), null)
+  // New invalid values from Codex Medium finding:
+  assert.equal(maskEmail('user@@example.com'), null)       // double @
+  assert.equal(maskEmail('user@example'), null)            // no dot in domain
+  assert.equal(maskEmail('user\t@example.com'), null)     // embedded tab
+  assert.equal(maskEmail('user\n@example.com'), null)     // embedded newline
 })
 
 test('googleDeniedNotice formats the body with masked email or falls back', () => {
