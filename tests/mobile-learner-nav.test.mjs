@@ -183,6 +183,18 @@ async function setupNav({ pathname = '/learn', search = '' } = {}) {
     await new Promise(resolve => window.setTimeout(resolve, 30))
   }
 
+  // App Router navigation replaces the per-page SiteHeader, so simulate the remount.
+  async function remount(nextPathname, nextSearch = '') {
+    globalThis.__U2_PATHNAME = nextPathname
+    globalThis.__U2_SEARCH_PARAMS = nextSearch
+    unmount()
+    mount(mountNode)
+    await waitFor(window, () => {
+      const current = document.getElementById(learnerMobileNavTriggerId)
+      return current?.tagName === 'BUTTON' && !document.querySelector('a[aria-label="תפריט ניווט"][href="/learn"]')
+    }, 'mobile nav trigger hydrates after remount')
+  }
+
   async function teardown() {
     try {
       unmount()
@@ -193,7 +205,7 @@ async function setupNav({ pathname = '/learn', search = '' } = {}) {
     }
   }
 
-  return { window, document, trigger, triggerId: learnerMobileNavTriggerId, navigate, teardown }
+  return { window, document, trigger, triggerId: learnerMobileNavTriggerId, navigate, remount, teardown }
 }
 
 function drawer(document) {
@@ -217,6 +229,24 @@ test('mobile nav opens, closes on pathname change, and returns focus', async () 
     await waitFor(nav.window, () => !drawer(nav.document), 'drawer closes after pathname change')
     await waitFor(nav.window, () => nav.document.activeElement?.id === nav.triggerId, 'focus returns to the menu trigger')
     assert.equal(nav.trigger.getAttribute('aria-expanded'), 'false')
+    await waitFor(nav.window, () => nav.document.body.style.overflow !== 'hidden', 'body scroll lock is released')
+  } finally {
+    await nav.teardown()
+  }
+})
+
+test('mobile nav returns focus when a pathname change remounts the header', async () => {
+  const nav = await setupNav()
+  try {
+    await openDrawer(nav)
+    assert.equal(nav.trigger.getAttribute('aria-expanded'), 'true')
+    await waitFor(nav.window, () => nav.document.body.style.overflow === 'hidden', 'body scroll locks while open')
+
+    await nav.remount('/learn/1')
+    await waitFor(nav.window, () => !drawer(nav.document), 'drawer is gone after the header remounts')
+    await waitFor(nav.window, () => nav.document.activeElement?.id === nav.triggerId, 'focus returns to the remounted menu trigger')
+    const remountedTrigger = nav.document.getElementById(nav.triggerId)
+    assert.equal(remountedTrigger.getAttribute('aria-expanded'), 'false')
     await waitFor(nav.window, () => nav.document.body.style.overflow !== 'hidden', 'body scroll lock is released')
   } finally {
     await nav.teardown()
