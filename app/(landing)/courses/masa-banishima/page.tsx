@@ -2,7 +2,7 @@
 import type {Metadata} from 'next'
 import {LandingExperience} from './_components/experience'
 import {LandingNav} from './_components/LandingNav'
-import {landingAsset, landingCanonical, landingDescription, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible} from '../../../../landing/site'
+import {landingAsset, landingCanonical, landingDescription, landingPriceLabel, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible} from '../../../../landing/site'
 
 const canonical = landingCanonical()
 const image = landingOriginAsset()
@@ -65,7 +65,7 @@ export default function MasaBanishimaLanding() {
               <h1 id="title">כניסה לשקט דרך הנשימה</h1>
               <p className="hero-sub">אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין.</p>
               <a className="button primary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
-              <a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>
+              <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><span className="cta-price">{landingPriceLabel}</span></span>
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a> : null}
             </div>
             <div className="hero-visual">
@@ -189,7 +189,7 @@ export default function MasaBanishimaLanding() {
               <details><summary>המפגשים מוקלטים או חיים?</summary><p>המפגשים מתקיימים בשידור חי אונליין. עדיין לא נקבע אם יהיו הקלטות.</p></details>
               <details><summary>מה מקבלים לתרגול ביום שאחרי?</summary><p>הסבר על שימוש בנשימה במהלך היום, כדי שתוכל לנסות לחזור אליה גם מחוץ למפגש. בשלב הזה התרגול בין הערבים מתמקד בנשימה בלבד.</p></details>
               <details><summary>מה אם אני רוצה לעצור באמצע?</summary><p>ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי.</p></details>
-              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>ההרשמה פתוחה. המחיר 520 ₪, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p></details>
+              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p></details>
             </div>
           </div>
         </section>
@@ -197,7 +197,7 @@ export default function MasaBanishimaLanding() {
         <section className="details" id="details" aria-labelledby="details-title">
           <div className="frame close-grid">
             <div data-reveal><p className="label"><span className="pin"></span> המחזור השני</p><h2 id="details-title">מסע <em>בנשימה</em></h2><p>שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין, עם דרך להמשיך לתרגל גם למחרת.</p></div>
-            <div className="status" data-reveal><span className="badge"><span className="pin"></span> ההרשמה פתוחה</span><p>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><div className="share-panel" aria-labelledby="share-title">
+            <div className="status" data-reveal><span className="badge"><span className="pin"></span> ההרשמה פתוחה</span><p>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p><span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><span className="cta-price">{landingPriceLabel}</span></span><div className="share-panel" aria-labelledby="share-title">
               <p id="share-title" className="share-title">שתפו את מסע בנשימה</p>
               <div className="share-actions" role="group" aria-label="אפשרויות שיתוף">
                 <a className="share-action share-whatsapp" data-whatsapp href={shareWhatsApp} target="_blank" rel="noopener noreferrer">שיתוף בוואטסאפ <span aria-hidden="true">↗</span></a>

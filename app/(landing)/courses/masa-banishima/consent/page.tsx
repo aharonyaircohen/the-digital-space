@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {marketingOptInWording} from '../../../../../landing/marketing-opt-in'
-import {consentSubmitPath, landingAsset, landingPath, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
+import {consentSubmitPath, landingAsset, landingPath, landingPriceLabel, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
 import {LearnerThemeControl} from '../../../../(learner)/_components/learner-theme'
 
 export const metadata: Metadata = {
@@ -56,7 +56,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
             <input type="text" name="scholarshipCode" autoComplete="off" dir="ltr" maxLength={40} spellCheck={false} />
             <span className="consent-hint">{scholarshipFieldHint}</span>
           </label>
-          <button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button>
+          <div className="consent-cta"><button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button><span className="cta-price">{landingPriceLabel}</span></div>
         </form>
       </section>
     </main>

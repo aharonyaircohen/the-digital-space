@@ -16,5 +16,9 @@
 .consent-form input[type=checkbox]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .consent-optional{font-weight:400;color:#b9c7b9}
 .consent-form .button{justify-self:start;margin-block-start:.4rem}
+.consent-cta{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+.consent-cta .button{margin-block-start:.4rem}
+.cta-price{font-size:1rem;font-weight:700;color:var(--gold);white-space:nowrap}
+[data-light] .cta-price{color:var(--terra)}
 .consent-hint{font-weight:400;color:#b9c7b9;font-size:.92rem}
 .welcome-whatsapp{margin-block-start:1.2rem}
