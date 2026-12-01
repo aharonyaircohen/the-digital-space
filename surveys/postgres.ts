@@ -136,10 +136,13 @@ const lockedFields = ['surveyQuestions', 'surveyQuestionsAfter', 'surveyBeforeTi
   'surveyAfterSubmitLabel']
 
 export async function lockSurveyEdits(req: PayloadRequest, original: {id: number}, data: Record<string, unknown>) {
-  const toggleOff = data.surveyEnabled === false || data.surveyClosingEnabled === false
-  if (!lockedFields.some(field => field in data) && !toggleOff) return
+  const touchesToggle = 'surveyEnabled' in data || 'surveyClosingEnabled' in data
+  if (!lockedFields.some(field => field in data) && !touchesToggle) return
   const {rows: [row]} = await req.payload.db.pool.query<Survey>(configuration, [original.id])
   if (!row?.locked) return
+  // Match the DB trigger: only true -> false turns a stage off; an unchanged draft is allowed.
+  const toggleOff = (data.surveyEnabled === false && row.survey_enabled === true)
+    || (data.surveyClosingEnabled === false && row.survey_closing_enabled === true)
   if (toggleOff) {
     throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }

@@ -40,6 +40,15 @@ test('survey validates types and refuses non-learners and disabled users', () =>
   assert.ok(!surveyLearner({role: 'admin'}))
   assert.ok(!surveyLearner(null))
 })
+test('a draft opening survey rejects new submissions while the closing survey stays open', () => {
+  const state = {beforeResolved: false, afterSubmitted: false, showBefore: false, allowSkip: false, showAfter: true}
+  assert.equal(submissionStatus(state, 'before', false), 'forbidden')
+  assert.equal(submissionStatus(state, 'before', true), 'forbidden')
+  assert.equal(submissionStatus(state, 'after', false), 'new')
+  assert.equal(submissionStatus({...state, beforeResolved: true}, 'before', false), 'replay')
+  assert.equal(submissionStatus({...state, showBefore: true}, 'after', false), 'forbidden')
+})
+
 test('once-ever event key is stable across retries and scoped by stage, learner and course', () => {
   const first = surveyEvent('before', 1, 2)
   assert.deepEqual(first, {type: 'survey_before_submitted', key: 'survey_before_submitted:1:2'})

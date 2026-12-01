@@ -384,6 +384,12 @@ try {
     await writeProgress(db, a1, c1.id, l1.id, 'complete')
     const s1After = await readLearnerSurvey(db, a1.id, c1.id)
     assert.equal(s1After?.showAfter, false)
+    // A real opening answer locks edits, but keeping closing in draft is not a toggle-off.
+    await payload.update({collection: 'courses', id: c1.id, data: {
+      surveyEnabled: true, surveyClosingEnabled: false,
+      surveyQuestions: structuredClone(questions), surveyQuestionsAfter: [],
+    }})
+    await assert.rejects(payload.update({collection: 'courses', id: c1.id, data: {surveyEnabled: false}}), /לא ניתן לכבות/)
   }
 
   {
@@ -400,6 +406,16 @@ try {
     assert.equal(s2.showAfter, true)
     const readable2 = await readableLessonCourses(db, a2.id)
     assert.ok(readable2.includes(c2.id))
+    assert.equal(await submitSurvey(db, a2, c2.id, 'before', {skip: false, answers: [2, ''], version: s2.versions.before}), 'forbidden')
+    const {rows: [opening]} = await db.query("SELECT count(*)::int AS n FROM survey_responses WHERE user_id=$1 AND course_id=$2 AND stage='before'", [a2.id, c2.id])
+    assert.equal(opening.n, 0, 'a draft opening survey must not create a response')
+    assert.equal(await submitSurvey(db, a2, c2.id, 'after', {skip: false, answers: [4, ''], version: s2.versions.after}), 'ok')
+    // A real closing answer locks edits, but an unchanged draft opening toggle is still allowed.
+    await payload.update({collection: 'courses', id: c2.id, data: {
+      surveyEnabled: false, surveyClosingEnabled: true,
+      surveyQuestions: structuredClone(questions), surveyQuestionsAfter: [],
+    }})
+    await assert.rejects(payload.update({collection: 'courses', id: c2.id, data: {surveyClosingEnabled: false}}), /לא ניתן לכבות/)
   }
 
   {

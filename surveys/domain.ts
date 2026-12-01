@@ -118,6 +118,7 @@ export function submissionStatus(
   state: ReturnType<typeof surveyGates> & {beforeResolved: boolean; afterSubmitted: boolean}, stage: Stage, skip: boolean,
 ) {
   if (stage === 'before' ? state.beforeResolved : state.afterSubmitted) return 'replay'
+  if (stage === 'before' && !state.showBefore) return 'forbidden'
   if (stage === 'after' && (!state.showAfter || state.showBefore)) return 'forbidden'
   if (skip && (stage !== 'before' || !state.allowSkip)) return 'forbidden'
   return 'new'
