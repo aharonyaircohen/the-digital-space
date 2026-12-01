@@ -15,6 +15,7 @@ test('tokens.css defines the shared U2 custom properties', () => {
     '--gold', '--on-gold', '--water', '--green', '--terra', '--focus', '--focus-on-paper',
     '--font-heading', '--font-body', '--fs-h1', '--header-h', '--header-h-shrunk',
     '--r-md', '--r-pill', '--sh-header', '--ease', '--t-med',
+    '--reading', '--lh-body',
   ]) {
     assert.match(tokens, new RegExp(name.replace(/-/g, '\\-') + '\\s*:'))
   }

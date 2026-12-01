@@ -44,15 +44,22 @@ function LessonContent({
     <PortalFrame signedIn courseLabel={course.title}>
       <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
-      <Stack spacing={2}>
+      <Stack sx={{ gap: 'var(--s-5)' }}>
         <Card component="article" variant="outlined">
-          <CardContent sx={{ p: { xs: 2.5, sm: 4 }, '& p:first-of-type': { mt: 0 }, '& p': { lineHeight: 1.8 }, '& pre': { whiteSpace: 'pre-wrap' }, '& img': { maxWidth: '100%' } }}>
+          <CardContent sx={{
+            p: { xs: 'var(--s-5)', sm: 'var(--s-6)' },
+            maxWidth: 'var(--reading)', mx: 'auto',
+            '& p:first-of-type': { mt: 0 },
+            '& p, & li': { lineHeight: 'var(--lh-body)' },
+            '& pre': { whiteSpace: 'pre-wrap' },
+            '& img': { maxWidth: '100%' },
+          }}>
             {lesson.body && <RichText data={lesson.body} />}
           </CardContent>
         </Card>
         {pdfHref && media && <Card variant="outlined">
-          <CardContent>
-            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+          <CardContent sx={{ p: { xs: 'var(--s-5)', sm: 'var(--s-6)' } }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 'var(--s-4)', alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
               <div>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>חומר עזר לשיעור</Typography>
                 <Typography color="text.secondary"><bdi>{media.filename}</bdi></Typography>
@@ -62,14 +69,14 @@ function LessonContent({
           </CardContent>
         </Card>}
         <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
-        {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 1 }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
+        {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 'var(--s-4)' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 'var(--s-4)' }}>
             {adjacent.map(({ lesson: neighbor, label, key }) => (
               <Card key={key} variant="outlined">
-                <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                <CardContent sx={{ p: 'var(--s-4)', '&:last-child': { pb: 'var(--s-4)' } }}>
                   <LearnerButton variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
                     aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</LearnerButton>
-                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 0.75, textAlign: 'center' }}>
+                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 'var(--s-2)', textAlign: 'center' }}>
                     {neighbor.title}
                   </Typography>
                 </CardContent>

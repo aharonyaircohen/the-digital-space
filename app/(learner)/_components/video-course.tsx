@@ -307,17 +307,20 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     </Box>}
     <Box component="section" sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
-        sx={{ fontSize: { xs: 18, sm: 22 }, mb: 1, fontWeight: 800, scrollMarginBlockStart: 12 }}>
+        sx={{
+          fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500,
+          lineHeight: 'var(--lh-heading)', mb: 'var(--s-3)', scrollMarginBlockStart: 'var(--s-3)',
+        }}>
         {selected.title}
       </Typography>
-      <Stack direction="row" sx={{ gap: 1, alignItems: 'center', mb: 1 }}>
-        <Typography variant="body2" color="text.secondary">שיעור {number} מתוך {available.length}</Typography>
+      <Stack direction="row" sx={{ gap: 'var(--s-3)', alignItems: 'center', mb: 'var(--s-4)' }}>
+        <Typography variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>שיעור {number} מתוך {available.length}</Typography>
         <Button aria-haspopup="dialog" aria-expanded={lessonsOpen && !desktop} ref={lessonsTrigger}
           variant="outlined" disabled={!ready} onClick={() => { restoreLesson.current = false; setLessonsOpen(true) }}
           sx={{ minHeight: 44, display: { xs: 'inline-flex', md: 'none' } }}>שיעורים</Button>
       </Stack>
       <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
-        aspectRatio: '16 / 9', borderRadius: 2 }}>
+        aspectRatio: '16 / 9', borderRadius: 'var(--r-md)' }}>
       {active ? (
         <>
           <YouTubePlayer key={selected.id} courseId={courseId} lessonId={selected.id} videoId={selected.videoId}
@@ -375,7 +378,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           </Stack>
       )}
       </Box>
-      {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+      {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 'var(--s-3)', fontSize: 'var(--fs-small)' }}>
         הסרטון לא מתנגן?{' '}
         <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} target="_blank" rel="noopener noreferrer">
           פתיחה ב־YouTube (לשונית חדשה)
@@ -385,17 +388,17 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         onSummary={setSummary}
         onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}
       {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
-        mt: 1.5, alignItems: { xs: 'start', sm: 'center' }, gap: { xs: 0.5, sm: 1.25 },
+        mt: 'var(--s-5)', alignItems: { xs: 'start', sm: 'center' }, gap: 'var(--s-3)',
       }}>
         <Button ref={nextLessonButton} type="button" variant="contained" disableElevation disabled={!ready}
           aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
           לשיעור הבא
         </Button>
-        <Typography id={`${uid}-next-title`} component="span" variant="body2" color="text.secondary">
+        <Typography id={`${uid}-next-title`} component="span" variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>
           {nextLesson.title}
         </Typography>
       </Stack>}
-      <Box sx={{ mt: 2 }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
+      <Box sx={{ mt: 'var(--s-6)' }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
     </Box>
 
     <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}
