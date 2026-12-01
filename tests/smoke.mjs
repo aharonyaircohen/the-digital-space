@@ -426,7 +426,7 @@ if (token) {
   const deep = await fetch(deepUrl, {headers:{authorization:'Bearer ' + token}})
   assert.equal(deep.status, 503, 'Dev schema push has no current migration ledger')
   assert.deepEqual(await deep.json(), {status:'degraded', database:'ok',
-    migrations:'unverified_or_stale', outbox:null, emails:null, lastRun:null, r2:'ok'})
+    migrations:'unverified_or_stale', migrationExtras:[], outbox:null, emails:null, lastRun:null, r2:'ok'})
 }
 console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')
 
