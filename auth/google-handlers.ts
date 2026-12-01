@@ -1,7 +1,22 @@
 import type { JWTPayload } from 'jose'
 import { googleCallbackPath, learnerReturn, type GoogleConfig } from './google-config.ts'
-import { attemptLifetime, googleAttemptCookie, googleSessionCookie, isOpaque, oauthProof, opaque, requestCookie, sameNonce, secureCookie, sessionLifetime } from './google-tokens.ts'
+import {
+  attemptLifetime,
+  deniedLifetime,
+  googleAttemptCookie,
+  googleDeniedCookie,
+  googleSessionCookie,
+  isOpaque,
+  oauthProof,
+  opaque,
+  requestCookie,
+  sameNonce,
+  secureCookie,
+  sessionLifetime,
+  signDeniedValue,
+} from './google-tokens.ts'
 import type { Identity } from './learner-identity.ts'
+import { maskEmail } from '../app/(learner)/_components/auth-notices.ts'
 
 type Store = {
   createAttempt(browser: string, state: string, next: string, previous: string | null): Promise<void>
@@ -57,9 +72,13 @@ export function buildGoogleHandlers(deps: Dependencies) {
     async callback(req: Request) {
       const cfg = deps.config()
       if (!cfg) return missing()
-      const fail = (outcome: string, notice = 'google_retry') => {
+      const fail = (outcome: string, notice = 'google_retry', maskedEmail: string | null = null) => {
         deps.audit(outcome, req)
-        return redirect(cfg.origin + '/login?notice=' + notice, [expiredAttempt])
+        const cookies = [expiredAttempt]
+        if (notice === 'google_denied' && maskedEmail) {
+          cookies.push(secureCookie(googleDeniedCookie, signDeniedValue(maskedEmail, cfg.clientSecret), deniedLifetime))
+        }
+        return redirect(cfg.origin + '/login?notice=' + notice, cookies)
       }
       try {
         const query = new URL(req.url).searchParams
@@ -76,8 +95,10 @@ export function buildGoogleHandlers(deps: Dependencies) {
         const claims = await deps.verify(await deps.exchange(code, verifier, cfg), cfg.clientID)
         if (claims.aud !== cfg.clientID || typeof claims.sub !== 'string' ||
           !/^[A-Za-z0-9_-]{1,255}$/.test(claims.sub) || !sameNonce(claims.nonce, nonce)) return fail('token_invalid')
+        const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
+        const maskedEmail = email ? maskEmail(email) : null
         const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash)
-        if ('reason' in learner) return fail(learner.reason, 'google_denied')
+        if ('reason' in learner) return fail(learner.reason, 'google_denied', maskedEmail)
         const next = learnerReturn(attempt.next)
         const canAccess = next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
         deps.audit(canAccess ? 'login_ok' : 'login_no_access', req)

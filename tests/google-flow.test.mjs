@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { googleConfig, learnerReturn } from '../auth/google-config.ts'
 import { buildGoogleHandlers } from '../auth/google-handlers.ts'
-import { oauthProof } from '../auth/google-tokens.ts'
+import { oauthProof, verifyDeniedValue, googleDeniedCookie } from '../auth/google-tokens.ts'
 import { mediaDisposition } from '../auth/media-disposition.ts'
 
 const origin = 'https://courses.example.com'
@@ -126,7 +126,20 @@ test('invalid nonce fails before identity resolution, and refusal logs reason wi
     const {state, cookie} = await proof.start()
     const response = await proof.callback(state, cookie)
     assert.equal(response.headers.get('location'), origin + '/login?notice=' + notice)
-    assert.equal(response.headers.getSetCookie().length, 1)
+    const setCookies = response.headers.getSetCookie()
+    if (notice === 'google_denied') {
+      // Denied responses must set the short-lived denied cookie with masked email
+      assert.ok(setCookies.some(c => c.startsWith(googleDeniedCookie + '=')), 'denied cookie must be set')
+      const deniedCookie = setCookies.find(c => c.startsWith(googleDeniedCookie + '='))
+      assert.ok(deniedCookie, 'denied cookie must be present')
+      const cookieValue = deniedCookie.split(';')[0].split('=')[1]
+      const masked = verifyDeniedValue(cookieValue, config.clientSecret)
+      assert.equal(masked, 'le***@example.com', 'cookie must contain masked email, not raw')
+      // Location header must not contain raw email
+      assert.doesNotMatch(response.headers.get('location'), /learner@example\.com/)
+    } else {
+      assert.equal(setCookies.length, 1)
+    }
     assert.deepEqual(proof.audit, [reason])
     if (options.wrongNonce) assert.equal(proof.signIns(), 0)
   }

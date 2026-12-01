@@ -2,8 +2,10 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 
 export const googleAttemptCookie = '__Host-tds-google-attempt'
 export const googleSessionCookie = '__Host-tds-google-session'
+export const googleDeniedCookie = '__Host-tds-google-denied'
 export const attemptLifetime = 300
 export const sessionLifetime = 6 * 60 * 60
+export const deniedLifetime = 300
 export const opaque = () => randomBytes(32).toString('base64url')
 export const isOpaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{43}$/.test(value)
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -24,4 +26,25 @@ export function requestCookie(request: Pick<Request, 'headers'>, name: string): 
 }
 export function secureCookie(name: string, value: string, age: number) {
   return `${name}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`
+}
+
+export function signDeniedValue(value: string, secret: string): string {
+  const b64Value = Buffer.from(value).toString('base64url')
+  const signature = createHmac('sha256', secret).update(b64Value).digest('base64url')
+  return b64Value + '.' + signature
+}
+
+export function verifyDeniedValue(signedValue: string, secret: string): string | null {
+  const periodIndex = signedValue.lastIndexOf('.')
+  if (periodIndex <= 0) return null
+  const b64Value = signedValue.substring(0, periodIndex)
+  const signature = signedValue.substring(periodIndex + 1)
+  const expected = createHmac('sha256', secret).update(b64Value).digest('base64url')
+  if (Buffer.from(signature).length !== Buffer.from(expected).length) return null
+  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null
+  try {
+    return Buffer.from(b64Value, 'base64url').toString('utf8')
+  } catch {
+    return null
+  }
 }

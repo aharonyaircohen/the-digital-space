@@ -14,8 +14,14 @@ test('staging and local robots disallow every agent', () => {
   assert.deepEqual(robotsPolicy(local), disallowAll)
 })
 
-test('production robots keeps the existing permissive indexing policy', () => {
-  assert.deepEqual(robotsPolicy(production), {rules: [{userAgent: '*', allow: '/'}]})
+test('production robots disallows private and learner areas', () => {
+  const policy = robotsPolicy(production)
+  assert.deepEqual(policy, {
+    rules: [{
+      userAgent: '*',
+      disallow: ['/admin', '/api', '/learn', '/login', '/emails'],
+    }],
+  })
 })
 
 test('the Next.js robots route uses the shared policy', () => {
@@ -24,7 +30,12 @@ test('the Next.js robots route uses the shared policy', () => {
     process.env.APP_ENV = 'staging'
     assert.deepEqual(robots(), disallowAll)
     process.env.APP_ENV = 'production'
-    assert.deepEqual(robots(), {rules: [{userAgent: '*', allow: '/'}]})
+    assert.deepEqual(robots(), {
+      rules: [{
+        userAgent: '*',
+        disallow: ['/admin', '/api', '/learn', '/login', '/emails'],
+      }],
+    })
   } finally {
     if (previous === undefined) delete process.env.APP_ENV
     else process.env.APP_ENV = previous
