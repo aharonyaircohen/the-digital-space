@@ -38,3 +38,7 @@ export function isCurrentCourse(pathname: string, courseId: number): boolean {
 export function isCurrentCoursesHome(pathname: string): boolean {
   return pathname === '/learn'
 }
+
+export function isCurrentAccount(pathname: string): boolean {
+  return pathname === '/account'
+}

@@ -101,6 +101,7 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
                   slotProps={{ paper: { sx: { bgcolor: 'var(--paper)', color: 'var(--ink)', minWidth: 200, mt: 1 } } }}>
                   <MenuItem disabled sx={{ opacity: '1 !important', whiteSpace: 'normal', fontWeight: 700 }}>{name || 'חשבון'}</MenuItem>
                   <MenuItem component={NextLink} href="/learn" onClick={() => setMenu(null)}>הקורסים שלי</MenuItem>
+                  <MenuItem component={NextLink} href="/account" onClick={() => setMenu(null)}>החשבון שלי</MenuItem>
                   <MenuItem onClick={() => { setMenu(null); void logout() }}>יציאה</MenuItem>
                 </Menu>
               </Stack>
