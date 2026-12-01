@@ -24,6 +24,7 @@ import * as migration_20261130_064500_lesson_playback_position from './20261130_
 import * as migration_20261130_173000_user_test_flag from './20261130_173000_user_test_flag';
 import * as migration_20261201_090000_lesson_duration_seconds from './20261201_090000_lesson_duration_seconds';
 import * as migration_20261201_091500_email_job_heartbeats from './20261201_091500_email_job_heartbeats';
+import * as migration_20261201_120000_survey_closing_toggle from './20261201_120000_survey_closing_toggle';
 
 export const migrations = [
   {
@@ -155,5 +156,10 @@ export const migrations = [
     up: migration_20261201_091500_email_job_heartbeats.up,
     down: migration_20261201_091500_email_job_heartbeats.down,
     name: '20261201_091500_email_job_heartbeats',
+  },
+  {
+    up: migration_20261201_120000_survey_closing_toggle.up,
+    down: migration_20261201_120000_survey_closing_toggle.down,
+    name: '20261201_120000_survey_closing_toggle',
   },
 ];

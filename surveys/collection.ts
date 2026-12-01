@@ -22,12 +22,15 @@ const afterQuestionsValidate = (value: unknown) => validQuestionsOrEmpty(value)
   || 'שאלות הסיום, אם הוזנו, צריכות להיות 1–20 שאלות, כולל לפחות שאלת דירוג אחת.'
 
 export const surveyCourseFields: Field[] = [
-  {name: 'surveyEnabled', type: 'checkbox', label: 'הפעלת סקר בקורס', defaultValue: false,
-    admin: {description: 'הפעלת הסקר בקורס עם לומדים רשומים תציג גם להם את סקר הפתיחה לפני הגישה הבאה לשיעורים, אפילו אם כבר התחילו את הקורס.'}},
+  {name: 'surveyEnabled', type: 'checkbox', label: 'סקר פתיחה: פעיל / טיוטה', defaultValue: false,
+    admin: {description: 'כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.'}},
+  {name: 'surveyClosingEnabled', type: 'checkbox', label: 'סקר סיום: פעיל / טיוטה', defaultValue: false,
+    admin: {description: 'כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.'}},
   {name: 'surveyRequired', type: 'checkbox', label: 'חובה לפני תחילת הקורס', defaultValue: true,
     admin: {description: 'אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.'}},
-  {name: 'surveyAfterOpensAt', type: 'date', label: 'פתיחת סקר הסיום לכל הלומדים', admin: {date: {pickerAppearance: 'dayAndTime'},
-    description: 'אופציונלי. מהמועד הזה סקר הסיום פתוח לכל לומד רשום, גם בלי להשלים את הקורס. השלמת הקורס ממשיכה לפתוח אותו כרגיל.'}},
+  // Later cleanup may drop the unused surveyAfterOpensAt column; keep DB values and do not use it in runtime logic.
+  {name: 'surveyAfterOpensAt', type: 'date', label: 'פתיחת סקר הסיום לכל הלומדים',
+    admin: {hidden: true, readOnly: true, date: {pickerAppearance: 'dayAndTime'}}},
   {name: 'surveyBeforeTitle', type: 'text', label: 'כותרת סקר הפתיחה', maxLength: 120},
   {name: 'surveyBeforeIntro', type: 'textarea', label: 'טקסט פתיחה (סקר פתיחה)', maxLength: 2000},
   {name: 'surveyBeforeThanks', type: 'textarea', label: 'הודעת תודה (סקר פתיחה)', maxLength: 2000},
