@@ -270,6 +270,45 @@ test('test send uses the configured portal for course and unsigned unsubscribe l
   }
 })
 
+test('test send adds survey preview query only to opening and closing survey CTAs', async () => {
+  const sent = []
+  const provider = {name: 'log', dryRun: true, async send(email) { sent.push(email); return {ok: true, messageId: null} }}
+  const makeStore = key => ({
+    async loadTemplate(id) {
+      if (id !== 12) return null
+      return {...template, key, ctaUrl: '{{courseUrl}}/survey'}
+    },
+    async reserveAttempt() { return 1 },
+    async finalizeAttempt() {},
+  })
+  const config = {enabled: true, extraRecipients: []}
+  const input = {templateId: 12, to: admin.email, admin}
+
+  for (const [key, preview] of [['opening-survey', 'before'], ['closing-survey', 'after']]) {
+    const result = await sendTestEmail({config, store: makeStore(key), provider, input})
+    assert.equal(result.status, 200)
+    const email = sent.at(-1)
+    const href = `https://portal.test.invalid/learn/3/survey?preview=${preview}`
+    assert.match(email.subject, /^\[ניסיון\] /)
+    assert.match(email.html, new RegExp(href.replace(/[?]/g, '\\?')))
+    assert.match(email.text, new RegExp(href.replace(/[?]/g, '\\?')))
+  }
+
+  const welcome = await sendTestEmail({config, store: memoryStore(), provider, input})
+  assert.equal(welcome.status, 200)
+  const welcomeEmail = sent.at(-1)
+  assert.match(welcomeEmail.html, /href="https:\/\/portal\.test\.invalid\/learn\/3"/)
+  assert.doesNotMatch(welcomeEmail.html, /preview=before|preview=after/)
+  assert.doesNotMatch(welcomeEmail.text, /preview=before|preview=after/)
+
+  const external = {...template, key: 'opening-survey', ctaUrl: 'https://evil.example/learn/3/survey'}
+  const externalStore = {async loadTemplate() { return external }, async reserveAttempt() { return 1 }, async finalizeAttempt() {}}
+  await sendTestEmail({config, store: externalStore, provider, input})
+  const externalEmail = sent.at(-1)
+  assert.match(externalEmail.html, /https:\/\/evil\.example\/learn\/3\/survey"/)
+  assert.doesNotMatch(externalEmail.html, /preview=before/)
+})
+
 test('test send with a missing or invalid origin returns 503 before reserving or sending', async () => {
   const store = memoryStore()
   const provider = {name: 'log', dryRun: true, async send() { assert.fail('provider must not be called') }}
