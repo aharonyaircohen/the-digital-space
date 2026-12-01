@@ -53,6 +53,9 @@ try {
   const second = await lesson(course.id, 2)
   const hidden = await lesson(course.id, 3, 'draft')
   const ordering = await lesson(course.id, 4)
+  const future = await lesson(course.id, 5)
+  const emptyVideo = await lesson(course.id, 6)
+  const invalidVideo = await lesson(course.id, 7)
   const otherLesson = await lesson(other.id, 1)
 
   const enrolled = await enrollStudent(db, {
@@ -86,16 +89,31 @@ try {
   const events = async (userId: number) => (await db.query(
     'SELECT count(*)::int AS total FROM domain_events WHERE user_id=$1', [userId],
   )).rows[0].total as number
+  const assertDenied = async (learner: typeof actor, requestedCourseId: number, lessonId: number) => {
+    const progressRows = async () => (await db.query(
+      'SELECT * FROM lesson_progress WHERE user_id=$1 AND lesson_id=$2', [learner.id, lessonId],
+    )).rows
+    const before = await progressRows()
+    assert.equal(await writePlaybackPosition(db, learner, requestedCourseId, lessonId, 120, captured(8000)), null)
+    assert.deepEqual(await progressRows(), before, 'denial must neither insert nor change any progress column')
+  }
 
   // The course is still a draft, so even the enrolled learner cannot save.
-  assert.equal(await writePlaybackPosition(db, actor, course.id, first.id, 120, captured(0)), null)
+  await assertDenied(actor, course.id, first.id)
   await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
   await payload.update({collection: 'courses', id: other.id, data: {state: 'published'}})
+  // Synthetic legacy/editor data: bypass validation to exercise the write boundary.
+  await db.query("UPDATE lessons SET publish_at=now() + interval '1 day' WHERE id=$1", [future.id])
+  await db.query("UPDATE lessons SET youtube_url='' WHERE id=$1", [emptyVideo.id])
+  await db.query("UPDATE lessons SET youtube_url='https://example.invalid/watch?v=invalid' WHERE id=$1", [invalidVideo.id])
 
-  assert.equal(await writePlaybackPosition(db, {id: noGrant.studentId!, role: 'learner'}, course.id, first.id, 120, captured(0)), null)
+  await assertDenied({id: noGrant.studentId!, role: 'learner'}, course.id, first.id)
   assert.equal(await writePlaybackPosition(db, {...actor, role: 'admin'}, course.id, first.id, 120, captured(0)), null)
-  assert.equal(await writePlaybackPosition(db, actor, course.id, hidden.id, 120, captured(0)), null)
-  assert.equal(await writePlaybackPosition(db, actor, course.id, otherLesson.id, 120, captured(0)), null)
+  for (const deniedLesson of [hidden, future, emptyVideo, invalidVideo, otherLesson]) {
+    assert.equal(await row(actor.id, deniedLesson.id), undefined)
+    await assertDenied(actor, course.id, deniedLesson.id)
+    assert.equal(await row(actor.id, deniedLesson.id), undefined)
+  }
   for (const invalid of [-1, 1.5, 43_201, Number.NaN]) {
     assert.equal(await writePlaybackPosition(db, actor, course.id, first.id, invalid, captured(0)), null)
   }
@@ -112,6 +130,7 @@ try {
   assert.ok(opened.last_viewed_at)
   assert.equal(opened.completed_at, null)
   assert.equal(await events(actor.id), beforeEvents, 'a position write does not insert a domain event')
+  await assertDenied(actor, other.id, first.id)
 
   const firstSnapshot = await releasedLessonProgressSnapshot(db, actor.id, [course.id])
   assert.equal(lessonPlaybackSeconds(firstSnapshot.lessons).get(first.id), 125)
@@ -212,8 +231,33 @@ try {
   assert.equal((await readLearnerSurvey(db, surveyActor.id, surveyCourse.id))?.showBefore, false)
   await assertPosition(surveyActor, surveyCourse.id, surveyLesson.id, 30, captured(6000), 30)
 
+  // Revocation blocks both new rows and changes to previously saved positions.
+  await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [peerActor.id, course.id])
+  await assertDenied(peerActor, course.id, ordering.id)
+  await assertDenied(peerActor, course.id, first.id)
+  const revokedSnapshot = await releasedLessonProgressSnapshot(db, peerActor.id, [course.id])
+  assert.equal(lessonPlaybackSeconds(revokedSnapshot.lessons).size, 0)
+  const unenrolledSnapshot = await releasedLessonProgressSnapshot(db, noGrant.studentId!, [course.id])
+  assert.equal(lessonPlaybackSeconds(unenrolledSnapshot.lessons).size, 0)
+
+  // A saved position becomes inaccessible if its lesson is scheduled or drafted.
+  await db.query("UPDATE lessons SET publish_at=now() + interval '1 day' WHERE id=$1", [second.id])
+  await db.query("UPDATE lessons SET state='draft' WHERE id=$1", [ordering.id])
+  await assertDenied(actor, course.id, second.id)
+  await assertDenied(actor, course.id, ordering.id)
+  const unreleasedSnapshot = await releasedLessonProgressSnapshot(db, actor.id, [course.id])
+  const releasedPositions = lessonPlaybackSeconds(unreleasedSnapshot.lessons)
+  assert.equal(releasedPositions.has(second.id), false)
+  assert.equal(releasedPositions.has(ordering.id), false)
+  assert.equal(releasedPositions.get(first.id), 200)
+
+  // Even a valid video URL is ineligible when the course is not a video course.
+  await db.query("UPDATE courses SET format='document' WHERE id=$1", [other.id])
+  await assertDenied(actor, other.id, otherLesson.id)
+  assert.equal(await row(actor.id, otherLesson.id), undefined)
+
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
-  assert.equal(await writePlaybackPosition(db, actor, course.id, first.id, 50, captured(7000)), null)
+  await assertDenied(actor, course.id, first.id)
 
   console.log('PASS playback position: nullable columns, capture-time ordering, learner-scoped writes, unchanged access gates, preserved completion and no events.')
 } finally {
