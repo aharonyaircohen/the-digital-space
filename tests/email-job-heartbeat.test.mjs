@@ -144,6 +144,15 @@ test('staging deep health passes with no worker heartbeat and overdue outbox, bu
   assert.equal(deepHealthOk({...staging, migrated: false, outbox: null, emails: null}, true), false)
 })
 
+test('a failed deep-health query is degraded even on staging, unlike a successfully empty heartbeat', () => {
+  const staging = {...healthy, lastRun: null, outbox: {dead: 0, overdue: 3}, queryFailed: false}
+  assert.equal(deepHealthOk(staging, true), true, 'an empty heartbeat from a successful read is allowed on staging')
+  assert.equal(deepHealthOk({...staging, queryFailed: true}, true), false,
+    'a failed read must not be mistaken for an empty heartbeat on staging')
+  assert.equal(deepHealthOk({...healthy, lastRun: freshRun(), queryFailed: true}), false,
+    'a failed read degrades production too, even with a fresh heartbeat')
+})
+
 test('extra ledger names are reported but do not make required migrations unverified', () => {
   const required = ['20261201_090000_lesson_duration_seconds', '20261201_091500_email_job_heartbeats']
   const extra = '20261127_202207_add_course_space_brand_preset'

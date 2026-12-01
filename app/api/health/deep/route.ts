@@ -42,6 +42,7 @@ export async function GET(request: Request) {
   let outbox: {pending: number; dead: number; overdue: number} | null = null
   let emails: {unknown: number; stuck: number; suppressed?: number} | null = null
   let lastRun: JobLastRun | null = null
+  let queryFailed = false
   try {
     const {db} = await getPayload({config})
     await db.pool.query(probe('SELECT 1'))
@@ -66,10 +67,11 @@ export async function GET(request: Request) {
       lastRun = await readJobHeartbeat(heartbeatReader)
     }
   } catch (error) {
+    queryFailed = true
     captureServerFailure(error, 'request')
   }
   const storage = await r2
-  const ok = deepHealthOk({database, migrated, outbox, emails, storage, lastRun}, isRenderStaging())
+  const ok = deepHealthOk({database, migrated, outbox, emails, storage, lastRun, queryFailed}, isRenderStaging())
   const status = ok ? 200 : 503
   opsLog('deep_health', id, status)
   return Response.json({status: ok ? 'ok' : 'degraded', database, migrations: migrated ? 'current' : 'unverified_or_stale',
