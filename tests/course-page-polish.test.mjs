@@ -170,3 +170,36 @@ test('video lesson title stays readable on narrow rows and never collapses lette
   // Title must not inherit the global anywhere wrap that caused vertical stacking.
   assert.doesNotMatch(video, /minWidth: 0, flex: 1, fontWeight: current \? 700 : 500/)
 })
+
+test('lesson reading and the video player use the shared type, spacing and radius tokens', () => {
+  const lessonPage = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
+  // The document body gets a comfortable measure and token line-height, not a magic 1.8.
+  assert.match(lessonPage, /maxWidth: 'var\(--reading\)'/)
+  assert.match(lessonPage, /lineHeight: 'var\(--lh-body\)'/)
+  assert.doesNotMatch(lessonPage, /lineHeight: 1\.8/)
+  assert.match(lessonPage, /var\(--s-[4-7]\)/)
+
+  const video = source('app/(learner)/_components/video-course.tsx')
+  // The player heading keeps its accessible name, ref and tabIndex but uses heading tokens.
+  assert.match(video, /ref=\{playerHeading\} id=\{/)
+  assert.match(video, /tabIndex=\{-1\}/)
+  assert.match(video, /fontFamily: 'var\(--font-heading\)'/)
+  assert.match(video, /fontSize: 'var\(--fs-h[23]\)'/)
+  assert.match(video, /lineHeight: 'var\(--lh-heading\)'/)
+  assert.doesNotMatch(video, /fontSize: \{ xs: 18, sm: 22 \}/)
+  assert.doesNotMatch(video, /fontWeight: 800/)
+  // Title, meta row, 16:9 player, helper, progress and next-lesson controls share tokens.
+  assert.match(video, /aspectRatio: '16 \/ 9', borderRadius: 'var\(--r-md\)'/)
+  assert.match(video, /mb: 'var\(--s-[3-6]\)'/)
+  assert.match(video, /mt: 'var\(--s-[3-6]\)'/)
+  assert.match(video, /gap: 'var\(--s-[3-6]\)'/)
+  assert.match(video, /fontSize: 'var\(--fs-small\)'/)
+
+  const progress = source('app/(learner)/_components/lesson-progress.tsx')
+  assert.match(progress, /my: 'var\(--s-[4-6]\)'/)
+
+  // The narrow-row title-wrap fix from #160 is unaffected.
+  assert.match(video, /minWidth: 'min\(100%, 8rem\)'/)
+  assert.match(video, /overflowWrap: 'normal'/)
+  assert.match(video, /wordBreak: 'normal'/)
+})

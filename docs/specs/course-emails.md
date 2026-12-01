@@ -4,6 +4,14 @@ Status: building on `feat/course-emails`. Not merged and not deployed. Sending i
 
 **Smoove is off.** Aharon had automations 280069 and 280071 paused at about 19:15 on 29.11.2026. There is no Smoove fallback. Until the portal sends, new payers get no welcome email (they still get the Grow receipt and the WhatsApp redirect).
 
+## Daily-email gate (requiresLesson)
+
+- A daily email (key matching `/^day-[1-9]\d*$/`) or an email with `requiresLesson` set waits for a released same-course lesson before it may send.
+- If `requires_lesson_id` is set: only that specific lesson, and only if it belongs to the same course and is released (`state=`published` and `publish_at` is `NULL` or in the past). Draft or future `publish_at` does not count.
+- If the key is day‑N and `requires_lesson_id` is unset: HOLD. The job retries next tick. If the window ends first, no `email_sends` row is created (not a suppression `skipped` send).
+- Welcome, reminder, opening-survey, closing-survey stay ungated unless `requires_lesson_id` is set.
+- The claim/eligibility SQL rechecks the lesson release, so a lesson cannot be unpublished between the batch read and the claim and still go out.
+
 ## Decisions
 
 - **Provider: Brevo**, through the transactional API (`POST /v3/smtp/email`). The free plan allows 300 emails a day. Cycle 2 needs about 50 × 17 emails over 8 days, with a peak of about 150 a day (welcome backlog, then daily plus reminder). It needs no paid plan, and the earlier decision (1, 16) already chose Brevo. The free plan may add Brevo branding to emails. Removing it requires a paid plan, which needs Aharon's approval.
