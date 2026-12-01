@@ -79,7 +79,7 @@ export function LessonProgress({courseId, lessonId, initial, onSummary, onStatus
     }
   }
 
-  return <Box component="section" aria-label="התקדמות בשיעור" sx={{my: 2}}>
+  return <Box component="section" aria-label="התקדמות בשיעור" sx={{my: 'var(--s-5)'}}>
     <ProgressMeter summary={summary} />
     <Button type="button" variant={complete ? 'outlined' : 'contained'} aria-busy={busy} disabled={busy} onClick={toggle} sx={{minHeight: 44}}>
       {complete ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}
