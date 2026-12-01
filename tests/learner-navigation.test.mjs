@@ -27,8 +27,9 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href=\{brandHref\}/)
   assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href="\/learn"/)
-  assert.match(header, /<MenuItem component=\{NextLink\} href="\/account"/)
-  assert.ok(header.includes('החשבון שלי'), 'the desktop avatar menu labels the account entry')
+  assert.match(header, /<MenuItem component=\{NextLink\} href=\{accountPageHref\}/)
+  assert.ok(header.includes('{accountNavLabel}'), 'the desktop avatar menu labels the account entry')
+  assert.match(header, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
   assert.doesNotMatch(header, /<MenuItem component="a" href="\/learn"/)
   assert.doesNotMatch(header, /<Link id=\{learnerDesktopCoursesId\} href=/)
   // Skip links and hash-only destinations stay plain anchors.
@@ -39,8 +40,9 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.match(nav, /<Button component=\{NextLink\} href="\/learn" aria-current=/)
   assert.match(nav, /<Button key=\{course.id\} component=\{NextLink\} href={`\/learn\/\$\{course.id\}`}/)
   assert.match(nav, /<Button component=\{NextLink\} href="\/learn\/preview"/)
-  assert.match(nav, /<Button component=\{NextLink\} href="\/account" aria-current=\{isCurrentAccount\(pathname\)/)
-  assert.ok(nav.includes('החשבון שלי'), 'the mobile drawer labels the account entry')
+  assert.match(nav, /<Button component=\{NextLink\} href=\{accountPageHref\} aria-current=\{isCurrentAccount\(pathname\)/)
+  assert.ok(nav.includes('{accountNavLabel}'), 'the mobile drawer labels the account entry')
+  assert.match(nav, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
   assert.doesNotMatch(nav, /<Button href="\/learn/)
   assert.match(nav, /<Button href="mailto:/)
 

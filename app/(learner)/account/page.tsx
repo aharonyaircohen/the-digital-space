@@ -105,14 +105,12 @@ export default async function AccountPage() {
         </Box>
       </Stack>
       <Stack spacing={2} sx={{ maxWidth: 680 }}>
-        <Card variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
+        <Card variant="outlined" sx={{ ...nightSurface }}>
           <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
-            <AuthHelpLine />
-          </CardContent>
-        </Card>
-        <Card variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
-          <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
-            <LogoutButton />
+            <Stack spacing={1.5}>
+              <AuthHelpLine />
+              <LogoutButton />
+            </Stack>
           </CardContent>
         </Card>
       </Stack>

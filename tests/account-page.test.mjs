@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { accountCopy } from '../app/(learner)/_components/account-copy.ts'
+import { accountCopy, accountNavLabel, accountPageHref } from '../app/(learner)/_components/account-copy.ts'
 import { isCurrentAccount } from '../app/(learner)/_components/learner-nav-identity.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -26,6 +26,22 @@ test('the /account page renders the read-only learner account from the shared lo
   assert.doesNotMatch(page, /the\.digital\.reality\.space@gmail\.com/)
   assert.match(page, /<LogoutButton \/>/)
   assert.doesNotMatch(page, /<LogoutButton iconOnly/)
+})
+
+test('the /account help line sits on a night surface card so its muted text keeps contrast', () => {
+  const page = source('app/(learner)/account/page.tsx')
+  const helpIndex = page.indexOf('<AuthHelpLine />')
+  assert.ok(helpIndex >= 0, 'the page renders the shared help line')
+  const cardIndex = page.lastIndexOf('<Card ', helpIndex)
+  assert.ok(cardIndex >= 0, 'the help line is wrapped in a card')
+  const cardTag = page.slice(cardIndex, helpIndex)
+  assert.match(cardTag, /nightSurface/, 'the wrapping card uses the night surface')
+  assert.match(page, /import \{ AuthHelpLine, nightSurface \} from '\.\.\/_components\/auth-card'/)
+  // The sign-out button shares the same night surface card.
+  const logoutIndex = page.indexOf('<LogoutButton />')
+  assert.ok(logoutIndex > helpIndex, 'the logout button follows the help line')
+  const logoutCardIndex = page.lastIndexOf('<Card ', logoutIndex)
+  assert.equal(logoutCardIndex, cardIndex, 'both controls live on the same night surface card')
 })
 
 test('the /account page shows the stored name and Google email read-only', () => {
@@ -64,6 +80,8 @@ test('the /account copy module owns the new Hebrew strings and documents the rea
   assert.equal(accountCopy.noCoursesTitle, 'עדיין אין לך קורסים פתוחים')
   assert.equal(accountCopy.noCoursesBody, 'אם נרשמת עם חשבון אחר, אפשר לצאת ולהתחבר אליו.')
   assert.equal(accountCopy.backToCourses, 'חזרה לקורסים שלי')
+  assert.equal(accountNavLabel, 'החשבון שלי')
+  assert.equal(accountPageHref, '/account')
   const copySource = source('app/(learner)/_components/account-copy.ts')
   // The read-only name decision is stated where the copy lives, for the PR body.
   assert.match(copySource, /read-only/)

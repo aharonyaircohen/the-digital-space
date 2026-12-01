@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import NextLink from 'next/link'
+import { accountNavLabel, accountPageHref } from './account-copy'
 import { avatarInitials, displayName, isCurrentAccount, isCurrentCourse, isCurrentCoursesHome, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
 
@@ -165,7 +166,7 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
         {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined}>
           כניסה לדוגמת דממה חיה
         </Button>}
-        <Button component={NextLink} href="/account" aria-current={isCurrentAccount(pathname) ? 'page' : undefined}>החשבון שלי</Button>
+        <Button component={NextLink} href={accountPageHref} aria-current={isCurrentAccount(pathname) ? 'page' : undefined}>{accountNavLabel}</Button>
         <Button href="mailto:the.digital.reality.space@gmail.com">עזרה ויצירת קשר</Button>
       </Stack>
       <Stack sx={{ flex: '0 0 auto', mt: 'auto', '& .MuiButton-root': { minHeight: 44, minWidth: 44 } }}>
