@@ -76,10 +76,12 @@ export function LandingExperience() {
     }
 
     const drift = document.querySelector('[data-drift]') as HTMLElement | null
+    const mast = document.querySelector('header.mast') as HTMLElement | null
     let ticking = false
     const update = () => {
       const delta = reduced.matches ? 0 : Math.min(460, Math.max(0, window.scrollY))
       drift?.style.setProperty('--drift', `${delta * 0.10}px`)
+      mast?.classList.toggle('is-scrolled', window.scrollY > 8)
       ticking = false
     }
     const onScroll = () => {
@@ -88,7 +90,7 @@ export function LandingExperience() {
         window.requestAnimationFrame(update)
       }
     }
-    if (drift) {
+    if (drift || mast) {
       window.addEventListener('scroll', onScroll, { passive: true })
       if (typeof reduced.addEventListener === 'function') reduced.addEventListener('change', update)
       update()

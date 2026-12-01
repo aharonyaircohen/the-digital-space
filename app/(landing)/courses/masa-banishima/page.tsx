@@ -64,7 +64,7 @@ export default function MasaBanishimaLanding() {
               </div>
               <h1 id="title">כניסה לשקט דרך הנשימה</h1>
               <p className="hero-sub">אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין.</p>
-              <a className="button primary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
+              <a className="button secondary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>
               <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><span className="cta-price">{landingPriceLabel}</span></span>
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">עוד מתלבטים? בואו לערב המבוא החינמי <span aria-hidden="true">↙</span></a> : null}
             </div>
