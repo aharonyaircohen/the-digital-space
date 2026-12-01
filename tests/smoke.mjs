@@ -222,7 +222,8 @@ assert.doesNotMatch(noticeHtml, /ניסית להיכנס עם/, 'no invented add
 
 const favicon = await query('/favicon.ico')
 assert.equal(favicon.status, 200)
-assert.ok((favicon.headers.get('content-length') || '0') > '0')
+const faviconBytes = new Uint8Array(await favicon.arrayBuffer())
+assert.ok(faviconBytes.length > 0, 'favicon body is not empty')
 assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.microsoft\.icon|png)/)
 
 // Guest GET / with manual redirect following (same pattern as other smoke redirect checks)
