@@ -11,7 +11,7 @@ const welcomePage = read('../app/(landing)/courses/masa-banishima/welcome/page.t
 const css = read('../public/courses/masa-banishima/design.css')
 
 // Top-level imports from landing/site.ts
-import { landingTagline, landingDescription, safetyWording } from '../landing/site.ts'
+import { landingPriceLabel, landingTagline, landingDescription, safetyWording } from '../landing/site.ts'
 
 // Helper to check order of sections in page.tsx
 function checkSectionOrder(source, markers) {
@@ -292,6 +292,36 @@ test('Yair note in guide section unchanged', () => {
 test('registration button labels unchanged', () => {
   assert.ok(page.includes('שמרו לי מקום <span aria-hidden="true">↗</span>'), 'Registration button label unchanged')
   assert.ok(page.includes('לפרטי האתגר <span aria-hidden="true">↙</span>'), 'Details button label unchanged')
+})
+
+test('shared price label is shown next to every public price CTA', () => {
+  assert.equal(landingPriceLabel, '520 ₪', 'landingPriceLabel must be the approved 520 ₪ price')
+  assert.ok(page.includes("landingPriceLabel, landingTagline"), 'Landing page should import the shared price label')
+
+  const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
+  assert.equal(page.split(saveSpot).length - 1, 2, 'There should be exactly two save-spot links')
+  assert.equal(
+    page.split(`${saveSpot}<span className="cta-price">{landingPriceLabel}</span>`).length - 1,
+    2,
+    'Both save-spot links should be immediately followed by the shared price label',
+  )
+
+  assert.ok(
+    consentPage.includes('<button className="button primary" type="submit">המשך לתשלום <span aria-hidden="true">↗</span></button><span className="cta-price">{landingPriceLabel}</span>'),
+    'Consent submit button should be immediately followed by the shared price label',
+  )
+  assert.ok(
+    consentPage.includes('landingPriceLabel') && consentPage.includes("from '../../../../../landing/site'"),
+    'Consent page should import the shared price label from landing/site',
+  )
+})
+
+test('FAQ uses the shared price label without a second hardcoded price', () => {
+  assert.ok(
+    page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל).'),
+    'FAQ answer should interpolate the shared price label',
+  )
+  assert.doesNotMatch(page, /520\s*₪/, 'Landing and consent source should not hardcode the 520 ₪ price')
 })
 
 test('WhatsApp link and share/coupon logic unchanged', () => {
