@@ -226,6 +226,57 @@ test('the admin preview view is registered and hidden from non-admins', () => {
   assert.match(config, /course-email-preview#CourseEmailPreviewLink/)
 })
 
+test('the committed import map exports both new preview components', () => {
+  const source = readFileSync(new URL('../app/(payload)/admin/importMap.js', import.meta.url), 'utf8')
+  const lines = source.split('\n')
+  for (const name of ['CourseEmailPreviewLink', 'CourseEmailPreviewView']) {
+    const key = `"./app/(payload)/admin/_components/course-email-preview#${name}":`
+    const entry = lines.find(line => line.includes(key))
+    assert.ok(entry, `${name} must be registered in the committed import map`)
+    const localName = entry.match(/:\s*([A-Za-z0-9_$]+),?\s*$/)?.[1]
+    assert.ok(localName, `${name} must map to an imported component`)
+    const imported = source.match(new RegExp(`import \\{ ${name} as ([A-Za-z0-9_$]+) \\} from `))
+    assert.equal(imported?.[1], localName, `${name} must be imported with the mapped name`)
+    const component = readFileSync(new URL('../app/(payload)/admin/_components/course-email-preview.tsx', import.meta.url), 'utf8')
+    assert.match(component, new RegExp(`export function ${name}\\(`))
+  }
+})
+
+test('masa keeps its seed fallback, but an explicitly named other course does not get masa copy', async () => {
+  const masaCourse = {id: 3, title: 'מסע בנשימה', slug: masaCourseSlug}
+  const found = request({course: masaCourse, query: `?courseId=3&origin=${encodeURIComponent(origin)}`})
+  const response = await handler(found.req)
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.source, 'seed')
+  assert.equal(body.courseId, 3)
+  assert.equal(body.previews.length, masaCycle2Emails.length)
+
+  const unknown = request({query: `?course=other-course&courseTitle=%D7%A7%D7%95%D7%A8%D7%A1%20%D7%90%D7%97%D7%A8&origin=${encodeURIComponent(origin)}`})
+  const missing = await handler(unknown.req)
+  assert.equal(missing.status, 404)
+  const missingBody = await missing.json()
+  assert.deepEqual(missingBody.previews, [])
+  assert.ok(!JSON.stringify(missingBody).includes(masaCycle2Emails[0].subject))
+})
+
+test('a found course without templates and without a slug never falls back to masa copy', async () => {
+  const course = {id: 5, title: 'קורס אחר', slug: null}
+  const {req, reads} = request({course, query: `?courseId=5&origin=${encodeURIComponent(origin)}`})
+  const response = await handler(req)
+  assert.equal(response.status, 404)
+  const body = await response.json()
+  assert.equal(body.status, 404)
+  assert.deepEqual(body.previews, [])
+  const text = JSON.stringify(body)
+  for (const seed of masaCycle2Emails) {
+    assert.ok(!text.includes(seed.subject), `must not expose masa subject: ${seed.key}`)
+  }
+  assert.ok(!text.includes('קורס אחר'), 'must not invent links or copy under the other course title')
+  assert.ok(!text.includes(`${origin}/learn/5`))
+  assert.ok(reads.some(([, collection]) => collection === 'course-emails'), 'templates were checked')
+})
+
 test('preview endpoint returns 503 with no previews when the origin is invalid', async () => {
   const {req} = request({query: '?courseId=1&origin=ftp%3A%2F%2Fgameofcreation.tech'})
   const response = await handler(req)

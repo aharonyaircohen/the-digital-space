@@ -131,9 +131,14 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
       select: {id: true, key: true, title: true, trigger: true, sendAt: true, sendUntil: true,
         subject: true, body: true, ctaLabel: true, ctaUrl: true, status: true},
     })).docs as unknown as PreviewTemplate[]
-    if (!templates.length && course.slug && course.slug !== masaCourseSlug) {
+    // Seed copy belongs to masa only. A found course without templates must never
+    // render masa's subjects under that course's id and title, even when its slug is missing.
+    if (!templates.length && course.slug !== masaCourseSlug) {
       return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
     }
+  } else if (slug && slug !== masaCourseSlug) {
+    // An explicit unknown course has no copy here either; only masa has a seed fallback.
+    return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
   }
   const result = prepareCourseEmailPreviews({
     origin: url.searchParams.get('origin'),
