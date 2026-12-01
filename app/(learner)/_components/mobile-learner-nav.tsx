@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useHydrated } from './use-hydrated'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
@@ -16,6 +16,21 @@ import { useTheme } from '@mui/material/styles'
 import NextLink from 'next/link'
 import { avatarInitials, displayName, isCurrentCourse, isCurrentCoursesHome, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal } from './learner-nav-identity'
 import { LogoutButton } from './session-actions'
+
+function CloseDrawerOnRouteChange({ onRouteChange }: { onRouteChange: () => void }) {
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const routeKey = `${pathname}?${searchParams.toString()}`
+  const previousRouteKey = useRef(routeKey)
+
+  useEffect(() => {
+    if (previousRouteKey.current === routeKey) return
+    previousRouteKey.current = routeKey
+    onRouteChange()
+  }, [onRouteChange, routeKey])
+
+  return null
+}
 
 export function MobileLearnerNav({ sampleAvailable, user, courses }: {
   sampleAvailable: boolean; user: { name?: string | null; email?: string | null }; courses: { id: number; title: string }[]
@@ -35,11 +50,21 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
     setOpen(false)
   }, [desktop, open])
 
+  // Return focus to the menu trigger after every dismissal (Escape, route change, close button, backdrop).
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (!open && wasOpen.current && !desktop) document.getElementById(learnerMobileNavTriggerId)?.focus()
+    wasOpen.current = open
+  }, [desktop, open])
+
   const name = displayName(user)
   const menuIcon = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
   const triggerSx = { minHeight: 44, minWidth: 44, p: 0.75 }
 
   return <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
+    <Suspense fallback={null}>
+      <CloseDrawerOnRouteChange onRouteChange={() => setOpen(false)} />
+    </Suspense>
     {ready
       ? <Button id={learnerMobileNavTriggerId} variant="outlined" aria-label="תפריט ניווט" aria-haspopup="dialog" aria-expanded={open} aria-controls="learner-mobile-nav"
           onClick={() => setOpen(true)} sx={triggerSx}>{menuIcon}</Button>
