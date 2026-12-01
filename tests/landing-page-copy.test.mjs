@@ -132,11 +132,52 @@ test('all four Text 1 paragraphs are present verbatim in #journey', () => {
     '<strong>דממה חיה</strong> היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט. <strong>אתגר מסע בנשימה</strong> הוא התהליך הראשון שלה: שבעה ערבים רצופים של מפגשים חיים.',
     'זו לא הרפיה. נושמים באופן פעיל ועוצמתי, בתהליך מדורג שנבנה ערב אחרי ערב, ובכל פעם נכנסים עמוק יותר. משם נכנסים לדממה, ובסוף חוזרים בהדרגה לשגרה.',
     'עבודה עוצמתית דורשת אחריות: כל משתתף עובד לפי הגבולות שלו, ואפשר להאט, לדלג על חלק או לעצור בכל רגע.',
-    'למה שבעה ערבים ברצף? אחרי הרבה תהליכים, טיפולים, קורסים ומחקר, ראיתי שוב ושוב שרגיעה שאחרי מפגש חד־פעמי נוטה להתפוגג מהר. לכן כאן לא עושים תהליך אחד. חוזרים כל ערב, שבוע שלם, כדי שהשקט ייעשה מוכר יותר.',
+    'למה שבעה ערבים ברצף? כי מפגש אחד לא מספיק. ראיתי שוב ושוב שהשקט שאחריו מתפוגג מהר. גם במחקרים על נשימה, ההשפעה הגופנית של תרגול אחד נמדדה בעיקר בזמן התרגול וקצת אחריו, ושינויים מחוץ לתרגול הופיעו רק אחרי תרגול חוזר, לאורך ימים ושבועות.* לכן כל ערב, שבוע שלם, נושמים עמוק ובעוצמה ונכנסים לדממה. ערב אחרי ערב, הגוף והראש לומדים להכיר את השקט.',
   ]
   for (const paragraph of text1Paragraphs) {
     assert.ok(page.includes(paragraph), `Text 1 paragraph missing: ${paragraph.slice(0, 50)}...`)
   }
+})
+
+test('approved seven-evenings paragraph replaces the old copy and has a footnote', () => {
+  const paragraph = 'למה שבעה ערבים ברצף? כי מפגש אחד לא מספיק. ראיתי שוב ושוב שהשקט שאחריו מתפוגג מהר. גם במחקרים על נשימה, ההשפעה הגופנית של תרגול אחד נמדדה בעיקר בזמן התרגול וקצת אחריו, ושינויים מחוץ לתרגול הופיעו רק אחרי תרגול חוזר, לאורך ימים ושבועות.* לכן כל ערב, שבוע שלם, נושמים עמוק ובעוצמה ונכנסים לדממה. ערב אחרי ערב, הגוף והראש לומדים להכיר את השקט.'
+  const footnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.'
+
+  assert.ok(page.includes(paragraph), 'Approved seven-evenings paragraph should be present verbatim')
+  assert.ok(page.includes(footnote), 'Approved footnote should be present verbatim')
+  assert.ok(page.includes('«דממה חיה»'), 'Footnote guillemets around דממה חיה should be visible text')
+
+  assert.ok(!page.includes('אחרי הרבה תהליכים, טיפולים, קורסים ומחקר'), 'Old seven-evenings opening should be gone')
+  assert.ok(!page.includes('רגיעה שאחרי מפגש חד־פעמי'), 'Old seven-evenings sentence should be gone')
+
+  const paragraphIndex = page.indexOf(paragraph)
+  const footnoteIndex = page.indexOf(footnote)
+  assert.ok(paragraphIndex !== -1, 'Paragraph should be found')
+  assert.ok(footnoteIndex > paragraphIndex, 'Footnote should follow the paragraph')
+  assert.match(
+    page.slice(paragraphIndex + paragraph.length, footnoteIndex),
+    /^\s*<\/p>\s*<p className="journey-footnote">$/,
+    'Footnote should be a journey-footnote paragraph immediately after the updated paragraph',
+  )
+
+  const copyStart = page.indexOf('className="journey-copy"')
+  const copyEnd = page.indexOf('</div>', copyStart)
+  assert.ok(paragraphIndex > copyStart && paragraphIndex < copyEnd, 'Updated paragraph should be inside journey-copy')
+  assert.ok(footnoteIndex > copyStart && footnoteIndex < copyEnd, 'Footnote should be inside journey-copy')
+})
+
+test('journey footnote uses small muted styling in both themes', () => {
+  assert.ok(page.includes('<p className="journey-footnote">'), 'Footnote should use dedicated journey-footnote class')
+  assert.match(
+    css,
+    /\.journey-copy>p\.journey-footnote\{[^}]*font-size:\.8rem[^}]*color:#bfcbbd/,
+    'Journey footnote should have small muted dark-theme styling',
+  )
+  assert.match(
+    css,
+    /\[data-light\] \.journey-copy>p\.journey-footnote\{[^}]*color:#3d5649/,
+    'Journey footnote should have muted light-theme color',
+  )
 })
 
 test('journey copy paragraphs are wrapped in one journey-copy div', () => {
@@ -156,6 +197,7 @@ test('journey copy paragraphs are wrapped in one journey-copy div', () => {
     'זו לא הרפיה. נושמים באופן פעיל',
     'עבודה עוצמתית דורשת אחריות: כל משתתף',
     'למה שבעה ערבים ברצף?',
+    '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.',
     'נפגשים בכל ערב, עד שעה,',
   ]
   for (const marker of paragraphMarkers) {
@@ -268,10 +310,14 @@ test('robots meta unchanged', () => {
 
 test('no raw markers reach the copy in source files', () => {
   const sources = [page, landingNav, consentPage, welcomePage]
+  const approvedFootnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.'
 
   for (const source of sources) {
+    // Guillemets are visible copy inside the approved footnote, not leftover markers.
+    const withoutApprovedFootnote = source.replace(approvedFootnote, '')
+
     // Strip decorative arrows inside <span aria-hidden="true"> (allowed)
-    const noArrows = source.replace(
+    const noArrows = withoutApprovedFootnote.replace(
       /<span[^>]*aria-hidden="true"[^>]*>.*?<\/span>/gs,
       '',
     )
