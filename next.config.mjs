@@ -19,7 +19,7 @@ if (dsn && !release) {
 export default withPayload({
   ...securityHeaderConfig(),
   env: {NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
-  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//]}},
+  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//, /^\/api\/webhooks\/brevo\//]}},
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),

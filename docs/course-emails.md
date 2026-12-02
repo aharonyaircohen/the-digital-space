@@ -97,3 +97,5 @@ The admin form accepts a course id or the slug `masa-banishima`, and an optional
 3. Dry run with `EMAIL_SENDING_ENABLED=true`, `EMAIL_PROVIDER=log` and check the `course_emails_run` counts.
 4. Test with `EMAIL_PROVIDER=brevo` and `EMAIL_ALLOWLIST=<test address>` against an approved test template.
 5. Get the copy approved, approve the templates, remove the allowlist, then pause the matching Smoove automations so nobody gets two copies.
+
+S5 delivery receipts and global suppression handling: see [Brevo delivery webhook](brevo-delivery-webhook.md); activation requires owner approval and remains off by default.

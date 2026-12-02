@@ -53,4 +53,8 @@ if [[ "${GROW_ENABLED:-}" == true && "${PROOF_SKIP_SMOKE:-}" != 1 ]]; then
     exit 1
   fi
 fi
+if grep -Eq '/api/webhooks/brevo/[a-f0-9]{64}' "$scratch/next.log"; then
+  echo 'Brevo fixture token appeared in app logs' >&2
+  exit 1
+fi
 if [[ -n "${PROOF_EXTRA:-}" ]]; then node "$PROOF_EXTRA"; fi

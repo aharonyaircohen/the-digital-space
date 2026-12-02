@@ -51,6 +51,7 @@ Values live in the Render dashboard or are generated at runtime. Do not copy val
 | `R2_SECRET_ACCESS_KEY` | yes | — | — | `sync: false` |
 | `WEBHOOK_SECRET` | yes | yes | — | `sync: false` |
 | `HEALTH_TOKEN` | yes | — | — | `sync: false` |
+| `BREVO_WEBHOOK_TOKEN` | yes | — | — | `sync: false` |
 | `GROW_ENABLED` | yes | yes | — | `sync: false` |
 | `GROW_API_BASE` | yes | yes | — | `sync: false` |
 | `GROW_PAGE_CODE` | yes | yes | — | `sync: false` |

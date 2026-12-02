@@ -158,7 +158,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   useEffect(() => {
     if (!ready) return
     if (!hasUrlLessonParam && !hasHydratedWithUrl.current && selectedId != null) {
-      router.replace(buildLessonUrl(courseId, selectedId), { scroll: false })
+      router.replace(buildLessonUrl(courseId, selectedId, window.location.hash), { scroll: false })
       hasHydratedWithUrl.current = true
     }
   }, [ready, hasUrlLessonParam, courseId, selectedId, router])
