@@ -70,9 +70,9 @@ test('timestamp provenance accepts bounded payload times and marks fallback time
   const parsed = fields => parseBrevoEvents(Buffer.from(JSON.stringify({event: 'delivered', ...fields})), now)[0]
   for (const [fields, expected] of [
     [{ts_event: 1700000000, ts_epoch: epoch}, 1700000000000],
-    [{ts_event: 'bad', ts_epoch: epoch}, epoch],
+    [{ts_event: '', ts_epoch: epoch}, epoch],
     [{date: '2026-12-01T00:00:00Z', ts: 1700000000}, Date.parse('2026-12-01T00:00:00Z')],
-    [{date: 'bad', ts: 1700000000}, 1700000000000],
+    [{date: '', ts: 1700000000}, 1700000000000],
     [{ts_event: Date.UTC(2020, 0, 1) / 1000}, Date.UTC(2020, 0, 1)],
     [{ts_epoch: now.getTime() + 86_400_000}, now.getTime() + 86_400_000],
   ]) {
@@ -80,6 +80,7 @@ test('timestamp provenance accepts bounded payload times and marks fallback time
     assert.equal(parsed(fields).hasValidTimestamp, true)
   }
   for (const fields of [{}, {date: 'bad'}, {ts_event: 'bad', ts_epoch: ''},
+    {ts_event: 'bad', ts_epoch: epoch}, {date: 'bad', ts: 1700000000},
     {ts_event: Date.UTC(2019, 11, 31) / 1000}, {ts_epoch: now.getTime() + 86_400_001}]) {
     assert.equal(parsed(fields).at.getTime(), now.getTime())
     assert.equal(parsed(fields).hasValidTimestamp, false)
@@ -88,6 +89,26 @@ test('timestamp provenance accepts bounded payload times and marks fallback time
   const replay = parseBrevoEvents(body, new Date(now.getTime() + 86_400_000))[0]
   assert.equal(replay.at.getTime(), epoch)
   assert.equal(replay.hasValidTimestamp, true)
+})
+
+test('timestamp priority never switches to a lower field across the future cutoff', () => {
+  const selectedAt = Date.parse('2026-12-04T08:00:00Z')
+  const lowerAt = Date.parse('2026-12-02T08:00:00Z')
+  const body = Buffer.from(JSON.stringify({event: 'spam', ts_event: selectedAt / 1000,
+    date: new Date(lowerAt).toISOString()}))
+  // Initially and just before the cutoff, reject the selected field; never use date.
+  for (const now of [new Date('2026-12-02T08:00:00Z'), new Date('2026-12-03T07:59:59Z')]) {
+    const receipt = parseBrevoEvents(body, now)[0]
+    assert.equal(receipt.hasValidTimestamp, false)
+    assert.equal(receipt.at.getTime(), now.getTime())
+  }
+  // Once within bounds, every valid receipt uses the same ts_event, never date.
+  for (const now of [new Date('2026-12-03T08:00:00Z'), new Date('2026-12-04T08:00:00Z')]) {
+    const receipt = parseBrevoEvents(body, now)[0]
+    assert.equal(receipt.hasValidTimestamp, true)
+    assert.equal(receipt.at.getTime(), selectedAt)
+    assert.notEqual(receipt.at.getTime(), lowerAt)
+  }
 })
 
 test('rank table is idempotent and never downgrades; equal ranks use time', () => {

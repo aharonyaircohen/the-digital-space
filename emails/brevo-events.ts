@@ -28,9 +28,11 @@ export function shouldApplyDelivery(current: DeliveryStatus | null, currentAt: D
 }
 
 function eventTime(row: Record<string, unknown>, now: Date) {
-  for (const key of ['ts_event', 'ts_epoch', 'date', 'ts']) {
+  // Choose by presence before parsing/bounds checks; retries must never select a lower field.
+  const key = ['ts_event', 'ts_epoch', 'date', 'ts'].find(key =>
+    row[key] !== undefined && row[key] !== null && row[key] !== '')
+  if (key) {
     const value = row[key]
-    if (value === undefined || value === null || value === '') continue
     const numeric = typeof value === 'number' || (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value))
     const number = numeric ? Number(value) : NaN
     const at = numeric ? new Date(number < 1e12 ? number * 1000 : number) : new Date(String(value))
