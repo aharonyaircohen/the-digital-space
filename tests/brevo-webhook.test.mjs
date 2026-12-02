@@ -118,9 +118,13 @@ test('rank table is idempotent and never downgrades; equal ranks use time', () =
       assert.equal(shouldApplyDelivery(current, at, next, at), nextRank > rank)
       assert.equal(shouldApplyDelivery(current, at, next, newer), nextRank >= rank)
       assert.equal(shouldApplyDelivery(current, newer, next, at), nextRank > rank)
+      assert.equal(shouldApplyDelivery(current, at, next, null), nextRank > rank)
+      assert.equal(shouldApplyDelivery(current, null, next, null), nextRank > rank)
     }
   }
   assert.equal(shouldApplyDelivery(null, null, 'delivered', at), true)
+  assert.equal(shouldApplyDelivery(null, null, 'delivered', null), true)
+  assert.equal(shouldApplyDelivery('delivered', null, 'delivered', at), true)
 })
 
 test('handler rejects malformed/oversize input, ignores privacy events and retries DB errors without leaking data', async () => {
@@ -177,7 +181,10 @@ test('application uses primary matching, NULL-only fallback, address locks and r
   assert.match(update.sql, /delivery_event_at < \$3/)
   const lock = calls.findIndex(call => call.sql.includes('pg_advisory_xact_lock'))
   const insert = calls.findIndex(call => call.sql.includes('INSERT INTO email_suppressions'))
-  assert.ok(lock > 0 && insert > lock)
+  const updateIndex = calls.indexOf(update)
+  assert.ok(lock > 0 && lock < updateIndex && insert > updateIndex)
+  assert.equal(calls.filter(call => call.sql.includes('pg_advisory_xact_lock')).length, 2)
+  assert.deepEqual(calls[lock].params, [match.email])
   assert.match(calls[insert].sql, /cleared_at >= \$4::timestamptz/)
   assert.equal(calls.at(-2).sql, 'COMMIT')
   assert.equal(calls.at(-1).sql, 'RELEASE')
@@ -203,7 +210,10 @@ test('application uses primary matching, NULL-only fallback, address locks and r
       assert.equal(receipt.hasValidTimestamp, false)
       const ignored = makeDb({primary: [match]})
       assert.equal(await applyBrevoEvent(ignored.db, receipt), 'ignored')
-      assert.equal(ignored.calls.some(call => call.sql.startsWith('UPDATE email_sends')), true)
+      const invalidUpdate = ignored.calls.find(call => call.sql.startsWith('UPDATE email_sends'))
+      assert.equal(invalidUpdate.params[2], null)
+      assert.match(invalidUpdate.sql, /delivery_event_at=COALESCE\(\$3::timestamptz,delivery_event_at\)/)
+      assert.match(invalidUpdate.sql, /OR \(\$3::timestamptz IS NOT NULL AND/)
       assert.equal(ignored.calls.some(call => call.sql.includes('email_suppressions')), false)
       const response = await handleBrevoWebhook(request(JSON.stringify({
         ...fields, event: status, email: match.email, 'message-id': 'fake-s5',
@@ -211,6 +221,14 @@ test('application uses primary matching, NULL-only fallback, address locks and r
       assert.deepEqual(await response.json(), {status: 'ignored'})
     }
   }
+  const delivered = makeDb({primary: [{...match, email: '  S5-USER@EXAMPLE.INVALID  '}]})
+  await applyBrevoEvent(delivered.db, {...event, status: 'delivered', hasValidTimestamp: false})
+  const deliveredLock = delivered.calls.findIndex(call => call.sql.includes('pg_advisory_xact_lock'))
+  const deliveredUpdate = delivered.calls.findIndex(call => call.sql.startsWith('UPDATE email_sends'))
+  assert.ok(deliveredLock > 0 && deliveredLock < deliveredUpdate)
+  assert.deepEqual(delivered.calls[deliveredLock].params, [match.email])
+  assert.equal(delivered.calls[deliveredUpdate].params[2], null)
+  assert.match(delivered.calls[deliveredUpdate].sql, /COALESCE\(sent_at,\$3::timestamptz,now\(\)\)/)
   const failed = makeDb({primary: [match]}, true)
   await assert.rejects(applyBrevoEvent(failed.db, event), /synthetic DB failure/)
   assert.equal(failed.calls.at(-2).sql, 'ROLLBACK')

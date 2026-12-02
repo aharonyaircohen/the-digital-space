@@ -22,9 +22,9 @@ export function deliveryStatus(value: string): DeliveryStatus | null {
   return Object.hasOwn(deliveryRanks, normalized) ? normalized as DeliveryStatus : null
 }
 
-export function shouldApplyDelivery(current: DeliveryStatus | null, currentAt: Date | null, next: DeliveryStatus, at: Date) {
+export function shouldApplyDelivery(current: DeliveryStatus | null, currentAt: Date | null, next: DeliveryStatus, at: Date | null) {
   return !current || deliveryRanks[next] > deliveryRanks[current] ||
-    (deliveryRanks[next] === deliveryRanks[current] && (!currentAt || at > currentAt))
+    (at !== null && deliveryRanks[next] === deliveryRanks[current] && (!currentAt || at > currentAt))
 }
 
 function eventTime(row: Record<string, unknown>, now: Date) {

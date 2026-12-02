@@ -4,6 +4,7 @@ import config from '../payload.config'
 import { applyBrevoEvent, handleBrevoWebhook } from '../emails/brevo-webhook'
 import { parseBrevoEvents } from '../emails/brevo-events'
 import { addSuppression, clearSuppression } from '../emails/suppression'
+import { lockSuppressionAddressSql, normalizeEmailAddress } from '../emails/normalize-address'
 import { enrollStudent } from '../students/postgres'
 
 // Run only through the disposable local proof harness (same as email-suppression-db.ts).
@@ -121,6 +122,95 @@ try {
     assert.equal(saved.last_error, resolves ? 'confirmed_by_delivery_event' : null)
     assert.equal(saved.resolved_by_id, null)
     assert.equal(saved.resolved_at !== null, resolves)
+  }
+
+  // Receipt-time fallbacks do not order events or write on an equal-rank replay.
+  for (const status of ['delivered', 'unsubscribed', 'soft_bounce', 'blocked', 'hard_bounce', 'invalid_email', 'spam']) {
+    const row = await make()
+    await applyBrevoEvent(db, event(row, status, at, {date: undefined}))
+    const first = await stored(row)
+    assert.equal(first.delivery_status, status)
+    assert.equal(first.delivery_event_at, null)
+    // Distinct transaction times ensure an accidental replay write is observable.
+    await db.query('SELECT pg_sleep(0.01)')
+    await applyBrevoEvent(db, event(row, status, at, {date: undefined}, new Date(later.getTime() + 86_400_000)))
+    const replayed = await stored(row)
+    assert.equal(replayed.updated_at.getTime(), first.updated_at.getTime())
+    assert.deepEqual(replayed, first)
+    // A provider time earlier than either receipt still fills the unset event time.
+    await applyBrevoEvent(db, event(row, status, at))
+    assert.equal((await stored(row)).delivery_event_at.getTime(), at.getTime())
+  }
+  const retainedTime = await make()
+  await applyBrevoEvent(db, event(retainedTime, 'delivered', at))
+  await applyBrevoEvent(db, event(retainedTime, 'hard_bounce', later, {date: undefined}))
+  assert.equal((await stored(retainedTime)).delivery_status, 'hard_bounce')
+  assert.equal((await stored(retainedTime)).delivery_event_at.getTime(), at.getTime())
+
+  const noTimeResolution = await make('unknown', true)
+  await applyBrevoEvent(db, event(noTimeResolution, 'delivered', at, {date: undefined}))
+  const resolvedWithoutTime = await stored(noTimeResolution)
+  assert.equal(resolvedWithoutTime.status, 'sent')
+  assert.equal(resolvedWithoutTime.delivery_uncertain, false)
+  assert.equal(resolvedWithoutTime.delivery_event_at, null)
+  assert.ok(resolvedWithoutTime.sent_at)
+  assert.equal(resolvedWithoutTime.sent_at.getTime(), resolvedWithoutTime.resolved_at.getTime())
+  assert.equal(resolvedWithoutTime.last_error, 'confirmed_by_delivery_event')
+  await db.query('SELECT pg_sleep(0.01)')
+  await applyBrevoEvent(db, event(noTimeResolution, 'delivered', at, {date: undefined}, new Date(later.getTime() + 86_400_000)))
+  assert.deepEqual(await stored(noTimeResolution), resolvedWithoutTime)
+
+  // A resend-style holder takes address then row. While it holds the address,
+  // the webhook must wait without owning the row (FOR UPDATE NOWAIT proves this).
+  for (const status of ['delivered', 'hard_bounce']) {
+    const row = await make()
+    const holder = await db.connect()
+    const order: string[] = []
+    let signalLockAttempt!: () => void
+    const lockAttempt = new Promise<void>(resolve => { signalLockAttempt = resolve })
+    const observedDb = new Proxy(db, {get(target, property, receiver) {
+      if (property !== 'connect') return Reflect.get(target, property, receiver)
+      return async () => {
+        const client = await target.connect()
+        return new Proxy(client, {get(connection, key) {
+          if (key === 'query') return (sql: string, values?: unknown[]) => {
+            if (sql === lockSuppressionAddressSql) {
+              order.push('address')
+              signalLockAttempt()
+            }
+            if (sql.startsWith('UPDATE email_sends')) order.push('row')
+            return connection.query(sql, values)
+          }
+          const value = Reflect.get(connection, key)
+          return typeof value === 'function' ? value.bind(connection) : value
+        }})
+      }
+    }})
+    let holding = false
+    let pending: Promise<string> | undefined
+    let completed = false
+    try {
+      await holder.query('BEGIN')
+      holding = true
+      await holder.query(lockSuppressionAddressSql, [normalizeEmailAddress(row.email)])
+      pending = applyBrevoEvent(observedDb, event(row, status)).then(result => { completed = true; return result })
+      await Promise.race([lockAttempt, pending.then(() => { throw new Error('Expected webhook address-lock wait') })])
+      assert.equal(completed, false)
+      await holder.query('SELECT id FROM email_sends WHERE id=$1::integer FOR UPDATE NOWAIT', [row.id])
+      await holder.query('COMMIT')
+      holding = false
+      assert.equal(await pending, 'applied')
+      assert.equal(order[0], 'address')
+      assert.equal(order[1], 'row')
+      // System suppression re-acquires the same advisory lock in this transaction.
+      assert.deepEqual(order, status === 'hard_bounce' ? ['address', 'row', 'address'] : ['address', 'row'])
+      assert.equal((await stored(row)).delivery_status, status)
+      assert.equal((await suppressions(row)).length, status === 'hard_bounce' ? 1 : 0)
+    } finally {
+      if (holding) await holder.query('ROLLBACK')
+      holder.release()
+      await pending?.catch(() => {})
+    }
   }
 
   const active = await make()

@@ -3,7 +3,7 @@ import { readWebhookBody } from '../integrations/webhook-body.ts'
 import { opsLog, requestId } from '../ops/log.ts'
 import { deliveryRanks, parseBrevoEvents, type BrevoEvent } from './brevo-events.ts'
 import { matchesBrevoWebhookToken, readBrevoWebhookConfig, type WebhookEnvironment } from './brevo-webhook-config.ts'
-import { normalizeEmailAddress } from './normalize-address.ts'
+import { lockSuppressionAddressSql, normalizeEmailAddress } from './normalize-address.ts'
 import { addSystemSuppression } from './suppression.ts'
 
 type Match = {id: number; email: string}
@@ -35,18 +35,21 @@ export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
     }
     if (matches.length !== 1) return 'unmatched'
     const match = matches[0]
+    // Match the sender's lock order: address first, then the send row. Re-acquiring
+    // this transaction lock in addSystemSuppression is harmless.
+    await connection.query(lockSuppressionAddressSql, [normalizeEmailAddress(match.email)])
     // One ranked UPDATE: concurrent/out-of-order receipts cannot downgrade the stored result.
     await connection.query(
-      `UPDATE email_sends SET delivery_status=$2::enum_email_sends_delivery_status, delivery_event_at=$3::timestamptz,
+      `UPDATE email_sends SET delivery_status=$2::enum_email_sends_delivery_status, delivery_event_at=COALESCE($3::timestamptz,delivery_event_at),
        status=CASE WHEN ${resolveSql} THEN 'sent' ELSE status END,
-       sent_at=CASE WHEN ${resolveSql} THEN COALESCE(sent_at,$3::timestamptz) ELSE sent_at END,
+       sent_at=CASE WHEN ${resolveSql} THEN COALESCE(sent_at,$3::timestamptz,now()) ELSE sent_at END,
        delivery_uncertain=CASE WHEN ${resolveSql} THEN false ELSE delivery_uncertain END,
        last_error=CASE WHEN ${resolveSql} THEN 'confirmed_by_delivery_event' ELSE last_error END,
        resolved_at=CASE WHEN ${resolveSql} THEN now() ELSE resolved_at END,
        resolved_by_id=CASE WHEN ${resolveSql} THEN NULL ELSE resolved_by_id END,
        updated_at=now()
-       WHERE id=$1::integer AND (${rankSql} < $4::integer OR (${rankSql} = $4::integer AND (delivery_event_at IS NULL OR delivery_event_at < $3::timestamptz)))`,
-      [match.id, status, event.at, deliveryRanks[status]],
+       WHERE id=$1::integer AND (${rankSql} < $4::integer OR ($3::timestamptz IS NOT NULL AND ${rankSql} = $4::integer AND (delivery_event_at IS NULL OR delivery_event_at < $3::timestamptz)))`,
+      [match.id, status, event.hasValidTimestamp ? event.at : null, deliveryRanks[status]],
     )
     const reason = status === 'hard_bounce' ? 'hard_bounce' : status === 'invalid_email' ? 'invalid' : status === 'spam' ? 'complaint' : null
     if (reason) {
