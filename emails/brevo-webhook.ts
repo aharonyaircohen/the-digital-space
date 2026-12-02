@@ -8,7 +8,7 @@ import { addSystemSuppression } from './suppression.ts'
 
 type Match = {id: number; email: string}
 const rankSql = `CASE delivery_status ${Object.entries(deliveryRanks).map(([key, rank]) => `WHEN '${key}' THEN ${rank}`).join(' ')} ELSE 0 END`
-const resolveSql = `($2 = 'delivered' AND (status = 'unknown' OR (delivery_uncertain = true AND status = 'dead')))`
+const resolveSql = `($2::enum_email_sends_delivery_status = 'delivered' AND (status = 'unknown' OR (delivery_uncertain = true AND status = 'dead')))`
 
 export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
   const status = event.status
@@ -18,7 +18,7 @@ export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
     if (event.messageId) {
       const result = await connection.query<Match>(
         `SELECT s.id, u.email FROM email_sends s JOIN users u ON u.id=s.user_id
-         WHERE s.provider_message_id=$1 OR btrim(s.provider_message_id, E'<> \\t\\n\\r\\f\\013')=$1 LIMIT 2`,
+         WHERE s.provider_message_id=$1::text OR btrim(s.provider_message_id, E'<> \\t\\n\\r\\f\\013')=$1::text LIMIT 2`,
         [event.messageId],
       )
       matches = result.rows
@@ -27,7 +27,7 @@ export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
       const result = await connection.query<Match>(
         `SELECT s.id, u.email FROM email_sends s JOIN users u ON u.id=s.user_id
          JOIN course_emails t ON t.id=s.course_email_id
-         WHERE s.provider_message_id IS NULL AND normalize_email_address(u.email)=$1
+         WHERE s.provider_message_id IS NULL AND normalize_email_address(u.email)=$1::text
          AND ('course-' || s.course_id::text)=ANY($2::text[]) AND t.key=ANY($2::text[]) LIMIT 2`,
         [event.email, event.tags],
       )
@@ -37,15 +37,15 @@ export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
     const match = matches[0]
     // One ranked UPDATE: concurrent/out-of-order receipts cannot downgrade the stored result.
     await connection.query(
-      `UPDATE email_sends SET delivery_status=$2, delivery_event_at=$3,
+      `UPDATE email_sends SET delivery_status=$2::enum_email_sends_delivery_status, delivery_event_at=$3::timestamptz,
        status=CASE WHEN ${resolveSql} THEN 'sent' ELSE status END,
-       sent_at=CASE WHEN ${resolveSql} THEN COALESCE(sent_at,$3) ELSE sent_at END,
+       sent_at=CASE WHEN ${resolveSql} THEN COALESCE(sent_at,$3::timestamptz) ELSE sent_at END,
        delivery_uncertain=CASE WHEN ${resolveSql} THEN false ELSE delivery_uncertain END,
        last_error=CASE WHEN ${resolveSql} THEN 'confirmed_by_delivery_event' ELSE last_error END,
        resolved_at=CASE WHEN ${resolveSql} THEN now() ELSE resolved_at END,
        resolved_by_id=CASE WHEN ${resolveSql} THEN NULL ELSE resolved_by_id END,
        updated_at=now()
-       WHERE id=$1 AND (${rankSql} < $4 OR (${rankSql} = $4 AND (delivery_event_at IS NULL OR delivery_event_at < $3)))`,
+       WHERE id=$1 AND (${rankSql} < $4::integer OR (${rankSql} = $4::integer AND (delivery_event_at IS NULL OR delivery_event_at < $3::timestamptz)))`,
       [match.id, status, event.at, deliveryRanks[status]],
     )
     const reason = status === 'hard_bounce' ? 'hard_bounce' : status === 'invalid_email' ? 'invalid' : status === 'spam' ? 'complaint' : null

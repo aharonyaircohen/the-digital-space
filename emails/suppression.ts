@@ -127,8 +127,8 @@ export async function addSystemSuppression(db: Db, input: {
   await db.query(lockSuppressionAddressSql, [email])
   await db.query(
     `INSERT INTO email_suppressions (email, reason, note, created_by_id, updated_at, created_at)
-     SELECT $1, $2, $3, NULL, now(), now()
-     WHERE NOT EXISTS (SELECT 1 FROM email_suppressions WHERE email=$1
+     SELECT $1::text, $2::enum_email_suppressions_reason, $3::text, NULL, now(), now()
+     WHERE NOT EXISTS (SELECT 1 FROM email_suppressions WHERE email=$1::text
        AND (cleared_at IS NULL OR cleared_at >= $4::timestamptz))
      ON CONFLICT (email) WHERE cleared_at IS NULL DO NOTHING`,
     [email, input.reason, 'brevo:' + input.event, input.at],
