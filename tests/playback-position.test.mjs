@@ -532,6 +532,31 @@ test('the playback clock ignores stale responses with older persistedCapturedAt'
 
 // --- Fix 1 tests: youtube-player startup zero gate ---
 
+test('youtube-player: applyResume preserves playingOrPaused observed during duration wait', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // applyResume must not reset playingOrPaused to false if PLAYING/PAUSED
+  // was already observed while waiting for a known duration. It only
+  // initialises the flag when no state was seen, matching main's synchronous path.
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?\/\/ Preserve playingOrPaused if PLAYING\/PAUSED was already observed[\s\S]*?if \(!playingOrPaused\) playingOrPaused = false[\s\S]*?armResumeSettle\(\)/)
+})
+
+test('youtube-player: second onReady ignored while duration wait pending', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // A second onReady must not start a new wait if one is already in progress.
+  // The guard checks durationWaitResolve (set while the promise is pending).
+  assert.match(player, /Ignore a second onReady while a wait is already pending[\s\S]*?if \(durationWaitResolve\) return/)
+})
+
+test('youtube-player: second onReady with settled position applies directly without wait', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // If positionSettled is already true (first onReady settled), a second
+  // onReady with unknown duration must not start a new wait; it calls
+  // applyResume directly, exactly as main's synchronous path would.
+  assert.match(player, /If positionSettled is already true[\s\S]*?if \(positionSettled\) \{[\s\S]*?applyResume\(firstDuration\)[\s\S]*?return[\s\S]*?\}/)
+})
+
+// --- Fix 1 tests: youtube-player startup zero gate ---
+
 test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when resume point is nonzero', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
   const domain = source('progress/domain.ts')
