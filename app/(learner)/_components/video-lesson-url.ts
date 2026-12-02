@@ -29,9 +29,15 @@ export function youtubeThumbnailUrl(videoId: string): string | null {
   return /^[A-Za-z0-9_-]{11}$/.test(videoId) ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null
 }
 
-/** Build the full course URL with lesson query. */
-export function buildLessonUrl(courseId: number, lessonId: number): string {
-  return `/learn/${courseId}${formatLessonQuery(lessonId)}`
+/** Normalize a location hash into a fragment suffix, or '' when absent/empty. */
+function formatHashFragment(hash: string): string {
+  const fragment = hash.startsWith('#') ? hash.slice(1) : hash
+  return fragment ? `#${fragment}` : ''
+}
+
+/** Build the full course URL with lesson query, preserving an optional hash. */
+export function buildLessonUrl(courseId: number, lessonId: number, hash = ''): string {
+  return `/learn/${courseId}${formatLessonQuery(lessonId)}${formatHashFragment(hash)}`
 }
 
 /**

@@ -59,6 +59,19 @@ test('buildLessonUrl', () => {
   assert.equal(buildLessonUrl(1, 2), '/learn/1?lesson=2')
 })
 
+test('buildLessonUrl: empty or missing hash adds no fragment', () => {
+  assert.equal(buildLessonUrl(12, 34), '/learn/12?lesson=34')
+  assert.equal(buildLessonUrl(12, 34, ''), '/learn/12?lesson=34')
+  assert.equal(buildLessonUrl(12, 34, '#'), '/learn/12?lesson=34')
+})
+
+test('buildLessonUrl: preserves a present hash with or without the leading #', () => {
+  assert.equal(buildLessonUrl(12, 34, '#survey-comparison'), '/learn/12?lesson=34#survey-comparison')
+  assert.equal(buildLessonUrl(12, 34, 'survey-comparison'), '/learn/12?lesson=34#survey-comparison')
+  assert.equal(buildLessonUrl(12, 34, '#survey-after'), '/learn/12?lesson=34#survey-after')
+  assert.equal(buildLessonUrl(12, 34, '#survey-before'), '/learn/12?lesson=34#survey-before')
+})
+
 test('resolveInitialLesson: explicit URL param wins', () => {
   assert.equal(resolveInitialLesson(5, 3, [1, 2, 3, 4, 5]), 5)
   assert.equal(resolveInitialLesson(1, 99, [1, 2]), 1)
@@ -264,7 +277,21 @@ test('choose and auto-next navigate through the router without a client lesson s
     assert.doesNotMatch(navigation, /\b(?:setChoice|setSelected|setLesson)\b/)
   }
   assert.match(video, /onClick=\{\(\) => choose\(nextLesson\)\}/)
-  assert.match(video, /if \(!hasUrlLessonParam && !hasHydratedWithUrl\.current && selectedId != null\) \{\s*router\.replace\(buildLessonUrl\(courseId, selectedId\), \{ scroll: false \}\)/)
+  assert.match(video, /if \(!hasUrlLessonParam && !hasHydratedWithUrl\.current && selectedId != null\) \{\s*router\.replace\(buildLessonUrl\(courseId, selectedId, window\.location\.hash\), \{ scroll: false \}\)/)
+})
+
+test('hydration preserves a hash only when adding ?lesson= to a URL that has none', () => {
+  const video = source('app/(learner)/_components/video-course.tsx')
+  const hydration = video.match(
+    /\/\/ On first hydration[\s\S]*?useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[ready, hasUrlLessonParam, courseId, selectedId, router\]\)/
+  )?.[1]
+  assert.ok(hydration, 'the first-hydration effect must stay')
+  // An existing ?lesson= (plus any hash) must skip the rewrite entirely.
+  assert.match(hydration, /if \(!hasUrlLessonParam && !hasHydratedWithUrl\.current && selectedId != null\)/)
+  // The only replace adds window.location.hash so a survey deep link survives.
+  assert.equal(hydration.match(/router\.replace\(/g)?.length, 1)
+  assert.match(hydration, /router\.replace\(buildLessonUrl\(courseId, selectedId, window\.location\.hash\), \{ scroll: false \}\)/)
+  assert.doesNotMatch(hydration, /router\.push\(/)
 })
 
 test('empty course stays safe and returns its existing alert after all hooks', () => {
