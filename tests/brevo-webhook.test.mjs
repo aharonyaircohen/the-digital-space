@@ -127,6 +127,24 @@ test('rank table is idempotent and never downgrades; equal ranks use time', () =
   assert.equal(shouldApplyDelivery('delivered', null, 'delivered', at), true)
 })
 
+test('an untimed rank upgrade clears time provenance before a timed equal-rank event', () => {
+  const deliveredAt = new Date('2026-12-02T12:00:00Z')
+  const earlier = new Date('2026-12-02T11:00:00Z')
+  const delivered = {status: 'delivered', at: deliveredAt}
+  const untimed = {status: 'hard_bounce', at: null}
+  const invalid = {status: 'invalid_email', at: earlier}
+  const apply = events => events.reduce((current, next) =>
+    shouldApplyDelivery(current.status, current.at, next.status, next.at) ? next : current,
+  {status: null, at: null})
+  // Untimed upgrades have unknown provenance; a timed rank-5 event fills it.
+  assert.equal(shouldApplyDelivery('delivered', deliveredAt, 'hard_bounce', null), true)
+  assert.equal(shouldApplyDelivery('hard_bounce', null, 'invalid_email', earlier), true)
+  assert.deepEqual(apply([delivered, untimed, invalid]), invalid)
+  // Reversing the valid events gives the same state: the rank-1 event cannot downgrade,
+  // and an untimed rank-5 event cannot replace the already timed rank-5 event.
+  assert.deepEqual(apply([invalid, untimed, delivered]), invalid)
+})
+
 test('handler rejects malformed/oversize input, ignores privacy events and retries DB errors without leaking data', async () => {
   const output = []
   const oldLog = console.log, oldError = console.error
@@ -159,10 +177,13 @@ test('handler rejects malformed/oversize input, ignores privacy events and retri
 test('application uses primary matching, NULL-only fallback, address locks and rollback on failure', async () => {
   const makeDb = (matches, failSuppression = false) => {
     const calls = []
+    let locked = false
     const db = {connect: async () => ({
       async query(sql, params) {
         calls.push({sql, params})
-        if (sql.includes('SELECT s.id')) return {rows: sql.includes('course_emails t') ? matches.fallback ?? [] : matches.primary ?? []}
+        if (sql.includes('pg_advisory_xact_lock')) locked = true
+        const current = locked ? matches.afterLock ?? matches : matches
+        if (sql.includes('SELECT s.id')) return {rows: sql.includes('course_emails t') ? current.fallback ?? [] : current.primary ?? []}
         if (failSuppression && sql.includes('INSERT INTO email_suppressions')) throw new Error('synthetic DB failure')
         return {rows: [], rowCount: 1}
       },
@@ -174,7 +195,9 @@ test('application uses primary matching, NULL-only fallback, address locks and r
   const event = parse(fixture)[0]
   const {db, calls} = makeDb({primary: [match]})
   assert.equal(await applyBrevoEvent(db, event), 'applied')
-  assert.equal(calls.filter(call => call.sql.includes('SELECT s.id')).length, 1)
+  const matchingQueries = calls.filter(call => call.sql.includes('SELECT s.id'))
+  assert.equal(matchingQueries.length, 2)
+  assert.deepEqual(matchingQueries[1], matchingQueries[0])
   const update = calls.find(call => call.sql.startsWith('UPDATE email_sends'))
   assert.deepEqual(update.params, [123, 'hard_bounce', event.at, 5])
   assert.match(update.sql, /WHERE id=\$1::integer AND/)
@@ -195,6 +218,12 @@ test('application uses primary matching, NULL-only fallback, address locks and r
   const ambiguous = makeDb({fallback: [match, {...match, id: 124}]})
   assert.equal(await applyBrevoEvent(ambiguous.db, event), 'unmatched')
   assert.equal(ambiguous.calls.some(call => call.sql.startsWith('UPDATE')), false)
+  for (const afterLock of [{}, {primary: [{...match, id: 124}]}, {primary: [match, {...match, id: 124}]}]) {
+    const stale = makeDb({fallback: [match], afterLock})
+    assert.equal(await applyBrevoEvent(stale.db, event), 'unmatched')
+    assert.equal(stale.calls.some(call => call.sql.startsWith('UPDATE email_sends')), false)
+    assert.equal(stale.calls.some(call => call.sql.includes('INSERT INTO email_suppressions')), false)
+  }
   const mismatch = makeDb({primary: [match]})
   assert.equal(await applyBrevoEvent(mismatch.db, {...event, email: 'other@example.invalid'}), 'email_mismatch')
   assert.equal(mismatch.calls.some(call => call.sql.includes('email_suppressions')), false)
@@ -212,7 +241,7 @@ test('application uses primary matching, NULL-only fallback, address locks and r
       assert.equal(await applyBrevoEvent(ignored.db, receipt), 'ignored')
       const invalidUpdate = ignored.calls.find(call => call.sql.startsWith('UPDATE email_sends'))
       assert.equal(invalidUpdate.params[2], null)
-      assert.match(invalidUpdate.sql, /delivery_event_at=COALESCE\(\$3::timestamptz,delivery_event_at\)/)
+      assert.match(invalidUpdate.sql, /delivery_event_at=\$3::timestamptz,/)
       assert.match(invalidUpdate.sql, /OR \(\$3::timestamptz IS NOT NULL AND/)
       assert.equal(ignored.calls.some(call => call.sql.includes('email_suppressions')), false)
       const response = await handleBrevoWebhook(request(JSON.stringify({

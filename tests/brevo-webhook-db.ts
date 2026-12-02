@@ -141,11 +141,29 @@ try {
     await applyBrevoEvent(db, event(row, status, at))
     assert.equal((await stored(row)).delivery_event_at.getTime(), at.getTime())
   }
-  const retainedTime = await make()
-  await applyBrevoEvent(db, event(retainedTime, 'delivered', at))
-  await applyBrevoEvent(db, event(retainedTime, 'hard_bounce', later, {date: undefined}))
-  assert.equal((await stored(retainedTime)).delivery_status, 'hard_bounce')
-  assert.equal((await stored(retainedTime)).delivery_event_at.getTime(), at.getTime())
+  const provenance = await make()
+  const deliveredAt = new Date('2026-12-02T12:00:00Z')
+  const invalidAt = new Date('2026-12-02T11:00:00Z')
+  await applyBrevoEvent(db, event(provenance, 'delivered', deliveredAt))
+  await applyBrevoEvent(db, event(provenance, 'hard_bounce', later, {date: undefined}))
+  assert.equal((await stored(provenance)).delivery_status, 'hard_bounce')
+  assert.equal((await stored(provenance)).delivery_event_at, null)
+  await applyBrevoEvent(db, event(provenance, 'invalid_email', invalidAt))
+  const finalProvenance = await stored(provenance)
+  assert.equal(finalProvenance.delivery_status, 'invalid_email')
+  assert.equal(finalProvenance.delivery_event_at.getTime(), invalidAt.getTime())
+  // Reversing the valid events gives the same delivery state. An untimed upgrade
+  // clears provenance; a timed equal-rank event fills it. Untimed equal-rank events
+  // cannot replace a timed rank-5 event, and delivered (rank 1) cannot downgrade it.
+  const reversed = await make()
+  await applyBrevoEvent(db, event(reversed, 'invalid_email', invalidAt))
+  const beforeUntimed = await stored(reversed)
+  await applyBrevoEvent(db, event(reversed, 'hard_bounce', later, {date: undefined}))
+  assert.deepEqual(await stored(reversed), beforeUntimed)
+  await applyBrevoEvent(db, event(reversed, 'delivered', deliveredAt))
+  const finalReversed = await stored(reversed)
+  assert.equal(finalReversed.delivery_status, finalProvenance.delivery_status)
+  assert.equal(finalReversed.delivery_event_at.getTime(), finalProvenance.delivery_event_at.getTime())
 
   const noTimeResolution = await make('unknown', true)
   await applyBrevoEvent(db, event(noTimeResolution, 'delivered', at, {date: undefined}))
@@ -162,8 +180,12 @@ try {
 
   // A resend-style holder takes address then row. While it holds the address,
   // the webhook must wait without owning the row (FOR UPDATE NOWAIT proves this).
-  for (const status of ['delivered', 'hard_bounce']) {
-    const row = await make()
+  for (const scenario of ['delivered', 'hard_bounce', 'stale_fallback']) {
+    const staleFallback = scenario === 'stale_fallback'
+    const status = staleFallback ? 'hard_bounce' : scenario
+    const row = await make('sent', false, staleFallback)
+    const beforeWorker = await stored(row)
+    const workerMessage = 's5-different-provider-id@example.invalid'
     const holder = await db.connect()
     const order: string[] = []
     let signalLockAttempt!: () => void
@@ -193,13 +215,24 @@ try {
       await holder.query('BEGIN')
       holding = true
       await holder.query(lockSuppressionAddressSql, [normalizeEmailAddress(row.email)])
-      pending = applyBrevoEvent(observedDb, event(row, status)).then(result => { completed = true; return result })
+      pending = applyBrevoEvent(observedDb, event(row, status, at,
+        staleFallback ? {tags: [`course-${course.id}`, template.key]} : {})).then(result => { completed = true; return result })
       await Promise.race([lockAttempt, pending.then(() => { throw new Error('Expected webhook address-lock wait') })])
       assert.equal(completed, false)
       await holder.query('SELECT id FROM email_sends WHERE id=$1::integer FOR UPDATE NOWAIT', [row.id])
+      if (staleFallback) {
+        // The worker finishes while the fallback receipt waits on its address lock.
+        await holder.query('UPDATE email_sends SET provider_message_id=$2::text WHERE id=$1::integer', [row.id, workerMessage])
+      }
       await holder.query('COMMIT')
       holding = false
-      assert.equal(await pending, 'applied')
+      assert.equal(await pending, staleFallback ? 'unmatched' : 'applied')
+      if (staleFallback) {
+        assert.deepEqual(order, ['address'])
+        assert.deepEqual(await stored(row), {...beforeWorker, provider_message_id: workerMessage})
+        assert.equal((await suppressions(row)).length, 0)
+        continue
+      }
       assert.equal(order[0], 'address')
       assert.equal(order[1], 'row')
       // System suppression re-acquires the same advisory lock in this transaction.
