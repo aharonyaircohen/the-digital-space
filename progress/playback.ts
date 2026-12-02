@@ -2,6 +2,29 @@ import { normalizeDurationSeconds } from './domain.ts'
 
 export const PLAYBACK_SAVE_INTERVAL_MS = 10_000
 
+/** Gate that only lets the latest operation's result through. */
+export function createLatestOnlyGate() {
+  let token = 0
+  return {
+    /** Returns a fresh token for a new operation. */
+    next() {
+      return ++token
+    },
+    /** True if the token belongs to the latest operation. */
+    isCurrent(candidate: number) {
+      return candidate === token
+    },
+    /** Invalidate all pending operations. */
+    invalidate() {
+      token++
+    },
+    /** The current token value (for debugging). */
+    get token() {
+      return token
+    },
+  }
+}
+
 /** Position saves are throttled per lesson while playing; flushes bypass this. */
 export function playbackSaveDue(lastSavedAt: number | null, now: number, interval = PLAYBACK_SAVE_INTERVAL_MS) {
   return lastSavedAt === null || now - lastSavedAt >= interval

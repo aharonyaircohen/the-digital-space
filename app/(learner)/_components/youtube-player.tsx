@@ -7,7 +7,7 @@ import {
   normalizeDurationSeconds, persistedPositionSeconds, primeAdvancement, recordAdvancementReading,
   resumePositionReached, resumeSeconds,
 } from '../../../progress/domain'
-import { playbackSaveDue, type createPlaybackCaptureClock, waitForKnownDuration } from '../../../progress/playback'
+import { createLatestOnlyGate, playbackSaveDue, type createPlaybackCaptureClock, waitForKnownDuration } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
   destroy: () => void
@@ -126,6 +126,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let durationWaitTimer: ReturnType<typeof setTimeout> | undefined
     let durationWaitResolve: (() => void) | undefined
+    const resumeWaitGate = createLatestOnlyGate()
     let lastSavedAt: number | null = null
     let playerReady = false
     let positionSettled = false
@@ -176,6 +177,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
         durationWaitResolve = undefined
         resolve()
       }
+      resumeWaitGate.invalidate()
     }
     const sleepForDuration = (ms: number) => new Promise<void>(resolve => {
       if (disposed || failed) { resolve(); return }
@@ -398,7 +400,6 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                   // Preserve playingOrPaused if PLAYING/PAUSED was already observed
                   // during the duration wait. Only initialise to false when no
                   // state was seen, matching main's synchronous onReady path.
-                  if (!playingOrPaused) playingOrPaused = false
                   armResumeSettle()
                 } else {
                   seekPending = false
@@ -412,19 +413,19 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               // The duration is often unknown on the first ready event: seeking
               // straight into the final seconds would end the video right away,
               // so wait briefly for a known duration before deciding the target.
-              // Ignore a second onReady while a wait is already pending to avoid
-              // re-entry that could overwrite a settled position with a startup 0.
-              // If positionSettled is already true, a second onReady must not
-              // start a new wait; applyResume directly as main's synchronous path would.
+              // A second onReady gets a fresh token; only the latest operation's
+              // result may call applyResume. If positionSettled is already true,
+              // a second onReady must not start a new wait; applyResume directly
+              // as main's synchronous path would.
+              const token = resumeWaitGate.next()
               if (resumeSeconds(startRef.current) > 0 && normalizeDurationSeconds(firstDuration) === null) {
-                if (durationWaitResolve) return
                 if (positionSettled) {
                   applyResume(firstDuration)
                   return
                 }
                 void waitForKnownDuration(() => tryGetDuration(), sleepForDuration)
-                  .then(applyResume)
-                  .catch(() => applyResume(null))
+                  .then(duration => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(duration) })
+                  .catch(() => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(null) })
                 return
               }
               applyResume(firstDuration)

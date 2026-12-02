@@ -9,7 +9,7 @@ import {
 } from '../progress/domain.ts'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
-  createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
+  createLatestOnlyGate, createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
   rememberPlaybackPosition, waitForKnownDuration,
 } from '../progress/playback.ts'
 
@@ -122,6 +122,47 @@ test('waitForKnownDuration gives up after the attempts', async () => {
   const ignored = await waitForKnownDuration(() => { reads++; return '600' }, async () => {}, {attempts: 2})
   assert.equal(ignored, null)
   assert.equal(reads, 2)
+})
+
+// --- createLatestOnlyGate behavioural tests ---
+
+test('createLatestOnlyGate: next() returns incrementing tokens', () => {
+  const gate = createLatestOnlyGate()
+  assert.equal(gate.next(), 1)
+  assert.equal(gate.next(), 2)
+  assert.equal(gate.next(), 3)
+})
+
+test('createLatestOnlyGate: isCurrent accepts latest token, rejects stale', () => {
+  const gate = createLatestOnlyGate()
+  const t1 = gate.next()
+  const t2 = gate.next()
+  assert.equal(gate.isCurrent(t2), true)
+  assert.equal(gate.isCurrent(t1), false)
+})
+
+test('createLatestOnlyGate: invalidate rejects all pending tokens', () => {
+  const gate = createLatestOnlyGate()
+  const t1 = gate.next()
+  const t2 = gate.next()
+  gate.invalidate()
+  const t3 = gate.next()
+  assert.equal(gate.isCurrent(t1), false)
+  assert.equal(gate.isCurrent(t2), false)
+  assert.equal(gate.isCurrent(t3), true)
+})
+
+test('createLatestOnlyGate: methods work when destructured (closure reference)', () => {
+  const gate = createLatestOnlyGate()
+  const { next, isCurrent, invalidate } = gate
+  const t1 = next()
+  const t2 = next()
+  assert.equal(isCurrent(t2), true)
+  assert.equal(isCurrent(t1), false)
+  invalidate()
+  const t3 = next()
+  assert.equal(isCurrent(t3), true)
+  assert.equal(isCurrent(t2), false)
 })
 
 test('auto-mark watched at a ratio stays disabled', () => {
@@ -537,14 +578,20 @@ test('youtube-player: applyResume preserves playingOrPaused observed during dura
   // applyResume must not reset playingOrPaused to false if PLAYING/PAUSED
   // was already observed while waiting for a known duration. It only
   // initialises the flag when no state was seen, matching main's synchronous path.
-  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?\/\/ Preserve playingOrPaused if PLAYING\/PAUSED was already observed[\s\S]*?if \(!playingOrPaused\) playingOrPaused = false[\s\S]*?armResumeSettle\(\)/)
+  // The flag is now simply preserved (no assignment) when a seek is needed.
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?\/\/ Preserve playingOrPaused if PLAYING\/PAUSED was already observed[\s\S]*?armResumeSettle\(\)/)
+  assert.doesNotMatch(player, /if \(!playingOrPaused\) playingOrPaused = false/)
 })
 
-test('youtube-player: second onReady ignored while duration wait pending', () => {
+test('youtube-player: second onReady uses token gate instead of durationWaitResolve guard', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
-  // A second onReady must not start a new wait if one is already in progress.
-  // The guard checks durationWaitResolve (set while the promise is pending).
-  assert.match(player, /Ignore a second onReady while a wait is already pending[\s\S]*?if \(durationWaitResolve\) return/)
+  // A second onReady gets a fresh token via resumeWaitGate.next(); only the
+  // latest operation's result may call applyResume. The old durationWaitResolve
+  // guard is removed in favour of the token check in the async continuation.
+  assert.match(player, /A second onReady gets a fresh token/)
+  assert.match(player, /const token = resumeWaitGate\.next\(\)/)
+  assert.match(player, /resumeWaitGate\.isCurrent\(token\)/)
+  assert.doesNotMatch(player, /if \(durationWaitResolve\) return/)
 })
 
 test('youtube-player: second onReady with settled position applies directly without wait', () => {
@@ -553,6 +600,25 @@ test('youtube-player: second onReady with settled position applies directly with
   // onReady with unknown duration must not start a new wait; it calls
   // applyResume directly, exactly as main's synchronous path would.
   assert.match(player, /If positionSettled is already true[\s\S]*?if \(positionSettled\) \{[\s\S]*?applyResume\(firstDuration\)[\s\S]*?return[\s\S]*?\}/)
+})
+
+test('youtube-player: onReady bumps token and async continuation checks isCurrent', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // onReady calls resumeWaitGate.next() to get a fresh token before any decision.
+  assert.match(player, /const token = resumeWaitGate\.next\(\)/)
+  // The async .then()/.catch() only calls applyResume if the token is still current.
+  assert.match(player, /\.then\(duration => \{ if \(resumeWaitGate\.isCurrent\(token\) && !disposed && !failed\) applyResume\(duration\) \}\)/)
+  assert.match(player, /\.catch\(\(\) => \{ if \(resumeWaitGate\.isCurrent\(token\) && !disposed && !failed\) applyResume\(null\) \}\)/)
+})
+
+test('youtube-player: cleanup and failure invalidate the resume wait gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // clearDurationWaitTimer calls resumeWaitGate.invalidate()
+  assert.match(player, /const clearDurationWaitTimer = \(\) => \{[\s\S]*?resumeWaitGate\.invalidate\(\)/)
+  // showFallback calls clearDurationWaitTimer (which invalidates the gate)
+  assert.match(player, /const showFallback = \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
+  // Cleanup calls clearDurationWaitTimer (which invalidates the gate)
+  assert.match(player, /return \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
 })
 
 // --- Fix 1 tests: youtube-player startup zero gate ---
