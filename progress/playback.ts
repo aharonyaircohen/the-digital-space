@@ -34,13 +34,16 @@ export function playbackSaveDue(lastSavedAt: number | null, now: number, interva
  * Wait for a known video duration: the IFrame API often reports 0 until the
  * playback actually started. The duration is checked immediately and then once
  * after each sleep; a throwing read is an unknown duration, not a failure.
+ * An optional shouldContinue callback is checked before each attempt; if it
+ * returns false the wait aborts and returns null.
  */
 export async function waitForKnownDuration(
   read: () => unknown,
   sleep: (ms: number) => Promise<void>,
-  {attempts = 6, intervalMs = 250}: {attempts?: number; intervalMs?: number} = {},
+  {attempts = 6, intervalMs = 250, shouldContinue}: {attempts?: number; intervalMs?: number; shouldContinue?: () => boolean} = {},
 ): Promise<number | null> {
   for (let attempt = 0; attempt < attempts; attempt++) {
+    if (shouldContinue && !shouldContinue()) return null
     let value: unknown = null
     try {
       value = read()

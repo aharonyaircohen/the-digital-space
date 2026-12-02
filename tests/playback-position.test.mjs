@@ -124,6 +124,38 @@ test('waitForKnownDuration gives up after the attempts', async () => {
   assert.equal(reads, 2)
 })
 
+test('waitForKnownDuration respects shouldContinue callback', async () => {
+  let reads = 0
+  let sleeps = 0
+  let continueFlag = true
+  const duration = await waitForKnownDuration(
+    () => { reads++; return 600 },
+    async () => { sleeps++ },
+    {shouldContinue: () => continueFlag},
+  )
+  assert.equal(duration, 600, 'returns known duration immediately')
+  assert.equal(reads, 1)
+  assert.equal(sleeps, 0)
+})
+
+test('waitForKnownDuration aborts when shouldContinue turns false before next attempt', async () => {
+  // shouldContinue checked at start of each attempt. Turn it off after first sleep.
+  const readings = [0, NaN, 600]
+  let reads = 0
+  let sleeps = 0
+  let continueFlag = true
+  const duration = await waitForKnownDuration(
+    () => readings[reads++],
+    async () => { sleeps++; if (sleeps === 1) continueFlag = false },
+    {attempts: 6, intervalMs: 10, shouldContinue: () => continueFlag},
+  )
+  // attempt 0: check true, read 0, sleep (sets flag false in callback);
+  // attempt 1: check false -> abort with null, no read
+  assert.equal(duration, null, 'aborts and returns null when shouldContinue becomes false')
+  assert.equal(reads, 1, 'reads once: attempt 0 only')
+  assert.equal(sleeps, 1, 'sleeps once: after attempt 0')
+})
+
 // --- createLatestOnlyGate behavioural tests ---
 
 test('createLatestOnlyGate: next() returns incrementing tokens', () => {
@@ -619,6 +651,27 @@ test('youtube-player: cleanup and failure invalidate the resume wait gate', () =
   assert.match(player, /const showFallback = \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
   // Cleanup calls clearDurationWaitTimer (which invalidates the gate)
   assert.match(player, /return \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
+})
+
+test('youtube-player: supersedeDurationWait clears timer and resolver without invalidating gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // supersedeDurationWait clears the timer and resolves the promise
+  assert.match(player, /const supersedeDurationWait = \(\) => \{[\s\S]*?if \(durationWaitTimer\) \{ clearTimeout\(durationWaitTimer\)/)
+  assert.match(player, /if \(durationWaitResolve\) \{[\s\S]*?const resolve = durationWaitResolve[\s\S]*?durationWaitResolve = undefined[\s\S]*?resolve\(\)/)
+  // supersedeDurationWait does NOT call resumeWaitGate.invalidate() - its body ends before clearDurationWaitTimer
+  assert.match(player, /const supersedeDurationWait = \(\) => \{[\s\S]*?\/\/ Does not invalidate the gate[\s\S]*?\n    \}/)
+  // clearDurationWaitTimer calls supersedeDurationWait then invalidates the gate
+  assert.match(player, /const clearDurationWaitTimer = \(\) => \{[\s\S]*?supersedeDurationWait\(\)[\s\S]*?resumeWaitGate\.invalidate\(\)/)
+})
+
+test('youtube-player: onReady supersedes previous wait and uses waitId with shouldContinue', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // onReady calls supersedeDurationWait before starting a new wait
+  assert.match(player, /Supersede any previous duration wait[\s\S]*?supersedeDurationWait\(\)/)
+  // Increments currentWaitId to get a fresh waitId
+  assert.match(player, /const waitId = \+\+currentWaitId/)
+  // Passes shouldContinue that checks waitId and gate token
+  assert.match(player, /shouldContinue: \(\) => !disposed && !failed && currentWaitId === waitId && resumeWaitGate\.isCurrent\(token\)/)
 })
 
 // --- Fix 1 tests: youtube-player startup zero gate ---

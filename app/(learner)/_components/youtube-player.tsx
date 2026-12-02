@@ -126,6 +126,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let durationWaitTimer: ReturnType<typeof setTimeout> | undefined
     let durationWaitResolve: (() => void) | undefined
+    let currentWaitId = 0
     const resumeWaitGate = createLatestOnlyGate()
     let lastSavedAt: number | null = null
     let playerReady = false
@@ -170,13 +171,17 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
 
     // The duration wait is bounded and cancellable: nothing may run after the
     // player was destroyed.
-    const clearDurationWaitTimer = () => {
+    const supersedeDurationWait = () => {
       if (durationWaitTimer) { clearTimeout(durationWaitTimer); durationWaitTimer = undefined }
       if (durationWaitResolve) {
         const resolve = durationWaitResolve
         durationWaitResolve = undefined
         resolve()
       }
+      // Does not invalidate the gate; the new wait gets a fresh token.
+    }
+    const clearDurationWaitTimer = () => {
+      supersedeDurationWait()
       resumeWaitGate.invalidate()
     }
     const sleepForDuration = (ms: number) => new Promise<void>(resolve => {
@@ -423,7 +428,18 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                   applyResume(firstDuration)
                   return
                 }
-                void waitForKnownDuration(() => tryGetDuration(), sleepForDuration)
+                // Supersede any previous duration wait: clear its timer and resolve
+                // its promise so the old waitForKnownDuration chain ends. The token
+                // gate ensures its result is ignored. A fresh waitId lets the
+                // shouldContinue callback stop the superseded chain before it
+                // schedules another sleep.
+                supersedeDurationWait()
+                const waitId = ++currentWaitId
+                void waitForKnownDuration(
+                  () => tryGetDuration(),
+                  sleepForDuration,
+                  {shouldContinue: () => !disposed && !failed && currentWaitId === waitId && resumeWaitGate.isCurrent(token)}
+                )
                   .then(duration => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(duration) })
                   .catch(() => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(null) })
                 return
