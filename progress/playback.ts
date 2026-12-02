@@ -1,8 +1,60 @@
+import { normalizeDurationSeconds } from './domain.ts'
+
 export const PLAYBACK_SAVE_INTERVAL_MS = 10_000
+
+/** Gate that only lets the latest operation's result through. */
+export function createLatestOnlyGate() {
+  let token = 0
+  return {
+    /** Returns a fresh token for a new operation. */
+    next() {
+      return ++token
+    },
+    /** True if the token belongs to the latest operation. */
+    isCurrent(candidate: number) {
+      return candidate === token
+    },
+    /** Invalidate all pending operations. */
+    invalidate() {
+      token++
+    },
+    /** The current token value (for debugging). */
+    get token() {
+      return token
+    },
+  }
+}
 
 /** Position saves are throttled per lesson while playing; flushes bypass this. */
 export function playbackSaveDue(lastSavedAt: number | null, now: number, interval = PLAYBACK_SAVE_INTERVAL_MS) {
   return lastSavedAt === null || now - lastSavedAt >= interval
+}
+
+/**
+ * Wait for a known video duration: the IFrame API often reports 0 until the
+ * playback actually started. The duration is checked immediately and then once
+ * after each sleep; a throwing read is an unknown duration, not a failure.
+ * An optional shouldContinue callback is checked before each attempt; if it
+ * returns false the wait aborts and returns null.
+ */
+export async function waitForKnownDuration(
+  read: () => unknown,
+  sleep: (ms: number) => Promise<void>,
+  {attempts = 6, intervalMs = 250, shouldContinue}: {attempts?: number; intervalMs?: number; shouldContinue?: () => boolean} = {},
+): Promise<number | null> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (shouldContinue && !shouldContinue()) return null
+    let value: unknown = null
+    try {
+      value = read()
+    } catch {
+      value = null
+    }
+    const duration = normalizeDurationSeconds(value)
+    if (duration !== null) return duration
+    if (attempt < attempts - 1) await sleep(intervalMs)
+  }
+  return null
 }
 
 /** Capture timestamps order saves by when the player read the position, not by arrival. */

@@ -7,7 +7,7 @@ import {
   normalizeDurationSeconds, persistedPositionSeconds, primeAdvancement, recordAdvancementReading,
   resumePositionReached, resumeSeconds,
 } from '../../../progress/domain'
-import { playbackSaveDue, type createPlaybackCaptureClock } from '../../../progress/playback'
+import { createLatestOnlyGate, playbackSaveDue, type createPlaybackCaptureClock, waitForKnownDuration } from '../../../progress/playback'
 
 type YouTubePlayerInstance = {
   destroy: () => void
@@ -124,6 +124,10 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
     let timer: ReturnType<typeof setInterval> | undefined
     let playerReadyTimeout: ReturnType<typeof setTimeout> | undefined
     let settleTimer: ReturnType<typeof setTimeout> | undefined
+    let durationWaitTimer: ReturnType<typeof setTimeout> | undefined
+    let durationWaitResolve: (() => void) | undefined
+    let currentWaitId = 0
+    const resumeWaitGate = createLatestOnlyGate()
     let lastSavedAt: number | null = null
     let playerReady = false
     let positionSettled = false
@@ -152,16 +156,49 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       }
     }
 
+    // A throwing getDuration must never abort a flush before onPosition/fetch
+    // or prevent the auto-next after ENDED.
+    function tryGetDuration(): number | null {
+      if (!instance) return null
+      try {
+        const value = instance.getDuration()
+        if (typeof value !== 'number' || !Number.isFinite(value)) return null
+        return value
+      } catch {
+        return null
+      }
+    }
+
+    // The duration wait is bounded and cancellable: nothing may run after the
+    // player was destroyed.
+    const supersedeDurationWait = () => {
+      if (durationWaitTimer) { clearTimeout(durationWaitTimer); durationWaitTimer = undefined }
+      if (durationWaitResolve) {
+        const resolve = durationWaitResolve
+        durationWaitResolve = undefined
+        resolve()
+      }
+      // Does not invalidate the gate; the new wait gets a fresh token.
+    }
+    const clearDurationWaitTimer = () => {
+      supersedeDurationWait()
+      resumeWaitGate.invalidate()
+    }
+    const sleepForDuration = (ms: number) => new Promise<void>(resolve => {
+      if (disposed || failed) { resolve(); return }
+      durationWaitResolve = resolve
+      durationWaitTimer = setTimeout(() => {
+        durationWaitTimer = undefined
+        durationWaitResolve = undefined
+        resolve()
+      }, ms)
+    })
+
     // Cache the duration for later list views. The server writes it once when
     // empty (or corrects a change); no API key and no YouTube HTML is fetched.
     const reportDuration = () => {
       if (disposed || failed || !instance || durationReported) return
-      let raw: number
-      try {
-        raw = instance.getDuration()
-      } catch {
-        return
-      }
+      const raw = tryGetDuration()
       const duration = normalizeDurationSeconds(raw)
       if (duration === null) return
       durationReported = true
@@ -186,7 +223,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       if (!instance) return false
       const current = tryGetCurrentTime()
       if (current === null) return false
-      const start = resumeSeconds(startRef.current, instance.getDuration())
+      const start = resumeSeconds(startRef.current, tryGetDuration())
       // Floor through the shared helper: a subsecond startup reading that
       // persists as 0 cannot settle a nonzero target, start=1 included.
       return resumePositionReached(persistedPositionSeconds(current), start)
@@ -243,7 +280,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
               // must not open the gate for a nonzero resume point. The decision
               // lives in the shared domain helper, not in this timer.
               const persistedAtTimeout = persistedPositionSeconds(currentAtTimeout)
-              const resumePointAtTimeout = resumeSeconds(startRef.current, instance?.getDuration() ?? 0)
+              const resumePointAtTimeout = resumeSeconds(startRef.current, tryGetDuration())
               if (maySettleFromPlayingTimeout(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced)) {
                 settleResume()
               }
@@ -277,7 +314,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       // validly advanced and this isn't an explicit seek to zero (resume point
       // is 0), don't save. This prevents a pause/page-hide/periodic flush from
       // overwriting a legitimate resume point with 0.
-      const resumePoint = resumeSeconds(startRef.current, instance.getDuration())
+      const resumePoint = resumeSeconds(startRef.current, tryGetDuration())
       if (!maySavePersistedPosition(seconds, resumePoint, playbackHasAdvanced)) {
         return
       }
@@ -312,6 +349,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       failed = true
       if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       clearSettleTimer()
+      clearDurationWaitTimer()
       stopTimer()
       playerReady = false
       positionSettled = false
@@ -351,26 +389,62 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
                 iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
                 iframe.allowFullscreen = true
               }
-              const start = resumeSeconds(startRef.current, instance?.getDuration())
-              const current = tryGetCurrentTime()
-              // Use the same whole-second value the flush persists: a subsecond
-              // reading that floors to 0 is a startup zero for a nonzero target,
-              // not "already there" (start=1 included).
-              const persisted = current === null ? null : persistedPositionSeconds(current)
-              const needsSeek = !resumePositionReached(persisted, start)
-              if (needsSeek) instance?.seekTo(start, true)
-              if (needsSeek) {
-                seekPending = true
-                positionSettled = false
-                playingOrPaused = false
-                armResumeSettle()
-              } else {
-                seekPending = false
-                // Already at the resume point: no seek was needed, so a later
-                // deliberate seek to zero is not a startup zero either.
-                playbackHasAdvanced = true
-                positionSettled = true
+              const applyResume = (duration: number | null) => {
+                if (disposed || failed) return
+                const start = resumeSeconds(startRef.current, duration)
+                const current = tryGetCurrentTime()
+                // Use the same whole-second value the flush persists: a subsecond
+                // reading that floors to 0 is a startup zero for a nonzero target,
+                // not "already there" (start=1 included).
+                const persisted = current === null ? null : persistedPositionSeconds(current)
+                const needsSeek = !resumePositionReached(persisted, start)
+                if (needsSeek) instance?.seekTo(start, true)
+                if (needsSeek) {
+                  seekPending = true
+                  positionSettled = false
+                  // Preserve playingOrPaused if PLAYING/PAUSED was already observed
+                  // during the duration wait. Only initialise to false when no
+                  // state was seen, matching main's synchronous onReady path.
+                  armResumeSettle()
+                } else {
+                  seekPending = false
+                  // Already at the resume point: no seek was needed, so a later
+                  // deliberate seek to zero is not a startup zero either.
+                  playbackHasAdvanced = true
+                  positionSettled = true
+                }
               }
+              const firstDuration = tryGetDuration()
+              // The duration is often unknown on the first ready event: seeking
+              // straight into the final seconds would end the video right away,
+              // so wait briefly for a known duration before deciding the target.
+              // A second onReady gets a fresh token; only the latest operation's
+              // result may call applyResume. If positionSettled is already true,
+              // a second onReady must not start a new wait; applyResume directly
+              // as main's synchronous path would.
+              const token = resumeWaitGate.next()
+              if (resumeSeconds(startRef.current) > 0 && normalizeDurationSeconds(firstDuration) === null) {
+                if (positionSettled) {
+                  applyResume(firstDuration)
+                  return
+                }
+                // Supersede any previous duration wait: clear its timer and resolve
+                // its promise so the old waitForKnownDuration chain ends. The token
+                // gate ensures its result is ignored. A fresh waitId lets the
+                // shouldContinue callback stop the superseded chain before it
+                // schedules another sleep.
+                supersedeDurationWait()
+                const waitId = ++currentWaitId
+                void waitForKnownDuration(
+                  () => tryGetDuration(),
+                  sleepForDuration,
+                  {shouldContinue: () => !disposed && !failed && currentWaitId === waitId && resumeWaitGate.isCurrent(token)}
+                )
+                  .then(duration => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(duration) })
+                  .catch(() => { if (resumeWaitGate.isCurrent(token) && !disposed && !failed) applyResume(null) })
+                return
+              }
+              applyResume(firstDuration)
             },
             onError: () => {
               if (disposed || failed) return
@@ -427,6 +501,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
       disposed = true
       stopTimer()
       clearSettleTimer()
+      clearDurationWaitTimer()
       if (playerReadyTimeout) { clearTimeout(playerReadyTimeout); playerReadyTimeout = undefined }
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibility)

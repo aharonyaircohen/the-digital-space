@@ -9,8 +9,8 @@ import {
 } from '../progress/domain.ts'
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
-  createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
-  rememberPlaybackPosition,
+  createLatestOnlyGate, createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
+  rememberPlaybackPosition, waitForKnownDuration,
 } from '../progress/playback.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -53,13 +53,148 @@ test('resume resets near the end and ignores missing positions', () => {
   assert.equal(resumeSeconds(undefined, 600), 0)
   assert.equal(resumeSeconds(0, 600), 0)
   assert.equal(resumeSeconds(-1, 600), 0)
+  assert.equal(resumeSeconds('x', 600), 0)
+  assert.equal(resumeSeconds(null, 600), 0)
   assert.equal(resumeSeconds(120, 600), 120)
   assert.equal(resumeSeconds(120), 120)
   assert.equal(resumeSeconds(596, 600), 0)
+  assert.equal(resumeSeconds(597, 600), 0)
   assert.equal(resumeSeconds(600, 600), 0)
   assert.equal(resumeSeconds(610, 600), 0)
+  assert.equal(resumeSeconds(5000, 100), 0)
+  // A fractional duration is floored before the tail check: a 600.9s video
+  // behaves like a 600s one, so 595s is already inside the final five seconds.
+  assert.equal(resumeSeconds(595, 600.9), 0)
+  assert.equal(resumeSeconds(594, 600.9), 594)
+  // An unknown duration cannot expose the tail, so the saved position is kept.
   assert.equal(resumeSeconds(120, 0), 120)
   assert.equal(resumeSeconds(120, NaN), 120)
+  assert.equal(resumeSeconds(300, 0), 300)
+  assert.equal(resumeSeconds(300, NaN), 300)
+  assert.equal(resumeSeconds(300, Infinity), 300)
+  assert.equal(resumeSeconds(300, -10), 300)
+  assert.equal(resumeSeconds(300, null), 300)
+  assert.equal(resumeSeconds(300, undefined), 300)
+  // A numeric string is not a known duration: it stays unknown.
+  assert.equal(resumeSeconds(597, '600'), 597)
+})
+
+test('waitForKnownDuration returns immediately when the duration is known', async () => {
+  let reads = 0
+  let sleeps = 0
+  const duration = await waitForKnownDuration(
+    () => { reads++; return 600 },
+    async () => { sleeps++ },
+  )
+  assert.equal(duration, 600)
+  assert.equal(reads, 1, 'a known duration needs a single read')
+  assert.equal(sleeps, 0, 'a known duration must not sleep')
+})
+
+test('waitForKnownDuration waits until the duration becomes known', async () => {
+  const readings = [0, NaN, 600.9]
+  let reads = 0
+  let sleeps = 0
+  const duration = await waitForKnownDuration(
+    () => readings[reads++],
+    async () => { sleeps++ },
+  )
+  assert.equal(duration, 600, 'a fractional duration is floored')
+  assert.equal(reads, 3)
+  assert.equal(sleeps, 2, 'the wait sleeps between the reads')
+})
+
+test('waitForKnownDuration gives up after the attempts', async () => {
+  for (const read of [() => 0, () => NaN, () => { throw new Error('player gone') }]) {
+    let reads = 0
+    let sleeps = 0
+    const duration = await waitForKnownDuration(
+      () => { reads++; return read() },
+      async () => { sleeps++ },
+      {attempts: 4},
+    )
+    assert.equal(duration, null)
+    assert.equal(reads, 4, 'the attempts bound the reads exactly')
+    assert.equal(sleeps, 3, 'the wait sleeps between the reads')
+  }
+  // A string is not a known duration either.
+  let reads = 0
+  const ignored = await waitForKnownDuration(() => { reads++; return '600' }, async () => {}, {attempts: 2})
+  assert.equal(ignored, null)
+  assert.equal(reads, 2)
+})
+
+test('waitForKnownDuration respects shouldContinue callback', async () => {
+  let reads = 0
+  let sleeps = 0
+  let continueFlag = true
+  const duration = await waitForKnownDuration(
+    () => { reads++; return 600 },
+    async () => { sleeps++ },
+    {shouldContinue: () => continueFlag},
+  )
+  assert.equal(duration, 600, 'returns known duration immediately')
+  assert.equal(reads, 1)
+  assert.equal(sleeps, 0)
+})
+
+test('waitForKnownDuration aborts when shouldContinue turns false before next attempt', async () => {
+  // shouldContinue checked at start of each attempt. Turn it off after first sleep.
+  const readings = [0, NaN, 600]
+  let reads = 0
+  let sleeps = 0
+  let continueFlag = true
+  const duration = await waitForKnownDuration(
+    () => readings[reads++],
+    async () => { sleeps++; if (sleeps === 1) continueFlag = false },
+    {attempts: 6, intervalMs: 10, shouldContinue: () => continueFlag},
+  )
+  // attempt 0: check true, read 0, sleep (sets flag false in callback);
+  // attempt 1: check false -> abort with null, no read
+  assert.equal(duration, null, 'aborts and returns null when shouldContinue becomes false')
+  assert.equal(reads, 1, 'reads once: attempt 0 only')
+  assert.equal(sleeps, 1, 'sleeps once: after attempt 0')
+})
+
+// --- createLatestOnlyGate behavioural tests ---
+
+test('createLatestOnlyGate: next() returns incrementing tokens', () => {
+  const gate = createLatestOnlyGate()
+  assert.equal(gate.next(), 1)
+  assert.equal(gate.next(), 2)
+  assert.equal(gate.next(), 3)
+})
+
+test('createLatestOnlyGate: isCurrent accepts latest token, rejects stale', () => {
+  const gate = createLatestOnlyGate()
+  const t1 = gate.next()
+  const t2 = gate.next()
+  assert.equal(gate.isCurrent(t2), true)
+  assert.equal(gate.isCurrent(t1), false)
+})
+
+test('createLatestOnlyGate: invalidate rejects all pending tokens', () => {
+  const gate = createLatestOnlyGate()
+  const t1 = gate.next()
+  const t2 = gate.next()
+  gate.invalidate()
+  const t3 = gate.next()
+  assert.equal(gate.isCurrent(t1), false)
+  assert.equal(gate.isCurrent(t2), false)
+  assert.equal(gate.isCurrent(t3), true)
+})
+
+test('createLatestOnlyGate: methods work when destructured (closure reference)', () => {
+  const gate = createLatestOnlyGate()
+  const { next, isCurrent, invalidate } = gate
+  const t1 = next()
+  const t2 = next()
+  assert.equal(isCurrent(t2), true)
+  assert.equal(isCurrent(t1), false)
+  invalidate()
+  const t3 = next()
+  assert.equal(isCurrent(t3), true)
+  assert.equal(isCurrent(t2), false)
 })
 
 test('auto-mark watched at a ratio stays disabled', () => {
@@ -168,7 +303,7 @@ test('the video player uses the IFrame API and posts throttled positions', () =>
   assert.match(player, /pagehide/)
   assert.match(player, /visibilitychange/)
   assert.match(player, /instance\?\.destroy\(\)/)
-  assert.match(player, /resumeSeconds\(startRef\.current, instance\?\.getDuration\(\)\)/)
+  assert.match(player, /resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
 
   const video = source('app/(learner)/_components/video-course.tsx')
   assert.match(video, /<YouTubePlayer/)
@@ -470,13 +605,84 @@ test('the playback clock ignores stale responses with older persistedCapturedAt'
 
 // --- Fix 1 tests: youtube-player startup zero gate ---
 
+test('youtube-player: applyResume preserves playingOrPaused observed during duration wait', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // applyResume must not reset playingOrPaused to false if PLAYING/PAUSED
+  // was already observed while waiting for a known duration. It only
+  // initialises the flag when no state was seen, matching main's synchronous path.
+  // The flag is now simply preserved (no assignment) when a seek is needed.
+  assert.match(player, /if \(needsSeek\) \{[\s\S]*?seekPending = true[\s\S]*?positionSettled = false[\s\S]*?\/\/ Preserve playingOrPaused if PLAYING\/PAUSED was already observed[\s\S]*?armResumeSettle\(\)/)
+  assert.doesNotMatch(player, /if \(!playingOrPaused\) playingOrPaused = false/)
+})
+
+test('youtube-player: second onReady uses token gate instead of durationWaitResolve guard', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // A second onReady gets a fresh token via resumeWaitGate.next(); only the
+  // latest operation's result may call applyResume. The old durationWaitResolve
+  // guard is removed in favour of the token check in the async continuation.
+  assert.match(player, /A second onReady gets a fresh token/)
+  assert.match(player, /const token = resumeWaitGate\.next\(\)/)
+  assert.match(player, /resumeWaitGate\.isCurrent\(token\)/)
+  assert.doesNotMatch(player, /if \(durationWaitResolve\) return/)
+})
+
+test('youtube-player: second onReady with settled position applies directly without wait', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // If positionSettled is already true (first onReady settled), a second
+  // onReady with unknown duration must not start a new wait; it calls
+  // applyResume directly, exactly as main's synchronous path would.
+  assert.match(player, /If positionSettled is already true[\s\S]*?if \(positionSettled\) \{[\s\S]*?applyResume\(firstDuration\)[\s\S]*?return[\s\S]*?\}/)
+})
+
+test('youtube-player: onReady bumps token and async continuation checks isCurrent', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // onReady calls resumeWaitGate.next() to get a fresh token before any decision.
+  assert.match(player, /const token = resumeWaitGate\.next\(\)/)
+  // The async .then()/.catch() only calls applyResume if the token is still current.
+  assert.match(player, /\.then\(duration => \{ if \(resumeWaitGate\.isCurrent\(token\) && !disposed && !failed\) applyResume\(duration\) \}\)/)
+  assert.match(player, /\.catch\(\(\) => \{ if \(resumeWaitGate\.isCurrent\(token\) && !disposed && !failed\) applyResume\(null\) \}\)/)
+})
+
+test('youtube-player: cleanup and failure invalidate the resume wait gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // clearDurationWaitTimer calls resumeWaitGate.invalidate()
+  assert.match(player, /const clearDurationWaitTimer = \(\) => \{[\s\S]*?resumeWaitGate\.invalidate\(\)/)
+  // showFallback calls clearDurationWaitTimer (which invalidates the gate)
+  assert.match(player, /const showFallback = \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
+  // Cleanup calls clearDurationWaitTimer (which invalidates the gate)
+  assert.match(player, /return \(\) => \{[\s\S]*?clearDurationWaitTimer\(\)/)
+})
+
+test('youtube-player: supersedeDurationWait clears timer and resolver without invalidating gate', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // supersedeDurationWait clears the timer and resolves the promise
+  assert.match(player, /const supersedeDurationWait = \(\) => \{[\s\S]*?if \(durationWaitTimer\) \{ clearTimeout\(durationWaitTimer\)/)
+  assert.match(player, /if \(durationWaitResolve\) \{[\s\S]*?const resolve = durationWaitResolve[\s\S]*?durationWaitResolve = undefined[\s\S]*?resolve\(\)/)
+  // supersedeDurationWait does NOT call resumeWaitGate.invalidate() - its body ends before clearDurationWaitTimer
+  assert.match(player, /const supersedeDurationWait = \(\) => \{[\s\S]*?\/\/ Does not invalidate the gate[\s\S]*?\n    \}/)
+  // clearDurationWaitTimer calls supersedeDurationWait then invalidates the gate
+  assert.match(player, /const clearDurationWaitTimer = \(\) => \{[\s\S]*?supersedeDurationWait\(\)[\s\S]*?resumeWaitGate\.invalidate\(\)/)
+})
+
+test('youtube-player: onReady supersedes previous wait and uses waitId with shouldContinue', () => {
+  const player = source('app/(learner)/_components/youtube-player.tsx')
+  // onReady calls supersedeDurationWait before starting a new wait
+  assert.match(player, /Supersede any previous duration wait[\s\S]*?supersedeDurationWait\(\)/)
+  // Increments currentWaitId to get a fresh waitId
+  assert.match(player, /const waitId = \+\+currentWaitId/)
+  // Passes shouldContinue that checks waitId and gate token
+  assert.match(player, /shouldContinue: \(\) => !disposed && !failed && currentWaitId === waitId && resumeWaitGate\.isCurrent\(token\)/)
+})
+
+// --- Fix 1 tests: youtube-player startup zero gate ---
+
 test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when resume point is nonzero', () => {
   const player = source('app/(learner)/_components/youtube-player.tsx')
   const domain = source('progress/domain.ts')
   // The armResumeSettle timeout re-reads getCurrentTime via tryGetCurrentTime,
   // floors that fresh sample and delegates the settle decision to the shared
   // helper, so 0.5 is also a startup zero for a nonzero target.
-  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const persistedAtTimeout = persistedPositionSeconds\(currentAtTimeout\)[\s\S]*?const resumePointAtTimeout = resumeSeconds\(startRef\.current, instance\?\.getDuration\(\) \?\? 0\)[\s\S]*?if \(maySettleFromPlayingTimeout\(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced\)\) \{[\s\S]*?settleResume\(\)/)
+  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const persistedAtTimeout = persistedPositionSeconds\(currentAtTimeout\)[\s\S]*?const resumePointAtTimeout = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)[\s\S]*?if \(maySettleFromPlayingTimeout\(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced\)\) \{[\s\S]*?settleResume\(\)/)
   assert.match(domain, /return playbackHasAdvanced \|\| isGenuineZeroResume\(persisted, target\)/)
   assert.equal(maySettleFromPlayingTimeout(0, 1, false), false)
   assert.equal(maySettleFromPlayingTimeout(persistedPositionSeconds(0.5), 1, false), false)
@@ -484,7 +690,7 @@ test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when r
   assert.equal(maySettleFromPlayingTimeout(0, 0, false), true)
   assert.equal(maySettleFromPlayingTimeout(0, 1, true), true)
   // The save function rejects startup zeros through the shared gate.
-  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
   assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
   assert.equal(isGenuineZeroResume(0, 0), true)
   assert.equal(isGenuineZeroResume(0, 1), false)
@@ -501,7 +707,7 @@ test('youtube-player: a landed resume permits a later zero, a startup zero stays
   // Whole-second advancing playback still opens the gate during failed-seek recovery.
   assert.match(player, /if \(mayOpenSaveGateFromAdvancement\(next\)\) \{[\s\S]*?playbackHasAdvanced = true/)
   // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
-  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
   assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
   assert.equal(maySavePersistedPosition(0, 1, false), false)
   assert.equal(maySavePersistedPosition(0, 1, true), true)
@@ -522,7 +728,7 @@ test('youtube-player: a stored 1s resume point and subsecond startup readings st
 
   // resumeReached() floors the reading and delegates the settled decision to
   // the shared predicate; raw float comparisons are gone.
-  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current === null\) return false[\s\S]*?const start = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)[\s\S]*?return resumePositionReached\(persistedPositionSeconds\(current\), start\)/)
+  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current === null\) return false[\s\S]*?const start = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)[\s\S]*?return resumePositionReached\(persistedPositionSeconds\(current\), start\)/)
   assert.doesNotMatch(player, /Math\.abs\(current - start\) <= 1/)
   assert.doesNotMatch(player, /current <= 0 && start > 0/)
 
