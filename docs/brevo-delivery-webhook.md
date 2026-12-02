@@ -1,0 +1,9 @@
+# Brevo delivery webhook (S5)
+
+The web service accepts transactional receipts at `POST /api/webhooks/brevo/<BREVO_WEBHOOK_TOKEN>` and records the strongest delivery status on a matched course-email send. Delivered receipts can resolve uncertain sends. Hard bounces, invalid addresses and spam complaints add global suppressions using the matched user's stored address. Existing active suppressions and admin clearances at or after the event time are preserved. Unmatched receipts never suppress addresses.
+
+Mapping: delivered → delivered; soft bounce → soft_bounce; blocked → blocked; hard bounce → hard_bounce; invalid/invalid_email → invalid_email; spam → spam; unsubscribed → unsubscribed. Only hard_bounce, invalid_email and spam create suppressions (hard_bounce, invalid and complaint respectively). Opens, clicks and all other event types are ignored. Course unsubscribe state is untouched.
+
+Later, with owner approval, generate a token using `openssl rand -hex 32`, set `BREVO_WEBHOOK_TOKEN` on the web service and redeploy that service. In Brevo, go to Transactional > Settings > Webhooks and register `https://<site>/api/webhooks/brevo/<BREVO_WEBHOOK_TOKEN>`. Select delivered, soft bounce, hard bounce, blocked, invalid, spam/complaint and unsubscribed; do not select opened/clicked. Setting the variable and registering the webhook are owner-approved steps and are NOT done by this change. Do not copy tokens or receipt payloads into logs.
+
+Post-merge off-by-default check: while the variable is unset, POST to the route must return 404 with `{"status":"not_found"}`. Empty tokens and tokens shorter than 32 characters also disable it. Wrong tokens receive the same response before any body read or database access. Rollback: unset `BREVO_WEBHOOK_TOKEN` and redeploy the web service to turn it off.

@@ -26,6 +26,7 @@ import * as migration_20261201_090000_lesson_duration_seconds from './20261201_0
 import * as migration_20261201_091500_email_job_heartbeats from './20261201_091500_email_job_heartbeats';
 import * as migration_20261201_150000_course_emails_requires_lesson from './20261201_150000_course_emails_requires_lesson';
 import * as migration_20261201_120000_survey_closing_toggle from './20261201_120000_survey_closing_toggle';
+import * as migration_20261202_090000_email_send_delivery_events from './20261202_090000_email_send_delivery_events';
 
 export const migrations = [
   {
@@ -167,5 +168,10 @@ export const migrations = [
     up: migration_20261201_150000_course_emails_requires_lesson.up,
     down: migration_20261201_150000_course_emails_requires_lesson.down,
     name: '20261201_150000_course_emails_requires_lesson',
+  },
+  {
+    up: migration_20261202_090000_email_send_delivery_events.up,
+    down: migration_20261202_090000_email_send_delivery_events.down,
+    name: '20261202_090000_email_send_delivery_events',
   },
 ];

@@ -54,6 +54,8 @@ services:
         sync: false
       - key: HEALTH_TOKEN
         sync: false
+      - key: BREVO_WEBHOOK_TOKEN
+        sync: false
       - key: GROW_ENABLED
         sync: false
       - key: GROW_API_BASE

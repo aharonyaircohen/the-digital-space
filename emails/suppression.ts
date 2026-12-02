@@ -116,3 +116,21 @@ export async function clearSuppression(db: Db, input: {
   if (!rowCount) throw new APIError('לא נמצאה חסימה פעילה לכתובת זו.', 404, null, true)
   return row
 }
+
+// Caller holds a transaction. Use the same lock/active uniqueness as manual additions.
+// A cleared event stays cleared on provider retries, even if its delivery row is unchanged.
+export async function addSystemSuppression(db: Db, input: {
+  email: string; reason: Exclude<SuppressionReason, 'manual'>; event: string; at: Date
+}) {
+  const email = normalizeSuppressionEmail(input.email)
+  if (!email || !emailPattern.test(email)) return
+  await db.query(lockSuppressionAddressSql, [email])
+  await db.query(
+    `INSERT INTO email_suppressions (email, reason, note, created_by_id, updated_at, created_at)
+     SELECT $1, $2, $3, NULL, now(), now()
+     WHERE NOT EXISTS (SELECT 1 FROM email_suppressions WHERE email=$1
+       AND (cleared_at IS NULL OR cleared_at >= $4::timestamptz))
+     ON CONFLICT (email) WHERE cleared_at IS NULL DO NOTHING`,
+    [email, input.reason, 'brevo:' + input.event, input.at],
+  )
+}

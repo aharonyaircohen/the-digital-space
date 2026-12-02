@@ -75,6 +75,12 @@ export const EmailSends: CollectionConfig = {
     {name: 'attempts', type: 'number', label: 'ניסיונות', required: true, defaultValue: 0, min: 0},
     {name: 'nextAttemptAt', type: 'date', label: 'ניסיון הבא'},
     {name: 'sentAt', type: 'date', label: 'נשלח ב־'},
+    {name: 'deliveryStatus', type: 'select', label: 'מצב מסירה', admin: {readOnly: true}, options: [
+      {value: 'delivered', label: 'נמסר'}, {value: 'soft_bounce', label: 'החזרה זמנית'}, {value: 'blocked', label: 'נחסם'},
+      {value: 'hard_bounce', label: 'החזרה קבועה'}, {value: 'invalid_email', label: 'כתובת לא תקינה'},
+      {value: 'spam', label: 'תלונת ספאם'}, {value: 'unsubscribed', label: 'הסרה מרשימה'},
+    ]},
+    {name: 'deliveryEventAt', type: 'date', label: 'מועד אירוע מסירה', admin: {readOnly: true, ...dateTime}},
     {name: 'providerMessageId', type: 'text', label: 'מזהה אצל הספק'},
     {name: 'lastError', type: 'text', label: 'שגיאה אחרונה'},
     {name: 'idempotencyKey', type: 'text', label: 'מפתח מניעת כפילות', admin: {readOnly: true}},
