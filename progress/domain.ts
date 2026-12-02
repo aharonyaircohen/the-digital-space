@@ -39,8 +39,14 @@ export function normalizeDurationSeconds(value: unknown): number | null {
 export function resumeSeconds(saved: unknown, duration?: unknown): number {
   const position = normalizePositionSeconds(saved)
   if (position === null || position <= 0) return 0
+  // A fractional duration is floored before the tail check: a 600.9s video
+  // behaves like a 600s one, so 595s is already inside the final five seconds.
+  const knownDuration = normalizeDurationSeconds(duration)
+  // Without a known duration the tail cannot be detected, so the saved
+  // position is kept as is (0/NaN/Infinity/strings/negative/null are unknown).
+  if (knownDuration === null) return Math.floor(position)
   // Starting inside the final five seconds would end (and auto-next) immediately.
-  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && position >= duration - 5) return 0
+  if (position >= knownDuration - 5) return 0
   return Math.floor(position)
 }
 

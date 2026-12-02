@@ -10,7 +10,7 @@ import {
 import {
   AUTO_NEXT_SECONDS, autoNextPlan, autoNextReady, autoNextRemaining, CAPTURE_CLOCK_SKEW_MS,
   createPlaybackCaptureClock, nextCaptureTimestamp, normalizeCapturedAt, playbackSaveDue, PLAYBACK_SAVE_INTERVAL_MS,
-  rememberPlaybackPosition,
+  rememberPlaybackPosition, waitForKnownDuration,
 } from '../progress/playback.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -53,13 +53,75 @@ test('resume resets near the end and ignores missing positions', () => {
   assert.equal(resumeSeconds(undefined, 600), 0)
   assert.equal(resumeSeconds(0, 600), 0)
   assert.equal(resumeSeconds(-1, 600), 0)
+  assert.equal(resumeSeconds('x', 600), 0)
+  assert.equal(resumeSeconds(null, 600), 0)
   assert.equal(resumeSeconds(120, 600), 120)
   assert.equal(resumeSeconds(120), 120)
   assert.equal(resumeSeconds(596, 600), 0)
+  assert.equal(resumeSeconds(597, 600), 0)
   assert.equal(resumeSeconds(600, 600), 0)
   assert.equal(resumeSeconds(610, 600), 0)
+  assert.equal(resumeSeconds(5000, 100), 0)
+  // A fractional duration is floored before the tail check: a 600.9s video
+  // behaves like a 600s one, so 595s is already inside the final five seconds.
+  assert.equal(resumeSeconds(595, 600.9), 0)
+  assert.equal(resumeSeconds(594, 600.9), 594)
+  // An unknown duration cannot expose the tail, so the saved position is kept.
   assert.equal(resumeSeconds(120, 0), 120)
   assert.equal(resumeSeconds(120, NaN), 120)
+  assert.equal(resumeSeconds(300, 0), 300)
+  assert.equal(resumeSeconds(300, NaN), 300)
+  assert.equal(resumeSeconds(300, Infinity), 300)
+  assert.equal(resumeSeconds(300, -10), 300)
+  assert.equal(resumeSeconds(300, null), 300)
+  assert.equal(resumeSeconds(300, undefined), 300)
+  // A numeric string is not a known duration: it stays unknown.
+  assert.equal(resumeSeconds(597, '600'), 597)
+})
+
+test('waitForKnownDuration returns immediately when the duration is known', async () => {
+  let reads = 0
+  let sleeps = 0
+  const duration = await waitForKnownDuration(
+    () => { reads++; return 600 },
+    async () => { sleeps++ },
+  )
+  assert.equal(duration, 600)
+  assert.equal(reads, 1, 'a known duration needs a single read')
+  assert.equal(sleeps, 0, 'a known duration must not sleep')
+})
+
+test('waitForKnownDuration waits until the duration becomes known', async () => {
+  const readings = [0, NaN, 600.9]
+  let reads = 0
+  let sleeps = 0
+  const duration = await waitForKnownDuration(
+    () => readings[reads++],
+    async () => { sleeps++ },
+  )
+  assert.equal(duration, 600, 'a fractional duration is floored')
+  assert.equal(reads, 3)
+  assert.equal(sleeps, 2, 'the wait sleeps between the reads')
+})
+
+test('waitForKnownDuration gives up after the attempts', async () => {
+  for (const read of [() => 0, () => NaN, () => { throw new Error('player gone') }]) {
+    let reads = 0
+    let sleeps = 0
+    const duration = await waitForKnownDuration(
+      () => { reads++; return read() },
+      async () => { sleeps++ },
+      {attempts: 4},
+    )
+    assert.equal(duration, null)
+    assert.equal(reads, 4, 'the attempts bound the reads exactly')
+    assert.equal(sleeps, 3, 'the wait sleeps between the reads')
+  }
+  // A string is not a known duration either.
+  let reads = 0
+  const ignored = await waitForKnownDuration(() => { reads++; return '600' }, async () => {}, {attempts: 2})
+  assert.equal(ignored, null)
+  assert.equal(reads, 2)
 })
 
 test('auto-mark watched at a ratio stays disabled', () => {
@@ -168,7 +230,7 @@ test('the video player uses the IFrame API and posts throttled positions', () =>
   assert.match(player, /pagehide/)
   assert.match(player, /visibilitychange/)
   assert.match(player, /instance\?\.destroy\(\)/)
-  assert.match(player, /resumeSeconds\(startRef\.current, instance\?\.getDuration\(\)\)/)
+  assert.match(player, /resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
 
   const video = source('app/(learner)/_components/video-course.tsx')
   assert.match(video, /<YouTubePlayer/)
@@ -476,7 +538,7 @@ test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when r
   // The armResumeSettle timeout re-reads getCurrentTime via tryGetCurrentTime,
   // floors that fresh sample and delegates the settle decision to the shared
   // helper, so 0.5 is also a startup zero for a nonzero target.
-  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const persistedAtTimeout = persistedPositionSeconds\(currentAtTimeout\)[\s\S]*?const resumePointAtTimeout = resumeSeconds\(startRef\.current, instance\?\.getDuration\(\) \?\? 0\)[\s\S]*?if \(maySettleFromPlayingTimeout\(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced\)\) \{[\s\S]*?settleResume\(\)/)
+  assert.match(player, /playingAdvanceTimer = setTimeout\(\(\) => \{[\s\S]*?const currentAtTimeout = tryGetCurrentTime\(\)[\s\S]*?if \(currentAtTimeout === null\) return[\s\S]*?const persistedAtTimeout = persistedPositionSeconds\(currentAtTimeout\)[\s\S]*?const resumePointAtTimeout = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)[\s\S]*?if \(maySettleFromPlayingTimeout\(persistedAtTimeout, resumePointAtTimeout, playbackHasAdvanced\)\) \{[\s\S]*?settleResume\(\)/)
   assert.match(domain, /return playbackHasAdvanced \|\| isGenuineZeroResume\(persisted, target\)/)
   assert.equal(maySettleFromPlayingTimeout(0, 1, false), false)
   assert.equal(maySettleFromPlayingTimeout(persistedPositionSeconds(0.5), 1, false), false)
@@ -484,7 +546,7 @@ test('youtube-player: 5s PLAYING timeout does not make startup 0 eligible when r
   assert.equal(maySettleFromPlayingTimeout(0, 0, false), true)
   assert.equal(maySettleFromPlayingTimeout(0, 1, true), true)
   // The save function rejects startup zeros through the shared gate.
-  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
   assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
   assert.equal(isGenuineZeroResume(0, 0), true)
   assert.equal(isGenuineZeroResume(0, 1), false)
@@ -501,7 +563,7 @@ test('youtube-player: a landed resume permits a later zero, a startup zero stays
   // Whole-second advancing playback still opens the gate during failed-seek recovery.
   assert.match(player, /if \(mayOpenSaveGateFromAdvancement\(next\)\) \{[\s\S]*?playbackHasAdvanced = true/)
   // Until any of those happened, a startup 0 cannot overwrite a nonzero resume point.
-  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)/)
+  assert.match(player, /const resumePoint = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)/)
   assert.match(player, /if \(!maySavePersistedPosition\(seconds, resumePoint, playbackHasAdvanced\)\) \{[\s\S]*?return/)
   assert.equal(maySavePersistedPosition(0, 1, false), false)
   assert.equal(maySavePersistedPosition(0, 1, true), true)
@@ -522,7 +584,7 @@ test('youtube-player: a stored 1s resume point and subsecond startup readings st
 
   // resumeReached() floors the reading and delegates the settled decision to
   // the shared predicate; raw float comparisons are gone.
-  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current === null\) return false[\s\S]*?const start = resumeSeconds\(startRef\.current, instance\.getDuration\(\)\)[\s\S]*?return resumePositionReached\(persistedPositionSeconds\(current\), start\)/)
+  assert.match(player, /const resumeReached = \(\) => \{[\s\S]*?const current = tryGetCurrentTime\(\)[\s\S]*?if \(current === null\) return false[\s\S]*?const start = resumeSeconds\(startRef\.current, tryGetDuration\(\)\)[\s\S]*?return resumePositionReached\(persistedPositionSeconds\(current\), start\)/)
   assert.doesNotMatch(player, /Math\.abs\(current - start\) <= 1/)
   assert.doesNotMatch(player, /current <= 0 && start > 0/)
 
