@@ -183,6 +183,8 @@ export const Courses: CollectionConfig = {
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', label: 'מצב פרסום', options: [{value:'draft',label:'טיוטה'}, {value:'published',label:'מפורסם'}], defaultValue: 'draft', required: true},
+    {name: 'interestFormOpen', type: 'checkbox', label: 'טופס התעניינות פתוח', defaultValue: false,
+     admin: {description: 'הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.'}},
     ...surveyCourseFields,
     ...growCourseFields,
     {name: 'courseProgressReport', type: 'ui',
