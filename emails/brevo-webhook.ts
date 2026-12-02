@@ -45,12 +45,14 @@ export async function applyBrevoEvent(db: Pool, event: BrevoEvent) {
        resolved_at=CASE WHEN ${resolveSql} THEN now() ELSE resolved_at END,
        resolved_by_id=CASE WHEN ${resolveSql} THEN NULL ELSE resolved_by_id END,
        updated_at=now()
-       WHERE id=$1 AND (${rankSql} < $4::integer OR (${rankSql} = $4::integer AND (delivery_event_at IS NULL OR delivery_event_at < $3::timestamptz)))`,
+       WHERE id=$1::integer AND (${rankSql} < $4::integer OR (${rankSql} = $4::integer AND (delivery_event_at IS NULL OR delivery_event_at < $3::timestamptz)))`,
       [match.id, status, event.at, deliveryRanks[status]],
     )
     const reason = status === 'hard_bounce' ? 'hard_bounce' : status === 'invalid_email' ? 'invalid' : status === 'spam' ? 'complaint' : null
     if (reason) {
-      if (event.email !== null && event.email !== normalizeEmailAddress(match.email)) return 'email_mismatch'
+      // A receipt-time fallback cannot establish whether an admin cleared this event.
+      if (!event.hasValidTimestamp) return 'ignored'
+      if (!event.email || event.email !== normalizeEmailAddress(match.email)) return 'email_mismatch'
       await addSystemSuppression(connection, {email: match.email, reason, event: status, at: event.at})
     }
     return 'applied'
@@ -67,7 +69,8 @@ export async function handleBrevoWebhook(request: Request, token: string, depend
 }) {
   const id = requestId(request.headers)
   const config = readBrevoWebhookConfig(dependencies.env)
-  if (!config.enabled || !matchesBrevoWebhookToken(token, config.token)) {
+  const tokenMatches = matchesBrevoWebhookToken(token, config.enabled ? config.token : '')
+  if (!config.enabled || !tokenMatches) {
     opsLog('brevo_webhook_not_found', id, 404)
     return reply(404, 'not_found')
   }

@@ -8,6 +8,7 @@ export type BrevoEvent = {
   messageId: string | null
   tags: string[]
   at: Date
+  hasValidTimestamp: boolean
 }
 
 export function normalizeMessageId(value: string) {
@@ -33,9 +34,10 @@ function eventTime(row: Record<string, unknown>, now: Date) {
     const numeric = typeof value === 'number' || (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value))
     const number = numeric ? Number(value) : NaN
     const at = numeric ? new Date(number < 1e12 ? number * 1000 : number) : new Date(String(value))
-    if (Number.isFinite(at.getTime()) && at.getTime() > 0) return at
+    if (Number.isFinite(at.getTime()) && at.getTime() >= Date.UTC(2020, 0, 1) &&
+      at.getTime() <= now.getTime() + 86_400_000) return {at, hasValidTimestamp: true}
   }
-  return now
+  return {at: now, hasValidTimestamp: false}
 }
 
 // Validate known provider fields, then discard unused text (including subject/reason/IP).
@@ -57,7 +59,7 @@ function parseEvent(value: unknown, now: Date): BrevoEvent | null {
     email: typeof row.email === 'string' ? normalizeEmailAddress(row.email) : null,
     messageId: typeof row['message-id'] === 'string' ? normalizeMessageId(row['message-id']) || null : null,
     tags: [...(row.tags as string[] | undefined ?? []), ...(typeof row.tag === 'string' ? [row.tag] : [])],
-    at: eventTime(row, now),
+    ...eventTime(row, now),
   }
 }
 

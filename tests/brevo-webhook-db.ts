@@ -25,27 +25,27 @@ try {
     const message = `s5-fake-${n}@example.invalid`
     const {rows: [row]} = await db.query<{id: number}>(
       `INSERT INTO email_sends (course_email_id, user_id, course_id, status, attempts, provider_message_id, delivery_uncertain)
-       VALUES ($1,$2,$3,$4,1,$5,$6) RETURNING id`,
+       VALUES ($1::integer,$2::integer,$3::integer,$4::enum_email_sends_status,1,$5::text,$6::boolean) RETURNING id`,
       [template.id, user, course.id, status, providerNull ? null : message, uncertain],
     )
     return {id: row.id, email, user, message}
   }
   type Fixture = Awaited<ReturnType<typeof make>>
-  function event(row: Fixture, status: string, time = at, fields = {}) {
+  function event(row: Fixture, status: string, time = at, fields = {}, receivedAt = later) {
     return parseBrevoEvents(Buffer.from(JSON.stringify({event: status, email: row.email, 'message-id': row.message,
-      date: time.toISOString(), ...fields})))![0]
+      date: time.toISOString(), ...fields})), receivedAt)![0]
   }
   async function stored(row: Fixture) {
-    return (await db.query('SELECT * FROM email_sends WHERE id=$1', [row.id])).rows[0]
+    return (await db.query('SELECT * FROM email_sends WHERE id=$1::integer', [row.id])).rows[0]
   }
   async function suppressions(row: Fixture) {
-    return (await db.query('SELECT * FROM email_suppressions WHERE email=normalize_email_address($1) ORDER BY id', [row.email])).rows
+    return (await db.query('SELECT * FROM email_suppressions WHERE email=normalize_email_address($1::text) ORDER BY id', [row.email])).rows
   }
 
   // Both bracket directions and surrounding whitespace match the primary provider id.
   for (const brackets of [false, true]) {
     const row = await make()
-    if (brackets) await db.query('UPDATE email_sends SET provider_message_id=$2 WHERE id=$1', [row.id, ` <${row.message}> `])
+    if (brackets) await db.query('UPDATE email_sends SET provider_message_id=$2::text WHERE id=$1::integer', [row.id, ` <${row.message}> `])
     assert.equal(await applyBrevoEvent(db, event(row, 'delivered', at, {'message-id': brackets ? row.message : ` <${row.message}> `})), 'applied')
     assert.equal((await stored(row)).delivery_status, 'delivered')
   }
@@ -67,13 +67,13 @@ try {
   const secondTemplate = await payload.create({collection: 'course-emails', data: {
     course: course.id, key: 's5-second', title: 'Synthetic', status: 'draft', trigger: 'enrollment', subject: 'Synthetic', body: 'Synthetic',
   }})
-  await db.query(`INSERT INTO email_sends (course_email_id,user_id,course_id,status,attempts) VALUES ($1,$2,$3,'unknown',1)`, [secondTemplate.id, ambiguous.user, course.id])
+  await db.query(`INSERT INTO email_sends (course_email_id,user_id,course_id,status,attempts) VALUES ($1::integer,$2::integer,$3::integer,'unknown',1)`, [secondTemplate.id, ambiguous.user, course.id])
   assert.equal(await applyBrevoEvent(db, event(ambiguous, 'delivered', at, {tags: [`course-${course.id}`, template.key, secondTemplate.key]})), 'unmatched')
 
   for (const [status, reason] of [['hard_bounce', 'hard_bounce'], ['invalid_email', 'invalid'], ['spam', 'complaint']]) {
     const row = await make()
     // Stored address is canonicalized; provider's spelling is never used for insertion.
-    await db.query('UPDATE users SET email=$2 WHERE id=$1', [row.user, row.email.toUpperCase()])
+    await db.query('UPDATE users SET email=$2::text WHERE id=$1::integer', [row.user, row.email.toUpperCase()])
     await applyBrevoEvent(db, event(row, status))
     const before = await stored(row)
     await applyBrevoEvent(db, event(row, status))
@@ -134,22 +134,60 @@ try {
   assert.equal((await stored(mismatch)).delivery_status, 'spam')
   assert.equal((await suppressions(mismatch)).length, 0)
   const absentEmail = await make()
-  await applyBrevoEvent(db, event(absentEmail, 'hard_bounce', at, {email: undefined}))
-  assert.equal((await suppressions(absentEmail)).length, 1)
+  assert.equal(await applyBrevoEvent(db, event(absentEmail, 'hard_bounce', at, {email: undefined})), 'email_mismatch')
+  assert.equal((await stored(absentEmail)).delivery_status, 'hard_bounce')
+  assert.equal((await suppressions(absentEmail)).length, 0)
 
   for (const clearedAt of [at, later]) {
     const cleared = await make()
     await applyBrevoEvent(db, event(cleared, 'spam'))
     await clearSuppression(db, {email: cleared.email, confirm: true})
-    await db.query('UPDATE email_suppressions SET cleared_at=$2 WHERE email=$1', [cleared.email, clearedAt])
-    await applyBrevoEvent(db, event(cleared, 'spam'))
+    await db.query('UPDATE email_suppressions SET cleared_at=$2::timestamptz WHERE email=$1::text', [cleared.email, clearedAt])
+    const replay = event(cleared, 'spam', at, {}, new Date(later.getTime() + 86_400_000))
+    assert.equal(replay.hasValidTimestamp, true)
+    assert.equal(replay.at.getTime(), at.getTime())
+    const beforeReplay = await stored(cleared)
+    await applyBrevoEvent(db, replay)
+    assert.deepEqual(await stored(cleared), beforeReplay)
     assert.equal((await suppressions(cleared)).length, 1)
     assert.ok((await suppressions(cleared))[0].cleared_at)
+  }
+  // Fallback receipt times may record delivery but must never authorize suppression.
+  for (const status of ['hard_bounce', 'invalid_email', 'spam']) {
+    const noTimestamp = await make()
+    const receipt = event(noTimestamp, status, at, {date: undefined})
+    assert.equal(receipt.hasValidTimestamp, false)
+    assert.equal(await applyBrevoEvent(db, receipt), 'ignored')
+    assert.equal((await stored(noTimestamp)).delivery_status, status)
+    assert.equal((await suppressions(noTimestamp)).length, 0)
+  }
+  for (const fields of [{date: 'bad'}, {date: '2019-12-31T00:00:00Z'},
+    {date: undefined, ts_epoch: later.getTime() + 172_800_000}]) {
+    const invalidTimestamp = await make()
+    const receipt = event(invalidTimestamp, 'spam', at, fields)
+    assert.equal(receipt.hasValidTimestamp, false)
+    assert.equal(await applyBrevoEvent(db, receipt), 'ignored')
+    assert.equal((await stored(invalidTimestamp)).delivery_status, 'spam')
+    assert.equal((await suppressions(invalidTimestamp)).length, 0)
+  }
+  const clearedWithoutTimestamp = await make()
+  await addSuppression(db, {email: clearedWithoutTimestamp.email, reason: 'manual'})
+  await clearSuppression(db, {email: clearedWithoutTimestamp.email})
+  await db.query('UPDATE email_suppressions SET cleared_at=$2::timestamptz WHERE email=$1::text',
+    [clearedWithoutTimestamp.email, at])
+  // Parse the same timestamp-less body at two later receipt times, including after clearance.
+  for (const receivedAt of [later, new Date(later.getTime() + 86_400_000)]) {
+    const replay = event(clearedWithoutTimestamp, 'spam', at, {date: undefined}, receivedAt)
+    assert.equal(await applyBrevoEvent(db, replay), 'ignored')
+    assert.equal((await stored(clearedWithoutTimestamp)).delivery_status, 'spam')
+    const saved = await suppressions(clearedWithoutTimestamp)
+    assert.equal(saved.length, 1)
+    assert.ok(saved[0].cleared_at)
   }
   const clearedBefore = await make()
   await addSuppression(db, {email: clearedBefore.email, reason: 'manual'})
   await clearSuppression(db, {email: clearedBefore.email})
-  await db.query("UPDATE email_suppressions SET cleared_at=$2 WHERE email=$1", [clearedBefore.email, new Date(at.getTime() - 1000)])
+  await db.query("UPDATE email_suppressions SET cleared_at=$2::timestamptz WHERE email=$1::text", [clearedBefore.email, new Date(at.getTime() - 1000)])
   await applyBrevoEvent(db, event(clearedBefore, 'hard_bounce'))
   assert.equal((await suppressions(clearedBefore)).length, 2)
 

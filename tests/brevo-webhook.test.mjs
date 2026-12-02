@@ -18,6 +18,7 @@ test('config is disabled without at least 32 characters; token comparison is dig
   for (const value of ['x'.repeat(32), token]) assert.equal(readBrevoWebhookConfig({BREVO_WEBHOOK_TOKEN: value}).enabled, true)
   assert.equal(matchesBrevoWebhookToken(token, token), true)
   assert.equal(matchesBrevoWebhookToken('', ''), false)
+  assert.equal(matchesBrevoWebhookToken('short', 'short'), false)
   for (const value of ['y'.repeat(64), 'x', '', 'x'.repeat(1000)]) assert.equal(matchesBrevoWebhookToken(value, token), false)
   const source = readFileSync(new URL('../emails/brevo-webhook-config.ts', import.meta.url), 'utf8')
   assert.match(source, /timingSafeEqual\(digest\(candidate\), digest\(configured\)\)/)
@@ -27,13 +28,18 @@ test('config is disabled without at least 32 characters; token comparison is dig
 test('disabled and wrong-token handlers have identical responses without reading body or DB', async () => {
   let calls = 0
   const fail = async () => { calls++; throw new Error('must not run') }
+  const bodies = []
   for (const settings of [{}, {BREVO_WEBHOOK_TOKEN: ''}, {BREVO_WEBHOOK_TOKEN: 'short'}, env]) {
     const response = await handleBrevoWebhook(request('not JSON'), 'wrong', {env: settings, getDb: fail, readBody: fail})
     assert.equal(response.status, 404)
     assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(await response.json(), {status: 'not_found'})
+    bodies.push(await response.text())
+    assert.deepEqual(JSON.parse(bodies.at(-1)), {status: 'not_found'})
   }
   assert.equal(calls, 0)
+  assert.equal(new Set(bodies).size, 1)
+  const source = readFileSync(new URL('../emails/brevo-webhook.ts', import.meta.url), 'utf8')
+  assert.match(source, /const tokenMatches = matchesBrevoWebhookToken\(token, config.enabled \? config.token : ''\)\s+if \(!config.enabled \|\| !tokenMatches\)/)
 })
 
 test('recorded synthetic events validate and map delivery events, while privacy events are ignored', () => {
@@ -58,14 +64,30 @@ test('recorded synthetic events validate and map delivery events, while privacy 
   for (const key of ['subject', 'reason', 'sending_ip', 'id']) assert.equal(Object.hasOwn(parsed, key), false)
 })
 
-test('timestamp precedence accepts seconds/milliseconds and falls back through invalid times to now', () => {
+test('timestamp provenance accepts bounded payload times and marks fallback times unsafe for suppression', () => {
   const now = new Date('2026-12-02T09:00:00Z')
-  const at = fields => parseBrevoEvents(Buffer.from(JSON.stringify({event: 'delivered', ...fields})), now)[0].at
-  assert.equal(at({ts_event: 1700000000, ts_epoch: 1800000000000}).getTime(), 1700000000000)
-  assert.equal(at({ts_event: 'bad', ts_epoch: 1800000000000}).getTime(), 1800000000000)
-  assert.equal(at({date: '2026-12-01T00:00:00Z', ts: 1700000000}).toISOString(), '2026-12-01T00:00:00.000Z')
-  assert.equal(at({date: 'bad', ts: 1700000000}).getTime(), 1700000000000)
-  assert.equal(at({date: 'bad'}).getTime(), now.getTime())
+  const epoch = Date.parse('2026-12-01T10:00:00Z')
+  const parsed = fields => parseBrevoEvents(Buffer.from(JSON.stringify({event: 'delivered', ...fields})), now)[0]
+  for (const [fields, expected] of [
+    [{ts_event: 1700000000, ts_epoch: epoch}, 1700000000000],
+    [{ts_event: 'bad', ts_epoch: epoch}, epoch],
+    [{date: '2026-12-01T00:00:00Z', ts: 1700000000}, Date.parse('2026-12-01T00:00:00Z')],
+    [{date: 'bad', ts: 1700000000}, 1700000000000],
+    [{ts_event: Date.UTC(2020, 0, 1) / 1000}, Date.UTC(2020, 0, 1)],
+    [{ts_epoch: now.getTime() + 86_400_000}, now.getTime() + 86_400_000],
+  ]) {
+    assert.equal(parsed(fields).at.getTime(), expected)
+    assert.equal(parsed(fields).hasValidTimestamp, true)
+  }
+  for (const fields of [{}, {date: 'bad'}, {ts_event: 'bad', ts_epoch: ''},
+    {ts_event: Date.UTC(2019, 11, 31) / 1000}, {ts_epoch: now.getTime() + 86_400_001}]) {
+    assert.equal(parsed(fields).at.getTime(), now.getTime())
+    assert.equal(parsed(fields).hasValidTimestamp, false)
+  }
+  const body = Buffer.from(JSON.stringify({event: 'spam', ts_event: epoch / 1000}))
+  const replay = parseBrevoEvents(body, new Date(now.getTime() + 86_400_000))[0]
+  assert.equal(replay.at.getTime(), epoch)
+  assert.equal(replay.hasValidTimestamp, true)
 })
 
 test('rank table is idempotent and never downgrades; equal ranks use time', () => {
@@ -130,7 +152,7 @@ test('application uses primary matching, NULL-only fallback, address locks and r
   assert.equal(calls.filter(call => call.sql.includes('SELECT s.id')).length, 1)
   const update = calls.find(call => call.sql.startsWith('UPDATE email_sends'))
   assert.deepEqual(update.params, [123, 'hard_bounce', event.at, 5])
-  assert.match(update.sql, /WHERE id=\$1 AND/)
+  assert.match(update.sql, /WHERE id=\$1::integer AND/)
   assert.match(update.sql, /delivery_event_at < \$3/)
   const lock = calls.findIndex(call => call.sql.includes('pg_advisory_xact_lock'))
   const insert = calls.findIndex(call => call.sql.includes('INSERT INTO email_suppressions'))
@@ -148,6 +170,26 @@ test('application uses primary matching, NULL-only fallback, address locks and r
   const mismatch = makeDb({primary: [match]})
   assert.equal(await applyBrevoEvent(mismatch.db, {...event, email: 'other@example.invalid'}), 'email_mismatch')
   assert.equal(mismatch.calls.some(call => call.sql.includes('email_suppressions')), false)
+  for (const email of [null, '']) {
+    const absent = makeDb({primary: [match]})
+    assert.equal(await applyBrevoEvent(absent.db, {...event, email}), 'email_mismatch')
+    assert.equal(absent.calls.some(call => call.sql.startsWith('UPDATE email_sends')), true)
+    assert.equal(absent.calls.some(call => call.sql.includes('email_suppressions')), false)
+  }
+  for (const status of ['hard_bounce', 'invalid_email', 'spam']) {
+    for (const fields of [{}, {ts_event: 'bad'}, {date: '2019-12-31T00:00:00Z'}, {ts_epoch: Date.now() + 172_800_000}]) {
+      const receipt = parse({...fields, event: status, email: match.email, 'message-id': 'fake-s5'})[0]
+      assert.equal(receipt.hasValidTimestamp, false)
+      const ignored = makeDb({primary: [match]})
+      assert.equal(await applyBrevoEvent(ignored.db, receipt), 'ignored')
+      assert.equal(ignored.calls.some(call => call.sql.startsWith('UPDATE email_sends')), true)
+      assert.equal(ignored.calls.some(call => call.sql.includes('email_suppressions')), false)
+      const response = await handleBrevoWebhook(request(JSON.stringify({
+        ...fields, event: status, email: match.email, 'message-id': 'fake-s5',
+      })), token, {env, getDb: async () => ignored.db})
+      assert.deepEqual(await response.json(), {status: 'ignored'})
+    }
+  }
   const failed = makeDb({primary: [match]}, true)
   await assert.rejects(applyBrevoEvent(failed.db, event), /synthetic DB failure/)
   assert.equal(failed.calls.at(-2).sql, 'ROLLBACK')
