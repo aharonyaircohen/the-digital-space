@@ -1,0 +1,84 @@
+/* eslint-disable @next/next/no-img-element */
+import type {Metadata} from 'next'
+import {notFound} from 'next/navigation'
+import {getPayload} from 'payload'
+import config from '@payload-config'
+import {interestCopy} from '../../../../../landing/interest-copy'
+import {findInterestCourse, interestFooterSafety, interestSubmitPath} from '../../../../../landing/interest'
+import {INTEREST_HONEYPOT_FIELD} from '../../../../../landing/interest-parse'
+import {marketingOptInWordingS8} from '../../../../../landing/marketing-opt-in'
+import {landingAsset} from '../../../../../landing/site'
+import {LearnerThemeControl} from '../../../../(learner)/_components/learner-theme'
+
+export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  robots: {index: false, follow: false},
+}
+
+export default async function InterestPage({params, searchParams}: {
+  params: Promise<{slug: string}>
+  searchParams: Promise<{sent?: string; error?: string}>
+}) {
+  const {slug} = await params
+  const {sent, error} = await searchParams
+  const payload = await getPayload({config})
+  const course = await findInterestCourse(payload, slug)
+  if (!course) notFound()
+
+  const submitted = sent === '1'
+  const errorMessage = error === 'rate' ? interestCopy.rateLimited : error ? interestCopy.error : ''
+  return <>
+    <link rel="stylesheet" href={landingAsset('design.css')} />
+    <link rel="stylesheet" href={landingAsset('consent.css')} />
+    <link rel="icon" href={landingAsset('mark.svg')} type="image/svg+xml" />
+    <a className="skip" href="#main">{interestCopy.skipLink}</a>
+    <span id="top" />
+    <header className="mast">
+      <div className="frame mast-inner">
+        <span className="brand">
+          <img src={landingAsset('mark.svg')} width="38" height="38" alt="" />{interestCopy.brandName}
+        </span>
+        <LearnerThemeControl />
+      </div>
+    </header>
+    <main id="main" className="consent-main" tabIndex={-1}>
+      <section className="consent-card frame">
+        <h1>{interestCopy.title}</h1>
+        <p className="consent-lead">{interestCopy.lead}</p>
+        {submitted ? <p role="status">{interestCopy.success}</p> : <>
+          {errorMessage ? <p className="consent-error" role="alert">{errorMessage}</p> : null}
+          <form id="interest-form" method="post" action={interestSubmitPath(slug)} className="consent-form">
+            <label>{interestCopy.nameLabel}
+              <input type="text" name="name" autoComplete="name" required maxLength={120} />
+            </label>
+            <label>{interestCopy.emailLabel}
+              <input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160} />
+            </label>
+            <label>{interestCopy.phoneLabel} <span className="consent-optional">{interestCopy.optionalMarker}</span>
+              <input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30} />
+            </label>
+            <label className="consent-marketing">
+              <input type="checkbox" name="marketing" value="on" />
+              <span>{marketingOptInWordingS8}</span>
+            </label>
+            <div aria-hidden="true" style={{position: 'absolute', insetInlineStart: '-10000px', width: '1px', height: '1px', overflow: 'hidden'}}>
+              <label>{interestCopy.honeypotLabel}
+                <input type="text" name={INTEREST_HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" />
+              </label>
+            </div>
+            <div className="consent-cta">
+              <button className="button primary" type="submit">{interestCopy.submit}</button>
+            </div>
+          </form>
+        </>}
+      </section>
+    </main>
+    <footer className="footer"><div className="frame">
+      <span className="brand">
+        <img src={landingAsset('mark.svg')} width="30" height="30" alt="" />{interestCopy.brandName}
+      </span>
+      <small>{interestFooterSafety}</small>
+    </div></footer>
+  </>
+}

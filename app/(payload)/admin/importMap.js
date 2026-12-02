@@ -51,6 +51,7 @@ import { CourseEmailPreviewLink as CourseEmailPreviewLink_ccae1bb9f1c1e23152d304
 import { StudentsView as StudentsView_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { UnpaidConsentsView as UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
 import { CourseEmailPreviewView as CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82 } from '../../../app/(payload)/admin/_components/course-email-preview'
+import { CourseInterestExportLink as CourseInterestExportLink_21772a9ca1820194e6222d24d5346319 } from '../../../app/(payload)/admin/_components/course-interest'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -109,6 +110,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView": UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75,
   "./app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView": CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82,
+  "./app/(payload)/admin/_components/course-interest#CourseInterestExportLink": CourseInterestExportLink_21772a9ca1820194e6222d24d5346319,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

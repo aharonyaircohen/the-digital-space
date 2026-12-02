@@ -78,6 +78,8 @@ export interface Config {
     'webhook-inbox': WebhookInbox;
     payments: Payment;
     'course-consents': CourseConsent;
+    'course-interest': CourseInterest;
+    'course-interest-attempts': CourseInterestAttempt;
     coupons: Coupon;
     'coupon-redemptions': CouponRedemption;
     'coupon-guesses': CouponGuess;
@@ -103,6 +105,8 @@ export interface Config {
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
     'course-consents': CourseConsentsSelect<false> | CourseConsentsSelect<true>;
+    'course-interest': CourseInterestSelect<false> | CourseInterestSelect<true>;
+    'course-interest-attempts': CourseInterestAttemptsSelect<false> | CourseInterestAttemptsSelect<true>;
     coupons: CouponsSelect<false> | CouponsSelect<true>;
     'coupon-redemptions': CouponRedemptionsSelect<false> | CouponRedemptionsSelect<true>;
     'coupon-guesses': CouponGuessesSelect<false> | CouponGuessesSelect<true>;
@@ -172,6 +176,9 @@ export interface User {
   };
   notes?: string | null;
   disabled: boolean;
+  /**
+   * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
+   */
   testUser: boolean;
   loginEmailChangedAt?: string | null;
   loginEmailChangedBy?: (number | null) | User;
@@ -209,6 +216,10 @@ export interface Course {
   format: 'document' | 'video';
   state: 'draft' | 'published';
   /**
+   * הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.
+   */
+  interestFormOpen?: boolean | null;
+  /**
    * כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.
    */
   surveyEnabled?: boolean | null;
@@ -216,8 +227,18 @@ export interface Course {
    * כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.
    */
   surveyClosingEnabled?: boolean | null;
+  /**
+   * אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.
+   */
   surveyRequired?: boolean | null;
   surveyAfterOpensAt?: string | null;
+  surveyBeforeTitle?: string | null;
+  surveyBeforeIntro?: string | null;
+  surveyBeforeThanks?: string | null;
+  surveyBeforeSubmitLabel?: string | null;
+  /**
+   * שאלות סקר הפתיחה. שאלות דירוג זהות (או עם אותו מפתח) בסקר הסיום יושוו לפני ואחרי.
+   */
   surveyQuestions?:
     | {
         [k: string]: unknown;
@@ -227,6 +248,13 @@ export interface Course {
     | number
     | boolean
     | null;
+  surveyAfterTitle?: string | null;
+  surveyAfterIntro?: string | null;
+  surveyAfterThanks?: string | null;
+  surveyAfterSubmitLabel?: string | null;
+  /**
+   * אופציונלי. אם ריק, סקר הסיום משתמש בשאלות הפתיחה. תשע שאלות הדירוג המשותפות מזווגות לפי נוסח או מפתח.
+   */
   surveyQuestionsAfter?:
     | {
         [k: string]: unknown;
@@ -236,14 +264,6 @@ export interface Course {
     | number
     | boolean
     | null;
-  surveyBeforeTitle?: string | null;
-  surveyBeforeIntro?: string | null;
-  surveyBeforeThanks?: string | null;
-  surveyBeforeSubmitLabel?: string | null;
-  surveyAfterTitle?: string | null;
-  surveyAfterIntro?: string | null;
-  surveyAfterThanks?: string | null;
-  surveyAfterSubmitLabel?: string | null;
   growWebhookTokenHash?: string | null;
   growPageUrl?: string | null;
   growExpectedSum?: number | null;
@@ -521,6 +541,37 @@ export interface CourseConsent {
   createdAt: string;
 }
 /**
+ * רשומות התעניינות מהטופס הציבורי. ראיות בלבד: אין כאן משתמשים או הרשמות.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-interest".
+ */
+export interface CourseInterest {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string | null;
+  course?: (number | null) | Course;
+  slug: string;
+  marketingOptIn?: boolean | null;
+  marketingWordingVersion?: string | null;
+  marketingWording?: string | null;
+  source: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-interest-attempts".
+ */
+export interface CourseInterestAttempt {
+  id: number;
+  ip: string;
+  email: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * קופונים להנחה מלאה. בשלב 1 הקוד מוזן בפורטל ומקנה הרשמה בלי תשלום ב-Grow.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -603,9 +654,13 @@ export interface CourseEmail {
   body: string;
   ctaLabel?: string | null;
   /**
-   * למשל {{courseUrl}}, או קישור זום.
+   * למשל {{courseUrl}}.
    */
   ctaUrl?: string | null;
+  /**
+   * המייל היומי מחכה להקלטת שיעור זה. השאירו ריק רק אם אינו רלוונטי – במצב זה המייל יוחזק.
+   */
+  requiresLesson?: (number | null) | Lesson;
   updatedAt: string;
   createdAt: string;
 }
@@ -644,7 +699,6 @@ export interface EmailSend {
   updatedAt: string;
   createdAt: string;
 }
-export type TestSendDisplayStatus = 'pending' | 'sent' | 'failed' | 'unknown' | 'unresolved';
 /**
  * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
  *
@@ -656,13 +710,18 @@ export interface EmailTestSend {
   courseEmail?: (number | null) | CourseEmail;
   admin?: (number | null) | User;
   recipient: string;
+  /**
+   * מצב השליחה השמור במסד הנתונים. אפשר לסנן לפי הערכים השמורים בלבד.
+   */
   status: 'pending' | 'sent' | 'failed' | 'unknown';
-  displayStatus?: TestSendDisplayStatus | null;
+  displayStatus?: ('pending' | 'sent' | 'failed' | 'unknown' | 'unresolved') | null;
   providerMessageId?: string | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
+ * כתובת ברשימה לא תקבל מייל מהמערכת (מיילי קורס ודיוור). אין ייבוא אוטומטי מ-Smoove או מ-Brevo.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-suppressions".
  */
@@ -673,9 +732,6 @@ export interface EmailSuppression {
    */
   email: string;
   reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
-  /**
-   * סיבה / הערה
-   */
   note?: string | null;
   createdBy?: (number | null) | User;
   clearedAt?: string | null;
@@ -751,6 +807,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'course-consents';
         value: number | CourseConsent;
+      } | null)
+    | ({
+        relationTo: 'course-interest';
+        value: number | CourseInterest;
+      } | null)
+    | ({
+        relationTo: 'course-interest-attempts';
+        value: number | CourseInterestAttempt;
       } | null)
     | ({
         relationTo: 'coupons';
@@ -876,20 +940,21 @@ export interface CoursesSelect<T extends boolean = true> {
   description?: T;
   format?: T;
   state?: T;
+  interestFormOpen?: T;
   surveyEnabled?: T;
   surveyClosingEnabled?: T;
   surveyRequired?: T;
   surveyAfterOpensAt?: T;
-  surveyQuestions?: T;
-  surveyQuestionsAfter?: T;
   surveyBeforeTitle?: T;
   surveyBeforeIntro?: T;
   surveyBeforeThanks?: T;
   surveyBeforeSubmitLabel?: T;
+  surveyQuestions?: T;
   surveyAfterTitle?: T;
   surveyAfterIntro?: T;
   surveyAfterThanks?: T;
   surveyAfterSubmitLabel?: T;
+  surveyQuestionsAfter?: T;
   growWebhookTokenHash?: T;
   growPageUrl?: T;
   growExpectedSum?: T;
@@ -1064,6 +1129,33 @@ export interface CourseConsentsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-interest_select".
+ */
+export interface CourseInterestSelect<T extends boolean = true> {
+  name?: T;
+  email?: T;
+  phone?: T;
+  course?: T;
+  slug?: T;
+  marketingOptIn?: T;
+  marketingWordingVersion?: T;
+  marketingWording?: T;
+  source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-interest-attempts_select".
+ */
+export interface CourseInterestAttemptsSelect<T extends boolean = true> {
+  ip?: T;
+  email?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "coupons_select".
  */
 export interface CouponsSelect<T extends boolean = true> {
@@ -1116,6 +1208,7 @@ export interface CourseEmailsSelect<T extends boolean = true> {
   body?: T;
   ctaLabel?: T;
   ctaUrl?: T;
+  requiresLesson?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -5,7 +5,7 @@ export const marketingOptInVersion = 'v1'
 export const marketingOptInWording =
   'כן, אני רוצה לקבל מיילים על קורסים ומפגשים חדשים של אהרון כהן (כולל דיוור שיווקי). אפשר להסיר בכל רגע.'
 
-/** Ready for later. Do not use on the live consent page or store this today. */
+/** S8 interest-form wording only. Never use on the live consent page. */
 export const marketingOptInVersionS8 = 's8'
 export const marketingOptInWordingS8 =
   'כן, אני רוצה לקבל מיילים על הקורס הזה ועל קורסים נוספים ומפגשים חדשים של אהרון כהן (כולל דיוור שיווקי). אפשר להסיר בכל רגע.'
