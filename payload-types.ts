@@ -624,6 +624,8 @@ export interface EmailSend {
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
+  deliveryStatus?: ('delivered' | 'soft_bounce' | 'blocked' | 'hard_bounce' | 'invalid_email' | 'spam' | 'unsubscribed') | null;
+  deliveryEventAt?: string | null;
   providerMessageId?: string | null;
   lastError?: string | null;
   idempotencyKey?: string | null;
@@ -1129,6 +1131,8 @@ export interface EmailSendsSelect<T extends boolean = true> {
   attempts?: T;
   nextAttemptAt?: T;
   sentAt?: T;
+  deliveryStatus?: T;
+  deliveryEventAt?: T;
   providerMessageId?: T;
   lastError?: T;
   idempotencyKey?: T;

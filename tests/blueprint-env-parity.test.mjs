@@ -108,6 +108,7 @@ function readReader(file) {
 // these services by searching only for readEmailConfig, which would miss web. Web and
 // outbox both use the Grow and integrations readers (webhook routes / run-worker.ts).
 const readers = [
+  {file: 'emails/brevo-webhook-config.ts', name: 'readBrevoWebhookConfig', services: ['tdspace']},
   {file: 'emails/config.ts', name: 'readEmailConfig', services: ['tdspace', 'tdspace-outbox']},
   {file: 'grow/config.ts', name: 'readGrowConfig', services: ['tdspace', 'tdspace-outbox']},
   {file: 'integrations/config.ts', name: 'readIntegrations', services: ['tdspace', 'tdspace-outbox']},

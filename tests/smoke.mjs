@@ -169,6 +169,11 @@ const another = await (await rotate()).json()
 assert.notEqual(another.url,growURL)
 assert.deepEqual(await read(growConnection, {token:admin}, 200), {connected:true})
 assert.equal((await read('/api/courses/' + course.id,{token:admin},200)).growWebhookTokenHash,undefined)
+if (!process.env.BREVO_WEBHOOK_TOKEN) {
+  const disabledBrevo = await query('/api/webhooks/brevo/' + 'b'.repeat(64), {method: 'POST'})
+  assert.equal(disabledBrevo.status, 404)
+  assert.deepEqual(await disabledBrevo.json(), {status: 'not_found'})
+}
 const growUnknown = await query('/api/webhooks/grow/' + 'a'.repeat(64), {method:'POST'})
 assert.equal(growUnknown.status,404)
 assert.deepEqual(await growUnknown.json(),{status:'not_found'})
