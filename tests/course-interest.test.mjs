@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync, readdirSync, statSync} from 'node:fs'
-import {join} from 'node:path'
+import {join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {APIError} from 'payload'
 import {INTEREST_PLACEHOLDER_VALUES, interestCopy} from '../landing/interest-copy.ts'
@@ -119,9 +119,68 @@ test('interest placeholders are centralized and public page modules do not leak 
     assert.equal(read(path).includes('[['), false, `placeholder leaked in ${path}`)
   }
 
+  const appRoot = fileURLToPath(new URL('../app', import.meta.url))
+  const interestDir = join(landingRoot, 'courses/[slug]/interest')
+  const payloadDir = join(appRoot, '(payload)')
+  const isInside = (path, dir) => path === dir || path.startsWith(dir + sep)
+  const hasLeakedPlaceholder = source => {
+    const inString = [...source.matchAll(/(['"`])((?:\\.|(?!\1)[\s\S])*?)\1/g)]
+      .some(match => match[2].includes('[['))
+    const inJsxText = [...source.matchAll(/>([^<>{}]*)</g)]
+      .some(match => match[1].includes('[['))
+    return inString || inJsxText
+  }
+  for (const path of walk(appRoot)) {
+    if (!path.endsWith('.tsx') && !path.endsWith('.ts')) continue
+    if (isInside(path, interestDir) || isInside(path, payloadDir)) continue
+    // `[[` can also be a nested array literal (e.g. `[[key, value]]`), so only
+    // placeholders in copy strings or JSX text count as leaks.
+    assert.equal(hasLeakedPlaceholder(readFileSync(path, 'utf8')), false, `placeholder leaked in ${path}`)
+  }
+
+  const landingDir = fileURLToPath(new URL('../landing', import.meta.url))
+  for (const name of readdirSync(landingDir)) {
+    const path = join(landingDir, name)
+    if (name === 'interest-copy.ts' || !name.endsWith('.ts') || !statSync(path).isFile()) continue
+    assert.equal(readFileSync(path, 'utf8').includes('[['), false, `placeholder leaked in ${path}`)
+  }
+
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+  const interestCopyFile = join(landingDir, 'interest-copy.ts')
+  const allowedTest = fileURLToPath(new URL('./course-interest.test.mjs', import.meta.url))
+  const importPattern = /import\s*\{[^}]*\b(?:interestCopy|INTEREST_PLACEHOLDER_VALUES)\b[^}]*\}\s*from\s*['"][^'"]*landing\/interest-copy(?:\.ts)?['"]/s
+  const skippedDirs = new Set(['node_modules', '.git', '.next', 'coverage', 'dist', 'out'])
+  const codeFiles = dir => readdirSync(dir).flatMap(name => {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) return skippedDirs.has(name) ? [] : codeFiles(path)
+    return /\.(?:tsx?|jsx?|mjs|mts|cjs|cts)$/.test(name) ? [path] : []
+  })
+  for (const path of codeFiles(repoRoot)) {
+    if (path === interestCopyFile || path === allowedTest || isInside(path, interestDir)) continue
+    assert.equal(importPattern.test(readFileSync(path, 'utf8')), false, `placeholder import leaked in ${path}`)
+  }
+
   const page = read('../app/(landing)/courses/[slug]/interest/page.tsx')
   assert.ok(page.indexOf('notFound()') !== -1)
   assert.ok(page.indexOf('notFound()') < page.indexOf('<form'))
+})
+
+test('the committed import map imports and exports CourseInterestExportLink for course-interest', () => {
+  const source = read('../app/(payload)/admin/importMap.js')
+  const name = 'CourseInterestExportLink'
+  const specifier = '../../../app/(payload)/admin/_components/course-interest'
+  const key = `"./app/(payload)/admin/_components/course-interest#${name}":`
+  const entry = source.split('\n').find(line => line.includes(key))
+  assert.ok(entry, `${name} must be registered in the committed import map`)
+  const localName = entry.match(/:\s*([A-Za-z0-9_$]+),?\s*$/)?.[1]
+  assert.ok(localName, `${name} must map to an imported component`)
+  const importLine = source.split('\n').find(line => line.startsWith(`import { ${name} as `)
+    && line.endsWith(` } from '${specifier}'`))
+  assert.ok(importLine, `${name} must be imported from ${specifier}`)
+  const importedName = importLine.match(new RegExp(`import \\{ ${name} as ([A-Za-z0-9_$]+) \\}`))?.[1]
+  assert.equal(importedName, localName, `${name} must be imported with the mapped name`)
+  const component = read('../app/(payload)/admin/_components/course-interest.tsx')
+  assert.match(component, new RegExp(`export function ${name}\\(`))
 })
 
 test('parseInterestForm requires a name and valid email, normalizes fields, and keeps marketing optional', () => {
