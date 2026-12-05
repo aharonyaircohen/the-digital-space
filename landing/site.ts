@@ -13,6 +13,11 @@ export const landingPriceLabel = '520 ₪'
 export const safetyWordingVersion = 'v1'
 export const safetyWording = 'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
 
+// Cycle-2 dates were postponed. While false, the public landing page hides the
+// intro-evening section and all dated copy, showing the "new date coming soon" line
+// instead. Flip to true when the new dates are announced to restore the dated copy.
+export const courseDatesAnnounced = false
+
 export function landingOrigin() {
   const raw = process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL
   if (raw) {
