@@ -12,7 +12,7 @@ const css = read('../public/courses/masa-banishima/design.css')
 const consentCss = read('../public/courses/masa-banishima/consent.css')
 
 // Top-level imports from landing/site.ts
-import { landingPriceLabel, landingTagline, landingDescription, safetyWording } from '../landing/site.ts'
+import { landingPriceLabel, landingTagline, landingDescription, safetyWording, courseDatesAnnounced } from '../landing/site.ts'
 
 // Helper to check order of sections in page.tsx
 function checkSectionOrder(source, markers) {
@@ -342,10 +342,23 @@ test('signup CTA and price stay together as one layout unit', () => {
 })
 
 test('FAQ uses the shared price label without a second hardcoded price', () => {
+  assert.equal(courseDatesAnnounced, false, 'Cycle-2 dates should remain postponed by default')
   assert.ok(
-    page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל).'),
-    'FAQ answer should interpolate the shared price label',
+    page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.'),
+    'FAQ answer should show the postponed-date line and still interpolate the shared price label',
   )
+
+  // The dated start-date sentence may only stay in the flag-true branch.
+  const faqBranchStart = page.indexOf('{courseDatesAnnounced ?')
+  const faqBranchElse = page.indexOf(' : <>', faqBranchStart)
+  assert.ok(faqBranchStart !== -1 && faqBranchElse > faqBranchStart, 'FAQ should branch on courseDatesAnnounced')
+  const datedFaq = 'ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל).'
+  const datedFaqIndex = page.indexOf(datedFaq)
+  assert.ok(
+    datedFaqIndex > faqBranchStart && datedFaqIndex < faqBranchElse,
+    'Dated 7.12 FAQ sentence should appear only in the flag-true branch',
+  )
+
   for (const source of [page, consentPage]) {
     assert.doesNotMatch(source, /520\s*₪/, 'Landing and consent source should not hardcode the 520 ₪ price')
   }

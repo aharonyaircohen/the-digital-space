@@ -2,7 +2,7 @@
 import type {Metadata} from 'next'
 import {LandingExperience} from './_components/experience'
 import {LandingNav} from './_components/LandingNav'
-import {landingAsset, landingCanonical, landingDescription, landingPriceLabel, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible} from '../../../../landing/site'
+import {landingAsset, landingCanonical, landingDescription, landingPriceLabel, landingTagline, landingTitle, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced} from '../../../../landing/site'
 
 const canonical = landingCanonical()
 const image = landingOriginAsset()
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
 
 export default function MasaBanishimaLanding() {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
-  const showIntroEvening = isIntroEveningVisible()
+  const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible()
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -189,7 +189,7 @@ export default function MasaBanishimaLanding() {
               <details><summary>המפגשים מוקלטים או חיים?</summary><p>המפגשים מתקיימים בשידור חי אונליין. עדיין לא נקבע אם יהיו הקלטות.</p></details>
               <details><summary>מה מקבלים לתרגול ביום שאחרי?</summary><p>הסבר על שימוש בנשימה במהלך היום, כדי שתוכל לנסות לחזור אליה גם מחוץ למפגש. בשלב הזה התרגול בין הערבים מתמקד בנשימה בלבד.</p></details>
               <details><summary>מה אם אני רוצה לעצור באמצע?</summary><p>ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי.</p></details>
-              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p></details>
+              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>{courseDatesAnnounced ? <>ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</> : <>ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>}</p></details>
             </div>
           </div>
         </section>
