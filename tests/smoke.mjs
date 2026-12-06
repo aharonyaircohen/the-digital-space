@@ -310,7 +310,7 @@ assert.match(welcomeHtml, /עבודת נשימה, לא טיפול או תחלי�
 assert.match(consentHtml, /קוד מלגה/)
 assert.doesNotMatch(consentHtml, /קוד מלגה \(הנחה מלאה\)/)
 assert.match(consentHtml, /name="scholarshipCode"/)
-assert.match(consentHtml, /קוד להנחה חלקית/)
+assert.match(consentHtml, /קוד קופון מזינים בעמוד הבא\./)
 
 await denied('/api/coupons', {token:learner})
 const couponCode = 'FULL-' + suffix.toUpperCase()
