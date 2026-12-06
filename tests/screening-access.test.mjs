@@ -112,6 +112,26 @@ test('screening access fails closed on missing, mismatched or errored rows', asy
   }
 })
 
+test('screening access fails closed when lazy Payload initialization throws', async () => {
+  const payloadUrl = moduleUrl(`
+export const calls = []
+export function getPayload() {
+  calls.push('getPayload')
+  throw new Error('synthetic payload init failure')
+}
+`)
+  const access = await loadTs('../landing/screening-access.ts', [
+    ['payload', payloadUrl],
+    ['@payload-config', moduleUrl(`export default {}`)],
+    ['./screening-config.ts', new URL('../landing/screening-config.ts', import.meta.url).href],
+    ['./screening-token.ts', new URL('../landing/screening-token.ts', import.meta.url).href],
+    ['./screening.ts', new URL('../landing/screening.ts', import.meta.url).href],
+  ])
+  const payload = await import(payloadUrl)
+  assert.equal(await access.verifyScreeningAccess(cookie(), {env: enabledEnv, now: NOW}), null)
+  assert.deepEqual(payload.calls, ['getPayload'])
+})
+
 test('screening access returns the verified payload after the stored passed row', async () => {
   const calls = []
   const payload = await verifyScreeningAccess(cookie(), {

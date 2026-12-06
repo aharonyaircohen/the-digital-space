@@ -192,7 +192,7 @@ export default function MasaBanishimaLanding() {
               <details><summary>המפגשים מוקלטים או חיים?</summary><p>המפגשים מתקיימים בשידור חי אונליין. עדיין לא נקבע אם יהיו הקלטות.</p></details>
               <details><summary>מה מקבלים לתרגול ביום שאחרי?</summary><p>הסבר על שימוש בנשימה במהלך היום, כדי שתוכל לנסות לחזור אליה גם מחוץ למפגש. בשלב הזה התרגול בין הערבים מתמקד בנשימה בלבד.</p></details>
               <details><summary>מה אם אני רוצה לעצור באמצע?</summary><p>ההשתתפות לבחירתך. אפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע. אין חובה לעצום עיניים או לשתף משהו אישי.</p></details>
-              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>{registrationOpen ? <>{courseDatesAnnounced ? <>ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). {screeningEnabled ? <>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר, ומשם לאישור ולתשלום.</> : <>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>}</> : <>ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. {screeningEnabled ? <>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר, ומשם לאישור ולתשלום.</> : <>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>}</>}</> : <>ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.</>}</p></details>
+              <details><summary>מתי זה מתחיל וכמה זה עולה?</summary><p>{registrationOpen ? <>{courseDatesAnnounced ? <>ההרשמה פתוחה. המחיר {landingPriceLabel}, והמחזור מתחיל ביום שני 7.12 בשעה 21:00 (שעון ישראל). {screeningEnabled ? <>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר. אם ניתן להמשיך, עוברים לאישור ולתשלום.</> : <>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>}</> : <>ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. {screeningEnabled ? <>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר. אם ניתן להמשיך, עוברים לאישור ולתשלום.</> : <>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>}</>}</> : <>ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.</>}</p></details>
             </div>
           </div>
         </section>
@@ -204,7 +204,7 @@ export default function MasaBanishimaLanding() {
               {registrationOpen ? (
                 <>
                   <span className="badge"><span className="pin"></span> ההרשמה פתוחה</span>
-                  {screeningEnabled ? <p>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר, ומשם לאישור ולתשלום.</p> : <p>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p>}
+                  {screeningEnabled ? <p>לחיצה על ״שמרו לי מקום״ מובילה לשאלון התאמה קצר. אם ניתן להמשיך, עוברים לאישור ולתשלום.</p> : <p>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</p>}
                   {screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath}>שמרו לי מקום <span aria-hidden="true">↗</span></a><span className="cta-price">{landingPriceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a><span className="cta-price">{landingPriceLabel}</span></span>}
                 </>
               ) : (
