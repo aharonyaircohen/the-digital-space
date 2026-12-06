@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 import {
   EXPECTED_EMAIL_KEYS, buildPlan, buildSchedule, canonicalJson,
   formatPlan, parseLessonMap, planHash, verifySavedPlan,
@@ -20,6 +20,7 @@ import {main, parseArgs} from '../scripts/reschedule-cycle2/cli.mjs'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const BASELINE_INPUT = {start: '2026-12-07', time: '21:00', intro: '2026-12-06 20:00'}
 const FUTURE_INPUT = {start: '2027-01-04', time: '21:00', intro: '2027-01-03 20:00'}
+const SUMMER_INPUT = {start: '2027-07-04', time: '21:00', intro: '2027-07-03 20:00'}
 const NOW = new Date('2026-12-01T00:00:00.000Z')
 const BASELINE = buildSchedule(BASELINE_INPUT)
 
@@ -510,6 +511,85 @@ async function realCodeSources() {
   return sources
 }
 
+// Immutable seed baseline: the live repo sources may legitimately hold a generated
+// schedule, so planner assertions about the original seed must not read them.
+function baselineCodeSources() {
+  const emails = [
+    "import { israelWinter } from './schedule.ts'",
+    "export const masaSurveyAfterOpensAt = israelWinter('2026-12-14', '12:00')",
+    "const sessionDays = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']",
+    "const recordingDays = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14']",
+    "const course = {ctaLabel: 'כניסה לקורס', ctaUrl: '{{courseUrl}}'}",
+    'export const masaCycle2Emails = [',
+    "  {key: 'welcome', title: 'ברוכים הבאים (מיד אחרי הרשמה)', trigger: 'enrollment', sendUntil: israelWinter('2026-12-14', '23:00'),",
+    "    subject: 'welcome',",
+    '    body: `מיום שני 7.12 עד 13.12, בשעה 21:00; ב-6.12 בשעה 20:00; נתראה הערב ב-21:00!; בעוד חצי שעה, ב-21:00, מתחילים`},',
+    "  {key: 'opening-survey', title: 'שאלון פתיחה (7.12 12:00)', trigger: 'scheduled',",
+    "    sendAt: israelWinter('2026-12-07', '12:00'), sendUntil: israelWinter('2026-12-13', '21:00'),",
+    "    subject: 'opening',",
+    '    body: `המפגש הראשון הוא ביום שני, 7.12, בשעה 21:00.`},',
+    '  ...recordingDays.map((day, index) => ({',
+    '    key: `day-${index + 1}`, title: `יום ${index + 1}: הקלטה (${day.slice(8, 10)}.12 08:00)`, trigger: \'scheduled\',',
+    "    sendAt: israelWinter(day, '08:00'),",
+    "    subject: 'day', body: 'day body', ...course,",
+    '  })),',
+    '  ...sessionDays.map((day, index) => ({',
+    '    key: `reminder-${index + 1}`, title: `תזכורת מפגש ${index + 1} (${day.slice(8, 10)}.12 20:30)`, trigger: \'scheduled\',',
+    "    sendAt: israelWinter(day, '20:30'), sendUntil: israelWinter(day, '21:00'),",
+    "    subject: 'reminder', body: 'reminder body',",
+    '  })),',
+    "  {key: 'closing-survey', title: 'שאלון סיום (14.12 12:00)', trigger: 'scheduled',",
+    "    sendAt: israelWinter('2026-12-14', '12:00'), sendUntil: israelWinter('2026-12-21', '12:00'),",
+    "    subject: 'closing', body: 'closing body'},",
+    ']',
+    '',
+  ].join('\n')
+  const surveys = [
+    "import { israelWinter } from '../emails/schedule.ts'",
+    "export const masaSurveyAfterOpensAt = israelWinter('2026-12-14', '12:00')",
+    'export const masaOpeningQuestions = []',
+    '',
+  ].join('\n')
+  const schedule = [
+    'export function israelWinter(date: string, time: string) {',
+    '  return new Date(`${date}T${time}:00+02:00`)',
+    '}',
+    '',
+  ].join('\n')
+  const site = [
+    '// Israel standard time (UTC+2) applies throughout December 2026.',
+    "export const introEveningCutoff = new Date('2026-12-06T22:00:00+02:00')",
+    '',
+  ].join('\n')
+  const readiness = [
+    '// T14 readiness copy: timing pins are injected by the reschedule planner.',
+    'const EXPECTED_TIMES = {',
+    "  'welcome': {deadline: new Date('2026-12-14T21:00:00Z')}",
+    '}',
+    'for (let i = 1; i <= 7; i++) {',
+    '  EXPECTED_TIMES[`day-${i}`] = oldTime(i)',
+    '}',
+    '// KEEP: unrelated readiness assertion survives every replan.',
+    "export const readinessLabel = 'T14'",
+    "export const introCutoffNote = '6.12 20:00 Israel time'",
+    '',
+  ].join('\n')
+  return {
+    'emails/masa-cycle2.ts': emails,
+    'surveys/masa-cycle2.ts': surveys,
+    'emails/schedule.ts': schedule,
+    'landing/site.ts': site,
+    'ops/t14-readiness.mjs': readiness,
+  }
+}
+
+function titleAndBody(source) {
+  return {
+    titles: [...source.matchAll(/title:\s*(`[^`]*`|'[^']*')/g)].map(match => match[1]),
+    bodies: [...source.matchAll(/body:\s*(`[\s\S]*?`)/g)].map(match => match[1]),
+  }
+}
+
 test('code planning is deterministic and every replacement points at its exact line', async () => {
   const sources = await realCodeSources()
   const first = planCodeChanges({sources, input: FUTURE_INPUT})
@@ -525,15 +605,13 @@ test('code planning is deterministic and every replacement points at its exact l
 })
 
 test('code planning uses explicit UTC Dates and never edits titles or bodies', async () => {
-  const sources = await realCodeSources()
-  const report = planCodeChanges({sources, input: {start: '2027-07-04', time: '21:00', intro: '2027-07-03 20:00'}})
+  const sources = baselineCodeSources()
+  const report = planCodeChanges({sources, input: SUMMER_INPUT})
   const masa = report.files.find(file => file.path === 'emails/masa-cycle2.ts')
   assert.ok(masa.replacements.length > 0)
   const patched = applyReplacements(sources['emails/masa-cycle2.ts'], masa.replacements)
-  const titles = src => [...src.matchAll(/title:\s*(`[^`]*`|'[^']*')/g)].map(m => m[1])
-  const bodies = src => [...src.matchAll(/body:\s*(`[\s\S]*?`)/g)].map(m => m[1])
-  assert.deepEqual(titles(patched), titles(sources['emails/masa-cycle2.ts']))
-  assert.deepEqual(bodies(patched), bodies(sources['emails/masa-cycle2.ts']))
+  const original = titleAndBody(sources['emails/masa-cycle2.ts'])
+  assert.deepEqual(titleAndBody(patched), original)
   const generated = masa.replacements.map(replacement => replacement.newText).join('\n')
   assert.match(generated, /new Date\('2027-07-\d{2}T\d{2}:\d{2}:00\.000Z'\)/)
   assert.match(generated, /new Date\(n1DaySendAt\[index\]\)/)
@@ -543,8 +621,8 @@ test('code planning uses explicit UTC Dates and never edits titles or bodies', a
 })
 
 test('code planning proposes date-bearing titles and body times for approval only', async () => {
-  const sources = await realCodeSources()
-  const report = planCodeChanges({sources, input: {start: '2027-07-04', time: '21:00', intro: '2027-07-03 20:00'}})
+  const sources = baselineCodeSources()
+  const report = planCodeChanges({sources, input: SUMMER_INPUT})
   const masa = report.files.find(file => file.path === 'emails/masa-cycle2.ts')
   assert.ok(masa.approvals.some(approval => approval.kind === 'title'))
   assert.ok(masa.approvals.some(approval => approval.kind === 'body'))
@@ -556,7 +634,7 @@ test('code planning proposes date-bearing titles and body times for approval onl
 })
 
 test('baseline code plan keeps the current calendar dates', async () => {
-  const sources = await realCodeSources()
+  const sources = baselineCodeSources()
   const report = planCodeChanges({sources, input: BASELINE_INPUT})
   const masa = report.files.find(file => file.path === 'emails/masa-cycle2.ts')
   assert.equal(masa.replacements.some(replacement => replacement.oldText.startsWith('const sessionDays')), false)
@@ -615,8 +693,8 @@ test('documentation schedule is rewritten but unrelated docs stay untouched', as
 })
 
 test('the generated patch contains no body or title changes and applies to the sources', async () => {
-  const sources = await realCodeSources()
-  const report = planCodeChanges({sources, input: {start: '2027-07-04', time: '21:00', intro: '2027-07-03 20:00'}})
+  const sources = baselineCodeSources()
+  const report = planCodeChanges({sources, input: SUMMER_INPUT})
   const files = report.files.filter(file => file.replacements.length).map(file => ({
     path: file.path, oldText: sources[file.path], newText: applyReplacements(sources[file.path], file.replacements),
   }))
@@ -789,11 +867,94 @@ for (let i = 1; i <= 7; i++) {
 
 
 test('a changed session time proposes daily conditional body wording without editing it', async () => {
-  const source = await repoSource('emails/masa-cycle2.ts')
+  const source = baselineCodeSources()['emails/masa-cycle2.ts']
   const report = planCodeChanges({sources: {'emails/masa-cycle2.ts': source}, input: {...FUTURE_INPUT, time: '22:30'}})
   const file = report.files[0]
   assert.ok(file.approvals.some(item => item.kind === 'body' && item.proposedText.includes('נתראה הערב ב-22:30!')))
   assert.ok(file.approvals.some(item => item.kind === 'body' && item.proposedText.includes('בעוד חצי שעה, ב-22:30')))
   const generated = applyReplacements(source, file.replacements)
   assert.ok(generated.includes('נתראה הערב ב-21:00!'))
+})
+
+test('replanning generated sources is idempotent and the final seed imports cleanly', async () => {
+  let sources = baselineCodeSources()
+  const original = titleAndBody(sources['emails/masa-cycle2.ts'])
+  const summer = buildSchedule(SUMMER_INPUT)
+  const readinessPath = 'ops/t14-readiness.mjs'
+  const blankLines = source => source.split('\n').filter(line => line === '').length
+  let readinessBlanks = null
+
+  for (const input of [FUTURE_INPUT, SUMMER_INPUT, SUMMER_INPUT]) {
+    const report = planCodeChanges({sources, input})
+    for (const file of report.files) {
+      const lines = sources[file.path].split('\n')
+      for (const replacement of file.replacements) assert.equal(lines[replacement.line - 1], replacement.oldText, `${file.path}:${replacement.line}`)
+      sources[file.path] = applyReplacements(sources[file.path], file.replacements)
+    }
+    const blanks = blankLines(sources[readinessPath])
+    if (readinessBlanks === null) readinessBlanks = blanks
+    else assert.equal(blanks, readinessBlanks, 'replans never grow the readiness whitespace')
+  }
+
+  const emailSource = sources['emails/masa-cycle2.ts']
+  const surveySource = sources['surveys/masa-cycle2.ts']
+  const readinessSource = sources[readinessPath]
+  assert.deepEqual(titleAndBody(emailSource), original, 'titles and bodies survive every replan')
+  for (const name of ['n1DaySendAt', 'n1ReminderSendAt', 'n1ReminderSendUntil']) {
+    assert.equal((emailSource.match(new RegExp(`const ${name} =`, 'g')) ?? []).length, 1, `${name} declared exactly once`)
+  }
+  assert.doesNotMatch(emailSource, /\bisraelWinter\(/)
+  assert.doesNotMatch(surveySource, /\bisraelWinter\(/)
+  const unchanged = planCodeChanges({sources, input: SUMMER_INPUT})
+  assert.equal(unchanged.summary.replacements, 0, 'same-input replan makes no schedule edits')
+  const readinessPlan = unchanged.files.find(file => file.path === readinessPath)
+  assert.equal(readinessPlan.replacements.length, 0, 'identical readiness input emits no replacements')
+  assert.equal(applyReplacements(readinessSource, readinessPlan.replacements), readinessSource, 'identical readiness replan is byte-for-byte identical')
+  assert.equal((readinessSource.match(/^  '([^']+)':/gm) ?? []).length, 17, 'EXPECTED_TIMES pins all 17 keys')
+  assert.ok(readinessSource.includes(unchanged.expectedTimes), 'EXPECTED_TIMES equals the generated block')
+  assert.doesNotMatch(readinessSource, /oldTime|for \(let/, 'original population loop was removed')
+  assert.equal((readinessSource.match(/KEEP: unrelated readiness assertion/g) ?? []).length, 1, 'unrelated readiness source survives replanning')
+
+  const directory = await mkdtemp(path.join(ROOT, '.n1-seed-'))
+  try {
+    const write = async (relative, text) => {
+      const file = path.join(directory, relative)
+      await mkdir(path.dirname(file), {recursive: true})
+      await writeFile(file, text, 'utf8')
+      return file
+    }
+    const asModule = text => text
+      .replaceAll("'../landing/site.ts'", "'../landing/site.mjs'")
+      .replaceAll("'../emails/schedule.ts'", "'../emails/schedule.mjs'")
+      .replaceAll("'./config.ts'", "'./config.mjs'")
+      .replaceAll("'./schedule.ts'", "'./schedule.mjs'")
+    const emailFile = await write('emails/masa-cycle2.mjs', asModule(emailSource))
+    const surveyFile = await write('surveys/masa-cycle2.mjs', asModule(surveySource))
+    const readinessFile = await write('ops/t14-readiness.mjs', readinessSource)
+    await write('landing/site.mjs', "export const introWhatsAppUrl = 'https://example.invalid/intro'\n")
+    await write('emails/config.mjs', "export const defaultSender = 'synthetic'\n")
+    await write('emails/schedule.mjs', "export function israelWinter() { throw new Error('israelWinter must not be called') }\n")
+    for (const file of [emailFile, surveyFile, readinessFile]) execFileSync(process.execPath, ['--check', file], {cwd: ROOT})
+
+    // Import the generated seed: no app, worker, database or network is involved.
+    const emailModule = await import(pathToFileURL(emailFile).href)
+    const surveyModule = await import(pathToFileURL(surveyFile).href)
+    const byKey = new Map(emailModule.masaCycle2Emails.map(email => [email.key, email]))
+    assert.equal(byKey.size, 17)
+    const iso = value => value.toISOString()
+    assert.equal(iso(byKey.get('welcome').sendUntil), summer.welcomeUntil)
+    assert.equal(iso(byKey.get('opening-survey').sendAt), summer.opening.sendAt)
+    assert.equal(iso(byKey.get('opening-survey').sendUntil), summer.opening.sendUntil)
+    for (let index = 0; index < 7; index++) {
+      assert.equal(iso(byKey.get(`day-${index + 1}`).sendAt), summer.dayMornings[index])
+      assert.equal(iso(byKey.get(`reminder-${index + 1}`).sendAt), summer.reminders[index])
+      assert.equal(iso(byKey.get(`reminder-${index + 1}`).sendUntil), summer.evenings[index])
+    }
+    assert.equal(iso(byKey.get('closing-survey').sendAt), summer.closing.sendAt)
+    assert.equal(iso(byKey.get('closing-survey').sendUntil), summer.closing.sendUntil)
+    assert.equal(iso(emailModule.masaSurveyAfterOpensAt), summer.closing.sendAt)
+    assert.equal(iso(surveyModule.masaSurveyAfterOpensAt), summer.closing.sendAt)
+  } finally {
+    await rm(directory, {recursive: true, force: true})
+  }
 })
