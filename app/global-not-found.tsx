@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Button from '@mui/material/Button'
-import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import Stack from '@mui/material/Stack'
 import './tokens.css'
+import { ThemeInitScript } from './_theme/theme-init-script'
 import { hasSessionCredentials } from './(learner)/_components/learner-credentials'
 import { readLearnerAuth } from './(learner)/_components/learner-data'
 import { isSignedInLearner } from './(learner)/_components/learner-role'
-import { LearnerTheme, themeModeStorageKey } from './(learner)/_components/learner-theme'
+import { LearnerTheme } from './(learner)/_components/learner-theme'
 import { PageHeading, PortalFrame } from './(learner)/_components/portal-frame'
 
 export const metadata: Metadata = {
@@ -35,9 +35,11 @@ export default async function GlobalNotFound() {
   const user = await optionalLearnerUser(requestHeaders)
   const signedIn = isSignedInLearner(user)
   return <html lang="he" dir="rtl" suppressHydrationWarning>
+    <head>
+      <ThemeInitScript />
+    </head>
     <body>
-      <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />
-      <LearnerTheme previewEnabled={true}>
+      <LearnerTheme>
         <PortalFrame signedIn={signedIn} centered>
           <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
           <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

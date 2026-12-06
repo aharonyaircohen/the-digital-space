@@ -110,8 +110,10 @@ test('the global 404 is a full document with RTL Hebrew chrome and no extra root
   assert.match(page, /<html lang="he" dir="rtl" suppressHydrationWarning>/)
   assert.match(page, /<body>/)
   assert.match(page, /<PortalFrame/)
-  assert.match(page, /<LearnerTheme previewEnabled=\{true\}>/)
-  assert.match(page, /InitColorSchemeScript[\s\S]*themeModeStorageKey/)
+  assert.match(page, /<LearnerTheme>/)
+  assert.match(page, /<head>[\s\S]*<ThemeInitScript \/>[\s\S]*<\/head>[\s\S]*<body>/)
+  assert.doesNotMatch(page, /previewEnabled/)
+  assert.doesNotMatch(page, /InitColorSchemeScript|themeModeStorageKey/)
   assert.match(source('app/(learner)/_components/site-header.tsx'), />דילוג לתוכן<\/Link>/)
 })
 

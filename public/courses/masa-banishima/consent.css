@@ -6,7 +6,7 @@
 .consent-form{display:grid;gap:var(--s-4)}
 .consent-form label{display:grid;gap:var(--s-1);font-size:var(--fs-body);line-height:var(--lh-body);font-weight:700}
 .consent-form input[type=text],.consent-form input[type=email],.consent-form input[type=tel]{
-  min-height:var(--s-7);border:1px solid var(--line);background:var(--darker);color:var(--pale);border-radius:var(--r-sm);padding:var(--s-2) var(--s-3);font:inherit
+  min-height:var(--s-7);border:1px solid var(--on-night-muted);background:var(--darker);color:var(--pale);border-radius:var(--r-sm);padding:var(--s-2) var(--s-3);font:inherit
 }
 .consent-form input:focus-visible{outline:2px solid var(--gold);outline-offset:var(--s-1)}
 .consent-safety{display:flex;align-items:flex-start;gap:var(--s-3);font-weight:400;line-height:var(--lh-body);padding:var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--dark)}

@@ -60,12 +60,15 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
     }}>
       <Container maxWidth={wide ? 'lg' : 'md'} sx={{ minHeight: 'inherit' }}>
         <Stack direction="row" sx={{
-          minHeight: 'inherit', gap: 1.25, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
+          minHeight: 'inherit', gap: { xs: 0.5, sm: 1.25 }, justifyContent: 'space-between', alignItems: 'center',
+          flexWrap: { xs: 'nowrap', sm: 'wrap' },
         }}>
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: { xs: 0.5, sm: 1.25 }, minWidth: 0, flexShrink: 1 }}>
             <Link id={learnerBrandId} component={NextLink} href={brandHref} underline="none" sx={{
-              minHeight: 44, display: 'inline-flex', gap: 1, alignItems: 'center', color: 'var(--on-night)',
+              minHeight: 44, minWidth: 0, flexShrink: 1, display: 'inline-flex', gap: { xs: 0.5, sm: 1 }, alignItems: 'center',
+              fontSize: { xs: '0.9rem', sm: 'inherit' }, color: 'var(--on-night)',
               fontFamily: 'var(--font-heading)', fontWeight: 500, letterSpacing: '-0.015em',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               '&:focus-visible': { outline: '3px solid var(--focus)', outlineOffset: 2, borderRadius: 1 },
             }}>
               <Box component="img" src={mark} alt="" width={32} height={32} sx={{ display: 'block', flexShrink: 0 }} />
@@ -73,11 +76,11 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
             </Link>
             {courseLabel && <Typography component="span" sx={{
               display: 'inline', color: 'var(--water)', fontWeight: 700,
-              fontSize: 'var(--fs-eyebrow)', letterSpacing: '0.12em', lineHeight: 1.2, maxWidth: { xs: 112, sm: 220 },
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              fontSize: 'var(--fs-eyebrow)', letterSpacing: '0.12em', lineHeight: 1.2, maxWidth: { xs: 48, sm: 220 },
+              flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>{courseLabel}</Typography>}
           </Stack>
-          <Stack direction="row" sx={{ gap: 0.75, alignItems: 'center', marginInlineStart: 'auto' }}>
+          <Stack direction="row" sx={{ gap: { xs: 0.5, sm: 0.75 }, alignItems: 'center', marginInlineStart: 'auto', flexShrink: 0 }}>
             <LearnerThemeControl />
             {signedIn && user && <>
               <MobileLearnerNav sampleAvailable={sampleAvailable} user={user} courses={courses} />

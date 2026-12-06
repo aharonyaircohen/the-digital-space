@@ -11,22 +11,21 @@ import { LearnerLink } from './learner-link'
 
 const mark = '/courses/masa-banishima/mark.svg'
 
-/** MUI's Card is a paper surface by default; these auth surfaces stay on the night palette. */
+/** MUI's Card is a paper surface by default; these auth surfaces use the shared shell tokens. */
 export const nightSurface = {
   bgcolor: 'var(--night-2)',
   backgroundImage: 'none',
-  colorScheme: 'dark',
   color: 'var(--on-night)',
   borderColor: 'var(--line)',
   borderRadius: 'var(--r-md)',
   '--mui-palette-text-primary': 'var(--on-night)',
   '--mui-palette-text-secondary': 'var(--on-night-muted)',
   '--mui-palette-divider': 'var(--line)',
-  // MuiPaper/MuiCard theme overrides set this to the paper (terra) token; night controls need the gold ring.
-  '--focus': 'var(--gold)',
-  '--tds-focus-ring': 'var(--focus)',
+  // Night/shell controls follow the active scheme's readable focus ring (gold on dark, terra on light).
+  '--focus': 'var(--focus-on-shell)',
+  '--tds-focus-ring': 'var(--focus-on-shell)',
   '& .MuiTypography-colorTextSecondary': { color: 'var(--on-night-muted)' },
-  '& .MuiLink-root': { color: 'var(--gold)' },
+  '& .MuiLink-root': { color: 'var(--link-accent)' },
   '& .MuiButton-root:not(.MuiButton-contained)': { color: 'var(--on-night)' },
   '& .MuiButton-outlined': { borderColor: 'var(--line)', color: 'var(--on-night)' },
 } as const
@@ -34,7 +33,7 @@ export const nightSurface = {
 export function AuthNotice({ children, showHelp = true, isDenied }: { children: ReactNode; showHelp?: boolean; isDenied?: boolean }) {
   return <Box role="status" sx={{
     p: 1.75, bgcolor: 'var(--night-3)', color: 'var(--on-night)',
-    border: '1px solid var(--line)', borderInlineStart: '3px solid var(--gold)',
+    border: '1px solid var(--line)', borderInlineStart: '3px solid var(--accent-text)',
     borderRadius: 'var(--r-sm)',
   }}>
     <Stack spacing={1}>
@@ -48,7 +47,7 @@ export function AuthHelpLine() {
   return <Typography component="p" sx={{ m: 0, color: 'var(--on-night-muted)', fontSize: 'var(--fs-small)' }}>
     {authCopy.helpLabel}{' '}
     <Link href={helpMailto} dir="ltr" underline="hover" sx={{
-      display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--gold)',
+      display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--link-accent)',
     }}>{helpEmail}</Link>
   </Typography>
 }
