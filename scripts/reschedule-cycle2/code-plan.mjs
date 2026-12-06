@@ -43,6 +43,20 @@ function timeRange(values) {
   return times.length === 1 ? times[0] : times.join('–')
 }
 
+// Both the original seed and an already-generated seed are valid inputs. Recognise
+// either spelling so a second plan updates the same anchors instead of duplicating them.
+const SCALAR_EXPR = /israelWinter\('[^']*', '[^']*'\)|new Date\('[^']*'\)/
+const SURVEY_CONST = new RegExp(`^export const masaSurveyAfterOpensAt = (?:${SCALAR_EXPR.source})`)
+
+function replaceScalar(line, key, value) {
+  const pattern = new RegExp(`(${key}: )(?:${SCALAR_EXPR.source})`)
+  return line.replace(pattern, `$1new Date('${value}')`)
+}
+
+function replaceSurveyConst(line, value) {
+  return line.replace(SURVEY_CONST, `export const masaSurveyAfterOpensAt = new Date('${value}')`)
+}
+
 function createResult(path, source) {
   return {path, source, edits: new Map(), approvals: [], deferred: [], detected: []}
 }
@@ -106,34 +120,57 @@ function planMasaEmails(result, schedule) {
     const dates = Array.from({length: 7}, (_, index) => addCalendarDays(schedule.start, index + 1))
     editLine(result, recordingIndex, () => `const recordingDays = [${dates.map(date => `'${date}'`).join(', ')}]`)
   } else defer(result, {line: 0, reason: 'recordingDays anchor not found; review manually'})
-  const surveyIndex = find(/^export const masaSurveyAfterOpensAt = israelWinter\(/)
-  if (surveyIndex >= 0) editLine(result, surveyIndex, () => `export const masaSurveyAfterOpensAt = new Date('${schedule.closing.sendAt}')`)
-  const courseIndex = find(/^const course = \{/)
-  if (courseIndex >= 0) {
-    const block = [
+  const surveyIndex = find(SURVEY_CONST)
+  if (surveyIndex >= 0) editLine(result, surveyIndex, line => replaceSurveyConst(line, schedule.closing.sendAt))
+  const arrays = [
+    ['n1DaySendAt', schedule.dayMornings],
+    ['n1ReminderSendAt', schedule.reminders],
+    ['n1ReminderSendUntil', schedule.evenings],
+  ].map(([name, values]) => ({
+    text: `const ${name} = [${values.map(value => `'${value}'`).join(', ')}]`,
+    index: find(new RegExp(`^const ${name} = \\[`)),
+  }))
+  if (arrays.some(item => item.index >= 0)) {
+    // Already generated: rewrite the existing declarations in place, never add a second block.
+    const anchor = arrays.filter(item => item.index >= 0).at(-1).index
+    for (const item of arrays) {
+      if (item.index >= 0) editLine(result, item.index, () => item.text)
+      else insertAfter(result, anchor, item.text)
+    }
+  } else {
+    const courseIndex = find(/^const course = \{/)
+    if (courseIndex >= 0) insertAfter(result, courseIndex, [
       '// N1 reschedule: explicit UTC instants for Asia/Jerusalem wall times (DST-safe).',
-      `const n1DaySendAt = [${schedule.dayMornings.map(value => `'${value}'`).join(', ')}]`,
-      `const n1ReminderSendAt = [${schedule.reminders.map(value => `'${value}'`).join(', ')}]`,
-      `const n1ReminderSendUntil = [${schedule.evenings.map(value => `'${value}'`).join(', ')}]`,
-    ].join('\n')
-    insertAfter(result, courseIndex, block)
+      ...arrays.map(item => item.text),
+    ].join('\n'))
   }
-  const welcomeIndex = find(/sendUntil: israelWinter\('2026-12-14', '23:00'\)/)
-  if (welcomeIndex >= 0) editLine(result, welcomeIndex, line => line.replace(/israelWinter\('2026-12-14', '23:00'\)/, `new Date('${schedule.welcomeUntil}')`))
-  const openingIndex = find(/sendAt: israelWinter\('2026-12-07', '12:00'\), sendUntil: israelWinter\('2026-12-13', '21:00'\)/)
-  if (openingIndex >= 0) editLine(result, openingIndex, line => line
-    .replace(/israelWinter\('2026-12-07', '12:00'\)/, `new Date('${schedule.opening.sendAt}')`)
-    .replace(/israelWinter\('2026-12-13', '21:00'\)/, `new Date('${schedule.opening.sendUntil}')`))
+  const findAfter = (index, regex, span = 4) => {
+    for (let i = index; i < Math.min(index + span, result.lines.length); i++) if (regex.test(result.lines[i])) return i
+    return -1
+  }
+  const welcomeKey = find(/key: 'welcome'/)
+  const welcomeIndex = welcomeKey >= 0 ? findAfter(welcomeKey, /sendUntil:/) : -1
+  if (welcomeIndex >= 0) editLine(result, welcomeIndex, line => replaceScalar(line, 'sendUntil', schedule.welcomeUntil))
+  const openingKey = find(/key: 'opening-survey'/)
+  const openingIndex = openingKey >= 0 ? findAfter(openingKey, /sendAt:/) : -1
+  if (openingIndex >= 0) editLine(result, openingIndex, line => {
+    let next = replaceScalar(line, 'sendAt', schedule.opening.sendAt)
+    next = replaceScalar(next, 'sendUntil', schedule.opening.sendUntil)
+    return next
+  })
   const daySendIndex = find(/sendAt: israelWinter\(day, '08:00'\)/)
   if (daySendIndex >= 0) editLine(result, daySendIndex, line => line.replace(/israelWinter\(day, '08:00'\)/, 'new Date(n1DaySendAt[index])'))
   const reminderIndex = find(/sendAt: israelWinter\(day, '20:30'\), sendUntil: israelWinter\(day, '21:00'\)/)
   if (reminderIndex >= 0) editLine(result, reminderIndex, line => line
     .replace(/israelWinter\(day, '20:30'\)/, 'new Date(n1ReminderSendAt[index])')
     .replace(/israelWinter\(day, '21:00'\)/, 'new Date(n1ReminderSendUntil[index])'))
-  const closingIndex = find(/sendAt: israelWinter\('2026-12-14', '12:00'\), sendUntil: israelWinter\('2026-12-21', '12:00'\)/)
-  if (closingIndex >= 0) editLine(result, closingIndex, line => line
-    .replace(/israelWinter\('2026-12-14', '12:00'\)/, `new Date('${schedule.closing.sendAt}')`)
-    .replace(/israelWinter\('2026-12-21', '12:00'\)/, `new Date('${schedule.closing.sendUntil}')`))
+  const closingKey = find(/key: 'closing-survey'/)
+  const closingIndex = closingKey >= 0 ? findAfter(closingKey, /sendAt:/) : -1
+  if (closingIndex >= 0) editLine(result, closingIndex, line => {
+    let next = replaceScalar(line, 'sendAt', schedule.closing.sendAt)
+    next = replaceScalar(next, 'sendUntil', schedule.closing.sendUntil)
+    return next
+  })
 
   // Date-bearing titles and body times: propose only, never edit.
   let inBody = false
@@ -173,12 +210,12 @@ function planMasaEmails(result, schedule) {
 
 function planSurveyEmails(result, schedule) {
   result.lines.forEach((line, index) => { if (/^import \{ israelWinter \}/.test(line)) editLine(result, index, () => '') })
-  const index = result.lines.findIndex(line => /^export const masaSurveyAfterOpensAt = israelWinter\(/.test(line))
+  const index = result.lines.findIndex(line => SURVEY_CONST.test(line))
   if (index < 0) {
     defer(result, {line: 0, reason: 'masaSurveyAfterOpensAt anchor not found'})
     return
   }
-  editLine(result, index, () => `export const masaSurveyAfterOpensAt = new Date('${schedule.closing.sendAt}')`)
+  editLine(result, index, line => replaceSurveyConst(line, schedule.closing.sendAt))
 }
 
 function planLandingSite(result, schedule) {
@@ -425,8 +462,19 @@ function planReadiness(result, schedule) {
   let end = start + 1
   while (end < result.lines.length && !/^\}\s*;?\s*$/.test(result.lines[end])) end++
   if (end === result.lines.length) fail('SOURCE_UNREADABLE')
-  editLine(result, start, () => expectedTimesBlock(schedule))
-  for (let i = start + 1; i <= end; i++) editLine(result, i, () => '')
+  // Rewrite the block in place, line by line. A generated block already has the
+  // expected line count, so an unchanged schedule produces no replacements at all;
+  // a shorter original seed folds the surplus entries into its final anchor instead
+  // of padding the file with blank lines on every application.
+  const expected = expectedTimesBlock(schedule).split('\n')
+  const span = end - start + 1
+  for (let i = start; i <= end; i++) {
+    const offset = i - start
+    const text = span > expected.length
+      ? (offset < expected.length ? expected[offset] : '')
+      : (offset < span - 1 ? expected[offset] : expected.slice(offset).join('\n'))
+    editLine(result, i, () => text)
+  }
   const loop = result.lines.findIndex((line, i) => i > end && /for \(let i = 1; i <= 7; i\+\+\)/.test(line))
   if (loop >= 0 && result.lines.slice(loop, loop + 8).some(line => line.includes('EXPECTED_TIMES'))) {
     let close = loop + 1
