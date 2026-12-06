@@ -30,7 +30,7 @@
 בכובע הייצור, אחרי ה-deploy וההמתנה לרענון:
 
 ```bash
-curl -fsS "$SERVER_URL/courses/masa-banishima" | grep -F 'ההרשמה תיפתח בקרוב'
+curl -fsS "$SERVER_URL/courses/masa-banishima" | grep -F 'ההרשמה למחזור הבא תיפתח בקרוב'
 curl -sS -o /dev/null -D - -X POST "$SERVER_URL/courses/masa-banishima/consent/submit"
 ```
 

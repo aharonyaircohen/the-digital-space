@@ -30,8 +30,8 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
       <main id="main" className="consent-main" tabIndex={-1} dir="rtl">
         <section className="consent-card frame">
           <p className="label"><span className="pin"></span> לפני התשלום</p>
-          <h1>ההרשמה תיפתח בקרוב</h1>
-          <p className="consent-lead">ההרשמה למסע בנשימה תיפתח בקרוב. המועד החדש יפורסם בקרוב.</p>
+          <h1>ההרשמה למחזור הבא תיפתח בקרוב</h1>
+          <p className="consent-lead">ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.</p>
           <p><a href={landingPath}>חזרה לדף הקורס <span aria-hidden="true">↗</span></a></p>
         </section>
       </main>
