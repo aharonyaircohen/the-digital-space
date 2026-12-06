@@ -19,6 +19,7 @@ import { integrationEndpoints } from './integrations/endpoints'
 import { Payments } from './grow/collection'
 import { growEndpoints } from './grow/endpoints'
 import { CourseConsents } from './landing/collection'
+import { CourseScreenings } from './landing/screening-collection'
 import { CourseInterest, CourseInterestAttempts } from './landing/interest-collection'
 import { CouponGuesses, CouponRedemptions, Coupons } from './landing/coupons'
 import { paymentExportEndpoints } from './landing/export'
@@ -57,7 +58,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({

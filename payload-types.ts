@@ -78,6 +78,7 @@ export interface Config {
     'webhook-inbox': WebhookInbox;
     payments: Payment;
     'course-consents': CourseConsent;
+    'course-screenings': CourseScreening;
     'course-interest': CourseInterest;
     'course-interest-attempts': CourseInterestAttempt;
     coupons: Coupon;
@@ -105,6 +106,7 @@ export interface Config {
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
     'course-consents': CourseConsentsSelect<false> | CourseConsentsSelect<true>;
+    'course-screenings': CourseScreeningsSelect<false> | CourseScreeningsSelect<true>;
     'course-interest': CourseInterestSelect<false> | CourseInterestSelect<true>;
     'course-interest-attempts': CourseInterestAttemptsSelect<false> | CourseInterestAttemptsSelect<true>;
     coupons: CouponsSelect<false> | CouponsSelect<true>;
@@ -531,12 +533,26 @@ export interface CourseConsent {
   email: string;
   phone?: string | null;
   course?: (number | null) | Course;
+  screening?: (number | null) | CourseScreening;
   slug: string;
   wordingVersion: string;
   wording: string;
   marketingOptIn?: boolean | null;
   marketingWordingVersion?: string | null;
   marketingWording?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-screenings".
+ */
+export interface CourseScreening {
+  id: number;
+  outcome: 'passed' | 'stopped';
+  wordingVersion: string;
+  slug: string;
+  course?: (number | null) | Course;
   updatedAt: string;
   createdAt: string;
 }
@@ -807,6 +823,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'course-consents';
         value: number | CourseConsent;
+      } | null)
+    | ({
+        relationTo: 'course-screenings';
+        value: number | CourseScreening;
       } | null)
     | ({
         relationTo: 'course-interest';
@@ -1118,12 +1138,25 @@ export interface CourseConsentsSelect<T extends boolean = true> {
   email?: T;
   phone?: T;
   course?: T;
+  screening?: T;
   slug?: T;
   wordingVersion?: T;
   wording?: T;
   marketingOptIn?: T;
   marketingWordingVersion?: T;
   marketingWording?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-screenings_select".
+ */
+export interface CourseScreeningsSelect<T extends boolean = true> {
+  outcome?: T;
+  wordingVersion?: T;
+  slug?: T;
+  course?: T;
   updatedAt?: T;
   createdAt?: T;
 }
