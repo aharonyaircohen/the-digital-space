@@ -144,10 +144,16 @@ test('submit route guards before parsing, DB access, coupon redemption and conse
 // The route's Next/Payload imports are replaced, but its own code is executed verbatim.
 async function loadSubmitHandler() {
   const siteUrl = new URL('../landing/site.ts', import.meta.url).href
+  const screeningConfigUrl = 'data:text/javascript;base64,' + Buffer.from(`
+export const screeningPath = '/courses/masa-banishima/screening'
+export function isScreeningEnabled() { return false }
+`).toString('base64')
   const body = submitRoute.slice(submitRoute.indexOf('function back('))
     .replace('function back(error: string)', 'function back(error)')
+    .replace('let screeningRecordId: number | undefined', 'let screeningRecordId')
   const source = `
 import {consentPath, isRegistrationOpen} from '${siteUrl}'
+import {isScreeningEnabled, screeningPath} from '${screeningConfigUrl}'
 export const calls = []
 export function getPayload() { calls.push('getPayload'); throw new Error('unexpected DB access') }
 export const config = {}

@@ -1,8 +1,41 @@
-import type { CollectionConfig, Field } from 'payload'
+import type { CollectionConfig, Field, FieldAccess, FieldAccessArgs } from 'payload'
 import { integrationAccess } from '../integrations/collections'
 import { consentInputFromPaymentData, getPaymentConsentBatcher } from '../landing/payment-consent'
+import { isScreeningEnabled } from '../landing/screening-config'
+import { screeningCourseSlug } from '../landing/screening'
 
 const hidden = {create: () => false, read: () => false, update: () => false}
+
+async function courseSlugForAccess({req, id, data, doc}: FieldAccessArgs): Promise<string | null> {
+  for (const source of [data, doc]) {
+    const slug = (source as {slug?: unknown} | undefined)?.slug
+    if (typeof slug === 'string' && slug.length > 0) return slug
+  }
+  if (id === undefined || id === null) return null
+  try {
+    const course = await req.payload.findByID({
+      collection: 'courses',
+      id,
+      overrideAccess: true,
+      depth: 0,
+      select: {slug: true},
+    })
+    const slug = (course as {slug?: unknown} | null | undefined)?.slug
+    return typeof slug === 'string' && slug.length > 0 ? slug : null
+  } catch {
+    return null
+  }
+}
+
+// Screening gates the masa-banishima checkout, so non-admin reads must not see
+// its Grow payment URL. A selected projection may omit slug: resolve it safely
+// by id, and fail closed if that is not possible. Off returns true without DB.
+export const growPageUrlRead: FieldAccess = async (args) => {
+  if (!isScreeningEnabled()) return true
+  if ((args.req.user as {role?: string} | null | undefined)?.role === 'admin') return true
+  const slug = await courseSlugForAccess(args)
+  return slug !== null && slug !== screeningCourseSlug
+}
 export const outcomes = [
   {value:'enrolled',label:'נרשם לקורס'}, {value:'already_enrolled',label:'כבר רשום'},
   {value:'needs_review',label:'נדרשת בדיקה'}, {value:'not_paid',label:'לא שולם'},
@@ -16,7 +49,7 @@ export const approvalStates = [
 ]
 export const growCourseFields: Field[] = [
   {name:'growWebhookTokenHash',type:'text',unique:true,admin:{hidden:true},access:hidden},
-  {name:'growPageUrl',type:'text',label:'קישור לדף התשלום ב-Grow',validate: (value: string | null | undefined) => {
+  {name:'growPageUrl',type:'text',label:'קישור לדף התשלום ב-Grow',access:{read:growPageUrlRead},validate: (value: string | null | undefined) => {
     if (!value) return true
     try {
       const url = new URL(value)
