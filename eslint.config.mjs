@@ -10,6 +10,6 @@ export default defineConfig([
     files: ['**/*.{jsx,tsx}'],
     rules: accessibility.flatConfigs.recommended.rules,
   },
-  // Generated output, including isolated Next proof builds and Payload's generated files.
-  globalIgnores(['.next-proof/**', 'payload-types.ts', 'app/(payload)/admin/importMap.js']),
+  // Generated output and the standalone VPS Playwright QA runner.
+  globalIgnores(['.next-proof/**', 'payload-types.ts', 'app/(payload)/admin/importMap.js', 'ops/qa/**']),
 ])
