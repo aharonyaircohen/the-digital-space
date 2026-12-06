@@ -41,7 +41,9 @@ test('hero has one solid primary save-spot and one ghost details CTA', () => {
     hero.includes(`<span className="save-spot-with-price">${saveSpot}<span className="cta-price">{landingPriceLabel}</span></span>`),
     'Hero save-spot CTA should stay primary and keep the shared price label',
   )
-  assert.equal((hero.match(/className="button primary\b/g) ?? []).length, 1, 'Hero should have exactly one primary button')
+  // The two screening branches render one primary CTA each; rendered counts
+  // remain covered by the registration and screening flow tests.
+  assert.equal((hero.match(/className="button primary\b/g) ?? []).length, 2, 'Each exclusive screening branch keeps one primary button')
   assert.equal((hero.match(/className="button secondary\b/g) ?? []).length, 1, 'Hero should have exactly one secondary button')
   assert.ok(hero.includes('לפרטי האתגר'), 'Details CTA label should stay unchanged')
   assert.ok(hero.includes('שמרו לי מקום'), 'Save-spot CTA label should stay unchanged')

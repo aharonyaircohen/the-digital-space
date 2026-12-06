@@ -31,15 +31,27 @@ function learnerName(fields: ConsentFields) {
   return `${fields.firstName} ${fields.lastName}`.trim().slice(0, 120)
 }
 
-async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: number) {
+async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: number, screeningId?: number) {
+  if (screeningId === undefined) {
+    await db.query(
+      `INSERT INTO course_consents
+        (first_name, last_name, email, phone, course_id, slug, wording_version, wording,
+         marketing_opt_in, marketing_wording_version, marketing_wording)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
+        landingSlug, safetyWordingVersion, safetyWording,
+        fields.marketingOptIn, marketingOptInVersion, marketingOptInWording],
+    )
+    return
+  }
   await db.query(
     `INSERT INTO course_consents
       (first_name, last_name, email, phone, course_id, slug, wording_version, wording,
-       marketing_opt_in, marketing_wording_version, marketing_wording)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+       marketing_opt_in, marketing_wording_version, marketing_wording, screening_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
       landingSlug, safetyWordingVersion, safetyWording,
-      fields.marketingOptIn, marketingOptInVersion, marketingOptInWording],
+      fields.marketingOptIn, marketingOptInVersion, marketingOptInWording, screeningId],
   )
 }
 
@@ -48,6 +60,7 @@ export async function redeemFullDiscountCoupon(
   headers: Headers,
   pool: Pool,
   now = () => new Date(),
+  screeningId?: number,
 ): Promise<RedeemResult> {
   const code = fields.scholarshipCode
   if (!isValidCouponCode(code)) return fail('invalid')
@@ -72,7 +85,7 @@ export async function redeemFullDiscountCoupon(
       let consentWritten = false
       const writeConsent = async () => {
         if (consentWritten) return
-        await insertConsent(db, fields, courseId)
+        await insertConsent(db, fields, courseId, screeningId)
         consentWritten = true
       }
 

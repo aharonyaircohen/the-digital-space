@@ -7,7 +7,7 @@ import {consentSubmitPath, landingSlug, safetyWording, safetyWordingVersion} fro
 export {parseConsentForm, type ConsentFields}
 export const consentFormAction = consentSubmitPath
 
-export async function recordConsentAndPaymentUrl(fields: ConsentFields) {
+export async function recordConsentAndPaymentUrl(fields: ConsentFields, screeningId?: number) {
   const payload = await getPayload({config})
   const courses = await payload.find({
     collection: 'courses',
@@ -37,6 +37,7 @@ export async function recordConsentAndPaymentUrl(fields: ConsentFields) {
       marketingOptIn: fields.marketingOptIn,
       marketingWordingVersion: marketingOptInVersion,
       marketingWording: marketingOptInWording,
+      ...(screeningId === undefined ? {} : {screening: screeningId}),
     },
   })
   // Evidence only: the public form never writes users.marketingConsent.

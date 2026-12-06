@@ -16,6 +16,7 @@ export const CourseConsents: CollectionConfig = {
     {name: 'email', type: 'email', label: 'אימייל', required: true, index: true},
     {name: 'phone', type: 'text', label: 'טלפון', maxLength: 30},
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'קורס', index: true},
+    {name: 'screening', type: 'relationship', relationTo: 'course-screenings', label: 'Screening record', index: true},
     {name: 'slug', type: 'text', label: 'מזהה קורס', required: true, maxLength: 100},
     {name: 'wordingVersion', type: 'text', label: 'גרסת ניסוח', required: true, maxLength: 20},
     {name: 'wording', type: 'textarea', label: 'ניסוח שאושר', required: true},

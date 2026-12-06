@@ -1,3 +1,15 @@
+// Screening switches and routes are re-exported here for the landing UI and for
+// tests that import the landing configuration from one module.
+export {
+  isScreeningEnabled,
+  readScreeningConfig,
+  screeningConfigEnvVar,
+  screeningCookieName,
+  screeningPath,
+  screeningStopPath,
+  screeningSubmitPath,
+} from './screening-config.ts'
+
 export const landingSlug = 'masa-banishima'
 export const landingPath = '/courses/masa-banishima'
 export const consentPath = '/courses/masa-banishima/consent'
