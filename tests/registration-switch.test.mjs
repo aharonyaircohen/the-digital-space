@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import test from 'node:test'
+import {pathToFileURL} from 'node:url'
+import {consentPath, isRegistrationOpen, landingPriceLabel} from '../landing/site.ts'
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
+const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
+const submitRoute = read('../app/(landing)/courses/masa-banishima/consent/submit/route.ts')
+const envExample = read('../.env.example')
+
+const closedValues = ['false', 'FALSE', ' False ', '\tfalse\n', '0', ' 0 ', 'no', 'NO', 'off', 'Off', 'closed', ' CLOSED ']
+
+test('registration parser defaults to open for unset, empty and unparseable values', (t) => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => {
+    if (previous === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previous
+  })
+  delete process.env.REGISTRATION_OPEN
+  assert.equal(isRegistrationOpen(), true)
+  for (const env of [
+    {},
+    {REGISTRATION_OPEN: undefined},
+    {REGISTRATION_OPEN: ''},
+    {REGISTRATION_OPEN: '   '},
+    {REGISTRATION_OPEN: 'true'},
+    {REGISTRATION_OPEN: 'TRUE'},
+    {REGISTRATION_OPEN: '1'},
+    {REGISTRATION_OPEN: 'yes'},
+    {REGISTRATION_OPEN: 'open'},
+    {REGISTRATION_OPEN: 'garbage'},
+  ]) {
+    assert.equal(isRegistrationOpen(env), true, `should stay open for ${JSON.stringify(env)}`)
+  }
+  // A non-string value is never an explicit close.
+  assert.equal(isRegistrationOpen({REGISTRATION_OPEN: 0}), true)
+})
+
+test('registration parser closes only for trimmed case-insensitive false-like values', () => {
+  for (const value of closedValues) {
+    assert.equal(isRegistrationOpen({REGISTRATION_OPEN: value}), false, `should close for ${JSON.stringify(value)}`)
+  }
+})
+
+test('landing page reads the switch at render and keeps force-static with literal revalidate', () => {
+  assert.ok(page.includes('isRegistrationOpen') && page.includes("from '../../../../landing/site'"))
+  const componentStart = page.indexOf('export default function MasaBanishimaLanding()')
+  assert.ok(componentStart !== -1)
+  const callIndex = page.indexOf('const registrationOpen = isRegistrationOpen()')
+  assert.ok(callIndex > componentStart, 'the switch must be read inside the render function')
+  assert.equal(page.split('isRegistrationOpen()').length - 1, 1, 'no module-level env read')
+  assert.ok(page.includes("export const dynamic = 'force-static'"))
+  assert.ok(page.includes('export const revalidate = 300'))
+  assert.doesNotMatch(page, /revalidate = landingRevalidateSeconds/)
+})
+
+test('landing keeps the experience and nav mounted in both registration states', () => {
+  // These components hold navigation, login, theme, reveal and sharing behavior,
+  // not a purchase CTA, so the switch must never unmount them.
+  assert.match(page, /<LandingExperience \/>/)
+  assert.match(page, /<LandingNav \/>/)
+  assert.doesNotMatch(page, /registrationOpen \? <LandingExperience/)
+  assert.doesNotMatch(page, /registrationOpen \? <LandingNav/)
+  // No changes to the login component or its routes from this switch.
+  assert.doesNotMatch(page, /\/login/)
+})
+
+test('every public checkout CTA and price stays inside an open-only branch', () => {
+  const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
+  const unit = `<span className="save-spot-with-price">${saveSpot}<span className="cta-price">{landingPriceLabel}</span></span>`
+  assert.equal(landingPriceLabel, '520 ₪')
+  assert.equal(page.split(unit).length - 1, 2, 'both OPEN CTAs keep the original markup')
+  assert.equal(page.split('/courses/masa-banishima/consent').length - 1, 2)
+  assert.equal((page.match(/\{registrationOpen \? <span className="save-spot-with-price">/g) ?? []).length, 1)
+  assert.match(page, /registrationOpen \? \(\s*<>\s*<span className="badge"><span className="pin"><\/span> ההרשמה פתוחה<\/span>/)
+  assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\s*<\/>\s*\) : \(/)
+})
+
+test('closed landing copy replaces open badge, line and FAQ sentence', () => {
+  assert.match(page, /<span className="badge"><span className="pin"><\/span> ההרשמה תיפתח בקרוב<\/span>/)
+  assert.match(page, /<p>ההרשמה תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/p>/)
+  assert.match(page, /<\/> : <>ההרשמה תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/>\}/)
+
+  const faqStart = page.indexOf('מתי זה מתחיל וכמה זה עולה?')
+  const faqEnd = page.indexOf('</details>', faqStart)
+  const faq = page.slice(faqStart, faqEnd)
+  const closedFaq = faq.slice(faq.lastIndexOf(' : <>') + ' : <>'.length)
+  assert.ok(closedFaq.includes('ההרשמה תיפתח בקרוב. המועד החדש יפורסם בקרוב.'))
+  assert.doesNotMatch(closedFaq, /520|landingPriceLabel|שמרו לי מקום|לתשלום/)
+  assert.doesNotMatch(page, /\/interest|interestFormOpen|marketingOptInWordingS8/)
+})
+
+test('consent page keeps metadata and the open form, and shows a form-free closed page', () => {
+  assert.ok(consentPage.includes('export const metadata: Metadata = {'))
+  assert.ok(consentPage.includes('title: {absolute: `אישור לפני תשלום | ${landingTitle}`}'))
+  assert.ok(consentPage.includes('robots: {index: false, follow: false}'))
+
+  const componentStart = consentPage.indexOf('export default async function ConsentPage(')
+  assert.ok(componentStart !== -1)
+  const searchParamsIndex = consentPage.indexOf('const {error} = await searchParams')
+  assert.ok(searchParamsIndex > componentStart)
+  const guardIndex = consentPage.indexOf('if (!isRegistrationOpen()) {', componentStart)
+  assert.ok(guardIndex > searchParamsIndex, 'the switch is read per request, after awaiting searchParams')
+  const closedStart = consentPage.indexOf('return <>', guardIndex)
+  const openStart = consentPage.indexOf('return <>', closedStart + 1)
+  const closed = consentPage.slice(closedStart, openStart)
+  const open = consentPage.slice(openStart)
+
+  assert.match(closed, /dir="rtl"/)
+  assert.ok(closed.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closed.includes('<a href={landingPath}>חזרה לדף הקורס'))
+  assert.ok(closed.includes('<LearnerThemeControl />'))
+  assert.ok(closed.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'))
+  assert.doesNotMatch(closed, /<form|consentSubmitPath|landingPriceLabel|safetyWording|scholarshipCode/)
+  assert.ok(open.includes('<form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">'))
+  assert.ok(open.includes('{landingPriceLabel}'))
+})
+
+test('submit route guards before parsing, DB access, coupon redemption and consent recording', () => {
+  const postStart = submitRoute.indexOf('export async function POST(')
+  assert.ok(postStart !== -1)
+  const guard = submitRoute.indexOf('if (!isRegistrationOpen()) {', postStart)
+  assert.ok(guard > postStart, 'closed guard must be the first statement in POST')
+  assert.match(submitRoute, /new Response\(null, \{status: 303, headers: \{Location: consentPath, 'Cache-Control': 'no-store'\}\}\)/)
+
+  for (const [name, marker] of [
+    ['form parsing', 'request.formData()'],
+    ['database access', 'getPayload('],
+    ['coupon redemption', 'redeemFullDiscountCoupon('],
+    ['consent recording', 'recordConsentAndPaymentUrl('],
+  ]) {
+    const at = submitRoute.indexOf(marker, postStart)
+    assert.ok(at > guard, `${name} must come after the closed guard`)
+  }
+  const openBranch = submitRoute.slice(submitRoute.indexOf('const data = await request.formData()'))
+  assert.ok(openBranch.includes('redeemFullDiscountCoupon('))
+  assert.ok(openBranch.includes('recordConsentAndPaymentUrl(parsed.value)'))
+})
+
+// Call the real handler body with inert stubs: the closed branch must not touch them.
+// The route's Next/Payload imports are replaced, but its own code is executed verbatim.
+async function loadSubmitHandler() {
+  const siteUrl = new URL('../landing/site.ts', import.meta.url).href
+  const body = submitRoute.slice(submitRoute.indexOf('function back('))
+    .replace('function back(error: string)', 'function back(error)')
+  const source = `
+import {consentPath, isRegistrationOpen} from '${siteUrl}'
+export const calls = []
+export function getPayload() { calls.push('getPayload'); throw new Error('unexpected DB access') }
+export const config = {}
+export function parseConsentForm() { calls.push('parseConsentForm'); return {ok: false, error: 'stubbed-invalid'} }
+export function recordConsentAndPaymentUrl() { calls.push('recordConsentAndPaymentUrl'); throw new Error('unexpected consent record') }
+export const COUPON_ERRORS = {unavailable: 'unavailable'}
+export function redeemFullDiscountCoupon() { calls.push('redeemFullDiscountCoupon'); throw new Error('unexpected coupon redemption') }
+${body.replace('export async function POST(request: Request)', 'export async function POST(request)')}
+`
+  return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
+}
+
+test('closed POST returns 303 to consent without touching form, DB, coupon or consent code', async (t) => {
+  const handler = await loadSubmitHandler()
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => {
+    if (previous === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previous
+  })
+  process.env.REGISTRATION_OPEN = 'false'
+  handler.calls.length = 0
+  const response = await handler.POST(new Request('http://local.invalid/consent/submit', {method: 'POST'}))
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), consentPath)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(await response.text(), '')
+  assert.deepEqual(handler.calls, [])
+})
+
+test('open POST still reaches the original parsing path', async (t) => {
+  const handler = await loadSubmitHandler()
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => {
+    if (previous === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previous
+  })
+  process.env.REGISTRATION_OPEN = 'true'
+  handler.calls.length = 0
+  const form = new FormData()
+  form.set('email', 'learner@example.invalid')
+  const response = await handler.POST(new Request('http://local.invalid/consent/submit', {method: 'POST', body: form}))
+  assert.deepEqual(handler.calls, ['parseConsentForm'])
+  assert.equal(response.status, 303)
+  assert.equal(response.headers.get('location'), consentPath + '?error=stubbed-invalid')
+})
+
+// Render both real pages: transpile the actual TSX with TypeScript, keep the real
+// react/jsx-runtime and react-dom/server, and stub only the browser client components.
+// All module URLs are base64 data URLs so quotes inside the generated source cannot
+// break the import specifier.
+async function renderPages() {
+  const ts = await import('typescript')
+  const require = createRequire(import.meta.url)
+  const reactUrl = pathToFileURL(require.resolve('react')).href
+  const jsxRuntimeUrl = pathToFileURL(require.resolve('react/jsx-runtime')).href
+  const reactDomServer = await import(pathToFileURL(require.resolve('react-dom/server')).href)
+  const renderToStaticMarkup = reactDomServer.renderToStaticMarkup ?? reactDomServer.default.renderToStaticMarkup
+  assert.equal(typeof renderToStaticMarkup, 'function', 'react-dom/server should expose renderToStaticMarkup')
+
+  const moduleUrl = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
+  const siteUrl = new URL('../landing/site.ts', import.meta.url).href
+  const marketingOptInUrl = new URL('../landing/marketing-opt-in.ts', import.meta.url).href
+  const stubUrl = (name) => moduleUrl(`
+import React from '${reactUrl}'
+export const ${name} = () => React.createElement('div', {'data-stub': '${name}'})
+`)
+
+  const replaceSpecifier = (source, specifier, url) => {
+    const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const pattern = new RegExp(`(['"])${escaped}\\1`, 'g')
+    assert.ok(source.match(pattern), `source should still import ${specifier}`)
+    return source.replace(pattern, `'${url}'`)
+  }
+
+  const load = async (path, replacements) => {
+    let source = read(path)
+    for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
+    const js = ts.transpileModule(source, {
+      fileName: path,
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText
+    const withRuntime = js.replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
+    assert.notEqual(withRuntime, js, 'transpiled JSX should import react/jsx-runtime')
+    return import(moduleUrl(withRuntime))
+  }
+
+  const landing = await load('../app/(landing)/courses/masa-banishima/page.tsx', [
+    ['./_components/experience', stubUrl('LandingExperience')],
+    ['./_components/LandingNav', stubUrl('LandingNav')],
+    ['../../../../landing/site', siteUrl],
+  ])
+  const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [
+    ['../../../../../landing/marketing-opt-in', marketingOptInUrl],
+    ['../../../../../landing/site', siteUrl],
+    ['../../../../(learner)/_components/learner-theme', stubUrl('LearnerThemeControl')],
+  ])
+
+  return {
+    landing: () => renderToStaticMarkup(landing.default()),
+    consent: async () => renderToStaticMarkup(await consent.default({searchParams: Promise.resolve({})})),
+  }
+}
+
+test('rendered landing and consent pages switch copy and controls with the env value', async (t) => {
+  const pages = await renderPages()
+  const previousValue = process.env.REGISTRATION_OPEN
+  t.after(() => {
+    if (previousValue === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previousValue
+  })
+
+  process.env.REGISTRATION_OPEN = 'true'
+  const openLanding = pages.landing()
+  assert.equal(openLanding.split('save-spot-with-price').length - 1, 2)
+  assert.ok(openLanding.includes('שמרו לי מקום'))
+  assert.ok(openLanding.includes('data-stub="LandingExperience"'))
+  assert.ok(openLanding.includes('data-stub="LandingNav"'))
+  assert.ok(openLanding.includes('ההרשמה פתוחה'))
+
+  process.env.REGISTRATION_OPEN = ' false '
+  const closedLanding = pages.landing()
+  assert.doesNotMatch(closedLanding, /save-spot-with-price|שמרו לי מקום|520|ההרשמה פתוחה/)
+  assert.ok(closedLanding.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closedLanding.includes('המועד החדש יפורסם בקרוב'))
+  assert.ok(closedLanding.includes('data-stub="LandingExperience"'))
+  assert.ok(closedLanding.includes('data-stub="LandingNav"'))
+
+  process.env.REGISTRATION_OPEN = 'true'
+  const openConsent = await pages.consent()
+  assert.ok(openConsent.includes('consent-form'))
+  assert.ok(openConsent.includes('520'))
+  assert.ok(openConsent.includes('scholarshipCode'))
+
+  process.env.REGISTRATION_OPEN = 'false'
+  const closedConsent = await pages.consent()
+  assert.ok(closedConsent.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closedConsent.includes('חזרה לדף הקורס'))
+  assert.ok(closedConsent.includes('data-stub="LearnerThemeControl"'))
+  assert.doesNotMatch(closedConsent, /consent-form|520|scholarshipCode|המשך לתשלום/)
+})
+
+test('ops docs and env example describe the runtime switch without secrets', () => {
+  assert.match(envExample, /^# REGISTRATION_OPEN=true$/m)
+  const runbook = read('../docs/runbooks/registration-switch.md')
+  for (const marker of [
+    'REGISTRATION_OPEN=false',
+    'srv-dc5t55s9v7es73btkb3g',
+    'https://api.render.com/v1/services/srv-dc5t55s9v7es73btkb3g/env-vars/REGISTRATION_OPEN',
+    '{"value":"false"}',
+    'deploy',
+    'restart',
+    'ISR',
+    '5 דקות',
+    'ההרשמה תיפתח בקרוב',
+    '303',
+    'no-store',
+    'REGISTRATION_OPEN=true',
+  ]) {
+    assert.ok(runbook.includes(marker), `runbook should mention ${marker}`)
+  }
+  // The production service is identified by ID only; tdspace is not assumed to be production.
+  assert.doesNotMatch(runbook, /\btdspace\b/)
+  assert.doesNotMatch(runbook, /Bearer\s+\S+|api-key|token=/i)
+})

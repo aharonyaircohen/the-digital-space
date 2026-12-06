@@ -47,9 +47,17 @@ export const introEveningCutoff = new Date('2026-12-06T22:00:00+02:00')
 // The page must export `const revalidate = 300` as a literal; Next.js cannot follow this constant.
 export const landingRevalidateSeconds = 300
 
-// Whether paid registration stays open. Default true; not wired to any visible copy yet
-// (closing registration after 7.12 is still an open decision, see product backlog P8).
-export const registrationOpen = true
+// Runtime switch for paid registration. Read at render/request time so a Render env
+// change takes effect after the required deploy (restart alone keeps the old env) and
+// ISR revalidation.
+// Unset, empty and unparseable values keep registration open. Only an explicit
+// false-like value (case-insensitive, trimmed) closes it.
+export function isRegistrationOpen(env: Record<string, string | undefined> = process.env) {
+  const raw = env.REGISTRATION_OPEN
+  if (typeof raw !== 'string') return true
+  const value = raw.trim().toLowerCase()
+  return !['false', '0', 'no', 'off', 'closed'].includes(value)
+}
 
 export function isIntroEveningVisible(now = new Date()) {
   return now.getTime() < introEveningCutoff.getTime()
