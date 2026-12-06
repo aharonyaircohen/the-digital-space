@@ -80,15 +80,15 @@ test('every public checkout CTA and price stays inside an open-only branch', () 
 })
 
 test('closed landing copy replaces open badge, line and FAQ sentence', () => {
-  assert.match(page, /<span className="badge"><span className="pin"><\/span> ההרשמה תיפתח בקרוב<\/span>/)
-  assert.match(page, /<p>ההרשמה תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/p>/)
-  assert.match(page, /<\/> : <>ההרשמה תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/>\}/)
+  assert.match(page, /<span className="badge"><span className="pin"><\/span> ההרשמה למחזור הבא תיפתח בקרוב<\/span>/)
+  assert.match(page, /<p>ההרשמה למחזור הבא תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/p>/)
+  assert.match(page, /<\/> : <>ההרשמה למחזור הבא תיפתח בקרוב\. המועד החדש יפורסם בקרוב\.<\/>\}/)
 
   const faqStart = page.indexOf('מתי זה מתחיל וכמה זה עולה?')
   const faqEnd = page.indexOf('</details>', faqStart)
   const faq = page.slice(faqStart, faqEnd)
   const closedFaq = faq.slice(faq.lastIndexOf(' : <>') + ' : <>'.length)
-  assert.ok(closedFaq.includes('ההרשמה תיפתח בקרוב. המועד החדש יפורסם בקרוב.'))
+  assert.ok(closedFaq.includes('ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.'))
   assert.doesNotMatch(closedFaq, /520|landingPriceLabel|שמרו לי מקום|לתשלום/)
   assert.doesNotMatch(page, /\/interest|interestFormOpen|marketingOptInWordingS8/)
 })
@@ -110,7 +110,7 @@ test('consent page keeps metadata and the open form, and shows a form-free close
   const open = consentPage.slice(openStart)
 
   assert.match(closed, /dir="rtl"/)
-  assert.ok(closed.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closed.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closed.includes('<a href={landingPath}>חזרה לדף הקורס'))
   assert.ok(closed.includes('<LearnerThemeControl />'))
   assert.ok(closed.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'))
@@ -274,7 +274,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
   process.env.REGISTRATION_OPEN = ' false '
   const closedLanding = pages.landing()
   assert.doesNotMatch(closedLanding, /save-spot-with-price|שמרו לי מקום|520|ההרשמה פתוחה/)
-  assert.ok(closedLanding.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closedLanding.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closedLanding.includes('המועד החדש יפורסם בקרוב'))
   assert.ok(closedLanding.includes('data-stub="LandingExperience"'))
   assert.ok(closedLanding.includes('data-stub="LandingNav"'))
@@ -287,7 +287,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
 
   process.env.REGISTRATION_OPEN = 'false'
   const closedConsent = await pages.consent()
-  assert.ok(closedConsent.includes('ההרשמה תיפתח בקרוב'))
+  assert.ok(closedConsent.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closedConsent.includes('חזרה לדף הקורס'))
   assert.ok(closedConsent.includes('data-stub="LearnerThemeControl"'))
   assert.doesNotMatch(closedConsent, /consent-form|520|scholarshipCode|המשך לתשלום/)
@@ -305,7 +305,7 @@ test('ops docs and env example describe the runtime switch without secrets', () 
     'restart',
     'ISR',
     '5 דקות',
-    'ההרשמה תיפתח בקרוב',
+    'ההרשמה למחזור הבא תיפתח בקרוב',
     '303',
     'no-store',
     'REGISTRATION_OPEN=true',
