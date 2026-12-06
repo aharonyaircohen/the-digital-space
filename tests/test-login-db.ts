@@ -4,6 +4,7 @@ import config from '../payload.config'
 import { handleTestLogin } from '../auth/test-login'
 import { testLoginContext } from '../auth/test-login-guard'
 import { createLocalReq } from 'payload'
+import type { PoolClient, QueryResult } from 'pg'
 
 process.env.APP_ENV = 'production'
 
@@ -40,7 +41,58 @@ async function getUserDisabled(userId: number): Promise<boolean | null> {
   return rows[0]?.disabled ?? null
 }
 
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+/**
+ * Failure-bounding watchdog only (never used to synchronize a race): rejects if the
+ * wrapped promise has not settled within `ms` and always clears its timer in finally.
+ */
+function withDeadline<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms)
+  })
+  const raced = Promise.race([promise, deadline]) as Promise<T>
+  return raced.finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
+
+type BlockedWriterRow = {
+  wait_event_type: string | null
+  blockers: number[] | null
+  transactionid_wait: boolean
+}
+
+/**
+ * Proves from a pool connection that a writer backend is waiting on the login
+ * transaction's lock. Bounded by attempt count; every iteration is a real SQL await,
+ * with no sleeps or timer-based synchronization.
+ */
+async function observeBlockedTestLoginWriter(writerPid: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const { rows } = await payload.db.pool.query<BlockedWriterRow>(
+      `SELECT
+         a.wait_event_type,
+         pg_blocking_pids($1) AS blockers,
+         EXISTS (
+           SELECT 1 FROM pg_locks AS l
+           WHERE l.pid = $1 AND l.locktype = 'transactionid' AND l.granted = false
+         ) AS transactionid_wait
+       FROM pg_stat_activity AS a
+       WHERE a.pid = $1`,
+      [writerPid]
+    )
+    const row = rows[0]
+    // An ungranted transactionid lock is the definitive row-lock wait signal;
+    // pg_blocking_pids + a Lock wait event confirms the holder is the login tx.
+    if (
+      row?.transactionid_wait === true ||
+      (row.wait_event_type === 'Lock' && Array.isArray(row.blockers) && row.blockers.length > 0)
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 type FindOneArgs = { collection: string; [key: string]: unknown }
 type LoginDb = { findOne: (args: FindOneArgs) => Promise<{ id?: unknown } | null> }
@@ -134,9 +186,23 @@ try {
   const disabledSessionsAfter = await countSessions(disabledTestLearner.id)
   assert.equal(disabledSessionsAfter, disabledSessionsBefore)
 
-  // 4. Test learner with wrong password -> 401, quickly (deadlock regression)
+  // 4. Test learner with wrong password -> 401, quickly (deadlock regression).
+  // A real 5000ms watchdog rejects if handleTestLogin hangs instead of leaving the
+  // suite stuck forever. This is a timeout, not sleep-based synchronization.
   const wrongPasswordStarted = Date.now()
-  const wrongPasswordResp = await handleTestLogin(payload, makeRequest({ email: 'test-learner@example.invalid', password: 'wrong-password' }, serverOrigin))
+  let wrongPasswordTimer: ReturnType<typeof setTimeout> | undefined
+  const wrongPasswordDeadline = new Promise<never>((_, reject) => {
+    wrongPasswordTimer = setTimeout(() => reject(new Error('wrong password login hung past 5000ms')), 5000)
+  })
+  let wrongPasswordResp: Response
+  try {
+    wrongPasswordResp = await Promise.race([
+      handleTestLogin(payload, makeRequest({ email: 'test-learner@example.invalid', password: 'wrong-password' }, serverOrigin)),
+      wrongPasswordDeadline,
+    ])
+  } finally {
+    if (wrongPasswordTimer !== undefined) clearTimeout(wrongPasswordTimer)
+  }
   const wrongPasswordElapsed = Date.now() - wrongPasswordStarted
   assert.equal(wrongPasswordResp.status, 401)
   assert.equal(wrongPasswordResp.headers.get('Set-Cookie'), null)
@@ -301,9 +367,11 @@ try {
     await raceF.assertCommitted(learnerId)
   }
 
-  // Race E: a change attempted during login. Our tx has not written yet, so the change may
-  // commit first; either outcome is fine as long as it wins in the end and a later login is
-  // refused.
+  // Race E: force the blocked-writer branch deterministically, without sleeps. Once
+  // assertTestLoginEligible has run, the login transaction holds a SELECT ... FOR UPDATE
+  // row lock. A separate reserved client starts its UPDATE in the afterLogin seam and
+  // must wait on that lock until login commits; the committed re-check still sees the
+  // eligible committed row, so login commits and the writer then applies its change.
   const raceELearner = await payload.create({
     collection: 'users',
     overrideAccess: false,
@@ -313,39 +381,85 @@ try {
   const raceEPassword = 'race-e-password-123'
   await payload.update({ collection: 'users', id: raceELearner.id, data: { password: raceEPassword }, overrideAccess: true })
 
-  const raceESessionsBefore = await countSessions(raceELearner.id)
-  const raceE: { update: Promise<unknown> | null } = { update: null }
-  const raceEWrapper = interceptLoginUserRead(raceELearner.id, async () => {
-    const update = payload.db.pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [raceELearner.id])
-    raceE.update = update
-    await Promise.race([update, delay(300)])
-  })
+  const learnerId: number = raceELearner.id
+  const raceESessionsBefore = await countSessions(learnerId)
 
-  // The seam itself does nothing; the concurrent change runs in the db.findOne wrapper.
-  const raceEResponse = await handleTestLogin(
-    payload,
-    makeRequest({ email: 'race-e@example.invalid', password: raceEPassword }, serverOrigin),
-    { beforeLogin: async () => undefined }
-  ).finally(() => raceEWrapper.restore())
-  const raceEUpdate = raceE.update
-  if (raceEUpdate) await raceEUpdate
+  let raceEClient: PoolClient | null = null
+  let raceEUpdate: Promise<QueryResult> | null = null
+  let raceEObservedWaiting = false
+  let raceEObservationError: unknown = null
+  let raceECleanupError: unknown = null
+  let raceEUpdateRowCount: number | null = null
 
-  assert.equal(raceEWrapper.fired(), true, 'race E: db.findOne wrapper did not fire')
-  assert.ok(raceEResponse.status === 401 || raceEResponse.status === 200, `race E: unexpected status ${raceEResponse.status}`)
-  if (raceEResponse.status === 401) {
-    assert.equal(raceEResponse.headers.get('Set-Cookie'), null, 'race E: 401 must not set a cookie')
-    assert.equal(await countSessions(raceELearner.id), raceESessionsBefore, 'race E: 401 must not add a session')
-  } else {
-    assert.ok(raceEResponse.headers.get('Set-Cookie'), 'race E: 200 must set a cookie')
-    assert.equal(await countSessions(raceELearner.id), raceESessionsBefore + 1, 'race E: 200 must add exactly one session')
+  let raceEResponse: Response
+  try {
+    // Reserve a client outside the pool so the committed re-check and the lock probes
+    // use other connections; this client stays busy with the pending UPDATE.
+    raceEClient = await payload.db.pool.connect()
+    const pidResult = await raceEClient.query<{ pid: number }>('SELECT pg_backend_pid()::int AS pid')
+    const writerPid = pidResult.rows[0]?.pid
+    assert.ok(typeof writerPid === 'number', 'race E: could not read the writer backend pid')
+
+    raceEResponse = await handleTestLogin(
+      payload,
+      makeRequest({ email: 'race-e@example.invalid', password: raceEPassword }, serverOrigin),
+      {
+        afterLogin: async () => {
+          // Intentionally not awaited here: the writer must block on the login tx's lock.
+          const pending = raceEClient!.query("UPDATE users SET role = 'admin' WHERE id = $1", [learnerId])
+          raceEUpdate = pending
+          // Attach a handler immediately so a rejection can never be unhandled while
+          // login is still in flight; its outcome is checked after cleanup.
+          void pending.catch(() => undefined)
+
+          try {
+            raceEObservedWaiting = await observeBlockedTestLoginWriter(writerPid)
+            if (!raceEObservedWaiting) {
+              throw new Error('race E: competing UPDATE was never observed waiting on the login lock')
+            }
+          } catch (error) {
+            // handleTestLogin swallows hook errors and answers 401; keep the failure here.
+            raceEObservationError = error
+            throw error
+          }
+        },
+      }
+    )
+  } finally {
+    // The login transaction has now committed or rolled back, so the UPDATE can finish.
+    // The deadline is a failure bound for cleanup only, not race synchronization.
+    if (raceEUpdate) {
+      try {
+        const result: QueryResult = await withDeadline<QueryResult>(raceEUpdate, 5000, 'race E: UPDATE cleanup timed out')
+        raceEUpdateRowCount = result.rowCount
+      } catch (error) {
+        raceECleanupError = error
+      }
+    }
+    if (raceEClient) {
+      // With a failed cleanup the client may still be busy: pass an error so the pool
+      // destroys it instead of returning a possibly-broken connection.
+      raceEClient.release(raceECleanupError instanceof Error ? raceECleanupError : undefined)
+      raceEClient = null
+    }
   }
-  assert.equal(await getUserRole(raceELearner.id), 'admin', 'race E: concurrent change must win')
 
-  const raceESessionsAfter = await countSessions(raceELearner.id)
+  // Assertions outside the hook: anything thrown inside it was caught by handleTestLogin,
+  // so surface it explicitly along with the observed wait.
+  if (raceEObservationError) throw raceEObservationError
+  if (raceECleanupError) throw raceECleanupError
+  assert.equal(raceEObservedWaiting, true, 'race E: competing UPDATE was never observed waiting on the login transaction lock')
+  assert.equal(raceEUpdateRowCount, 1, 'race E: competing UPDATE must affect exactly one row')
+  assert.equal(raceEResponse.status, 200, `race E: expected 200, got ${raceEResponse.status}`)
+  assert.ok(raceEResponse.headers.get('Set-Cookie'), 'race E: 200 must set a cookie')
+  assert.equal(await countSessions(learnerId), raceESessionsBefore + 1, 'race E: 200 must add exactly one session')
+  assert.equal(await getUserRole(learnerId), 'admin', 'race E: competing change must be committed')
+
+  const raceESessionsAfter = await countSessions(learnerId)
   const raceELaterResponse = await handleTestLogin(payload, makeRequest({ email: 'race-e@example.invalid', password: raceEPassword }, serverOrigin))
   assert.equal(raceELaterResponse.status, 401, 'race E: later login must be refused')
   assert.equal(raceELaterResponse.headers.get('Set-Cookie'), null, 'race E: later login must not set a cookie')
-  assert.equal(await countSessions(raceELearner.id), raceESessionsAfter, 'race E: later login must not add a session')
+  assert.equal(await countSessions(learnerId), raceESessionsAfter, 'race E: later login must not add a session')
 
   // Native payload.login for eligible test learner must be rejected (production only allows via handleTestLogin)
   const testLearnerSessionsBeforeNative = await countSessions(testLearner.id)
@@ -380,7 +494,7 @@ try {
   assert.ok(adminLogin2.user)
   assert.equal(adminLogin2.user.role, 'admin')
 
-  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected quickly, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, native payload.login for test learner rejected, handleTestLogin still works, race A/B/C rejected with rollback, race F (role/test_user/disabled) rejected with committed change preserved, race E consistent with concurrent change winning, direct guard check passed')
+  console.log('PASS test-login-db: admin rejected, non-test learner rejected, disabled test learner rejected, wrong password rejected quickly, foreign origin rejected, test learner accepted with cookie and session, admin login unchanged, native payload.login for test learner rejected, handleTestLogin still works, race A/B/C rejected with rollback, race F (role/test_user/disabled) rejected with committed change preserved, race E blocked writer observed and committed after login, direct guard check passed')
 } finally {
   await payload.destroy()
 }
