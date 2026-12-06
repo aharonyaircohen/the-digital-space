@@ -151,10 +151,11 @@ function planMasaEmails(result, schedule) {
       if (proposed && proposed !== line) approve(result, {line: index + 1, kind: 'title', oldText: line, proposedText: proposed})
       detect(result, index, line.match(/\([^)]*\)/)?.[0] ?? '', 'title-date', proposed === line ? 'unchanged' : 'approval-only')
     }
-    const bodyStart = /\bbody: `/.exec(line)
+    const bodyStart = /\bbody:/.exec(line)
     if (bodyStart) {
-      const rest = line.slice(bodyStart.index + bodyStart[0].length)
-      inBody = !rest.includes('`')
+      const rest = line.slice(bodyStart.index + bodyStart[0].length).trim()
+      // Conditional daily body expressions continue on the following line.
+      inBody = !rest.startsWith('`') || !rest.slice(1).includes('`')
     }
     if (inBody || bodyStart) {
       let proposed = line

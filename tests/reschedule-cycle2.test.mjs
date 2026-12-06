@@ -786,3 +786,14 @@ for (let i = 1; i <= 7; i++) {
   assert.equal((generated.match(/new Date/g) ?? []).length, 17)
   assert.match(generated, /2027-01-11T21:00:00.000Z/)
 })
+
+
+test('a changed session time proposes daily conditional body wording without editing it', async () => {
+  const source = await repoSource('emails/masa-cycle2.ts')
+  const report = planCodeChanges({sources: {'emails/masa-cycle2.ts': source}, input: {...FUTURE_INPUT, time: '22:30'}})
+  const file = report.files[0]
+  assert.ok(file.approvals.some(item => item.kind === 'body' && item.proposedText.includes('נתראה הערב ב-22:30!')))
+  assert.ok(file.approvals.some(item => item.kind === 'body' && item.proposedText.includes('בעוד חצי שעה, ב-22:30')))
+  const generated = applyReplacements(source, file.replacements)
+  assert.ok(generated.includes('נתראה הערב ב-21:00!'))
+})
