@@ -100,8 +100,10 @@ export function resolveStoredChoice(
  * Inline head script: resolves cookie -> legacy localStorage -> OS synchronously,
  * paints `data-light`/`data-dark` plus `colorScheme`, and syncs any valid choice
  * into both stores. With no choice it paints the OS but stores nothing. OS
- * changes are handled only while the effective choice is system/implicit, with a
- * single runtime listener shared by every copy of this script on the page.
+ * changes are handled only while the effective choice is system/implicit. A
+ * same-origin storage listener re-applies when the theme key (or a storage
+ * clear) changes in another tab, so raw HTML pages stay in sync without MUI.
+ * Both listeners are singletons shared by every copy of this script on the page.
  * Storage/cookie/media failures are swallowed; only whitelisted literals are
  * ever written to the DOM and only constants are interpolated into this source.
  */
@@ -213,6 +215,18 @@ export const themePrePaintScript = `(function () {
       else if (media.addListener) media.addListener(onSystemChange)
     } catch (e) {}
   }
+
+  function onStorageChange(e) {
+    try {
+      if (!e) return
+      var k = e.key
+      if (k !== STORAGE && k !== null) return
+      apply()
+    } catch (err) {}
+  }
+  try {
+    if (win.addEventListener) win.addEventListener('storage', onStorageChange)
+  } catch (e) {}
 
   apply()
 })();`

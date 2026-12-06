@@ -81,6 +81,7 @@ function createBrowser({
     },
   }
   const listeners = []
+  const storageListeners = []
   const media = {
     matches: prefersDark,
     addEventListener(type, fn) {
@@ -96,6 +97,19 @@ function createBrowser({
       assert.equal(query, '(prefers-color-scheme: dark)')
       return media
     } : undefined,
+    addEventListener(type, fn) {
+      if (type === 'storage') storageListeners.push(fn)
+    },
+    removeEventListener(type, fn) {
+      if (type === 'storage') {
+        const i = storageListeners.indexOf(fn)
+        if (i >= 0) storageListeners.splice(i, 1)
+      }
+    },
+  }
+  function fireStorageEvent({ key, newValue = null, oldValue = null, storageArea = localStorage, url } = {}) {
+    const event = { key, newValue, oldValue, storageArea, url }
+    for (const fn of [...storageListeners]) fn(event)
   }
   return {
     jar,
@@ -104,12 +118,14 @@ function createBrowser({
     storageMap,
     storageWrites,
     listeners,
+    storageListeners,
     window,
     run(script = themePrePaintScript) { vm.runInNewContext(script, { window, document }) },
     setSystemPrefersDark(value) {
       media.matches = value
       for (const fn of [...listeners]) fn()
     },
+    fireStorageEvent,
   }
 }
 
@@ -374,6 +390,131 @@ test('repeated script copies share one OS listener and re-apply current state', 
   assert.equal(browser.storageMap.get(themeStorageKey), 'system')
   assert.deepEqual(browser.storageWrites, ['light', 'system'])
   assert.equal(browser.listeners.length, 1)
+})
+
+test('cross-tab storage change updates a raw/non-MUI document (cookie + storage then event)', () => {
+  const browser = createBrowser({ prefersDark: false })
+  browser.run(themePrePaintScript)
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+  assert.equal(browser.jar.size, 0)
+  assert.equal(browser.storageMap.size, 0)
+
+  // Another same-origin tab chose dark: shared cookie/localStorage already changed, then storage event fires.
+  browser.jar.set(themeCookieName, { value: 'dark', raw: `${themeCookieName}=dark` })
+  browser.storageMap.set(themeStorageKey, 'dark')
+  browser.fireStorageEvent({ key: themeStorageKey, newValue: 'dark', oldValue: null, url: 'http://localhost/unsubscribe?token=x' })
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+  assert.equal(browser.jar.get(themeCookieName).value, 'dark')
+  assert.equal(browser.storageMap.get(themeStorageKey), 'dark')
+
+  // Another tab chose light.
+  browser.jar.set(themeCookieName, { value: 'light', raw: `${themeCookieName}=light` })
+  browser.storageMap.set(themeStorageKey, 'light')
+  browser.fireStorageEvent({ key: themeStorageKey, newValue: 'light', oldValue: 'dark' })
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+  assert.equal(browser.documentElement.style.colorScheme, 'light')
+
+  // Another tab chose system while OS is light: storage event applies system and follows current OS.
+  browser.jar.set(themeCookieName, { value: 'system', raw: `${themeCookieName}=system` })
+  browser.storageMap.set(themeStorageKey, 'system')
+  browser.fireStorageEvent({ key: themeStorageKey, newValue: 'system', oldValue: 'light' })
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+  assert.equal(browser.jar.get(themeCookieName).value, 'system')
+  assert.equal(browser.storageMap.get(themeStorageKey), 'system')
+
+  // While system is active, OS changes must still update the raw document (native scheme follows).
+  browser.setSystemPrefersDark(true)
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+  browser.setSystemPrefersDark(false)
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+  browser.setSystemPrefersDark(true)
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+  assert.equal(browser.jar.get(themeCookieName).value, 'system')
+  assert.equal(browser.storageMap.get(themeStorageKey), 'system')
+})
+
+test('storage listener ignores irrelevant keys but reacts to theme-key clear by re-reading cookie/storage', () => {
+  const browser = createBrowser({ cookie: `${themeCookieName}=dark`, storage: 'dark', prefersDark: false })
+  browser.run(themePrePaintScript)
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+
+  // Irrelevant key: no change.
+  browser.jar.set(themeCookieName, { value: 'light', raw: `${themeCookieName}=light` })
+  browser.storageMap.set(themeStorageKey, 'light')
+  browser.fireStorageEvent({ key: 'some-other-key', newValue: 'x', oldValue: null })
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+
+  // Undefined/missing key object should not throw or change state.
+  browser.fireStorageEvent({ key: undefined })
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+
+  // Relevant theme key applies the already-changed shared stores.
+  browser.fireStorageEvent({ key: themeStorageKey, newValue: 'light', oldValue: 'dark' })
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+
+  // Clear (key === null): storage cleared but cookie remains authoritative.
+  browser.jar.set(themeCookieName, { value: 'dark', raw: `${themeCookieName}=dark` })
+  browser.storageMap.delete(themeStorageKey)
+  browser.fireStorageEvent({ key: null, newValue: null, oldValue: null })
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+  assert.equal(browser.jar.get(themeCookieName).value, 'dark')
+  assert.equal(browser.storageMap.get(themeStorageKey), 'dark', 'clear event re-syncs canonical storage from authoritative cookie')
+
+  // Clear where both stores are gone falls back to OS and stores nothing.
+  browser.jar.delete(themeCookieName)
+  browser.storageMap.delete(themeStorageKey)
+  browser.fireStorageEvent({ key: null, newValue: null, oldValue: null })
+  assert.deepEqual(painted(browser), { light: true, dark: false, colorScheme: 'light' })
+  assert.equal(browser.jar.has(themeCookieName), false)
+  assert.equal(browser.storageMap.has(themeStorageKey), false)
+})
+
+test('storage listener is singleton across repeated script execution and does not duplicate', () => {
+  const browser = createBrowser({ prefersDark: false })
+  browser.run(themePrePaintScript)
+  assert.equal(browser.listeners.length, 1, 'one OS listener')
+  assert.equal(browser.storageListeners.length, 1, 'one storage listener')
+
+  browser.run(themePrePaintScript)
+  browser.run(themePrePaintScript)
+  assert.equal(browser.listeners.length, 1, 're-execution must not add OS listeners')
+  assert.equal(browser.storageListeners.length, 1, 're-execution must not add storage listeners')
+
+  // Still works after re-executions.
+  browser.jar.set(themeCookieName, { value: 'dark', raw: `${themeCookieName}=dark` })
+  browser.storageMap.set(themeStorageKey, 'dark')
+  browser.fireStorageEvent({ key: themeStorageKey, newValue: 'dark' })
+  assert.deepEqual(painted(browser), { light: false, dark: true, colorScheme: 'dark' })
+})
+
+test('storage listener failures are contained and unavailable storage APIs do not break updates', () => {
+  // Missing addEventListener: script should still paint and OS follow works.
+  const noAdd = createBrowser({ prefersDark: true })
+  delete noAdd.window.addEventListener
+  delete noAdd.window.removeEventListener
+  noAdd.run(themePrePaintScript)
+  assert.deepEqual(painted(noAdd), { light: false, dark: true, colorScheme: 'dark' })
+  noAdd.setSystemPrefersDark(false)
+  assert.deepEqual(painted(noAdd), { light: true, dark: false, colorScheme: 'light' })
+
+  // addEventListener throws: script should still paint.
+  const throwing = createBrowser({ prefersDark: false, storage: 'dark' })
+  throwing.window.addEventListener = () => { throw new Error('boom') }
+  throwing.run(themePrePaintScript)
+  assert.deepEqual(painted(throwing), { light: false, dark: true, colorScheme: 'dark' })
+
+  // Blocked storage but cookie changes via storage event: should still apply cookie.
+  const blockedStorage = createBrowser({
+    cookie: `${themeCookieName}=light`,
+    prefersDark: true,
+    blockStorage: true,
+  })
+  blockedStorage.run(themePrePaintScript)
+  assert.deepEqual(painted(blockedStorage), { light: true, dark: false, colorScheme: 'light' })
+  // Simulate another tab changing cookie (shared) and then storage event for theme key.
+  blockedStorage.jar.set(themeCookieName, { value: 'dark', raw: `${themeCookieName}=dark` })
+  blockedStorage.fireStorageEvent({ key: themeStorageKey, newValue: 'dark' })
+  assert.deepEqual(painted(blockedStorage), { light: false, dark: true, colorScheme: 'dark' })
 })
 
 test('the React component only embeds the static script, with no server-only imports', () => {
