@@ -59,7 +59,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
       <section className="consent-card frame">
         <p className="label"><span className="pin"></span> לפני התשלום</p>
         <h1>אישור והרשמה לתשלום</h1>
-        <p className="consent-lead">אחרי האישור תועברו לדף התשלום, אלא אם הזנתם קוד מלגה מלא. היכנסו אחר כך עם חשבון Google באותה כתובת אימייל.</p>
+        <p className="consent-lead">אחרי האישור תועברו לעמוד התשלום.</p>
         {error ? <p className="consent-error" role="alert">{error}</p> : null}
         <form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">
           <label className="consent-safety">
