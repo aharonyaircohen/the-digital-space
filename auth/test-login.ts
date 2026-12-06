@@ -12,7 +12,10 @@ export function testLoginEligible(user: TestLoginUser): boolean {
 export async function handleTestLogin(
   payload: Payload,
   request: Request,
-  hooks?: { beforeLogin?: (req: PayloadRequest, userId: number | string) => Promise<void> } // test seam only
+  hooks?: {
+    beforeLogin?: (req: PayloadRequest, userId: number | string) => Promise<void>
+    afterLogin?: (req: PayloadRequest, userId: number | string) => Promise<void>
+  } // test seam only
 ): Promise<Response> {
   const headers = { 'Cache-Control': 'no-store' }
 
@@ -90,6 +93,13 @@ export async function handleTestLogin(
       return new Response(JSON.stringify({ error: 'האימייל או הסיסמה שגויים.' }), { status: 401, headers })
     }
     await assertTestLoginEligible(req, loginResult.user.id)
+
+    // Test seam: runs while this transaction still holds the SELECT ... FOR UPDATE row
+    // lock and before the separate-connection committed check. No-op when omitted, so
+    // production behaviour is unchanged.
+    if (hooks?.afterLogin) {
+      await hooks.afterLogin(req, loginResult.user.id)
+    }
 
     // Re-check the committed row on a separate connection before committing. Our tx holds
     // the row lock from Payload's write, so a concurrent change that committed before that
