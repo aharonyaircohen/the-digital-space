@@ -381,7 +381,7 @@ test('screening page redirects when off and shows closed registration copy first
   })
   await withEnv({...enabledEnv, REGISTRATION_OPEN: 'false'}, async () => {
     const markup = pages.renderToStaticMarkup(await pages.screening.default({searchParams: Promise.resolve({})}))
-    assert.ok(markup.includes('ההרשמה תיפתח בקרוב'))
+    assert.ok(markup.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
     assert.ok(markup.includes(`href="${landingPath}"`))
     assert.doesNotMatch(markup, /<form|type="radio|screening-intro/)
   })
@@ -409,7 +409,7 @@ test('landing CTAs follow both flags and keep the old off copy', async () => {
       const markup = pages.renderToStaticMarkup(pages.landing.default())
       assert.equal(markup.includes('save-spot'), false)
       assert.equal(markup.includes('520'), false)
-      assert.ok(markup.includes('ההרשמה תיפתח בקרוב'))
+      assert.ok(markup.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
       assert.ok(markup.includes('המועד החדש יפורסם בקרוב'))
     })
   }

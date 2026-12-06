@@ -28,8 +28,8 @@ export default async function ScreeningPage({searchParams}: {searchParams: Promi
   // Registration being closed keeps priority over the screening switch.
   if (!isRegistrationOpen()) {
     return <ScreeningShell title="לפני התשלום">
-      <h1 id="screening-title">ההרשמה תיפתח בקרוב</h1>
-      <p className="consent-lead">ההרשמה למסע בנשימה תיפתח בקרוב. המועד החדש יפורסם בקרוב.</p>
+      <h1 id="screening-title">ההרשמה למחזור הבא תיפתח בקרוב</h1>
+      <p className="consent-lead">ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.</p>
       <p><a href={landingPath}>חזרה לדף הקורס <span aria-hidden="true">↗</span></a></p>
     </ScreeningShell>
   }
