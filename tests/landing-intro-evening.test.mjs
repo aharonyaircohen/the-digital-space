@@ -6,7 +6,7 @@ import {
   introEveningCutoff,
   isIntroEveningVisible,
   landingRevalidateSeconds,
-  registrationOpen,
+  isRegistrationOpen,
 } from '../landing/site.ts'
 
 const cutoff = new Date('2026-12-06T22:00:00+02:00')
@@ -43,8 +43,9 @@ test('the landing page revalidates every five minutes so the cut-off appears wit
   assert.doesNotMatch(page, /export const revalidate = landingRevalidateSeconds/)
 })
 
-test('registrationOpen defaults to true and is not used to hide registration copy', () => {
-  assert.equal(registrationOpen, true)
+test('registration is open by default and closes only for explicit false-like values', () => {
+  assert.equal(isRegistrationOpen({}), true)
+  assert.equal(isRegistrationOpen({REGISTRATION_OPEN: 'false'}), false)
 })
 
 test('courseDatesAnnounced defaults to false while cycle-2 dates are postponed', () => {
