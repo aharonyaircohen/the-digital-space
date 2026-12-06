@@ -234,8 +234,23 @@ async function main() {
             r.duration > 0 && r.playingMs >= 2200
         }, null, { timeout: 8000 })
       } catch {
-        const r = await page.evaluate(() => window.__ytMockControl?.restoreReadiness() ??
-          { ready: false, state: -2, time: null, duration: null, playingMs: 0 })
+        // Best-effort diagnostics get a separate 500ms budget, well below either
+        // 8000ms readiness/correlation budget; evaluate has no action timeout.
+        const unavailable = { ready: false, state: -2, time: null, duration: null, playingMs: 0 }
+        let r = unavailable
+        let diagnosticTimer
+        try {
+          r = await Promise.race([
+            page.evaluate(() => window.__ytMockControl?.restoreReadiness()),
+            new Promise((_, reject) => {
+              diagnosticTimer = setTimeout(() => reject(new Error('Restore diagnostic timeout')), 500)
+            }),
+          ]) ?? unavailable
+        } catch {
+          // Preserve the readiness failure even if the renderer cannot report state.
+        } finally {
+          clearTimeout(diagnosticTimer)
+        }
         throw new Error(`Restore readiness timeout: ready=${r.ready} state=${r.state} time=${r.time} duration=${r.duration} playingMs=${r.playingMs}`)
       }
 

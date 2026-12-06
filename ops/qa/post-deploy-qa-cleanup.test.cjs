@@ -57,7 +57,12 @@ async function runCleanup(status, json, observedStart, options = {}) {
     getByRole: () => ({ isVisible: async () => true, click: async () => {} }),
     locator: () => ({ waitFor: async () => {} }),
     evaluate: async (fn, value) => {
-      if (value === undefined) return fn()
+      if (value === undefined) {
+        assert.equal(allowedProgressPositionPages.has(page), false, 'diagnostic writes disabled')
+        if (options.diagnostic === 'stalled') return new Promise(() => {})
+        if (options.diagnostic === 'rejected') throw new Error('synthetic diagnostic failure')
+        return fn()
+      }
       assert.equal(allowedProgressPositionPages.has(page), true, 'restore write enabled')
       const emitRequest = () => {
         if (options.delayed) assert.equal(evaluationResolved, true, 'request after evaluate resolves')
@@ -110,7 +115,7 @@ async function runCleanup(status, json, observedStart, options = {}) {
     URL,
     window: { __ytMockControl: { restoreReadiness: () => readiness } },
     setTimeout: (fn, ms) => {
-      assert.ok(ms === 3000 || ms === 8000, 'documented JSON or request budget')
+      assert.ok(ms === 500 || ms === 3000 || ms === 8000, 'documented diagnostic, JSON or request budget')
       const timer = setTimeout(fn, ms)
       timers.add(timer)
       return timer
@@ -196,6 +201,22 @@ for (const readiness of [
     assert.equal(requests, 0)
     assert.match(result.detail, /RESTORE FAILED: Restore readiness timeout:/)
     assert.ok(result.detail.includes(`state=${readiness.state} time=${readiness.time}`))
+  })
+}
+
+
+for (const diagnostic of ['stalled', 'rejected']) {
+  test(`readiness failure with ${diagnostic} diagnostics stays bounded and keeps writes closed`, { timeout: 5000 }, async () => {
+    const { result, requests, responses, elapsed } = await runCleanup(200, async () => ({}), 12, {
+      readiness: { ready: true, state: 2, time: 12, duration: 86400, playingMs: 0 },
+      diagnostic,
+    })
+    assert.ok(elapsed < 2000, `well below 5000ms hang budget: ${elapsed} ms`)
+    if (diagnostic === 'stalled') assert.ok(elapsed >= 450, `diagnostic deadline elapsed: ${elapsed} ms`)
+    assert.equal(result.ok, false)
+    assert.equal(requests, 0, 'no restore request after readiness failure')
+    assert.equal(responses, 0)
+    assert.match(result.detail, /RESTORE FAILED: Restore readiness timeout: ready=false state=-2 time=null duration=null playingMs=0/)
   })
 }
 
