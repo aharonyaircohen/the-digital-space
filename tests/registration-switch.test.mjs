@@ -74,9 +74,9 @@ test('every public checkout CTA and price stays inside an open-only branch', () 
   assert.equal(landingPriceLabel, '520 ₪')
   assert.equal(page.split(unit).length - 1, 2, 'both OPEN CTAs keep the original markup')
   assert.equal(page.split('/courses/masa-banishima/consent').length - 1, 2)
-  assert.equal((page.match(/\{registrationOpen \? <span className="save-spot-with-price">/g) ?? []).length, 1)
+  assert.equal((page.match(/\{registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
   assert.match(page, /registrationOpen \? \(\s*<>\s*<span className="badge"><span className="pin"><\/span> ההרשמה פתוחה<\/span>/)
-  assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\s*<\/>\s*\) : \(/)
+  assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\}\s*<\/>\s*\) : \(/)
 })
 
 test('closed landing copy replaces open badge, line and FAQ sentence', () => {

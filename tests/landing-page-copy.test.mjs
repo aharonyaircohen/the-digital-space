@@ -344,7 +344,8 @@ test('signup CTA and price stay together as one layout unit', () => {
 test('FAQ uses the shared price label without a second hardcoded price', () => {
   assert.equal(courseDatesAnnounced, false, 'Cycle-2 dates should remain postponed by default')
   assert.ok(
-    page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.'),
+    page.includes('ההרשמה פתוחה. המחיר {landingPriceLabel}. המועד החדש יפורסם בקרוב. {screeningEnabled ?')
+      && page.includes(': <>לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.</>'),
     'FAQ answer should show the postponed-date line and still interpolate the shared price label',
   )
 

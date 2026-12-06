@@ -1,0 +1,26 @@
+.screening-main{padding-block:var(--s-7)}
+.screening-card{max-width:var(--reading)}
+.screening-card h1{font:500 var(--fs-h1)/var(--lh-heading) var(--heading);margin-block-end:var(--s-4)}
+.screening-card,.screening-card h1,.screening-card p,.screening-card legend{overflow-wrap:anywhere}
+.screening-intro{margin-block-end:var(--s-5)}
+.screening-draft{padding:var(--s-3) var(--s-4);margin-block-end:var(--s-4);border:1px solid var(--terra);border-radius:var(--r-sm);background:var(--night-3);color:var(--on-night);font-size:var(--fs-small);line-height:var(--lh-body)}
+.screening-form{display:grid;gap:var(--s-4);min-width:0}
+.screening-question{min-inline-size:0;min-width:0;margin:0;padding:var(--s-4);display:grid;gap:var(--s-2);border:1px solid var(--line);border-radius:var(--r-md);background:var(--dark)}
+.screening-question legend{max-width:100%;padding:0;font-weight:700;line-height:var(--lh-body);overflow-wrap:anywhere}
+.screening-option{display:flex;align-items:center;gap:var(--s-3);min-height:44px;min-width:44px;padding:var(--s-2) var(--s-3);border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;line-height:var(--lh-body)}
+.screening-option input{flex:none;width:20px;height:20px;accent-color:var(--gold)}
+.screening-option:has(input:checked){border-color:var(--gold);background:var(--night-3)}
+.screening-form input[type=radio]:focus-visible{outline:2px solid var(--gold);outline-offset:var(--s-1)}
+.screening-cta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)}
+.screening-links{display:grid;gap:var(--s-2);justify-items:start;margin-block-start:var(--s-4)}
+.screening-links a{display:inline-flex;align-items:center;min-height:44px}
+.screening-stop-body{white-space:pre-line}
+[data-light] .screening-question{background:var(--paper);border-color:var(--line-paper);color:var(--ink)}
+[data-light] .screening-draft{background:var(--paper);color:var(--ink);border-color:var(--terra)}
+[data-light] .screening-form input[type=radio]:focus-visible{outline-color:var(--focus-on-paper)}
+@media(max-width:620px){
+  .screening-main{padding-block:var(--s-5)}
+  .screening-card{padding:var(--s-4)}
+  .screening-question{padding:var(--s-3)}
+  .screening-option{padding-inline:var(--s-2)}
+}
