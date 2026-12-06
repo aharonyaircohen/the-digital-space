@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { minimalPDF } from './fixture-pdf.mjs'
+import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
 
 const root = process.env.PROOF_BASE_URL || 'http://127.0.0.1:8866'
 const suffix = randomBytes(4).toString('hex')
@@ -436,6 +437,8 @@ if (token) {
     migrations:'unverified_or_stale', migrationExtras:[], outbox:null, emails:null, lastRun:null, r2:'ok'})
 }
 console.log('PASS cheap health and authenticated deep health with R2 reachability and stale migration detection.')
+
+await runThemeSitewideHttpSmoke()
 
 // Missing/inaccessible course/lesson must return real 404, not 200 skeleton or login redirect
 const learnerCookie = 'payload-token=' + learner

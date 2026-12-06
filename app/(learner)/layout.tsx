@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import '../tokens.css'
-import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import type { ReactNode } from 'react'
-import { LearnerTheme, themeModeStorageKey } from './_components/learner-theme'
+import { ThemeInitScript } from '../_theme/theme-init-script'
+import { LearnerTheme } from './_components/learner-theme'
 
 export const metadata: Metadata = {
   title: { default: 'המרחב הדיגיטלי', template: '%s | המרחב הדיגיטלי' },
@@ -11,9 +11,11 @@ export const metadata: Metadata = {
 
 export default async function Layout({ children }: { children: ReactNode }) {
   return <html lang="he" dir="rtl" suppressHydrationWarning>
+    <head>
+      <ThemeInitScript />
+    </head>
     <body>
-      <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />
-      <LearnerTheme previewEnabled={true}>{children}</LearnerTheme>
+      <LearnerTheme>{children}</LearnerTheme>
     </body>
   </html>
 }

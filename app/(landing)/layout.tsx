@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
-import InitColorSchemeScript from '@mui/material/InitColorSchemeScript'
 import '../tokens.css'
-import { LearnerTheme, themeModeStorageKey } from '../(learner)/_components/learner-theme'
+import { ThemeInitScript } from '../_theme/theme-init-script'
+import { LearnerTheme } from '../(learner)/_components/learner-theme'
 
 export default async function LandingLayout({ children }: { children: ReactNode }) {
-  // Landing always shows the theme preview (toggle) in production too
-  const preview = true
   return (
     <html lang="he" dir="rtl" suppressHydrationWarning>
+      <head>
+        <ThemeInitScript />
+      </head>
       <body>
-        <InitColorSchemeScript attribute="data" defaultMode="system" modeStorageKey={themeModeStorageKey} />
-        <LearnerTheme previewEnabled={preview}>{children}</LearnerTheme>
+        <LearnerTheme>{children}</LearnerTheme>
       </body>
     </html>
   )

@@ -18,6 +18,10 @@
  * Screenshots of focused links are written only when U2_FOCUS_SCREENSHOT_DIR
  * is set (never to ux-review by default).
  *
+ * Also checks the theme radio group: its 3px ring uses gold on a dark shell
+ * and terra on a light shell (including when the control sits on paper),
+ * every radio is at least 44x44, and the whole group is at most 168px at 390.
+ *
  * Asserts Tab-focused buttons have outline-style != none:
  *   paper: terra #8c482b, night: gold #f1b875
  * and that the mobile nav's rings fit inside the nav clip: first/last on a
@@ -33,6 +37,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { themePrePaintScript } from '../app/_theme/persistence.ts'
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -149,7 +154,7 @@ await esbuild.build({
 })
 await writeFile(html, `<!doctype html>
 <html lang="he" dir="rtl">
-  <head><meta charset="utf-8"><title>U2 focus chrome</title></head>
+  <head><meta charset="utf-8"><title>U2 focus chrome</title><script>${themePrePaintScript}</script></head>
   <body><div id="root"></div><script src="./fixture.js"></script></body>
 </html>`)
 
@@ -252,8 +257,14 @@ async function inputNotch(page, testId) {
 
 let night
 let paper
+let controlRings = []
+let controlWidth = null
+let persistedTab = null
+let persistedArrows = null
 let authRings = []
 let authPassword
+let authLightRings = []
+let authLightPassword
 let firstNav
 let lastNav
 let overflowLinkCount = 0
@@ -261,8 +272,17 @@ let overflowRings = []
 
 const browser = await chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] })
 try {
-  // Existing whole-theme focus chrome check.
+  // Existing whole-theme focus chrome check. The head script paints from the
+  // stores, so the historical night-frame ring assertions need explicit dark.
   const ctx = await browser.newContext({ viewport: { width: 800, height: 600 }, locale: 'he-IL' })
+  await ctx.addInitScript(() => {
+    try {
+      document.cookie = 'tdspace-theme=dark; Path=/'
+      localStorage.setItem('tdspace-preview-theme', 'dark')
+    } catch {
+      // about:blank has no storage; the navigation re-runs this on the page origin.
+    }
+  })
   const page = await ctx.newPage()
   page.on('pageerror', err => console.error('pageerror', err.message))
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
@@ -274,29 +294,113 @@ try {
   night = await ring(page, 'night-button')
   await tabTo(page, 'paper-text-button')
   paper = await ring(page, 'paper-text-button')
+
+  // Theme radios: selected button is the one with tabIndex 0 in each mode.
+  async function chooseTheme(mode) {
+    await page.locator(`[data-testid="shell-theme-mode-${mode}"]`).click()
+    await page.waitForFunction(wanted => document.documentElement.hasAttribute(`data-${wanted}`), mode)
+  }
+  for (const mode of ['dark', 'light']) {
+    await chooseTheme(mode)
+    for (const place of ['shell', 'paper']) {
+      const testId = `${place}-theme-mode-${mode}`
+      await tabTo(page, testId)
+      controlRings.push({ mode, place, testId, ...await ring(page, testId) })
+    }
+  }
+
+  // Compact phone layout: three 44px targets in one row, no wrapping.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(100)
+  controlWidth = await page.evaluate(() => {
+    const group = document.querySelector('[data-testid="theme-control-shell"] [role="radiogroup"]')
+    const rect = group.getBoundingClientRect()
+    return {
+      width: rect.width,
+      height: rect.height,
+      buttons: Array.from(group.querySelectorAll('[role="radio"]')).map(button => {
+        const box = button.getBoundingClientRect()
+        return { width: box.width, height: box.height }
+      }),
+    }
+  })
+  await maybeScreenshot(page, 'theme-control-390.png')
   await ctx.close()
 
-  // Branded auth card: night controls use gold; the password field inside the paper inset uses terra.
-  const authCtx = await browser.newContext({ viewport: { width: 800, height: 900 }, locale: 'he-IL' })
-  const authPage = await authCtx.newPage()
-  authPage.on('pageerror', err => console.error('pageerror (auth)', err.message))
-  await authPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
-  await authPage.evaluate(() => globalThis.__U2_FIXTURES.mountAuth(document.getElementById('root')))
-  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button', 'auth-password-input']) {
-    await authPage.waitForSelector(`[data-testid="${testId}"]`)
-  }
-  // Reauthentication and the password submit are disabled until hydration finishes.
-  await authPage.waitForFunction(() => !document.querySelector('[data-testid="auth-reauthenticate-button"]')?.hasAttribute('disabled'))
+  // A persisted dark choice must hydrate with the Tab stop on dark, and arrows
+  // must start from a directly focused non-selected radio.
+  const persistedCtx = await browser.newContext({ viewport: { width: 800, height: 600 }, locale: 'he-IL' })
+  const persistedPage = await persistedCtx.newPage()
+  persistedPage.on('pageerror', err => console.error('pageerror (persisted dark)', err.message))
+  await persistedPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+  await persistedPage.evaluate((script) => {
+    document.cookie = 'tdspace-theme=dark; Path=/'
+    localStorage.setItem('tdspace-preview-theme', 'dark')
+    // Re-run the same production head script after seeding stores, before React.
+    const prepaint = document.createElement('script')
+    prepaint.textContent = script
+    document.head.append(prepaint)
+    globalThis.__U2_FIXTURES.mountContrast(document.getElementById('root'))
+  }, themePrePaintScript)
+  await persistedPage.waitForSelector('[data-testid="shell-theme-mode-dark"]')
+  await persistedPage.waitForFunction(() => document.documentElement.hasAttribute('data-dark'))
+  persistedTab = await persistedPage.evaluate(() => ({
+    tabIndexes: Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]')).map(radio => radio.tabIndex),
+    checked: document.querySelector('[data-testid="theme-control-shell"] [aria-checked="true"]')?.getAttribute('data-testid'),
+    cookie: document.cookie,
+    stored: localStorage.getItem('tdspace-preview-theme'),
+  }))
+  await persistedPage.locator('[data-testid="shell-theme-mode-light"]').focus()
+  await persistedPage.keyboard.press('ArrowRight')
+  persistedArrows = await persistedPage.evaluate(() => ({
+    focused: document.activeElement?.getAttribute('data-testid'),
+    checked: document.querySelector('[data-testid="theme-control-shell"] [aria-checked="true"]')?.getAttribute('data-testid'),
+    tabIndexes: Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]')).map(radio => radio.tabIndex),
+  }))
+  await persistedCtx.close()
 
-  for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button']) {
-    await tabTo(authPage, testId)
-    authRings.push({ testId, ...await ring(authPage, testId) })
+  // Branded auth card: historical night-shell controls use gold under explicit dark;
+  // in light mode the same controls must use the readable theme-aware (terra) focus.
+  // The password field inside the paper inset stays terra in both modes.
+  for (const mode of ['dark', 'light']) {
+    const authCtx = await browser.newContext({ viewport: { width: 800, height: 900 }, locale: 'he-IL' })
+    await authCtx.addInitScript((wanted) => {
+      try {
+        document.cookie = `tdspace-theme=${wanted}; Path=/`
+        localStorage.setItem('tdspace-preview-theme', wanted)
+      } catch {
+        // about:blank has no storage; the navigation re-runs this on the page origin.
+      }
+    }, mode)
+    const authPage = await authCtx.newPage()
+    authPage.on('pageerror', err => console.error(`pageerror (auth ${mode})`, err.message))
+    await authPage.goto(url, { waitUntil: 'networkidle', timeout: 30000 })
+    await authPage.evaluate(() => globalThis.__U2_FIXTURES.mountAuth(document.getElementById('root')))
+    await authPage.waitForFunction(wanted => document.documentElement.hasAttribute(`data-${wanted}`), mode)
+    for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button', 'auth-password-input']) {
+      await authPage.waitForSelector(`[data-testid="${testId}"]`)
+    }
+    // Reauthentication and the password submit are disabled until hydration finishes.
+    await authPage.waitForFunction(() => !document.querySelector('[data-testid="auth-reauthenticate-button"]')?.hasAttribute('disabled'))
+
+    const rings = []
+    for (const testId of ['auth-google-button', 'auth-help-link', 'auth-back-link', 'auth-reauthenticate-button']) {
+      await tabTo(authPage, testId)
+      rings.push({ mode, testId, ...await ring(authPage, testId) })
+    }
+    await maybeScreenshot(authPage, `auth-${mode}-focus.png`)
+    await tabTo(authPage, 'auth-password-input')
+    const password = await inputNotch(authPage, 'auth-password-input')
+    await maybeScreenshot(authPage, `auth-${mode}-paper-field-focus.png`)
+    if (mode === 'dark') {
+      authRings.push(...rings)
+      authPassword = password
+    } else {
+      authLightRings = rings
+      authLightPassword = password
+    }
+    await authCtx.close()
   }
-  await maybeScreenshot(authPage, 'auth-night-focus.png')
-  await tabTo(authPage, 'auth-password-input')
-  authPassword = await inputNotch(authPage, 'auth-password-input')
-  await maybeScreenshot(authPage, 'auth-paper-field-focus.png')
-  await authCtx.close()
 
   // Real MobileLearnerNav at a 390px phone viewport.
   const navCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' })
@@ -399,19 +503,55 @@ assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outl
 assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
 assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
 
+for (const measured of controlRings) {
+  assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
+  assert.ok(measured.outlineStyle && measured.outlineStyle !== '', `${measured.testId} has an outline-style`)
+  const expected = measured.mode === 'dark' ? '#f1b875' : '#8c482b'
+  assert.ok(sameColor(measured.outlineColor, expected),
+    `${measured.mode}/${measured.place} control ring should be ${expected}, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
+}
+assert.equal(controlRings.length, 4, 'measured the control ring on shell and paper in both modes')
+assert.deepEqual(persistedTab?.tabIndexes, [-1, -1, 0], 'persisted dark is the only Tab stop after hydration')
+assert.equal(persistedTab?.checked, 'shell-theme-mode-dark', 'dark is checked after hydration')
+assert.match(persistedTab?.cookie ?? '', /(?:^|;\s*)tdspace-theme=dark(?:;|$)/, 'raw dark cookie token')
+assert.equal(persistedTab?.stored, 'dark', 'raw dark localStorage token')
+assert.deepEqual(persistedArrows, {
+  focused: 'shell-theme-mode-system',
+  checked: 'shell-theme-mode-system',
+  tabIndexes: [0, -1, -1],
+}, 'ArrowRight from directly focused light moves to system and re-homes the Tab stop')
+assert.ok(controlWidth, 'measured the control at 390px')
+assert.ok(controlWidth.width <= 168, `control must be <=168px at 390, got ${controlWidth.width}`)
+for (const box of controlWidth.buttons) {
+  assert.ok(box.width >= 44 && box.height >= 44, `every radio must be >=44x44, got ${JSON.stringify(box)}`)
+}
+
 for (const measured of authRings) {
   assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
   assert.ok(sameColor(measured.outlineColor, '#f1b875'),
-    `${measured.testId} ring should be gold #f1b875, got ${measured.outlineColor} (class=${measured.className})`)
+    `${measured.testId} dark ring should be gold #f1b875, got ${measured.outlineColor} (class=${measured.className})`)
   assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
   assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
 }
-assert.equal(authRings.length, 4, `measured all four night auth controls, got ${authRings.length}`)
+assert.equal(authRings.length, 4, `measured all four dark auth controls, got ${authRings.length}`)
+
+for (const measured of authLightRings) {
+  assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} light outline-style is ${measured.outlineStyle}`)
+  assert.ok(sameColor(measured.outlineColor, '#8c482b'),
+    `${measured.testId} light ring should be terra #8c482b, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
+  assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
+}
+assert.equal(authLightRings.length, 4, `measured all four light auth controls, got ${authLightRings.length}`)
 
 // MUI TextFields use the notched outline border, not the 3px :focus-visible ring.
 assert.ok(authPassword.focused, `paper-inset field should be Mui-focused, class=${authPassword.className}`)
 assert.ok(sameColor(authPassword.borderColor, '#8c482b'),
   `paper-inset field border should stay terra #8c482b, got ${authPassword.borderColor} (class=${authPassword.className})`)
+assert.ok(authLightPassword?.focused, `light paper-inset field should be Mui-focused, class=${authLightPassword?.className}`)
+assert.ok(sameColor(authLightPassword?.borderColor || '', '#8c482b'),
+  `light paper-inset field border should stay terra #8c482b, got ${authLightPassword?.borderColor} (class=${authLightPassword?.className})`)
 
 for (const ring of [firstNav, lastNav, ...overflowRings]) {
   assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
@@ -423,4 +563,4 @@ for (const ring of [firstNav, lastNav, ...overflowRings]) {
 
 assert.equal(overflowRings.length, overflowLinkCount, `tabbed all overflowing links, got ${overflowRings.length} of ${overflowLinkCount}`)
 const middle = overflowRings[Math.floor(overflowLinkCount / 2)]
-console.log('ok', { night, paper, authRings, authPassword, firstNav, lastNav, overflowLinkCount, middle })
+console.log('ok', { night, paper, controlRings, persistedTab, persistedArrows, controlWidth, authRings, authPassword, firstNav, lastNav, overflowLinkCount, middle })

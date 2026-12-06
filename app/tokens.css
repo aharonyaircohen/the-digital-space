@@ -10,7 +10,9 @@
   --paper:#efe9db; --paper-2:#f7f2e7; --ink:#182b24; --ink-muted:#4d625a; --line-paper:#dcd4c2; --line-paper-ui:#766e5f;
   /* accents */
   --gold:#f1b875; --on-gold:#1a140a; --water:#9dbba7; --green:#395c4d; --terra:#8c482b;
-  --focus:#f1b875; --focus-on-paper:#8c482b;
+  /* gold stays a fill color; links on a light shell use a readable accent instead */
+  --accent-text:var(--gold); --link-accent:var(--gold);
+  --focus:#f1b875; --focus-on-paper:#8c482b; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -29,3 +31,14 @@
   /* motion */
   --ease:cubic-bezier(.2,.7,.2,1); --t-fast:200ms; --t-med:350ms;
 }
+/* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
+[data-light]{
+  color-scheme:light;
+  --night:var(--paper); --night-2:var(--paper-2); --night-3:var(--paper);
+  --on-night:var(--ink); --on-night-muted:var(--ink-muted); --line:var(--line-paper);
+  --dark:var(--paper-2); --darker:var(--paper); --soft:var(--ink-muted); --pale:var(--ink);
+  --water:var(--green);
+  --focus:var(--focus-on-paper); --focus-on-shell:var(--focus-on-paper); --tds-focus-ring:var(--focus-on-paper);
+  --accent-text:var(--terra); --link-accent:var(--terra);
+}
+[data-dark]{color-scheme:dark}

@@ -172,8 +172,8 @@ test('pages and shared components wire the card, notices, contact and next steps
 
   const card = source('app/(learner)/_components/auth-card.tsx')
   assert.match(card, /role="status"/)
-  assert.match(card, /borderInlineStart: '3px solid var\(--gold\)'/)
-  assert.match(card, /'--focus': 'var\(--gold\)'/)
+  assert.match(card, /borderInlineStart: '3px solid var\(--accent-text\)'/)
+  assert.match(card, /'--focus': 'var\(--focus-on-shell\)'/)
   assert.match(card, /export function AuthNotice\([\s\S]*?<AuthHelpLine \/>/)
   assert.match(card, /<Link href=\{helpMailto\}/)
   assert.match(card, /\{helpEmail\}/)

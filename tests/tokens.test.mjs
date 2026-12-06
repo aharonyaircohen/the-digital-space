@@ -78,5 +78,8 @@ test('paper UI border and focus tokens meet 3:1 contrast', () => {
   assert.match(tokens, /--line-paper-ui:\s*#766e5f/)
   assert.match(tokens, /--focus-on-paper:\s*#8c482b/)
   assert.match(tokens, /--focus:\s*#f1b875/)
+  assert.match(tokens, /--focus-on-shell:\s*var\(--gold\)/)
+  assert.match(tokens, /\[data-light\]\{[\s\S]*?--focus-on-shell:var\(--focus-on-paper\)/)
+  assert.match(tokens, /\[data-light\]\{[\s\S]*?--water:var\(--green\)/)
   assert.doesNotMatch(tokens, /--line-paper-ui:\s*#dcd4c2/)
 })

@@ -5,13 +5,27 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import vm from 'node:vm'
 import { Window } from 'happy-dom'
+import {
+  parseThemeChoice,
+  parseThemeCookie,
+  themePrePaintScript,
+} from '../app/_theme/persistence.ts'
 
 const require = createRequire(import.meta.url)
 const esbuild = require('esbuild')
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tokensCss = await readFile(join(root, 'app/tokens.css'), 'utf8')
 const mockNav = join(root, 'tests/next-navigation-mock.mjs')
+
+/** Current happy-dom window; lets var() lookups fall back to the document root. */
+let currentWindow = null
+function rootStyles() {
+  return currentWindow?.document?.documentElement
+    ? currentWindow.getComputedStyle(currentWindow.document.documentElement)
+    : null
+}
 
 function luminance(color) {
   const rgb = parseRgb(color)
@@ -32,19 +46,27 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-function cssVar(styles, name) {
-  const value = styles.getPropertyValue(name).trim()
+function sameColor(a, b) {
+  const [left, right] = [parseRgb(a), parseRgb(b)]
+  return left.every((value, index) => value === right[index])
+}
+
+function cssVar(styles, name, root = rootStyles()) {
+  let value = styles?.getPropertyValue(name)?.trim() || ''
+  if (!value && root && root !== styles) value = root.getPropertyValue(name)?.trim() || ''
   if (value.startsWith('var(')) {
     const inner = value.slice(4, -1).split(',')[0].trim()
-    return cssVar(styles, inner) || value
+    return cssVar(styles, inner, root) || value
   }
   return value
 }
 
-function resolveColor(styles, value) {
+function resolveColor(styles, value, root = rootStyles()) {
   const raw = (value || '').trim()
   if (!raw || raw === 'transparent' || raw === 'currentColor') return raw
-  if (raw.startsWith('var(')) return resolveColor(styles, cssVar(styles, raw.slice(4, -1).split(',')[0].trim()) || raw)
+  if (raw.startsWith('var(')) {
+    return resolveColor(styles, cssVar(styles, raw.slice(4, -1).split(',')[0].trim(), root) || raw, root)
+  }
   return raw
 }
 
@@ -76,7 +98,41 @@ function allCss(document) {
   return chunks.join('\n')
 }
 
-async function setup() {
+function observeColorSchemeWrites(documentElement) {
+  const writes = []
+  const style = documentElement.style
+  const proto = Object.getPrototypeOf(style)
+  const desc = Object.getOwnPropertyDescriptor(proto, 'colorScheme')
+  if (desc && desc.set && desc.get) {
+    Object.defineProperty(style, 'colorScheme', {
+      configurable: true,
+      enumerable: desc.enumerable ?? true,
+      get() { return desc.get.call(style) },
+      set(v) {
+        writes.push(String(v))
+        desc.set.call(style, v)
+      },
+    })
+    return { writes, disconnect() {} }
+  }
+  const win = documentElement.ownerDocument?.defaultView
+  const Obs = win?.MutationObserver || globalThis.MutationObserver
+  if (typeof Obs === 'function') {
+    let last = style.colorScheme
+    const observer = new Obs(() => {
+      const next = style.colorScheme
+      if (next !== last) {
+        last = next
+        writes.push(String(next))
+      }
+    })
+    observer.observe(documentElement, { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
+    return { writes, disconnect() { observer.disconnect() } }
+  }
+  return { writes, disconnect() {} }
+}
+
+async function setup({ cookie, storage, prefersDark = false, collectColorSchemeWrites = false } = {}) {
   const outdir = await mkdtemp(join(tmpdir(), 'u2-contrast-'))
   const outfile = join(outdir, 'fixture.mjs')
   await esbuild.build({
@@ -96,6 +152,30 @@ async function setup() {
     logLevel: 'silent',
   })
   const window = new Window({ url: 'https://test.example.invalid/learn', width: 390, height: 844 })
+  currentWindow = window
+  const mediaListeners = new Set()
+  const mediaState = { matches: prefersDark }
+  window.matchMedia = (query) => {
+    const mql = {
+      media: query,
+      onchange: null,
+      addEventListener(type, fn) { if (type === 'change') mediaListeners.add(fn) },
+      removeEventListener(type, fn) { if (type === 'change') mediaListeners.delete(fn) },
+      addListener(fn) { mediaListeners.add(fn) },
+      removeListener(fn) { mediaListeners.delete(fn) },
+      dispatchEvent() { return true },
+    }
+    Object.defineProperty(mql, 'matches', {
+      get() { return query === '(prefers-color-scheme: dark)' ? mediaState.matches : false },
+      configurable: true,
+    })
+    return mql
+  }
+  const setSystemPrefersDark = (next) => {
+    mediaState.matches = !!next
+    const event = { matches: mediaState.matches, media: '(prefers-color-scheme: dark)' }
+    for (const fn of [...mediaListeners]) fn(event)
+  }
   const { document } = window
   document.documentElement.lang = 'he'
   document.documentElement.dir = 'rtl'
@@ -105,6 +185,21 @@ async function setup() {
   const mountNode = document.createElement('div')
   mountNode.id = 'root'
   document.body.append(mountNode)
+  if (cookie) document.cookie = cookie
+  if (storage !== undefined) window.localStorage.setItem('tdspace-preview-theme', storage)
+
+  // The real document runs the production head script synchronously before React.
+  // Use that exact script here instead of setting data-* attributes by hand.
+  vm.runInNewContext(themePrePaintScript, { window, document })
+  const prepaint = {
+    dark: document.documentElement.getAttribute('data-dark'),
+    light: document.documentElement.getAttribute('data-light'),
+    stored: window.localStorage.getItem('tdspace-preview-theme'),
+    colorScheme: document.documentElement.style.colorScheme,
+  }
+  const colorSchemeObserver = collectColorSchemeWrites
+    ? observeColorSchemeWrites(document.documentElement)
+    : null
   const globals = {
     window, document,
     HTMLElement: window.HTMLElement,
@@ -117,6 +212,7 @@ async function setup() {
     getComputedStyle: (el, pseudo) => window.getComputedStyle(el, pseudo),
     requestAnimationFrame: cb => window.setTimeout(cb, 0),
     cancelAnimationFrame: id => window.clearTimeout(id),
+    matchMedia: (query) => window.matchMedia(query),
     IS_REACT_ACT_ENVIRONMENT: true,
   }
   for (const [key, value] of Object.entries(globals)) {
@@ -124,8 +220,62 @@ async function setup() {
   }
   const { mount, unmount } = await import(pathToFileURL(outfile).href)
   mount(mountNode)
-  await new Promise(resolve => setTimeout(resolve, 50))
-  return { window, document, unmount, outdir }
+  const choice = parseThemeCookie(cookie) ?? parseThemeChoice(storage) ?? 'system'
+  await waitForHydratedTheme(document, choice)
+  colorSchemeObserver?.disconnect()
+  return {
+    window,
+    document,
+    unmount,
+    outdir,
+    prepaint,
+    setSystemPrefersDark,
+    colorSchemeWrites: colorSchemeObserver?.writes ?? null,
+  }
+}
+
+/** Poll until React has hydrated and the radios reflect the persisted choice. */
+async function waitForHydratedTheme(document, choice) {
+  const expected = `shell-theme-mode-${choice}`
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    const radios = Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]'))
+    const checked = radios.find(radio => radio.getAttribute('aria-checked') === 'true')
+    if (radios.length === 3
+      && radios.every(radio => !radio.hasAttribute('disabled'))
+      && checked?.getAttribute('data-testid') === expected) return
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  assert.fail(`theme control did not hydrate with ${expected} checked`)
+}
+
+const shellDelay = (window, ms = 30) => new Promise(resolve => window.setTimeout(resolve, ms))
+
+async function chooseMode(window, document, prefix, mode) {
+  const button = document.querySelector(`[data-testid="${prefix}-theme-mode-${mode}"]`)
+  assert.ok(button, `${prefix}-theme-mode-${mode}`)
+  button.click()
+  await shellDelay(window)
+}
+
+async function pressModeKey(window, document, prefix, key) {
+  const group = document.querySelector(`[data-testid="${prefix}-theme-mode-system"]`)?.closest('[role="radiogroup"]')
+  assert.ok(group, `${prefix} radiogroup`)
+  group.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  await shellDelay(window)
+}
+
+/** Read the real computed property (camelCase or kebab-case) and resolve var() to a color. */
+function computedColor(styles, property, label, inheritFrom = null) {
+  const kebab = property.replace(/[A-Z]/g, char => `-${char.toLowerCase()}`)
+  let raw = styles[property] || styles.getPropertyValue(kebab)
+  if ((!raw || raw === 'inherit') && inheritFrom) {
+    raw = inheritFrom[property] || inheritFrom.getPropertyValue(kebab)
+  }
+  const value = resolveColor(styles, raw)
+  assert.ok(value && !value.startsWith('var('), `${label}: ${property} did not resolve (raw ${JSON.stringify(raw)})`)
+  parseRgb(value)
+  return value
 }
 
 function field(document, testId) {
@@ -139,7 +289,9 @@ function outline(el) {
 }
 
 test('paper surfaces render ink text and AA / 3:1 control states', async () => {
-  const { window, document, unmount } = await setup()
+  // These historical night-frame focus assertions need an explicit dark choice:
+  // with no choice the shell follows the OS and the night ring becomes terra.
+  const { window, document, unmount } = await setup({ cookie: 'tdspace-theme=dark', storage: 'dark' })
   try {
     const computed = el => window.getComputedStyle(el)
     const courseCard = document.querySelector('[data-testid="course-card"]')
@@ -252,6 +404,280 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
     const nightLink = document.querySelector('[data-testid="night-link"]')
     const nightFocus = resolveColor(computed(nightLink.parentElement), cssVar(computed(document.body), '--focus') || cssVar(computed(document.documentElement), '--focus'))
     assert.equal(nightFocus.toLowerCase(), gold.toLowerCase(), `night --focus stays gold (got ${nightFocus})`)
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('theme control is a deterministic three-button radio group with roving Tab', async () => {
+  const { window, document, unmount } = await setup()
+  try {
+    const group = document.querySelector('[data-testid="theme-control-shell"] [role="radiogroup"]')
+    assert.ok(group, 'theme control radiogroup is rendered on the shell')
+    assert.equal(group.getAttribute('aria-label'), 'ערכת צבעים')
+    const radios = Array.from(group.querySelectorAll('[role="radio"]'))
+    assert.equal(radios.length, 3, 'three actual radio buttons, no native select')
+    assert.deepEqual(radios.map(radio => radio.tagName), ['BUTTON', 'BUTTON', 'BUTTON'])
+    assert.deepEqual(radios.map(radio => radio.getAttribute('type')), ['button', 'button', 'button'])
+    assert.deepEqual(radios.map(radio => radio.getAttribute('aria-label')), ['לפי המכשיר', 'בהיר', 'כהה'])
+    assert.ok(radios.every(radio => radio.querySelector('svg[aria-hidden="true"]')), 'icons are decorative')
+    assert.equal(radios.filter(radio => radio.getAttribute('aria-checked') === 'true').length, 1)
+    assert.deepEqual(radios.map(radio => radio.getAttribute('tabindex')), ['0', '-1', '-1'])
+    assert.equal(radios.filter(radio => radio.hasAttribute('disabled')).length, 0, 'control is operable after hydration')
+
+    const paperGroup = document.querySelector('[data-testid="theme-control-paper"] [role="radiogroup"]')
+    assert.ok(paperGroup, 'the same control is rendered inside paper surfaces too')
+    assert.equal(paperGroup.querySelectorAll('[role="radio"]').length, 3)
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('a persisted dark choice hydrates with the Tab stop on dark and arrows from direct focus', async () => {
+  const { window, document, unmount, prepaint } = await setup({ cookie: 'tdspace-theme=dark', storage: 'dark' })
+  try {
+    const radios = () => Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]'))
+    assert.equal(prepaint.dark, '', 'the production head script painted dark before React')
+    assert.equal(prepaint.light, null, 'the head script did not paint light')
+    assert.equal(document.documentElement.getAttribute('data-dark'), '', 'dark is still painted after hydration')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('aria-checked'), 'true')
+    assert.deepEqual(radios().map(radio => radio.getAttribute('tabindex')), ['-1', '-1', '0'], 'dark is the only Tab stop after hydration')
+
+    // Programmatic focus of a non-selected radio must drive arrow math from that radio.
+    document.querySelector('[data-testid="shell-theme-mode-light"]').focus()
+    assert.equal(document.activeElement?.getAttribute('data-testid'), 'shell-theme-mode-light')
+    await pressModeKey(window, document, 'shell', 'ArrowRight')
+    assert.equal(document.activeElement?.getAttribute('data-testid'), 'shell-theme-mode-system')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-system"]').getAttribute('aria-checked'), 'true')
+    assert.deepEqual(radios().map(radio => radio.getAttribute('tabindex')), ['0', '-1', '-1'], 'the Tab stop follows the new selection')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('explicitly choosing system stores raw tokens in both stores even when it is the implicit default', async () => {
+  const { window, document, unmount } = await setup()
+  try {
+    assert.doesNotMatch(document.cookie, /tdspace-theme=/, 'no choice starts implicit')
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), null)
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-system"]').getAttribute('aria-checked'), 'true')
+
+    await chooseMode(window, document, 'shell', 'system')
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=system(?:;|$)/, 'raw cookie token')
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'system', 'raw localStorage token')
+    const keys = Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index))
+    assert.deepEqual(keys, ['tdspace-preview-theme'], 'no color-scheme keys are written')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-system"]').getAttribute('aria-checked'), 'true')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-system"]').getAttribute('tabindex'), '0')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('theme control changes the MUI attribute, cookie and localStorage with canonical tokens only', async () => {
+  const { window, document, unmount } = await setup()
+  try {
+    await chooseMode(window, document, 'shell', 'dark')
+    assert.equal(document.documentElement.getAttribute('data-dark'), '', 'MUI paints dark')
+    assert.equal(document.documentElement.hasAttribute('data-light'), false)
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=dark(?:;|$)/)
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'dark')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('aria-checked'), 'true')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('tabindex'), '0')
+
+    await chooseMode(window, document, 'paper', 'light')
+    assert.equal(document.documentElement.getAttribute('data-light'), '', 'MUI paints light')
+    assert.equal(document.documentElement.hasAttribute('data-dark'), false)
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=light(?:;|$)/)
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'light')
+    assert.equal(document.querySelector('[data-testid="paper-theme-mode-light"]').getAttribute('aria-checked'), 'true')
+
+    const keys = Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index))
+    assert.deepEqual(keys, ['tdspace-preview-theme'], 'only the mode key is persisted; no MUI color-scheme keys')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('a dark cookie wins over legacy light LS before any interaction', async () => {
+  const { window, document, unmount, prepaint } = await setup({ cookie: 'tdspace-theme=dark', storage: '"light"' })
+  try {
+    assert.equal(prepaint.dark, '', 'the head script honours the cookie before React')
+    assert.equal(prepaint.light, null, 'legacy light never paints')
+    assert.equal(prepaint.stored, 'dark', 'legacy LS is migrated before React')
+    assert.equal(document.documentElement.getAttribute('data-dark'), '', 'MUI agrees with the dark cookie on first paint')
+    assert.equal(document.documentElement.hasAttribute('data-light'), false)
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=dark(?:;|$)/)
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'dark', 'stale legacy token is migrated')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('aria-checked'), 'true')
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('tabindex'), '0')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('dark cookie keeps native dark through hydration when OS is light (no prepaint flip)', async () => {
+  const { window, document, unmount, prepaint, colorSchemeWrites } = await setup({
+    cookie: 'tdspace-theme=dark',
+    prefersDark: false,
+    collectColorSchemeWrites: true,
+  })
+  try {
+    // Pre-paint (real head script) already resolved the cookie to dark while OS is light.
+    assert.equal(prepaint.dark, '')
+    assert.equal(prepaint.light, null)
+    assert.equal(prepaint.colorScheme, 'dark')
+
+    // During mount/hydration MUI may briefly expose mode=undefined before resolving
+    // the stored choice. Native color-scheme must never flip to light in that window.
+    assert.ok(Array.isArray(colorSchemeWrites), 'color-scheme writes were observed')
+    assert.deepEqual(
+      colorSchemeWrites.filter(value => value !== 'dark'),
+      [],
+      `native color-scheme must not transition away from dark during hydration (writes: ${JSON.stringify(colorSchemeWrites)})`,
+    )
+
+    // Final hydrated state remains dark (cookie authoritative, OS light ignored).
+    assert.equal(document.documentElement.style.colorScheme, 'dark')
+    assert.equal(document.documentElement.getAttribute('data-dark'), '')
+    assert.equal(document.documentElement.hasAttribute('data-light'), false)
+    assert.equal(document.querySelector('[data-testid="shell-theme-mode-dark"]').getAttribute('aria-checked'), 'true')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('theme control moves focus and selection with RTL arrows, Up/Down, Home and End', async () => {
+  const { window, document, unmount } = await setup()
+  try {
+    const active = () => document.activeElement?.getAttribute('data-testid')
+    const checked = () => document.querySelector('[data-testid="theme-control-shell"] [aria-checked="true"]')?.getAttribute('data-testid')
+    const system = document.querySelector('[data-testid="shell-theme-mode-system"]')
+    system.focus()
+    assert.equal(active(), 'shell-theme-mode-system')
+
+    // RTL: ArrowLeft advances through the visual row to the next choice (light).
+    await pressModeKey(window, document, 'shell', 'ArrowLeft')
+    assert.equal(active(), 'shell-theme-mode-light')
+    assert.equal(checked(), 'shell-theme-mode-light')
+    assert.equal(document.documentElement.getAttribute('data-light'), '')
+
+    // ArrowRight goes back toward the start of the row (system).
+    await pressModeKey(window, document, 'shell', 'ArrowRight')
+    assert.equal(active(), 'shell-theme-mode-system')
+    assert.equal(checked(), 'shell-theme-mode-system')
+
+    await pressModeKey(window, document, 'shell', 'ArrowDown')
+    assert.equal(active(), 'shell-theme-mode-light')
+    await pressModeKey(window, document, 'shell', 'ArrowUp')
+    assert.equal(active(), 'shell-theme-mode-system')
+
+    await pressModeKey(window, document, 'shell', 'End')
+    assert.equal(active(), 'shell-theme-mode-dark')
+    assert.equal(checked(), 'shell-theme-mode-dark')
+    assert.equal(document.documentElement.getAttribute('data-dark'), '')
+
+    await pressModeKey(window, document, 'shell', 'Home')
+    assert.equal(active(), 'shell-theme-mode-system')
+    assert.equal(checked(), 'shell-theme-mode-system')
+
+    const tabIndexes = Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]'))
+      .map(radio => radio.getAttribute('tabindex'))
+    assert.deepEqual(tabIndexes, ['0', '-1', '-1'], 'roving Tab stops only on the selected button')
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('theme control text, selected state and 3px focus ring contrast on shell and paper in both modes', async () => {
+  const { window, document, unmount } = await setup()
+  try {
+    const computed = element => window.getComputedStyle(element)
+    const expectations = {
+      dark: { surface: '#1a2924', text: '#f6eddc', ring: '#f1b875', selectedBg: '#f1b875', selectedInk: '#1a140a' },
+      light: { surface: '#efe9db', text: '#182b24', ring: '#8c482b', selectedBg: '#8c482b', selectedInk: '#efe9db' },
+    }
+
+    for (const mode of ['dark', 'light']) {
+      await chooseMode(window, document, 'shell', mode)
+      for (const place of ['shell', 'paper']) {
+        const label = `${mode}/${place}`
+        const group = document.querySelector(`[data-testid="theme-control-${place}"] [role="radiogroup"]`)
+        assert.ok(group, `${place} theme control`)
+        const groupStyles = computed(group)
+        const surface = computedColor(groupStyles, 'backgroundColor', `${label} surface`)
+        assert.ok(sameColor(surface, expectations[mode].surface), `${label} surface ${surface} must be ${expectations[mode].surface}`)
+        const radios = Array.from(group.querySelectorAll('[role="radio"]'))
+        const selected = radios.find(radio => radio.getAttribute('aria-checked') === 'true')
+        const unselected = radios.find(radio => radio.getAttribute('aria-checked') !== 'true')
+        assert.ok(selected && unselected, `${place} has selected and unselected choices`)
+
+        // color:inherit is resolved from the real parent style, never from the expectation.
+        const text = computedColor(computed(unselected), 'color', `${label} text`, groupStyles)
+        assert.ok(sameColor(text, expectations[mode].text), `${label} text ${text} must be ${expectations[mode].text}`)
+        assert.ok(contrast(text, surface) >= 4.5, `${label} control text ${text} on ${surface} is ${contrast(text, surface).toFixed(2)}:1`)
+
+        const selectedStyles = computed(selected)
+        const selectedBg = computedColor(selectedStyles, 'backgroundColor', `${label} selected background`)
+        const selectedInk = computedColor(selectedStyles, 'color', `${label} selected ink`, selectedStyles)
+        assert.ok(sameColor(selectedBg, expectations[mode].selectedBg), `${label} selected background ${selectedBg} must be ${expectations[mode].selectedBg}`)
+        assert.ok(sameColor(selectedInk, expectations[mode].selectedInk), `${label} selected ink ${selectedInk} must be ${expectations[mode].selectedInk}`)
+        assert.ok(contrast(selectedBg, surface) >= 3, `${label} selected indicator ${selectedBg} on ${surface} is ${contrast(selectedBg, surface).toFixed(2)}:1`)
+        assert.ok(contrast(selectedInk, selectedBg) >= 4.5, `${label} selected text ${selectedInk} on ${selectedBg} is ${contrast(selectedInk, selectedBg).toFixed(2)}:1`)
+
+        unselected.classList.add('Mui-focusVisible')
+        const unselectedStyles = computed(unselected)
+        const ring = computedColor(unselectedStyles, 'outlineColor', `${label} ring`)
+        assert.notEqual(unselectedStyles.outlineStyle, 'none', `${label} control ring is visible`)
+        assert.ok(unselectedStyles.outlineStyle && unselectedStyles.outlineStyle !== '', `${label} control has an outline style`)
+        assert.ok(contrast(ring, surface) >= 3, `${label} control ring ${ring} on ${surface} is ${contrast(ring, surface).toFixed(2)}:1`)
+        assert.ok(sameColor(ring, expectations[mode].ring), `${label} ring ${ring} uses this control's surface token ${expectations[mode].ring}`)
+        unselected.classList.remove('Mui-focusVisible')
+      }
+    }
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('native colorScheme inline style tracks the effective MUI mode after switches and system OS changes', async () => {
+  const { window, document, unmount, setSystemPrefersDark } = await setup({ prefersDark: false })
+  try {
+    const root = document.documentElement
+    const read = () => ({
+      attr: root.hasAttribute('data-dark') ? 'dark' : root.hasAttribute('data-light') ? 'light' : 'none',
+      inline: root.style.colorScheme,
+    })
+
+    // Initial: no explicit choice, OS light.
+    assert.deepEqual(read(), { attr: 'light', inline: 'light' })
+
+    // Click dark from light.
+    await chooseMode(window, document, 'shell', 'dark')
+    assert.deepEqual(read(), { attr: 'dark', inline: 'dark' })
+
+    // Click light from dark.
+    await chooseMode(window, document, 'shell', 'light')
+    assert.deepEqual(read(), { attr: 'light', inline: 'light' })
+
+    // Explicit system follows OS changes and keeps native style in sync.
+    await chooseMode(window, document, 'shell', 'system')
+    assert.deepEqual(read(), { attr: 'light', inline: 'light' })
+    setSystemPrefersDark(true)
+    await shellDelay(window)
+    assert.deepEqual(read(), { attr: 'dark', inline: 'dark' })
+    setSystemPrefersDark(false)
+    await shellDelay(window)
+    assert.deepEqual(read(), { attr: 'light', inline: 'light' })
   } finally {
     unmount?.()
     window.close()

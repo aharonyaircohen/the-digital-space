@@ -54,9 +54,12 @@ test('light-theme links, the help mailto and the secondary button keep WCAG AA c
   assert.ok(style, 'the branded page ships inline styles')
   const css = style[1]
   assert.match(css, /@media \(prefers-color-scheme:light\)/, 'automatic light mode is handled')
+  // Legit contract update: explicit data-dark must win over OS-light fallback.
+  assert.match(css, /:root:not\(\[data-light\]\):not\(\[data-dark\]\)\{/, 'auto-light fallback applies only when neither explicit attribute is set')
+  assert.doesNotMatch(css, /@media \(prefers-color-scheme:light\)\{:root:not\(\[data-light\]\)\{/, 'auto-light fallback must not override explicit data-dark')
 
   const light = '[data-light]'
-  const auto = ':root:not([data-light])'
+  const auto = ':root:not([data-light]):not([data-dark])'
   for (const [mode, prefix] of [['explicit light', light], ['automatic light', auto]]) {
     const link = declarationsFor(css, `${prefix} a`)
     const helpLink = declarationsFor(css, `${prefix} .help a`)

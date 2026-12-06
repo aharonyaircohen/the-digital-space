@@ -18,6 +18,23 @@ for (const page of pages) {
 }
 const inScopeCss = [...linkedCss].filter((name) => name !== 'design.css').map((name) => read(`../public/courses/masa-banishima/${name}`))
 
+const token = (name) => {
+  const match = tokensCss.match(new RegExp(`(?:^|[;{\\s])${name}:\\s*(#[0-9a-fA-F]{6})\\b`))
+  assert.ok(match, `${name} token must exist in tokens.css`)
+  return match[1]
+}
+const luminance = (value) => {
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const s = parseInt(value.slice(i + 1, i + 3), 16) / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+}
+
 const rawColor = /(?:^|[^\w-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])|\b(?:rgba?|hsla?)\s*\(/i
 
 test('consent and welcome pages load only token-based stylesheets beyond landing chrome', () => {
@@ -56,6 +73,27 @@ test('consent.css aligns colors, spacing, type and radius with portal tokens', (
   assert.match(consentCss, /\.cta-price\{[^}]*white-space:nowrap/)
   assert.match(consentCss, /\[data-light\] \.cta-price\{color:var\(--terra\)\}/)
   assert.match(consentCss, /min-height:44px;min-width:44px/)
+})
+
+test('native consent inputs keep a WCAG 3:1 boundary on dark and light surfaces', () => {
+  const onNightMuted = token('--on-night-muted')
+  const night3 = token('--night-3')
+  const night2 = token('--night-2')
+  const linePaperUi = token('--line-paper-ui')
+  const paper = token('--paper')
+  const paper2 = token('--paper-2')
+
+  // dark: input border vs input fill (night-3 / --darker) and surrounding card (night-2)
+  assert.ok(contrast(onNightMuted, night3) >= 3, `dark input border must clear 3:1 vs input fill (${contrast(onNightMuted, night3).toFixed(2)})`)
+  assert.ok(contrast(onNightMuted, night2) >= 3, `dark input border must clear 3:1 vs card (${contrast(onNightMuted, night2).toFixed(2)})`)
+
+  // light: input border vs input fill (paper) and surrounding card (paper-2)
+  assert.ok(contrast(linePaperUi, paper) >= 3, `light input border must clear 3:1 vs input fill (${contrast(linePaperUi, paper).toFixed(2)})`)
+  assert.ok(contrast(linePaperUi, paper2) >= 3, `light input border must clear 3:1 vs card (${contrast(linePaperUi, paper2).toFixed(2)})`)
+
+  // actual native input selector uses the readable dark token; light override retained
+  assert.match(consentCss, /\.consent-form input\[type=text\],\.consent-form input\[type=email\],\.consent-form input\[type=tel\]\{[^}]*border:1px solid var\(--on-night-muted\)/)
+  assert.match(consentCss, /\[data-light\] \.consent-form input\[type=text\],\[data-light\] \.consent-form input\[type=email\],\[data-light\] \.consent-form input\[type=tel\]\{[^}]*border-color:var\(--line-paper-ui\)/)
 })
 
 test('consent mechanics, wording, price and footer remain unchanged', () => {
