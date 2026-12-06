@@ -223,6 +223,83 @@ async function main() {
       }
     }
 
+    // Restore helpers (shared by Phase 5 and finally cleanup).
+    async function restoreMockPosition(page) {
+      // 8s readiness budget, writes disabled. The mock exposes completion of onReady,
+      // known duration and 2.2s of PLAYING: enough for the app's 1s settling ticks.
+      try {
+        await page.waitForFunction(() => {
+          const r = window.__ytMockControl?.restoreReadiness()
+          return r?.ready === true && r.state === 1 && Number.isFinite(r.time) &&
+            r.duration > 0 && r.playingMs >= 2200
+        }, null, { timeout: 8000 })
+      } catch {
+        // Best-effort diagnostics get a separate 500ms budget, well below either
+        // 8000ms readiness/correlation budget; evaluate has no action timeout.
+        const unavailable = { ready: false, state: -2, time: null, duration: null, playingMs: 0 }
+        let r = unavailable
+        let diagnosticTimer
+        try {
+          r = await Promise.race([
+            page.evaluate(() => window.__ytMockControl?.restoreReadiness()),
+            new Promise((_, reject) => {
+              diagnosticTimer = setTimeout(() => reject(new Error('Restore diagnostic timeout')), 500)
+            }),
+          ]) ?? unavailable
+        } catch {
+          // Preserve the readiness failure even if the renderer cannot report state.
+        } finally {
+          clearTimeout(diagnosticTimer)
+        }
+        throw new Error(`Restore readiness timeout: ready=${r.ready} state=${r.state} time=${r.time} duration=${r.duration} playingMs=${r.playingMs}`)
+      }
+
+      return withWrites(page, async () => {
+        // One 8s deadline covers trigger, NEW matching request and its own response.
+        // Register listeners before seek+pause, including synchronous mock emissions.
+        let matchedRequest = null
+        let timer
+        let onRequest
+        let onResponse
+        const responsePromise = new Promise((resolve) => {
+          onRequest = (req) => {
+            if (matchedRequest || req.method() !== 'POST') return
+            try {
+              const u = new URL(req.url())
+              const position = req.postDataJSON()?.positionSeconds
+              if (u.origin === origin && u.pathname === '/api/progress-position' &&
+                  typeof position === 'number' && position === S0) matchedRequest = req
+            } catch {}
+          }
+          onResponse = (resp) => {
+            if (matchedRequest && resp.request() === matchedRequest) resolve(resp)
+          }
+          page.on('request', onRequest)
+          page.on('response', onResponse)
+        })
+        const deadlinePromise = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(
+            `Restore timeout after 8000ms: expected positionSeconds=${S0}; ${matchedRequest ? 'no response for matched request' : 'no matching progress-position request'}`
+          )), 8000)
+        })
+        try {
+          const [response] = await Promise.race([Promise.all([
+            responsePromise,
+            page.evaluate((s) => {
+              const ctrl = window.__ytMockControl
+              ctrl.seekTo(s)
+              ctrl.pause()
+            }, S0),
+          ]), deadlinePromise])
+          return response
+        } finally {
+          clearTimeout(timer)
+          page.off('request', onRequest)
+          page.off('response', onResponse)
+        }
+      })
+    }
+
     // Helper to parse start= from iframe src (hoisted for finally access)
     const parseStartFromIframe = async (iframeLocator, page) => {
       const src = await iframeLocator.getAttribute('src')
@@ -417,6 +494,7 @@ async function main() {
                 // Async onReady (~50ms)
                 setTimeout(() => {
                   if (this.events.onReady) this.events.onReady({ target: this })
+                  this._ready = true
                 }, 50)
 
                 // Autoplay -> PLAYING shortly after (~150ms)
@@ -495,6 +573,12 @@ async function main() {
 
           // Control surface for the test to drive the mock like a learner
           window.__ytMockControl = {
+            restoreReadiness: () => {
+              const p = window.__ytMockPlayerInstance
+              return { ready: p?._ready === true, state: p?.getPlayerState() ?? -2,
+                time: p?.getCurrentTime() ?? null, duration: p?.getDuration() ?? null,
+                playingMs: p?._playStartedAt == null ? 0 : performance.now() - p._playStartedAt }
+            },
             time: () => window.__ytMockPlayerInstance?.getCurrentTime() ?? 0,
             state: () => window.__ytMockPlayerInstance?.getPlayerState() ?? window.YT.PlayerState.UNSTARTED,
             play: () => window.__ytMockPlayerInstance?.playVideo(),
@@ -637,54 +721,11 @@ async function main() {
         await mockPage.waitForTimeout(500)
         await checkAutoAdvance()
 
-        const iframe3 = await activateLesson(mockPage)
+        await activateLesson(mockPage)
 
-        // Restore-specific request boundary: count before seek+pause
-        const restoreRequestCountBefore = progressRequests.length
-
-        // withWrites ONLY for the actual seek+pause - ONE synchronous evaluate to freeze time at S0
-        await withWrites(mockPage, async () => {
-          savedChanged = true // mark attempted restore write
-          await mockPage.evaluate((s) => {
-            const ctrl = window.__ytMockControl
-            if (ctrl) {
-              ctrl.seekTo(s)
-              ctrl.pause()
-            }
-          }, S0)
-        })
-
-        // Correlate using restore-specific boundary: find the request whose positionSeconds === S0
-        // (the pause-triggered request), not a periodic save with a different position.
-        const newRestoreRequests = progressRequests.filter((_, idx) => idx >= restoreRequestCountBefore)
-        let rPostStatus = null
-        let rPosition = null
-        let matchedEntry = null
-        for (const entry of newRestoreRequests) {
-          try {
-            const body = entry.request.postDataJSON()
-            if (body?.positionSeconds === S0) {
-              matchedEntry = entry
-              rPosition = body.positionSeconds
-              break
-            }
-          } catch {}
-        }
-        if (matchedEntry) {
-          // Await the matched request's own response with bounded timeout
-          let response = progressResponses.get(matchedEntry.request)
-          if (!response) {
-            // Wait briefly for the response to arrive
-            const deadline = Date.now() + 8000
-            while (Date.now() < deadline && !response) {
-              await mockPage.waitForTimeout(100)
-              response = progressResponses.get(matchedEntry.request)
-            }
-          }
-          if (response) {
-            rPostStatus = response.status()
-          }
-        }
+        const response = await restoreMockPosition(mockPage)
+        const rPostStatus = response.status()
+        const rPosition = S0 // helper requires strict numeric equality on the new request
         restoreStepOk = rPostStatus === 200 && rPosition === S0
         restoreStepDetail = `status=${rPostStatus} position=${rPosition} expected=${S0} ok=${restoreStepOk}`
       }
@@ -759,33 +800,6 @@ async function main() {
         let cleanupDetail = ''
         let cleanupPostDetail = ''
         try {
-          // Collect progress-position requests/responses for the restore page (always, fresh or reused)
-          const cleanupProgressRequests = []
-          const cleanupProgressResponses = new Map()
-          const setupRestorePage = async (page) => {
-            page.on('request', (req) => {
-              if (req.method() === 'POST') {
-                try {
-                  const u = new URL(req.url())
-                  if (u.pathname === '/api/progress-position' && u.origin === origin) {
-                    cleanupProgressRequests.push({ request: req, timestamp: Date.now() })
-                  }
-                } catch {}
-              }
-            })
-            page.on('response', (resp) => {
-              const req = resp.request()
-              if (req.method() === 'POST') {
-                try {
-                  const u = new URL(req.url())
-                  if (u.pathname === '/api/progress-position' && u.origin === origin) {
-                    cleanupProgressResponses.set(req, resp)
-                  }
-                } catch {}
-              }
-            })
-          }
-
           if (!restorePage || restorePage.isClosed()) {
             restorePage = await ctx.newPage()
             attachErrorCollectors(restorePage, mockScope)
@@ -800,8 +814,6 @@ async function main() {
               route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body></body></html>' })
             })
           }
-          // ALWAYS set up collectors on the restore page (fresh or reused)
-          await setupRestorePage(restorePage)
           // Navigate with writes DISABLED so pagehide/visibility flush cannot save
           await restorePage.goto(lessonUrl, { waitUntil: 'load', timeout: 30000 })
           await restorePage.waitForLoadState('networkidle').catch(() => {})
@@ -815,49 +827,8 @@ async function main() {
           const iframe = restorePage.locator('iframe[title^="נגן וידאו:"]')
           await iframe.waitFor({ state: 'attached', timeout: 10000 })
           await restorePage.waitForTimeout(300)
-          // Request boundary before seek+pause
-          const cleanupRequestCountBefore = cleanupProgressRequests.length
-          // Use withWrites ONLY for the actual seek+pause - ONE synchronous evaluate to freeze time at S0
-          await withWrites(restorePage, async () => {
-            await restorePage.evaluate((s) => {
-              const ctrl = window.__ytMockControl
-              if (ctrl) {
-                ctrl.seekTo(s)
-                ctrl.pause()
-              }
-            }, S0)
-          })
-          // Correlate: find the request whose positionSeconds === S0
-          let rPostStatus = null
-          let rPosition = null
-          let matchedEntry = null
-          const newCleanupRequests = cleanupProgressRequests.filter((_, idx) => idx >= cleanupRequestCountBefore)
-          for (const entry of newCleanupRequests) {
-            try {
-              const body = entry.request.postDataJSON()
-              if (body?.positionSeconds === S0) {
-                matchedEntry = entry
-                rPosition = body.positionSeconds
-                break
-              }
-            } catch {}
-          }
-          if (!matchedEntry) {
-            throw new Error('No progress-position request with positionSeconds === S0 found')
-          }
-          // Await the matched request's own response with bounded timeout
-          let response = cleanupProgressResponses.get(matchedEntry.request)
-          if (!response) {
-            const deadline = Date.now() + 8000
-            while (Date.now() < deadline && !response) {
-              await restorePage.waitForTimeout(100)
-              response = cleanupProgressResponses.get(matchedEntry.request)
-            }
-          }
-          if (!response) {
-            throw new Error('No response for matched progress-position request')
-          }
-          rPostStatus = response.status()
+          const response = await restoreMockPosition(restorePage)
+          const rPostStatus = response.status()
           cleanupPostDetail = `Restore POST status=${rPostStatus}`
           // Bound body completion separately from response arrival. Defer failures until
           // after the fresh load so rejected POSTs and broken bodies still report start.
@@ -902,12 +873,12 @@ async function main() {
           cleanupDetail = 'cleanup restore verified'
         } catch (err) {
           cleanupDetail = `RESTORE FAILED: ${cleanupPostDetail ? cleanupPostDetail + '; ' : ''}${err && err.message ? err.message : String(err)}`
-          // Set caseResult to FAILED with loud detail
           caseResult = {
+            ...caseResult,
             scope: mockScope,
             name: 'T12/#123 mocked YouTube playback: play, save, reload restore',
             ok: false,
-            detail: cleanupDetail,
+            detail: `${caseResult?.detail ? caseResult.detail + '; ' : ''}${cleanupDetail}`,
           }
         } finally {
           if (restorePage && restorePage !== mockPage) {
@@ -915,14 +886,8 @@ async function main() {
             await restorePage.close().catch(() => {})
           }
         }
-        // If cleanup itself failed to even run (page creation/navigation failed), ensure caseResult is FAILED
-        if (!cleanupOk && caseResult && caseResult.ok !== false) {
-          caseResult = {
-            scope: mockScope,
-            name: 'T12/#123 mocked YouTube playback: play, save, reload restore',
-            ok: false,
-            detail: 'RESTORE NOT POSSIBLE',
-          }
+        if (cleanupOk && caseResult) {
+          caseResult.detail += `; ${cleanupDetail}`
         }
       }
 
