@@ -66,6 +66,22 @@ export function LandingNav() {
     return () => document.removeEventListener('click', onClick)
   }, [isOpen, closeMenu])
 
+  // The panel is non-modal: keyboard focus can leave it (Tab/Shift+Tab) without a
+  // click, while the body stays scroll-locked and the page remains focusable behind
+  // it. Close without moving focus so the newly focused element keeps its focus.
+  useEffect(() => {
+    if (!isOpen) return
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (panelRef.current?.contains(target)) return
+      if (buttonRef.current?.contains(target)) return
+      closeMenu(false)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [isOpen, closeMenu])
+
   // Body scroll lock
   useEffect(() => {
     if (isOpen) {

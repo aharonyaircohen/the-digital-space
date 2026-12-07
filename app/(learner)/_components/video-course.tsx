@@ -363,6 +363,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
           <Button variant="contained" size="large" disabled={!ready}
             sx={{
+              // The art behind this button is always dark, even on a light shell.
+              '--focus': 'var(--gold)', '--tds-focus-ring': 'var(--gold)',
               bgcolor: 'var(--paper)', color: 'var(--ink)', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
               '&:hover': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, #e4ece7)', color: 'var(--tds-lesson-disabled-ink, #41635b)' },
