@@ -1206,6 +1206,14 @@ async function main() {
           const pReload = await shot(`learn-reloaded-${other}`)
           const reloadOk = !!reloadRes && reloadRes.status() === 200 && reloaded.path === '/learn' && reloaded.attr === other && reloaded.select === other && reloaded.stored === other
           record({ scope, name: `/learn persisted after reload (${other})`, ok: reloadOk, detail: `attr=${reloaded.attr} select=${reloaded.select} stored=${reloaded.stored} path=${reloaded.path}`, shot: pReload })
+
+          try {
+            const { runThemeIconOnly } = require('./theme-icon-only.cjs')
+            const iconOnly = await runThemeIconOnly({ page })
+            record({ scope, name: 'theme icon-only 3-mode click/reload', ok: !!iconOnly.ok, detail: `original=${iconOnly.original} final=${iconOnly.final}` })
+          } catch (err) {
+            record({ scope, name: 'theme icon-only 3-mode click/reload', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+          }
         } catch (err) {
           record({ scope, name: 'signed-in flow', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
         } finally {

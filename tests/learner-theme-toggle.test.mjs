@@ -87,8 +87,9 @@ test('theme control is a three-button RTL radio group, not a native select', () 
   for (const label of ['לפי המכשיר', 'בהיר', 'כהה']) {
     assert.ok(theme.includes(`label: '${label}'`), `missing radio label ${label}`)
   }
-  assert.match(theme, /aria-label=\{choice\.label\}/)
+  assert.match(theme, /aria-label=\{`\$\{choice\.label\}\$\{selected \? ', נבחר' : ', לא נבחר'\}`\}/)
   assert.match(theme, /title=\{choice\.label\}/)
+  assert.doesNotMatch(theme, /<Box component="span"[\s\S]*?>\{choice\.label\}<\/Box>/, 'no visible label span')
   assert.match(theme, /disabled=\{!hydrated\}/)
   assert.match(theme, /minWidth: 44, minHeight: 44/)
   assert.match(theme, /maxWidth:\s*\{\s*xs: '168px'/)

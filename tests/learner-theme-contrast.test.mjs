@@ -420,7 +420,7 @@ test('theme control is a deterministic three-button radio group with roving Tab'
     assert.equal(radios.length, 3, 'three actual radio buttons, no native select')
     assert.deepEqual(radios.map(radio => radio.tagName), ['BUTTON', 'BUTTON', 'BUTTON'])
     assert.deepEqual(radios.map(radio => radio.getAttribute('type')), ['button', 'button', 'button'])
-    assert.deepEqual(radios.map(radio => radio.getAttribute('aria-label')), ['לפי המכשיר', 'בהיר', 'כהה'])
+    assert.deepEqual(radios.map(radio => radio.getAttribute('aria-label')), ['לפי המכשיר, נבחר', 'בהיר, לא נבחר', 'כהה, לא נבחר'])
     assert.ok(radios.every(radio => radio.querySelector('svg[aria-hidden="true"]')), 'icons are decorative')
     assert.equal(radios.filter(radio => radio.getAttribute('aria-checked') === 'true').length, 1)
     assert.deepEqual(radios.map(radio => radio.getAttribute('tabindex')), ['0', '-1', '-1'])
@@ -678,6 +678,44 @@ test('native colorScheme inline style tracks the effective MUI mode after switch
     setSystemPrefersDark(false)
     await shellDelay(window)
     assert.deepEqual(read(), { attr: 'light', inline: 'light' })
+  } finally {
+    unmount?.()
+    window.close()
+  }
+})
+
+test('theme radios are icon-only with Hebrew state names, titles, and persistence', async () => {
+  const { window, document, unmount } = await setup({ cookie: 'tdspace-theme=system', storage: 'system' })
+  try {
+    const radios = Array.from(document.querySelectorAll('[data-testid="theme-control-shell"] [role="radio"]'))
+    assert.equal(radios.length, 3)
+    const labels = { system: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' }
+    for (const radio of radios) {
+      const mode = radio.getAttribute('data-theme-mode')
+      assert.ok(mode && labels[mode], `known mode ${mode}`)
+      assert.equal(radio.textContent, '', `${mode} has no visible text`)
+      assert.equal(radio.querySelector('span'), null, `${mode} has no label span`)
+      assert.equal(radio.getAttribute('title'), labels[mode], `${mode} title`)
+      assert.equal(radio.getAttribute('aria-checked') === 'true', mode === 'system', `${mode} checked`)
+      assert.equal(radio.getAttribute('aria-label'), `${labels[mode]}${mode === 'system' ? ', נבחר' : ', לא נבחר'}`)
+    }
+
+    await chooseMode(window, document, 'shell', 'light')
+    for (const radio of radios) {
+      const mode = radio.getAttribute('data-theme-mode')
+      const selected = mode === 'light'
+      assert.equal(radio.getAttribute('aria-checked') === 'true', selected)
+      assert.equal(radio.getAttribute('aria-label'), `${labels[mode]}${selected ? ', נבחר' : ', לא נבחר'}`)
+      assert.equal(radio.textContent, '')
+    }
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'light')
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=light(?:;|$)/)
+
+    await chooseMode(window, document, 'shell', 'dark')
+    const dark = radios.find(r => r.getAttribute('data-theme-mode') === 'dark')
+    assert.equal(dark?.getAttribute('aria-label'), 'כהה, נבחר')
+    assert.equal(window.localStorage.getItem('tdspace-preview-theme'), 'dark')
+    assert.match(document.cookie, /(?:^|;\s*)tdspace-theme=dark(?:;|$)/)
   } finally {
     unmount?.()
     window.close()

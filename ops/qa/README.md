@@ -42,6 +42,8 @@ These commands update the existing installation; they do not bootstrap a new one
 
 Playwright is isolated under `/srv/ops/qa` (`node_modules` + `browsers`). `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers` but can be overridden.
 
+After merge, also install the icon-only theme helper alongside the runner and README with `cp ops/qa/theme-icon-only.cjs /srv/ops/qa/`; it checks all three modes, Hebrew names, empty text, 44px targets, and reload persistence.
+
 ## Secrets
 
 Store secrets in `/srv/ops/secrets/portal-qa.env` (root, `0600`). Never print or commit secrets.
