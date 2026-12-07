@@ -30,6 +30,9 @@ function hasFooterText(text) {
   return text.includes(FOOTER_TEXT_BASE) || text.includes(FOOTER_TEXT_BASE + '.')
 }
 
+// Q2-C / MODE=menu-focus: self-contained helper (no new packages, no app changes).
+const { Q2C_runMenuFocusCase } = require('./q2-menu-focus.cjs')
+
 function getEnv(name) {
   const v = process.env[name]
   return typeof v === 'string' ? v : ''
@@ -911,6 +914,24 @@ async function main() {
       args: ['--disable-dev-shm-usage'],
     })
 
+    // ----- Q2-C (MODE=menu-focus) scoped registration -----
+    // Declared before the network guard exists; invoked immediately after it is
+    // defined. A different Q2_ONLY value belongs to another merged Q2 PR, so this
+    // entire block is skipped (no contexts, no records, no steps).
+    let q2cInvoke = null
+    {
+      const q2cRequested = String(process.env.Q2_ONLY || '').trim().toLowerCase()
+      if (!q2cRequested || q2cRequested === 'menu-focus') {
+        q2cInvoke = async (q2cGuard) => {
+          await Q2C_runMenuFocusCase({
+            record, note, screenshot, redact,
+            installNetworkGuard: q2cGuard,
+            browser, baseUrl, outDir, target, landingPath: LANDING_PATH,
+          })
+        }
+      }
+    }
+
     const installNetworkGuard = async (context, scope) => {
       await context.route('**/*', (route) => {
         const req = route.request()
@@ -941,6 +962,41 @@ async function main() {
     // ----- Signed-out checks -----
     {
       const scope = 'signed-out'
+      // ----- Q2-C (MODE=menu-focus) invocation: before every existing step -----
+      // Normal runs add this case alongside the old checks; isolated matching mode
+      // runs ONLY this case, closes the browser, writes outputs and exits here.
+      if (q2cInvoke) {
+        const q2cIsolated = String(process.env.Q2_ONLY || '').trim().toLowerCase() === 'menu-focus'
+        if (q2cIsolated && target !== 'staging') {
+          record({ scope: 'landing-nav-focus', name: 'Q2-C isolated mode guard', ok: false, detail: 'Q2_ONLY=menu-focus requires TARGET=staging' })
+        } else {
+          try {
+            await q2cInvoke(installNetworkGuard)
+          } catch (err) {
+            record({ scope: 'landing-nav-focus', name: 'Q2-C menu-focus case runner', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+          }
+        }
+        if (q2cIsolated) {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          const q2cFailed = results.filter(r => !r.ok).length
+          const q2cProblems = problems.length
+          const q2cPassed = q2cFailed === 0 && q2cProblems === 0
+          let outputOk = true
+          try {
+            note(`Q2-C isolated summary ${results.length - q2cFailed}/${results.length} checks passed, ${q2cProblems} problems`)
+            writeOutputs({
+              q2Only: 'menu-focus',
+              summary: { total: results.length, failed: q2cFailed, problems: q2cProblems, blocked: blocked.length, passed: q2cPassed },
+            })
+          } catch (err) {
+            outputOk = false
+            console.error(`Q2-C isolated output failed: ${redact(err && err.message ? err.message : String(err))}`)
+          }
+          process.exitCode = (outputOk && q2cPassed) ? 0 : 2
+          return
+        }
+      }
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', serviceWorkers: 'block' })
       await installNetworkGuard(ctx, scope)
 
