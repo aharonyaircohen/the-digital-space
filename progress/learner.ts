@@ -135,11 +135,31 @@ export function recordingStateLabel(badge: RecordingBadge): string {
   return 'חדש'
 }
 
-export function recordingAriaLabel(title: string, badge: RecordingBadge | null, durationLabel: string | null): string {
-  const parts = [title]
-  if (badge) parts.push(recordingStateLabel(badge))
+export type RecordingAriaLabelOptions = {
+  index?: number
+  current?: boolean
+}
+
+export function recordingAriaLabel(
+  title: string,
+  badge: RecordingBadge | null,
+  durationLabel: string | null,
+  options?: RecordingAriaLabelOptions,
+): string {
+  if (options === undefined) {
+    const parts = [title]
+    if (badge) parts.push(recordingStateLabel(badge))
+    if (durationLabel) parts.push(durationLabel)
+    return parts.join(', ')
+  }
+  const parts: string[] = []
+  if (typeof options.index === 'number') parts.push(String(options.index))
+  parts.push(title)
   if (durationLabel) parts.push(durationLabel)
-  return parts.join(', ')
+  if (badge === 'in_progress' || badge === 'new') parts.push(recordingStateLabel(badge))
+  if (options.current) parts.push('שיעור נוכחי')
+  if (badge === 'completed') parts.push(recordingStateLabel(badge))
+  return parts.join(' ')
 }
 
 /** The approved wording shared by the course continue card and the library hint. */
