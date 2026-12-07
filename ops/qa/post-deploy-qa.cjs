@@ -6,6 +6,7 @@
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
+const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
 const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
@@ -937,6 +938,40 @@ async function main() {
         return route.abort()
       })
     }
+
+    // ----- Q2 lesson names (delimited) -----
+    {
+      const Q2_ONLY = (process.env.Q2_ONLY || '').trim()
+      const runQ2LessonNamesCase = !Q2_ONLY || Q2_ONLY === 'lesson-names'
+      if (runQ2LessonNamesCase) {
+        try {
+          await runQ2LessonNames({
+            browser, baseUrl, baseOrigin, target, email, password, outDir,
+            record, note, attachErrorCollectors,
+            isolated: Q2_ONLY === 'lesson-names',
+            onBlocked: (msg) => blocked.push(redact(msg)),
+          })
+        } catch (err) {
+          record({ scope: 'q2-lesson-names', name: 'q2 lesson names case', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+        }
+        if (Q2_ONLY === 'lesson-names') {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
+          const failedCount = results.filter(r => !r.ok).length
+          const problemCount = problems.length
+          const passed = failedCount === 0 && problemCount === 0
+          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          if (problemCount) note(`problems: ${problems.join(' | ')}`)
+          writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
+          process.exitCode = passed ? 0 : 2
+          return
+        }
+      } else {
+        note(`[q2-lesson-names] skipped (Q2_ONLY=${Q2_ONLY})`)
+      }
+    }
+    // ----- /Q2 lesson names -----
 
     // ----- Signed-out checks -----
     {
