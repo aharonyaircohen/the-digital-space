@@ -352,9 +352,9 @@ function ColorModeIcon({ mode }: { mode: ModeChoice }) {
 
 /**
  * A roving-tabindex radio group. ArrowRight/ArrowUp move toward the start of
- * the visual RTL row; ArrowLeft/ArrowDown move toward its end. On narrow
- * screens the Hebrew labels become the buttons' accessible names and titles
- * so three 44px targets still fit inside 168px.
+ * the visual RTL row; ArrowLeft/ArrowDown move toward its end. Icon-only
+ * buttons keep 44px targets; the Hebrew label and selected state are announced
+ * through the accessible name and aria-checked.
  */
 export function ThemeModeSelect({ testIdPrefix = '' }: { testIdPrefix?: string } = {}) {
   const { mode, setMode } = useColorScheme()
@@ -430,30 +430,32 @@ export function ThemeModeSelect({ testIdPrefix = '' }: { testIdPrefix?: string }
       '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
       transition: 'background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease)',
     }}>
-    {modeChoices.map((choice, index) => <ButtonBase
-      key={choice.value}
-      ref={element => { buttons.current[index] = element }}
-      type="button"
-      role="radio"
-      value={choice.value}
-      data-theme-mode={choice.value}
-      aria-checked={choice.value === value}
-      aria-label={choice.label}
-      title={choice.label}
-      data-testid={name(choice.value)}
-      disabled={!hydrated}
-      tabIndex={index === selectedIndex ? 0 : -1}
-      onClick={() => select(index)}
-      sx={{
-        minWidth: 44, minHeight: 44, flexShrink: 0, px: { xs: 0.5, sm: 1 }, gap: 0.5,
-        borderRadius: 'var(--r-pill)', font: 'inherit', fontSize: 'var(--fs-small)',
-        color: 'inherit', whiteSpace: 'nowrap',
-        '&.Mui-disabled': { color: 'inherit' },
-        ...focusVisibleRing,
-      }}>
-      <ColorModeIcon mode={choice.value} />
-      <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{choice.label}</Box>
-    </ButtonBase>)}
+    {modeChoices.map((choice, index) => {
+      const selected = choice.value === value
+      return <ButtonBase
+        key={choice.value}
+        ref={element => { buttons.current[index] = element }}
+        type="button"
+        role="radio"
+        value={choice.value}
+        data-theme-mode={choice.value}
+        aria-checked={selected}
+        aria-label={`${choice.label}${selected ? ', נבחר' : ', לא נבחר'}`}
+        title={choice.label}
+        data-testid={name(choice.value)}
+        disabled={!hydrated}
+        tabIndex={index === selectedIndex ? 0 : -1}
+        onClick={() => select(index)}
+        sx={{
+          minWidth: 44, minHeight: 44, flexShrink: 0, px: { xs: 0.5, sm: 1 }, gap: 0.5,
+          borderRadius: 'var(--r-pill)', font: 'inherit', fontSize: 'var(--fs-small)',
+          color: 'inherit', whiteSpace: 'nowrap',
+          '&.Mui-disabled': { color: 'inherit' },
+          ...focusVisibleRing,
+        }}>
+        <ColorModeIcon mode={choice.value} />
+      </ButtonBase>
+    })}
   </Box>
 }
 
