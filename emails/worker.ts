@@ -308,7 +308,8 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
             return 'unknown' as const
           }
           const result = await provider.send({...rendered, to: {email: claim.email, name: claim.name ?? ''},
-            unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key})
+            unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key,
+            templateKey: template.key})
           if (result.ok) {
             await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
               [claim.id, result.messageId, result.note ?? null])

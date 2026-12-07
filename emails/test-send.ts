@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { inTransaction, type Pool } from '../database/transaction.ts'
+import { captureProvider, readCaptureConfig } from './capture.ts'
 import { emailPattern, senderSettings, type EmailConfig } from './config.ts'
 import { courseUrl } from './links.ts'
 import { brevoProvider, logProvider, type EmailProvider, type OutgoingEmail } from './provider.ts'
@@ -99,7 +100,11 @@ export function isAllowedTestRecipient(to: string, adminEmail: string, extraReci
 }
 
 // Builds the provider for a test send without requiring EMAIL_SENDING_ENABLED.
-export function testSendProvider(env: Record<string, string | undefined> = process.env, request: typeof fetch = fetch): EmailProvider {
+export function testSendProvider(env: Record<string, string | undefined> = process.env, request: typeof fetch = fetch,
+  clock: () => Date = () => new Date()): EmailProvider {
+  // Test-send bypasses EMAIL_SENDING_ENABLED but shares capture validation and clock injection.
+  const capture = readCaptureConfig(env)
+  if (capture) return captureProvider(capture, clock)
   const provider = (env.EMAIL_PROVIDER || 'log') as EmailConfig['provider']
   if (provider !== 'log' && provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be log or brevo')
   if (provider === 'log') return logProvider
@@ -197,7 +202,7 @@ export async function sendTestEmail(opts: {
     to: {email: recipient, name: opts.input.admin.name?.trim() || opts.input.admin.email},
     unsubscribeUrl: vars.unsubscribeUrl,
     tags: ['email-test', 'course-' + template.courseId, template.key],
-    idempotencyKey: randomUUID(),
+    idempotencyKey: randomUUID(), templateKey: template.key,
   }
   // Reserve before the provider call: concurrent sends cannot both pass the limit. Every attempt
   // counts, whether it ends sent, failed (clear rejection) or unknown (ambiguous or thrown).

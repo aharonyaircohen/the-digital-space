@@ -1,3 +1,4 @@
+import {captureTransport, readCaptureConfig} from './capture.ts'
 import {normalizeEmailAddress} from './normalize-address.ts'
 
 type Environment = Record<string, string | undefined>
@@ -11,6 +12,10 @@ export type EmailConfig = {
   allowlist: string[] | null
   linkSecret?: string
   serverURL?: string
+  // Only present when EMAIL_TRANSPORT is explicitly set to capture. Unset or empty leaves the
+  // log/brevo config shape exactly as it was.
+  transport?: 'capture'
+  captureDir?: string
 }
 
 export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -45,11 +50,18 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
   if (flag !== 'true' && flag !== 'false') throw new Error('EMAIL_SENDING_ENABLED must be true or false')
   const provider = (env.EMAIL_PROVIDER || 'log') as EmailProviderName
   if (provider !== 'log' && provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be log or brevo')
+  // Validated before the disabled short-circuit: an unsafe capture setting is a config error
+  // even when nothing would be sent.
+  const capture = readCaptureConfig(env)
   const allowlist = env.EMAIL_ALLOWLIST?.trim()
     ? env.EMAIL_ALLOWLIST.split(',').map(item => normalizeEmailAddress(item)).filter(Boolean)
     : null
   if (allowlist?.some(item => !emailPattern.test(item))) throw new Error('EMAIL_ALLOWLIST must be comma-separated email addresses')
   const config: EmailConfig = {enabled: flag === 'true', provider, allowlist}
+  if (capture) {
+    config.transport = captureTransport
+    config.captureDir = capture.directory
+  }
   if (!config.enabled) return config
   config.linkSecret = linkSecret(env)
   const server = env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL

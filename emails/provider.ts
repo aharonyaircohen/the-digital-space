@@ -1,8 +1,9 @@
+import { captureProvider } from './capture.ts'
 import type { EmailConfig } from './config.ts'
 import type { RenderedEmail } from './render.ts'
 export const emailProviderTimeoutMs = 15_000
 
-export type OutgoingEmail = RenderedEmail & {to: {email: string; name: string}; unsubscribeUrl: string; tags: string[]; idempotencyKey: string}
+export type OutgoingEmail = RenderedEmail & {to: {email: string; name: string}; unsubscribeUrl: string; tags: string[]; idempotencyKey: string; templateKey?: string}
 // retry: clearly not accepted (429, connection refused before sending). rejected: refused for good (4xx).
 // unknown: the provider may have accepted it (timeout, dropped connection, 5xx); never retried automatically.
 export type SendResult = {ok: true; messageId: string | null; note?: string} | {ok: false; code: string; outcome: 'retry' | 'rejected' | 'unknown'}
@@ -60,6 +61,8 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
   }
 }
 
-export function emailProvider(config: EmailConfig, request: typeof fetch = fetch): EmailProvider {
+export function emailProvider(config: EmailConfig, request: typeof fetch = fetch, clock: () => Date = () => new Date()): EmailProvider {
+  // The injected clock only affects capture timestamps; log and Brevo decisions are unchanged.
+  if (config.transport === 'capture') return captureProvider({directory: config.captureDir || ''}, clock)
   return config.provider === 'brevo' ? brevoProvider(config, request) : logProvider
 }
