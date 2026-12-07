@@ -6,6 +6,7 @@
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
+const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
 const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
@@ -24,6 +25,16 @@ function isAuthPath(p) {
 function isMarketingLandingPath(p) {
   return p === '/' || p === LANDING_PATH
 }
+
+// ----- Q2B / MODE=focus-rings case: self-contained runner, imported module -----
+const Q2B_qa = require('./q2-focus-rings.cjs')
+
+async function Q2B_focusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+  baseUrl, baseOrigin, outDir, target, email, password, isolated }) {
+  return Q2B_qa.Q2B_runFocusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+    baseUrl, baseOrigin, outDir, target, email, password, isolated })
+}
+// ----- end Q2B / MODE=focus-rings case -----
 
 function hasFooterText(text) {
   // Visible rendered text only; never accept a match in raw HTML/scripts/hidden markup.
@@ -959,7 +970,67 @@ async function main() {
       })
     }
 
+    // ----- Q2 lesson names (delimited) -----
+    {
+      const Q2_ONLY = (process.env.Q2_ONLY || '').trim()
+      const runQ2LessonNamesCase = !Q2_ONLY || Q2_ONLY === 'lesson-names'
+      if (runQ2LessonNamesCase) {
+        try {
+          await runQ2LessonNames({
+            browser, baseUrl, baseOrigin, target, email, password, outDir,
+            record, note, attachErrorCollectors,
+            isolated: Q2_ONLY === 'lesson-names',
+            onBlocked: (msg) => blocked.push(redact(msg)),
+          })
+        } catch (err) {
+          record({ scope: 'q2-lesson-names', name: 'q2 lesson names case', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+        }
+        if (Q2_ONLY === 'lesson-names') {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
+          const failedCount = results.filter(r => !r.ok).length
+          const problemCount = problems.length
+          const passed = failedCount === 0 && problemCount === 0
+          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          if (problemCount) note(`problems: ${problems.join(' | ')}`)
+          writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
+          process.exitCode = passed ? 0 : 2
+          return
+        }
+      } else {
+        note(`[q2-lesson-names] skipped (Q2_ONLY=${Q2_ONLY})`)
+      }
+    }
+    // ----- /Q2 lesson names -----
+
     // ----- Signed-out checks -----
+    // ----- Q2B / MODE=focus-rings: scoped registration; another Q2 mode skips this whole block -----
+    {
+      const Q2B_mode = Q2B_qa.Q2B_MODE
+      const Q2B_only = getEnv('Q2_ONLY').trim().toLowerCase()
+      if (!Q2B_only || Q2B_only === Q2B_mode) {
+        const Q2B_ok = await Q2B_focusRingsCase({
+          browser, installNetworkGuard, record, note, redact, screenshot,
+          baseUrl, baseOrigin, outDir, target, email, password, isolated: Q2B_only === Q2B_mode,
+        })
+        if (!Q2B_ok) note(`[q2b:focus-rings] case reported a failure`)
+        if (Q2B_only === Q2B_mode) {
+          // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
+          await browser.close()
+          browser = null
+          const Q2B_failed = results.filter(r => !r.ok).length
+          process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          writeOutputs({
+            summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
+            q2Mode: Q2B_mode,
+          })
+          return
+        }
+      }
+    }
+    // ----- end Q2B registration -----
     {
       const scope = 'signed-out'
       // ----- Q2-C (MODE=menu-focus) invocation: before every existing step -----
