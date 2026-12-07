@@ -14,6 +14,7 @@ const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/use
 // Guard is per-context/page: checked via a Set of allowed pages, origin match, and exact pathname match.
 const allowedProgressPositionPages = new Set()
 const SAFETY_TEXT = 'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
+const CONSENT_CLOSED_TEXT = 'ההרשמה למחזור הבא תיפתח בקרוב'
 const FOOTER_TEXT_BASE = 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי'
 const LANDING_PATH = '/courses/masa-banishima'
 const CONSENT_PATH = LANDING_PATH + '/consent'
@@ -43,6 +44,14 @@ function hasFooterText(text) {
 
 // Q2-C / MODE=menu-focus: self-contained helper (no new packages, no app changes).
 const { Q2C_runMenuFocusCase } = require('./q2-menu-focus.cjs')
+function evaluateConsentCheck({ status, hasSafety, hasFooter, hasClosedNotice }) {
+  // Closed registration replaces the safety notice with the closed notice.
+  // A 200 GET and the footer are required in both states; non-200 always fails.
+  const ok = status === 200 && hasFooter && (hasClosedNotice || hasSafety)
+  let detail = `status=${status} safety=${hasSafety} footer=${hasFooter} closed=${hasClosedNotice}`
+  if (hasClosedNotice) detail += ok ? ' closed-state: OK' : ' closed-state: FAIL'
+  return { ok, detail }
+}
 
 function getEnv(name) {
   const v = process.env[name]
@@ -1168,6 +1177,7 @@ async function main() {
           finalPath: safeUrlPath(page.url()),
           hasSafety: text.includes(SAFETY_TEXT),
           hasFooter: hasFooterText(text),
+          hasClosedNotice: text.includes(CONSENT_CLOSED_TEXT),
         }
       }
       const landingShot = (urlPath) => path.join(outDir, `signed-out-landing-check-${urlPath.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'root'}.png`)
@@ -1204,8 +1214,9 @@ async function main() {
       try {
         const r = await loadAndRead(CONSENT_PATH)
         const shot = await screenshot(page, landingShot(CONSENT_PATH))
-        record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: r.status === 200 && r.hasSafety && r.hasFooter,
-          detail: `status=${r.status} safety=${r.hasSafety} footer=${r.hasFooter} final=${r.finalPath}`, shot })
+        const check = evaluateConsentCheck(r)
+        record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: check.ok,
+          detail: `${check.detail} final=${r.finalPath}`, shot })
       } catch (err) {
         record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: false, detail: redact(err.message) })
       }
