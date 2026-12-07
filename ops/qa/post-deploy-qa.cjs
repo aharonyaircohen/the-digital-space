@@ -6,6 +6,7 @@
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
+const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
 const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
@@ -13,6 +14,7 @@ const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/use
 // Guard is per-context/page: checked via a Set of allowed pages, origin match, and exact pathname match.
 const allowedProgressPositionPages = new Set()
 const SAFETY_TEXT = 'הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.'
+const CONSENT_CLOSED_TEXT = 'ההרשמה למחזור הבא תיפתח בקרוב'
 const FOOTER_TEXT_BASE = 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי'
 const LANDING_PATH = '/courses/masa-banishima'
 const CONSENT_PATH = LANDING_PATH + '/consent'
@@ -25,9 +27,30 @@ function isMarketingLandingPath(p) {
   return p === '/' || p === LANDING_PATH
 }
 
+// ----- Q2B / MODE=focus-rings case: self-contained runner, imported module -----
+const Q2B_qa = require('./q2-focus-rings.cjs')
+
+async function Q2B_focusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+  baseUrl, baseOrigin, outDir, target, email, password, isolated }) {
+  return Q2B_qa.Q2B_runFocusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+    baseUrl, baseOrigin, outDir, target, email, password, isolated })
+}
+// ----- end Q2B / MODE=focus-rings case -----
+
 function hasFooterText(text) {
   // Visible rendered text only; never accept a match in raw HTML/scripts/hidden markup.
   return text.includes(FOOTER_TEXT_BASE) || text.includes(FOOTER_TEXT_BASE + '.')
+}
+
+// Q2-C / MODE=menu-focus: self-contained helper (no new packages, no app changes).
+const { Q2C_runMenuFocusCase } = require('./q2-menu-focus.cjs')
+function evaluateConsentCheck({ status, hasSafety, hasFooter, hasClosedNotice }) {
+  // Closed registration replaces the safety notice with the closed notice.
+  // A 200 GET and the footer are required in both states; non-200 always fails.
+  const ok = status === 200 && hasFooter && (hasClosedNotice || hasSafety)
+  let detail = `status=${status} safety=${hasSafety} footer=${hasFooter} closed=${hasClosedNotice}`
+  if (hasClosedNotice) detail += ok ? ' closed-state: OK' : ' closed-state: FAIL'
+  return { ok, detail }
 }
 
 function getEnv(name) {
@@ -911,6 +934,24 @@ async function main() {
       args: ['--disable-dev-shm-usage'],
     })
 
+    // ----- Q2-C (MODE=menu-focus) scoped registration -----
+    // Declared before the network guard exists; invoked immediately after it is
+    // defined. A different Q2_ONLY value belongs to another merged Q2 PR, so this
+    // entire block is skipped (no contexts, no records, no steps).
+    let q2cInvoke = null
+    {
+      const q2cRequested = String(process.env.Q2_ONLY || '').trim().toLowerCase()
+      if (!q2cRequested || q2cRequested === 'menu-focus') {
+        q2cInvoke = async (q2cGuard) => {
+          await Q2C_runMenuFocusCase({
+            record, note, screenshot, redact,
+            installNetworkGuard: q2cGuard,
+            browser, baseUrl, outDir, target, landingPath: LANDING_PATH,
+          })
+        }
+      }
+    }
+
     const installNetworkGuard = async (context, scope) => {
       await context.route('**/*', (route) => {
         const req = route.request()
@@ -938,9 +979,104 @@ async function main() {
       })
     }
 
+    // ----- Q2 lesson names (delimited) -----
+    {
+      const Q2_ONLY = (process.env.Q2_ONLY || '').trim()
+      const runQ2LessonNamesCase = !Q2_ONLY || Q2_ONLY === 'lesson-names'
+      if (runQ2LessonNamesCase) {
+        try {
+          await runQ2LessonNames({
+            browser, baseUrl, baseOrigin, target, email, password, outDir,
+            record, note, attachErrorCollectors,
+            isolated: Q2_ONLY === 'lesson-names',
+            onBlocked: (msg) => blocked.push(redact(msg)),
+          })
+        } catch (err) {
+          record({ scope: 'q2-lesson-names', name: 'q2 lesson names case', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+        }
+        if (Q2_ONLY === 'lesson-names') {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
+          const failedCount = results.filter(r => !r.ok).length
+          const problemCount = problems.length
+          const passed = failedCount === 0 && problemCount === 0
+          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          if (problemCount) note(`problems: ${problems.join(' | ')}`)
+          writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
+          process.exitCode = passed ? 0 : 2
+          return
+        }
+      } else {
+        note(`[q2-lesson-names] skipped (Q2_ONLY=${Q2_ONLY})`)
+      }
+    }
+    // ----- /Q2 lesson names -----
+
     // ----- Signed-out checks -----
+    // ----- Q2B / MODE=focus-rings: scoped registration; another Q2 mode skips this whole block -----
+    {
+      const Q2B_mode = Q2B_qa.Q2B_MODE
+      const Q2B_only = getEnv('Q2_ONLY').trim().toLowerCase()
+      if (!Q2B_only || Q2B_only === Q2B_mode) {
+        const Q2B_ok = await Q2B_focusRingsCase({
+          browser, installNetworkGuard, record, note, redact, screenshot,
+          baseUrl, baseOrigin, outDir, target, email, password, isolated: Q2B_only === Q2B_mode,
+        })
+        if (!Q2B_ok) note(`[q2b:focus-rings] case reported a failure`)
+        if (Q2B_only === Q2B_mode) {
+          // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
+          await browser.close()
+          browser = null
+          const Q2B_failed = results.filter(r => !r.ok).length
+          process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          writeOutputs({
+            summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
+            q2Mode: Q2B_mode,
+          })
+          return
+        }
+      }
+    }
+    // ----- end Q2B registration -----
     {
       const scope = 'signed-out'
+      // ----- Q2-C (MODE=menu-focus) invocation: before every existing step -----
+      // Normal runs add this case alongside the old checks; isolated matching mode
+      // runs ONLY this case, closes the browser, writes outputs and exits here.
+      if (q2cInvoke) {
+        const q2cIsolated = String(process.env.Q2_ONLY || '').trim().toLowerCase() === 'menu-focus'
+        if (q2cIsolated && target !== 'staging') {
+          record({ scope: 'landing-nav-focus', name: 'Q2-C isolated mode guard', ok: false, detail: 'Q2_ONLY=menu-focus requires TARGET=staging' })
+        } else {
+          try {
+            await q2cInvoke(installNetworkGuard)
+          } catch (err) {
+            record({ scope: 'landing-nav-focus', name: 'Q2-C menu-focus case runner', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+          }
+        }
+        if (q2cIsolated) {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          const q2cFailed = results.filter(r => !r.ok).length
+          const q2cProblems = problems.length
+          const q2cPassed = q2cFailed === 0 && q2cProblems === 0
+          let outputOk = true
+          try {
+            note(`Q2-C isolated summary ${results.length - q2cFailed}/${results.length} checks passed, ${q2cProblems} problems`)
+            writeOutputs({
+              q2Only: 'menu-focus',
+              summary: { total: results.length, failed: q2cFailed, problems: q2cProblems, blocked: blocked.length, passed: q2cPassed },
+            })
+          } catch (err) {
+            outputOk = false
+            console.error(`Q2-C isolated output failed: ${redact(err && err.message ? err.message : String(err))}`)
+          }
+          process.exitCode = (outputOk && q2cPassed) ? 0 : 2
+          return
+        }
+      }
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', serviceWorkers: 'block' })
       await installNetworkGuard(ctx, scope)
 
@@ -1041,6 +1177,7 @@ async function main() {
           finalPath: safeUrlPath(page.url()),
           hasSafety: text.includes(SAFETY_TEXT),
           hasFooter: hasFooterText(text),
+          hasClosedNotice: text.includes(CONSENT_CLOSED_TEXT),
         }
       }
       const landingShot = (urlPath) => path.join(outDir, `signed-out-landing-check-${urlPath.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'root'}.png`)
@@ -1077,8 +1214,9 @@ async function main() {
       try {
         const r = await loadAndRead(CONSENT_PATH)
         const shot = await screenshot(page, landingShot(CONSENT_PATH))
-        record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: r.status === 200 && r.hasSafety && r.hasFooter,
-          detail: `status=${r.status} safety=${r.hasSafety} footer=${r.hasFooter} final=${r.finalPath}`, shot })
+        const check = evaluateConsentCheck(r)
+        record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: check.ok,
+          detail: `${check.detail} final=${r.finalPath}`, shot })
       } catch (err) {
         record({ scope, name: `safety+footer on ${CONSENT_PATH} (GET only)`, ok: false, detail: redact(err.message) })
       }

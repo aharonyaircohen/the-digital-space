@@ -258,11 +258,11 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         })
         const duration = formatDurationLabel(lesson.durationSeconds)
         const thumbnail = youtubeThumbnailUrl(lesson.videoId)
-        const ariaLabel = recordingAriaLabel(lesson.title, badge, duration)
+        const ariaLabel = recordingAriaLabel(lesson.title, badge, duration, { index: index + 1, current })
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
-              aria-label={badge || duration ? ariaLabel : undefined}
+              aria-label={ariaLabel}
               onClick={() => choose(lesson, fromDrawer)}
               sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
                 '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
@@ -275,18 +275,18 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                   width: 80, height: 45, flex: '0 0 auto', borderRadius: 0.75, objectFit: 'cover',
                   bgcolor: 'var(--paper-2)',
                 }} />}
-              <LessonNumber index={index + 1} />
+              <LessonNumber index={index + 1} />{' '}
               {done && <CheckMark />}
               <Typography component="span" sx={{ minWidth: 'min(100%, 8rem)', flex: '1 1 auto', overflowWrap: 'normal', wordBreak: 'normal', fontWeight: current ? 700 : 500 }}>
                 {lesson.title}
               </Typography>
-              {duration && <Typography component="span" variant="caption" color="text.secondary"
+              {duration && <>{' '}<Typography component="span" variant="caption" color="text.secondary"
                 sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                 {duration}
-              </Typography>}
-              {badge === 'in_progress' && <Chip component="span" size="small" label={recordingStateLabel(badge)} />}
-              {badge === 'new' && <Chip component="span" size="small" label={recordingStateLabel(badge)} />}
-              {current && <Chip component="span" size="small" label="שיעור נוכחי" aria-hidden />}
+              </Typography></>}
+              {badge === 'in_progress' && <>{' '}<Chip component="span" size="small" label={recordingStateLabel(badge)} /></>}
+              {badge === 'new' && <>{' '}<Chip component="span" size="small" label={recordingStateLabel(badge)} /></>}
+              {current && <>{' '}<Chip component="span" size="small" label="שיעור נוכחי" aria-hidden /></>}
             </ListItemButton>
           </CardContent>
         </Card>
@@ -363,6 +363,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1.25 }}>
           <Button variant="contained" size="large" disabled={!ready}
             sx={{
+              // The art behind this button is always dark, even on a light shell.
+              '--focus': 'var(--gold)', '--tds-focus-ring': 'var(--gold)',
               bgcolor: 'var(--paper)', color: 'var(--ink)', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
               '&:hover': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, #e4ece7)', color: 'var(--tds-lesson-disabled-ink, #41635b)' },
