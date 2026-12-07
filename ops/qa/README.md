@@ -8,6 +8,7 @@ Fixed, model-free post-deploy QA for the portal. This package replaces model-bas
 - Signed-out: `/api/health` is 200; `/api/health/deep` without token is refused (401 when configured); `/api/health/deep` with `Authorization: Bearer <HEALTH_TOKEN>` succeeds (prod: 200 + JSON status ok; staging: 200, or 503 only when JSON `status` is `degraded` because staging has no outbox cron; an absent `lastRun` alone does not pass).
 - Key pages load successfully and are screenshotted: `/`, `/courses/masa-banishima`, `/login`. For `/`, a signed-out 307 to `/learn` followed by a redirect to `/login` is expected: a final `/login` or `/auth` path with a successful load (final HTTP 200) counts as OK. If `/` ever stays on a marketing landing instead (200 on `/` or `/courses/masa-banishima`), that is also OK.
 - Landing/consent text split: on the main marketing page `/courses/masa-banishima` require the footer `עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי` (trailing period optional); the long safety notice is not required there and its absence does not fail that page. On the consent step `/courses/masa-banishima/consent` require BOTH the exact safety notice `הנשימה בעבודה הזו חזקה, ולפעמים עולות ממנה תחושות שלא ציפית להן. זו לא עבודה לכולם, נרשמים רק אם זה מרגיש לכם נכון.` and the footer. The consent page is checked with GET only: no form fill or submit, and `POST /courses/masa-banishima/consent/submit` remains blocked. Both pages are screenshotted.
+- Q2-C (`MODE=menu-focus`, `Q2_ONLY=menu-focus`): read-only, staging-only keyboard focus check of the marketing landing nav panel — 390px light/dark (Enter/Space open, Tab and Shift+Tab traversal, focus leaving the panel closes it without stealing focus, Escape and trigger keyboard close return focus) and 1280px light/dark (panel hidden, no overlay, no body scroll lock); screenshots named by theme and width; no login, no writes, no mocked playback. Isolated mode runs this case alone before every existing step and exits with its result.
 - Signed-out `/`: no safety/footer text is required when it redirects to login, but the page is still screenshotted. If it stays on a marketing landing, the footer is checked on that final page.
 - Signed-out `/learn` redirects to `/login` or `/auth`.
 - Signed-in (mobile 390x844 and desktop 1440x900, light and dark = 4 combinations): login, `/learn` loads, the theme radiogroup `role="radiogroup" aria-label="ערכת צבעים"` is visible/enabled, initial matches color scheme, clicking the target radio choice (`data-theme-mode` / `value` = raw `system|light|dark`) updates attr/choice/localStorage `tdspace-preview-theme`, reload persists. Duplicate groups (header/drawer) are handled by using the first visible enabled group. Screenshots for initial/toggle/reload.
@@ -33,14 +34,14 @@ This repo's `ops/qa` directory is a partial source, not a complete standalone pa
 
 **After merge, installing this updated runner + README into the existing `/srv/ops/qa` is REQUIRED (Kody). This task does not touch the installed VPS copy.** The old runner used `selectOption` on the removed native `<select aria-label="ערכת צבעים">`; it is not compatible with the current accessible 3-button radiogroup UI and must be replaced by this runner.
 
-Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. First back up that package, then copy only the updated runner and README into it. With this repository available on the VPS, run from the repository root:
+Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. First back up that package, then copy only the updated runner, its Q2 helper modules and the README into it. With this repository available on the VPS, run from the repository root:
 
 ```bash
 cp -a /srv/ops/qa "/srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)"
 cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/README.md /srv/ops/qa/
 ```
 
-These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata, wrapper, and installed dependencies/browsers. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest.
+These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata, wrapper, and installed dependencies/browsers. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest. The Q2 helper modules are plain CommonJS files (no new packages); `q2-menu-focus.cjs` implements the `MODE=menu-focus` case and is required by the runner at startup.
 
 Playwright is isolated under `/srv/ops/qa` (`node_modules` + `browsers`). `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers` but can be overridden.
 
@@ -70,7 +71,10 @@ The wrapper sources `QA_ENV_FILE` instead if set (for testing). It does not use 
 ```bash
 /srv/ops/qa/post-deploy-qa prod
 /srv/ops/qa/post-deploy-qa staging
+Q2_ONLY=menu-focus /srv/ops/qa/post-deploy-qa staging   # isolated Q2-C case only
 ```
+
+`Q2_ONLY=menu-focus` is staging-only (the exact staging origin or an http loopback); a different `Q2_ONLY` value is owned by another Q2 PR and this case is skipped entirely. Isolated mode closes the browser, writes `qa-report.json`/`qa-log.txt` and exits with the case result before any existing check runs.
 
 Over SSH:
 
