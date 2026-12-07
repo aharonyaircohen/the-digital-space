@@ -25,6 +25,16 @@ function isMarketingLandingPath(p) {
   return p === '/' || p === LANDING_PATH
 }
 
+// ----- Q2B / MODE=focus-rings case: self-contained runner, imported module -----
+const Q2B_qa = require('./q2-focus-rings.cjs')
+
+async function Q2B_focusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+  baseUrl, baseOrigin, outDir, target, email, password, isolated }) {
+  return Q2B_qa.Q2B_runFocusRingsCase({ browser, installNetworkGuard, record, note, redact, screenshot,
+    baseUrl, baseOrigin, outDir, target, email, password, isolated })
+}
+// ----- end Q2B / MODE=focus-rings case -----
+
 function hasFooterText(text) {
   // Visible rendered text only; never accept a match in raw HTML/scripts/hidden markup.
   return text.includes(FOOTER_TEXT_BASE) || text.includes(FOOTER_TEXT_BASE + '.')
@@ -939,6 +949,32 @@ async function main() {
     }
 
     // ----- Signed-out checks -----
+    // ----- Q2B / MODE=focus-rings: scoped registration; another Q2 mode skips this whole block -----
+    {
+      const Q2B_mode = Q2B_qa.Q2B_MODE
+      const Q2B_only = getEnv('Q2_ONLY').trim().toLowerCase()
+      if (!Q2B_only || Q2B_only === Q2B_mode) {
+        const Q2B_ok = await Q2B_focusRingsCase({
+          browser, installNetworkGuard, record, note, redact, screenshot,
+          baseUrl, baseOrigin, outDir, target, email, password, isolated: Q2B_only === Q2B_mode,
+        })
+        if (!Q2B_ok) note(`[q2b:focus-rings] case reported a failure`)
+        if (Q2B_only === Q2B_mode) {
+          // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
+          await browser.close()
+          browser = null
+          const Q2B_failed = results.filter(r => !r.ok).length
+          process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          writeOutputs({
+            summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
+            q2Mode: Q2B_mode,
+          })
+          return
+        }
+      }
+    }
+    // ----- end Q2B registration -----
     {
       const scope = 'signed-out'
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', serviceWorkers: 'block' })
