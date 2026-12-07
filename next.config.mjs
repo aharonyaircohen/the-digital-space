@@ -5,6 +5,18 @@ import { withPayload } from '@payloadcms/next/withPayload'
 
 import { appEnvironment, proofDistDir, readAppConfig } from './staging/environment.ts'
 
+// next.config.mjs is loaded by the Node CLI during `next build` and `next start`, so this assertion
+// aborts Next startup with a configuration error and a nonzero process exit when capture config is
+// unsafe. It does not promise to stop Next before its Ready banner or any brief listener bind:
+// Next 16 can log Ready (and briefly bind) before the config is loaded. Unset/empty is a true no-op:
+// nothing is imported and no new validation runs. instrumentation.ts also asserts the same guard at
+// Node runtime as defense in depth for the running server.
+const emailTransport = process.env.EMAIL_TRANSPORT
+if (emailTransport !== undefined && emailTransport !== '') {
+  const { assertCaptureBootConfig } = await import('./emails/capture.ts')
+  assertCaptureBootConfig()
+}
+
 if (appEnvironment() === 'production' || process.env.NODE_ENV === 'production') readAppConfig()
 
 const dsn = sentryDsn(process.env.SENTRY_DSN)

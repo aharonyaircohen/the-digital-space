@@ -20,6 +20,10 @@ export async function runWorker(
   emailConfigError: unknown,
   email: ReturnType<typeof readEmailConfig> | undefined,
   readers: WorkerReaders = {},
+  clock: () => Date = () => new Date(),
+  // Additive flag: the CLI sets it only for a nonempty EMAIL_TRANSPORT. Legacy email config
+  // errors keep their original behavior and are still reported after workOutbox.
+  failBeforeOutbox = false,
 ): Promise<void> {
   const runStart = process.hrtime.bigint()
   let status: 'ok' | 'failed' = 'ok'
@@ -27,6 +31,9 @@ export async function runWorker(
   // Mutable summary so a failure partway through still records partial counters and dryRun.
   const summary = {templates: {} as HeartbeatTemplates, dryRun: true, heldAsUnknown: 0}
   try {
+    // A capture-specific config error (nonempty EMAIL_TRANSPORT) fails before any reader or
+    // outbox work, but still records CONFIG_INVALID in the heartbeat below.
+    if (failBeforeOutbox && emailConfigError) throw new JobError('CONFIG_INVALID', 'config', emailConfigError)
     // Config parsing happens after the pool exists so a malformed config still records a failed
     // heartbeat instead of leaving the last successful run looking green until it expires.
     const {brevo, approval} = await jobStep('config', () => {
@@ -35,11 +42,12 @@ export async function runWorker(
       return {brevo, approval}
     })
     await workOutbox(pool, brevo, undefined, approval)
+    // Original behavior: an ordinary email config error is reported after the outbox has run.
     if (emailConfigError) throw new JobError('CONFIG_INVALID', 'config', emailConfigError)
     if (email?.enabled) {
-      const provider = emailProvider(email)
+      const provider = emailProvider(email, undefined, clock)
       summary.dryRun = provider.dryRun
-      await workEmails(pool, email, provider, new Date(), () => new Date(), {summary})
+      await workEmails(pool, email, provider, new Date(), clock, {summary})
       // Template keys and counts only; never recipients or content.
       console.log(JSON.stringify({time: new Date().toISOString(), event: 'course_emails_run', dryRun: summary.dryRun, templates: summary.templates}))
     }
@@ -58,10 +66,13 @@ export async function runWorker(
 }
 
 async function run() {
-  // Invalid email settings must not block the outbox (Grow approvals, Brevo sync); report after it runs.
+  // Only an explicit, nonempty capture transport fails before the outbox. Other email config
+  // errors keep the original after-outbox behavior (Grow approvals and Brevo sync still run).
   let email: ReturnType<typeof readEmailConfig> | undefined
   let emailConfigError: unknown
   try { email = readEmailConfig() } catch (error) { emailConfigError = error }
+  const transport = process.env.EMAIL_TRANSPORT
+  const failBeforeOutbox = emailConfigError !== undefined && transport !== undefined && transport !== ''
   // Without a usable PostgreSQL URL no heartbeat can be written, so this stays outside the
   // heartbeat boundary (runWorker) and is reported by runJob instead.
   const connectionString = await jobStep('config', () => {
@@ -72,7 +83,7 @@ async function run() {
     return connectionString
   })
   const pool = new pg.Pool({connectionString, connectionTimeoutMillis: 5000})
-  await runWorker(pool, emailConfigError, email)
+  await runWorker(pool, emailConfigError, email, {}, undefined, failBeforeOutbox)
 }
 
 // Only run the job when this file is executed directly, not when imported for testing.

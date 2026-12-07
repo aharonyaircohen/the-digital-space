@@ -22,6 +22,12 @@ Admins can add a normalized address to **רשימת חסימת מיילים** (`
 
 The `tdspace-outbox` cron (every 5 minutes) runs the email pass after the outbox. Delivery is at most once. Every run upserts a single `email_job_heartbeats` row (job `outbox`) with its start and finish time, `ok`/`failed` status, error code, dry-run flag and per-template counters. It stores no recipients or message content. `/api/health/deep` returns `lastRun`; in production it is non-ok when no run succeeded in the last 15 minutes, and `EMAIL_SENDING_ENABLED=false` does not relax that requirement. Staging has no outbox cron, so its deep health tolerates a null or stale `lastRun` and overdue outbox rows while still failing on database, migration, email-health, dead-row or storage problems. The admin dashboard shows a red Hebrew banner (`משימת המיילים לא רצה מאז …`) when the job is stale or the last run failed.
 
+### Capture transport (local/staging only)
+
+`EMAIL_TRANSPORT=capture` is an **explicit local or staging decision**, never a production setting. It writes one JSON file per rendered email under the absolute `EMAIL_CAPTURE_DIR` (directory `0700`, files `0600`, written via an exclusive temporary file renamed inside the same directory). Capture holds only synthetic content and synthetic recipients such as `capture-test@example.invalid`: do not put real learner data in it. **Nothing leaves the server** — no Brevo request, no fetch, no SMTP, no logging of recipients or content. A capture-specific config error (a nonempty `EMAIL_TRANSPORT` with invalid capture settings) fails the worker with `CONFIG_INVALID` before any reader or outbox work. Other, legacy email config errors keep their original behavior and are still reported after the outbox pass.
+
+Capture is validated when the config is read even if `EMAIL_SENDING_ENABLED=false` (disabled still sends nothing), at Node.js server boot, and at config load: unsafe capture config aborts Next startup with a configuration error and a nonzero process exit (Next 16 may log its Ready banner or briefly bind before the config loads, so no pre-listen/Ready guarantee is made). instrumentation.ts also asserts the same guard at Node runtime. It is refused when `APP_ENV=production`, and when `NODE_ENV=production` without an explicit `APP_ENV=local` or `APP_ENV=staging`. It is also refused with `EMAIL_PROVIDER=brevo`, any non-empty `BREVO_API_KEY`, or a missing/non-absolute `EMAIL_CAPTURE_DIR`; no provider credential is needed. When sending is enabled, `EMAIL_LINK_SECRET` and an HTTP(S) `SERVER_URL` are still required for signed unsubscribe links; HTTP is permitted for capture. A write failure is retried by the worker and reports only a fixed error code, never a path or content.
+
 ### Daily-email gate (requiresLesson)
 
 A daily email (key matching `/^day-[1-9]\d*$/`) or an email with `requiresLesson` set will be **held** until a released same-course lesson is available:
@@ -67,6 +73,8 @@ The migration's `down` refuses while any `email-sends` row or unsubscribe record
 | `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | Optional overrides. The defaults are the approved sender, "מסע בנשימה" <masa@gameofcreation.tech>. `gameofcreation.tech` must be authenticated in Brevo (DKIM and DMARC) before real sends. |
 | `EMAIL_REPLY_TO` | Optional override. The default is Aharon's general course mailbox, the.digital.reality.space@gmail.com. Set it to an empty value to send without a `replyTo` (replies then go to the sender address). The admin preview shows the sender and the reply-to (`reply-to: none` when empty). |
 | `EMAIL_ALLOWLIST` | Optional comma-separated test recipients. Everyone else is held back and sent to once it is removed, if their windows are still open. |
+| `EMAIL_TRANSPORT` | Unset/empty keeps log/Brevo behavior. `capture` is an explicit local/staging-only decision and writes synthetic emails to disk; refused in production. See [Capture transport](#capture-transport-localstaging-only). |
+| `EMAIL_CAPTURE_DIR` | Absolute directory for `capture` output; required and validated only when `EMAIL_TRANSPORT=capture`. |
 
 
 ## Test send

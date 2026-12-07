@@ -102,6 +102,7 @@ Standing policy from Aharon, 1.12.2026 07:29 Asia/Jerusalem, passed via Chief. I
 ### Emails must never go out from staging
 
 - `EMAIL_SENDING_ENABLED` must be `false` or unset. Unset defaults to `false` in `emails/config.ts`.
+- Capture (`EMAIL_TRANSPORT=capture` with an absolute `EMAIL_CAPTURE_DIR`) is an explicit staging/local decision only: it writes each rendered email as a synthetic JSON file (`0700` directory, `0600` files) on the server. Nothing leaves the server: no provider, no network call and no recipient/content logging. Never set it on production; config read and Node.js server boot refuse capture with `APP_ENV=production`, or with `NODE_ENV=production` unless `APP_ENV=local`/`staging` is explicit. Never put real learner data in captures. Disabled sending still sends nothing, and no Brevo credential is used or needed. See [Capture transport](../course-emails.md#capture-transport-localstaging-only).
 - `EMAIL_TEST_SEND_ENABLED` must stay unset or `false`.
 - Do not set `BREVO_API_KEY`, SMTP settings, or any other real email-provider credential on staging.
 - Do not add outbox or backup crons to staging. Without a sender credential and with sending disabled, the app must not deliver mail.
