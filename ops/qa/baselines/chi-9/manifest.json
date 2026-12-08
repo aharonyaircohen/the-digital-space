@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "timestamp": "2026-12-08T09:59:11.509Z",
+  "timestamp": "2026-12-08T10:16:14.611Z",
   "stagingCommitSha": "ce5636b30c291eb053d3c120c6d663ad11e9b759",
   "commitShaSource": "env",
   "commitShaRequired": true,
@@ -3082,8 +3082,8 @@
       "screenshot": "baseline/signed-out-course-preview-390-light.png",
       "screenshotKind": "fullPage",
       "png": {
-        "sha256": "f9b16638ad39ea225a984bf89262a4d87b4e26dc33333cf1eb2f18314f04f78f",
-        "bytes": 24551,
+        "sha256": "1cd31ea769d1b2f613de25666f463e551766867d544bb0a01bf0438b0ce7de43",
+        "bytes": 24536,
         "width": 390,
         "height": 844,
         "distinctColors": 80,
@@ -5417,8 +5417,8 @@
       "screenshot": "baseline/signed-in-preview-overview-390-light.png",
       "screenshotKind": "fullPage",
       "png": {
-        "sha256": "f9b16638ad39ea225a984bf89262a4d87b4e26dc33333cf1eb2f18314f04f78f",
-        "bytes": 24551,
+        "sha256": "1cd31ea769d1b2f613de25666f463e551766867d544bb0a01bf0438b0ce7de43",
+        "bytes": 24536,
         "width": 390,
         "height": 844,
         "distinctColors": 80,
@@ -12029,8 +12029,8 @@
       "screenshot": "baseline/signed-out-course-preview-1280-light.png",
       "screenshotKind": "fullPage",
       "png": {
-        "sha256": "cb63197ddee4d219cbac4ba67bfbe318b0346c432423cd68926747eb4c6a5403",
-        "bytes": 30407,
+        "sha256": "812df06fd345a2decf3c7e44fd7ee13b84abf44e184de6e5764f667371cbab99",
+        "bytes": 30427,
         "width": 1280,
         "height": 800,
         "distinctColors": 42,
