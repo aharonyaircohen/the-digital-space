@@ -214,3 +214,37 @@ Round 2 of the standalone module keeps the same invocation and safety contract a
 Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.
 
 - `preview-drafts.cjs` runs guarded read-only draft exclusion/preview checks (isolate with `MODE=preview-drafts`); optional `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft for regular-user exclusion; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a local fixture expectation. No readable draft enrollment produces explicit N/A/skip; no grants/enrollments are changed.
+
+### Capture readiness (CHI9-FLAKE)
+
+Every cell passes one shared readiness gate in `buildCapture`, before snapshot,
+privacy masking or screenshot persistence. `networkidle` alone does not establish
+client hydration. The gate uses Playwright `waitForFunction` (animation-frame
+polling, 15-second deadline) and requires all of:
+
+- An explicit root `data-light`/`data-dark` or `data-theme` matching the requested
+  theme; conflicting learner attributes and unresolved/OS-only themes are refused.
+- `document.fonts.status === 'loaded'`.
+- When visible theme controls exist, the requested `data-theme-mode` is checked
+  and controls are enabled. These are existing hydration-dependent app controls.
+- Visible submit controls are enabled (including fieldset/ARIA disabled state),
+  and visible busy/loading controls have cleared their state.
+
+There is no route exception or fixed readiness sleep. A condition timeout (or a
+failed readiness evaluation) yields `capture-error:readiness-timeout` for the cell
+and no screenshot. Browser error text is never included. Other route, privacy,
+masking, exclusion and manifest policies remain in force.
+
+Offline browser regression, using the existing VPS Playwright installation:
+
+```sh
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node ops/qa/visual-baseline-readiness.test.cjs
+```
+
+The local loopback fixture hydrates via its own delayed script. No test sleep is
+used: the persisted PNG must equal a condition-awaited ready rendering at
+390/1280, light/dark. Stuck fixtures must time out with zero screenshots/files.
+`READINESS_OUT_DIR` optionally retains synthetic PNGs for evidence; otherwise the
+test removes only its own temporary directory. `VB_MODULE` can select an extracted
+base module to prove the same regression fails before the fix. Run this browser
+check under the VPS packaging lock, alongside the existing masking browser check.

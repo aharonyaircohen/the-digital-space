@@ -354,6 +354,7 @@ function mockPage({ snapshot, picked = null, gotoUrls = [], currentUrl = STAGING
   let rewrote = false
   return {
     screenshotCalls,
+    waitForFunction: async () => ({ dispose: async () => {} }),
     locator: () => {
       const locator = { evaluateAll: async () => [], filter: () => locator, locator: () => locator }
       return locator
@@ -1192,6 +1193,7 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
         goto: async (url) => { state.currentUrl = String(url); return { status: () => 200 } },
         url: () => state.currentUrl,
         waitForLoadState: async () => {},
+        waitForFunction: async () => ({ dispose: async () => {} }),
         waitForResponse: async (predicate) => predicate(postResponse) ? postResponse : (predicate(learnResponse) ? learnResponse : null),
         waitForURL: async () => {},
         waitForTimeout: async () => {
@@ -1312,6 +1314,7 @@ test('a second signed-out newPage failure after first capture keeps 44 unique ce
         goto: async (url) => { state.currentUrl = String(url); return { status: () => 200 } },
         url: () => state.currentUrl,
         waitForLoadState: async () => {},
+        waitForFunction: async () => ({ dispose: async () => {} }),
         waitForResponse: async (predicate) => predicate(postResponse) ? postResponse : (predicate(learnResponse) ? learnResponse : null),
         waitForURL: async () => {},
         waitForTimeout: async () => {
@@ -1960,4 +1963,30 @@ test('manifest describes account name masking without the obsolete demo-name req
   assert.ok(accountPages.every((page) => /names are masked before screenshot persistence/.test(page.reason)))
   assert.ok(manifest.pages.every((page) => !Object.hasOwn(page, 'requiresDemoViewerName')))
   assert.ok(vb.PAGE_SPECS.every((page) => !Object.hasOwn(page, 'requiresDemoViewerName')))
+})
+
+test('shared readiness wait uses a bounded condition and sanitizes failures', async () => {
+  const calls = []
+  await vb.waitForCaptureReady({ waitForFunction: async (...args) => {
+    calls.push(args)
+    return { dispose: async () => calls.push('disposed') }
+  } }, 'dark', 1234)
+  assert.deepEqual(calls, [[vb.captureReadyInPage, 'dark', { timeout: 1234, polling: 'raf' }], 'disposed'])
+  await assert.rejects(vb.waitForCaptureReady({ waitForFunction: async () => { throw Error('PRIVATE_FIXTURE') } }, 'light'),
+    { code: 'readiness-timeout', message: 'readiness-timeout' })
+  assert.equal(vb.safeCaptureErrorReason({ code: 'readiness-timeout' }), 'capture-error:readiness-timeout')
+})
+
+test('readiness failure stops the shared capture before snapshot, masking or persistence', async () => {
+  const page = mockPage({ snapshot: makeSnapshot() })
+  page.waitForFunction = async () => { throw Error('PRIVATE_FIXTURE') }
+  page.evaluate = async () => assert.fail('must not inspect or capture an unready page')
+  const entry = { ...entryFor('signed-out-login'), pageKey: 'synthetic-timeout' }
+  await assert.rejects(captureFrom({ page, entry }), { code: 'readiness-timeout' })
+  const result = await vb.capturePage({ ctx: mockCtx({ page }), entry, baseUrl: STAGING, baseOrigin: STAGING,
+    expectedEmail: TEST_EMAIL, outDir: testOutDir, screenshotKind: 'fullPage', note: () => {}, scope: 'baseline' })
+  assert.deepEqual(result.reasons, ['capture-error:readiness-timeout'])
+  assert.equal(result.screenshot, null)
+  assert.equal(page.screenshotCalls.length, 0)
+  assert.equal(fs.existsSync(path.join(testOutDir, 'baseline/synthetic-timeout-390-light.png')), false)
 })
