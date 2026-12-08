@@ -9,7 +9,7 @@ const crypto = require('node:crypto')
 const zlib = require('node:zlib')
 const { PUBLIC_NAME_MARKERS, captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
-const { loadAdminCredentials, loginAdmin } = require('./visual-baseline-admin.cjs')
+const { loadAdminCredentials, loginAdmin, inspectOverviewInPage } = require('./visual-baseline-admin.cjs')
 
 const MODE = 'visual-baseline'
 const SCHEMA_VERSION = 1
@@ -1499,6 +1499,9 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     baseOrigin,
   })
   const preReasons = []
+  const adminOverview = entry.requiresAdminDashboard
+    ? await page.evaluate(inspectOverviewInPage).catch(() => null) : null
+  if (entry.requiresAdminDashboard && adminOverview?.ok !== true) preReasons.push('admin-overview-layout')
   // Every rendered email, including unexpected identities, requires a live mask.
   // The shared helper proves the region before returning any bytes.
   // Function scope: the report's screenshot field needs this even when the
@@ -1566,6 +1569,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     storedTheme: snap.stored,
     cookieTheme: snap.cookie,
     adminScreen: snap.adminScreen,
+    ...(entry.requiresAdminDashboard ? { adminOverview } : {}),
     loginDiagnostics: loginDiagnostics ? JSON.parse(JSON.stringify(loginDiagnostics)) : null,
     guardOwner: 'none',
     guardBlocked: 0,

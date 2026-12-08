@@ -1208,6 +1208,7 @@ test('a successful mocked staging run emits exactly 48 capture records with the 
         on: () => {},
         close: async () => {},
         evaluate: async (fn) => {
+          if (fn.name === 'inspectOverviewInPage') return {ok: true}
           if (String(fn).includes("fetch('/admin/api/users/login'")) { state.admin = true; return 200 }
           if (fn === vb.snapshotInPage) {
             const u = new URL(state.currentUrl)
