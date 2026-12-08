@@ -10,7 +10,7 @@ mkdir -p "$out"
 if [[ ${CHI9_COLORS_LOCKED:-} != 1 ]]; then
   CHI9_COLORS_LOCKED=1 flock -w 3600 /run/lock/vps-backup-packaging.lock bash "$0" "$@"
   rc=$?
-  printf 'exit=%s result=offline hero and results browser QA completed\n' "$rc" > "$out/browser.status"
+  printf 'exit=%s result=offline hero, results and practice browser QA completed\n' "$rc" > "$out/browser.status"
   exit "$rc"
 fi
 clock_local=$(TZ=Asia/Jerusalem date +%H%M)
@@ -18,4 +18,5 @@ clock_local=$(TZ=Asia/Jerusalem date +%H%M)
 export NODE_PATH=/srv/ops/qa/node_modules
 export PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
 node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/hero" > "$out/hero.log" 2>&1 || exit $?
-node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/results" "$repo/ops/qa/chi9-results-fixture.html" > "$out/results.log" 2>&1
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/results" "$repo/ops/qa/chi9-results-fixture.html" > "$out/results.log" 2>&1 || exit $?
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/practice" "$repo/ops/qa/chi9-practice-fixture.html" > "$out/practice.log" 2>&1

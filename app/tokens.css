@@ -17,7 +17,7 @@
   --marketing-hero-start:#21372d; --marketing-hero-mid:#14221d; --marketing-hero-end:#101b18;
   --marketing-hero-heading:#c9d9bf; --marketing-hero-questions:#d5ddd3; --marketing-hero-copy:#c3cec2;
   --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
-  /* Evidence and results keep independent palettes; light label/pin overrides remain in design.css. */
+  /* Evidence and results keep independent palettes; shared marker rules retain their cascade in design.css. */
   --marketing-evidence-border:#789184;
   --marketing-evidence-copy:#c3cec2;
   --marketing-results-surface:#f0eadc;
@@ -35,6 +35,10 @@
   --marketing-results-track:#e0e3d9;
   --marketing-results-value:#29463a;
   --marketing-results-source-hover:#843e2b;
+  /* Paper-section markers share their role; practice art keeps its own palette. */
+  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:#20332a; --marketing-practice-border:#51685a;
+  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -55,6 +59,10 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Paper-section markers share their role; practice art keeps its own palette. */
+  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:var(--paper); --marketing-practice-border:#51685a;
+  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
   /* Explicit results mappings include roles whose colors are constant across themes. */
   --marketing-evidence-border:#789184;
   --marketing-evidence-copy:#c3cec2;
