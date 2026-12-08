@@ -33,6 +33,13 @@ function decodeCssEscapes(value) {
   })
 }
 
+// Shared by stylesheet declarations and TS/TSX string values. SVG paint-server URLs
+// identify resources rather than colors (including IDs that happen to look like hex).
+export function hasRawColorValue(value) {
+  const decoded = decodeCssEscapes(value)
+  return rawColor.test(decoded.replace(/url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)/gi, ''))
+}
+
 // Inspect declaration values, never selectors such as #abc or #details.
 export function literalColorDeclarations(css) {
   const counts = {}
@@ -40,7 +47,7 @@ export function literalColorDeclarations(css) {
   function visit(nodes, context = []) {
     for (const node of nodes) {
       if (node.type === 'decl') {
-        if (!rawColor.test(decodeCssEscapes(node.children))) continue
+        if (!hasRawColorValue(node.children)) continue
         const declaration = node.value.replace(/;$/, '')
         const key = `${context.join(' ').trim().replace(/\s+/g, ' ')} { ${declaration} }`
         counts[key] = (counts[key] ?? 0) + 1
