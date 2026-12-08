@@ -64,4 +64,23 @@ async function loginAdmin({ ctx, baseOrigin, credentials, checkRequest, navigate
     if (page) await page.close().catch(() => {})
   }
 }
-module.exports = { ADMIN_ENV_FILE, loadAdminCredentials, adminIdentity, loginAdmin }
+// Browser-side geometry only: never return course titles, links or cell values.
+function inspectOverviewInPage() {
+  const fields = document.querySelectorAll('[data-course-overview="compact"]')
+  if (fields.length !== 1) return { ok: false, present: false }
+  const el = fields[0]
+  const rect = el.getBoundingClientRect()
+  const parent = el.parentElement.getBoundingClientRect()
+  const style = window.getComputedStyle(el)
+  const contained = rect.width > 0 && rect.left >= parent.left - 1 && rect.right <= parent.right + 1
+  const scrollable = style.overflowX === 'auto' || style.overflowX === 'scroll'
+  const keyboardReachable = el.tabIndex >= 0
+  const table = el.querySelector('table')
+  const columns = table ? table.querySelectorAll('thead th[scope="col"]').length : 0
+  const ready = el.getAttribute('aria-busy') !== 'true' && !el.querySelector('[role="alert"], [role="status"]')
+  return { ok: contained && scrollable && keyboardReachable && ready && (!table || columns === 10),
+    present: true, contained, scrollable, keyboardReachable, ready, columns,
+    clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }
+}
+
+module.exports = { ADMIN_ENV_FILE, loadAdminCredentials, adminIdentity, loginAdmin, inspectOverviewInPage }

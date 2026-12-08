@@ -15,6 +15,9 @@ const name = 'Synthetic Operator'
 async function run() {
   const outDir = process.env.ADMIN_FIXTURE_OUT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-admin-'))
   fs.mkdirSync(path.join(outDir, 'baseline'), { recursive: true })
+  const { loadCourseOverview } = await import('../../tests/helpers/course-overview-render.mjs')
+  const { emptyCourse } = await import('../../admin/course-overview.ts')
+  const overview = loadCourseOverview().render('CompactCourseOverviewList', {courses: [emptyCourse(42, 'Synthetic course')]})
   const writes = []
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
@@ -38,10 +41,10 @@ async function run() {
     const authenticated = String(req.headers.cookie || '').includes('payload-token=synthetic-fixture')
     res.setHeader('Content-Type', 'text/html')
     res.end(`<!doctype html><html><head><title>Synthetic fixture</title><style>
-      body{margin:0;font:20px Arial;background:#fff;color:#222}html[data-theme=dark] body{background:#222;color:#eee}
+      *{box-sizing:border-box}body{margin:0;font:20px Arial;background:#fff;color:#222}html[data-theme=dark] body{background:#222;color:#eee}
       .dashboard{padding:20px}p{margin:20px 0}input{width:200px}h1{font-size:24px}
       </style></head><body>${url.pathname === '/admin' && authenticated
-        ? `<main class="dashboard"><h1>Dashboard</h1><p class="account__name">${name}</p><p>${email}</p><p>other-synthetic@example.invalid</p><input value="private fixture value"><p>Safe layout content</p></main>`
+        ? `<main class="dashboard"><h1>Dashboard</h1><p class="account__name">${name}</p><p>${email}</p><p>other-synthetic@example.invalid</p><input value="private fixture value"><p>Safe layout content</p>${overview}</main>`
         : '<form><input name="email"><input type="password"></form>'}
       <script>document.documentElement.setAttribute('data-theme',localStorage.getItem('theme')||'light');</script></body></html>`)
   })
@@ -91,7 +94,22 @@ async function run() {
         assert.ok(capture.screenshot, 'authenticated dashboard must produce a masked capture')
         assert.deepEqual(fs.readFileSync(path.join(outDir, capture.screenshot)), approvedBytes)
         assert.equal(capture.adminScreen, 'dashboard')
+        assert.equal(capture.adminOverview.ok, true)
         captures.push(capture)
+        const brokenPage = await originalNewPage()
+        const brokenResponse = await brokenPage.goto(origin + '/admin')
+        await brokenPage.locator('[data-course-overview]').evaluate(el => {el.style.minInlineSize = '2000px'})
+        let brokenScreenshots = 0
+        brokenPage.screenshot = async () => {brokenScreenshots++; throw new Error('must never capture')}
+        const brokenEntry = {...entry, pageKey: 'broken-overview'}
+        const broken = await vb.buildCapture({page: brokenPage, response: brokenResponse, entry: brokenEntry,
+          expectedEmail: email, sensitiveValues: identity.sensitiveValues, outDir, screenshotKind:'fullPage',
+          consoleErrorCount: () => 0, q2b: require('./q2-focus-rings.cjs'), baseOrigin: origin})
+        assert.ok(broken.preReasons.includes('admin-overview-layout'))
+        assert.equal(broken.screenshot, null)
+        assert.equal(brokenScreenshots, 0)
+        assert.equal(fs.existsSync(path.join(outDir, 'baseline', `broken-overview-${entry.width}-${entry.theme}.png`)), false)
+        await brokenPage.close()
         // A rendered sensitive label with invalid geometry must stop before screenshot.
         const page = await originalNewPage()
         const response = await page.goto(origin + '/admin')

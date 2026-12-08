@@ -259,3 +259,48 @@ used: the persisted PNG must equal a condition-awaited ready rendering at
 test removes only its own temporary directory. `VB_MODULE` can select an extracted
 base module to prove the same regression fails before the fix. Run this browser
 check under the VPS packaging lock, alongside the existing masking browser check.
+
+### Admin course overview responsive regression
+
+The shared application fieldset resets native `min-inline-size:min-content` and
+constrains its maximum inline size. Wide tables scroll inside that keyboard
+focusable, legend-named group, including RTL; the document must fit its viewport.
+Loading fieldsets expose `aria-busy` to the shared capture-readiness gate.
+
+All four authenticated admin dashboard cells (390/1280, light/dark) additionally
+inspect the stable `[data-course-overview="compact"]` group before capture:
+exactly one visible group must fit its parent, retain internal horizontal
+scrolling, be keyboard reachable, finish loading without an alert, and retain all
+ten table headers when populated. Failure is `admin-overview-layout`, with no PNG.
+Only geometry/counts/booleans are reported. Empty successful lists remain valid.
+The existing document-overflow, admin identity, learner-denial and privacy checks
+still apply. No additional application writes or credentials are required.
+
+Run from the repository root under the VPS packaging lock, outside the backup
+window, with the existing installed Playwright (no package/browser installation):
+
+```sh
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+  node ops/qa/course-overview-layout.test.cjs
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+  node ops/qa/visual-baseline-admin.test.cjs
+```
+
+The first test renders the actual TSX using the shared test renderer in
+`tests/helpers/course-overview-render.mjs`, then measures 390/1280 light/dark
+populated, long-title, empty, error, full-card and loading cases. It blocks every
+network request, checks native keyboard scrolling and reaches both table edges;
+negative mutations exercise the admin geometry gate. `OVERVIEW_OUT_DIR` optionally
+retains four synthetic screenshots and geometry JSON. `OVERVIEW_SOURCE` selects an
+extracted base TSX for red/green reproduction. No live data or
+credentials enter this test. The loopback admin fixture uses that same real
+component and proves layout failures refuse PNG persistence. Run these tests from
+the checkout, not a partial installed copy lacking application/test sources.
+
+After fresh review, CI and deploy, run the existing full visual-baseline matrix
+twice and require all four admin cells plus all 44 existing cells to pass. Retain
+shared name/email/input masking: the 16 login/consent/account/purchase-thanks
+width/theme hash changes diagnosed after PR #215 reflect intentional opaque
+privacy masks. Each needs explicit fresh review/baseline acceptance with its
+provenance; the responsive fix does not restore old hashes. Historical baselines
+must remain immutable. No baseline is updated by these regression tests.
