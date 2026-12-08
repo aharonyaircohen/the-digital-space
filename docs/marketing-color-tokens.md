@@ -35,3 +35,5 @@ Offline chrome/state QA runs the same fixture with design.css alone and with con
 ## Learner artwork
 
 `--learner-ripple-*` owns the course-card CSS ripple; `--learner-stillness-*` owns the matching public and synthetic preview SVG palette. `--learner-video-placeholder` independently owns the player backdrop. All have explicit identical default/light mappings; shell colors do not define artwork semantics. Gradient positions, alpha hex, SVG stop opacity and stroke opacity stay at their consumer declarations. The empty-allowlist guard covers all four migrated files. Offline QA renders these actual components with synthetic copy; no video is mounted in a live app or played.
+
+The learner guard parses TS/TSX string and template values with the existing TypeScript dependency and uses the shared CSS raw-color detector, including named/modern/escaped colors. Comments, identifiers, contextual keywords and SVG paint-server URLs do not count as color literals.
