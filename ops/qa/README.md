@@ -102,3 +102,32 @@ Exit codes: `0` all checks passed, `2` check failures, `1` crash.
 ## Healthchecks hook
 
 If `HC_PING_URL` is set in the env file, the wrapper pings it on success or `${HC_PING_URL}/fail` on failure. Curl's stdout and stderr are both discarded, so the URL is never printed on success or failure; only `healthchecks ping: ok|failed|skipped` is logged. A ping failure does not change the QA exit code, which comes only from the node script.
+
+## Q3 / account-name — standalone disposable-local E2E (append)
+
+`ops/qa/q3-account-name.cjs` is a NEW standalone module. It is NOT required by `post-deploy-qa.cjs`; the default post-deploy runner and all existing QA modules are unchanged. It must be installed separately by the parent into `/srv/ops/qa` (`cp ops/qa/q3-account-name.cjs /srv/ops/qa/`) and invoked directly. It is the only QA case that intentionally writes learner data.
+
+### Safety contract
+
+- Requires `Q3_ONLY=account-name`, `Q3_DISPOSABLE_LOCAL=1`, and an `http` loopback `BASE_URL` (`localhost` or `127.0.0.1`, normalized to `localhost` because the built Next server normalizes request URLs). Any other origin — staging, prod, HTTPS, remote — aborts before the browser launches. This case NEVER runs against staging/prod.
+- Own headless Chromium instance (no `connectOverCDP`, no Chrome ports 9222/9223). Playwright is loaded from the installed `/srv/ops/qa/node_modules` (`NODE_PATH` may be set); `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers`. Service workers are blocked.
+- Per-context network guard: same-origin GET/HEAD/OPTIONS only; POST permitted only to `/auth/test-login` and `/account/name`; all remote calls and all other mutations are aborted and recorded by method+path only.
+- No email/password is printed or written to the report; screenshots mask the email value locator (`[data-testid="account-email-value"]`). Only synthetic Hebrew/Latin names are written.
+- The exact original stored name is read from the prefilled input, a no-op preflight write through the same endpoint proves it can be restored, and the original value is restored in `finally` on every path where it was read — even on failure — then verified on reload. A restore failure fails the run.
+
+### Invoke (parent only, disposable local stack)
+
+```bash
+Q3_ONLY=account-name Q3_DISPOSABLE_LOCAL=1 \
+BASE_URL=http://localhost:8963 \
+OUT_DIR=/srv/ops/qa/runs/q3-account-name \
+Q3_TEST_EMAIL='<disposable test learner>' Q3_TEST_PASSWORD='<disposable password>' \
+NODE_PATH=/srv/ops/qa/node_modules \
+node /srv/ops/qa/q3-account-name.cjs
+```
+
+`OUT_DIR` receives screenshots (`q3-account-name-<step>-<light|dark>-<390|1280>.png`) and `q3-account-name-report.json` with one record per step, viewport and theme plus blocked-request metadata. Exit codes: `0` all steps passed, `2` any step/restore failed or a precondition was missing. A non-matching `Q3_ONLY` writes a skipped report and makes no requests.
+
+### Results
+
+Not run in the implementation sandbox (code-only; no browser, no local stack, no credentials). The parent owns installation, the real disposable-local browser run, before/after screenshots at 390/1280 in light/dark, and independent review.

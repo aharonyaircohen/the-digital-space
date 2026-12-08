@@ -1,0 +1,27 @@
+# WRITER.md — Q3 editable own display name on /account
+
+- Writer: `opencode` / `hy4-flash-free` (OpenCode).
+- Round: implementation round 1. Base commit `d7ebe15a2b5d00ddaa25149117e9d9cc6232f402`.
+- Classification: **TWO-WAY** (code + tests in this sandbox; real browser proof, CI, builds, PR and independent review belong to the parent). Diagnosis was read-only from the first step; no remote data, no database, no deploy, no messages/email, no installs, no commits.
+
+## What changed
+
+- `app/(learner)/_components/account-name-validation.ts` (new, pure TS): single source of truth for both client and server. Refuses control characters before any ASCII-space trim/collapse, trims only U+0020, counts Unicode code points 1–60, permits explicit Hebrew letters (U+05D0–U+05EA, never a blanket `\p{Script=Hebrew}`), Latin letters via `\p{Script=Latin}` + `Alphabetic`, spaces, hyphen, apostrophe and geresh/gershayim only between letters. Diacritics only on a permitted base of the same script; digits, markup, emoji, other scripts, C1/C0 controls and unknown types rejected. Admin `name` field `maxLength: 120` unchanged.
+- `auth/account-name.ts` (new): executable handler with `auth`/`update` dependency seams. Exact-Origin CSRF (`payload.config.serverURL || new URL(request.url).origin`, missing Origin rejected), `payload.auth({ headers: request.headers })`, learner-role and not-disabled check, body must be an object with exactly one key `name`, validator, then a single `payload.update({ collection: 'users', id: user.id, data: { name }, overrideAccess: true, depth: 0 })`. No body spreading, no client id, no role/email write, no logging, `Cache-Control: no-store`, generic Hebrew errors, 401/403/400/405/500 statuses. Admin sessions and disabled learners cannot write.
+- `app/account/name/route.ts` (new): thin `getPayload` + `POST` wrapper, `runtime = 'nodejs'`.
+- `app/(learner)/_components/account-name-editor.tsx` (new, client island): view → edit with prefilled `TextField`, save/cancel, label/help, always-present `role="alert" aria-live="assertive"` region wired through `aria-describedby`, keyboard focus into the input and back to the edit control, 44px controls, RTL/light/dark via the existing MUI theme, POST `/account/name` then `router.refresh()` so `/account`, header and mobile drawer (all `loadLearnerNav`/`displayName`) see fresh server data. No email input.
+- `app/(learner)/account/page.tsx`: remains a server component; loaders/progress/help/logout unchanged; name card now hosts the editor, email stays read-only `dir="ltr"`, email value gets a mask/test selector. Comments updated from "read-only" to the dedicated-route design.
+- `app/(learner)/_components/account-copy.ts`: obsolete read-only comment replaced; minimal Hebrew editor strings + validation error messages added; existing strings kept. Comment still states email is read-only and users collection update access stays admin-only.
+- Tests: `tests/account-name-validation.test.mjs` (matrix incl. Hebrew/Latin/mixed/trim/empty/61/`<b>`/emoji/Cyrillic/malformed punctuation/control/unknown type and no blanket Hebrew script property), `tests/account-name-update.test.mjs` (executable handler with fake payload/session/seams: auth, CSRF, no Origin, only own id, email injection, invalid input, update error, admin refusal, route wiring, admin-only collection access), and `tests/account-page.test.mjs` updated to editor behavior with an explicit edit-control regression while retaining email read-only/admin-only assertions.
+- `ops/qa/q3-account-name.cjs` (new, standalone, isolated): `Q3_ONLY=account-name`, `Q3_DISPOSABLE_LOCAL=1`, http loopback only, own browser, service workers blocked, same-origin GET/HEAD/OPTIONS + POST only `/auth/test-login` and `/account/name`, 390/1280 × light/dark with both theme stores set before navigation, masked email screenshots, synthetic names, view/edit/saved/error/restored screenshots, header + drawer verification without reload, reload persistence, cancel and invalid/CSRF/auth negatives, original-name restore in `finally`, JSON report per step/viewport/theme, nonzero exit on failure. No changes to other QA modules or the default runner.
+- `ops/qa/README.md`: append-only section with invocation, safety contract and results status.
+
+## Test / proof notes (honest status)
+
+- No tests were executed in this sandbox: the sandbox runs Node `v22.22.1` built **without** TypeScript support (`ERR_NO_TYPESCRIPT` even with `--experimental-strip-types`), while `package.json` pins Node `24.22.3` and the repo's `node --test tests/*.test.mjs` relies on that. No dependencies were installed. I have NOT claimed that tests, lint, typecheck, CI or browser runs passed.
+- Parent owns: `npm ci` if needed, `npm run test:unit`, `npm run lint`, `npm run typecheck`, build/CI, real disposable-local browser QA with the standalone module, before/after screenshots, PR and a FRESH independent Codex review (the builder does not review its own work).
+- The QA module is deliberately not wired into post-deploy QA and contains no credentials; the parent supplies disposable test credentials at invocation time. Verified by inspection only: no browser, no stack and no network mutation were available here.
+
+## Team rule
+
+Heard and respected: no email/message to anyone outside the team, no purchase, publication, deletion (other than task scratch), deploy or migration was performed; no external request was made and no bot was delegated to.
