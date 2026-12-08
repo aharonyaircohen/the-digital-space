@@ -98,9 +98,14 @@ export function AccountNameEditor({ initialName }: { initialName: string }) {
   }
 
   return <Stack spacing={1} sx={{ maxWidth: { xs: '100%', sm: 420 }, mt: 0.5 }}>
+    {/* Static label above the field, as in the portal's other forms: MUI's
+        floating/notched label used to sit on the outlined input's top border. */}
+    <Typography component="label" htmlFor="account-name-input" sx={{
+      display: 'block', fontSize: 'var(--fs-body)', lineHeight: 'var(--lh-body)',
+      fontWeight: 700, color: 'text.primary',
+    }}>{copy.inputLabel}</Typography>
     <TextField
       id="account-name-input"
-      label={copy.inputLabel}
       value={value}
       onChange={event => { setValue(event.target.value); setError(null) }}
       error={Boolean(error)}

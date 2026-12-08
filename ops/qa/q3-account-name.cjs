@@ -15,11 +15,14 @@ const NAME_CARD = '[data-testid="account-name-card"]'
 const VALUE = '[data-testid="account-name-value"]'
 const EDIT = '[data-testid="account-name-edit"]'
 const INPUT = '#account-name-input'
+const LABEL = 'label[for="account-name-input"]'
+const OUTLINE = '.MuiOutlinedInput-notchedOutline'
 const SAVE = '[data-testid="account-name-save"]'
 const CANCEL = '[data-testid="account-name-cancel"]'
 const FEEDBACK = '[data-testid="account-name-feedback"]'
 const EMAIL_VALUE = '[data-testid="account-email-value"]'
 const API_TIMEOUT_MS = 15000
+const GEOMETRY_TOLERANCE_PX = 0.5
 
 const report = {
   mode: MODE,
@@ -42,6 +45,52 @@ function record({ step, viewport = '-', theme = '-', ok, detail = '', shot = nul
     detail: String(detail).slice(0, 400), shot,
   })
   if (!ok) report.ok = false
+}
+
+/** A missing, non-numeric or degenerate rect is a failure, never a pass. */
+function validBox(box) {
+  if (!box || typeof box !== 'object') return false
+  return ['top', 'right', 'bottom', 'left'].every(key =>
+    typeof box[key] === 'number' && Number.isFinite(box[key]))
+    && box.right > box.left && box.bottom > box.top
+}
+
+/**
+ * Pure geometry helper for the name editor's label. The visible top border of
+ * an outlined MUI field is the notched-outline fieldset, NOT the inner input
+ * element: its `top` is the line a floating label used to cross. Failure is
+ * horizontal overlap with that fieldset combined with a vertical crossing of
+ * its top line. Sub-pixel tolerance absorbs fractional layout values.
+ */
+function labelClearsBorder(label, outline, tolerance = GEOMETRY_TOLERANCE_PX) {
+  if (!Number.isFinite(tolerance) || tolerance < 0) return false
+  if (!validBox(label) || !validBox(outline)) return false
+  const overlapsX = label.right > outline.left + tolerance && label.left < outline.right - tolerance
+  const crossesTopLine = label.bottom > outline.top + tolerance
+  return !(overlapsX && crossesTopLine)
+}
+
+/** Measure in the browser once per edit session and record a QA step. */
+async function checkLabelClearOfBorder(page, viewportLabel, theme) {
+  const boxes = await page.evaluate(([labelSelector, inputSelector, outlineSelector]) => {
+    const label = document.querySelector(labelSelector)
+    const input = document.querySelector(inputSelector)
+    const root = input ? input.closest('.MuiOutlinedInput-root') : null
+    const outline = root ? root.querySelector(outlineSelector) : null
+    if (!label || !outline) return null
+    const box = element => {
+      const rect = element.getBoundingClientRect()
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left }
+    }
+    return { label: box(label), outline: box(outline) }
+  }, [LABEL, INPUT, OUTLINE])
+  const clear = boxes ? labelClearsBorder(boxes.label, boxes.outline) : false
+  const labelBottom = boxes ? boxes.label.bottom.toFixed(1) : '-'
+  const outlineTop = boxes ? boxes.outline.top.toFixed(1) : '-'
+  record({ step: 'label-clear-of-border', viewport: viewportLabel, theme, ok: clear,
+    detail: `label-bottom=${labelBottom}px outline-top=${outlineTop}px tolerance=${GEOMETRY_TOLERANCE_PX}px` +
+      (clear ? '' : ' (overlap or missing geometry)') })
+  return clear
 }
 
 function safePath(rawUrl) {
@@ -352,6 +401,9 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
     if (prefilled !== originalName) throw new Error('prefill-mismatch')
     record({ step: 'edit-prefilled', viewport: viewportLabel, theme: scheme, ok: true,
       detail: 'input matches stored name' })
+    // Regression: the label must sit above the outlined input's top border.
+    // Recorded as a step, never thrown, so screenshots and restoration proceed.
+    await checkLabelClearOfBorder(page, viewportLabel, scheme)
     record({ step: 'account-edit', viewport: viewportLabel, theme: scheme, ok: true,
       shot: await shot(page, outDir, 'edit', tag) })
 
@@ -505,6 +557,7 @@ const helpers = {
   MODE, report, checkPreconditions, isLoopbackHttp, normaliseBase, setOutDir, writeReport,
   assertApiAllowed, apiPost, fetchPostNoOrigin, normaliseNameBody, postName, restoreName,
   maybeInjectFailure, themeCookie, installGuard, record, note, restoreOriginal,
+  GEOMETRY_TOLERANCE_PX, validBox, labelClearsBorder, checkLabelClearOfBorder,
 }
 module.exports = helpers
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
@@ -131,6 +132,72 @@ test('browser routing refuses redirect responses before the browser can follow t
     assert.equal(fulfilled, status === 200)
     assert.equal(disposed, true)
   }
+})
+
+test('label-clear-of-border helper separates a static label from the old floating overlap', () => {
+  // The fieldset (notched outline) top line is the border being measured.
+  const outline = { top: 100, right: 300, bottom: 156, left: 100 }
+  const staticLabel = { top: 70, right: 260, bottom: 92, left: 100 }
+  assert.equal(qa.labelClearsBorder(staticLabel, outline), true)
+  // Baseline fixture: a floating label inside the notch crosses the top line.
+  const floatingLabel = { top: 92, right: 260, bottom: 107, left: 100 }
+  assert.equal(qa.labelClearsBorder(floatingLabel, outline), false)
+  // A label outside the horizontal span of the border cannot intersect it.
+  assert.equal(qa.labelClearsBorder({ top: 110, right: 95, bottom: 130, left: 50 }, outline), true)
+  // Sub-pixel tolerance, then a real crossing.
+  assert.equal(qa.labelClearsBorder({ top: 80, right: 260, bottom: 100.4, left: 100 }, outline), true)
+  assert.equal(qa.labelClearsBorder({ top: 80, right: 260, bottom: 100.6, left: 100 }, outline), false)
+  // The same tolerance applies to the horizontal ends when the line is crossed.
+  assert.equal(qa.labelClearsBorder({ top: 80, right: 100.4, bottom: 110, left: 40 }, outline), true)
+  assert.equal(qa.labelClearsBorder({ top: 80, right: 100.6, bottom: 110, left: 40 }, outline), false)
+  assert.equal(qa.GEOMETRY_TOLERANCE_PX, 0.5)
+})
+
+test('label-clear-of-border helper fails missing, non-finite and degenerate geometry', () => {
+  const outline = { top: 100, right: 300, bottom: 156, left: 100 }
+  const staticLabel = { top: 70, right: 260, bottom: 92, left: 100 }
+  const invalid = [
+    null, undefined, 0, 'box', {},
+    { top: NaN, right: 300, bottom: 92, left: 100 },
+    { top: 70, right: Infinity, bottom: 92, left: 100 },
+    { top: 70, right: 100, bottom: 92, left: 100 }, // zero width
+    { top: 70, right: 300, bottom: 70, left: 100 }, // zero height
+    { top: 70, right: 80, bottom: 92, left: 100 }, // inverted width
+  ]
+  for (const bad of invalid) {
+    assert.equal(qa.validBox(bad), false)
+    assert.equal(qa.labelClearsBorder(bad, outline), false)
+    assert.equal(qa.labelClearsBorder(staticLabel, bad), false)
+  }
+  for (const badTolerance of [-1, NaN, Infinity, '0.5']) {
+    assert.equal(qa.labelClearsBorder(staticLabel, outline, badTolerance), false)
+  }
+})
+
+test('the QA step records label-clear-of-border once per edit without aborting the run', async () => {
+  const previousSteps = qa.report.steps.length
+  const previousOk = qa.report.ok
+  const page = { evaluate: async () => ({
+    label: { top: 90, right: 260, bottom: 108, left: 100 },
+    outline: { top: 100, right: 300, bottom: 156, left: 100 },
+  }) }
+  assert.equal(await qa.checkLabelClearOfBorder(page, '390', 'dark'), false)
+  assert.equal(qa.report.steps.length, previousSteps + 1)
+  const step = qa.report.steps.at(-1)
+  assert.equal(step.step, 'label-clear-of-border')
+  assert.equal(step.viewport, '390')
+  assert.equal(step.theme, 'dark')
+  assert.equal(step.ok, false)
+  assert.match(step.detail, /outline-top=100\.0px/)
+  assert.equal(qa.report.ok, false)
+  qa.report.ok = previousOk
+})
+
+test('the name editor keeps a static label above the input instead of the notched MUI label', () => {
+  const editor = readFileSync(new URL('../app/(learner)/_components/account-name-editor.tsx', import.meta.url), 'utf8')
+  // A TextField `label` prop restores the floating label that crosses the top border.
+  assert.doesNotMatch(editor, /label=\{copy\.inputLabel\}/)
+  assert.match(editor, /<Typography component="label" htmlFor="account-name-input"/)
 })
 
 test('restore still runs and verifies after an injected post-save failure', async () => {
