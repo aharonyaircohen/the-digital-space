@@ -16,7 +16,8 @@ CHI9-GAPS read-only investigation found health 200 and all three routes 404;
 step-1 also observed the signed-in overview 404. Phase A reused this evidence
 without new staging requests.
 
-The active inventory is 11 pages × 2 widths × 2 themes = 44 cells. Unexpected
+The active inventory is 12 pages × 2 widths × 2 themes = 48 mandatory cells.
+The historical pre-admin runtime inventory had 11 pages / 44 cells. Unexpected
 404s on included pages still fail. The admin access outcome stays included;
 the actual admin dashboard now has four mandatory authenticated cells (390/1280, light/dark). The historical captures remain references; pending dashboard inventory is explicit until the next staging baseline.
 Historical step-1 manifest and all PNGs remain unchanged. Future live references
