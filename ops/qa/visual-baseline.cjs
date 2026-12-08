@@ -1636,11 +1636,13 @@ function finalizeCaptures(captures) {
     const preserved = Array.isArray(capture.preReasons) ? [...capture.preReasons] : []
     const routeReasons = Array.isArray(capture.routeReasons) ? [...capture.routeReasons] : []
     const preflightGap = preserved.find((reason) => reason === 'personal-name-rendered' || reason === 'unexpected-email-rendered')
+    const accountNameGap = preserved.includes('demo-viewer-name-mismatch') ? 'unverified-account-display-name' : null
     capture.reasons = [...preserved, ...routeReasons, ...evaluated.reasons]
     // Original failure reasons survive finalization; preflight, resolved-route
     // and navigation failures get an explicit failing gap instead of being
-    // silently replaced by the redacted-template comparison.
-    capture.gap = preflightGap || (capture.status === null && preserved.length ? preserved[0] : routeReasons[0] || evaluated.gap)
+    // silently replaced by the redacted-template comparison. The account-name
+    // mismatch becomes a privacy-safe explicit gap (no PNG, no name value).
+    capture.gap = preflightGap || accountNameGap || (capture.status === null && preserved.length ? preserved[0] : routeReasons[0] || evaluated.gap)
     capture.ok = capture.reasons.length === 0
     delete capture.preReasons
     delete capture.routeReasons
@@ -1840,7 +1842,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
       if (capture.gap) gaps.push({
         pageKey: capture.pageKey, width: capture.width, theme: capture.requestedTheme,
         fails: !capture.ok,
-        na: capture.gap.startsWith('unavailable-page'),
+        na: capture.gap.startsWith('unavailable-page') || capture.gap === 'unverified-account-display-name',
         reason: capture.gap,
       })
     }

@@ -877,6 +877,72 @@ test('only the exact synthetic Demo learner name is accepted and overflow has ze
   assert.equal((await captureFrom({ page: mockPage({ snapshot: vmSnapshot({ scrollWidth: 391, clientWidth: 390 }) }), entry: entryFor('signed-out-login') })).horizontalOverflow, true)
 })
 
+test('unverified account display name becomes an explicit privacy-safe gap (no PNG, no name leak)', async () => {
+  const unknownName = 'Synthetic Unknown Name' // placeholder only; never a real value
+  // VM snapshot detects mismatch for a non-allowlisted displayed name, but the
+  // name value itself must never be copied into capture/gap output.
+  const snap = vmSnapshot({ accountName: unknownName })
+  assert.equal(snap.identity.nameDisplayed, true)
+  assert.equal(snap.identity.matches, false)
+
+  const captures = []
+  for (const width of [390, 1280]) {
+    for (const theme of ['light', 'dark']) {
+      const entry = entryFor('signed-in-account', width, theme)
+      const capture = await captureFrom({
+        page: mockPage({
+          snapshot: makeSnapshot({
+            finalUrl: STAGING + '/account',
+            identity: { nameDisplayed: true, matches: false },
+            applied: theme,
+            stored: theme,
+            cookie: theme,
+          }),
+        }),
+        entry,
+      })
+      // Preflight refused the screenshot because the displayed name is not the
+      // verified synthetic Demo learner allowlist.
+      assert.equal(capture.screenshot, null)
+      assert.equal(capture.png, null)
+      assert.ok(capture.preReasons.includes('demo-viewer-name-mismatch'))
+      captures.push(capture)
+    }
+  }
+
+  vb.finalizeCaptures(captures)
+
+  const gaps = []
+  for (const capture of captures) {
+    if (capture.gap) gaps.push({
+      pageKey: capture.pageKey, width: capture.width, theme: capture.requestedTheme,
+      fails: !capture.ok,
+      na: capture.gap.startsWith('unavailable-page') || capture.gap === 'unverified-account-display-name',
+      reason: capture.gap,
+    })
+  }
+
+  assert.equal(captures.length, 4)
+  assert.equal(gaps.length, 4)
+  for (const capture of captures) {
+    assert.equal(capture.ok, false)
+    assert.equal(capture.screenshot, null)
+    assert.equal(capture.png, null)
+    assert.equal(capture.gap, 'unverified-account-display-name')
+    assert.ok(capture.reasons.includes('demo-viewer-name-mismatch'))
+  }
+  for (const gap of gaps) {
+    assert.equal(gap.pageKey, 'signed-in-account')
+    assert.equal(gap.na, true)
+    assert.equal(gap.fails, true)
+    assert.equal(gap.reason, 'unverified-account-display-name')
+  }
+
+  // No actual displayed-name value is serialized into capture/gap output.
+  const serialized = JSON.stringify({ captures, gaps })
+  assert.ok(!serialized.includes(unknownName))
+})
+
 test('capture errors keep typed causes without raw messages and unavailable pages keep failing gaps', async () => {
   assert.equal(vb.safeCaptureErrorReason(Object.assign(new Error('x'), { name: 'ReferenceError' })), 'capture-error:reference')
   assert.equal(vb.safeCaptureErrorReason(Object.assign(new Error('x'), { name: 'TimeoutError' })), 'capture-error:timeout')
