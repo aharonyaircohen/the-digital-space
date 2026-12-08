@@ -116,8 +116,8 @@ test('only the inactive play button remaps the ring tokens; the paper dialog kee
   assert.match(play[0], /bgcolor: 'var\(--paper\)', color: 'var\(--ink\)'/)
 
   const autoNext = videoSource.slice(videoSource.indexOf('{autoNext && <Box role="dialog"'), videoSource.indexOf('</Box>}', videoSource.indexOf('{autoNext && <Box role="dialog"')))
-  assert.match(autoNext, /'--focus': 'var\(--focus-on-paper, #8c482b\)'/)
-  assert.match(autoNext, /'--tds-focus-ring': 'var\(--focus-on-paper, #8c482b\)'/)
+  assert.match(autoNext, /'--focus': 'var\(--focus-on-paper, var\(--learner-paper-focus-fallback\)\)'/)
+  assert.match(autoNext, /'--tds-focus-ring': 'var\(--focus-on-paper, var\(--learner-paper-focus-fallback\)\)'/)
   assert.doesNotMatch(autoNext, /var\(--gold\)/)
 
   // Global tokens are untouched: other controls keep their existing contextual ring.

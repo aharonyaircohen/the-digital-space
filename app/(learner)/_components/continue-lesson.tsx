@@ -33,7 +33,7 @@ export function ContinueCard<T extends ContinueLesson>({ target, onOpen, reduceM
       p: { xs: 1.25, sm: 1.75 }, textAlign: 'start', justifyContent: 'flex-start',
       transition: reduceMotion ? 'none' : 'background-color 160ms ease',
       '&:hover': { bgcolor: 'var(--paper-2)' },
-      '&:focus-visible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: -3 },
+      '&:focus-visible': { outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: -3 },
     }}>
       <Thumbnail videoId={target.lesson.videoId} width={160} />
       <Typography component="span" sx={{ minWidth: 0, fontWeight: 700, lineHeight: 1.35 }}>

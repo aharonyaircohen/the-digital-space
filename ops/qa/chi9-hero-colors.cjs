@@ -1,21 +1,25 @@
 // CHI9: offline RTL marketing color regression; optional synthetic HTML fixture. No app requests or PII.
 'use strict'
 const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 
 const [baseTokens, baseDesign, repo, output, fixturePath, extraStylesPath, baseFixturePath] = process.argv.slice(2)
 if (![baseTokens, baseDesign, repo, output].every(Boolean)) throw new Error('Expected base tokens, base design, repo root, output directory')
+const tokensOnly = fixturePath && fs.readFileSync(fixturePath, 'utf8').includes('data-chi9-tokens-only')
 const styles = [
-  fs.readFileSync(baseTokens, 'utf8') + fs.readFileSync(baseDesign, 'utf8'),
-  fs.readFileSync(path.join(repo, 'app/tokens.css'), 'utf8') + fs.readFileSync(path.join(repo, 'public/courses/masa-banishima/design.css'), 'utf8'),
+  fs.readFileSync(baseTokens, 'utf8') + (tokensOnly ? '' : fs.readFileSync(baseDesign, 'utf8')),
+  fs.readFileSync(path.join(repo, 'app/tokens.css'), 'utf8') + (tokensOnly ? '' : fs.readFileSync(path.join(repo, 'public/courses/masa-banishima/design.css'), 'utf8')),
 ]
 if (extraStylesPath) {
   const extra = fs.readFileSync(extraStylesPath, 'utf8')
   styles[0] += extra
   styles[1] += extra
 }
+// Sample MUI's settled states, independent of transition-frame scheduling.
+if (tokensOnly) for (let index = 0; index < styles.length; index++) styles[index] += '\n*,*::before,*::after{transition:none!important;animation:none!important}'
 // Synthetic content intentionally avoids the public name that blocks actual-page captures.
 const fixture = fixturePath ? fs.readFileSync(fixturePath, 'utf8') : `<main class="hero"><div class="frame hero-body"><div class="hero-copy">
 <h1>דוגמה <em>למסע</em></h1><p class="hero-name">כותרת לדוגמה</p>
@@ -33,6 +37,11 @@ async function snapshot(page) {
       rect: [rect.x, rect.y, rect.width, rect.height] }
   })), properties)
 }
+// Keep full initial evidence; hash subsequent exact snapshots to bound memory
+// when actual component fixtures contain many controls and repeated state probes.
+async function stateSnapshot(page) {
+  return createHash('sha256').update(JSON.stringify(await snapshot(page))).digest('hex')
+}
 async function main() {
   fs.mkdirSync(output, { recursive: true })
   const browser = await chromium.launch({ headless: true })
@@ -48,8 +57,26 @@ async function main() {
             const page = await context.newPage()
             await page.setContent(`<html dir="rtl" data-${theme}><head><meta charset="utf-8"><style>${css}</style></head><body>${index === 0 && baseFixturePath ? fs.readFileSync(baseFixturePath, 'utf8') : fixture}</body></html>`)
             await page.evaluate(() => document.fonts.ready)
+            // Resolve lazy thumbnail failures under the existing all-request abort
+            // guard before measuring; scrolling must not change image load state.
+            await page.evaluate(async () => {
+              await Promise.all([...document.images].map(image => {
+                image.loading = 'eager'
+                return image.decode().catch(() => {})
+              }))
+            })
             const initial = await snapshot(page)
             const png = await page.screenshot({ path: path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.png`), animations: 'disabled', fullPage: true })
+            // SSR controls start disabled. Fixture-only state probes retain that initial
+            // evidence, then expose enabled styles without running application effects.
+            if (await page.locator('[data-chi9-control-states]').count()) await page.evaluate(() => {
+              for (const control of document.querySelectorAll('[data-chi9-control-states] :disabled')) {
+                control.disabled = false
+                control.classList.remove('Mui-disabled')
+                // MUI SSR also suppresses disabled buttons in keyboard navigation.
+                if (control.matches('button')) control.tabIndex = 0
+              }
+            })
             // Native FAQ keyboard toggles must preserve both closed/open rendering.
             const detailsStates = []
             for (const summary of await page.locator('summary').all()) {
@@ -57,11 +84,11 @@ async function main() {
               const wasOpen = await summary.evaluate(el => el.parentElement.open)
               await page.keyboard.press('Enter')
               assert.equal(await summary.evaluate(el => el.parentElement.open), !wasOpen)
-              const toggled = await snapshot(page)
+              const toggled = await stateSnapshot(page)
               const toggledPng = await page.screenshot({ animations: 'disabled', fullPage: true })
               await page.keyboard.press('Enter')
               assert.equal(await summary.evaluate(el => el.parentElement.open), wasOpen)
-              detailsStates.push({ toggled, toggledPng, restored: await snapshot(page) })
+              detailsStates.push({ toggled, toggledPng, restored: await stateSnapshot(page) })
             }
             // Reset tab order after native details checks; links precede summaries in fixtures.
             if (detailsStates.length) await page.evaluate(() => {
@@ -76,24 +103,41 @@ async function main() {
             const interactions = []
             for (const link of await page.locator('a:visible, button:visible:enabled, input:visible:enabled').all()) {
               await link.hover()
-              const hover = await snapshot(page)
+              const hover = await stateSnapshot(page)
               await page.mouse.move(0, 0)
               interactions.push({ hover })
             }
             // Exercise the existing native keyboard focus ring and live theme cascade.
             const focus = []
-            for (const link of await page.locator('a:visible, button:visible:enabled, input:visible:enabled').all()) {
+            // Native radio groups have one tab stop. Follow the browser's actual
+            // order rather than assuming every enabled input receives a separate Tab.
+            const seen = new Set()
+            const limit = await page.locator('a, button, input, select, textarea, [tabindex]').count() + 2
+            for (let step = 0; step < limit; step++) {
               await page.keyboard.press('Tab')
-              const state = await link.evaluate(el => ({ focused: el === document.activeElement, outline: getComputedStyle(el).outline }))
-              assert.equal(state.focused, true)
-              focus.push({ ...state, rendering: await snapshot(page) })
+              const state = await page.evaluate(() => {
+                const el = document.activeElement
+                return { index: [...document.querySelectorAll('body *')].indexOf(el), outline: getComputedStyle(el).outline }
+              })
+              if (state.index < 0 || seen.has(state.index)) break
+              seen.add(state.index)
+              focus.push({ ...state, rendering: await stateSnapshot(page) })
             }
+            assert.ok(focus.length, 'fixture has keyboard tab stops')
+            // Every visible enabled fixture button must be reached, including
+            // responsive navigation in each override variant. Radio groups keep
+            // their native single tab stop and are not counted as buttons.
+            const expectedButtons = await page.locator('[data-chi9-control-states] button:visible:enabled').evaluateAll(elements =>
+              elements.map(el => ({ index: [...document.querySelectorAll('body *')].indexOf(el),
+                fixture: el.closest('[data-fixture]').getAttribute('data-fixture'), label: el.textContent.trim() })))
+            for (const button of expectedButtons) assert.ok(seen.has(button.index),
+              `${width}/${theme} fixture ${button.fixture} keyboard missed button ${button.index}: ${button.label}`)
             const opposite = theme === 'dark' ? 'light' : 'dark'
             await page.evaluate(({ theme, opposite }) => {
               document.documentElement.removeAttribute(`data-${theme}`)
               document.documentElement.setAttribute(`data-${opposite}`, '')
             }, { theme, opposite })
-            const switched = await snapshot(page)
+            const switched = await stateSnapshot(page)
             records.push({ initial, focus, interactions, switched, detailsStates, png })
             fs.writeFileSync(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), JSON.stringify({ initial, focus, interactions, switched, detailsStates }, null, 2) + '\n')
           } finally { await context.close() }
@@ -111,4 +155,4 @@ async function main() {
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ fixtureOnly: true, actualPagePrivacyGap: true, results }, null, 2) + '\n')
   console.log('PASS: 4 marketing fixture cells, exact computed values/geometry/PNGs, keyboard focus and live theme switch')
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1 })
+main().catch(error => { console.error(error.stack); process.exitCode = 1 })
