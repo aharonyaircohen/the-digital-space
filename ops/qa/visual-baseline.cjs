@@ -740,8 +740,27 @@ function inspectPng(buffer) {
     if (y % rowStep === 0) {
       for (let x = 0; x < header.width; x += colStep) {
         const at = x * channels
-        let key = `${current[at]},${current[at + 1]},${current[at + 2]}`
-        if (channels === 4 || channels === 2) key += `,${current[at + 3]}`
+        let key
+        if (channels === 1) {
+          // Grayscale (colorType 0): single channel.
+          key = `g:${current[at]}`
+        } else if (channels === 2) {
+          // Grayscale + alpha (colorType 4): gray, alpha.
+          const g = current[at]
+          const a = current[at + 1]
+          key = a === 0 ? 'ga:0,0' : `ga:${g},${a}`
+        } else if (channels === 3) {
+          // RGB (colorType 2): preserve correct RGB path.
+          key = `rgb:${current[at]},${current[at + 1]},${current[at + 2]}`
+        } else {
+          // RGBA (colorType 6): preserve correct RGBA path.
+          const r = current[at]
+          const g = current[at + 1]
+          const b = current[at + 2]
+          const a = current[at + 3]
+          // Fully transparent pixels are visually blank regardless of stored RGB.
+          key = a === 0 ? 'rgba:0,0,0,0' : `rgba:${r},${g},${b},${a}`
+        }
         colors.add(key)
         sampleCount++
       }
@@ -765,7 +784,8 @@ function inspectPng(buffer) {
 
 /** Test-only encoder for synthetic PNG fixtures; no dependency and no browser. */
 function encodePngForTest({ width = 2, height = 2, colorType = 2, colorAt, filterType = 0 } = {}) {
-  const channels = colorType === 6 ? 4 : 3
+  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[colorType]
+  if (!channels) throw new Error(`unsupported colorType ${colorType}`)
   const raw = Buffer.alloc(height * (width * channels + 1))
   let offset = 0
   let previous = Buffer.alloc(width * channels)

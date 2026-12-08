@@ -187,6 +187,62 @@ test('inspectPng reads real pixels: blank, multi-colour, RGBA and all PNG filter
   assert.equal(broken.nonBlank, false)
 })
 
+test('inspectPng handles grayscale and gray+alpha by actual channel count (no neighbor-byte bleed)', () => {
+  // Uniform grayscale (colorType 0, 1 channel) must be detected as blank/single-color.
+  const grayUniform = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 0,
+    colorAt: () => [128],
+  }))
+  assert.equal(grayUniform.ok, true)
+  assert.equal(grayUniform.nonBlank, false)
+  assert.equal(grayUniform.distinctColors, 1)
+
+  // Multicolor grayscale must be detected as non-blank.
+  const grayMulti = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 0,
+    colorAt: (x, y) => (x === 0 && y === 0 ? [0] : [255]),
+  }))
+  assert.equal(grayMulti.ok, true)
+  assert.equal(grayMulti.nonBlank, true)
+  assert.ok(grayMulti.distinctColors >= 2)
+
+  // Uniform gray+alpha (colorType 4, 2 channels) must be detected as blank/single-color.
+  const grayAlphaUniform = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 4,
+    colorAt: () => [128, 255],
+  }))
+  assert.equal(grayAlphaUniform.ok, true)
+  assert.equal(grayAlphaUniform.nonBlank, false)
+  assert.equal(grayAlphaUniform.distinctColors, 1)
+
+  // Multicolor gray+alpha must be detected as non-blank.
+  const grayAlphaMulti = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 4,
+    colorAt: (x, y) => (x === 0 && y === 0 ? [0, 255] : [255, 255]),
+  }))
+  assert.equal(grayAlphaMulti.ok, true)
+  assert.equal(grayAlphaMulti.nonBlank, true)
+  assert.ok(grayAlphaMulti.distinctColors >= 2)
+
+  // Fully transparent RGBA with varying stored RGB is visually blank (alpha 0 normalised).
+  const transparentRgbaVarying = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 6,
+    colorAt: (x, y) => [x * 60, y * 60, (x + y) * 30, 0],
+  }))
+  assert.equal(transparentRgbaVarying.ok, true)
+  assert.equal(transparentRgbaVarying.nonBlank, false)
+  assert.equal(transparentRgbaVarying.distinctColors, 1)
+
+  // Fully transparent gray+alpha with varying stored gray is visually blank.
+  const transparentGrayAlphaVarying = vb.inspectPng(vb.encodePngForTest({
+    width: 4, height: 4, colorType: 4,
+    colorAt: (x, y) => [(x + y * 4) * 16, 0],
+  }))
+  assert.equal(transparentGrayAlphaVarying.ok, true)
+  assert.equal(transparentGrayAlphaVarying.nonBlank, false)
+  assert.equal(transparentGrayAlphaVarying.distinctColors, 1)
+})
+
 test('evaluateCapture rejects inverted luminance, blank PNG, 5xx, wrong route and theme drift', () => {
   const good = {
     status: 200,
