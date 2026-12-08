@@ -42,6 +42,7 @@ run(['exec', '--', 'payload', 'run', 'tests/course-overview-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/lesson-publish-at-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/playback-position-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/content-visibility-db.ts'])
+run(['exec', '--', 'payload', 'run', 'tests/preview-drafts-db.ts'])
 
 // System visibility proof needs an empty DB to avoid unrelated worker processing.
 const systemDatabase = new URL(env.DATABASE_URL)

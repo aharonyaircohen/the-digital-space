@@ -19,7 +19,11 @@ async function contactFor(db: Connection, event: Event) {
   if (!user) return null
   // System-job visibility: static fragments, no per-user capability binding (empty parameters).
   const coursePublished = visibilitySql(courseContent, { alias: 'c', parameters: [] }, systemViewer)
-  // Lesson-only progress filter (no independent parent-course state filter) — baseline preserved.
+  // Draft progress is preview bookkeeping and cannot drive contact deliveries.
+  if (event.course_id !== null) {
+    const visible = await db.query(`SELECT 1 FROM courses c WHERE c.id=$1 AND ${coursePublished}`, [event.course_id])
+    if (!visible.rowCount) return null
+  }
   const lessonReleased = visibilitySql(lessonContent, { alias: 'l', clock: 'now()', parameters: [] }, systemViewer)
   const {rows: [{courses, progress}]} = await db.query<Pick<Contact, 'courses' | 'progress'>>(`
     SELECT COALESCE((SELECT string_agg(c.title, ', ' ORDER BY c.id)

@@ -72,6 +72,11 @@ export default buildConfig({
       for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
       }
+      // Field reads are admin-only (therefore optional in API types), while the
+      // persisted capability is always false or true, matching its migration.
+      adapter.rawTables.users.columns.canPreviewDrafts = {
+        ...adapter.rawTables.users.columns.canPreviewDrafts, notNull: true,
+      }
       const enrollments = adapter.rawTables.enrollments.columns
       enrollments.revokedReason = {...enrollments.revokedReason, type:'text'}
       const inbox = adapter.rawTables.webhook_inbox.columns

@@ -134,6 +134,7 @@ try {
   }
 
   const activeUserId = await makeUser('vis-sys-active', [draftCourse.id, publishedCourse.id])
+  await realPool.query('UPDATE users SET can_preview_drafts=true WHERE id=$1', [activeUserId])
   const revokedUserId = await makeUser('vis-sys-revoked', [draftCourse.id, publishedCourse.id])
   await makeUser('vis-sys-noenroll', [])
 
@@ -263,15 +264,14 @@ try {
 
   const handled = await workOutbox(realPool, brevoConfig, fakeFetch)
 
-  // Two own events deliver two contacts: published-course title only, lesson-only progress 50% for both.
+  // Draft events are skipped; only the published course contributes a contact.
   assert.equal(handled, 2)
-  assert.equal(brevoCalls.length, 2)
+  assert.equal(brevoCalls.length, 1)
   assert.deepEqual(
     brevoCalls
       .map((call) => ({ email: call.email, courses: call.courses, courseProgress: call.courseProgress }))
       .sort((a, b) => a.courses.localeCompare(b.courses) || a.courseProgress - b.courseProgress),
     [
-      { email: activeEmail, courses: publishedCourse.title, courseProgress: 50 },
       { email: activeEmail, courses: publishedCourse.title, courseProgress: 50 },
     ],
   )
@@ -279,7 +279,7 @@ try {
     `SELECT status FROM domain_events WHERE idempotency_key = ANY($1::text[]) ORDER BY idempotency_key`,
     [[`sys-outbox-draft-${nonce}`, `sys-outbox-pub-${nonce}`]],
   )
-  assert.deepEqual(eventStatuses.rows.map((row) => row.status), ['delivered', 'delivered'])
+  assert.deepEqual(eventStatuses.rows.map((row) => row.status), ['skipped_ineligible', 'delivered'])
 
   // Clock probe executes the real central-builder SQL forms on the same row.
   // Semantics (preserved): now() is transaction-stable => false after the row becomes

@@ -352,10 +352,10 @@ try {
     const body = await response.json() as {rows: ProgressReportRow[]; more: boolean}
     const rows: ProgressReportRow[] = body.rows.filter((row: ProgressReportRow) => row.id === active.id)
     assert.equal(body.more, false, `progress-report course more(${course.kind})`)
-    assert.deepEqual(rows.map((row: ProgressReportRow) => ({id: row.id, total: row.total, completed: row.completed, percent: row.percent})), [
+    assert.deepEqual(rows.map((row: ProgressReportRow) => ({id: row.id, total: row.total, completed: row.completed, percent: row.percent})), course.kind === 'published' ? [
       {id: active.id, total: 2, completed: 0, percent: 0},
-    ], `progress-report course(${course.kind})`)
-    assert.equal(rows.length, 1, `progress-report course row count(${course.kind})`)
+    ] : [], `progress-report course(${course.kind})`)
+    assert.equal(rows.length, course.kind === 'published' ? 1 : 0, `progress-report course row count(${course.kind})`)
     adminReportChecks += 4
   }
 
@@ -365,7 +365,6 @@ try {
   assert.deepEqual(
     activeLearnerRows.map((row: LearnerProgressRow) => ({id: row.id, total: row.total, completed: row.completed, percent: row.percent})).sort((a, b) => a.id - b.id),
     [
-      {id: draftCourse.id, total: 2, completed: 0, percent: 0},
       {id: publishedCourse.id, total: 2, completed: 0, percent: 0},
     ].sort((a, b) => a.id - b.id),
     'progress-report learner(active)',

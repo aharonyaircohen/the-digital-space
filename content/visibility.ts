@@ -1,32 +1,12 @@
 import type { Where } from 'payload'
 
 /**
- * Central content-visibility module (KOD-VIS PR1).
- *
- * Single canonical rule for publication visibility across content kinds.
- * This module owns three decision forms (same rule, different shapes):
- * - Pure predicate (`contentIsVisible`) for in-memory decisions.
- * - Payload Where (`visibilityWhere`) for collection access queries.
- * - SQL fragment (`visibilitySql`) for raw pg queries.
- *
- * Responsibilities (baseline, PR1):
- * - Publication state/release-time visibility only.
- * - Viewer is an explicit input to every decision so PR2 can change the
- *   central resolver without changing call sites; PR1 baseline behavior is the
- *   same for every viewer.
- *
- * NOT this module's responsibility (enforced elsewhere):
- * - Enrollment / course access gates.
- * - Attachment/media ownership gates.
- * - Role/admin checks.
- *
- * Adding a new content kind: define a `ContentDescriptor` (no switches).
- * A scheduleable kind provides publishAt field+column; a state-only kind omits them.
- *
- * SQL binding contract: `visibilitySql` requires the caller's shared `parameters`
- * bind-values array for the same statement. PR1 emits only static literals and never
- * appends to the array, but the contract lets PR2 add a bound value and reference its
- * $N slot without changing call sites. No untrusted SQL/identifiers are interpolated.
+ * Canonical publication visibility: predicate, Payload Where and bound SQL.
+ * Learner capability is resolved from the database, never from JWT/client flags.
+ * Preview scope contains only actively enrolled draft courses. Public/system
+ * viewers always use baseline publication and release-time rules.
+ * Add content kinds by describing their state, schedule and owning-course fields.
+ * Enrollment, roles and attachment ownership remain separate access gates.
  */
 
 export type ContentDescriptor = Readonly<{
@@ -43,7 +23,7 @@ export type ContentDescriptor = Readonly<{
   /**
    * Owning-course identifier for enrollment/capability checks.
    * For a course this is its own id; for a lesson it is the parent course relation.
-   * Carried now so PR2 capability resolution does not need call-site shape changes.
+   * Used consistently by predicate, Where and SQL preview scope checks.
    */
   courseIdField: string
   /** SQL column for the owning-course identifier (self id for course). */
@@ -70,38 +50,38 @@ export const lessonContent: ContentDescriptor = {
   courseIdColumn: 'course_id',
 }
 
-/**
- * Viewer identity for visibility decisions.
- * PR1 baseline only: every viewer gets the same publication rule.
- * `userId` is carried for future DB-resolved capability checks (PR2) and must
- * originate from trusted authenticated server identity (e.g. `req.user`, which
- * may be backed by a validated JWT). Capability/entitlement must never be trusted
- * from a JWT claim or client-supplied flag; PR2 resolves it from the DB.
- */
 export type Viewer = Readonly<{
-  kind: 'baseline'
+  kind: 'baseline' | 'learner'
   userId?: number
+  /** Authoritative active draft enrollment scope, resolved server-side only. */
+  previewCourseIds?: readonly number[]
 }>
 
-/** Explicit baseline viewer for system/background jobs (no actor). */
+/** Public and system contexts never resolve learner capabilities. */
 export const systemViewer: Viewer = { kind: 'baseline' }
 
-/** Minimal read interface accepted by visibility helpers (Pool/Connection compatible). */
 export type DbReader = {
   query(text: string, values?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>
 }
 
-/**
- * Build a baseline learner viewer. PR1 performs NO DB query and adds NO behavior:
- * it only carries the trusted authenticated server user id (e.g. from `req.user`,
- * including validated-JWT-backed identity). The db dependency is accepted now so PR2
- * can resolve an active-enrollment capability from DB without changing call sites.
- * Future capability must be resolved from DB (never a JWT claim/client-supplied flag)
- * and restricted to active enrollments.
- */
-export async function learnerViewer(_db: DbReader, userId: number): Promise<Viewer> {
-  void _db
-  return { kind: 'baseline', userId }
+export async function learnerViewer(db: DbReader, userId: number): Promise<Viewer> {
+  const { rows } = await db.query(`
+    SELECT e.course_id FROM users u
+      JOIN enrollments e ON e.user_id=u.id AND e.revoked_at IS NULL
+      JOIN courses c ON c.id=e.course_id
+      WHERE u.id=$1 AND u.role='learner' AND NOT u.disabled
+        AND u.can_preview_drafts AND c.state='draft'`, [userId])
+  return { kind: 'learner', userId, previewCourseIds: rows.map(row => Number(row.course_id)) }
+}
+
+function previewIds(viewer: Viewer): readonly number[] {
+  return viewer.kind === 'learner' ? viewer.previewCourseIds ?? [] : []
+}
+
+function ownsPreview(descriptor: ContentDescriptor, row: Record<string, unknown>, viewer: Viewer): boolean {
+  const relation = readField(row, descriptor.courseIdField, descriptor.courseIdColumn)
+  const id = typeof relation === 'object' && relation !== null && 'id' in relation ? relation.id : relation
+  return previewIds(viewer).includes(Number(id))
 }
 
 function isPublishedState(state: unknown): boolean {
@@ -116,7 +96,8 @@ function readField(row: Record<string, unknown>, field: string, column?: string)
 
 /**
  * Pure publication-visibility predicate. One canonical rule:
- * - non-published => false
+ * - draft => visible only in the resolved preview course scope
+ * - other non-published => false
  * - state-only content (no publishAt field) => true when published
  * - scheduled content: null/undefined/empty publishAt => released;
  *   valid timestamp <= at => released (equality included); invalid/future => not released.
@@ -128,10 +109,11 @@ export function contentIsVisible(
   descriptor: ContentDescriptor,
   row: Record<string, unknown>,
   at: Date,
-  _viewer: Viewer,
+  viewer: Viewer,
 ): boolean {
-  void _viewer
-  if (!isPublishedState(readField(row, descriptor.stateField, descriptor.stateColumn))) return false
+  const state = readField(row, descriptor.stateField, descriptor.stateColumn)
+  if (state === 'draft') return ownsPreview(descriptor, row, viewer)
+  if (!isPublishedState(state)) return false
   if (!descriptor.publishAtField) return true
   const publishAt = readField(row, descriptor.publishAtField, descriptor.publishAtColumn)
   if (publishAt === null || publishAt === undefined || publishAt === '') return true
@@ -140,8 +122,16 @@ export function contentIsVisible(
 }
 
 /** Payload Where for publication visibility. Shape is driven by the descriptor. */
-export function visibilityWhere(descriptor: ContentDescriptor, now: Date, _viewer: Viewer): Where {
-  void _viewer
+export function visibilityWhere(descriptor: ContentDescriptor, now: Date, viewer: Viewer): Where {
+  const baseline = baselineWhere(descriptor, now)
+  const ids = previewIds(viewer)
+  return ids.length ? {or: [baseline, {and: [
+    {[descriptor.stateField]: {equals: 'draft'}},
+    {[descriptor.courseIdField]: {in: [...ids]}},
+  ]}]} : baseline
+}
+
+function baselineWhere(descriptor: ContentDescriptor, now: Date): Where {
   const published: Where = { [descriptor.stateField]: { equals: 'published' } }
   if (!descriptor.publishAtField) return published
   const at = now.toISOString()
@@ -196,10 +186,9 @@ export type VisibilitySqlOptions = Readonly<{
    */
   form?: VisibilitySqlForm
   /**
-   * Shared query bind-values array for the same SQL statement. Required so PR2 can
-   * append a bound value and reference its $N slot without changing call sites.
-   * PR1 emits only static literals and NEVER appends/mutates this array; callers pass
-   * the actual array they use for the query. No untrusted SQL is interpolated.
+   * Shared query bind-values array for the same SQL statement. Preview appends
+   * course IDs and references their $N slot; baseline leaves the array unchanged.
+   * Callers must pass the actual query array. No untrusted SQL is interpolated.
    */
   parameters: unknown[]
 }>
@@ -207,22 +196,28 @@ export type VisibilitySqlOptions = Readonly<{
 /**
  * SQL visibility fragment for raw pg queries. One canonical rule, three forms.
  * Identifiers/clock are validated; no untrusted SQL is interpolated.
- * The viewer is explicit (required) for PR2 resolver plumbing (PR1 baseline ignores it).
- * `options.parameters` is the shared bind-values contract (see VisibilitySqlOptions); PR1
- * does not append to it.
+ * The explicit viewer supplies the authoritative preview scope. Baseline contexts
+ * never append bindings; learner preview uses the shared query parameter array.
  */
 export function visibilitySql(
   descriptor: ContentDescriptor,
   options: VisibilitySqlOptions,
   viewer: Viewer,
 ): string {
-  void viewer
   const alias = assertIdent(options.alias, 'alias')
   const form = options.form ?? 'released'
   if (form !== 'released' && form !== 'scheduled' && form !== 'published_state') {
     throw new Error(`Invalid visibility form: ${String(form)}`)
   }
-  const stateSql = publishedStateSql(descriptor, alias)
+  let stateSql = publishedStateSql(descriptor, alias)
+  const ids = previewIds(viewer)
+  // Scheduled bookkeeping always describes published future lessons only.
+  let previewSql: string | undefined
+  if (ids.length && form !== 'scheduled') {
+    options.parameters.push([...ids])
+    previewSql = `${alias}.${assertIdent(descriptor.stateColumn, 'state column')} = 'draft' AND ${alias}.${assertIdent(descriptor.courseIdColumn, 'course column')} = ANY($${options.parameters.length}::int[])`
+    if (form === 'published_state' || !descriptor.publishAtColumn) stateSql = `(${stateSql} OR (${previewSql}))`
+  }
 
   if (form === 'published_state') return stateSql
 
@@ -233,7 +228,10 @@ export function visibilitySql(
 
   const col = `${alias}.${assertIdent(descriptor.publishAtColumn, 'publishAt column')}`
   const clock = renderClock(options.clock ?? 'now()')
-  if (form === 'released') return `${stateSql} AND (${col} IS NULL OR ${col} <= ${clock})`
+  if (form === 'released') {
+    const baseline = `${stateSql} AND (${col} IS NULL OR ${col} <= ${clock})`
+    return previewSql ? `((${baseline}) OR (${previewSql}))` : baseline
+  }
   return `${stateSql} AND ${col} IS NOT NULL AND ${col} > ${clock}`
 }
 

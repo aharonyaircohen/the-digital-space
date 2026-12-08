@@ -35,3 +35,12 @@
   - Schema/types/migrations/docs describe/store state; not runtime visibility decisions.
 - **Staging evidence:** staging screenshots only after approved merge; no deployment in this task.
 - **No new permission in PR1:** viewer plumbing is prepared, but no capability/permission behavior changes.
+
+### Preview drafts permission
+An admin can enable **תצוגה מקדימה של טיוטות** (`canPreviewDrafts`) on a user in the users admin screen. It defaults to false and only admins can read or change the field; it is not saved in JWTs. The server resolves it from the database on each learner operation.
+
+The permission reveals only draft courses with an active enrollment (`revoked_at IS NULL`) and their draft lessons. It neither enrolls users nor publishes a course, and does not reveal draft lessons of published courses. Published lessons with future release dates remain scheduled; draft lessons are previewable regardless of their publishAt until published. Revocation or disabling the account removes access. Public pages, anonymous APIs and background jobs never receive this capability.
+
+Preview position, duration and completion writes are supported, but draft course completion emits no domain events. Admin progress reports/exports exclude draft courses and integration deliveries skip draft course events. This keeps preview bookkeeping out of baseline system metrics/deliveries. The central visibility module owns the preview decision in predicate, Payload Where and SQL forms; SQL appends course IDs to the caller's shared bind array. New callers must use `learnerViewer` only for authenticated learner contexts and `systemViewer` for public/system contexts.
+
+Public shells that render authenticated navigation must pass `systemViewer` through `PortalFrame.visibilityViewer` (public previews do this automatically). The public global 404 does so explicitly, keeping preview course titles out of public HTML and navigation.
