@@ -6,7 +6,11 @@ import { handleAccountNameUpdate } from '../auth/account-name.ts'
 const origin = 'https://app.example'
 const learner = { id: 42, role: 'learner', disabled: false }
 
-function fakePayload({ user = learner, serverURL = origin, updateImpl } = {}) {
+function fakePayload(options = {}) {
+  // An explicit `undefined` user must stay undefined (the 401 regression);
+  // only an absent option defaults to the fixture learner.
+  const { serverURL = origin, updateImpl } = options
+  const user = Object.hasOwn(options, 'user') ? options.user : learner
   const calls = []
   return {
     config: { serverURL },
@@ -129,6 +133,9 @@ test('invalid JSON and invalid names never reach the update', async () => {
     makeRequest({ name: 'א'.repeat(61) }),
     makeRequest({ name: '<b>שלום</b>' }),
     makeRequest({ name: 'שלום 😀' }),
+    makeRequest({ name: 'Ⅳ' }),
+    makeRequest({ name: 'A \u0301' }),
+    makeRequest({ name: 'A\u0345' }),
     makeRequest({ name: 'Привет' }),
     makeRequest({ name: "׳שלום" }),
     makeRequest({ name: 'שלום\n' }),
@@ -184,6 +191,31 @@ test('auth and update seams are executable with fakes instead of regexes', async
   assert.equal(seen[0][2], origin)
   assert.deepEqual(seen[1][2], {
     collection: 'users', id: 777, data: { name: 'שלום עולם' }, overrideAccess: true, depth: 0,
+  })
+})
+
+test('payload auth/update prototype methods keep their receiver on a real save', async () => {
+  // Payload's real methods use `this`; detaching them into a bare function
+  // variable used to produce a 500 on every actual save.
+  const calls = []
+  const payload = {
+    config: { serverURL: origin },
+    async auth(req) {
+      assert.equal(this, payload, 'auth must be invoked on the payload instance')
+      calls.push({ kind: 'auth', origin: req.headers.get('origin') })
+      return { user: learner }
+    },
+    async update(args) {
+      assert.equal(this, payload, 'update must be invoked on the payload instance')
+      calls.push({ kind: 'update', args })
+      return { id: args.id }
+    },
+  }
+  const response = await handleAccountNameUpdate(payload, makeRequest(goodBody))
+  assert.equal(response.status, 200)
+  assert.deepEqual(calls.map(call => call.kind), ['auth', 'update'])
+  assert.deepEqual(calls[1].args, {
+    collection: 'users', id: 42, data: { name: 'שלום עולם' }, overrideAccess: true, depth: 0,
   })
 })
 

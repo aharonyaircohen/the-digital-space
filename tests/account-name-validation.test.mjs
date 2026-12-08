@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   displayNameMaxCodePoints,
@@ -19,6 +18,8 @@ test('valid Hebrew, Latin, mixed and punctuated names are accepted', () => {
   accept('ד״ר שלום')
   accept('José')
   accept('e\u0301')
+  accept(' pseudoním '.trim())
+  accept('e\u0301\u0300') // stacked Latin marks directly on a valid base
   accept('שָׁלום')
   accept('MZN רחל') // Latin + Hebrew letters and spaces only
   accept('א'.repeat(displayNameMaxCodePoints))
@@ -27,6 +28,9 @@ test('valid Hebrew, Latin, mixed and punctuated names are accepted', () => {
 test('trim and internal-space collapse produce the canonical stored value', () => {
   accept('  שלום   עולם  ', 'שלום עולם')
   accept('\u0020\u0020Jean-Luc\u0020', 'Jean-Luc')
+  // Surrounding Unicode whitespace may be trimmed; inner whitespace is not.
+  accept('\u00A0שלום\u00A0', 'שלום')
+  refuse('שלום\u00A0עולם', 'invalid-characters')
   assert.equal(validateDisplayName('שלום עולם').value.length, 9)
 })
 
@@ -56,6 +60,9 @@ test('markup, emoji, other scripts, digits and stray whitespace are refused', ()
   refuse('שלום\u00A0עולם', 'invalid-characters')
   refuse('שלום\u200Bעולם', 'invalid-characters')
   refuse('שלום\u2028עולם', 'invalid-characters')
+  // Alphabetic includes letter-numbers (Roman numerals), which are not letters.
+  refuse('Ⅳ', 'invalid-characters')
+  refuse('שלום Ⅳ', 'invalid-characters')
 })
 
 test('malformed Hebrew/Latin punctuation is refused between-non-letters', () => {
@@ -67,11 +74,17 @@ test('malformed Hebrew/Latin punctuation is refused between-non-letters', () => 
   accept("שלום'עולם")
 })
 
-test('combining marks need a permitted base of their own script', () => {
+test('combining marks need an attached permitted base of their own script', () => {
   refuse('\u0301', 'invalid-characters')
   refuse('Привет\u0301', 'invalid-characters')
   refuse('שלום\u0301', 'invalid-characters')
   refuse('Jean\u05B0', 'invalid-characters')
+  // A mark after a space is detached even when an earlier letter exists.
+  refuse('A \u0301', 'invalid-characters')
+  refuse('א \u05B0', 'invalid-characters')
+  // U+0345 lives in the Latin combining block but is a Greek-only mark.
+  refuse('A\u0345', 'invalid-characters')
+  refuse('א\u0345', 'invalid-characters')
 })
 
 test('unknown data types are refused, never coerced', () => {
@@ -80,12 +93,12 @@ test('unknown data types are refused, never coerced', () => {
   }
 })
 
-test('validation does not use a blanket Hebrew script property that admits punctuation', () => {
-  const source = readFileSync(new URL('../app/(learner)/_components/account-name-validation.ts', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /\\p\{Script\s*=\s*Hebrew\}/u)
-  assert.doesNotMatch(source, /\\p\{Script\s*=\s*Common\}/u)
-  assert.doesNotMatch(source, /\\p\{Script\s*=\s*Inherited\}/u)
-  assert.match(source, /\\p\{Script=Latin\}/u)
-  assert.match(source, /u05D0/)
-  assert.match(source, /controlCharacters\.test/)
+test('Hebrew punctuation and other-script marks never masquerade as letters', () => {
+  // Behavioural regression: a blanket Hebrew script property would accept
+  // maqaf/geresh/gershayim as letters, and a broad mark block would accept
+  // Greek-only combining marks. None of these may pass validation.
+  for (const input of ['א־ב', 'א׳', '״א', 'A\u0345', 'א\u0345', 'Ⅳ', 'A \u0301']) {
+    refuse(input, 'invalid-characters')
+  }
+  accept('א-ב')
 })

@@ -3,8 +3,8 @@
  *
  * Pure and dependency-free so the server route and the client editor share the
  * exact same rules, and so `node --test` can import it directly. Never use a
- * blanket Unicode script property for Hebrew: \p{Script=Hebrew} also matches
- * Hebrew punctuation (maqaf/geresh/gershayim), which must not count as letters.
+ * blanket Hebrew-script property for letters: Hebrew punctuation (maqaf and
+ * geresh/gershayim) must not count as letters.
  */
 
 export const displayNameMaxCodePoints = 60
@@ -29,10 +29,10 @@ function isHebrewLetter(char: string): boolean {
   return char >= '\u05D0' && char <= '\u05EA'
 }
 
-// Latin script letters only (accented Latin letters stay allowed); combining
-// marks are Inherited, so they are never accepted by this check.
+// General-category L + Latin script. `Alphabetic` alone is not enough: it also
+// includes letter-numbers such as the Roman numeral Ⅳ, which must be refused.
 function isLatinLetter(char: string): boolean {
-  return /\p{Script=Latin}/u.test(char) && /\p{Alphabetic}/u.test(char)
+  return /\p{L}/u.test(char) && /\p{Script=Latin}/u.test(char)
 }
 
 function isLetter(char: string | undefined): boolean {
@@ -40,21 +40,24 @@ function isLetter(char: string | undefined): boolean {
   return isHebrewLetter(char) || isLatinLetter(char)
 }
 
-const latinMark = /[\u0300-\u036F]/u
+// Combining marks are only legal when their Script_Extensions really includes
+// the base script. A raw U+0300–U+036F block would also admit marks such as
+// U+0345 (Greek ypogegrammeni), which is not a Latin mark.
+function isLatinMark(char: string): boolean {
+  return /\p{M}/u.test(char) && /\p{Script_Extensions=Latin}/u.test(char)
+}
+
 // Hebrew points/diacritics, deliberately excluding U+05BE (maqaf) and the
 // geresh/gershayim punctuation pair.
 const hebrewMark = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/u
 
 const separators = new Set(['-', "'", '\u05F3', '\u05F4'])
 
-function asciiTrimAndCollapse(raw: string): string {
-  // Only U+0020 is trimmed/collapsed. Other whitespace (NBSP, line
-  // separators, zero-width space) is left in place and rejected below.
-  let start = 0
-  let end = raw.length
-  while (start < end && raw[start] === ' ') start += 1
-  while (end > start && raw[end - 1] === ' ') end -= 1
-  return raw.slice(start, end).replace(/ {2,}/g, ' ')
+function normalise(raw: string): string {
+  // Ordinary surrounding whitespace (including NBSP) is trimmed AFTER the
+  // control-character check; any leftover whitespace inside the name is
+  // rejected below. Only plain ASCII spaces are collapsed internally.
+  return raw.trim().replace(/ {2,}/g, ' ')
 }
 
 /** Validate an unknown input and return the canonical trimmed value. */
@@ -62,14 +65,13 @@ export function validateDisplayName(input: unknown): DisplayNameResult {
   if (typeof input !== 'string') return invalidType
   if (controlCharacters.test(input)) return reject
 
-  const cleaned = asciiTrimAndCollapse(input)
+  const cleaned = normalise(input)
   const points = Array.from(cleaned)
   if (points.length === 0) return empty
   if (points.length > displayNameMaxCodePoints) return tooLong
 
   let lastBaseLetter: string | undefined
-  for (let index = 0; index < points.length; index += 1) {
-    const char = points[index]
+  for (const [index, char] of points.entries()) {
     const previous = points[index - 1]
     const next = points[index + 1]
 
@@ -78,11 +80,15 @@ export function validateDisplayName(input: unknown): DisplayNameResult {
       continue
     }
 
-    if (char === ' ') continue
+    if (char === ' ') {
+      // A mark after a space is detached, even if an earlier letter exists.
+      lastBaseLetter = undefined
+      continue
+    }
 
-    // Marks may stack on the most recent permitted base letter, but never
-    // appear on their own or after a rejected base from another script.
-    if (latinMark.test(char)) {
+    // Marks may stack directly on a permitted base letter, but never appear
+    // on their own, after a space, or on a base from another script.
+    if (isLatinMark(char)) {
       if (lastBaseLetter !== undefined && isLatinLetter(lastBaseLetter)) continue
       return reject
     }

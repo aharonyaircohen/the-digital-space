@@ -1,6 +1,6 @@
 import type { Payload } from 'payload'
-import { accountCopy } from '../app/(learner)/_components/account-copy'
-import { validateDisplayName, type DisplayNameErrorCode } from '../app/(learner)/_components/account-name-validation'
+import { accountCopy } from '../app/(learner)/_components/account-copy.ts'
+import { validateDisplayName, type DisplayNameErrorCode } from '../app/(learner)/_components/account-name-validation.ts'
 
 /**
  * Dedicated learner self-service display-name write.
@@ -12,6 +12,9 @@ import { validateDisplayName, type DisplayNameErrorCode } from '../app/(learner)
  * untouched: this one route writes only the authenticated learner's own name
  * with overrideAccess: true. Both seams exist so the handler can be executed in
  * node --test with a fake payload/session instead of regex-only assertions.
+ *
+ * Payload's auth/update are prototype methods that rely on `this`; always call
+ * them on the payload object, never detach them into a bare function variable.
  */
 
 type AuthUser = { id: number | string; role?: string | null; disabled?: boolean | null }
@@ -55,10 +58,7 @@ export async function handleAccountNameUpdate(
   }
 
   // Auth before body parsing and before any write. Never read identity from JSON.
-  const auth = deps.auth ?? ((p: Payload, headers: Headers) => {
-    const reader = p.auth as unknown as (req: { headers: Headers }) => Promise<AccountNameAuthResult>
-    return reader({ headers })
-  })
+  const auth = deps.auth ?? ((p: Payload, headers: Headers) => p.auth({ headers }))
   let user: AuthUser | null | undefined
   try {
     const authResult = await auth(payload, request.headers)
@@ -100,10 +100,7 @@ export async function handleAccountNameUpdate(
     overrideAccess: true,
     depth: 0,
   }
-  const update = deps.update ?? ((p: Payload, options: AccountNameUpdateArgs) => {
-    const writer = p.update as unknown as (options: AccountNameUpdateArgs) => Promise<unknown>
-    return writer(options)
-  })
+  const update = deps.update ?? ((p: Payload, options: AccountNameUpdateArgs) => p.update(options))
   try {
     await update(payload, args)
   } catch {

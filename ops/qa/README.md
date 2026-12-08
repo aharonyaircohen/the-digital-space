@@ -131,3 +131,15 @@ node /srv/ops/qa/q3-account-name.cjs
 ### Results
 
 Not run in the implementation sandbox (code-only; no browser, no local stack, no credentials). The parent owns installation, the real disposable-local browser run, before/after screenshots at 390/1280 in light/dark, and independent review.
+
+### Q3 / account-name — round 2 standalone safety notes (append)
+
+Round 2 of the standalone module keeps the same invocation and safety contract and adds:
+
+- All `APIRequestContext` and Node `fetch` calls go through one URL/method allowlist (`assertApiAllowed`) before any request. `maxRedirects: 0` (Playwright) and `redirect: 'manual'` (fetch) plus a bounded timeout mean even a local 302/307 to a foreign origin or an unlisted mutation path is never followed; credentials are only ever sent to the disposable loopback origin. The browser `context.route` guard and service-worker blocking remain in place.
+- `postName` wraps a string name as `{ name }` centrally (preflight, save, invalid-name and restore), while the body-injection negative still sends an object with the extra field. The stored name is restored through the same helper in `finally` and verified on reload, including on the injected failure path.
+- `Q3_INJECT_POST_SAVE_FAILURE=1` is accepted **only** together with `Q3_DISPOSABLE_LOCAL=1`; it fails the run after a successful save so the parent can prove that restoration and verification still run and that the run exits nonzero. `OUT_DIR` is created before the report is written, even for precondition failures.
+- Screenshots are full-page for account view/edit/error/saved and mask every email locator (including `[dir="ltr"]` elements containing `@`); mobile drawer and desktop menu screenshots are taken in both the immediately-saved and post-reload states after animations settle. Focus-after-save is asserted before any menu/drawer interaction.
+- Helpers are exported behind `require.main === module` so `tests/q3-account-name-qa.test.mjs` can verify preconditions, cookie options, redirect settings, body shapes and restore-after-injection offline without launching a browser.
+
+Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.

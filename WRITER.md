@@ -1,7 +1,7 @@
 # WRITER.md — Q3 editable own display name on /account
 
 - Writer: `opencode` / `hy4-flash-free` (OpenCode).
-- Round: implementation round 1. Base commit `d7ebe15a2b5d00ddaa25149117e9d9cc6232f402`.
+- Rounds: implementation round 1 (base commit `d7ebe15a2b5d00ddaa25149117e9d9cc6232f402`), then review-fix round 2 against the round-1 head `2b16b55`.
 - Classification: **TWO-WAY** (code + tests in this sandbox; real browser proof, CI, builds, PR and independent review belong to the parent). Diagnosis was read-only from the first step; no remote data, no database, no deploy, no messages/email, no installs, no commits.
 
 ## What changed
@@ -25,3 +25,22 @@
 ## Team rule
 
 Heard and respected: no email/message to anyone outside the team, no purchase, publication, deletion (other than task scratch), deploy or migration was performed; no external request was made and no bot was delegated to.
+
+## Round 2 — fixes for review findings (opencode / hy4-flash-free)
+
+Read-only review by a fresh independent session marked round 1 NOT CLEAN. No product code was written by the parent. This round targeted every finding plus the parent's additional local-proof observations; no commits, installs, servers, migrations, deploy or external messages.
+
+### Design and implementation notes
+
+- **Google learners (P1):** `auth/google-store.ts` now selects `name: true` in the Google learner auth query, so `user.name` on `/account`, `loadLearnerNav`, header and drawer are populated for Google sessions. Runtime imports in that file use explicit `.ts` extensions so the strategy can be imported directly by `node --test`. Regression: `tests/google-learner-name.test.mjs` executes the strategy with a fake Payload/pool, asserts the projection, a fresh name on a second auth, and the handler writing only the authenticated user's name with `this` preserved. `tests/google-learner-db.ts` (real disposable DB proof, parent-run) now asserts auth name before/after `handleAccountNameUpdate`, email unchanged, email-injection/admin refusal with the correct Origin, and restoration.
+- **Real Payload receiver bug (critical):** `auth/account-name.ts` no longer detaches `payload.update` (or `payload.auth`) into a bare function; both are called on the payload object, because Payload's methods rely on `this`. Regression: a fake payload with regular prototype methods asserts `this === payload` for both auth and update on a successful save.
+- **Endpoint tests (P2):** explicit `undefined` no longer falls back to the fixture learner; the assertion expecting an inline JSX `data-testid` now checks the stable `id` plus the runtime `setAttribute` that installs the test id; new invalid cases cover Roman numerals, detached Latin/Hebrew marks and Greek-only combining marks.
+- **Validator (P2):** Latin letters require general category `L` (not just `Alphabetic`, which admits Roman numeral letter-numbers); combining marks require `Script_Extensions=Latin` or actual Hebrew marks, so U+0345 (Greek ypogegrammeni) is refused even though it sits in the Latin combining block; a mark after a space is detached and refused. Surrounding Unicode whitespace is trimmed after the control-character rejection, while inner whitespace remains refused. The brittle source-regex test was replaced with behavioural regressions. Admin field `maxLength: 120` and admin-only users update access are untouched.
+- **QA module (P1/P2):** `ops/qa/q3-account-name.cjs` now routes *all* `ctx.request` and Node `fetch` calls through a single origin/method/path allowlist with `maxRedirects: 0` / `redirect: 'manual'` and bounded timeouts, so loopback redirects cannot reach remote destinations. `postName` normalises string names to `{ name }` (fixing preflight, restore and the invalid-name check); the cookie uses `url` without `path`; focus-after-save is checked before opening the drawer/menu; both navigation names are asserted again after reload with masked menu/drawer screenshots; all email locators (`[dir="ltr"]` containing `@`) are masked; full-page before/after screenshots are used. `Q3_INJECT_POST_SAVE_FAILURE=1` only works inside the disposable-local guard and fails after a successful save, while `finally` still restores and verifies. `require.main === module` and exported helpers keep the module importable offline; `OUT_DIR` is created before any report write. No existing QA module or the default runner was changed.
+- **Offline QA regressions:** `tests/q3-account-name-qa.test.mjs` verifies remote/non-disposable preconditions, cookie options, central allowlist rejection of foreign origins/paths/methods/query, redirect-disabling options, exact request bodies for preflight/save/invalid/injection/restore, and restoration after an injected failure. The README gained an append-only round-2 safety/results section.
+
+### Honest test status
+
+- In this sandbox I attempted the TS-importing tests with `node --test`, but Node is `v22.22.1` without TypeScript support (`ERR_UNKNOWN_FILE_EXTENSION` / `ERR_NO_TYPESCRIPT`), so none of those tests executed here. The dependency-free QA helper test `tests/q3-account-name-qa.test.mjs` DID run on Node 22 and passed 6/6. I do not claim the TS-importing tests, lint/typecheck/build, CI or browser QA passed in this sandbox.
+- Parent-provided status for the round-1 head: lint/typecheck/build pass; unit suite 790 pass / 3 fail (the three failures are exactly the assertions and fixture default fixed this round). Parent owns Node 24 test runs, real disposable-local QA (including the injected-failure run), before/after screenshots, CI, PR and the fresh independent review.
+- Team rule respected: no email/message outside the team, no purchase, publication, deletion beyond disposable scratch, deploy, migration or delegated bot; no credentials read or printed.

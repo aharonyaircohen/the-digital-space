@@ -4,7 +4,7 @@
 // route. The users collection's `update` access stays admin-only and is NOT
 // loosened: the route writes only the signed-in learner's own `name` field.
 // The email stays read-only here and an empty stored name never falls back to it.
-import type { DisplayNameErrorCode } from './account-name-validation'
+import type { DisplayNameErrorCode } from './account-name-validation.ts'
 
 export const accountCopy = {
   pageTitle: 'החשבון שלי',

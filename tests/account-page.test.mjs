@@ -67,7 +67,10 @@ test('regression: the name card exposes an edit control that opens a prefilled a
   const editor = source('app/(learner)/_components/account-name-editor.tsx')
   assert.match(editor, /'use client'/)
   assert.match(editor, /data-testid="account-name-edit"/)
-  assert.match(editor, /data-testid="account-name-input"/)
+  // The input's test id is installed at runtime on the MUI input slot; the
+  // stable id is present in JSX. Both selectors are needed by the E2E module.
+  assert.match(editor, /id="account-name-input"/)
+  assert.match(editor, /setAttribute\('data-testid', 'account-name-input'\)/)
   assert.match(editor, /data-testid="account-name-save"/)
   assert.match(editor, /data-testid="account-name-cancel"/)
   assert.match(editor, /data-testid="account-name-feedback"/)

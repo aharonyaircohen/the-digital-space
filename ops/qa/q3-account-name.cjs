@@ -14,11 +14,12 @@ const THEME_COOKIE_NAME = 'tdspace-theme'
 const NAME_CARD = '[data-testid="account-name-card"]'
 const VALUE = '[data-testid="account-name-value"]'
 const EDIT = '[data-testid="account-name-edit"]'
-const INPUT = '[data-testid="account-name-input"]'
+const INPUT = '#account-name-input'
 const SAVE = '[data-testid="account-name-save"]'
 const CANCEL = '[data-testid="account-name-cancel"]'
 const FEEDBACK = '[data-testid="account-name-feedback"]'
 const EMAIL_VALUE = '[data-testid="account-email-value"]'
+const API_TIMEOUT_MS = 15000
 
 const report = {
   mode: MODE,
@@ -68,8 +69,33 @@ function normaliseBase(raw) {
   return url.origin
 }
 
+function checkPreconditions(env) {
+  const rawBase = String(env.BASE_URL || '').trim()
+  const dir = String(env.OUT_DIR || '').trim()
+  const email = String(env.Q3_TEST_EMAIL || '').trim()
+  const password = String(env.Q3_TEST_PASSWORD || '')
+  const invalid = []
+  if (env.Q3_DISPOSABLE_LOCAL !== '1') invalid.push('Q3_DISPOSABLE_LOCAL must be exactly 1')
+  if (!isLoopbackHttp(rawBase)) invalid.push('BASE_URL must be an http loopback (localhost or 127.0.0.1)')
+  if (!dir) invalid.push('OUT_DIR is required')
+  if (!email || !password) invalid.push('Q3_TEST_EMAIL and Q3_TEST_PASSWORD are required')
+  if (env.Q3_INJECT_POST_SAVE_FAILURE && env.Q3_DISPOSABLE_LOCAL !== '1') {
+    invalid.push('Q3_INJECT_POST_SAVE_FAILURE is only allowed with Q3_DISPOSABLE_LOCAL=1')
+  }
+  const baseUrl = isLoopbackHttp(rawBase) ? normaliseBase(rawBase) : null
+  return {
+    invalid, baseUrl, origin: baseUrl, outDir: dir, email, password,
+    injectFailure: env.Q3_DISPOSABLE_LOCAL === '1' && env.Q3_INJECT_POST_SAVE_FAILURE === '1',
+  }
+}
+
+function setOutDir(dir) {
+  outDir = String(dir || '').trim() || null
+}
+
 function writeReport() {
   if (!outDir) return
+  fs.mkdirSync(outDir, { recursive: true }) // safe even when OUT_DIR is brand new
   report.finishedAt = new Date().toISOString()
   fs.writeFileSync(path.join(outDir, 'q3-account-name-report.json'), JSON.stringify(report, null, 2) + '\n')
 }
@@ -82,6 +108,77 @@ function requirePlaywright() {
     // Installed QA package path; NODE_PATH may be supplied by the wrapper.
     return require('/srv/ops/qa/node_modules/playwright')
   }
+}
+
+/**
+ * CENTRAL allowlist for APIRequestContext.fetch calls and Node fetch.
+ * ctx.route does not intercept either, and both follow redirects by default:
+ * a loopback 302/307 could otherwise send a request to a foreign origin or to
+ * an unlisted mutation path. Every API call goes through this check, and every
+ * caller also sets maxRedirects: 0 / redirect: 'manual' so no redirect is ever
+ * followed. Only the disposable-local origin and the two local POST paths pass.
+ */
+function assertApiAllowed(method, rawUrl, origin) {
+  let url
+  try { url = new URL(rawUrl) } catch { throw new Error('api-url-invalid') }
+  if (!isLoopbackHttp(url.href)) throw new Error('api-origin-not-loopback')
+  if (origin && url.origin !== origin) throw new Error('api-origin-mismatch')
+  const verb = String(method).toUpperCase()
+  if (verb !== 'POST' || !ALLOWED_POST_PATHS.has(url.pathname)) throw new Error('api-method-or-path-not-allowed')
+  if (url.search || url.hash) throw new Error('api-query-or-hash-not-allowed')
+  return url
+}
+
+async function apiPost(ctx, url, origin, data, { headers = {}, originHeader = origin } = {}) {
+  assertApiAllowed('POST', url, origin)
+  return ctx.request.post(url, {
+    headers: { Origin: originHeader, 'Content-Type': 'application/json', ...headers },
+    data,
+    maxRedirects: 0,
+    timeout: API_TIMEOUT_MS,
+  })
+}
+
+async function fetchPostNoOrigin(baseUrl, origin, data, cookieHeader) {
+  const url = `${baseUrl}/account/name`
+  assertApiAllowed('POST', url, origin)
+  // Node fetch is not covered by ctx.route; manual redirects plus the central
+  // allowlist guarantee that a loopback redirect can never reach a destination.
+  return fetch(url, {
+    method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+    body: JSON.stringify(data),
+  })
+}
+
+/** All normal callers pass a string; strings are wrapped exactly once as { name }. */
+function normaliseNameBody(input) {
+  return typeof input === 'string' ? { name: input } : input
+}
+
+async function postName(ctx, baseUrl, origin, input) {
+  const response = await apiPost(ctx, `${baseUrl}/account/name`, origin, normaliseNameBody(input))
+  return response.status()
+}
+
+async function restoreName(ctx, baseUrl, origin, originalName) {
+  const status = await postName(ctx, baseUrl, origin, originalName)
+  if (status !== 200) throw new Error(`restore-status-${status}`)
+  return status
+}
+
+function maybeInjectFailure(env) {
+  // Only meaningful inside the existing disposable-local guard.
+  if (env.Q3_DISPOSABLE_LOCAL !== '1') return false
+  if (env.Q3_INJECT_POST_SAVE_FAILURE === '1') throw new Error('Q3_INJECT_POST_SAVE_FAILURE')
+  return false
+}
+
+/** Playwright rejects a cookie that has both a path and a url. */
+function themeCookie(baseUrl, scheme) {
+  return [{ name: THEME_COOKIE_NAME, value: scheme, url: baseUrl }]
 }
 
 async function installGuard(ctx, origin) {
@@ -104,25 +201,6 @@ async function installGuard(ctx, origin) {
   })
 }
 
-async function postName(ctx, baseUrl, origin, body) {
-  const response = await ctx.request.post(`${baseUrl}/account/name`, {
-    headers: { Origin: origin, 'Content-Type': 'application/json' },
-    data: body,
-  })
-  return response.status()
-}
-
-async function postWithoutOrigin(ctx, baseUrl, name) {
-  const cookies = await ctx.cookies(baseUrl)
-  const cookie = cookies.map(item => `${item.name}=${item.value}`).join('; ')
-  const response = await fetch(`${baseUrl}/account/name`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ name }),
-  })
-  return response.status
-}
-
 async function exactText(page, selector, expected, timeout = 15000) {
   await page.waitForFunction(([sel, value]) => {
     const el = document.querySelector(sel)
@@ -130,22 +208,33 @@ async function exactText(page, selector, expected, timeout = 15000) {
   }, [selector, expected], { timeout })
 }
 
-async function shot(page, outDir, name, tag) {
-  const file = path.join(outDir, `q3-account-name-${name}-${tag}.png`)
+async function emailMasks(page) {
   const masks = []
-  if (await page.locator(EMAIL_VALUE).count() > 0) masks.push(page.locator(EMAIL_VALUE))
-  await page.screenshot({ path: file, mask: masks, maskColor: '#000000' })
+  for (const selector of [EMAIL_VALUE, '[dir="ltr"]']) {
+    const locator = page.locator(selector).filter({ hasText: '@' })
+    const count = await locator.count().catch(() => 0)
+    for (let index = 0; index < count; index += 1) masks.push(locator.nth(index))
+  }
+  return masks
+}
+
+async function shot(page, dir, name, tag, { fullPage = true } = {}) {
+  const file = path.join(dir, `q3-account-name-${name}-${tag}.png`)
+  await page.screenshot({ path: file, mask: await emailMasks(page), maskColor: '#000000', fullPage })
   return path.basename(file)
 }
 
-async function verifyNavName(page, width, expected, record, tag) {
+async function verifyNavName(page, width, expected, record, tag, state) {
   if (width === 390) {
     await page.locator('#learner-mobile-nav-trigger').click()
     await page.waitForFunction(name => {
       const el = document.getElementById('learner-mobile-nav-name')
       return !!el && (el.textContent || '').trim() === name
     }, expected, { timeout: 15000 })
-    record({ step: 'mobile-drawer-name', viewport: String(width), theme: tag, ok: true, detail: 'synthetic name in drawer without reload' })
+    // Let the drawer animation settle before a comparable screenshot.
+    await page.waitForTimeout(250)
+    record({ step: `mobile-drawer-name-${state}`, viewport: String(width), theme: tag, ok: true,
+      detail: 'synthetic name in drawer', shot: await shot(page, outDir, `drawer-${state}`, `${tag}-${width}`) })
     await page.keyboard.press('Escape')
     await page.waitForSelector('#learner-mobile-nav', { state: 'hidden', timeout: 10000 }).catch(() => {})
     return
@@ -153,11 +242,35 @@ async function verifyNavName(page, width, expected, record, tag) {
   await page.locator('button[aria-label="תפריט חשבון"]').click()
   await page.waitForFunction(name => Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]'))
     .some(el => (el.textContent || '').trim() === name), expected, { timeout: 15000 })
-  record({ step: 'header-name', viewport: String(width), theme: tag, ok: true, detail: 'synthetic name in desktop header menu without reload' })
+  await page.waitForTimeout(250)
+  record({ step: `header-name-${state}`, viewport: String(width), theme: tag, ok: true,
+    detail: 'synthetic name in desktop account menu', shot: await shot(page, outDir, `menu-${state}`, `${tag}-${width}`) })
   await page.keyboard.press('Escape')
 }
 
-async function runCombo({ browser, baseUrl, origin, email, password, viewport, scheme }) {
+async function restoreOriginal({ ctx, baseUrl, origin, originalName, page, viewportLabel, theme }) {
+  if (originalName === null || !ctx) {
+    record({ step: 'restore-original', viewport: viewportLabel, theme, ok: true,
+      detail: 'not applicable: no name was read or mutated' })
+    return
+  }
+  try {
+    await restoreName(ctx, baseUrl, origin, originalName)
+    const verifyPage = page && !page.isClosed() ? page : await ctx.newPage()
+    const opened = await verifyPage.goto(`${baseUrl}/account`, { waitUntil: 'load', timeout: 90000 })
+    if (!opened || opened.status() !== 200) throw new Error('restore-page-unavailable')
+    await exactText(verifyPage, VALUE, originalName)
+    record({ step: 'restore-original', viewport: viewportLabel, theme, ok: true,
+      detail: 'original name restored and verified on reload',
+      shot: await shot(verifyPage, outDir, 'restored', `${theme}-${viewportLabel}`) })
+    if (verifyPage !== page) await verifyPage.close().catch(() => {})
+  } catch (error) {
+    record({ step: 'restore-original', viewport: viewportLabel, theme, ok: false,
+      detail: `RESTORE FAILED: ${String(error && error.message ? error.message : error).slice(0, 160)}` })
+  }
+}
+
+async function runCombo({ browser, baseUrl, origin, email, password, viewport, scheme, injectFailure }) {
   const width = viewport.width
   const tag = `${scheme}-${width}`
   const viewportLabel = String(width)
@@ -176,17 +289,15 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
       serviceWorkers: 'block',
     })
     // Persisted theme is set BEFORE the first navigation, in both stores.
-    await ctx.addCookies([{ name: THEME_COOKIE_NAME, value: scheme, url: baseUrl, path: '/' }])
+    await ctx.addCookies(themeCookie(baseUrl, scheme))
     await ctx.addInitScript(choice => {
       try { localStorage.setItem(THEME_STORAGE_KEY, choice) } catch {}
     }, scheme)
     await installGuard(ctx, origin)
 
-    const login = await ctx.request.post(`${baseUrl}/auth/test-login`, {
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
-      data: { email, password },
-    })
-    record({ step: 'test-login', viewport: viewportLabel, theme: scheme, ok: login.status() === 200, detail: `status=${login.status()}` })
+    const login = await apiPost(ctx, `${baseUrl}/auth/test-login`, origin, { email, password })
+    record({ step: 'test-login', viewport: viewportLabel, theme: scheme, ok: login.status() === 200,
+      detail: `status=${login.status()}` })
     if (login.status() !== 200) throw new Error('login-refused')
 
     page = await ctx.newPage()
@@ -194,7 +305,8 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
     if (!navigation || navigation.status() !== 200) throw new Error(`account-status=${navigation ? navigation.status() : 'none'}`)
     await page.waitForSelector(NAME_CARD, { timeout: 30000 })
     if (await page.locator(EDIT).count() !== 1) throw new Error('edit-control-missing')
-    record({ step: 'edit-control-present', viewport: viewportLabel, theme: scheme, ok: true, detail: 'single edit control in name card' })
+    record({ step: 'edit-control-present', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'single edit control in name card' })
 
     // Read the exact stored value from the prefilled input, then leave the form.
     await page.locator(EDIT).click()
@@ -203,9 +315,10 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
     await page.locator(CANCEL).click()
     await page.waitForSelector(VALUE, { state: 'visible' })
     if (Array.from(originalName.trim()).length === 0) throw new Error('original-name-empty-cannot-restore')
-    // No-op preflight: proves the same endpoint can restore this exact value.
+    // No-op preflight through the same endpoint proves it can restore this value.
     const preflight = await postName(ctx, baseUrl, origin, originalName)
-    record({ step: 'restore-preflight', viewport: viewportLabel, theme: scheme, ok: preflight === 200, detail: `status=${preflight}` })
+    record({ step: 'restore-preflight', viewport: viewportLabel, theme: scheme, ok: preflight === 200,
+      detail: `status=${preflight}` })
     if (preflight !== 200) throw new Error('restore-preflight-unavailable')
 
     record({ step: 'account-view', viewport: viewportLabel, theme: scheme, ok: true,
@@ -214,28 +327,39 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
     await page.locator(EDIT).click()
     await page.waitForSelector(INPUT, { state: 'visible' })
     const inputFocused = await page.evaluate(sel => document.activeElement && document.activeElement.matches(sel), INPUT)
-    record({ step: 'edit-focus', viewport: viewportLabel, theme: scheme, ok: inputFocused === true, detail: `input-focused=${inputFocused}` })
+    record({ step: 'edit-focus', viewport: viewportLabel, theme: scheme, ok: inputFocused === true,
+      detail: `input-focused=${inputFocused}` })
     if (!inputFocused) throw new Error('edit-focus-missing')
     const prefilled = await page.locator(INPUT).inputValue()
     if (prefilled !== originalName) throw new Error('prefill-mismatch')
-    record({ step: 'edit-prefilled', viewport: viewportLabel, theme: scheme, ok: true, detail: 'input matches stored name' })
+    record({ step: 'edit-prefilled', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'input matches stored name' })
     record({ step: 'account-edit', viewport: viewportLabel, theme: scheme, ok: true,
       shot: await shot(page, outDir, 'edit', tag) })
 
-    // Save the synthetic Hebrew/Latin name and verify ALL THREE surfaces.
+    // Save the synthetic Hebrew/Latin name and verify account + navigation.
     await page.locator(INPUT).fill(synthetic)
     await page.locator(SAVE).click()
     await exactText(page, VALUE, synthetic)
-    record({ step: 'saved-account', viewport: viewportLabel, theme: scheme, ok: true, detail: 'account shows synthetic name without reload',
+    record({ step: 'saved-account', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'account shows synthetic name without reload',
       shot: await shot(page, outDir, 'saved', tag) })
-    await verifyNavName(page, width, synthetic, record, scheme)
+
+    // Focus must be checked BEFORE opening navigation: drawer/menu dismissal
+    // legitimately returns focus to its own trigger.
     await page.waitForFunction(() => document.activeElement && document.activeElement.getAttribute('data-testid') === 'account-name-edit',
       null, { timeout: 10000 })
-    record({ step: 'focus-after-save', viewport: viewportLabel, theme: scheme, ok: true, detail: 'focus returned to edit control' })
+    record({ step: 'focus-after-save', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'focus returned to edit control' })
+
+    maybeInjectFailure({ Q3_DISPOSABLE_LOCAL: '1', Q3_INJECT_POST_SAVE_FAILURE: injectFailure ? '1' : '' })
+    await verifyNavName(page, width, synthetic, record, scheme, 'saved')
 
     await page.reload({ waitUntil: 'load', timeout: 90000 })
     await exactText(page, VALUE, synthetic)
-    record({ step: 'persisted-after-reload', viewport: viewportLabel, theme: scheme, ok: true, detail: 'account shows synthetic name after reload' })
+    record({ step: 'persisted-after-reload', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'account shows synthetic name after reload' })
+    await verifyNavName(page, width, synthetic, record, scheme, 'reloaded')
 
     // Cancel must not write.
     await page.locator(EDIT).click()
@@ -258,68 +382,54 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
       const el = document.querySelector(sel)
       return !!el && (el.textContent || '').trim().length > 0
     }, FEEDBACK, { timeout: 10000 })
-    record({ step: 'invalid-ui-error', viewport: viewportLabel, theme: scheme, ok: true, detail: 'aria-live feedback shown',
-      shot: await shot(page, outDir, 'error', tag) })
+    record({ step: 'invalid-ui-error', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'aria-live feedback shown', shot: await shot(page, outDir, 'error', tag) })
     await page.locator(CANCEL).click()
     await exactText(page, VALUE, synthetic)
 
     const rejected = await postName(ctx, baseUrl, origin, invalidName)
-    record({ step: 'direct-invalid-post', viewport: viewportLabel, theme: scheme, ok: rejected === 400, detail: `status=${rejected}` })
+    record({ step: 'direct-invalid-post', viewport: viewportLabel, theme: scheme, ok: rejected === 400,
+      detail: `status=${rejected}` })
     if (rejected !== 400) throw new Error('invalid-post-accepted')
 
     const injected = await postName(ctx, baseUrl, origin, { name: cancelled, email: 'synthetic@example.invalid' })
-    record({ step: 'email-injection-refused', viewport: viewportLabel, theme: scheme, ok: injected === 400, detail: `status=${injected}` })
+    record({ step: 'email-injection-refused', viewport: viewportLabel, theme: scheme, ok: injected === 400,
+      detail: `status=${injected}` })
     if (injected !== 400) throw new Error('email-injection-accepted')
 
     const unauthCtx = await browser.newContext({ serviceWorkers: 'block' })
     try {
       await installGuard(unauthCtx, origin)
-      const unauth = await unauthCtx.request.post(`${baseUrl}/account/name`, {
-        headers: { Origin: origin, 'Content-Type': 'application/json' }, data: { name: synthetic },
-      })
-      record({ step: 'unauthenticated-refused', viewport: viewportLabel, theme: scheme, ok: unauth.status() === 401, detail: `status=${unauth.status()}` })
+      const unauth = await apiPost(unauthCtx, `${baseUrl}/account/name`, origin, { name: synthetic })
+      record({ step: 'unauthenticated-refused', viewport: viewportLabel, theme: scheme,
+        ok: unauth.status() === 401, detail: `status=${unauth.status()}` })
       if (unauth.status() !== 401) throw new Error('unauthenticated-write')
     } finally {
       await unauthCtx.close().catch(() => {})
     }
 
-    const badOrigin = await ctx.request.post(`${baseUrl}/account/name`, {
-      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, data: { name: synthetic },
-    })
-    record({ step: 'bad-csrf-refused', viewport: viewportLabel, theme: scheme, ok: badOrigin.status() === 403, detail: `status=${badOrigin.status()}` })
+    const badOrigin = await apiPost(ctx, `${baseUrl}/account/name`, origin, { name: synthetic },
+      { originHeader: 'https://evil.example' })
+    record({ step: 'bad-csrf-refused', viewport: viewportLabel, theme: scheme, ok: badOrigin.status() === 403,
+      detail: `status=${badOrigin.status()}` })
     if (badOrigin.status() !== 403) throw new Error('bad-csrf-write')
 
-    const noOrigin = await postWithoutOrigin(ctx, baseUrl, synthetic)
-    record({ step: 'no-origin-refused', viewport: viewportLabel, theme: scheme, ok: noOrigin === 403, detail: `status=${noOrigin}` })
-    if (noOrigin !== 403) throw new Error('no-origin-write')
+    const cookies = await ctx.cookies(baseUrl)
+    const cookie = cookies.map(item => `${item.name}=${item.value}`).join('; ')
+    const noOrigin = await fetchPostNoOrigin(baseUrl, origin, { name: synthetic }, cookie)
+    record({ step: 'no-origin-refused', viewport: viewportLabel, theme: scheme, ok: noOrigin.status === 403,
+      detail: `status=${noOrigin.status}` })
+    if (noOrigin.status !== 403) throw new Error('no-origin-write')
 
     await page.reload({ waitUntil: 'load', timeout: 90000 })
     await exactText(page, VALUE, synthetic)
-    record({ step: 'storage-unchanged-after-invalid', viewport: viewportLabel, theme: scheme, ok: true, detail: 'stored name unchanged' })
+    record({ step: 'storage-unchanged-after-invalid', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'stored name unchanged' })
   } catch (error) {
     record({ step: 'combo-error', viewport: viewportLabel, theme: scheme, ok: false,
       detail: String(error && error.message ? error.message : error).slice(0, 200) })
   } finally {
-    if (originalName !== null && ctx) {
-      try {
-        const restored = await postName(ctx, baseUrl, origin, originalName)
-        if (restored !== 200) throw new Error(`status=${restored}`)
-        const verifyPage = page && !page.isClosed() ? page : await ctx.newPage()
-        const opened = await verifyPage.goto(`${baseUrl}/account`, { waitUntil: 'load', timeout: 90000 })
-        if (!opened || opened.status() !== 200) throw new Error('restore-page-unavailable')
-        await exactText(verifyPage, VALUE, originalName)
-        record({ step: 'restore-original', viewport: viewportLabel, theme: scheme, ok: true,
-          detail: 'original name restored and verified on reload',
-          shot: await shot(verifyPage, outDir, 'restored', tag) })
-        if (verifyPage !== page) await verifyPage.close().catch(() => {})
-      } catch (error) {
-        record({ step: 'restore-original', viewport: viewportLabel, theme: scheme, ok: false,
-          detail: `RESTORE FAILED: ${String(error && error.message ? error.message : error).slice(0, 160)}` })
-      }
-    } else {
-      record({ step: 'restore-original', viewport: viewportLabel, theme: scheme, ok: true,
-        detail: 'not applicable: no name was read or mutated' })
-    }
+    await restoreOriginal({ ctx, baseUrl, origin, originalName, page, viewportLabel, theme: scheme })
     if (page) await page.close().catch(() => {})
     if (ctx) await ctx.close().catch(() => {})
   }
@@ -329,48 +439,36 @@ async function main() {
   if (String(process.env.Q3_ONLY || '').trim() !== MODE) {
     note('skipped: Q3_ONLY is not account-name; no browser launched, no mutation')
     report.ok = true
-    if (String(process.env.OUT_DIR || '').trim()) {
-      outDir = String(process.env.OUT_DIR).trim()
-      fs.mkdirSync(outDir, { recursive: true })
-      writeReport()
-    }
+    setOutDir(process.env.OUT_DIR)
+    writeReport()
     return
   }
 
-  outDir = String(process.env.OUT_DIR || '').trim()
-  const rawBase = String(process.env.BASE_URL || '').trim()
-  const email = String(process.env.Q3_TEST_EMAIL || '').trim()
-  const password = String(process.env.Q3_TEST_PASSWORD || '')
-
-  const invalid = []
-  if (process.env.Q3_DISPOSABLE_LOCAL !== '1') invalid.push('Q3_DISPOSABLE_LOCAL must be exactly 1')
-  if (!isLoopbackHttp(rawBase)) invalid.push('BASE_URL must be an http loopback (localhost or 127.0.0.1)')
-  if (!outDir) invalid.push('OUT_DIR is required')
-  if (!email || !password) invalid.push('Q3_TEST_EMAIL and Q3_TEST_PASSWORD are required')
-  if (invalid.length) {
-    for (const reason of invalid) record({ step: 'precondition', ok: false, detail: reason })
+  const config = checkPreconditions(process.env)
+  setOutDir(config.outDir)
+  if (config.invalid.length) {
+    for (const reason of config.invalid) record({ step: 'precondition', ok: false, detail: reason })
     writeReport()
     process.exitCode = 2
     return
   }
 
-  const baseUrl = normaliseBase(rawBase)
-  const origin = baseUrl
+  const { baseUrl, origin, email, password, injectFailure } = config
   report.baseUrl = baseUrl
-  fs.mkdirSync(outDir, { recursive: true })
+  fs.mkdirSync(config.outDir, { recursive: true })
 
   let browser = null
   try {
     const { chromium } = requirePlaywright()
     // Own browser instance: never connectOverCDP and never touch Chrome ports 9222/9223.
     browser = await chromium.launch({ headless: true })
-    note('isolated Playwright browser; service workers blocked; remote origins and unlisted POSTs aborted')
+    note('isolated Playwright browser; service workers blocked; API redirects disabled; remote origins and unlisted POSTs aborted')
     for (const viewport of [
       { width: 390, height: 844 },
       { width: 1280, height: 800 },
     ]) {
       for (const scheme of ['light', 'dark']) {
-        await runCombo({ browser, baseUrl, origin, email, password, viewport, scheme })
+        await runCombo({ browser, baseUrl, origin, email, password, viewport, scheme, injectFailure })
       }
     }
   } catch (error) {
@@ -382,4 +480,11 @@ async function main() {
   }
 }
 
-void main()
+const helpers = {
+  MODE, report, checkPreconditions, isLoopbackHttp, normaliseBase, setOutDir, writeReport,
+  assertApiAllowed, apiPost, fetchPostNoOrigin, normaliseNameBody, postName, restoreName,
+  maybeInjectFailure, themeCookie, installGuard, record, note, restoreOriginal,
+}
+module.exports = helpers
+
+if (require.main === module) void main()

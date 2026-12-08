@@ -6,8 +6,8 @@ import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { accountCopy } from './account-copy'
-import { validateDisplayName } from './account-name-validation'
+import { accountCopy } from './account-copy.ts'
+import { validateDisplayName } from './account-name-validation.ts'
 
 const copy = accountCopy.nameEdit
 const focusRing = { '&.Mui-focusVisible': { outline: '3px solid var(--focus)', outlineOffset: 3 } } as const
