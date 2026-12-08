@@ -396,7 +396,7 @@ function safeCaptureErrorReason(err) {
     'unresolved-login-form', 'login-post-rejected', 'session-cookie-missing',
     'authenticated-page-missing', 'authenticated-final-path',
     'identity-missing', 'identity-mismatch', 'identity-role', 'identity-email', 'identity-id',
-    'identity-unverified',
+    'identity-unverified', 'readiness-timeout',
   ])
   if (err && typeof err === 'object') {
     const code = String(err.code || '')
@@ -1438,7 +1438,45 @@ function failureCapture(entry, reason) {
   }
 }
 
-async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null }) {
+// Shared by every capture, including discovered lessons. Pre-paint theme attributes
+// alone are insufficient: rendered theme controls must also reflect the choice.
+function captureReadyInPage(requestedTheme) {
+  const root = document.documentElement
+  const light = root.hasAttribute('data-light')
+  const dark = root.hasAttribute('data-dark')
+  const applied = light !== dark ? (light ? 'light' : 'dark') : root.getAttribute('data-theme')
+  if ((light && dark) || applied !== requestedTheme || document.fonts.status !== 'loaded') return false
+  const visible = (el) => {
+    const style = window.getComputedStyle(el)
+    return el.getClientRects().length > 0 && style.visibility !== 'hidden' && style.visibility !== 'collapse'
+  }
+  const themeControls = Array.from(document.querySelectorAll('[data-theme-mode]')).filter(visible)
+  if (themeControls.length && !themeControls.some((el) =>
+    el.getAttribute('data-theme-mode') === requestedTheme && el.getAttribute('aria-checked') === 'true')) return false
+  return Array.from(document.querySelectorAll(
+    'button, input[type="submit"], input[type="image"], [role="button"], [aria-busy="true"], [data-loading="true"]',
+  )).filter(visible).every((el) => {
+    const loading = el.getAttribute('aria-busy') === 'true' || el.getAttribute('data-loading') === 'true' ||
+      el.classList.contains('Mui-loading') || el.classList.contains('MuiButton-loading')
+    const submit = el.type === 'submit' || el.type === 'image'
+    const themeControl = el.hasAttribute('data-theme-mode')
+    return !loading && (!(submit || themeControl) || (!el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true'))
+  })
+}
+
+async function waitForCaptureReady(page, requestedTheme, timeout = 15000) {
+  try {
+    if (!Number.isFinite(timeout) || timeout <= 0 || timeout > 15000) throw new Error('invalid readiness deadline')
+    const handle = await page.waitForFunction(captureReadyInPage, requestedTheme, { timeout, polling: 'raf' })
+    await handle.dispose()
+  } catch {
+    // Never propagate browser error text, which can contain rendered private data.
+    throw Object.assign(new Error('readiness-timeout'), { code: 'readiness-timeout' })
+  }
+}
+
+async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null, readinessTimeout = 15000 }) {
+  await waitForCaptureReady(page, entry.theme, readinessTimeout)
   const snap = await snapshotPage(page, { expectedEmail })
   // Validate the REAL resolved identities in memory first. Redaction below is
   // only for serialization and must never turn a wrong course/lesson into a pass.
@@ -1950,6 +1988,8 @@ module.exports = {
   snapshotInPage,
   snapshotPage,
   failureCapture,
+  captureReadyInPage,
+  waitForCaptureReady,
   buildCapture,
   capturePage,
   discoverVideoAndLesson,
