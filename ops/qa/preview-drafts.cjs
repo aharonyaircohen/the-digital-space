@@ -19,7 +19,7 @@ async function checkPublicExclusions({get, origin, id, title, label, report}) {
 
 // Only the selected staging fixture may write, through the caller's page-scoped
 // guard, while the real player save/restore step runs. Public checks are read-only.
-async function runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress,
+async function runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress, withPlayback,
   courseId = process.env.PREVIEW_DRAFT_COURSE_ID, expectPreview = process.env.PREVIEW_DRAFT_EXPECT_VISIBLE,
   courseTitle = process.env.PREVIEW_DRAFT_COURSE_TITLE}) {
   const origin = new URL(baseUrl).origin
@@ -86,14 +86,15 @@ async function runPreviewDrafts({browser, baseUrl, email, password, installNetwo
     if (draft.format !== 'video' || !lesson) throw new Error('Configured preview fixture has no visible video lesson')
     if (!/^[1-9]\d*$/.test(String(lesson.id)) || Number(lesson.id) <= 0) throw new Error('Invalid draft lesson ID')
     if (!courseId) throw new Error('Explicit PREVIEW_DRAFT_COURSE_ID is required for progress')
-    if (!withProgress) throw new Error('Preview progress scope is required for playback')
+    if (!withProgress || !withPlayback) throw new Error('Preview progress and playback scopes are required for playback')
     await withProgress(page, {courseId: id, lessonId: lesson.id}, async () => {
       let courseResponse
       await withProgressResponse(page, {origin, pathname: '/api/progress-action', courseId: id, lessonId: lesson.id, accepts: body => body.action === 'view'}, async () => {
         courseResponse = await page.goto(`${origin}/learn/${id}?lesson=${lesson.id}`, {waitUntil: 'networkidle'})
       })
       report('permitted enrolled draft course', courseResponse.ok() && (await page.locator('body').innerText()).includes(draft.title) && library.includes(draft.title), 'Draft appears in library and selected course page; lesson view saved')
-      await exercisePreviewPlayback({page, origin, courseId: id, lessonId: lesson.id, report})
+      await withPlayback(page, {courseId: id, lessonId: lesson.id},
+        () => exercisePreviewPlayback({page, origin, courseId: id, lessonId: lesson.id, report}))
       // Stop any periodic/page-hide flush before the scoped permission closes.
       await page.goto('about:blank')
     })

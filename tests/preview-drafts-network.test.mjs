@@ -33,18 +33,18 @@ for (const status of [301, 302, 303, 307, 308]) {
   })
 }
 
-async function guardFixture(target = 'staging') {
+async function guardFixture(target = 'staging', moduleScope = 'preview-drafts') {
   const blocked = []
   const scope = createPreviewProgressScope({baseUrl: origin, target})
   let handler
   const context = {route: async (pattern, callback) => {handler = callback}}
   const page = {context: () => context}
   const install = createNetworkGuard({baseUrl: origin, target, previewProgress: scope, allowedProgressPositionPages: new Set(), blocked})
-  await install(context, 'test')
+  await install(context, moduleScope)
   async function send({path = '/api/progress-action', method = 'POST', requestPage = page, url = origin + path,
-    body = {courseId: 3, lessonId: 7, action: 'view'}} = {}) {
+    body = {courseId: 3, lessonId: 7, action: 'view'}, headers = {}} = {}) {
     let decision
-    await handler({request: () => ({url: () => url, method: () => method, frame: () => ({page: () => requestPage}), postDataJSON: () => body}),
+    await handler({request: () => ({url: () => url, method: () => method, frame: () => ({page: () => requestPage}), postDataJSON: () => body, allHeaders: async () => headers}),
       continue: () => {decision = 'allow'}, abort: () => {decision = 'block'}})
     return decision
   }
@@ -135,4 +135,93 @@ test('installed guard accepts actual player capture-clock timestamps and rejects
     }
   })
   assert.equal(await send(position(capturedAt)), 'block')
+})
+
+test('YouTube player POST regression: permitted during preview playback, blocked before and after', async () => {
+  const {scope, page, send} = await guardFixture()
+  const url = 'https://www.youtube-nocookie.com/youtubei/v1/player?key=fixture'
+  assert.equal(await send({url}), 'block')
+  // Progress permission alone must never grant external player writes.
+  await scope.run(page, {courseId: 3, lessonId: 7}, async () => assert.equal(await send({url}), 'block'))
+  await scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+    assert.equal(await send({url}), 'allow')
+  })
+  assert.equal(await send({url}), 'block')
+})
+
+test('playback scope only permits exact YouTube hosts and player API paths on its own page/context', async () => {
+  const {scope, page, context, send} = await guardFixture()
+  await scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+    for (const host of ['www.youtube.com', 'www.youtube-nocookie.com']) {
+      for (const path of ['player', 'next', 'log_event']) {
+        assert.equal(await send({url: `https://${host}/youtubei/v1/${path}?key=fixture`}), 'allow')
+      }
+    }
+    for (const url of [
+      'https://youtube.com/youtubei/v1/player', 'http://www.youtube.com/youtubei/v1/player',
+      'https://www.youtube.com:444/youtubei/v1/player', 'https://www.youtube.com.foreign.invalid/youtubei/v1/player',
+      'https://foreign.invalid/youtubei/v1/player', 'https://fixture:fixture@www.youtube.com/youtubei/v1/player',
+      'https://www.youtube.com/youtubei/v1/', 'https://www.youtube.com/youtubei/v10/player',
+      'https://www.youtube.com/api/stats/qoe', 'https://www.youtube.com/$rpc/google.internal.waa.v1.Waa/GenerateIT',
+      'https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT',
+      'https://rr1.googlevideo.com/videoplayback', origin + '/youtubei/v1/player', origin + '/api/lesson-duration',
+      origin + '/api/progress-action', origin + '/admin/api/users',
+    ]) assert.equal(await send({url}), 'block', url)
+    const url = 'https://www.youtube.com/youtubei/v1/player'
+    for (const method of ['PUT', 'PATCH', 'DELETE']) assert.equal(await send({url, method}), 'block')
+    assert.equal(await send({url, requestPage: {context: () => context}}), 'block', 'other page')
+    assert.equal(await send({url, requestPage: {context: () => ({})}}), 'block', 'other context')
+    // The registered page cannot migrate its permission to a different context.
+    page.context = () => ({})
+    assert.equal(await send({url}), 'block')
+    page.context = () => context
+    assert.equal(await send({url: 'https://rr1.googlevideo.com/videoplayback?range=0-99', method: 'GET'}), 'allow')
+  })
+})
+
+test('credentialed external player POSTs never continue; native YouTube Origin is retained', async () => {
+  const {scope, page, send} = await guardFixture()
+  const url = 'https://www.youtube-nocookie.com/youtubei/v1/player'
+  await scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+    for (const headers of [{Authorization: 'fixture'}, {authorization: 'fixture'}, {Cookie: 'fixture'},
+      {'proxy-authorization': 'fixture'}, {Origin: origin}]) {
+      assert.equal(await send({url, headers}), 'block')
+    }
+    assert.equal(await send({url, headers: {origin: 'https://www.youtube-nocookie.com', 'content-type': 'application/json'}}), 'allow')
+  })
+})
+
+test('playback permission is revoked on failure and unavailable to other modules/production/unsafe fixtures', async () => {
+  const {scope, page, send} = await guardFixture()
+  const url = 'https://www.youtube.com/youtubei/v1/player'
+  await assert.rejects(() => scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+    assert.equal(await send({url}), 'allow')
+    await assert.rejects(() => scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {}), /already active/)
+    throw new Error('injected playback failure')
+  }), /injected playback failure/)
+  assert.equal(await send({url}), 'block')
+  for (const moduleScope of ['preview-drafts-guest', 'test', 'visual-baseline']) {
+    const other = await guardFixture('staging', moduleScope)
+    await other.scope.runPlayback(other.page, {courseId: 3, lessonId: 7}, async () => {
+      assert.equal(await other.send({url}), 'block')
+    })
+  }
+  const prod = await guardFixture('prod')
+  await assert.rejects(() => prod.scope.runPlayback(prod.page, {courseId: 3, lessonId: 7}, async () => {}), /safe staging fixture/)
+  for (const courseId of [2, 17530, 17532, 0, 'bad']) {
+    await assert.rejects(() => scope.runPlayback(page, {courseId, lessonId: 7}, async () => {}), /safe staging fixture/)
+  }
+})
+
+test('pending header inspection cannot outlive playback permission; frameless requests fail closed', async () => {
+  const {scope, page, context} = await guardFixture()
+  let releaseHeaders, pending
+  const request = {method: () => 'POST', url: () => 'https://www.youtube.com/youtubei/v1/player',
+    frame: () => ({page: () => page}), allHeaders: () => new Promise(resolve => {releaseHeaders = resolve})}
+  await scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+    assert.equal(await scope.allowsPlayback({...request, frame: () => {throw new Error('no frame')}}, context, 'preview-drafts'), false)
+    pending = scope.allowsPlayback(request, context, 'preview-drafts')
+  })
+  releaseHeaders({})
+  assert.equal(await pending, false)
 })

@@ -957,7 +957,7 @@ async function main() {
     if ((!getEnv('MODE') && !getEnv('Q2_ONLY')) || getEnv('MODE') === 'preview-drafts') {
       try {
         const { runPreviewDrafts } = require('./preview-drafts.cjs')
-        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress: previewProgress.run})
+        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress: previewProgress.run, withPlayback: previewProgress.runPlayback})
       } catch (error) {
         record({scope: 'preview-drafts', name: 'preview drafts coverage', ok: false, detail: redact(String(error.message || error))})
       }

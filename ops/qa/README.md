@@ -363,6 +363,26 @@ all unrelated writes remain blocked and visible in the blocked-request report.
 The real player attempts a duration-cache write: this is intentionally denied,
 and is not evidence that the scoped progress save failed.
 
+A separate staging playback permission surrounds only `exercisePreviewPlayback`,
+including activation and reload. Only the `preview-drafts` guard on its registered
+page/context permits HTTPS POSTs to exact `www.youtube.com` or
+`www.youtube-nocookie.com` hosts under `/youtubei/v1/*` (player, next and log_event).
+It is revoked in `finally` on success or failure; progress scope alone cannot
+permit these requests. No context-wide headers or blanket page exemption is used.
+External player POSTs carrying Cookie, Authorization, Proxy-Authorization, or the
+application Origin are aborted. Native YouTube Origin is preserved. This fails
+closed rather than relying on a Cookie header override, which Playwright ignores.
+
+Googlevideo media GET/range requests already pass the read policy; no media POST
+exception is needed. Waa `/$rpc/google.internal.waa.v1.Waa/GenerateIT` and
+`/api/stats/qoe` POSTs remain blocked: the observed failures do not establish that
+these anti-abuse/telemetry requests are required for playback. Live playback must
+still prove this minimal allowance sufficient; offline tests make no such claim.
+`app/(learner)/_components/youtube-player.tsx` lines 197–211 treats lesson-duration
+as a best-effort list-view cache with ignored failure; its independent position
+save at lines 306–339 reads duration from the local player. Thus no
+`/api/lesson-duration` permission is granted, even during playback.
+
 `preview-drafts-playback.cjs` clicks the lesson activation control, requires a
 real YouTube iframe/media element, observes at least two seconds of playback,
 pauses through the iframe control, and correlates a successful position response

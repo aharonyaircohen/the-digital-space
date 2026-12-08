@@ -23,6 +23,13 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
     let routeHandler
     const captureClock = createPlaybackCaptureClock()
     const context = {route: async (pattern, handler) => {routeHandler = handler}, closed: false, close: async () => {context.closed = true}, newPage: async () => page}
+    const checkPlayerPost = async expected => {
+      let allowed = false
+      await routeHandler({request: () => ({frame: () => ({page: () => page}), method: () => 'POST',
+        url: () => 'https://www.youtube-nocookie.com/youtubei/v1/player', allHeaders: async () => ({})}),
+      continue: () => {allowed = true}, abort: () => {}})
+      assert.equal(allowed, expected, 'Player POST must follow the actual playback scope')
+    }
     const emitProgress = async (path, body, data = {}) => {
       const req = {frame: () => ({page: () => page}), method: () => 'POST', url: () => origin + path, postDataJSON: () => body}
       let allowed = false
@@ -49,6 +56,7 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
     const page = Object.assign(new EventEmitter(), {
       context: () => context,
       goto: async url => {
+        await checkPlayerPost(false)
         page.currentUrl = anonymous && url.includes('/learn/') ? origin + '/login' : url
         if (url.includes('/learn/3') && preview && !anonymous) await emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
         return response(!preview && url.includes('/learn/3') && !anonymous ? 404 : 200)
@@ -61,7 +69,7 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
         return response(200)
       },
       fill: async () => {}, click: async () => {}, waitForURL: async () => {},
-      getByRole: () => ({click: async () => {active = true}}),
+      getByRole: () => ({click: async () => {await checkPlayerPost(true); active = true}}),
       locator: selector => ({
         innerText: async () => preview ? title : 'Library',
         count: async () => selector.startsWith('iframe') ? Number(active) : Number(preview),
@@ -89,7 +97,7 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
     allowedProgressPositionPages: new Set(), blocked: []})
   const run = (extra = {}) => runPreviewDrafts({browser, baseUrl: origin, email: 'fixture', password: 'fixture',
     courseId: '3', courseTitle: title, expectPreview: String(preview), installNetworkGuard: async (c, label) => {guarded.push(c); await install(c, label)},
-    record: row => records.push(row), note: () => {}, withProgress: scope.run, ...extra})
+    record: row => records.push(row), note: () => {}, withProgress: scope.run, withPlayback: scope.runPlayback, ...extra})
   return {run, records, requests, contexts, guarded, scope, get page() {return authenticatedPage}, get playerClicks() {return playerClicks}}
 }
 
@@ -132,6 +140,8 @@ test('preview activates real-player boundary, advances, saves and reloads at ser
   const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
     postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
   assert.equal(f.scope.allows(request, f.page.context()), false, 'permission revoked after success')
+  assert.equal(await f.scope.allowsPlayback({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
+    allHeaders: async () => ({})}, f.page.context(), 'preview-drafts'), false)
 })
 
 for (const [label, options, error] of [
@@ -149,6 +159,8 @@ for (const [label, options, error] of [
     const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
       postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
     assert.equal(f.scope.allows(request, f.page.context()), false)
+    assert.equal(await f.scope.allowsPlayback({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
+      allHeaders: async () => ({})}, f.page.context(), 'preview-drafts'), false)
   })
 }
 

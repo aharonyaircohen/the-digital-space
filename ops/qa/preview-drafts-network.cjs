@@ -1,6 +1,7 @@
 'use strict'
 
 const LOGIN_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
+const YOUTUBE_PLAYER_HOSTS = new Set(['www.youtube.com', 'www.youtube-nocookie.com'])
 const PROGRESS_PATHS = new Set(['/api/progress-action', '/api/progress-position'])
 
 // APIRequestContext shares browser cookies but does not infer a browser Origin.
@@ -23,14 +24,37 @@ function safeId(value) {
 function createPreviewProgressScope({baseUrl, target}) {
   const origin = new URL(baseUrl).origin
   const pages = new Map()
+  const playbackPages = new Map()
+  const runStep = async (permissions, page, {courseId, lessonId}, step) => {
+    if (target !== 'staging' || !safeId(courseId) || !safeId(lessonId) || ['2', '17530', '17532'].includes(String(courseId))) {
+      throw new Error('Preview progress requires a safe staging fixture')
+    }
+    if (permissions.has(page)) throw new Error('Preview progress scope already active')
+    permissions.set(page, {context: page.context(), courseId: Number(courseId), lessonId: Number(lessonId)})
+    try { return await step() } finally { permissions.delete(page) }
+  }
   return {
-    async run(page, {courseId, lessonId}, step) {
-      if (target !== 'staging' || !safeId(courseId) || !safeId(lessonId) || ['2', '17530', '17532'].includes(String(courseId))) {
-        throw new Error('Preview progress requires a safe staging fixture')
-      }
-      if (pages.has(page)) throw new Error('Preview progress scope already active')
-      pages.set(page, {context: page.context(), courseId: Number(courseId), lessonId: Number(lessonId)})
-      try { return await step() } finally { pages.delete(page) }
+    run: (page, fixture, step) => runStep(pages, page, fixture, step),
+    runPlayback: (page, fixture, step) => runStep(playbackPages, page, fixture, step),
+    async allowsPlayback(request, context, moduleScope) {
+      try {
+        const url = new URL(request.url())
+        const page = request.frame().page()
+        const fixture = playbackPages.get(page)
+        if (target !== 'staging' || moduleScope !== 'preview-drafts' || request.method() !== 'POST' ||
+            url.protocol !== 'https:' || url.port || url.username || url.password ||
+            !YOUTUBE_PLAYER_HOSTS.has(url.hostname) || !/^\/youtubei\/v1\/[^/]+(?:\/[^/]+)*$/.test(url.pathname) ||
+            !fixture || fixture.context !== context || page.context() !== context) return false
+        // Never forward authenticated app headers. Cookie overrides in route.continue
+        // are ignored by Playwright, so credentialed external requests fail closed.
+        const headers = await request.allHeaders()
+        if (playbackPages.get(page) !== fixture || page.context() !== context) return false
+        return !Object.entries(headers).some(([name, value]) => {
+          const key = name.toLowerCase()
+          return ['cookie', 'authorization', 'proxy-authorization'].includes(key) ||
+            (key === 'origin' && value === origin)
+        })
+      } catch { return false }
     },
     allows(request, context) {
       try {
@@ -58,13 +82,14 @@ function createPreviewProgressScope({baseUrl, target}) {
 function createNetworkGuard({baseUrl, target, allowedProgressPositionPages, previewProgress, blocked}) {
   const origin = new URL(baseUrl).origin
   return async (context, scope) => {
-    await context.route('**/*', route => {
+    await context.route('**/*', async route => {
       const request = route.request()
       const method = request.method().toUpperCase()
       let url
       try { url = new URL(request.url()) } catch { return route.abort() }
       if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.continue()
       if (method === 'POST' && url.origin === origin && LOGIN_POST_PATHS.has(url.pathname)) return route.continue()
+      if (await previewProgress.allowsPlayback(request, context, scope)) return route.continue()
       if (previewProgress.allows(request, context)) return route.continue()
       if (target === 'staging' && method === 'POST' && url.origin === origin && url.pathname === '/api/progress-position') {
         try {
