@@ -52,3 +52,13 @@ test('ratchet inspects declarations beside nested conditional and selector rules
   const allowed = literalColorDeclarations('.hero-sub{color:red}')
   assert.equal(unexpectedColorDeclarations('@media(width > 600px){.hero-sub{color:red}}', allowed).length, 1)
 })
+
+
+test('ratchet decodes CSS escapes in colors/functions while preserving token references', () => {
+  for (const color of [String.raw`r\65 d`, String.raw`r\67 b(255 0 0)`, String.raw`\000072ed`, String.raw`\red`, String.raw`o\6b lch(50% 0.1 120)`]) {
+    assert.equal(unexpectedColorDeclarations(`.hero-sub{color:${color}}`, {}).length, 1, color)
+  }
+  for (const color of [String.raw`var(--r\65 d)`, String.raw`\74 ransparent`, String.raw`current\43 olor`]) {
+    assert.deepEqual(unexpectedColorDeclarations(`.hero-sub{color:${color}}`, {}), [], color)
+  }
+})

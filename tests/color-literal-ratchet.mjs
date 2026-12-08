@@ -23,6 +23,16 @@ const rawColor = new RegExp(
   '|(?<![\\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk)\\s*\\(', 'i',
 )
 
+// CSS Syntax escapes: 1–6 hex digits plus optional whitespace, or one escaped character.
+// Invalid Unicode scalars become the replacement character, as in CSS tokenization.
+function decodeCssEscapes(value) {
+  return value.replace(/\\([\da-f]{1,6})(?:\r\n|[ \t\r\n\f])?|\\([^\r\n\f])/gi, (_, hex, character) => {
+    if (!hex) return character
+    const code = Number.parseInt(hex, 16)
+    return String.fromCodePoint(!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? 0xfffd : code)
+  })
+}
+
 // Inspect declaration values, never selectors such as #abc or #details.
 export function literalColorDeclarations(css) {
   const counts = {}
@@ -30,7 +40,7 @@ export function literalColorDeclarations(css) {
   function visit(nodes, context = []) {
     for (const node of nodes) {
       if (node.type === 'decl') {
-        if (!rawColor.test(node.children)) continue
+        if (!rawColor.test(decodeCssEscapes(node.children))) continue
         const declaration = node.value.replace(/;$/, '')
         const key = `${context.join(' ').trim().replace(/\s+/g, ' ')} { ${declaration} }`
         counts[key] = (counts[key] ?? 0) + 1
