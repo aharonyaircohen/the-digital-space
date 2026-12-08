@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import vm from 'node:vm'
-import test from 'node:test'
+import test, { after } from 'node:test'
+import os from 'node:os'
+import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const fs = require('node:fs')
 const vb = require('../ops/qa/visual-baseline.cjs')
 const q2b = require('../ops/qa/q2-focus-rings.cjs')
+const testOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-baseline-test-'))
+fs.mkdirSync(path.join(testOutDir, 'baseline'))
+after(() => fs.rmSync(testOutDir, { recursive: true, force: true }))
 
 function deepFreeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -349,6 +354,10 @@ function mockPage({ snapshot, picked = null, gotoUrls = [], currentUrl = STAGING
   let rewrote = false
   return {
     screenshotCalls,
+    locator: () => {
+      const locator = { evaluateAll: async () => [], filter: () => locator, locator: () => locator }
+      return locator
+    },
     evaluate: async (fn) => {
       if (fn === vb.snapshotInPage) return clone(snapshot)
       if (fn === q2b.Q2B_discoverVideoCourse) return picked
@@ -402,7 +411,7 @@ function entryFor(pageKey, width = 390, theme = 'light') {
 function captureFrom({ page, entry, bytes = pngBytes(), response = { status: () => 200 }, extraEntry = {}, baseOrigin = null, loginDiagnostics = null }) {
   return vb.buildCapture({
     page, response, entry: { ...entry, ...extraEntry },
-    expectedEmail: TEST_EMAIL, outDir: 'unused', screenshotKind: 'fullPage',
+    expectedEmail: TEST_EMAIL, outDir: testOutDir, screenshotKind: 'fullPage',
     consoleErrorCount: () => 0, q2b, screenshotBytes: bytes, baseOrigin, loginDiagnostics,
   })
 }
@@ -476,7 +485,7 @@ test('discoverVideoAndLesson discovers on /learn, navigates only the safe course
   const ctx = mockCtx({ page })
   const result = await vb.discoverVideoAndLesson(
     ctx, entryFor('signed-in-video-course'), STAGING, STAGING, TEST_EMAIL,
-    'unused', 'fullPage', () => {}, 'vb:test', pngBytes(),
+    testOutDir, 'fullPage', () => {}, 'vb:test', pngBytes(),
   )
   assert.deepEqual(gotoUrls, [STAGING + '/learn', STAGING + '/learn/4242'])
   assert.ok(!gotoUrls.some((url) => url.includes('{id}')))
@@ -498,7 +507,7 @@ test('capturePage redacts resolved lesson ids in every serialized route field', 
   const capture = await vb.capturePage({
     ctx,
     entry: { ...entryFor('signed-in-video-lesson'), routeTemplate: '/learn/{id}?lesson={id}', navigateUrl },
-    baseUrl: STAGING, baseOrigin: STAGING, expectedEmail: TEST_EMAIL, outDir: 'unused',
+    baseUrl: STAGING, baseOrigin: STAGING, expectedEmail: TEST_EMAIL, outDir: testOutDir,
     screenshotKind: 'fullPage', note: () => {}, scope: 'vb:test', screenshotBytes: pngBytes(),
   })
   assert.deepEqual(gotoUrls, [navigateUrl])
@@ -858,7 +867,7 @@ function vmSnapshot({ guideName = '', accountName = null, adminDenied = false, l
   })
 }
 
-test('public-name preflight refuses screenshots with a generic reason and no name text', async () => {
+test('unresolved public-name masking refuses screenshots with a generic reason and no name text', async () => {
   const named = vmSnapshot({ guideName: 'REAL_PERSON_XYZ' })
   assert.equal(named.pii.publicNameRendered, true)
   assert.ok(!JSON.stringify(named).includes('REAL_PERSON_XYZ'))
@@ -869,7 +878,7 @@ test('public-name preflight refuses screenshots with a generic reason and no nam
   page.screenshot = async () => { throw new Error('screenshot must be refused') }
   const capture = await vb.buildCapture({
     page, response: { status: () => 200 }, entry: entryFor('signed-out-landing'),
-    expectedEmail: TEST_EMAIL, outDir: 'unused', screenshotKind: 'fullPage',
+    expectedEmail: TEST_EMAIL, outDir: testOutDir, screenshotKind: 'fullPage',
     consoleErrorCount: () => 0, q2b,
   })
   assert.equal(capture.screenshot, null)
@@ -896,7 +905,7 @@ test('only the exact public support mailbox may render besides the synthetic ide
 
   const accepted = await vb.buildCapture({
     page: mockPage({ snapshot: support }), response: { status: () => 200 },
-    entry: entryFor('signed-out-login'), expectedEmail: TEST_EMAIL, outDir: 'unused',
+    entry: entryFor('signed-out-login'), expectedEmail: TEST_EMAIL, outDir: testOutDir,
     screenshotKind: 'fullPage', consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(),
   })
   assert.ok(!accepted.preReasons.includes('unexpected-email-rendered'))
@@ -904,14 +913,14 @@ test('only the exact public support mailbox may render besides the synthetic ide
 
   const refused = await vb.buildCapture({
     page: mockPage({ snapshot: mixed }), response: { status: () => 200 },
-    entry: entryFor('signed-out-login'), expectedEmail: TEST_EMAIL, outDir: 'unused',
+    entry: entryFor('signed-out-login'), expectedEmail: TEST_EMAIL, outDir: testOutDir,
     screenshotKind: 'fullPage', consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(),
   })
   assert.ok(refused.preReasons.includes('unexpected-email-rendered'))
   assert.equal(refused.screenshot, null)
 })
 
-test('only the exact synthetic Demo learner name is accepted and overflow has zero tolerance', async () => {
+test('synthetic identity classification stays exact and overflow has zero tolerance', async () => {
   const demo = vmSnapshot({ accountName: 'Demo learner' })
   assert.equal(demo.identity.nameDisplayed, true)
   assert.equal(demo.identity.matches, true)
@@ -919,7 +928,7 @@ test('only the exact synthetic Demo learner name is accepted and overflow has ze
   assert.equal(vmSnapshot({ accountName: 'demo-viewer' }).identity.matches, false)
 
   const accepted = await captureFrom({
-    page: mockPage({ snapshot: makeSnapshot({ finalUrl: STAGING + '/account', identity: { nameDisplayed: true, matches: true } }) }),
+    page: mockPage({ snapshot: makeSnapshot({ finalUrl: STAGING + '/account', identity: { nameDisplayed: false, matches: true } }) }),
     entry: entryFor('signed-in-account'),
   })
   assert.ok(!accepted.preReasons.includes('demo-viewer-name-mismatch'))
@@ -933,7 +942,7 @@ test('only the exact synthetic Demo learner name is accepted and overflow has ze
   assert.equal((await captureFrom({ page: mockPage({ snapshot: vmSnapshot({ scrollWidth: 391, clientWidth: 390 }) }), entry: entryFor('signed-out-login') })).horizontalOverflow, true)
 })
 
-test('unverified account display name becomes an explicit privacy-safe gap (no PNG, no name leak)', async () => {
+test('unlocatable unverified account display name stays a failing privacy-safe gap', async () => {
   const unknownName = 'Synthetic Unknown Name' // placeholder only; never a real value
   // VM snapshot detects mismatch for a non-allowlisted displayed name, but the
   // name value itself must never be copied into capture/gap output.
@@ -1009,7 +1018,7 @@ test('capture errors keep typed causes without raw messages and unavailable page
   page.goto = async () => { const err = new Error('raw secret detail'); err.name = 'ReferenceError'; throw err }
   const failed = await vb.capturePage({
     ctx: mockCtx({ page }), entry: entryFor('signed-out-login'),
-    baseUrl: STAGING, baseOrigin: STAGING, expectedEmail: TEST_EMAIL, outDir: 'unused',
+    baseUrl: STAGING, baseOrigin: STAGING, expectedEmail: TEST_EMAIL, outDir: testOutDir,
     screenshotKind: 'fullPage', note: () => {}, scope: 'vb:test', screenshotBytes: pngBytes(),
   })
   assert.ok(failed.reasons.some((reason) => reason.includes('capture-error:reference')))
@@ -1127,7 +1136,7 @@ test('a setup failure still produces exactly one failure record per matrix captu
       record: (record) => records.push(record),
       note: (line) => notes.push(line),
       redact: () => { throw new Error('raw-message redactor must not be used for errors') },
-      baseUrl: 'http://localhost:8866', outDir: 'unused', target: 'staging',
+      baseUrl: 'http://localhost:8866', outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
     })
     assert.equal(ok, false)
@@ -1192,7 +1201,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
             state.currentUrl = `${STAGING}/learn/4242?lesson=77`
           }
         },
-        screenshot: async () => {},
+        screenshot: async () => pngBytes(),
         on: () => {},
         close: async () => {},
         evaluate: async (fn) => {
@@ -1213,7 +1222,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
           return null
         },
         locator: (selector) => {
-          assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+          if (selector !== 'form:has(input[type=password], input[name=password])') return mockPage().locator(selector)
           return {
             count: async () => 1,
             locator: () => ({
@@ -1254,7 +1263,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
       record: (record) => records.push(record),
       note: () => {},
       redact: () => { throw new Error('redact must not be called for records') },
-      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
     })
     assert.equal(ok, true)
@@ -1312,7 +1321,7 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
             state.currentUrl = `${STAGING}/learn/4242?lesson=77`
           }
         },
-        screenshot: async () => {},
+        screenshot: async () => pngBytes(),
         on: () => {},
         close: async () => {},
         evaluate: async (fn) => {
@@ -1333,7 +1342,7 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
           return null
         },
         locator: (selector) => {
-          assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+          if (selector !== 'form:has(input[type=password], input[name=password])') return mockPage().locator(selector)
           return {
             count: async () => 1,
             locator: () => ({
@@ -1381,7 +1390,7 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
       record: (record) => records.push(record),
       note: () => {},
       redact: () => { throw new Error('redact must not be called for records') },
-      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
     })
     assert.equal(ok, false)
@@ -1435,7 +1444,7 @@ test('a staging run with no full SHA refuses before any browser context is opene
       record: (record) => records.push(record),
       note: () => {},
       redact: () => { throw new Error('unused') },
-      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
     })
     assert.equal(ok, false)
@@ -1495,7 +1504,7 @@ test('a wrong resolved course/lesson fails after redaction and never leaks raw i
   const checked = await vb.buildCapture({
     page, response: { status: () => 200 },
     entry: { ...entry, routeTemplate: '/learn/{id}?lesson={id}', navigateUrl: `${STAGING}/learn/4242?lesson=77`, resolvedCourseId: '4242', resolvedLessonId: '77' },
-    expectedEmail: TEST_EMAIL, outDir: 'unused', screenshotKind: 'fullPage',
+    expectedEmail: TEST_EMAIL, outDir: testOutDir, screenshotKind: 'fullPage',
     consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(), baseOrigin: STAGING,
   })
   vb.finalizeCaptures([checked])
@@ -1847,4 +1856,61 @@ test('guard forwards request headers in memory to route.fetch and never logs sec
   assert.equal(seen[0].maxRedirects, 0)
   assert.ok(!JSON.stringify(notes).includes('payload-token=secret'))
   assert.ok(!JSON.stringify(notes).includes('secret'))
+})
+
+test('generic masks on arbitrary pages reach the only disk write as approved bytes; refusals write nothing', async () => {
+  const savedWrite = fs.writeFileSync
+  const writes = []
+  fs.writeFileSync = (file, bytes) => writes.push({ file, bytes })
+  try {
+    for (const pageKey of ['signed-out-login', 'signed-out-home', 'signed-out-landing', 'signed-out-screening', 'signed-in-account']) {
+      const page = mockPage({ snapshot: makeSnapshot({ identity: { nameDisplayed: true, matches: false } }) })
+      const locator = { evaluateAll: async () => [{ x: 1, y: 1, width: 20, height: 20 }], filter: () => locator, locator: () => locator }
+      page.locator = () => locator
+      const masked = pngBytes()
+      page.screenshot = async (options) => {
+        assert.equal('path' in options, false)
+        assert.equal(options.maskColor, '#000000')
+        assert.equal(options.mask.length, 4)
+        return masked
+      }
+      const capture = await captureFrom({ page, entry: entryFor(pageKey), bytes: null })
+      assert.equal(capture.masking.status, 'masked')
+      assert.deepEqual(capture.preReasons, [])
+      assert.equal(capture.png.ok, true)
+      assert.equal(writes.at(-1).bytes, masked)
+      const count = writes.length
+      const injected = await captureFrom({ page, entry: entryFor(pageKey), bytes: pngBytes() })
+      assert.equal(injected.screenshot, null)
+      assert.equal(writes.length, count)
+      const missing = await captureFrom({ page: mockPage({ snapshot: makeSnapshot({ pii: { publicNameRendered: true, unexpectedEmails: 0 } }) }), entry: entryFor(pageKey), bytes: null })
+      assert.equal(missing.screenshot, null)
+      assert.equal(writes.length, count)
+      const unexpected = await captureFrom({ page: mockPage({ snapshot: makeSnapshot({ pii: { unexpectedEmails: 1 } }) }), entry: entryFor(pageKey), bytes: null })
+      assert.equal(unexpected.screenshot, null)
+      assert.equal(writes.length, count)
+    }
+  } finally { fs.writeFileSync = savedWrite }
+})
+
+test('document titles are omitted inside the browser before report serialization', () => {
+  // vmSnapshot's document has a nonempty title; no DOM title reaches Node.
+  assert.equal(vmSnapshot({ guideName: 'Synthetic Marker' }).title, '')
+})
+
+test('disk permission failure produces a safe failed cell without a screenshot path', async () => {
+  const savedWrite = fs.writeFileSync
+  fs.writeFileSync = () => { throw Object.assign(new Error('permission denied SYNTHETIC_PRIVATE_TEXT'), { code: 'EACCES' }) }
+  try {
+    const page = mockPage({ snapshot: makeSnapshot() })
+    const capture = await vb.capturePage({
+      ctx: mockCtx({ page }), entry: entryFor('signed-out-login'),
+      baseUrl: STAGING, baseOrigin: STAGING, expectedEmail: TEST_EMAIL, outDir: testOutDir,
+      screenshotKind: 'fullPage', note: () => {}, scope: 'vb:test', screenshotBytes: pngBytes(),
+    })
+    assert.equal(capture.screenshot, null)
+    assert.equal(capture.ok, false)
+    assert.ok(capture.reasons.includes('capture-error:generic'))
+    assert.ok(!JSON.stringify(capture).includes('SYNTHETIC_PRIVATE_TEXT'))
+  } finally { fs.writeFileSync = savedWrite }
 })

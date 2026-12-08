@@ -7,6 +7,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const zlib = require('node:zlib')
+const { PUBLIC_NAME_MARKERS, captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
 const MODE = 'visual-baseline'
 const SCHEMA_VERSION = 1
@@ -23,9 +24,6 @@ const FORBIDDEN_IDS = ['17530', '17532']
 const SUPPORT_EMAIL = 'the.digital.reality.space@gmail.com'
 // Exact synthetic identity seeded by staging/bootstrap.ts; no substring or wildcard match.
 const DEMO_DISPLAY_NAMES = new Set(['Demo learner'])
-// Public marketing landing renders a real person's name in this marker. We only
-// record that the marker rendered (never the name or the surrounding body text).
-const PUBLIC_NAME_MARKERS = ['.guide-note strong']
 const MAX_REDIRECTS = 5
 const REWRITE_TIMEOUT_MS = 12000
 
@@ -103,7 +101,7 @@ const PAGE_SPECS = [
   },
   {
     pageKey: 'signed-in-account', auth: 'signed-in', routeTemplate: '/account',
-    reason: 'Read-only account screen; a displayed name must be the exact synthetic Demo learner (no real learner data).',
+    reason: 'Read-only account screen; displayed names are masked before screenshot persistence.',
     expectedPaths: ['/account'],
     requiresDemoViewerName: true,
   },
@@ -1376,9 +1374,7 @@ function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, 
         nameMatches = Array.isArray(demoNames) && demoNames.includes((value.textContent || '').trim())
       }
     }
-    // Public-name preflight: record only whether the marker rendered, never its
-    // text or the surrounding marketing body. Any known public-name marker stops
-    // the screenshot; the UI is never masked, hidden or altered.
+    // Record only the required-mask boolean, never the name or surrounding text.
     const publicNameRendered = (Array.isArray(nameMarkers) ? nameMarkers : []).some((selector) =>
       Array.from(document.querySelectorAll(selector)).some((el) =>
         visible(el) && String(el.textContent || '').trim().length > 0))
@@ -1388,7 +1384,9 @@ function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, 
     const loginForm = !!document.querySelector('input[name=email], input[type=password]')
     return {
       finalUrl: window.location.href,
-      title: document.title || '',
+      // Titles can repeat display names outside the known DOM markers. Omit them
+      // inside the browser, before serialization, rather than guess at PII.
+      title: '',
       applied,
       themeMechanism,
       colorScheme: String(root.style.colorScheme || ''),
@@ -1470,33 +1468,43 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
   })
   const preReasons = []
   if (snap.pii.unexpectedEmails > 0) preReasons.push('unexpected-email-rendered')
-  if (snap.pii.publicNameRendered) preReasons.push('personal-name-rendered')
-  if (entry.requiresDemoViewerName && snap.identity.nameDisplayed && !snap.identity.matches) {
-    preReasons.push('demo-viewer-name-mismatch')
-  }
   // Function scope: the report's screenshot field needs this even when the
   // screenshot preflight refuses capture (screenshot stays null in that case).
   const fileName = `${entry.pageKey}-${entry.width}-${entry.theme}.png`
   const relative = path.posix.join(OUTPUT_DIRNAME, fileName)
   let png = null
+  let masking = { status: 'refused', regions: 0 }
   if (!preReasons.length) {
     const absolute = path.join(outDir, OUTPUT_DIRNAME, fileName)
-    let bytes = screenshotBytes
-    if (!Buffer.isBuffer(bytes)) {
-      await page.screenshot({ path: absolute, fullPage: screenshotKind === 'fullPage', timeout: 30000 })
-      bytes = fs.readFileSync(absolute)
+    let result
+    try {
+      result = await captureMaskedScreenshot(page, {
+        fullPage: screenshotKind === 'fullPage',
+        publicNameRequired: snap.pii.publicNameRendered,
+        accountNameRequired: snap.identity.nameDisplayed,
+        screenshotBytes,
+      })
+    } catch {
+      if (snap.pii.publicNameRendered) preReasons.push('personal-name-rendered')
+      if (snap.identity.nameDisplayed && !snap.identity.matches) preReasons.push('demo-viewer-name-mismatch')
+      preReasons.push('name-mask-unresolved')
     }
-    const decoded = inspectPng(bytes)
-    png = {
-      sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-      bytes: bytes.length,
-      width: decoded.width,
-      height: decoded.height,
-      distinctColors: decoded.distinctColors,
-      sampleCount: decoded.sampleCount,
-      ok: decoded.ok,
-      nonBlank: decoded.nonBlank,
-      decodeReason: decoded.reason || null,
+    if (result) {
+      const { bytes } = result
+      masking = result.masking
+      const decoded = inspectPng(bytes)
+      png = {
+        sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+        bytes: bytes.length,
+        width: decoded.width,
+        height: decoded.height,
+        distinctColors: decoded.distinctColors,
+        sampleCount: decoded.sampleCount,
+        ok: decoded.ok,
+        nonBlank: decoded.nonBlank,
+        decodeReason: decoded.reason || null,
+      }
+      fs.writeFileSync(absolute, bytes)
     }
   }
   let discovered = null
@@ -1541,6 +1549,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     screenshot: png ? relative : null,
     screenshotKind: png ? screenshotKind : null,
     png,
+    masking,
     luminance: effectiveBackgroundLuminance(snap.backgroundChain),
     luminanceDirection: null,
     discoveredVideo: entry.requiresVideoDiscovery || entry.requiresLessonDiscovery
