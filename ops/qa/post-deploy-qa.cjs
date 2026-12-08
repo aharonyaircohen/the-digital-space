@@ -988,6 +988,10 @@ async function main() {
         || getEnv('Q2_ONLY').trim().toLowerCase() === 'visual-baseline'
       if (vbRequested) {
         const { runVisualBaselineCase } = require('./visual-baseline.cjs')
+        // The module installs its own last-registered route guard and counts its
+        // aborts in baseline/manifest.json (guard.ownBlocked, per-capture
+        // guardBlocked) and in each record's guardOwn= detail. The shared
+        // blocked[] below is this runner's counter only and is unchanged here.
         const vbOk = await runVisualBaselineCase({
           browser, installNetworkGuard, record, note, redact,
           baseUrl, baseOrigin, outDir, target, email, password,

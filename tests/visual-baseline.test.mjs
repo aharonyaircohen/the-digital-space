@@ -82,18 +82,26 @@ test('buildManifest has the required schema, a single non-failing N/A and no inp
   const gaps = [{ pageKey: 'x', fails: true, reason: 'unavailable-page' }]
   deepFreeze(captures)
   deepFreeze(gaps)
+  const fullSha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
   const manifest = vb.buildManifest({
     timestamp: '2026-12-08T00:00:00.000Z',
-    stagingCommitSha: 'abc1234',
+    stagingCommitSha: fullSha,
     commitShaSource: 'env',
+    commitShaRequired: true,
+    commitShaOk: true,
     screenshotKind: 'viewport',
     captures,
     gaps,
+    guard: { ownBlocked: 3, redirectsRefused: 1, loginPosts: 4, sharedCounter: 'blocked', sharedValueInRunner: null },
   })
   assert.equal(manifest.schemaVersion, 1)
   assert.equal(manifest.timestamp, '2026-12-08T00:00:00.000Z')
-  assert.equal(manifest.stagingCommitSha, 'abc1234')
+  assert.equal(manifest.stagingCommitSha, fullSha)
   assert.equal(manifest.commitShaSource, 'env')
+  assert.equal(manifest.commitShaRequired, true)
+  assert.equal(manifest.commitShaOk, true)
+  assert.equal(manifest.guard.ownBlocked, 3)
+  assert.equal(manifest.guard.sharedCounter, 'blocked')
   assert.equal(manifest.screenshotKind, 'viewport')
   assert.equal(manifest.pages.length, vb.PAGE_SPECS.length * 4)
   assert.equal(manifest.gaps.filter((gap) => gap.na === true).length, 1)
@@ -335,11 +343,11 @@ function entryFor(pageKey, width = 390, theme = 'light') {
   return vb.buildMatrix().find((entry) => entry.pageKey === pageKey && entry.width === width && entry.theme === theme)
 }
 
-function captureFrom({ page, entry, bytes = pngBytes(), response = { status: () => 200 }, extraEntry = {} }) {
+function captureFrom({ page, entry, bytes = pngBytes(), response = { status: () => 200 }, extraEntry = {}, baseOrigin = null, loginDiagnostics = null }) {
   return vb.buildCapture({
     page, response, entry: { ...entry, ...extraEntry },
     expectedEmail: TEST_EMAIL, outDir: 'unused', screenshotKind: 'fullPage',
-    consoleErrorCount: () => 0, q2b, screenshotBytes: bytes,
+    consoleErrorCount: () => 0, q2b, screenshotBytes: bytes, baseOrigin, loginDiagnostics,
   })
 }
 
@@ -479,30 +487,52 @@ test('initThemedContext uses a url-only cookie and closes the context when setup
   assert.equal(closed, true)
 })
 
-test('readStagingCommitSha disables redirects and never follows an off-origin health redirect', async () => {
-  const saved = process.env.STAGING_COMMIT_SHA
-  delete process.env.STAGING_COMMIT_SHA
-  try {
-    const options = []
-    const offOrigin = mockCtx({
-      getHandler: async (url, opts) => {
-        options.push(opts)
-        return { status: () => 302, ok: () => false, headers: () => ({ location: 'https://gameofcreation.tech/api/health' }) }
-      },
-    })
-    const refused = await vb.readStagingCommitSha(offOrigin, STAGING, STAGING)
-    assert.deepEqual(refused, { sha: null, source: 'unavailable' })
-    assert.equal(options.length, 1)
-    assert.equal(options[0].maxRedirects, 0)
-
-    const healthy = mockCtx({
-      getHandler: async () => ({ status: () => 200, ok: () => true, headers: () => ({}), json: async () => ({ commitSha: 'abc1234' }) }),
-    })
-    assert.deepEqual(await vb.readStagingCommitSha(healthy, STAGING, STAGING), { sha: 'abc1234', source: 'health' })
-  } finally {
-    if (saved === undefined) delete process.env.STAGING_COMMIT_SHA
-    else process.env.STAGING_COMMIT_SHA = saved
+test('staging SHA is env-only, must be full 40 hex, and is required only off loopback', async () => {
+  const fullSha = 'D7EBE15A2B5D00DDAA25149117E9D9CC6232F402'
+  const lower = fullSha.toLowerCase()
+  assert.equal(vb.isFullCommitSha(fullSha), true)
+  for (const bad of ['', 'd7ebe15', 'abc1234', fullSha + '0', 'z'.repeat(40), fullSha + '\nextra']) {
+    assert.equal(vb.isFullCommitSha(bad), false, String(bad))
   }
+  assert.equal(vb.commitShaRequiredForOrigin(STAGING), true)
+  assert.equal(vb.commitShaRequiredForOrigin('http://localhost:8866'), false)
+  assert.equal(vb.commitShaRequiredForOrigin('https://gameofcreation.tech'), false)
+
+  // No request context is ever used: the module neither queries Render nor health.
+  const noNetwork = { request: { get: async () => { throw new Error('must not fetch') } } }
+  assert.deepEqual(vb.readStagingCommitSha(noNetwork, STAGING, STAGING, {}), {
+    sha: null, source: 'missing-required', required: true, ok: false,
+  })
+  assert.deepEqual(vb.readStagingCommitSha(noNetwork, 'http://localhost:8866', 'http://localhost:8866', {}), {
+    sha: null, source: 'local-unknown', required: false, ok: true,
+  })
+  assert.deepEqual(vb.readStagingCommitSha(noNetwork, STAGING, STAGING, { STAGING_COMMIT_SHA: 'd7ebe15' }), {
+    sha: null, source: 'invalid', required: true, ok: false,
+  })
+  assert.deepEqual(vb.readStagingCommitSha(noNetwork, STAGING, STAGING, { STAGING_COMMIT_SHA: fullSha }), {
+    sha: lower, source: 'env', required: true, ok: true,
+  })
+})
+
+test('known SHA is attached to every capture and own guard counts stay separate from runner blocked[]', () => {
+  const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
+  const captures = vb.withCommitInfo([
+    { pageKey: 'a', width: 390, requestedTheme: 'light', reasons: [] },
+    { pageKey: 'b', width: 390, requestedTheme: 'light', reasons: [] },
+  ], { sha, source: 'env' })
+  for (const capture of captures) {
+    assert.equal(capture.stagingCommitSha, sha)
+    assert.equal(capture.commitShaSource, 'env')
+  }
+  const counted = vb.attachGuardCounts(captures, { 'signed-out:390-light': 2 }, {
+    'a|390|light': 'signed-out:390-light', 'b|390|light': 'none',
+  })
+  assert.equal(counted[0].guardBlocked, 2)
+  assert.equal(counted[1].guardBlocked, 0)
+  const manifest = vb.buildManifest({ stagingCommitSha: sha, commitShaSource: 'env', captures: counted, guard: { ownBlocked: 2 } })
+  assert.equal(manifest.captures[0].guardBlocked, 2)
+  assert.equal(manifest.guard.ownBlocked, 2)
+  assert.equal(manifest.guard.sharedCounter, 'blocked')
 })
 
 test('redirect policy validates origin, forbidden ids and chain length before each read-only GET', async () => {
@@ -531,9 +561,10 @@ test('redirect policy validates origin, forbidden ids and chain length before ea
   assert.equal(refused.reason, 'redirect-chain-too-long')
 })
 
-function guardHarness() {
+function guardHarness(state = vb.createGuardState()) {
   let handler = null
   const notes = []
+  const addedCookies = []
   const okResponse = () => ({ status: () => 200, headers: () => ({}), body: async () => Buffer.alloc(0) })
   const redirect = (location, status = 302) => ({
     status: () => status,
@@ -543,7 +574,8 @@ function guardHarness() {
   const install = (get = okResponse) => vb.installBaselineGuard({
     route: async (pattern, fn) => { handler = fn },
     request: { get },
-  }, 'vb:test', STAGING, (line) => notes.push(line))
+    addCookies: async (cookies) => { addedCookies.push(...cookies) },
+  }, 'vb:test', STAGING, (line) => notes.push(line), state)
   const makeRoute = (url, method, response) => {
     const actions = []
     return {
@@ -554,7 +586,7 @@ function guardHarness() {
       abort: async () => { actions.push({ kind: 'abort' }) },
     }
   }
-  return { get handler() { return handler }, notes, okResponse, redirect, install, makeRoute }
+  return { get handler() { return handler }, notes, okResponse, redirect, install, makeRoute, state, addedCookies }
 }
 
 test('baseline guard blocks off-origin, forbidden and ambiguous requests before fetch', async () => {
@@ -637,6 +669,10 @@ function fakeElement(tag, text, extra = {}) {
     hidden: false,
     value: extra.value || '',
     hasAttribute: (name) => !!(extra.attrs && extra.attrs.has(name)),
+    getAttribute: (name) => {
+      const values = extra.attrValues || {}
+      return Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : null
+    },
     getBoundingClientRect: () => ({ width: extra.width == null ? 10 : extra.width, height: 10 }),
     querySelectorAll: () => [],
     querySelector: () => null,
@@ -645,9 +681,9 @@ function fakeElement(tag, text, extra = {}) {
 }
 
 /** Run the real in-page probe in a vm against a minimal fake DOM. */
-function vmSnapshot({ guideName = '', accountName = null, adminDenied = false, loginForm = false, scrollWidth = 390, clientWidth = 390, bodyText = '' } = {}) {
-  const root = fakeElement('html', '', { attrs: new Set(['data-light']) })
-  root.style = { colorScheme: 'light' }
+function vmSnapshot({ guideName = '', accountName = null, adminDenied = false, loginForm = false, scrollWidth = 390, clientWidth = 390, bodyText = '', attrs = ['data-light'], attrValues = {}, colorScheme = 'light', prefersDark = false, extraElements = [] } = {}) {
+  const root = fakeElement('html', '', { attrs: new Set(attrs), attrValues })
+  root.style = { colorScheme }
   root.scrollHeight = 100
   root.scrollWidth = scrollWidth
   root.clientWidth = clientWidth
@@ -674,6 +710,7 @@ function vmSnapshot({ guideName = '', accountName = null, adminDenied = false, l
       if (selector === '.guide-note strong') return guide ? [guide] : []
       if (selector === 'h2, p, span') return nameLabel ? [nameLabel] : []
       if (selector === 'h1, p') return denied ? [denied] : []
+      if (selector === 'body *') return extraElements
       return []
     },
     querySelector: () => login,
@@ -681,7 +718,8 @@ function vmSnapshot({ guideName = '', accountName = null, adminDenied = false, l
   const sandbox = {
     document,
     window: {
-      getComputedStyle: () => ({ display: 'block', visibility: 'visible', backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(0, 0, 0)', borderTopColor: 'rgb(0, 0, 0)' }),
+      matchMedia: (query) => ({ matches: /dark/.test(String(query)) && prefersDark === true }),
+      getComputedStyle: (el) => (el && el.__style) || { display: 'block', visibility: 'visible', backgroundColor: 'rgb(255, 255, 255)', color: 'rgb(0, 0, 0)', borderTopColor: 'rgb(0, 0, 0)' },
       localStorage: { getItem: () => 'light' },
       location: { href: STAGING + '/courses/masa-banishima' },
     },
@@ -799,9 +837,10 @@ test('capture errors keep typed causes without raw messages and unavailable page
   assert.equal(unavailable.ok, false)
 })
 
-test('login submits only the password form even when the Google form renders first', async () => {
+test('login waits for POST and authenticated document, then records only structured diagnostics', async () => {
   const events = []
   const gotoUrls = []
+  const notes = []
   const page = mockPage({ gotoUrls, snapshot: makeSnapshot() })
   page.fill = async (selector) => { events.push(`page-wide:fill:${selector}`) }
   page.click = async (selector) => { events.push(`page-wide:click:${selector}`) }
@@ -818,7 +857,30 @@ test('login submits only the password form even when the Google form renders fir
       }),
     }
   }
-  await vb.loginViaRealForm(page, mockCtx({ page }).request, STAGING, STAGING, TEST_EMAIL, 'synthetic-password', 'vb:test', () => {})
+  const postResponse = {
+    status: () => 200, url: () => STAGING + '/api/users/login',
+    request: () => ({ method: () => 'POST' }),
+  }
+  const learnResponse = {
+    status: () => 200, url: () => STAGING + '/learn',
+    request: () => ({ method: () => 'GET' }),
+  }
+  page.waitForResponse = async (predicate) => {
+    if (predicate(postResponse)) return postResponse
+    if (predicate(learnResponse)) return learnResponse
+    return null
+  }
+  page.url = () => STAGING + '/learn'
+  const state = vb.createGuardState()
+  state.loginPosts = 1
+  state.loginStatus = 200
+  state.sessionCookiePresent = true
+  state.lastLearnGetStatus = 200
+  const ctx = { cookies: async () => [] }
+  const diagnostics = await vb.loginViaRealForm(
+    page, ctx, mockCtx({ page }).request, STAGING, STAGING,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+  )
   assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn'])
   assert.deepEqual(events, [
     'password:fill:input[name=email], input[type=email]',
@@ -826,19 +888,46 @@ test('login submits only the password form even when the Google form renders fir
     'password:click:button[type=submit]',
   ])
   assert.ok(!events.some((event) => event.startsWith('google:') || event.startsWith('page-wide:')))
+  assert.deepEqual(diagnostics, {
+    stage: 'authenticated', postCount: 1, postStatus: 200,
+    sessionCookiePresent: true, finalPath: '/learn', ok: true,
+  })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /login-diagnostics stage=authenticated postCount=1 status=200 cookie=true final=\/learn/)
+  assert.ok(!JSON.stringify(notes).includes('synthetic-password'))
+  assert.ok(!JSON.stringify(notes).includes(TEST_EMAIL))
+
+  // A URL prefix alone never satisfies auth: missing document status fails with a
+  // typed stage label and structured diagnostic note.
+  page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+  const badState = vb.createGuardState()
+  badState.loginPosts = 1
+  badState.loginStatus = 200
+  badState.sessionCookiePresent = true
+  let err = null
+  try {
+    await vb.loginViaRealForm(page, ctx, mockCtx({ page }).request, STAGING, STAGING,
+      TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), badState)
+  } catch (error) { err = error }
+  assert.ok(err)
+  assert.equal(err.code, 'login-setup:authenticated-page-missing')
+  assert.equal(vb.safeCaptureErrorReason(err), 'capture-error:login-setup')
+  assert.ok(notes.some((line) => line.includes('stage=authenticated-page')))
 
   // Ambiguity fails safely with a typed reason instead of guessing a form.
   page.locator = () => ({ count: async () => 2 })
-  let err = null
+  err = null
   try {
-    await vb.loginViaRealForm(page, mockCtx({ page }).request, STAGING, STAGING, TEST_EMAIL, 'synthetic-password', 'vb:test', () => {})
+    await vb.loginViaRealForm(page, ctx, mockCtx({ page }).request, STAGING, STAGING,
+      TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state)
   } catch (error) { err = error }
   assert.ok(err)
-  assert.equal(err.code, 'unresolved-login-form')
-  assert.equal(vb.safeCaptureErrorReason(err), 'capture-error:unresolved-login-form')
+  assert.equal(err.code, 'login-setup:unresolved-login-form')
+  assert.equal(vb.safeCaptureErrorReason(err), 'capture-error:login-setup')
+  assert.ok(notes.some((line) => line.includes('stage=login-form')))
 })
 
-test('outer error handlers report typed reasons and never serialize raw messages', async () => {
+test('a setup failure still produces exactly one failure record per matrix capture', async () => {
   const raw = 'synthetic-person@example.invalid /learn/123?lesson=456 token=abc.def.ghi'
   assert.equal(vb.safeCaptureErrorReason(new Error(raw)), 'capture-error:generic')
   const typed = Object.assign(new Error(raw), { name: 'ReferenceError' })
@@ -846,6 +935,7 @@ test('outer error handlers report typed reasons and never serialize raw messages
 
   const saved = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync }
   const records = []
+  const notes = []
   fs.mkdirSync = () => {}
   fs.writeFileSync = () => {}
   try {
@@ -856,16 +946,19 @@ test('outer error handlers report typed reasons and never serialize raw messages
       },
       installNetworkGuard: async () => {},
       record: (record) => records.push(record),
-      note: () => {},
+      note: (line) => notes.push(line),
       redact: () => { throw new Error('raw-message redactor must not be used for errors') },
-      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      baseUrl: 'http://localhost:8866', outDir: 'unused', target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
     })
     assert.equal(ok, false)
-    const runner = records.find((record) => record.name === 'visual baseline runner')
-    assert.ok(runner)
-    assert.equal(runner.detail, 'reason=capture-error:reference')
-    const serialized = JSON.stringify(records)
+    assert.equal(records.length, vb.buildMatrix().length)
+    assert.equal(new Set(records.map((record) => record.name)).size, records.length)
+    assert.ok(!records.some((record) => /pass |runner|setup refused/.test(record.name)))
+    assert.ok(records.every((record) => record.ok === false))
+    assert.ok(records.every((record) => record.raw.reasons.some((reason) => reason.startsWith('setup-failed:context-init:'))))
+    assert.ok(notes.some((line) => line.includes('setup refused setup-failed:context-init:capture-error:reference')))
+    const serialized = JSON.stringify(records) + notes.join('\n')
     for (const secret of ['synthetic-person@example.invalid', '/learn/123', 'lesson=456', 'token=abc.def.ghi']) {
       assert.equal(serialized.includes(secret), false, `raw detail leaked: ${secret}`)
     }
@@ -880,6 +973,160 @@ test('outer error handlers report typed reasons and never serialize raw messages
   assert.equal(source.includes('redact(err'), false)
 })
 
+test('a successful mocked staging run emits exactly 56 capture records with the SHA on each', async () => {
+  const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
+  const savedSha = process.env.STAGING_COMMIT_SHA
+  const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
+  process.env.STAGING_COMMIT_SHA = sha
+  let manifest = null
+  fs.mkdirSync = () => {}
+  fs.writeFileSync = (file, body) => {
+    if (String(file).endsWith('manifest.json')) manifest = JSON.parse(body)
+  }
+  fs.readFileSync = (file) => String(file).includes('baseline/') ? pngBytes() : savedFs.readFileSync(file)
+  try {
+    const records = []
+    const contexts = []
+    const makeContext = (options) => {
+      const state = { theme: options.colorScheme || 'light', currentUrl: 'about:blank', routeHandler: null }
+      const postResponse = {
+        status: () => 200, url: () => STAGING + '/api/users/login',
+        request: () => ({ method: () => 'POST' }),
+      }
+      const learnResponse = {
+        status: () => 200, url: () => STAGING + '/learn',
+        request: () => ({ method: () => 'GET' }),
+      }
+      const page = {
+        goto: async (url) => { state.currentUrl = String(url); return { status: () => 200 } },
+        url: () => state.currentUrl,
+        waitForLoadState: async () => {},
+        waitForResponse: async (predicate) => predicate(postResponse) ? postResponse : (predicate(learnResponse) ? learnResponse : null),
+        waitForURL: async () => {},
+        waitForTimeout: async () => {
+          const u = new URL(state.currentUrl)
+          if (u.pathname === '/learn/4242' && !u.searchParams.has('lesson')) {
+            state.currentUrl = `${STAGING}/learn/4242?lesson=77`
+          }
+        },
+        screenshot: async () => {},
+        on: () => {},
+        close: async () => {},
+        evaluate: async (fn) => {
+          if (fn === vb.snapshotInPage) {
+            const u = new URL(state.currentUrl)
+            return {
+              ...makeSnapshot({
+                finalUrl: state.currentUrl,
+                applied: state.theme,
+                stored: state.theme,
+                cookie: state.theme,
+                backgroundChain: state.theme === 'dark' ? ['rgb(16, 27, 24)'] : ['rgb(255, 255, 255)'],
+                adminScreen: u.pathname.startsWith('/admin') ? 'login' : 'unknown',
+              }),
+            }
+          }
+          if (fn === q2b.Q2B_discoverVideoCourse) return { id: '4242', source: 'test-video-card' }
+          return null
+        },
+        locator: (selector) => {
+          assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+          return {
+            count: async () => 1,
+            locator: () => ({
+              fill: async () => {},
+              click: async () => {
+                state.currentUrl = STAGING + '/learn'
+                const loginRoute = {
+                  request: () => ({ url: () => STAGING + '/api/users/login', method: () => 'POST' }),
+                  fetch: async () => ({
+                    status: () => 200,
+                    headers: () => ({ 'set-cookie': 'payload-token=AbC123; Path=/; HttpOnly' }),
+                  }),
+                  fulfill: async () => {},
+                  abort: async () => {},
+                }
+                await state.routeHandler(loginRoute)
+              },
+            }),
+          }
+        },
+      }
+      return {
+        request: { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) },
+        newPage: async () => page,
+        route: async (pattern, handler) => { state.routeHandler = handler },
+        addInitScript: async () => {},
+        addCookies: async () => {},
+        close: async () => {},
+      }
+    }
+    const ok = await vb.runVisualBaselineCase({
+      browser: {
+        newContext: async (options) => { const ctx = makeContext(options); contexts.push(ctx); return ctx },
+        close: async () => {},
+      },
+      installNetworkGuard: async () => {},
+      record: (record) => records.push(record),
+      note: () => {},
+      redact: () => { throw new Error('redact must not be called for records') },
+      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      email: TEST_EMAIL, password: 'synthetic-password',
+    })
+    assert.equal(ok, true)
+    assert.equal(records.length, vb.buildMatrix().length)
+    assert.equal(new Set(records.map((record) => record.name)).size, records.length)
+    assert.ok(records.every((record) => record.ok === true))
+    assert.ok(manifest)
+    assert.equal(manifest.captures.length, 56)
+    assert.equal(manifest.stagingCommitSha, sha)
+    assert.ok(manifest.captures.every((capture) => capture.stagingCommitSha === sha))
+    assert.ok(manifest.captures.every((capture) => capture.guardBlocked === 0))
+  } finally {
+    if (savedSha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = savedSha
+    fs.mkdirSync = savedFs.mkdirSync
+    fs.writeFileSync = savedFs.writeFileSync
+    fs.readFileSync = savedFs.readFileSync
+  }
+})
+
+test('a staging run with no full SHA refuses before any browser context is opened', async () => {
+  const saved = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, sha: process.env.STAGING_COMMIT_SHA }
+  delete process.env.STAGING_COMMIT_SHA
+  const records = []
+  let contexts = 0
+  fs.mkdirSync = () => {}
+  fs.writeFileSync = (file, body) => {
+    if (String(file).endsWith('manifest.json')) {
+      const manifest = JSON.parse(body)
+      assert.equal(manifest.stagingCommitSha, null)
+      assert.equal(manifest.commitShaRequired, true)
+      assert.equal(manifest.commitShaSource, 'missing-required')
+      assert.equal(manifest.captures.length, 0)
+    }
+  }
+  try {
+    const ok = await vb.runVisualBaselineCase({
+      browser: { newContext: async () => { contexts++; throw new Error('must not open a context') }, close: async () => {} },
+      installNetworkGuard: async () => {},
+      record: (record) => records.push(record),
+      note: () => {},
+      redact: () => { throw new Error('unused') },
+      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      email: TEST_EMAIL, password: 'synthetic-password',
+    })
+    assert.equal(ok, false)
+    assert.equal(contexts, 0)
+    assert.deepEqual(records.map((record) => record.name), ['visual baseline commit guard'])
+  } finally {
+    if (saved.sha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = saved.sha
+    fs.mkdirSync = saved.mkdirSync
+    fs.writeFileSync = saved.writeFileSync
+  }
+})
+
 test('admin coverage starts at /admin and only the admin-dashboard gap is a passing N/A', () => {
   const admin = vb.PAGE_SPECS.find((spec) => spec.pageKey === 'signed-in-admin-access')
   assert.equal(admin.routeTemplate, '/admin')
@@ -890,4 +1137,140 @@ test('admin coverage starts at /admin and only the admin-dashboard gap is a pass
   assert.equal(vb.ADMIN_GAP.fails, false)
   const manifest = vb.buildManifest()
   assert.equal(manifest.gaps.filter((gap) => gap.na === true && gap.fails === false).length, 1)
+})
+
+test('resolved route validation rejects wrong course, wrong lesson, lesson-less and off-origin finals', () => {
+  const expectedLesson = ['/learn/{id}?lesson={id}']
+  const expectedCourse = ['/learn/{id}', '/learn/{id}?lesson={id}']
+  assert.deepEqual(vb.validateResolvedRoute({
+    finalUrl: `${STAGING}/learn/4242?lesson=77`, expectedPaths: expectedCourse,
+    resolvedCourseId: '4242', resolvedLessonId: '77', baseOrigin: STAGING,
+  }), { ok: true, reasons: [] })
+  const wrong = vb.validateResolvedRoute({
+    finalUrl: `${STAGING}/learn/999?lesson=888`, expectedPaths: expectedCourse,
+    resolvedCourseId: '4242', resolvedLessonId: '77', baseOrigin: STAGING,
+  })
+  assert.deepEqual(wrong.reasons, ['wrong-course', 'wrong-lesson'])
+  const missingLesson = vb.validateResolvedRoute({
+    finalUrl: `${STAGING}/learn/4242`, expectedPaths: expectedLesson,
+    resolvedCourseId: '4242', resolvedLessonId: '77', baseOrigin: STAGING,
+  })
+  assert.ok(missingLesson.reasons.includes('wrong-route'))
+  assert.ok(missingLesson.reasons.includes('lesson-missing'))
+  assert.ok(vb.validateResolvedRoute({
+    finalUrl: `${STAGING}/learn/17530?lesson=77`, expectedPaths: expectedLesson,
+    resolvedCourseId: '17530', resolvedLessonId: '77', baseOrigin: STAGING,
+  }).reasons.includes('forbidden-course'))
+  assert.ok(vb.validateResolvedRoute({
+    finalUrl: 'https://gameofcreation.tech/learn/4242?lesson=77', expectedPaths: expectedLesson,
+    resolvedCourseId: '4242', resolvedLessonId: '77', baseOrigin: STAGING,
+  }).reasons.includes('off-origin-final'))
+})
+
+test('a wrong resolved course/lesson fails after redaction and never leaks raw ids', async () => {
+  const entry = entryFor('signed-in-video-lesson')
+  const page = mockPage({ snapshot: makeSnapshot({ finalUrl: `${STAGING}/learn/999?lesson=888` }) })
+  const checked = await vb.buildCapture({
+    page, response: { status: () => 200 },
+    entry: { ...entry, routeTemplate: '/learn/{id}?lesson={id}', navigateUrl: `${STAGING}/learn/4242?lesson=77`, resolvedCourseId: '4242', resolvedLessonId: '77' },
+    expectedEmail: TEST_EMAIL, outDir: 'unused', screenshotKind: 'fullPage',
+    consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(), baseOrigin: STAGING,
+  })
+  vb.finalizeCaptures([checked])
+  assert.ok(checked.reasons.includes('wrong-course'))
+  assert.ok(checked.reasons.includes('wrong-lesson'))
+  assert.equal(checked.gap, 'wrong-course')
+  assert.equal(checked.ok, false)
+  assert.equal(checked.finalPath, '/learn/{id}?lesson={id}')
+  const serialized = JSON.stringify(checked)
+  assert.ok(!serialized.includes('/learn/999'))
+  assert.ok(!serialized.includes('lesson=888'))
+})
+
+test('admin data-theme and OS color-scheme are verified like learner data-light/data-dark', () => {
+  const payloadLight = vmSnapshot({ attrs: ['data-theme'], attrValues: { 'data-theme': 'light' }, colorScheme: 'dark' })
+  assert.equal(payloadLight.applied, 'light')
+  assert.equal(payloadLight.themeMechanism, 'payload-data-theme')
+  const payloadDark = vmSnapshot({ attrs: ['data-theme'], attrValues: { 'data-theme': 'dark' }, colorScheme: 'light' })
+  assert.equal(payloadDark.applied, 'dark')
+  assert.equal(payloadDark.themeMechanism, 'payload-data-theme')
+  const payloadAuto = vmSnapshot({ attrs: ['data-theme'], attrValues: { 'data-theme': 'auto' }, prefersDark: true })
+  assert.equal(payloadAuto.applied, 'dark')
+  assert.equal(payloadAuto.themeMechanism, 'payload-data-theme-auto')
+  const osDark = vmSnapshot({ attrs: [], prefersDark: true })
+  assert.equal(osDark.applied, 'dark')
+  assert.equal(osDark.themeMechanism, 'color-scheme')
+  assert.equal(vmSnapshot({}).themeMechanism, 'learner-attributes')
+})
+
+test('color inventory scans the whole visible page, deduplicates and includes gradients and SVG fills', () => {
+  const elements = []
+  for (let i = 0; i < 45; i++) {
+    const el = fakeElement('p', `PRIVATE_TEXT_${i}`)
+    el.__style = {
+      display: 'block', visibility: 'visible',
+      backgroundColor: 'rgb(250, 250, 250)', color: 'rgb(20, 20, 20)',
+      borderTopColor: 'rgb(20, 20, 20)',
+    }
+    elements.push(el)
+  }
+  const late = fakeElement('svg', 'LATE_PRIVATE_TEXT')
+  late.__style = {
+    display: 'block', visibility: 'visible',
+    backgroundColor: 'rgb(250, 250, 250)',
+    backgroundImage: 'linear-gradient(90deg, rgb(1, 2, 3), rgb(4, 5, 6))',
+    color: 'rgb(20, 20, 20)', borderTopColor: 'rgb(20, 20, 20)',
+    fill: 'rgb(7, 8, 9)', stroke: 'none',
+  }
+  elements.push(late)
+  const snapshot = vmSnapshot({ extraElements: elements })
+  const colors = new Map(snapshot.designColors.map((entry) => [entry.color, entry]))
+  assert.ok(colors.has('rgb(250, 250, 250)'), 'element 45 must be scanned, not truncated at 40')
+  assert.ok(colors.has('rgb(1, 2, 3)'))
+  assert.ok(colors.has('rgb(4, 5, 6)'))
+  assert.ok(colors.has('rgb(7, 8, 9)'))
+  assert.ok(colors.get('rgb(1, 2, 3)').properties.includes('background-image'))
+  assert.ok(colors.get('rgb(7, 8, 9)').properties.includes('fill'))
+  assert.ok(!colors.has('none') && !colors.has('transparent'))
+  assert.ok(snapshot.designColors.length <= 8, 'colors must be deduplicated')
+  assert.equal(snapshot.bodyBackground, 'rgb(255, 255, 255)')
+  assert.equal(snapshot.bodyTextColor, 'rgb(0, 0, 0)')
+  assert.ok(!JSON.stringify(snapshot.designColors).includes('PRIVATE_TEXT'))
+})
+
+test('login POST Set-Cookie is copied into the browser context without logging cookie details', async () => {
+  assert.deepEqual(vb.parseSetCookies('a=1; Path=/, payload-token=AbC123; Expires=Wed, 21 Oct 2015 07:28:00 GMT; HttpOnly; Secure; SameSite=Lax').map((cookie) => cookie.name), ['a', 'payload-token'])
+  const secure = vb.parseSetCookies('payload-token=AbC123; Expires=Wed, 21 Oct 2015 07:28:00 GMT; HttpOnly; Secure; SameSite=Lax')[0]
+  assert.equal(secure.value, 'AbC123')
+  assert.equal(secure.httpOnly, true)
+  assert.equal(secure.secure, true)
+  assert.equal(secure.sameSite, 'Lax')
+
+  const h = guardHarness()
+  h.install()
+  const loginResponse = {
+    status: () => 200,
+    headers: () => ({ 'set-cookie': 'payload-token=AbC123; Path=/; HttpOnly; Secure; SameSite=Lax' }),
+  }
+  const route = h.makeRoute(`${STAGING}/api/users/login`, 'POST', loginResponse)
+  await h.handler(route)
+  assert.deepEqual(route.actions.map((action) => action.kind), ['fetch', 'fulfill'])
+  assert.equal(h.state.loginPosts, 1)
+  assert.equal(h.state.loginStatus, 200)
+  assert.equal(h.state.sessionCookiePresent, true)
+  assert.equal(h.addedCookies.length, 1)
+  assert.equal(h.addedCookies[0].name, 'payload-token')
+  assert.equal(h.addedCookies[0].value, 'AbC123')
+  assert.equal(h.addedCookies[0].url, STAGING + '/')
+  assert.ok(!JSON.stringify(h.notes).includes('AbC123'))
+  assert.equal(h.state.blocked, 0)
+
+  const refused = guardHarness()
+  refused.install()
+  const redirectRoute = refused.makeRoute(`${STAGING}/api/users/login`, 'POST', refused.redirect('/learn', 307))
+  await refused.handler(redirectRoute)
+  assert.deepEqual(redirectRoute.actions.map((action) => action.kind), ['fetch', 'abort'])
+  assert.equal(refused.state.blocked, 1)
+  assert.equal(refused.state.redirectsRefused, 1)
+  assert.equal(refused.state.sessionCookiePresent, false)
 })

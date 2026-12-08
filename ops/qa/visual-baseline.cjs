@@ -96,7 +96,9 @@ const PAGE_SPECS = [
   {
     pageKey: 'signed-in-video-lesson', auth: 'signed-in', routeTemplate: '/learn/{id}?lesson={id}',
     reason: 'Discovered video lesson from the course-page hydration rewrite (?lesson=<digits>); GET only.',
-    expectedPaths: ['/learn/{id}', '/learn/{id}?lesson={id}'],
+    // A lesson capture must actually contain the resolved lesson: the course-only
+    // URL is covered by the separate video-course capture and is not accepted here.
+    expectedPaths: ['/learn/{id}?lesson={id}'],
     requiresLessonDiscovery: true,
   },
   {
@@ -147,6 +149,7 @@ const ADMIN_GAP = {
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const FULL_SHA_RE = /^[0-9a-f]{40}$/i
 
 // ---------------------------------------------------------------------------
 // Pure helpers (also imported by tests/visual-baseline.test.mjs)
@@ -179,6 +182,20 @@ function isLoopbackUrl(u) {
 
 function requiresStagingTarget(target) {
   return String(target == null ? '' : target).trim().toLowerCase() === 'staging'
+}
+
+/** A known staging commit must be the full 40-hex SHA supplied by the orchestrator. */
+function isFullCommitSha(value) {
+  return FULL_SHA_RE.test(String(value == null ? '' : value).trim())
+}
+
+/**
+ * Exact staging origin requires an externally supplied full SHA. Loopback may
+ * remain unknown. The module never queries Render, health endpoints or secrets.
+ */
+function commitShaRequiredForOrigin(origin) {
+  if (!isAllowedOrigin(origin)) return false
+  return !isLoopbackOrigin(origin)
 }
 
 function checkRequest({ target, baseUrl }) {
@@ -217,6 +234,40 @@ function isForbiddenLessonPath(pathname) {
   return FORBIDDEN_IDS.some(id => p === `/learn/${id}` || p.startsWith(`/learn/${id}/`))
 }
 
+/** Parse every Set-Cookie value from one login response header, without inspecting any value. */
+function parseSetCookies(raw) {
+  const parts = Array.isArray(raw)
+    ? raw.flatMap((item) => String(item == null ? '' : item).split(/,\s*(?=[^=;,]+\s*=)/))
+    : String(raw == null ? '' : raw).split(/,\s*(?=[^=;,]+\s*=)/)
+  const out = []
+  for (const part of parts) {
+    const text = String(part).trim()
+    const first = text.indexOf('=')
+    if (first < 1) continue
+    const name = text.slice(0, first).trim()
+    const value = text.slice(first + 1).split(';')[0].trim()
+    if (!name || !value) continue
+    const attributes = {}
+    for (const attribute of text.slice(first + 1).split(';').slice(1)) {
+      const split = attribute.indexOf('=')
+      const key = String(split < 0 ? attribute : attribute.slice(0, split)).trim().toLowerCase()
+      const val = split < 0 ? '' : attribute.slice(split + 1).trim()
+      if (key && !(key in attributes)) attributes[key] = val
+    }
+    const sameSite = String(attributes.samesite || '').toLowerCase()
+    out.push({
+      name,
+      value,
+      httpOnly: Object.prototype.hasOwnProperty.call(attributes, 'httponly'),
+      secure: Object.prototype.hasOwnProperty.call(attributes, 'secure'),
+      sameSite: ['strict', 'lax', 'none'].includes(sameSite)
+        ? sameSite[0].toUpperCase() + sameSite.slice(1)
+        : 'Lax',
+    })
+  }
+  return out
+}
+
 /** Path-only manifest URL: segments canonicalized once, ids redacted, lesson redacted, other queries and hash stripped. */
 function redactRouteIds(raw) {
   const text = String(raw == null ? '' : raw)
@@ -237,6 +288,64 @@ function redactRouteIds(raw) {
  * Returns null when the request is allowed, otherwise a short stable reason.
  * Write methods are never allowed here except the exact same-origin login paths.
  */
+/**
+ * Validate the REAL resolved route identities in memory, before any redaction.
+ * Templates stay templates in the manifest, but a wrong course/lesson or a
+ * lesson page without its lesson is a typed failing reason here.
+ */
+function validateResolvedRoute({ finalUrl, expectedPaths, resolvedCourseId = null, resolvedLessonId = null, baseOrigin = null }) {
+  const parse = (raw) => {
+    let u
+    try { u = new URL(String(raw == null ? '' : raw), 'http://baseline.invalid') } catch { return null }
+    const pathname = canonicalizePathname(u.pathname)
+    if (pathname === null) return null
+    return {
+      pathname,
+      origin: u.origin === 'http://baseline.invalid' ? null : u.origin,
+      hasLesson: u.searchParams.has('lesson'),
+      lesson: u.searchParams.get('lesson'),
+    }
+  }
+  const actual = parse(finalUrl)
+  const reasons = []
+  if (!actual) return { ok: false, reasons: ['wrong-route'] }
+  if (baseOrigin && actual.origin && actual.origin !== String(baseOrigin)) reasons.push('off-origin-final')
+  const expected = (Array.isArray(expectedPaths) ? expectedPaths : [])
+    .map(parse)
+    .filter(Boolean)
+  if (!expected.length) reasons.push('wrong-route')
+  const candidates = []
+  for (const shape of expected) {
+    const templatedCourse = shape.pathname === '/learn/{id}'
+    if (templatedCourse) {
+      const found = actual.pathname.match(/^\/learn\/(\d+)$/)
+      if (!found) continue
+      if (shape.hasLesson && !(actual.hasLesson && /^\d+$/.test(String(actual.lesson)))) continue
+      if (!shape.hasLesson && actual.hasLesson && !/^\d+$/.test(String(actual.lesson))) continue
+      candidates.push({ shape, courseId: found[1], lessonId: shape.hasLesson ? String(actual.lesson) : null })
+    } else {
+      if (actual.pathname !== shape.pathname) continue
+      if (actual.hasLesson !== shape.hasLesson) continue
+      if (shape.hasLesson && !/^\d+$/.test(String(actual.lesson))) continue
+      candidates.push({ shape, courseId: null, lessonId: shape.hasLesson ? String(actual.lesson) : null })
+    }
+  }
+  const match = candidates.find((candidate) => candidate.shape.hasLesson && actual.hasLesson) || candidates[0]
+  if (!match) {
+    reasons.push('wrong-route')
+    if (expected.some((shape) => shape.hasLesson) && !actual.hasLesson) reasons.push('lesson-missing')
+    return { ok: false, reasons: [...new Set(reasons)] }
+  }
+  if (match.courseId) {
+    if (isForbiddenLessonPath(`/learn/${match.courseId}`)) reasons.push('forbidden-course')
+    if (resolvedCourseId != null && match.courseId !== String(resolvedCourseId)) reasons.push('wrong-course')
+  }
+  if (match.shape.hasLesson && resolvedLessonId != null && match.lessonId !== String(resolvedLessonId)) {
+    reasons.push('wrong-lesson')
+  }
+  return { ok: reasons.length === 0, reasons }
+}
+
 function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS }) {
   let parsed
   try { parsed = new URL(String(url == null ? '' : url)) } catch { return 'invalid-url' }
@@ -293,10 +402,16 @@ async function requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { ti
 
 /** Stable, typed error causes: no raw messages, but reference/timeout stay diagnosable. */
 function safeCaptureErrorReason(err) {
-  const codes = new Set(['navigation-refused', 'redirect-chain-too-long', 'unresolved-template', 'unresolved-login-form'])
+  const codes = new Set([
+    'navigation-refused', 'redirect-chain-too-long', 'unresolved-template',
+    'unresolved-login-form', 'login-post-rejected', 'session-cookie-missing',
+    'authenticated-page-missing', 'authenticated-final-path',
+  ])
   if (err && typeof err === 'object') {
     const code = String(err.code || '')
     if (codes.has(code)) return `capture-error:${code}`
+    if (code === 'login-setup' || code.startsWith('login-setup:')) return 'capture-error:login-setup'
+    if (code === 'context-init') return 'capture-error:context-init'
     const name = String(err.name || '')
     if (name === 'TimeoutError' || /timeout/i.test(name)) return 'capture-error:timeout'
     if (name === 'ReferenceError') return 'capture-error:reference'
@@ -415,9 +530,12 @@ function buildManifest({
   timestamp = new Date().toISOString(),
   stagingCommitSha = null,
   commitShaSource = 'unavailable',
+  commitShaRequired = false,
+  commitShaOk = false,
   screenshotKind = 'fullPage',
   captures = [],
   gaps = [],
+  guard = null,
 } = {}) {
   const copy = (value) => value == null ? null : JSON.parse(JSON.stringify(value))
   return {
@@ -425,12 +543,40 @@ function buildManifest({
     timestamp: String(timestamp),
     stagingCommitSha: stagingCommitSha == null ? null : String(stagingCommitSha),
     commitShaSource: String(commitShaSource),
+    commitShaRequired: commitShaRequired === true,
+    commitShaOk: commitShaOk === true,
     screenshotKind: String(screenshotKind),
     pages: buildMatrix(),
     gaps: [copy(ADMIN_GAP), ...(Array.isArray(gaps) ? gaps.map(copy) : [])],
     exclusions: EXCLUDED_ROUTES.map((entry) => ({ routeTemplate: entry.routeTemplate, reason: entry.reason })),
+    guard: {
+      ownBlocked: Number(guard && guard.ownBlocked) || 0,
+      redirectsRefused: Number(guard && guard.redirectsRefused) || 0,
+      loginPosts: Number(guard && guard.loginPosts) || 0,
+      sharedCounter: 'blocked',
+      sharedValueInRunner: null,
+    },
     captures: Array.isArray(captures) ? captures.map(copy) : [],
   }
+}
+
+/** Attach the known SHA and its source to every capture as well as the manifest root. */
+function withCommitInfo(captures, commit = {}) {
+  return (Array.isArray(captures) ? captures : []).map((capture) => ({
+    ...capture,
+    stagingCommitSha: commit.sha == null ? null : String(commit.sha),
+    commitShaSource: String(commit.source || 'unavailable'),
+  }))
+}
+
+/** Per-capture own-guard counts; the shared runner's blocked[] counter is never touched. */
+function attachGuardCounts(captures, countsByOwner = {}, ownerByCapture = {}) {
+  return (Array.isArray(captures) ? captures : []).map((capture) => {
+    const key = `${capture.pageKey}|${capture.width}|${capture.requestedTheme}`
+    const owner = ownerByCapture[key] == null ? 'none' : String(ownerByCapture[key])
+    const count = countsByOwner[owner] == null ? 0 : Number(countsByOwner[owner]) || 0
+    return { ...capture, guardOwner: owner, guardBlocked: count }
+  })
 }
 
 /**
@@ -658,19 +804,26 @@ function screenshotKindForEnv(env = process.env) {
   return env && String(env.BASELINE_VIEWPORT_ONLY) === '1' ? 'viewport' : 'fullPage'
 }
 
-async function readStagingCommitSha(ctx, baseUrl, baseOrigin) {
-  const fromEnv = String(process.env.STAGING_COMMIT_SHA || '').trim()
-  if (fromEnv) return { sha: fromEnv.slice(0, 100), source: 'env' }
-  try {
-    // Health GET must never auto-follow a redirect; the helper validates every hop.
-    const resolved = await requestWithSafeRedirects(ctx.request, baseUrl + '/api/health', baseOrigin)
-    if (resolved.ok && resolved.response && resolved.response.ok()) {
-      const body = await resolved.response.json()
-      const candidate = body && (body.commitSha || body.commit || body.sha || body.gitCommit || body.buildCommit)
-      if (typeof candidate === 'string' && candidate.trim()) return { sha: candidate.trim().slice(0, 100), source: 'health' }
+/**
+ * The orchestrator obtains the staging SHA via Render and passes the full 40-hex
+ * value as STAGING_COMMIT_SHA. This module neither queries Render nor reads
+ * secrets, and no health fallback: a supplied value must be a complete SHA.
+ */
+function readStagingCommitSha(ctx, baseUrl, baseOrigin, env = process.env) {
+  const required = commitShaRequiredForOrigin(baseOrigin || (() => {
+    try { return new URL(String(baseUrl)).origin } catch { return null }
+  })())
+  const raw = String((env && env.STAGING_COMMIT_SHA) || '').trim()
+  if (!raw) {
+    return {
+      sha: null,
+      source: required ? 'missing-required' : 'local-unknown',
+      required,
+      ok: !required,
     }
-  } catch {}
-  return { sha: null, source: 'unavailable' }
+  }
+  if (!isFullCommitSha(raw)) return { sha: null, source: 'invalid', required, ok: false }
+  return { sha: raw.toLowerCase(), source: 'env', required, ok: true }
 }
 
 /** Resolve the chain first, then navigate only to the approved same-origin URL. */
@@ -685,7 +838,24 @@ async function navigateSafely(page, requestContext, rawUrl, baseOrigin, scope, n
   return page.goto(resolved.url, { waitUntil: 'load', timeout })
 }
 
-async function installBaselineGuard(ctx, scope, baseOrigin, note) {
+/** Own guard counters. The shared runner's blocked[] is never written by this module. */
+function createGuardState() {
+  return {
+    blocked: 0,
+    redirectsRefused: 0,
+    loginPosts: 0,
+    loginStatus: null,
+    sessionCookiePresent: false,
+    lastLearnGetStatus: null,
+  }
+}
+
+function noteGuardBlock(state, scope, reason, rawUrl, note) {
+  state.blocked++
+  note(`[${scope}] guard blocked ${reason} ${redactRouteIds(rawUrl)}`)
+}
+
+async function installBaselineGuard(ctx, scope, baseOrigin, note, state = createGuardState()) {
   // The shared runner guard stays installed and unchanged. This guard is added
   // last so it runs first: it fetches with redirects disabled and refuses every
   // browser 3xx response. No Location is forwarded or rewritten: Playwright
@@ -696,13 +866,14 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note) {
     const req = route.request()
     let url
     try { url = new URL(req.url()) } catch {
-      note(`[${scope}] guard blocked invalid-url`)
+      noteGuardBlock(state, scope, 'invalid-url', '', note)
       return route.abort()
     }
     const method = String(req.method() || 'GET').toUpperCase()
+    const canonical = canonicalizePathname(url.pathname)
     const reason = classifyRequest({ url: url.href, method, baseOrigin })
     if (reason) {
-      note(`[${scope}] guard blocked ${reason} ${redactRouteIds(url.href)}`)
+      noteGuardBlock(state, scope, reason, url.href, note)
       return route.abort()
     }
     try {
@@ -713,18 +884,50 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note) {
       // no expected capture needs a browser redirect. Fail safely instead of
       // handing an unchecked chain back to the browser.
       if (status >= 300 && status < 400) {
-        note(`[${scope}] guard blocked redirect-not-forwarded ${redactRouteIds(url.href)}`)
+        state.redirectsRefused++
+        noteGuardBlock(state, scope, 'redirect-not-forwarded', url.href, note)
         return route.abort()
+      }
+      // route.fetch() runs through Playwright's API context: its Set-Cookie does
+      // not enter the browser jar when the response is merely fulfilled. Forward
+      // only the cookies returned by the validated same-origin login POST. No
+      // cookie value, name or header is logged; only a boolean is exported.
+      if (method === 'GET' && canonical === '/learn') state.lastLearnGetStatus = status
+      if (method === 'POST' && canonical !== null && LOGIN_POSTS.has(canonical)) {
+        state.loginPosts++
+        state.loginStatus = status
+        if (status >= 200 && status < 300 && typeof ctx.addCookies === 'function') {
+          const headers = response && typeof response.headers === 'function' ? (response.headers() || {}) : {}
+          let copied = false
+          for (const cookie of parseSetCookies(headers['set-cookie'])) {
+            try {
+              await ctx.addCookies([{
+                name: cookie.name,
+                value: cookie.value,
+                url: baseOrigin + '/',
+                httpOnly: cookie.httpOnly,
+                secure: cookie.secure,
+                sameSite: cookie.sameSite,
+              }])
+              copied = true
+            } catch {
+              // Typed only: cookie details and raw errors are never serialized.
+            }
+          }
+          if (copied) state.sessionCookiePresent = true
+        }
       }
       return route.fulfill({ response })
     } catch {
       // Typed abort only; never log a raw error or response body.
+      noteGuardBlock(state, scope, 'fetch-failed', url.href, note)
       return route.abort()
     }
   })
+  return state
 }
 
-async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope, installNetworkGuard, note, q2b) {
+async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope, installNetworkGuard, note, q2b, guardState = createGuardState()) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     locale: 'he-IL',
@@ -737,6 +940,9 @@ async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope,
     await installNetworkGuard(ctx, scope)
     await ctx.addInitScript((choice) => {
       try { window.localStorage.setItem('tdspace-preview-theme', choice) } catch {}
+      // Payload admin's own theme choice is read from browser storage; seeding a
+      // synthetic light/dark value is a local QA setup only, never an app change.
+      try { window.localStorage.setItem('theme', choice) } catch {}
     }, theme)
     // url alone supplies the domain; path with url is mutually exclusive in Playwright.
     await ctx.addCookies([{
@@ -748,7 +954,7 @@ async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope,
     }])
     // T12/card discovery: reuse the pure picker and its in-page snapshot collector.
     await ctx.addInitScript(`window.Q2B_pickVideoCourse = ${q2b.Q2B_pickVideoCourse.toString()}`)
-    await installBaselineGuard(ctx, scope, baseOrigin, note)
+    await installBaselineGuard(ctx, scope, baseOrigin, note, guardState)
     return ctx
   } catch (err) {
     // Callers register the context for cleanup only after this returns.
@@ -764,24 +970,114 @@ function attachConsoleCount(page) {
   return () => count
 }
 
-async function loginViaRealForm(page, requestContext, baseUrl, baseOrigin, email, password, scope, note) {
-  await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
-  await page.waitForLoadState('networkidle').catch(() => {})
-  // The login page renders the Google form before the password form when Google
-  // is configured. Scope every interaction to the exact form owning the password
-  // input; never fill or click the first page-wide email input or submit button.
-  const form = page.locator('form:has(input[type=password], input[name=password])')
-  const formCount = await form.count()
-  if (formCount !== 1) {
-    const err = new Error('login form is not unique')
-    err.code = 'unresolved-login-form'
-    throw err
+function createLoginDiagnostics() {
+  return {
+    stage: 'login-form',
+    postCount: 0,
+    postStatus: null,
+    sessionCookiePresent: false,
+    finalPath: '[redacted]',
+    ok: false,
   }
-  await form.locator('input[name=email], input[type=email]').fill(email)
-  await form.locator('input[type=password], input[name=password]').fill(password)
-  await form.locator('button[type=submit]').click()
-  await page.waitForURL((url) => new URL(url).pathname.startsWith('/learn'), { timeout: 90000 })
-  await page.waitForLoadState('networkidle').catch(() => {})
+}
+
+function noteLoginDiagnostics(scope, diagnostics, note, page = null) {
+  if (page && diagnostics.finalPath === '[redacted]') {
+    try {
+      const current = String(page.url() || '')
+      if (/^https?:\/\//i.test(current)) diagnostics.finalPath = redactRouteIds(current)
+    } catch {}
+  }
+  // Structured only: no credentials, cookie content, response JSON, names or raw errors.
+  note(`[${scope}] login-diagnostics stage=${diagnostics.stage} postCount=${diagnostics.postCount} status=${diagnostics.postStatus} cookie=${diagnostics.sessionCookiePresent} final=${diagnostics.finalPath}`)
+}
+
+function loginFailure(code, stage) {
+  const err = new Error('login setup refused')
+  err.code = code
+  err.stage = stage
+  return err
+}
+
+async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState()) {
+  const diagnostics = createLoginDiagnostics()
+  try {
+    await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
+    await page.waitForLoadState('networkidle').catch(() => {})
+    // The login page renders the Google form before the password form when Google
+    // is configured. Scope every interaction to the exact form owning the password
+    // input; never fill or click the first page-wide email input or submit button.
+    const form = page.locator('form:has(input[type=password], input[name=password])')
+    const formCount = await form.count()
+    if (formCount !== 1) throw loginFailure('unresolved-login-form', 'login-form')
+    await form.locator('input[name=email], input[type=email]').fill(email)
+    await form.locator('input[type=password], input[name=password]').fill(password)
+
+    const isLoginPost = (response) => {
+      try {
+        if (response.request().method() !== 'POST') return false
+        const url = new URL(response.url())
+        const pathname = canonicalizePathname(url.pathname)
+        return url.origin === baseOrigin && pathname !== null && LOGIN_POSTS.has(pathname)
+      } catch { return false }
+    }
+    const isLearnDocument = (response) => {
+      try {
+        if (response.request().method() !== 'GET') return false
+        const url = new URL(response.url())
+        const status = Number(response.status()) || 0
+        return url.origin === baseOrigin && url.pathname === '/learn' && status >= 200 && status < 400
+      } catch { return false }
+    }
+    // Wait for both responses explicitly BEFORE clicking: the app posts JSON,
+    // then does window.location.replace('/learn').
+    const postPromise = page.waitForResponse(isLoginPost, { timeout: 90000 }).catch(() => null)
+    const learnPromise = page.waitForResponse(isLearnDocument, { timeout: 90000 }).catch(() => null)
+    await form.locator('button[type=submit]').click()
+    const postResponse = await postPromise
+    diagnostics.stage = 'login-post'
+    diagnostics.postCount = guardState.loginPosts || (postResponse ? 1 : 0)
+    diagnostics.postStatus = postResponse
+      ? Number(postResponse.status()) || 0
+      : (guardState.loginStatus == null ? null : Number(guardState.loginStatus))
+    if (diagnostics.postCount < 1 || !(diagnostics.postStatus >= 200 && diagnostics.postStatus < 300)) {
+      throw loginFailure('login-post-rejected', 'login-post')
+    }
+    // The session cookie boolean is the only cookie fact exported.
+    diagnostics.stage = 'session-cookie'
+    diagnostics.sessionCookiePresent = guardState.sessionCookiePresent === true
+    if (!diagnostics.sessionCookiePresent) throw loginFailure('session-cookie-missing', 'session-cookie')
+
+    diagnostics.stage = 'authenticated-page'
+    const learnResponse = await learnPromise
+    const learnStatus = learnResponse
+      ? Number(learnResponse.status()) || 0
+      : (guardState.lastLearnGetStatus == null ? null : Number(guardState.lastLearnGetStatus))
+    if (!(learnStatus >= 200 && learnStatus < 400)) throw loginFailure('authenticated-page-missing', 'authenticated-page')
+    await page.waitForURL((url) => {
+      try { return new URL(url).pathname === '/learn' } catch { return false }
+    }, { timeout: 90000 })
+    let finalUrl = ''
+    try { finalUrl = String(page.url() || '') } catch {}
+    let finalPath = null
+    try { finalPath = new URL(finalUrl).pathname } catch {}
+    // startsWith('/learn') is deliberately NOT enough: require the exact final
+    // path and the already-validated 2xx document response.
+    if (finalPath !== '/learn') throw loginFailure('authenticated-final-path', 'authenticated-page')
+    diagnostics.finalPath = redactRouteIds(finalUrl)
+    diagnostics.stage = 'authenticated'
+    diagnostics.ok = true
+    return diagnostics
+  } catch (err) {
+    if (err && typeof err === 'object' && err.code) {
+      const wrapped = new Error('login setup refused')
+      wrapped.code = `login-setup:${err.code}`
+      throw wrapped
+    }
+    throw loginFailure('login-setup', diagnostics.stage)
+  } finally {
+    noteLoginDiagnostics(scope, diagnostics, note, page)
+  }
 }
 
 /** In-page probe. Named so tests can serialize and run it in an offline vm with a fake DOM. */
@@ -801,25 +1097,89 @@ function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, 
       backgrounds.push(String(style(el)?.backgroundColor || ''))
       if (el === root) break
     }
-    const designColors = []
-    const designSelector = 'body, main, header, footer, section, article, h1, h2, p, button, a[href], [role="button"]'
-    for (const el of Array.from(document.querySelectorAll(designSelector))) {
+    // Main design colors of the whole visible full page: scan every rendered
+    // element, deduplicate by computed color string and record how it is used.
+    // No DOM text, id, class or href is read into the inventory.
+    const colorUsage = new Map()
+    const roleOf = (el) => {
+      const explicit = String(el.getAttribute ? (el.getAttribute('role') || '') : '').toLowerCase()
+      const known = new Set(['button', 'link', 'heading', 'navigation', 'main', 'banner', 'contentinfo', 'dialog', 'img', 'textbox', 'tab', 'radio'])
+      if (known.has(explicit)) return `role:${explicit}`
+      const tag = String(el.tagName || '').toLowerCase()
+      if (/^h[1-6]$/.test(tag)) return 'role:heading'
+      if (tag === 'button' || tag === 'a' || tag === 'input' || tag === 'select' || tag === 'textarea') return 'role:control'
+      if (tag === 'nav') return 'role:navigation'
+      if (tag === 'header') return 'role:banner'
+      if (tag === 'footer') return 'role:contentinfo'
+      if (tag === 'main') return 'role:main'
+      return `tag:${tag || 'unknown'}`
+    }
+    const addColor = (value, property, role) => {
+      const color = String(value == null ? '' : value).trim()
+      if (!color || color === 'none' || color === 'transparent' || /^rgba\([^)]*,\s*0\s*\)$/i.test(color)) return
+      let entry = colorUsage.get(color)
+      if (!entry) {
+        entry = { color, properties: [], roles: [], roleCount: 0 }
+        colorUsage.set(color, entry)
+      }
+      if (!entry.properties.includes(property)) entry.properties.push(property)
+      if (!entry.roles.includes(role)) {
+        entry.roleCount++
+        if (entry.roles.length < 8) entry.roles.push(role)
+      }
+    }
+    const elements = [body, ...Array.from(document.querySelectorAll('body *'))]
+    for (const el of elements) {
       if (!visible(el)) continue
       const s = style(el)
-      designColors.push({
-        tag: el.tagName.toLowerCase(),
-        foreground: String(s.color || ''),
-        background: String(s.backgroundColor || ''),
-        border: String(s.borderTopColor || ''),
-      })
-      if (designColors.length >= 40) break
+      if (!s) continue
+      const role = roleOf(el)
+      addColor(s.color, 'foreground', role)
+      addColor(s.backgroundColor, 'background', role)
+      for (const property of ['borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor']) {
+        addColor(s[property], 'border', role)
+      }
+      const image = String(s.backgroundImage || '')
+      if (/gradient/i.test(image)) {
+        const stops = image.match(/rgba?\([^)]+\)|#[0-9a-f]{3,8}\b/gi) || []
+        for (const stop of stops) addColor(stop, 'background-image', role)
+      }
+      // SVG presentational colors are computed properties on SVG elements.
+      addColor(s.fill, 'fill', role)
+      addColor(s.stroke, 'stroke', role)
     }
+    const designColors = Array.from(colorUsage.values())
     const cookiePart = String(document.cookie || '').split(';').map((part) => part.trim())
       .find((part) => part.startsWith(cookieName + '='))
     let stored = null
     try { stored = window.localStorage.getItem(storageKey) } catch {}
-    const applied = root.hasAttribute('data-dark') && !root.hasAttribute('data-light') ? 'dark'
-      : root.hasAttribute('data-light') && !root.hasAttribute('data-dark') ? 'light' : 'none'
+    // Learner pages paint data-dark/data-light; the Payload admin layout uses
+    // data-theme. Resolve the OS default when Payload says auto/system, without
+    // changing either app or attribute.
+    let applied = 'none'
+    let themeMechanism = 'none'
+    if (root.hasAttribute('data-dark') && !root.hasAttribute('data-light')) {
+      applied = 'dark'
+      themeMechanism = 'learner-attributes'
+    } else if (root.hasAttribute('data-light') && !root.hasAttribute('data-dark')) {
+      applied = 'light'
+      themeMechanism = 'learner-attributes'
+    } else {
+      const dataTheme = String(root.getAttribute ? (root.getAttribute('data-theme') || '') : '').trim().toLowerCase()
+      if (dataTheme === 'light' || dataTheme === 'dark') {
+        applied = dataTheme
+        themeMechanism = 'payload-data-theme'
+      } else {
+        let prefersDark = false
+        try {
+          prefersDark = typeof window.matchMedia === 'function'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            : String(root.style && root.style.colorScheme || '') === 'dark'
+        } catch {}
+        applied = prefersDark ? 'dark' : 'light'
+        themeMechanism = dataTheme ? 'payload-data-theme-auto' : 'color-scheme'
+      }
+    }
     const emailPattern = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
     const sources = [body ? body.innerText : '']
     for (const el of Array.from(document.querySelectorAll('input:not([type=password]), textarea'))) {
@@ -858,6 +1218,7 @@ function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, 
       finalUrl: window.location.href,
       title: document.title || '',
       applied,
+      themeMechanism,
       colorScheme: String(root.style.colorScheme || ''),
       stored,
       cookie: cookiePart ? decodeURIComponent(cookiePart.slice(cookieName.length + 1)) : null,
@@ -896,9 +1257,13 @@ function failureCapture(entry, reason) {
     status: null,
     requestedTheme: entry.theme,
     appliedTheme: 'none',
+    themeMechanism: 'none',
     width: entry.width,
     height: entry.height,
     adminScreen: 'unknown',
+    loginDiagnostics: null,
+    guardOwner: 'none',
+    guardBlocked: 0,
     title: '',
     scrollHeight: 0,
     scrollWidth: 0,
@@ -920,8 +1285,17 @@ function failureCapture(entry, reason) {
   }
 }
 
-async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null }) {
+async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null }) {
   const snap = await snapshotPage(page, { expectedEmail })
+  // Validate the REAL resolved identities in memory first. Redaction below is
+  // only for serialization and must never turn a wrong course/lesson into a pass.
+  const routeValidation = validateResolvedRoute({
+    finalUrl: snap.finalUrl,
+    expectedPaths: entry.expectedPaths || [],
+    resolvedCourseId: entry.resolvedCourseId == null ? null : entry.resolvedCourseId,
+    resolvedLessonId: entry.resolvedLessonId == null ? null : entry.resolvedLessonId,
+    baseOrigin,
+  })
   const preReasons = []
   if (snap.pii.unexpectedEmails > 0) preReasons.push('unexpected-email-rendered')
   if (snap.pii.publicNameRendered) preReasons.push('personal-name-rendered')
@@ -972,10 +1346,16 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     width: entry.width,
     height: entry.height,
     appliedTheme: snap.applied,
+    themeMechanism: snap.themeMechanism,
     colorScheme: snap.colorScheme,
     storedTheme: snap.stored,
     cookieTheme: snap.cookie,
     adminScreen: snap.adminScreen,
+    loginDiagnostics: loginDiagnostics ? JSON.parse(JSON.stringify(loginDiagnostics)) : null,
+    guardOwner: 'none',
+    guardBlocked: 0,
+    stagingCommitSha: null,
+    commitShaSource: 'unavailable',
     identity: { nameDisplayed: snap.identity.nameDisplayed, matchesDemoViewer: snap.identity.matches },
     title: sanitizeTitle(snap.title, expectedEmail),
     scrollHeight: snap.scrollHeight,
@@ -995,13 +1375,14 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
       ? (discovered && /^\d+$/.test(String(discovered.id)) ? { source: discovered.source, forbidden: isForbiddenLessonPath(`/learn/${discovered.id}`) } : null)
       : undefined,
     preReasons,
+    routeReasons: routeValidation.reasons,
     ok: false,
     reasons: [],
     gap: null,
   }
 }
 
-async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null }) {
+async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null }) {
   const page = await ctx.newPage()
   const consoleErrorCount = attachConsoleCount(page)
   try {
@@ -1015,7 +1396,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
     await page.waitForLoadState('networkidle').catch(() => {})
     return await buildCapture({
       page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount,
-      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes,
+      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics,
     })
   } catch (err) {
     return failureCapture(entry, safeCaptureErrorReason(err))
@@ -1024,7 +1405,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
   }
 }
 
-async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null) {
+async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null) {
   const page = await ctx.newPage()
   const consoleErrorCount = attachConsoleCount(page)
   try {
@@ -1052,7 +1433,10 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedE
       await page.waitForTimeout(200)
     }
     const capture = await buildCapture({
-      page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes,
+      // The discovered id is used for in-memory validation only and is never
+      // copied into the capture object or manifest.
+      page, response, entry: { ...entry, resolvedCourseId: String(picked.id) },
+      expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes, baseOrigin, loginDiagnostics,
     })
     capture.discoveredVideo = { source: picked.source, forbidden: false }
     return { capture, videoId: picked.id, lesson }
@@ -1094,13 +1478,16 @@ function finalizeCaptures(captures) {
       alternateGap: spec.alternateGap,
     })
     const preserved = Array.isArray(capture.preReasons) ? [...capture.preReasons] : []
+    const routeReasons = Array.isArray(capture.routeReasons) ? [...capture.routeReasons] : []
     const preflightGap = preserved.find((reason) => reason === 'personal-name-rendered' || reason === 'unexpected-email-rendered')
-    capture.reasons = [...preserved, ...evaluated.reasons]
-    // Original failure reasons survive finalization; preflight and navigation
-    // failures get an explicit failing gap instead of being silently replaced.
-    capture.gap = preflightGap || (capture.status === null && preserved.length ? preserved[0] : evaluated.gap)
+    capture.reasons = [...preserved, ...routeReasons, ...evaluated.reasons]
+    // Original failure reasons survive finalization; preflight, resolved-route
+    // and navigation failures get an explicit failing gap instead of being
+    // silently replaced by the redacted-template comparison.
+    capture.gap = preflightGap || (capture.status === null && preserved.length ? preserved[0] : routeReasons[0] || evaluated.gap)
     capture.ok = capture.reasons.length === 0
     delete capture.preReasons
+    delete capture.routeReasons
     delete capture.discoveredVideo
   }
 }
@@ -1112,24 +1499,54 @@ function finalizeCaptures(captures) {
 async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password }) {
   const scope = MODE
   const contexts = []
-  const captures = []
+  let captures = []
   const gaps = []
+  const ownerByCapture = {}
+  const guardStates = new Map()
   let baseOrigin = null
   let screenshotKind = screenshotKindForEnv()
-  let commit = { sha: null, source: 'unavailable' }
+  let commit = { sha: null, source: 'unavailable', required: false, ok: false }
   let manifestWritten = false
 
+  const guardTotals = () => {
+    const states = Array.from(guardStates.values())
+    return {
+      ownBlocked: states.reduce((sum, state) => sum + state.blocked, 0),
+      redirectsRefused: states.reduce((sum, state) => sum + state.redirectsRefused, 0),
+      loginPosts: states.reduce((sum, state) => sum + state.loginPosts, 0),
+      sharedCounter: 'blocked',
+      sharedValueInRunner: null,
+    }
+  }
   const writeManifest = () => {
     fs.mkdirSync(path.join(outDir, OUTPUT_DIRNAME), { recursive: true })
     fs.writeFileSync(path.join(outDir, OUTPUT_DIRNAME, 'manifest.json'), JSON.stringify(buildManifest({
       timestamp: new Date().toISOString(),
       stagingCommitSha: commit.sha,
       commitShaSource: commit.source,
+      commitShaRequired: commit.required,
+      commitShaOk: commit.ok,
       screenshotKind,
       captures,
       gaps,
+      guard: guardTotals(),
     }), null, 2))
     manifestWritten = true
+  }
+  const addCapture = (capture, owner) => {
+    ownerByCapture[`${capture.pageKey}|${capture.width}|${capture.requestedTheme}`] = owner
+    captures.push(capture)
+  }
+  const groupEntries = (auth, vp, theme) => buildMatrix().filter((item) =>
+    item.auth === auth && item.width === vp.width && item.theme === theme)
+  const setupFailures = (auth, vp, theme, owner, reason, diagnostics = null) => {
+    // Exactly one capture record per matrix cell, even when setup itself fails.
+    note(`[${scope}] ${auth} setup refused ${reason}`)
+    for (const entry of groupEntries(auth, vp, theme)) {
+      const capture = failureCapture(entry, reason)
+      if (diagnostics) capture.loginDiagnostics = JSON.parse(JSON.stringify(diagnostics))
+      addCapture(capture, owner)
+    }
   }
 
   try {
@@ -1144,76 +1561,108 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     screenshotKind = screenshotKindForEnv()
     const q2b = require('./q2-focus-rings.cjs')
     fs.mkdirSync(path.join(outDir, OUTPUT_DIRNAME), { recursive: true })
-    const firstCtx = await browser.newContext({ serviceWorkers: 'block' })
-    contexts.push(firstCtx)
-    commit = await readStagingCommitSha(firstCtx, baseUrl, baseOrigin)
+    // No browser context is created before this gate: staging capture requires
+    // the orchestrator's full 40-hex SHA; loopback may remain unknown.
+    commit = readStagingCommitSha(null, baseUrl, baseOrigin)
+    if (!commit.ok) {
+      note(`[${scope}] commit gate refused source=${commit.source} required=${commit.required}`)
+      record({ scope, name: 'visual baseline commit guard', ok: false, detail: `reason=${commit.source}` })
+      gaps.push({ pageKey: 'commit', fails: true, reason: commit.source })
+      writeManifest()
+      return false
+    }
 
     for (const vp of VIEWPORTS) {
       for (const theme of THEMES) {
         const tag = `${vp.width}-${theme}`
         // Signed-out context: no login, capture every public screen.
         const signedOutScope = `${scope}:signed-out:${tag}`
-        const outCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, signedOutScope, installNetworkGuard, note, q2b)
-        contexts.push(outCtx)
+        const signedOutOwner = `signed-out:${tag}`
+        let outCtx = null
+        const outState = createGuardState()
         try {
-          for (const entry of buildMatrix().filter((item) => item.auth === 'signed-out' && item.width === vp.width && item.theme === theme)) {
-            captures.push(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }))
+          outCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, signedOutScope, installNetworkGuard, note, q2b, outState)
+          contexts.push(outCtx)
+          guardStates.set(signedOutOwner, outState)
+          for (const entry of groupEntries('signed-out', vp, theme)) {
+            addCapture(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }), signedOutOwner)
           }
         } catch (err) {
-          record({ scope, name: `signed-out pass ${tag}`, ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
+          setupFailures('signed-out', vp, theme, signedOutOwner, `setup-failed:context-init:${safeCaptureErrorReason(err)}`)
         } finally {
-          await outCtx.close().catch(() => {})
+          if (outCtx) await outCtx.close().catch(() => {})
         }
 
         // Signed-in context: one real form login per themed context, then GET-only pages.
         const inScope = `${scope}:signed-in:${tag}`
-        const inCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, inScope, installNetworkGuard, note, q2b)
-        contexts.push(inCtx)
+        const signedInOwner = `signed-in:${tag}`
+        let inCtx = null
+        let signedInStage = 'context-init'
+        const inState = createGuardState()
         try {
+          inCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, inScope, installNetworkGuard, note, q2b, inState)
+          contexts.push(inCtx)
+          guardStates.set(signedInOwner, inState)
+          signedInStage = 'login'
+          let diagnostics = createLoginDiagnostics()
+          signedInStage = 'login-page'
           const loginPage = await inCtx.newPage()
           try {
-            await loginViaRealForm(loginPage, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note)
+            diagnostics = await loginViaRealForm(loginPage, inCtx, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note, inState)
           } finally {
             await loginPage.close().catch(() => {})
           }
+          signedInStage = 'capture-pass'
           let videoId = null
           let lesson = null
-          for (const entry of buildMatrix().filter((item) => item.auth === 'signed-in' && item.width === vp.width && item.theme === theme)) {
+          for (const entry of groupEntries('signed-in', vp, theme)) {
             if (entry.requiresVideoDiscovery) {
-              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, baseOrigin, email, outDir, screenshotKind, note, inScope)
-              captures.push(result.capture)
+              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, baseOrigin, email, outDir, screenshotKind, note, inScope, null, diagnostics)
+              addCapture(result.capture, signedInOwner)
               videoId = result.videoId
               lesson = result.lesson
-              if (!videoId) gaps.push({ pageKey: entry.pageKey, width: entry.width, theme: entry.theme, na: true, fails: true, reason: 'no-video-course-discovered' })
-              if (!lesson) gaps.push({ pageKey: entry.pageKey, width: entry.width, theme: entry.theme, na: true, fails: true, reason: 'no-lesson-discovered' })
               continue
             }
             if (entry.requiresLessonDiscovery) {
               if (!videoId || !lesson) {
-                captures.push(failureCapture(entry, videoId ? 'no-lesson-discovered' : 'no-video-course-discovered'))
-                gaps.push({ pageKey: entry.pageKey, width: entry.width, theme: entry.theme, na: true, fails: true, reason: videoId ? 'no-lesson-discovered' : 'no-video-course-discovered' })
+                const capture = failureCapture(entry, videoId ? 'no-lesson-discovered' : 'no-video-course-discovered')
+                capture.loginDiagnostics = JSON.parse(JSON.stringify(diagnostics))
+                addCapture(capture, signedInOwner)
               } else {
                 // Keep the serialized route a redacted template; the resolved ids
-                // exist only in navigateUrl and are never written to metadata.
-                captures.push(await capturePage({
+                // exist only in navigateUrl and in in-memory validation fields.
+                addCapture(await capturePage({
                   ctx: inCtx,
-                  entry: { ...entry, routeTemplate: '/learn/{id}?lesson={id}', navigateUrl: `${baseOrigin}/learn/${videoId}?lesson=${lesson}` },
-                  baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope,
-                }))
+                  entry: {
+                    ...entry,
+                    routeTemplate: '/learn/{id}?lesson={id}',
+                    navigateUrl: `${baseOrigin}/learn/${videoId}?lesson=${lesson}`,
+                    resolvedCourseId: String(videoId),
+                    resolvedLessonId: String(lesson),
+                  },
+                  baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics,
+                }), signedInOwner)
               }
               continue
             }
-            captures.push(await capturePage({ ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope }))
+            addCapture(await capturePage({
+              ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics,
+            }), signedInOwner)
           }
         } catch (err) {
-          record({ scope, name: `signed-in pass ${tag}`, ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
-          for (const entry of buildMatrix().filter((item) => item.auth === 'signed-in' && item.width === vp.width && item.theme === theme)) {
-            if (!captures.some((c) => c.pageKey === entry.pageKey && c.width === entry.width && c.requestedTheme === entry.theme)) {
-              captures.push(failureCapture(entry, 'signed-in-pass-error'))
-            }
+          const loginError = signedInStage.startsWith('login')
+            && err && typeof err === 'object' && String(err.code || '').startsWith('login-setup')
+          const diag = loginError ? createLoginDiagnostics() : null
+          if (diag) {
+            diag.stage = String(err.code || 'login-setup')
+            diag.postCount = inState.loginPosts
+            diag.postStatus = inState.loginStatus
+            diag.sessionCookiePresent = inState.sessionCookiePresent
           }
+          const label = diag ? diag.stage : `${signedInStage}:${safeCaptureErrorReason(err)}`
+          setupFailures('signed-in', vp, theme, signedInOwner, `setup-failed:${label}`, diag)
         } finally {
-          await inCtx.close().catch(() => {})
+          if (inCtx) await inCtx.close().catch(() => {})
         }
       }
     }
@@ -1227,18 +1676,24 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         reason: capture.gap,
       })
     }
+    const guard = guardTotals()
+    captures = attachGuardCounts(withCommitInfo(captures, commit), Object.fromEntries(
+      Array.from(guardStates.entries()).map(([owner, state]) => [owner, state.blocked])), ownerByCapture)
     writeManifest()
     for (const capture of captures) {
       record({
         scope,
         name: `${capture.pageKey} ${capture.width}-${capture.requestedTheme}`,
         ok: capture.ok,
-        detail: `status=${capture.status} requested=${capture.requestedPath} final=${capture.finalPath} theme=${capture.requestedTheme}/${capture.appliedTheme} overflow=${capture.horizontalOverflow} nonblank=${capture.png ? capture.png.nonBlank : false} lum=${capture.luminance == null ? 'none' : capture.luminance.toFixed(4)}${capture.reasons.length ? ` reasons=${capture.reasons.join(',')}` : ''}${capture.gap ? ` gap=${capture.gap}` : ''}`,
+        detail: `status=${capture.status} requested=${capture.requestedPath} final=${capture.finalPath} theme=${capture.requestedTheme}/${capture.appliedTheme} mechanism=${capture.themeMechanism} overflow=${capture.horizontalOverflow} nonblank=${capture.png ? capture.png.nonBlank : false} lum=${capture.luminance == null ? 'none' : capture.luminance.toFixed(4)} guardOwn=${capture.guardBlocked} commit=${capture.commitShaSource}${capture.reasons.length ? ` reasons=${capture.reasons.join(',')}` : ''}${capture.gap ? ` gap=${capture.gap}` : ''}`,
         shot: capture.screenshot,
         raw: capture,
       })
     }
     note(`[${scope}] ${captures.filter((c) => c.ok).length}/${captures.length} captures passed; manifest=baseline/manifest.json kind=${screenshotKind} commitSource=${commit.source}`)
+    // Own guard counters are collected here; the runner's shared blocked[] is
+    // a separate counter and is deliberately not changed by this module.
+    note(`[${scope}] guard ownBlocked=${guard.ownBlocked} redirectsRefused=${guard.redirectsRefused} loginPosts=${guard.loginPosts} sharedCounter=blocked sharedValueUnchangedByModule`)
     return captures.every((c) => c.ok)
   } catch (err) {
     record({ scope, name: 'visual baseline runner', ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
@@ -1274,6 +1729,10 @@ module.exports = {
   canonicalizePathname,
   isForbiddenLessonPath,
   requiresStagingTarget,
+  isFullCommitSha,
+  commitShaRequiredForOrigin,
+  parseSetCookies,
+  validateResolvedRoute,
   redactRouteIds,
   classifyRequest,
   validateRedirectTarget,
@@ -1289,13 +1748,18 @@ module.exports = {
   effectiveBackgroundLuminance,
   buildMatrix,
   buildManifest,
+  withCommitInfo,
+  attachGuardCounts,
   evaluateCapture,
   inspectPng,
   encodePngForTest,
   screenshotKindForEnv,
   readStagingCommitSha,
+  createGuardState,
   installBaselineGuard,
   initThemedContext,
+  createLoginDiagnostics,
+  noteLoginDiagnostics,
   loginViaRealForm,
   snapshotInPage,
   snapshotPage,
