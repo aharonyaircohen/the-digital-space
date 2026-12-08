@@ -1,3 +1,5 @@
+import { compile } from 'stylis'
+
 // CSS named colors are fixed data, kept local to avoid a new test dependency.
 const namedColors = `aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
 cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod
@@ -24,14 +26,22 @@ const rawColor = new RegExp(
 // Inspect declaration values, never selectors such as #abc or #details.
 export function literalColorDeclarations(css) {
   const counts = {}
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  for (const [, selector, body] of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    for (const declaration of body.split(';')) {
-      if (!rawColor.test(declaration.slice(declaration.indexOf(':') + 1))) continue
-      const key = `${selector.trim().replace(/\s+/g, ' ')} { ${declaration.trim()} }`
-      counts[key] = (counts[key] ?? 0) + 1
+  // Stylis is the app's existing CSS parser; traversal includes declarations beside nested rules.
+  function visit(nodes, context = []) {
+    for (const node of nodes) {
+      if (node.type === 'decl') {
+        if (!rawColor.test(node.children)) continue
+        const declaration = node.value.replace(/;$/, '')
+        const key = `${context.join(' ').trim().replace(/\s+/g, ' ')} { ${declaration} }`
+        counts[key] = (counts[key] ?? 0) + 1
+      } else if (Array.isArray(node.children)) {
+        // Resolved selector props handle &:hover; conditional context prevents allowance reuse.
+        const selector = node.type === 'rule' ? node.props.join(',') : node.value
+        visit(node.children, [...context, selector])
+      }
     }
   }
+  visit(compile(css))
   return counts
 }
 

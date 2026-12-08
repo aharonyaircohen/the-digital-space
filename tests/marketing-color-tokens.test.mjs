@@ -40,3 +40,15 @@ test('ratchet permits contextual keywords and semantic variable references', () 
     assert.deepEqual(unexpectedColorDeclarations(`.hero-sub{color:${color}}`, {}), [], color)
   }
 })
+
+
+test('ratchet inspects declarations beside nested conditional and selector rules', () => {
+  for (const css of [
+    '.hero-sub{color:red; @media (width > 600px){font-size:2rem}}',
+    '.hero-sub{color:#ff0000; &:hover{opacity:.9}}',
+    '.hero-sub{color:var(--ink); &:hover{color:red}}',
+    '@supports(display:grid){.hero-sub{color:red; @media(width > 600px){color:blue}}}',
+  ]) assert.ok(unexpectedColorDeclarations(css, {}).length > 0, css)
+  const allowed = literalColorDeclarations('.hero-sub{color:red}')
+  assert.equal(unexpectedColorDeclarations('@media(width > 600px){.hero-sub{color:red}}', allowed).length, 1)
+})
