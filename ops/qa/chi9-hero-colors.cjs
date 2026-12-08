@@ -5,12 +5,17 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 
-const [baseTokens, baseDesign, repo, output, fixturePath] = process.argv.slice(2)
+const [baseTokens, baseDesign, repo, output, fixturePath, extraStylesPath] = process.argv.slice(2)
 if (![baseTokens, baseDesign, repo, output].every(Boolean)) throw new Error('Expected base tokens, base design, repo root, output directory')
 const styles = [
   fs.readFileSync(baseTokens, 'utf8') + fs.readFileSync(baseDesign, 'utf8'),
   fs.readFileSync(path.join(repo, 'app/tokens.css'), 'utf8') + fs.readFileSync(path.join(repo, 'public/courses/masa-banishima/design.css'), 'utf8'),
 ]
+if (extraStylesPath) {
+  const extra = fs.readFileSync(extraStylesPath, 'utf8')
+  styles[0] += extra
+  styles[1] += extra
+}
 // Synthetic content intentionally avoids the public name that blocks actual-page captures.
 const fixture = fixturePath ? fs.readFileSync(fixturePath, 'utf8') : `<main class="hero"><div class="frame hero-body"><div class="hero-copy">
 <h1>דוגמה <em>למסע</em></h1><p class="hero-name">כותרת לדוגמה</p>
@@ -18,7 +23,7 @@ const fixture = fixturePath ? fs.readFileSync(fixturePath, 'utf8') : `<main clas
 <a class="button primary" href="#sample">המשך</a></div><div class="hero-visual"><figure class="hero-art">
 <img alt="" width="440" height="350" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 350'%3E%3Ccircle cx='220' cy='175' r='170' fill='currentColor'/%3E%3C/svg%3E">
 </figure></div></div></main><h1 id="sample"><em>דוגמה מחוץ למסע</em></h1>`
-const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor', 'boxShadow', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke']
+const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor', 'boxShadow', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke', 'accentColor']
 async function snapshot(page) {
   return page.evaluate(properties => [...document.querySelectorAll('body *')].flatMap(element => ['', '::before', '::after'].map(pseudo => {
     const style = getComputedStyle(element, pseudo || null)
@@ -69,7 +74,7 @@ async function main() {
             })
             // Capture hover and keyboard states for every fixture control before changing theme.
             const interactions = []
-            for (const link of await page.locator('a, button, input').all()) {
+            for (const link of await page.locator('a:visible, button:visible:enabled, input:visible:enabled').all()) {
               await link.hover()
               const hover = await snapshot(page)
               await page.mouse.move(0, 0)
@@ -77,7 +82,7 @@ async function main() {
             }
             // Exercise the existing native keyboard focus ring and live theme cascade.
             const focus = []
-            for (const link of await page.locator('a, button, input').all()) {
+            for (const link of await page.locator('a:visible, button:visible:enabled, input:visible:enabled').all()) {
               await page.keyboard.press('Tab')
               const state = await link.evaluate(el => ({ focused: el === document.activeElement, outline: getComputedStyle(el).outline }))
               assert.equal(state.focused, true)

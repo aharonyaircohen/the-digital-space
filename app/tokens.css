@@ -70,6 +70,19 @@
   --marketing-share-whatsapp-fill:#c3dfbe;
   --marketing-share-hover-ink:#17241d;
   --marketing-share-hover-fill:#e7dfce;
+  /* Marketing chrome/state roles preserve their independent palette and cascade. */
+  --marketing-line:rgba(195,218,201,.22);
+  --marketing-focus:#b06a3d;
+  --marketing-nav-copy:#d5ddd3;
+  --marketing-mobile-nav-copy:#d5ddd3;
+  --marketing-heading-emphasis:#c9d9bf;
+  --marketing-action-ink:#181c16;
+  --marketing-action-hover:#f6d09c;
+  --marketing-action-outline:#a57c56;
+  --marketing-consent-lead:var(--on-night-muted);
+  --marketing-error-surface:var(--night-3);
+  --marketing-error-ink:var(--on-night);
+  --marketing-error-border:var(--terra);
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -90,6 +103,20 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Marketing chrome/state roles preserve their independent palette and cascade. */
+  --marketing-line:var(--line-paper);
+  --marketing-focus:#b06a3d;
+  --marketing-nav-copy:#d5ddd3;
+  --marketing-mobile-nav-copy:var(--ink-muted);
+  --marketing-heading-emphasis:#c9d9bf;
+  --marketing-action-ink:#181c16;
+  --marketing-action-hover:#f6d09c;
+  --marketing-action-outline:#a57c56;
+  --marketing-consent-lead:#3d5649;
+  --marketing-error-surface:#fdeaea;
+  --marketing-error-ink:#8c482b;
+  --marketing-error-border:#a57c56;
+
   /* Details, sharing and footer retain their independent palettes and state colors. */
   --marketing-details-start:#f0eadc;
   --marketing-details-end:#efe9db;

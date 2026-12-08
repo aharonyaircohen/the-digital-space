@@ -94,7 +94,9 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
   assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#2c4537;[^}]*--marketing-details-end:#15231d;/)
   assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#f0eadc;[^}]*--marketing-details-end:#efe9db;/)
   // Unrelated focus rings and the global paper token stay exactly as they were.
-  assert.match(designCss, /:focus-visible\{outline:2px solid #b06a3d;outline-offset:5px;border-radius:4px\}/)
+  assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:4px\}/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#b06a3d;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#b06a3d;/)
   assert.match(tokensCss, /--paper:#efe9db; --paper-2:#f7f2e7/)
   assert.doesNotMatch(designCss, /:focus-visible\{outline-color:var\(--gold\)/)
 })
@@ -102,7 +104,7 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
 test('landing details scope the token and keep share controls clear of neighbors', () => {
   assert.match(designCss, /\.details :focus-visible\{outline-color:var\(--focus\);?\}/)
   assert.match(designCss, /\.details \.share-action:focus-visible\{outline-offset:3px\}/)
-  // No global rewrite: other sections still use the hardcoded global outline color.
+  // No global rewrite: other sections retain the independent global outline color.
   assert.doesNotMatch(designCss, /^\.details[^{]*\{[^}]*outline:2px solid #f1b875/m)
 })
 
