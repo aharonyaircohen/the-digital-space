@@ -15,7 +15,7 @@ const focusRing = { '&.Mui-focusVisible': { outline: '3px solid var(--focus)', o
 /** Client island for the name card; the account page itself stays a server component. */
 export function AccountNameEditor({ initialName }: { initialName: string }) {
   const router = useRouter()
-  const [savedName, setSavedName] = useState(initialName)
+  const savedName = initialName
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(initialName)
   const [error, setError] = useState<string | null>(null)
@@ -23,12 +23,6 @@ export function AccountNameEditor({ initialName }: { initialName: string }) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const editRef = useRef<HTMLButtonElement | null>(null)
   const focusEditAfter = useRef(false)
-
-  // router.refresh() re-renders the server name into this prop.
-  useEffect(() => {
-    setSavedName(initialName)
-    setValue(initialName)
-  }, [initialName])
 
   // Keyboard moves into the input on edit, and back to the edit control on
   // save/cancel. The focus request survives the refresh re-render.
@@ -80,7 +74,6 @@ export function AccountNameEditor({ initialName }: { initialName: string }) {
         return
       }
       focusEditAfter.current = true
-      setSavedName(checked.value)
       setEditing(false)
       // Refreshes the account page, the server-rendered header and the mobile
       // drawer (both read loadLearnerNav) without a client-side navigation.

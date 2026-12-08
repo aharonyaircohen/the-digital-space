@@ -1,5 +1,11 @@
 # WRITER.md — Q3 editable own display name on /account
 
+## Codex fallback after two failed opencode rounds
+
+Opencode wrote implementation round 1 and fix round 2 with `opencode/hy4-flash-free`. Both failed the required completed lint check (`react-hooks/set-state-in-effect`); round 1 also failed unit tests and fresh review, and round 2's fresh review found browser redirects could bypass `route.continue()` routing. Earlier parent lint reports were premature; neither round passed lint.
+
+The authorized Codex fallback fixes the editor to derive its displayed name directly from the refreshed server prop, with a reopened-editor persistence regression in E2E. It also fetches browser responses with redirects disabled and refuses redirects before delivery, with offline unit coverage and a real-browser loopback 302/307 regression. No lint suppression, schema/collection access change, migration, or new UI string. A different fresh Codex session must review this final commit; this builder does not review its own code.
+
 - Writer: `opencode` / `hy4-flash-free` (OpenCode).
 - Rounds: implementation round 1 (base commit `d7ebe15a2b5d00ddaa25149117e9d9cc6232f402`), then review-fix round 2 against the round-1 head `2b16b55`.
 - Classification: **TWO-WAY** (code + tests in this sandbox; real browser proof, CI, builds, PR and independent review belong to the parent). Diagnosis was read-only from the first step; no remote data, no database, no deploy, no messages/email, no installs, no commits.
@@ -42,5 +48,5 @@ Read-only review by a fresh independent session marked round 1 NOT CLEAN. No pro
 ### Honest test status
 
 - In this sandbox I attempted the TS-importing tests with `node --test`, but Node is `v22.22.1` without TypeScript support (`ERR_UNKNOWN_FILE_EXTENSION` / `ERR_NO_TYPESCRIPT`), so none of those tests executed here. The dependency-free QA helper test `tests/q3-account-name-qa.test.mjs` DID run on Node 22 and passed 6/6. I do not claim the TS-importing tests, lint/typecheck/build, CI or browser QA passed in this sandbox.
-- Parent-provided status for the round-1 head: lint/typecheck/build pass; unit suite 790 pass / 3 fail (the three failures are exactly the assertions and fixture default fixed this round). Parent owns Node 24 test runs, real disposable-local QA (including the injected-failure run), before/after screenshots, CI, PR and the fresh independent review.
+- Corrected parent status for round 1: lint failed; typecheck/build passed; unit suite 790 pass / 3 fail (imports and two source assertions, with a fixture failure hidden behind the import error). Round 2: lint failed, typecheck/build passed, unit suite 813/813 passed; fresh review required the browser redirect fix above. Parent owns the final Node 24 checks, disposable-local QA, screenshots, CI, PR and independent review.
 - Team rule respected: no email/message outside the team, no purchase, publication, deletion beyond disposable scratch, deploy, migration or delegated bot; no credentials read or printed.

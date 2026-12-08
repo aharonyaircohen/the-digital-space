@@ -182,7 +182,7 @@ function themeCookie(baseUrl, scheme) {
 }
 
 async function installGuard(ctx, origin) {
-  await ctx.route('**/*', route => {
+  await ctx.route('**/*', async route => {
     const request = route.request()
     let url
     try { url = new URL(request.url()) } catch {
@@ -194,10 +194,28 @@ async function installGuard(ctx, origin) {
       report.blocked.push({ method, path: safePath(request.url()), reason: 'foreign-origin' })
       return route.abort()
     }
-    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return route.continue()
-    if (method === 'POST' && ALLOWED_POST_PATHS.has(url.pathname)) return route.continue()
-    report.blocked.push({ method, path: url.pathname, reason: 'method-not-allowed' })
-    return route.abort()
+    const allowed = ['GET', 'HEAD', 'OPTIONS'].includes(method)
+      || (method === 'POST' && ALLOWED_POST_PATHS.has(url.pathname))
+    if (!allowed) {
+      report.blocked.push({ method, path: url.pathname, reason: 'method-not-allowed' })
+      return route.abort()
+    }
+    // route.continue() can follow redirects without routing the destination.
+    // Fetch once, without redirects, and never deliver a redirect to the browser.
+    let response
+    try {
+      response = await route.fetch({ maxRedirects: 0, timeout: API_TIMEOUT_MS })
+      if (response.status() >= 300 && response.status() < 400) {
+        report.blocked.push({ method, path: url.pathname, reason: 'redirect-refused' })
+        return await route.abort()
+      }
+      await route.fulfill({ response })
+    } catch {
+      report.blocked.push({ method, path: url.pathname, reason: 'request-failed' })
+      await route.abort().catch(() => {})
+    } finally {
+      if (response) await response.dispose()
+    }
   })
 }
 
@@ -364,6 +382,9 @@ async function runCombo({ browser, baseUrl, origin, email, password, viewport, s
     // Cancel must not write.
     await page.locator(EDIT).click()
     await page.waitForSelector(INPUT, { state: 'visible' })
+    if (await page.locator(INPUT).inputValue() !== synthetic) throw new Error('saved-name-prefill-mismatch')
+    record({ step: 'saved-name-prefilled', viewport: viewportLabel, theme: scheme, ok: true,
+      detail: 'reopened editor uses the persisted server name' })
     await page.locator(INPUT).fill(cancelled)
     await page.locator(CANCEL).click()
     await exactText(page, VALUE, synthetic)

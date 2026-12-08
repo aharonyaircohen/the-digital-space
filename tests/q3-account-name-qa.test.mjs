@@ -107,6 +107,32 @@ test('preflight, save, invalid-name, injection and restore helpers send the corr
   await assert.rejects(qa.restoreName(ctx, origin, origin, 'unknown'), /restore-status/)
 })
 
+test('browser routing refuses redirect responses before the browser can follow them', async () => {
+  for (const status of [200, 302, 307]) {
+    let handler
+    let continued = false
+    let aborted = false
+    let fulfilled = false
+    let disposed = false
+    await qa.installGuard({ route: async (_pattern, fn) => { handler = fn } }, 'http://localhost:8963')
+    await handler({
+      request: () => ({ method: () => 'POST', url: () => 'http://localhost:8963/account/name' }),
+      continue: () => { continued = true },
+      abort: async () => { aborted = true },
+      fulfill: async () => { fulfilled = true },
+      fetch: async options => {
+        assert.equal(options.maxRedirects, 0)
+        assert.ok(options.timeout > 0)
+        return { status: () => status, dispose: async () => { disposed = true } }
+      },
+    })
+    assert.equal(continued, false, 'browser must never receive route.continue for a redirectable request')
+    assert.equal(aborted, status !== 200)
+    assert.equal(fulfilled, status === 200)
+    assert.equal(disposed, true)
+  }
+})
+
 test('restore still runs and verifies after an injected post-save failure', async () => {
   const origin = 'http://localhost:8963'
   const steps = []

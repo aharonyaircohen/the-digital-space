@@ -132,6 +132,14 @@ node /srv/ops/qa/q3-account-name.cjs
 
 Not run in the implementation sandbox (code-only; no browser, no local stack, no credentials). The parent owns installation, the real disposable-local browser run, before/after screenshots at 390/1280 in light/dark, and independent review.
 
+Q3 browser redirect regression (no app or credentials needed):
+
+```bash
+NODE_PATH=/srv/ops/qa/node_modules node ops/qa/q3-account-name-guard.test.cjs
+```
+
+This launches its own installed Playwright browser and two temporary loopback HTTP servers. It checks real browser GET and UI name POST 302/307 redirects to a forbidden path and another origin, requiring zero destination requests. Browser routing fetches with `maxRedirects: 0`, aborts all redirect responses before delivery, and fulfills only non-redirect responses. The reopened name editor is also checked against the persisted server value in the Q3 E2E run.
+
 ### Q3 / account-name — round 2 standalone safety notes (append)
 
 Round 2 of the standalone module keeps the same invocation and safety contract and adds:
