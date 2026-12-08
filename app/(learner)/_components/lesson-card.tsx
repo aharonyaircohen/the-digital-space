@@ -16,7 +16,7 @@ export function CheckMark() {
 export function LessonNumber({ index }: { index: number }) {
   return <Box aria-hidden sx={{
     width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center',
-    bgcolor: 'var(--tds-lesson-badge, #e3eeeb)', flex: '0 0 auto',
+    bgcolor: 'var(--tds-lesson-badge, var(--learner-lesson-badge-fallback))', flex: '0 0 auto',
     fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--ink)',
   }}>{index}</Box>
 }

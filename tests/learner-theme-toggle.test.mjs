@@ -190,7 +190,7 @@ test('paper surfaces keep the paper focus ring at 3:1 in both schemes', () => {
   assert.match(theme, /colorScheme: 'light'/, 'paper surfaces force their ink tokens in both schemes')
 
   const survey = source(courseSurvey)
-  assert.match(survey, /outline: '3px solid var\(--tds-focus-ring, #936513\)'/, 'rating controls use the paper focus ring variable')
+  assert.match(survey, /outline: '3px solid var\(--tds-focus-ring, var\(--learner-focus-fallback\)\)'/, 'rating controls use the paper focus ring variable')
 
   const ratio = contrast(token('focus-on-paper'), token('paper'))
   for (const scheme of ['light', 'dark']) {

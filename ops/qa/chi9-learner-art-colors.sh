@@ -14,5 +14,5 @@ clock_local=$(TZ=Asia/Jerusalem date +%H%M)
 . /root/.codex/node-env.sh
 export NEXT_TELEMETRY_DISABLED=1 NODE_PATH="$repo/node_modules:/srv/ops/qa/node_modules"
 export PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
-node "$repo/ops/qa/chi9-learner-art-render.cjs" "$repo" "$base" "$out"
+node "$repo/ops/qa/chi9-learner-art-render.cjs" "$repo" "$base" "$out" "${4:-}"
 node "$repo/ops/qa/chi9-hero-colors.cjs" "$base/app/tokens.css" "$base/public/courses/masa-banishima/design.css" "$repo" "$out" "$out/migrated-fixture.html" '' "$out/base-fixture.html"

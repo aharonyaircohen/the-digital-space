@@ -4,7 +4,17 @@ import test from 'node:test'
 import ts from 'typescript'
 import { hasRawColorValue } from './color-literal-ratchet.mjs'
 
-const files = ['app/(learner)/_components/course-art.ts', 'app/(learner)/_components/public-course-preview.tsx', 'app/(learner)/learn/preview/_components/synthetic-course-art.tsx', 'app/(learner)/_components/youtube-player.tsx']
+const files = [
+  'app/(learner)/_components/video-course.tsx',
+  'app/(learner)/_components/course-survey.tsx',
+  'app/(learner)/_components/lesson-card.tsx',
+  'app/(learner)/_components/continue-lesson.tsx',
+  'app/(learner)/learn/preview/_components/synthetic-lesson-nav.tsx',
+  'app/(learner)/_components/course-art.ts',
+  'app/(learner)/_components/public-course-preview.tsx',
+  'app/(learner)/learn/preview/_components/synthetic-course-art.tsx',
+  'app/(learner)/_components/youtube-player.tsx',
+]
 // TypeScript parses JS escapes and ignores comments/identifiers. Inspect every string
 // (including template spans) so palettes and responsive style objects need no special cases.
 function rawComponentColors(source) {
@@ -18,14 +28,14 @@ function rawComponentColors(source) {
   return colors
 }
 
-test('learner artwork has no raw colors (empty allowlist)', () => {
+test('learner artwork and controls have no raw colors (empty allowlist)', () => {
   for (const file of files) {
     const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
     assert.deepEqual(rawComponentColors(source), [], file)
   }
 })
 
-test('artwork guard rejects raw colors in component strings with the shared CSS detector', () => {
+test('component guard rejects raw colors in component strings with the shared CSS detector', () => {
   for (const color of ['#abc', '#abcd', '#aabbcc', '#aabbccdd', 'rgb(1 2 3)', 'rgba(1,2,3,.2)', 'hsl(0 1% 2%)', 'hsla(0,1%,2%,.3)', 'red', 'oklch(50% 0.1 120)', 'color(srgb 1 0 0)', String.raw`r\65 d`]) {
     for (const source of [ `const palette = [${JSON.stringify(color)}]`, `<stop stopColor={${JSON.stringify(color)}} />`, `const style = {bgcolor: {xs: ${JSON.stringify(color)}}}`, 'const gradient = `linear-gradient(' + color.replaceAll('\\', '\\\\') + ', ${token})`' ]) {
       assert.equal(rawComponentColors(source).length, 1, source)
@@ -33,9 +43,21 @@ test('artwork guard rejects raw colors in component strings with the shared CSS 
   }
 })
 
-test('artwork guard permits semantic references, SVG resources, comments and identifiers', () => {
+test('component guard permits semantic references, SVG resources, comments and identifiers', () => {
   for (const value of ['var(--red)', 'currentColor', 'transparent', 'url(#abc)', 'url("#red")', 'text.primary', 'color-mix(in srgb, var(--ink), transparent)']) {
     assert.deepEqual(rawComponentColors(`const style = ${JSON.stringify(value)}`), [], value)
   }
   assert.deepEqual(rawComponentColors('// red #abc\nconst red = token'), [])
+})
+
+// Fixed fallback values are deliberately independent of shell remapping.
+test('learner control fallback and watch roles retain both explicit theme mappings', () => {
+  const css = readFileSync(new URL('../app/tokens.css', import.meta.url), 'utf8')
+  const expected = {'focus-fallback':'#936513', 'paper-focus-fallback':'#8c482b',
+    'lesson-selected-fallback':'#deeee3', 'lesson-selected-hover-fallback':'#d4e9da',
+    'lesson-disabled-fallback':'#e4ece7', 'lesson-disabled-ink-fallback':'#41635b', 'lesson-badge-fallback':'#e3eeeb',
+    'watch-start':'#254847', 'watch-end':'#142a2a', 'watch-ring':'#87a9a0', 'watch-ring-near':'#87a9a01a', 'watch-ring-far':'#87a9a010'}
+  for (const section of [css.split('[data-light]')[0], css.split('[data-light]')[1]]) {
+    for (const [role, value] of Object.entries(expected)) assert.ok(section.includes(`--learner-${role}:${value};`), role)
+  }
 })

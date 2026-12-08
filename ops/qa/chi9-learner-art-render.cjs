@@ -4,11 +4,11 @@ const fs = require('node:fs')
 const path = require('node:path')
 const Module = require('node:module')
 const { build } = require('esbuild')
-const [repo, baseline, output] = process.argv.slice(2)
+const [repo, baseline, output, specPath] = process.argv.slice(2)
 if (![repo, baseline, output].every(Boolean)) throw new Error('Expected repo, baseline source directory, output directory')
-const files = ['app/(learner)/_components/course-art.ts', 'app/(learner)/_components/public-course-preview.tsx',
+const defaultFiles = ['app/(learner)/_components/course-art.ts', 'app/(learner)/_components/public-course-preview.tsx',
   'app/(learner)/learn/preview/_components/synthetic-course-art.tsx', 'app/(learner)/_components/youtube-player.tsx']
-const entry = `import React from 'react'; import {renderToStaticMarkup} from 'react-dom/server';
+const defaultEntry = `import React from 'react'; import {renderToStaticMarkup} from 'react-dom/server';
 import Box from '@mui/material/Box';
 import {courseArt} from './app/(learner)/_components/course-art';
 import {PublicHome} from './app/(learner)/_components/public-course-preview';
@@ -19,6 +19,7 @@ module.exports=renderToStaticMarkup(<><PublicHome course={course}/><StoryboardCo
 <Box data-fixture="ripple" sx={{...courseArt,height:180}}/><Box sx={{position:'relative',height:180}}>
 <YouTubePlayer courseId={0} lessonId={0} videoId="synthetic" title="דוגמה" startSeconds={0} captureClock={{}} onEnded={()=>{}} onPosition={()=>{}}/>
 </Box></>);`
+const { files = defaultFiles, entry = defaultEntry } = specPath ? require(path.resolve(specPath)) : {}
 fs.mkdirSync(output, { recursive: true })
 async function main() {
   for (const state of ['base', 'migrated']) {
@@ -26,6 +27,8 @@ async function main() {
     const result = await build({ stdin: { contents: entry, resolveDir: repo, loader: 'tsx' }, bundle: true,
       platform: 'node', format: 'cjs', external: ['react', 'react-dom', 'react-dom/server', 'react/jsx-runtime', 'next/link'], jsx: 'automatic', write: false,
       plugins: [{ name: 'baseline-artwork', setup(builder) {
+        builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'offline' }))
+        builder.onLoad({ filter: /.*/, namespace: 'offline' }, () => ({ contents: `export const useRouter=()=>({}); export const useSearchParams=()=>new URLSearchParams();` }))
         builder.onLoad({ filter: /\.[jt]sx?$/ }, args => {
           const relative = path.relative(repo, args.path)
           if (state !== 'base' || !files.includes(relative)) return undefined

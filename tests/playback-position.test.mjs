@@ -361,7 +361,7 @@ test('the auto-next overlay is a nonmodal, cancellable dialog that restores focu
   assert.match(video, /ref=\{nextLessonButton\}/)
   assert.match(video, /\(nextLessonButton\.current \?\? playerHeading\.current\)\?\.focus\(\)/)
   assert.match(video, /color: 'var\(--ink\)'/)
-  assert.match(video, /var\(--tds-focus-ring, #936513\)/)
+  assert.match(video, /var\(--tds-focus-ring, var\(--learner-focus-fallback\)\)/)
   assert.match(video, /minHeight: 44/)
 })
 
