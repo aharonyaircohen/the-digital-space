@@ -35,7 +35,10 @@ async function runPreviewDrafts({browser, baseUrl, email, password, installNetwo
     if (draft) {
       report('permitted enrolled draft course', courseResponse.ok() && (await page.locator('body').innerText()).includes(draft.title) && library.includes(draft.title), 'Draft appears in library and course page')
       const lessonsResponse = await page.request.get(`${origin}/admin/api/lessons?where[course][equals]=${id}&depth=0&sort=position`)
-      const lessons = (await lessonsResponse.json()).docs || []
+      if (!lessonsResponse.ok()) throw new Error(`Lesson discovery HTTP ${lessonsResponse.status()}`)
+      const lessonData = await lessonsResponse.json()
+      if (!Array.isArray(lessonData?.docs)) throw new Error('Lesson discovery invalid docs response')
+      const lessons = lessonData.docs
       const lesson = lessons.find(doc => doc.youtubeUrl)
       if (draft.format === 'video' && lesson) {
         await page.goto(`${origin}/learn/${id}?lesson=${lesson.id}`, {waitUntil: 'networkidle'})

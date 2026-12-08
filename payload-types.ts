@@ -438,6 +438,7 @@ export interface SurveyResponse {
     | number
     | boolean
     | null;
+  preview: boolean;
   updatedAt: string;
   createdAt: string;
 }
@@ -1082,6 +1083,7 @@ export interface SurveyResponsesSelect<T extends boolean = true> {
   stage?: T;
   questions?: T;
   answers?: T;
+  preview?: T;
   updatedAt?: T;
   createdAt?: T;
 }

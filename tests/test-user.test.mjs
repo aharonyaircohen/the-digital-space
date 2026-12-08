@@ -155,7 +155,7 @@ test('configuration query in surveys/postgres.ts ignores test user responses for
 
 test('readableLessonCourses in surveys/postgres.ts ignores test user responses', () => {
   // The survey-response existence check should join users and filter NOT test_user
-  assert.match(postgresSource, /readableLessonCourses[\s\S]*?c\.survey_closing_enabled IS NOT TRUE AND EXISTS \([\s\S]*?JOIN users u ON u\.id = r\.user_id[\s\S]*?WHERE r\.course_id=c\.id AND r\.answers IS NOT NULL AND NOT u\.test_user/)
+  assert.match(postgresSource, /readableLessonCourses[\s\S]*?c\.survey_closing_enabled IS NOT TRUE AND EXISTS \([\s\S]*?JOIN users u ON u\.id = r\.user_id[\s\S]*?WHERE r\.course_id=c\.id AND r\.answers IS NOT NULL AND NOT r\.preview AND NOT u\.test_user/)
 })
 
 test('progress report endpoint excludes test users for course scope only', () => {

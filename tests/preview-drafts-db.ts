@@ -8,7 +8,8 @@ import {contentIsVisible, courseContent, learnerViewer, systemViewer, visibility
 import {store} from '../auth/google-store'
 import {enrollStudent} from '../students/postgres'
 import {progressEndpoints} from '../progress/endpoints'
-import {readableLessonCourses, readLearnerSurvey, submitSurvey} from '../surveys/postgres'
+import {readableLessonCourses, readLearnerSurvey, readSurveyReport, submitSurvey} from '../surveys/postgres'
+import {surveyReportCountsCte} from '../surveys/report-sql'
 import {up, down} from '../migrations/20261208_160000_preview_drafts_permission'
 import type {MigrateUpArgs, MigrateDownArgs} from '@payloadcms/db-postgres'
 
@@ -39,7 +40,7 @@ try {
   for (const kind of ['regular', 'permitted', 'absent', 'revoked'] as const) {
     const enrolled = await enrollStudent(db, {email: `preview-${kind}-${stamp}@proof.invalid`, name: `Synthetic ${kind}`, source: 'manual', courseIds: kind === 'absent' ? [] : [course.id]})
     assert.ok(enrolled.studentId)
-    const user = await payload.update({collection: 'users', id: enrolled.studentId, overrideAccess: true, data: {password, testUser: true, canPreviewDrafts: kind !== 'regular'}})
+    const user = await payload.update({collection: 'users', id: enrolled.studentId, overrideAccess: true, data: {password, testUser: kind !== 'permitted', canPreviewDrafts: kind !== 'regular'}})
     if (kind === 'revoked') await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [user.id, course.id])
     actors.push({kind, user})
   }
@@ -113,6 +114,26 @@ try {
   for (const {kind, user} of actors) {
     assert.equal(await submitSurvey(db, user, course.id, 'before', {skip: true, version: null, answers: null}), kind === 'permitted' ? 'ok' : 'forbidden', `${kind} draft survey submission grant`)
   }
+  // Actual non-test preview answers must not enter reports or lock configuration.
+  await db.query("DELETE FROM survey_responses WHERE user_id=$1 AND course_id=$2", [permitted.id, course.id])
+  const form = (await readLearnerSurvey(db, permitted.id, course.id))!
+  assert.equal(await submitSurvey(db, permitted, course.id, 'before', {skip: false, version: form.versions.before, answers: [3]}), 'ok')
+  assert.equal((await db.query('SELECT 1 FROM domain_events WHERE course_id=$1', [course.id])).rowCount, 0, 'preview survey emits no events')
+  const report = await readSurveyReport(db, course.id)
+  assert.deepEqual(report?.rows.map(row => row.before), [null], 'preview answer excluded from admin report and CSV source')
+  assert.equal(report?.locked, false, 'preview answers do not freeze configuration')
+  const counts = await db.query(`WITH ${surveyReportCountsCte} SELECT * FROM survey_report_counts WHERE course_id=$1`, [course.id])
+  assert.equal(counts.rows[0].before_count, 0, 'preview answer excluded from overview funnel')
+  assert.equal(counts.rows[0].eligible, 1, 'existing enrollment eligibility remains unchanged')
+  await payload.update({collection: 'courses', id: course.id, data: {surveyEnabled: false, surveyBeforeTitle: 'Editable after preview'}})
+  await payload.update({collection: 'courses', id: course.id, data: {surveyEnabled: true, surveyBeforeTitle: null}})
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
+  const publishedReport = await readSurveyReport(db, course.id)
+  assert.equal(publishedReport?.locked, false, 'preview answer never freezes published configuration')
+  assert.deepEqual(publishedReport?.rows.map(row => row.before), [null], 'preview answer never becomes a baseline answer after publication')
+  const publishedCounts = (await db.query(`WITH ${surveyReportCountsCte} SELECT * FROM survey_report_counts WHERE course_id=$1`, [course.id])).rows[0]
+  assert.equal(publishedCounts.before_count, 0, 'preview answers remain excluded after publication')
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'draft'}})
   assert.equal((await readableLessonCourses(db, permitted.id)).includes(course.id), true, 'resolved draft survey permits lessons')
 
   // Published baseline document/video fixtures for local production screenshots.
@@ -124,6 +145,9 @@ try {
     for (const {user} of actors.filter(actor => ['permitted', 'regular'].includes(actor.kind))) await payload.create({collection: 'enrollments', data: {user: user.id, course: c.id}})
     baseline.push({format, courseId: c.id, lessonId: l.id})
   }
+  // All survey isolation assertions above run with testUser=false. Only the
+  // optional local screenshot fixture needs the existing test-login entry point.
+  if (process.env.PREVIEW_FIXTURES_FILE) await payload.update({collection: 'users', id: permitted.id, data: {testUser: true}})
   if (process.env.PREVIEW_FIXTURES_FILE) writeFileSync(process.env.PREVIEW_FIXTURES_FILE, JSON.stringify({courseId: course.id, lessonId: lesson.id, title: course.title, actors: actors.map(({kind, user}) => ({kind, email: user.email, password})), baseline}), {mode: 0o600})
   console.log('PASS preview DB scenarios (a)-(g): grants, Payload, endpoints, scheduling, revocation, self-edit, event isolation; migration down/up')
 } finally {await payload.destroy()}
