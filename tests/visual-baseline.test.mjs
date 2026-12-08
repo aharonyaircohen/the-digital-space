@@ -1091,6 +1091,139 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
   }
 })
 
+test('a second signed-out newPage failure after first capture keeps 56 unique cells and preserves first success', async () => {
+  const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
+  const savedSha = process.env.STAGING_COMMIT_SHA
+  const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
+  process.env.STAGING_COMMIT_SHA = sha
+  let manifest = null
+  fs.mkdirSync = () => {}
+  fs.writeFileSync = (file, body) => {
+    if (String(file).endsWith('manifest.json')) manifest = JSON.parse(body)
+  }
+  fs.readFileSync = (file) => String(file).includes('baseline/') ? pngBytes() : savedFs.readFileSync(file)
+  try {
+    const records = []
+    let contextIndex = 0
+    const makeContext = (options, failSecondNewPage = false) => {
+      const state = { theme: options.colorScheme || 'light', currentUrl: 'about:blank', routeHandler: null, newPageCount: 0 }
+      const postResponse = {
+        status: () => 200, url: () => STAGING + '/api/users/login',
+        request: () => ({ method: () => 'POST' }),
+      }
+      const learnResponse = {
+        status: () => 200, url: () => STAGING + '/learn',
+        request: () => ({ method: () => 'GET' }),
+      }
+      const makePage = () => ({
+        goto: async (url) => { state.currentUrl = String(url); return { status: () => 200 } },
+        url: () => state.currentUrl,
+        waitForLoadState: async () => {},
+        waitForResponse: async (predicate) => predicate(postResponse) ? postResponse : (predicate(learnResponse) ? learnResponse : null),
+        waitForURL: async () => {},
+        waitForTimeout: async () => {
+          const u = new URL(state.currentUrl)
+          if (u.pathname === '/learn/4242' && !u.searchParams.has('lesson')) {
+            state.currentUrl = `${STAGING}/learn/4242?lesson=77`
+          }
+        },
+        screenshot: async () => {},
+        on: () => {},
+        close: async () => {},
+        evaluate: async (fn) => {
+          if (fn === vb.snapshotInPage) {
+            const u = new URL(state.currentUrl)
+            return {
+              ...makeSnapshot({
+                finalUrl: state.currentUrl,
+                applied: state.theme,
+                stored: state.theme,
+                cookie: state.theme,
+                backgroundChain: state.theme === 'dark' ? ['rgb(16, 27, 24)'] : ['rgb(255, 255, 255)'],
+                adminScreen: u.pathname.startsWith('/admin') ? 'login' : 'unknown',
+              }),
+            }
+          }
+          if (fn === q2b.Q2B_discoverVideoCourse) return { id: '4242', source: 'test-video-card' }
+          return null
+        },
+        locator: (selector) => {
+          assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+          return {
+            count: async () => 1,
+            locator: () => ({
+              fill: async () => {},
+              click: async () => {
+                state.currentUrl = STAGING + '/learn'
+                const loginRoute = {
+                  request: () => ({ url: () => STAGING + '/api/users/login', method: () => 'POST' }),
+                  fetch: async () => ({
+                    status: () => 200,
+                    headers: () => ({ 'set-cookie': 'payload-token=AbC123; Path=/; HttpOnly' }),
+                  }),
+                  fulfill: async () => {},
+                  abort: async () => {},
+                }
+                await state.routeHandler(loginRoute)
+              },
+            }),
+          }
+        },
+      })
+      return {
+        request: { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) },
+        newPage: async () => {
+          state.newPageCount += 1
+          if (failSecondNewPage && state.newPageCount === 2) throw new Error('synthetic newPage failure')
+          return makePage()
+        },
+        route: async (pattern, handler) => { state.routeHandler = handler },
+        addInitScript: async () => {},
+        addCookies: async () => {},
+        close: async () => {},
+      }
+    }
+    const ok = await vb.runVisualBaselineCase({
+      browser: {
+        newContext: async (options) => {
+          const idx = contextIndex++
+          // First context is signed-out 390-light; fail only its second page creation.
+          return makeContext(options, idx === 0)
+        },
+        close: async () => {},
+      },
+      installNetworkGuard: async () => {},
+      record: (record) => records.push(record),
+      note: () => {},
+      redact: () => { throw new Error('redact must not be called for records') },
+      baseUrl: STAGING, outDir: 'unused', target: 'staging',
+      email: TEST_EMAIL, password: 'synthetic-password',
+    })
+    assert.equal(ok, false)
+    assert.equal(records.length, vb.buildMatrix().length)
+    assert.equal(records.length, 56)
+    const keys = records.map((record) => `${record.raw.pageKey}|${record.raw.width}|${record.raw.requestedTheme}`)
+    assert.equal(new Set(keys).size, 56)
+    assert.equal(new Set(records.map((record) => record.name)).size, records.length)
+    // First signed-out 390-light capture succeeded and must be preserved (no duplicate/overwrite).
+    const first = records.find((record) => record.raw.pageKey === 'signed-out-home' && record.raw.width === 390 && record.raw.requestedTheme === 'light')
+    assert.ok(first)
+    assert.equal(first.ok, true)
+    assert.deepEqual(first.raw.reasons, [])
+    // Exactly the failed second page creation becomes a single capture-error cell.
+    const failed = records.filter((record) => record.raw.auth === 'signed-out' && record.raw.width === 390 && record.raw.requestedTheme === 'light' && record.ok === false)
+    assert.equal(failed.length, 1)
+    assert.notEqual(failed[0].raw.pageKey, 'signed-out-home')
+    assert.ok(failed[0].raw.reasons.some((reason) => reason.startsWith('capture-error:generic')))
+  } finally {
+    if (savedSha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = savedSha
+    fs.mkdirSync = savedFs.mkdirSync
+    fs.writeFileSync = savedFs.writeFileSync
+    fs.readFileSync = savedFs.readFileSync
+  }
+})
+
 test('a staging run with no full SHA refuses before any browser context is opened', async () => {
   const saved = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, sha: process.env.STAGING_COMMIT_SHA }
   delete process.env.STAGING_COMMIT_SHA

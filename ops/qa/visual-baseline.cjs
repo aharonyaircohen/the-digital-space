@@ -937,6 +937,8 @@ async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope,
     serviceWorkers: 'block',
   })
   try {
+    if (typeof ctx.setDefaultTimeout === 'function') ctx.setDefaultTimeout(30000)
+    if (typeof ctx.setDefaultNavigationTimeout === 'function') ctx.setDefaultNavigationTimeout(90000)
     await installNetworkGuard(ctx, scope)
     await ctx.addInitScript((choice) => {
       try { window.localStorage.setItem('tdspace-preview-theme', choice) } catch {}
@@ -1003,7 +1005,7 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
   const diagnostics = createLoginDiagnostics()
   try {
     await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
-    await page.waitForLoadState('networkidle').catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     // The login page renders the Google form before the password form when Google
     // is configured. Scope every interaction to the exact form owning the password
     // input; never fill or click the first page-wide email input or submit button.
@@ -1311,7 +1313,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     const absolute = path.join(outDir, OUTPUT_DIRNAME, fileName)
     let bytes = screenshotBytes
     if (!Buffer.isBuffer(bytes)) {
-      await page.screenshot({ path: absolute, fullPage: screenshotKind === 'fullPage' })
+      await page.screenshot({ path: absolute, fullPage: screenshotKind === 'fullPage', timeout: 30000 })
       bytes = fs.readFileSync(absolute)
     }
     const decoded = inspectPng(bytes)
@@ -1383,9 +1385,11 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
 }
 
 async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null }) {
-  const page = await ctx.newPage()
-  const consoleErrorCount = attachConsoleCount(page)
+  let page = null
+  let consoleErrorCount = () => 0
   try {
+    page = await ctx.newPage()
+    consoleErrorCount = attachConsoleCount(page)
     const target = entry.navigateUrl || baseUrl + entry.routeTemplate
     if (/\{[^{}]+\}/.test(target)) {
       const err = new Error('unresolved route template')
@@ -1393,7 +1397,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
       throw err
     }
     const response = await navigateSafely(page, ctx.request, target, baseOrigin, scope, note)
-    await page.waitForLoadState('networkidle').catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     return await buildCapture({
       page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount,
       q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics,
@@ -1401,17 +1405,19 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
   } catch (err) {
     return failureCapture(entry, safeCaptureErrorReason(err))
   } finally {
-    await page.close().catch(() => {})
+    if (page) await page.close().catch(() => {})
   }
 }
 
 async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null) {
-  const page = await ctx.newPage()
-  const consoleErrorCount = attachConsoleCount(page)
+  let page = null
+  let consoleErrorCount = () => 0
   try {
+    page = await ctx.newPage()
+    consoleErrorCount = attachConsoleCount(page)
     // Discover on the actual library page; never navigate a literal /learn/{id}.
     await navigateSafely(page, ctx.request, new URL('/learn', baseOrigin).href, baseOrigin, scope, note)
-    await page.waitForLoadState('networkidle').catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     const q2b = require('./q2-focus-rings.cjs')
     const picked = await page.evaluate(q2b.Q2B_discoverVideoCourse, {
       origin: baseOrigin,
@@ -1424,7 +1430,7 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedE
     // play/resume click and no progress write.
     const courseUrl = new URL(`/learn/${picked.id}`, baseOrigin).href
     const response = await navigateSafely(page, ctx.request, courseUrl, baseOrigin, scope, note)
-    await page.waitForLoadState('networkidle').catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     const deadline = Date.now() + REWRITE_TIMEOUT_MS
     let lesson = null
     while (Date.now() < deadline) {
@@ -1443,7 +1449,7 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedE
   } catch (err) {
     return { capture: failureCapture(entry, safeCaptureErrorReason(err)), videoId: null, lesson: null }
   } finally {
-    await page.close().catch(() => {})
+    if (page) await page.close().catch(() => {})
   }
 }
 
@@ -1533,16 +1539,20 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     }), null, 2))
     manifestWritten = true
   }
+  const cellKey = (capture) => `${capture.pageKey}|${capture.width}|${capture.requestedTheme}`
   const addCapture = (capture, owner) => {
-    ownerByCapture[`${capture.pageKey}|${capture.width}|${capture.requestedTheme}`] = owner
+    ownerByCapture[cellKey(capture)] = owner
     captures.push(capture)
   }
   const groupEntries = (auth, vp, theme) => buildMatrix().filter((item) =>
     item.auth === auth && item.width === vp.width && item.theme === theme)
   const setupFailures = (auth, vp, theme, owner, reason, diagnostics = null) => {
     // Exactly one capture record per matrix cell, even when setup itself fails.
+    // Fill only missing cells; never duplicate or overwrite an existing capture.
     note(`[${scope}] ${auth} setup refused ${reason}`)
     for (const entry of groupEntries(auth, vp, theme)) {
+      const key = `${entry.pageKey}|${entry.width}|${entry.requestedTheme}`
+      if (captures.some((capture) => cellKey(capture) === key)) continue
       const capture = failureCapture(entry, reason)
       if (diagnostics) capture.loginDiagnostics = JSON.parse(JSON.stringify(diagnostics))
       addCapture(capture, owner)
