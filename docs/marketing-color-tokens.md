@@ -23,3 +23,7 @@ The offline entrypoint also compares a synthetic journey/ribbon fixture at both 
 Cycle 5: guide surface/note/marker border/marker ink and FAQ surface/divider/answer roles have explicit identical default and light mappings. Their paper palettes are independent of shell paper and other sections. FAQ list top/end borders share the divider role. Existing paper labels/pins/heading accents remain unchanged.
 
 The offline guide/FAQ fixture compares both native details states, keyboard activation, summary indicators, answer text and guide markers at 390/1280 in both themes alongside existing hover/focus/theme switching checks. Actual-page screenshot privacy gap remains; synthetic evidence does not claim full-page coverage.
+
+Cycle 6: details gradient/heading/copy/status, sharing field/status/action/WhatsApp/hover and footer surface/copy/backtop have explicit default/light mappings. Equal values across sections remain independent roles. The existing light share-field, status and action-border variable overrides keep their selector precedence; the corresponding light token mappings use those same established paper/ink/border roles. Gradient positions, repeated WhatsApp border/fill, SVG currentColor and hover specificity are unchanged.
+
+Offline details/share/footer QA compares input focus, action hover/focus, SVG currentColor, footer/backtop and live theme switching at 390/1280 in both themes, with all prior fixtures retained. Actual-page screenshot privacy gap remains; synthetic evidence does not establish full-page coverage.
