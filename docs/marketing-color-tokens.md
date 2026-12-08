@@ -19,3 +19,7 @@ The allowlist shrinks by eight declarations. The QA entrypoint additionally runs
 Cycle 4 moves journey gradient/heading/copy/footnote and ribbon stroke/marker/number colors to independent semantic roles with explicit dark/light mappings. Light gradient middle/end alias the paper surface; light heading aliases green as before. Ribbon active stroke remains its own #f0b46b in both themes, distinct from shell gold. Marker stroke still inherits night/paper, with SVG geometry, animation and cascade unchanged. Separate copy/footnote/number roles preserve their different dark mappings despite identical light colors.
 
 The offline entrypoint also compares a synthetic journey/ribbon fixture at both widths/themes, including SVG strokes/fills, numbered ribbon, footnote specificity, link hover/focus and live theme switching. Exact computed values/geometry/PNG comparisons supplement the unresolved actual-page privacy gap.
+
+Cycle 5: guide surface/note/marker border/marker ink and FAQ surface/divider/answer roles have explicit identical default and light mappings. Their paper palettes are independent of shell paper and other sections. FAQ list top/end borders share the divider role. Existing paper labels/pins/heading accents remain unchanged.
+
+The offline guide/FAQ fixture compares both native details states, keyboard activation, summary indicators, answer text and guide markers at 390/1280 in both themes alongside existing hover/focus/theme switching checks. Actual-page screenshot privacy gap remains; synthetic evidence does not claim full-page coverage.
