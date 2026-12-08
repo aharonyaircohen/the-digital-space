@@ -52,6 +52,24 @@
   --marketing-faq-surface:#f5efe2;
   --marketing-faq-divider:#a8b4a6;
   --marketing-faq-answer:#3d5146;
+  /* Details, sharing and footer retain their independent palettes and state colors. */
+  --marketing-details-start:#2c4537;
+  --marketing-details-end:#15231d;
+  --marketing-details-heading:#c3d8b1;
+  --marketing-details-copy:#ced9cc;
+  --marketing-details-status:#d3ddd3;
+  --marketing-share-field-surface:#111d17;
+  --marketing-share-field-border:#728877;
+  --marketing-share-status:#c5dbbc;
+  --marketing-footer-surface:#0d1814;
+  --marketing-footer-copy:#bfcbbd;
+  --marketing-footer-backtop:#d9daca;
+  --marketing-share-border:#789184;
+  --marketing-share-copy:#e5eee2;
+  --marketing-share-whatsapp-ink:#16251d;
+  --marketing-share-whatsapp-fill:#c3dfbe;
+  --marketing-share-hover-ink:#17241d;
+  --marketing-share-hover-fill:#e7dfce;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -72,6 +90,25 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Details, sharing and footer retain their independent palettes and state colors. */
+  --marketing-details-start:#f0eadc;
+  --marketing-details-end:#efe9db;
+  --marketing-details-heading:#3d5649;
+  --marketing-details-copy:#3d5649;
+  --marketing-details-status:#3d5649;
+  --marketing-share-field-surface:var(--paper);
+  --marketing-share-field-border:var(--line-paper-ui);
+  --marketing-share-status:var(--ink);
+  --marketing-footer-surface:#dce5d7;
+  --marketing-footer-copy:#3d5649;
+  --marketing-footer-backtop:#3d5649;
+  --marketing-share-border:var(--line-paper-ui);
+  --marketing-share-copy:#3d5649;
+  --marketing-share-whatsapp-ink:#16251d;
+  --marketing-share-whatsapp-fill:#c3dfbe;
+  --marketing-share-hover-ink:#17241d;
+  --marketing-share-hover-fill:#e7dfce;
+
   /* Guide and FAQ keep independent paper palettes in both shell themes. */
   --marketing-guide-surface:#dce5d7;
   --marketing-guide-note:#3d5649;

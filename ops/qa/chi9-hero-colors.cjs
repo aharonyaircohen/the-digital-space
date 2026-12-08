@@ -67,9 +67,9 @@ async function main() {
               start.focus()
               start.remove()
             })
-            // Capture hover and keyboard states for every fixture link before changing theme.
+            // Capture hover and keyboard states for every fixture control before changing theme.
             const interactions = []
-            for (const link of await page.locator('a').all()) {
+            for (const link of await page.locator('a, button, input').all()) {
               await link.hover()
               const hover = await snapshot(page)
               await page.mouse.move(0, 0)
@@ -77,11 +77,11 @@ async function main() {
             }
             // Exercise the existing native keyboard focus ring and live theme cascade.
             const focus = []
-            for (const link of await page.locator('a').all()) {
+            for (const link of await page.locator('a, button, input').all()) {
               await page.keyboard.press('Tab')
               const state = await link.evaluate(el => ({ focused: el === document.activeElement, outline: getComputedStyle(el).outline }))
               assert.equal(state.focused, true)
-              focus.push(state)
+              focus.push({ ...state, rendering: await snapshot(page) })
             }
             const opposite = theme === 'dark' ? 'light' : 'dark'
             await page.evaluate(({ theme, opposite }) => {

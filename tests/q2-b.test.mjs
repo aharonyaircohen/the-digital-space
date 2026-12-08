@@ -89,8 +89,10 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
   for (const sample of LIGHT_DETAILS_SAMPLES) {
     assert.ok(contrast(terra, sample) >= 4.5, `contextual focus vs light details [${sample}]`)
   }
-  assert.match(designCss, /\.details\{[^}]*radial-gradient\(ellipse at 14% 80%,#2c4537,#15231d 68%\)/)
-  assert.match(designCss, /\[data-light\] \.details\{[^}]*radial-gradient\(ellipse at 14% 80%,#f0eadc,#efe9db 68%\)/)
+  assert.match(designCss, /\.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
+  assert.match(designCss, /\[data-light\] \.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#2c4537;[^}]*--marketing-details-end:#15231d;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#f0eadc;[^}]*--marketing-details-end:#efe9db;/)
   // Unrelated focus rings and the global paper token stay exactly as they were.
   assert.match(designCss, /:focus-visible\{outline:2px solid #b06a3d;outline-offset:5px;border-radius:4px\}/)
   assert.match(tokensCss, /--paper:#efe9db; --paper-2:#f7f2e7/)

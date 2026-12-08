@@ -10,7 +10,7 @@ mkdir -p "$out"
 if [[ ${CHI9_COLORS_LOCKED:-} != 1 ]]; then
   CHI9_COLORS_LOCKED=1 flock -w 3600 /run/lock/vps-backup-packaging.lock bash "$0" "$@"
   rc=$?
-  printf 'exit=%s result=offline hero, results, practice, journey and guide/FAQ browser QA completed\n' "$rc" > "$out/browser.status"
+  printf 'exit=%s result=offline hero, results, practice, journey, guide/FAQ and details/share/footer browser QA completed\n' "$rc" > "$out/browser.status"
   exit "$rc"
 fi
 clock_local=$(TZ=Asia/Jerusalem date +%H%M)
@@ -21,4 +21,5 @@ node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "
 node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/results" "$repo/ops/qa/chi9-results-fixture.html" > "$out/results.log" 2>&1 || exit $?
 node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/practice" "$repo/ops/qa/chi9-practice-fixture.html" > "$out/practice.log" 2>&1 || exit $?
 node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/journey" "$repo/ops/qa/chi9-journey-fixture.html" > "$out/journey.log" 2>&1 || exit $?
-node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/guide-faq" "$repo/ops/qa/chi9-guide-faq-fixture.html" > "$out/guide-faq.log" 2>&1
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/guide-faq" "$repo/ops/qa/chi9-guide-faq-fixture.html" > "$out/guide-faq.log" 2>&1 || exit $?
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/details" "$repo/ops/qa/chi9-details-fixture.html" > "$out/details.log" 2>&1
