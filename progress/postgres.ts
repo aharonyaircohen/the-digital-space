@@ -1,6 +1,7 @@
 import { readLearnerSurvey } from '../surveys/postgres'
 import { youtubeVideoId } from '../collections/youtube-url'
 import { inTransaction, type Pool } from '../database/transaction'
+import { courseContent, learnerViewer, lessonContent, visibilitySql } from '../content/visibility'
 import {
   completionEventCandidates, normalizeDurationSeconds, normalizePositionSeconds, summarizeProgress, transitionProgress,
   type ProgressAction, type ProgressStatus,
@@ -44,25 +45,28 @@ type SnapshotRow = ProgressData & {
  */
 export async function releasedLessonProgressSnapshot(db: Pick<Pool, 'query'>, userId: number, courseIds: number[], lock = false) {
   if (!courseIds.length) return {lessons: [] as SnapshotRow[], scheduledCourseIds: new Set<number>()}
+  const parameters = [userId, courseIds]
+  const viewer = await learnerViewer(db, userId)
+  const coursePublished = visibilitySql(courseContent, { alias: 'c', form: 'released', parameters }, viewer)
+  const lessonReleased = visibilitySql(lessonContent, { alias: 'l', form: 'released', clock: { cte: 'clock', column: 't' }, parameters }, viewer)
+  const futureScheduled = visibilitySql(lessonContent, { alias: 'future', form: 'scheduled', clock: { cte: 'clock', column: 't' }, parameters }, viewer)
   const {rows} = await db.query<SnapshotRow>(`
     WITH clock AS (SELECT now() AS t)
     SELECT l.course_id, l.id AS lesson_id, l.position,
       EXISTS (
         SELECT 1 FROM lessons future
-          WHERE future.course_id=l.course_id AND future.state='published'
-            AND future.publish_at IS NOT NULL AND future.publish_at > clock.t
+          WHERE future.course_id=l.course_id AND ${futureScheduled}
       ) AS scheduled_published,
       p.status, p.first_viewed_at, p.completed_at, p.last_viewed_at, p.last_position_seconds,
       p.last_position_captured_at
       FROM clock
       JOIN enrollments e ON e.user_id=$1 AND e.revoked_at IS NULL AND e.course_id=ANY($2::int[])
-      JOIN courses c ON c.id=e.course_id AND c.state='published'
-      JOIN lessons l ON l.course_id=c.id AND l.state='published'
-        AND (l.publish_at IS NULL OR l.publish_at <= clock.t)
+      JOIN courses c ON c.id=e.course_id AND ${coursePublished}
+      JOIN lessons l ON l.course_id=c.id AND ${lessonReleased}
       LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=e.user_id
       ORDER BY l.course_id, l.id
       ${lock ? 'FOR SHARE OF l' : ''}
-  `, [userId, courseIds])
+  `, parameters)
   const scheduledCourseIds = new Set<number>()
   for (const row of rows) {
     if (row.scheduled_published) scheduledCourseIds.add(row.course_id)
@@ -105,8 +109,10 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     await db.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [actor.id, courseId])
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return null
+    const viewer = await learnerViewer(db, actor.id)
+    const grantParameters = [actor.id, courseId]
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
@@ -163,19 +169,21 @@ export async function writePlaybackPosition(
   return inTransaction(pool, async db => {
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return null
+    const viewer = await learnerViewer(db, actor.id)
+    const grantParameters = [actor.id, courseId]
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
     // Lock only the requested released video lesson, using the player's URL
     // parser so a position cannot be saved for content the player cannot play.
+    const targetParameters = [lessonId, courseId]
     const target = await db.query<{youtube_url: string | null}>(`
       SELECT l.youtube_url FROM lessons l
         JOIN courses c ON c.id=l.course_id
-        WHERE l.id=$1 AND l.course_id=$2 AND c.state='published' AND c.format='video' AND l.state='published'
-          AND (l.publish_at IS NULL OR l.publish_at <= now())
-        FOR SHARE OF l`, [lessonId, courseId])
+        WHERE l.id=$1 AND l.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: targetParameters }, viewer)} AND c.format='video' AND ${visibilitySql(lessonContent, { alias: 'l', form: 'released', parameters: targetParameters }, viewer)}
+        FOR SHARE OF l`, targetParameters)
     if (!target.rowCount || youtubeVideoId(target.rows[0].youtube_url) === null) return null
 
     const serverNow = Date.now()
@@ -230,8 +238,10 @@ export async function writeLessonDuration(
   return inTransaction(pool, async db => {
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return null
+    const viewer = await learnerViewer(db, actor.id)
+    const grantParameters = [actor.id, courseId]
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e,c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
     if (survey?.showBefore) return null
@@ -239,12 +249,12 @@ export async function writeLessonDuration(
     // made two concurrent duration writes in one course deadlock. The lesson
     // must still be released right now — published course, published lesson,
     // publishAt not in the future — which is the snapshot's own condition.
+    const targetParameters = [lessonId, courseId]
     const target = await db.query<{id: number}>(`
       SELECT l.id FROM lessons l
         JOIN courses c ON c.id=l.course_id
-        WHERE l.id=$1 AND l.course_id=$2 AND c.state='published' AND l.state='published'
-          AND (l.publish_at IS NULL OR l.publish_at <= now())
-        FOR UPDATE OF l`, [lessonId, courseId])
+        WHERE l.id=$1 AND l.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: targetParameters }, viewer)} AND ${visibilitySql(lessonContent, { alias: 'l', form: 'released', parameters: targetParameters }, viewer)}
+        FOR UPDATE OF l`, targetParameters)
     if (!target.rowCount) return null
 
     const updated = await db.query<{duration_seconds: number | null}>(`

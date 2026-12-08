@@ -1,12 +1,12 @@
 // Copy approval preview for the course outbox. It prepares the exact HTML/text a real
 // send would render, but it has no provider, no store and no write path: this module
 // intentionally imports neither provider.ts nor the database. Sending flags are ignored.
-// The lessonIsReleased helper is pure (no DB client) and is allowed.
+// The central contentIsVisible predicate is pure (no DB client) and is allowed.
 import {senderSettings} from './config.ts'
 import {courseUrl} from './links.ts'
 import {masaCourseSlug, masaCycle2Emails} from './masa-cycle2.ts'
 import {fill, renderEmail, safeUrl, sampleVars} from './render.ts'
-import {lessonIsReleased} from '../collections/lesson-visibility.ts'
+import {contentIsVisible, lessonContent, systemViewer} from '../content/visibility.ts'
 
 type Environment = Record<string, string | undefined>
 
@@ -151,7 +151,7 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
     // A template needs a released same-course recording when its key matches
     // /^day-[1-9]\d*$/ OR requiresLesson is set.
     // If requiresLesson is set: only that lesson, and only if it belongs to the same course
-    // and is released (lessonIsReleased). Draft or future publish_at does not count.
+    // and is visible/released (central contentIsVisible). Draft or future publish_at does not count.
     // If the key is day-N and requiresLesson is unset: HOLD.
     // Welcome, reminder, opening-survey, closing-survey stay ungated unless requiresLesson is set.
     const isDaily = /^day-[1-9]\d*$/.test(String(entry.key))
@@ -166,7 +166,7 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
       if (linkedLessonId !== null) {
         lessonInfo = lessonMap.get(linkedLessonId)
       }
-      if (lessonInfo !== undefined && lessonInfo.course === courseId && lessonIsReleased(lessonInfo.state, lessonInfo.publishAt, new Date())) {
+      if (lessonInfo !== undefined && lessonInfo.course === courseId && contentIsVisible(lessonContent, { state: lessonInfo.state, publishAt: lessonInfo.publishAt }, new Date(), systemViewer)) {
         delivery = 'ready'
         heldReason = null
       } else {
@@ -180,6 +180,8 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
           } else if (lessonInfo.course !== courseId) {
             heldReason = 'lesson does not belong to this course'
           } else if (lessonInfo.state !== 'published') {
+            // Exact diagnosis exception: state-only reason reported AFTER the canonical visibility
+            // decision above returned false; not a second release/published logic path.
             heldReason = 'lesson is not published'
           } else {
             heldReason = 'lesson not yet released (future publish date)'

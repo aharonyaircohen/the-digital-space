@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
+import { courseContent, learnerViewer, visibilitySql } from '../content/visibility'
 import { buildLearnerSurveyComparison, type SurveyComparison } from './comparison'
 import {
   defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyLearner,
@@ -88,8 +89,10 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
     await db.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [actor.id, courseId])
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return 'forbidden'
+    const viewer = await learnerViewer(db, actor.id)
+    const grantParameters = [actor.id, courseId]
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR NO KEY UPDATE OF c`, [actor.id, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters: grantParameters}, viewer)} FOR SHARE OF e FOR NO KEY UPDATE OF c`, grantParameters)
     if (!grant.rowCount) return 'forbidden'
     const survey = await learnerState(db, actor.id, courseId)
     if (!survey) return 'forbidden'
@@ -114,9 +117,11 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
 }
 
 export async function readableLessonCourses(db: Reader, userId: number) {
+  const viewer = await learnerViewer(db, userId)
+  const parameters = [userId]
   const {rows} = await db.query<{id: number}>(`
     SELECT c.id FROM enrollments e JOIN courses c ON c.id=e.course_id
-    WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' AND (
+    WHERE e.revoked_at IS NULL AND e.user_id=$1 AND ${visibilitySql(courseContent, {alias: 'c', parameters}, viewer)} AND (
       EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
       OR (c.survey_enabled IS NOT TRUE AND NOT (
         c.survey_closing_enabled IS NOT TRUE AND EXISTS (
@@ -125,7 +130,7 @@ export async function readableLessonCourses(db: Reader, userId: number) {
           WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
         )
       ))
-    )`, [userId])
+    )`, parameters)
   return rows.map(row => row.id)
 }
 
@@ -194,8 +199,10 @@ export async function readLearnerSurveyComparison(
   return inTransaction(pool, async db => {
     const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [userId])
     if (!active.rowCount) return null
+    const viewer = await learnerViewer(db, userId)
+    const grantParameters = [userId, courseId]
     const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND c.state='published' FOR SHARE OF e FOR SHARE OF c`, [userId, courseId])
+      WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters: grantParameters}, viewer)} FOR SHARE OF e FOR SHARE OF c`, grantParameters)
     if (!grant.rowCount) return null
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
     if (!survey || (!survey.survey_enabled && !survey.survey_closing_enabled && !survey.locked)) return null

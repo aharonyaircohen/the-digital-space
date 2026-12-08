@@ -7,7 +7,7 @@ import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Tri
 import { tryLockSuppressionAddressSql } from './normalize-address.ts'
 import { emailProviderTimeoutMs } from './provider.ts'
 import { activeSuppressionSql } from './suppression.ts'
-import { lessonIsReleased } from '../collections/lesson-visibility.ts'
+import { contentIsVisible, courseContent, lessonContent, systemViewer, visibilitySql } from '../content/visibility.ts'
 
 export const sendBatch = 200
 export const maxSendAttempts = 3
@@ -55,9 +55,13 @@ const fromClaim = `SELECT k.id, k.attempts, k.idempotency_key, ${claimed}
   FROM k JOIN course_emails t ON t.id=k.course_email_id JOIN courses c ON c.id=t.course_id JOIN users u ON u.id=k.user_id`
 // Skipping suppressed addresses is an outbox-job change; deploying this requires an outbox deploy.
 const notSuppressed = activeSuppressionSql('u.email')
+// Static system-job visibility fragments: systemViewer carries no dynamic per-user capability, so
+// a private empty parameters array is safe (visibilitySql PR1 emits only static literals).
+const coursePublished = visibilitySql(courseContent, { alias: 'c', parameters: [] }, systemViewer)
+const lessonReleasedAtClaim = visibilitySql(lessonContent, { alias: 'l', clock: 'clock_timestamp()', parameters: [] }, systemViewer)
 const eligible = `
   FROM course_emails t
-  JOIN courses c ON c.id=t.course_id AND c.state='published'
+  JOIN courses c ON c.id=t.course_id AND ${coursePublished}
   JOIN enrollments e ON e.course_id=t.course_id AND e.user_id=$2 AND e.revoked_at IS NULL AND e.emails_unsubscribed_at IS NULL
   JOIN users u ON u.id=e.user_id AND u.role='learner' AND NOT u.disabled
   WHERE t.id=$1 AND t.status='approved'
@@ -71,7 +75,7 @@ const eligible = `
       SELECT 1 FROM lessons l
       WHERE l.id = t.requires_lesson_id
         AND l.course_id = t.course_id
-        AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock_timestamp()))
+        AND (${lessonReleasedAtClaim})
     ))
     AND NOT (t.key ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)`
 
@@ -179,7 +183,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
     SELECT t.id, t.course_id, t.key, t.trigger, t.send_at, t.send_until, t.not_before, t.subject, t.body,
       t.cta_label, t.cta_url, c.title AS course_title, t.requires_lesson_id
     FROM course_emails t JOIN courses c ON c.id=t.course_id
-    WHERE t.status='approved' AND c.state='published'
+    WHERE t.status='approved' AND ${coursePublished}
     ORDER BY t.send_at NULLS FIRST, t.id`)
   let remaining = sendBatch
   for (const template of templates) {
@@ -200,7 +204,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         `SELECT l.id, l.course_id, l.state, l.publish_at FROM lessons l WHERE l.id = $1 AND l.course_id = $2`,
         [lessonId, template.course_id]
       )
-      if (!lesson || !lessonIsReleased(lesson.state, lesson.publish_at, now)) {
+      if (!lesson || !contentIsVisible(lessonContent, { state: lesson.state, publish_at: lesson.publish_at }, now, systemViewer)) {
         // Lesson not released yet (draft, future publish_at, or missing); HOLD.
         continue
       }
