@@ -366,7 +366,11 @@ and is not evidence that the scoped progress save failed.
 A separate staging playback permission surrounds only `exercisePreviewPlayback`,
 including activation and reload. Only the `preview-drafts` guard on its registered
 page/context permits HTTPS POSTs to exact `www.youtube.com` or
-`www.youtube-nocookie.com` hosts under `/youtubei/v1/*` (player, next and log_event).
+`www.youtube-nocookie.com` hosts at exactly `/youtubei/v1/player`, `/youtubei/v1/next` and
+`/youtubei/v1/log_event`, the paths observed in Q1. Unrelated API operations
+and nested paths are denied.
+A registration-bound synchronous check immediately before dispatch prevents
+pending header inspection or cleanup races from extending permission.
 It is revoked in `finally` on success or failure; progress scope alone cannot
 permit these requests. No context-wide headers or blanket page exemption is used.
 External player POSTs carrying Cookie, Authorization, Proxy-Authorization, or the

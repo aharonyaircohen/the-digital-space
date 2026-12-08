@@ -140,7 +140,7 @@ test('preview activates real-player boundary, advances, saves and reloads at ser
   const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
     postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
   assert.equal(f.scope.allows(request, f.page.context()), false, 'permission revoked after success')
-  assert.equal(await f.scope.allowsPlayback({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
+  assert.equal(await f.scope.preparePlaybackDispatch({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
     allHeaders: async () => ({})}, f.page.context(), 'preview-drafts'), false)
 })
 
@@ -159,7 +159,7 @@ for (const [label, options, error] of [
     const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
       postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
     assert.equal(f.scope.allows(request, f.page.context()), false)
-    assert.equal(await f.scope.allowsPlayback({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
+    assert.equal(await f.scope.preparePlaybackDispatch({...request, url: () => 'https://www.youtube.com/youtubei/v1/player',
       allHeaders: async () => ({})}, f.page.context(), 'preview-drafts'), false)
   })
 }

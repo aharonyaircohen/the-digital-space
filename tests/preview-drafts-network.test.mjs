@@ -162,6 +162,8 @@ test('playback scope only permits exact YouTube hosts and player API paths on it
       'https://www.youtube.com:444/youtubei/v1/player', 'https://www.youtube.com.foreign.invalid/youtubei/v1/player',
       'https://foreign.invalid/youtubei/v1/player', 'https://fixture:fixture@www.youtube.com/youtubei/v1/player',
       'https://www.youtube.com/youtubei/v1/', 'https://www.youtube.com/youtubei/v10/player',
+      'https://www.youtube.com/youtubei/v1/subscription/subscribe', 'https://www.youtube.com/youtubei/v1/browse',
+      'https://www.youtube.com/youtubei/v1/player/extra', 'https://www.youtube.com/youtubei/v1/player/',
       'https://www.youtube.com/api/stats/qoe', 'https://www.youtube.com/$rpc/google.internal.waa.v1.Waa/GenerateIT',
       'https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT',
       'https://rr1.googlevideo.com/videoplayback', origin + '/youtubei/v1/player', origin + '/api/lesson-duration',
@@ -219,9 +221,25 @@ test('pending header inspection cannot outlive playback permission; frameless re
   const request = {method: () => 'POST', url: () => 'https://www.youtube.com/youtubei/v1/player',
     frame: () => ({page: () => page}), allHeaders: () => new Promise(resolve => {releaseHeaders = resolve})}
   await scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
-    assert.equal(await scope.allowsPlayback({...request, frame: () => {throw new Error('no frame')}}, context, 'preview-drafts'), false)
-    pending = scope.allowsPlayback(request, context, 'preview-drafts')
+    assert.equal(await scope.preparePlaybackDispatch({...request, frame: () => {throw new Error('no frame')}}, context, 'preview-drafts'), false)
+    pending = scope.preparePlaybackDispatch(request, context, 'preview-drafts')
   })
   releaseHeaders({})
   assert.equal(await pending, false)
 })
+
+for (const fails of [false, true]) {
+  test(`pending player dispatch cannot survive playback ${fails ? 'failure' : 'completion'}`, async () => {
+    const {scope, page, send} = await guardFixture()
+    let pending
+    const playback = scope.runPlayback(page, {courseId: 3, lessonId: 7}, async () => {
+      // Browser route handlers run independently from the playback callback.
+      // Header inspection resolves immediately; cleanup can run before dispatch.
+      pending = send({url: 'https://www.youtube.com/youtubei/v1/player'})
+      if (fails) throw new Error('injected completion failure')
+    })
+    if (fails) await assert.rejects(() => playback, /injected completion failure/)
+    else await playback
+    assert.equal(await pending, 'block')
+  })
+}

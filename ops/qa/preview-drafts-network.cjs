@@ -2,6 +2,7 @@
 
 const LOGIN_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
 const YOUTUBE_PLAYER_HOSTS = new Set(['www.youtube.com', 'www.youtube-nocookie.com'])
+const YOUTUBE_PLAYER_PATHS = new Set(['/youtubei/v1/player', '/youtubei/v1/next', '/youtubei/v1/log_event'])
 const PROGRESS_PATHS = new Set(['/api/progress-action', '/api/progress-position'])
 
 // APIRequestContext shares browser cookies but does not infer a browser Origin.
@@ -36,24 +37,27 @@ function createPreviewProgressScope({baseUrl, target}) {
   return {
     run: (page, fixture, step) => runStep(pages, page, fixture, step),
     runPlayback: (page, fixture, step) => runStep(playbackPages, page, fixture, step),
-    async allowsPlayback(request, context, moduleScope) {
+    async preparePlaybackDispatch(request, context, moduleScope) {
       try {
         const url = new URL(request.url())
         const page = request.frame().page()
         const fixture = playbackPages.get(page)
         if (target !== 'staging' || moduleScope !== 'preview-drafts' || request.method() !== 'POST' ||
             url.protocol !== 'https:' || url.port || url.username || url.password ||
-            !YOUTUBE_PLAYER_HOSTS.has(url.hostname) || !/^\/youtubei\/v1\/[^/]+(?:\/[^/]+)*$/.test(url.pathname) ||
+            !YOUTUBE_PLAYER_HOSTS.has(url.hostname) || !YOUTUBE_PLAYER_PATHS.has(url.pathname) ||
             !fixture || fixture.context !== context || page.context() !== context) return false
         // Never forward authenticated app headers. Cookie overrides in route.continue
         // are ignored by Playwright, so credentialed external requests fail closed.
         const headers = await request.allHeaders()
         if (playbackPages.get(page) !== fixture || page.context() !== context) return false
-        return !Object.entries(headers).some(([name, value]) => {
+        if (Object.entries(headers).some(([name, value]) => {
           const key = name.toLowerCase()
           return ['cookie', 'authorization', 'proxy-authorization'].includes(key) ||
             (key === 'origin' && value === origin)
-        })
+        })) return false
+        // Header inspection is asynchronous. Bind the final synchronous check to
+        // this registration so cleanup or a replacement scope cannot grant dispatch.
+        return () => playbackPages.get(page) === fixture && page.context() === context
       } catch { return false }
     },
     allows(request, context) {
@@ -89,7 +93,8 @@ function createNetworkGuard({baseUrl, target, allowedProgressPositionPages, prev
       try { url = new URL(request.url()) } catch { return route.abort() }
       if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.continue()
       if (method === 'POST' && url.origin === origin && LOGIN_POST_PATHS.has(url.pathname)) return route.continue()
-      if (await previewProgress.allowsPlayback(request, context, scope)) return route.continue()
+      const canDispatchPlayback = await previewProgress.preparePlaybackDispatch(request, context, scope)
+      if (canDispatchPlayback && canDispatchPlayback()) return route.continue()
       if (previewProgress.allows(request, context)) return route.continue()
       if (target === 'staging' && method === 'POST' && url.origin === origin && url.pathname === '/api/progress-position') {
         try {
