@@ -901,7 +901,7 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
           // Validate destination before any request to it (none is made).
           const check = validateRedirectTarget({ location, fromUrl: url.href, baseOrigin })
           allowedDestination = check.ok === true
-          if (check.ok && check.url) destinationRedacted = redactRouteIds(check.url.href)
+          if (check.ok && check.url) destinationRedacted = redactRouteIds(check.url)
           else {
             try { destinationRedacted = redactRouteIds(new URL(location, url.href).href) } catch { destinationRedacted = '[unparseable]' }
           }
@@ -1082,10 +1082,15 @@ function isKnownRedirectAbortTransient(err, guardState) {
   // Recover only the typed transient caused by our own guard refusing a browser 3xx.
   // Never swallow preflight navigation refusals or unrelated errors.
   if (!guardState || guardState.redirectsRefused < 1 || !guardState.redirectAborted) return false
+  const aborted = guardState.redirectAborted
+  if (!aborted || aborted.allowedDestination !== true || typeof aborted.source !== 'string' || !aborted.source) return false
   if (!err || typeof err !== 'object') return false
   const code = String(err.code || '')
   if (code === 'navigation-refused' || code.startsWith('login-setup:')) return false
-  return true
+  const name = String(err.name || '')
+  if (name === 'TypeError' || name === 'ReferenceError') return false
+  const message = String(err.message || '')
+  return /ERR_ABORTED|ERR_FAILED|navigation interrupted/i.test(message)
 }
 
 async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState()) {

@@ -605,10 +605,10 @@ test('baseline guard blocks off-origin, forbidden and ambiguous requests before 
 
 test('baseline guard refuses every browser GET 3xx, never forwarding or rewriting a Location', async () => {
   const redirects = [
-    { status: 302, location: '/y', label: 'same-origin get' },
-    { status: 307, location: '/api/progress-action', label: 'changing get destination' },
-    { status: 308, location: 'https://gameofcreation.tech/learn', label: 'off-origin get' },
-    { status: 303, location: '/learn/%31%37%35%33%30', label: 'encoded forbidden get' },
+    { status: 302, location: '/y', label: 'same-origin get', expectedDestination: '/y', allowed: true },
+    { status: 307, location: '/api/progress-action', label: 'changing get destination', expectedDestination: '/api/progress-action', allowed: true },
+    { status: 308, location: 'https://gameofcreation.tech/learn', label: 'off-origin get', expectedDestination: '/learn', allowed: false },
+    { status: 303, location: '/learn/%31%37%35%33%30', label: 'encoded forbidden get', expectedDestination: '/learn/{id}', allowed: false },
   ]
   for (const item of redirects) {
     const h = guardHarness()
@@ -621,6 +621,15 @@ test('baseline guard refuses every browser GET 3xx, never forwarding or rewritin
     assert.equal(gets, 0, `manual follow for ${item.label}`)
     assert.ok(!JSON.stringify(route.actions).includes('body-must-never-be-forwarded'))
     assert.ok(h.notes.some((line) => line.includes('redirect-not-forwarded')), item.label)
+    const refusedLine = h.notes.find((line) => line.includes('guard refused-3xx'))
+    assert.ok(refusedLine, `missing refused-3xx note for ${item.label}`)
+    assert.ok(refusedLine.includes(`destination=${item.expectedDestination}`), `${item.label}: ${refusedLine}`)
+    assert.ok(refusedLine.includes(`allowedDestination=${item.allowed}`), `${item.label}: ${refusedLine}`)
+    assert.ok(!refusedLine.includes('gameofcreation.tech'), `${item.label} leaked raw origin`)
+    assert.ok(!refusedLine.includes('%31%37%35%33%30'), `${item.label} leaked raw encoded id`)
+    assert.ok(!refusedLine.includes('https://'), `${item.label} leaked raw URL`)
+    assert.equal(h.state.redirectAborted.destination, item.expectedDestination, `${item.label} state destination`)
+    assert.equal(h.state.redirectAborted.allowedDestination, item.allowed, `${item.label} state allowed`)
   }
 })
 
@@ -958,7 +967,10 @@ test('a setup failure still produces exactly one failure record per matrix captu
   }
 
   const source = fs.readFileSync(require.resolve('../ops/qa/visual-baseline.cjs'), 'utf8')
-  assert.equal(source.includes('err.message'), false)
+  // err.message is read only for typed abort classification in memory (never logged/stringified).
+  const messageReads = source.split('err.message').length - 1
+  assert.equal(messageReads, 1, 'err.message only in typed abort classifier')
+  assert.ok(source.includes("String(err.message || '')"), 'abort classifier reads message in memory only')
   assert.equal(source.includes('String(err)'), false)
   assert.equal(source.includes('redact(err'), false)
 })
@@ -1208,6 +1220,10 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
     assert.equal(failed.length, 1)
     assert.notEqual(failed[0].raw.pageKey, 'signed-out-home')
     assert.ok(failed[0].raw.reasons.some((reason) => reason.startsWith('capture-error:generic')))
+    assert.ok(manifest)
+    assert.equal(manifest.captures.length, 56)
+    assert.equal(manifest.stagingCommitSha, sha)
+    assert.equal(new Set(manifest.captures.map((c) => `${c.pageKey}|${c.width}|${c.requestedTheme}`)).size, 56)
   } finally {
     if (savedSha === undefined) delete process.env.STAGING_COMMIT_SHA
     else process.env.STAGING_COMMIT_SHA = savedSha
@@ -1438,6 +1454,107 @@ test('login succeeds when POST 200 and explicit safe GET /learn is 200 even if a
   assert.ok(!JSON.stringify(notes).includes('synthetic'))
 })
 
+test('login recovers once from exact navigation-abort transient after allowed redirect refusal, not on unrelated errors', async () => {
+  // Positive: exact abort case with prior allowed redirect -> one safe recovery GET.
+  const notes = []
+  const gotoUrls = []
+  let learnGotoCount = 0
+  const page = mockPage({ gotoUrls, snapshot: makeSnapshot() })
+  page.locator = (selector) => {
+    assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+    return { count: async () => 1, locator: () => ({ fill: async () => {}, click: async () => {} }) }
+  }
+  const postResponse = {
+    status: () => 200, url: () => STAGING + '/api/users/login',
+    request: () => ({ method: () => 'POST' }),
+    json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
+  }
+  page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+  page.url = () => STAGING + '/learn'
+  page.goto = async (target) => {
+    gotoUrls.push(target)
+    if (String(target) === STAGING + '/learn') {
+      learnGotoCount++
+      if (learnGotoCount === 1) throw new Error('net::ERR_ABORTED at https://course-hub-private-preview.onrender.com/learn')
+    }
+    return { status: () => 200 }
+  }
+  const state = vb.createGuardState()
+  state.loginPosts = 1
+  state.loginStatus = 200
+  state.redirectsRefused = 1
+  state.redirectAborted = { status: 302, source: '/learn', destination: '/login', allowedDestination: true }
+  const ctx = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+  const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
+  const diagnostics = await vb.loginViaRealForm(
+    page, ctx, requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+  )
+  assert.equal(diagnostics.ok, true)
+  assert.equal(diagnostics.finalStatus, 200)
+  assert.equal(diagnostics.finalPath, '/learn')
+  // One login goto + one failed learn goto + one recovered learn goto = 3; only one extra safe GET recovery.
+  assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn', STAGING + '/learn', STAGING + '/learn'])
+  assert.equal(learnGotoCount, 2)
+  assert.ok(!JSON.stringify(notes).includes('synthetic'))
+  assert.ok(!notes.join('\n').includes('ERR_ABORTED'), 'raw abort message must not be logged')
+
+  // Negative: prior refused redirect exists but unrelated errors must NOT be recovered.
+  const unrelated = [
+    Object.assign(new TypeError('cannot read property x of undefined'), {}),
+    Object.assign(new ReferenceError('missing is not defined'), {}),
+    Object.assign(new Error('some generic playwright failure'), {}),
+    Object.assign(new Error('preflight'), { code: 'navigation-refused' }),
+  ]
+  for (const thrown of unrelated) {
+    const gotoUrls2 = []
+    let learnGotoCount2 = 0
+    const page2 = mockPage({ gotoUrls: gotoUrls2, snapshot: makeSnapshot() })
+    page2.locator = () => ({ count: async () => 1, locator: () => ({ fill: async () => {}, click: async () => {} }) })
+    page2.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+    page2.url = () => STAGING + '/learn'
+    page2.goto = async (target) => {
+      gotoUrls2.push(target)
+      if (String(target) === STAGING + '/learn') { learnGotoCount2++; throw thrown }
+      return { status: () => 200 }
+    }
+    const state2 = vb.createGuardState()
+    state2.loginPosts = 1
+    state2.loginStatus = 200
+    state2.redirectsRefused = 1
+    state2.redirectAborted = { status: 302, source: '/learn', destination: '/login', allowedDestination: true }
+    const ctx2 = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+    const req2 = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
+    await assert.rejects(() => vb.loginViaRealForm(page2, ctx2, req2, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, state2))
+    assert.equal(learnGotoCount2, 1, `must not retry for ${thrown.name}:${thrown.message}:${String(thrown.code || '')}`)
+  }
+
+  // Negative: abort-shaped error but redirect record is missing / not allowed / no recorded source.
+  for (const badState of [
+    (() => { const s = vb.createGuardState(); s.redirectsRefused = 1; s.redirectAborted = null; return s })(),
+    (() => { const s = vb.createGuardState(); s.redirectsRefused = 1; s.redirectAborted = { status: 302, source: '/learn', destination: '/login', allowedDestination: false }; return s })(),
+    (() => { const s = vb.createGuardState(); s.redirectsRefused = 1; s.redirectAborted = { status: 302, source: '', destination: '/login', allowedDestination: true }; return s })(),
+  ]) {
+    const gotoUrls3 = []
+    let learnGotoCount3 = 0
+    const page3 = mockPage({ gotoUrls: gotoUrls3, snapshot: makeSnapshot() })
+    page3.locator = () => ({ count: async () => 1, locator: () => ({ fill: async () => {}, click: async () => {} }) })
+    page3.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+    page3.url = () => STAGING + '/learn'
+    page3.goto = async (target) => {
+      gotoUrls3.push(target)
+      if (String(target) === STAGING + '/learn') { learnGotoCount3++; throw new Error('net::ERR_ABORTED') }
+      return { status: () => 200 }
+    }
+    badState.loginPosts = 1
+    badState.loginStatus = 200
+    const ctx3 = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+    const req3 = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
+    await assert.rejects(() => vb.loginViaRealForm(page3, ctx3, req3, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, badState))
+    assert.equal(learnGotoCount3, 1, 'must not retry without valid allowed redirect record')
+  }
+})
+
 test('login fails when explicit /learn navigation returns non-200 or wrong route', async () => {
   const makePage = (finalUrl, gotoStatus) => {
     const gotoUrls = []
@@ -1527,7 +1644,6 @@ test('login refuses unknown/wrong identity before captures (staging requires kno
 test('guard forwards request headers in memory to route.fetch and never logs secrets', async () => {
   const h = guardHarness()
   const seen = []
-  const origInstall = h.install
   // custom install to capture fetch opts
   let handler = null
   const notes = []

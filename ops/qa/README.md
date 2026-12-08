@@ -107,7 +107,7 @@ If `HC_PING_URL` is set in the env file, the wrapper pings it on success or `${H
 
 Writer: **opencode/hy4-flash-free** (initial). Corrective hardening/fix: **opencode/iceman-free** (not a clean claim; staging capture evidence is produced by the orchestrator run). Reviewer: **Codex**, an independent fresh session with no history.
 
-This is a **visual baseline only**: it captures screens and writes evidence. It does not fix, change or grade app design. No baseline artifacts are stored in this repository; the orchestrator captures them from staging by running this mode.
+This is a **visual baseline only**: it captures screens and writes evidence. It does not fix, change or grade app design. The orchestrator copies the generated baseline artifacts into this repo at `ops/qa/baselines/chi-9/manifest.json` and `ops/qa/baselines/chi-9/baseline/*.png`; paths in the manifest are relative to that artifact root. The full-page VPS set is retained at `/srv/ops/qa/baselines/chi-9/` (root manifest and `baseline/` PNGs). Repo PNGs cover the complete available matrix (total <= 5 MB); viewport fallback is used only if needed and the manifest records `screenshotKind`, while the full-page VPS set is retained.
 
 Full invocation on the VPS (the wrapper supplies the secrets from its env file):
 
