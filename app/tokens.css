@@ -13,6 +13,10 @@
   /* gold stays a fill color; links on a light shell use a readable accent instead */
   --accent-text:var(--gold); --link-accent:var(--gold);
   --focus:#f1b875; --focus-on-paper:#8c482b; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
+  /* Marketing hero roles: preserve its independent gradient, copy and art palette. */
+  --marketing-hero-start:#21372d; --marketing-hero-mid:#14221d; --marketing-hero-end:#101b18;
+  --marketing-hero-heading:#c9d9bf; --marketing-hero-questions:#d5ddd3; --marketing-hero-copy:#c3cec2;
+  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -33,6 +37,10 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* The art border and opacity mask deliberately do not change with the shell. */
+  --marketing-hero-start:#f0eadc; --marketing-hero-mid:var(--paper); --marketing-hero-end:var(--paper);
+  --marketing-hero-heading:var(--green); --marketing-hero-questions:var(--ink-muted); --marketing-hero-copy:#3d5649;
+  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
   color-scheme:light;
   --night:var(--paper); --night-2:var(--paper-2); --night-3:var(--paper);
   --on-night:var(--ink); --on-night-muted:var(--ink-muted); --line:var(--line-paper);
