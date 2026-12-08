@@ -27,7 +27,7 @@ test('visual baseline matrix covers every page spec at both viewports and both t
   assert.equal(new Set(matrix.map((entry) => entry.pageKey)).size, vb.PAGE_SPECS.length)
   for (const entry of matrix) {
     assert.ok(entry.reason, `missing reason for ${entry.pageKey}`)
-    assert.ok(entry.auth === 'signed-in' || entry.auth === 'signed-out')
+    assert.ok(['signed-in', 'signed-out', 'admin'].includes(entry.auth))
     assert.ok(entry.width === 390 || entry.width === 1280)
     assert.equal(entry.height, entry.width === 390 ? 844 : 800)
     assert.ok(entry.theme === 'light' || entry.theme === 'dark')
@@ -109,11 +109,8 @@ test('buildManifest has the required schema, a single non-failing N/A and no inp
   assert.equal(manifest.guard.sharedCounter, 'blocked')
   assert.equal(manifest.screenshotKind, 'viewport')
   assert.equal(manifest.pages.length, vb.PAGE_SPECS.length * 4)
-  assert.equal(manifest.gaps.filter((gap) => gap.na === true).length, 1)
-  assert.deepEqual(manifest.gaps[0], vb.ADMIN_GAP)
-  assert.match(manifest.gaps[0].reason, /admin test account/)
-  assert.equal(manifest.gaps[0].fails, false)
-  assert.equal(manifest.gaps[1].fails, true)
+  assert.equal(manifest.gaps.filter((gap) => gap.na === true).length, 0)
+  assert.equal(manifest.gaps[0].fails, true)
   assert.notEqual(manifest.captures[0], captures[0])
   assert.equal(manifest.captures[0].pageKey, 'x')
   assert.equal(captures[0].nested.a, 1)
@@ -892,7 +889,7 @@ test('unresolved public-name masking refuses screenshots with a generic reason a
   assert.equal(screenshotCalls.length, 0)
 })
 
-test('only the exact public support mailbox may render besides the synthetic identity', async () => {
+test('email classification stays exact and every rendered email requires masking', async () => {
   assert.equal(vb.SUPPORT_EMAIL, 'the.digital.reality.space@gmail.com')
   const support = vmSnapshot({ bodyText: `עזרה ויצירת קשר: ${vb.SUPPORT_EMAIL}` })
   assert.equal(support.pii.renderedEmailCount, 1)
@@ -910,14 +907,15 @@ test('only the exact public support mailbox may render besides the synthetic ide
     screenshotKind: 'fullPage', consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(),
   })
   assert.ok(!accepted.preReasons.includes('unexpected-email-rendered'))
-  assert.equal(accepted.screenshot, 'baseline/signed-out-login-390-light.png')
+  assert.equal(accepted.screenshot, null)
+  assert.ok(accepted.preReasons.includes('name-mask-unresolved'), 'injected bytes cannot bypass rendered email masking')
 
   const refused = await vb.buildCapture({
     page: mockPage({ snapshot: mixed }), response: { status: () => 200 },
     entry: entryFor('signed-out-login'), expectedEmail: TEST_EMAIL, outDir: testOutDir,
     screenshotKind: 'fullPage', consoleErrorCount: () => 0, q2b, screenshotBytes: pngBytes(),
   })
-  assert.ok(refused.preReasons.includes('unexpected-email-rendered'))
+  assert.ok(refused.preReasons.includes('name-mask-unresolved'))
   assert.equal(refused.screenshot, null)
 })
 
@@ -1138,14 +1136,18 @@ test('a setup failure still produces exactly one failure record per matrix captu
       redact: () => { throw new Error('raw-message redactor must not be used for errors') },
       baseUrl: 'http://localhost:8866', outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      adminCredentialLoader: () => ({ ok: false, reason: 'admin-credentials-missing' }),
     })
     assert.equal(ok, false)
     assert.equal(records.length, vb.buildMatrix().length)
     assert.equal(new Set(records.map((record) => record.name)).size, records.length)
     assert.ok(!records.some((record) => /pass |runner|setup refused/.test(record.name)))
     assert.ok(records.every((record) => record.ok === false))
-    assert.ok(records.every((record) => record.raw.reasons.some((reason) => reason.startsWith('setup-failed:context-init:'))))
+    assert.ok(records.filter((record) => record.raw.auth !== 'admin').every((record) => record.raw.reasons.some((reason) => reason.startsWith('setup-failed:context-init:'))))
     assert.ok(notes.some((line) => line.includes('setup refused setup-failed:context-init:capture-error:reference')))
+    const adminRecords = records.filter((record) => record.raw.auth === 'admin')
+    assert.equal(adminRecords.length, 4)
+    assert.ok(adminRecords.every((record) => record.raw.reasons.includes('admin-credentials-missing') && record.raw.screenshot === null))
     const serialized = JSON.stringify(records) + notes.join('\n')
     for (const secret of ['synthetic-person@example.invalid', '/learn/123', 'lesson=456', 'token=abc.def.ghi']) {
       assert.equal(serialized.includes(secret), false, `raw detail leaked: ${secret}`)
@@ -1164,7 +1166,7 @@ test('a setup failure still produces exactly one failure record per matrix captu
   assert.equal(source.includes('redact(err'), false)
 })
 
-test('a successful mocked staging run emits exactly 44 capture records with the SHA on each', async () => {
+test('a successful mocked staging run emits exactly 48 capture records with the SHA on each', async () => {
   const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
   const savedSha = process.env.STAGING_COMMIT_SHA
   const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
@@ -1206,6 +1208,7 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
         on: () => {},
         close: async () => {},
         evaluate: async (fn) => {
+          if (String(fn).includes("fetch('/admin/api/users/login'")) { state.admin = true; return 200 }
           if (fn === vb.snapshotInPage) {
             const u = new URL(state.currentUrl)
             return {
@@ -1215,7 +1218,7 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
                 stored: state.theme,
                 cookie: state.theme,
                 backgroundChain: state.theme === 'dark' ? ['rgb(16, 27, 24)'] : ['rgb(255, 255, 255)'],
-                adminScreen: u.pathname.startsWith('/admin') ? 'login' : 'unknown',
+                adminScreen: u.pathname === '/admin' && state.admin ? 'dashboard' : u.pathname.startsWith('/admin') ? 'login' : 'unknown',
               }),
             }
           }
@@ -1246,7 +1249,7 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
         },
       }
       return {
-        request: { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) },
+        request: { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}), json: async () => ({ user: { email: TEST_EMAIL, role: 'admin', testUser: true, disabled: false } }) }) },
         cookies: async () => [{ name: 'payload-token', value: 'synthetic' }],
         newPage: async () => page,
         route: async (pattern, handler) => { state.routeHandler = handler },
@@ -1266,13 +1269,14 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
       redact: () => { throw new Error('redact must not be called for records') },
       baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      adminCredentialLoader: () => ({ ok: true, email: TEST_EMAIL, password: 'synthetic-admin-password' }),
     })
     assert.equal(ok, true)
     assert.equal(records.length, vb.buildMatrix().length)
     assert.equal(new Set(records.map((record) => record.name)).size, records.length)
     assert.ok(records.every((record) => record.ok === true))
     assert.ok(manifest)
-    assert.equal(manifest.captures.length, 44)
+    assert.equal(manifest.captures.length, 48)
     assert.equal(manifest.stagingCommitSha, sha)
     assert.ok(manifest.captures.every((capture) => capture.stagingCommitSha === sha))
     assert.ok(manifest.captures.every((capture) => capture.guardBlocked === 0))
@@ -1285,7 +1289,7 @@ test('a successful mocked staging run emits exactly 44 capture records with the 
   }
 })
 
-test('a second signed-out newPage failure after first capture keeps 44 unique cells and preserves first success', async () => {
+test('a second signed-out newPage failure after first capture keeps 48 unique cells and preserves first success', async () => {
   const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
   const savedSha = process.env.STAGING_COMMIT_SHA
   const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
@@ -1394,12 +1398,13 @@ test('a second signed-out newPage failure after first capture keeps 44 unique ce
       redact: () => { throw new Error('redact must not be called for records') },
       baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      adminCredentialLoader: () => ({ ok: false, reason: 'admin-credentials-missing' }),
     })
     assert.equal(ok, false)
     assert.equal(records.length, vb.buildMatrix().length)
-    assert.equal(records.length, 44)
+    assert.equal(records.length, 48)
     const keys = records.map((record) => `${record.raw.pageKey}|${record.raw.width}|${record.raw.requestedTheme}`)
-    assert.equal(new Set(keys).size, 44)
+    assert.equal(new Set(keys).size, 48)
     assert.equal(new Set(records.map((record) => record.name)).size, records.length)
     // First signed-out 390-light capture succeeded and must be preserved (no duplicate/overwrite).
     const first = records.find((record) => record.raw.pageKey === 'signed-out-home' && record.raw.width === 390 && record.raw.requestedTheme === 'light')
@@ -1412,9 +1417,9 @@ test('a second signed-out newPage failure after first capture keeps 44 unique ce
     assert.notEqual(failed[0].raw.pageKey, 'signed-out-home')
     assert.ok(failed[0].raw.reasons.some((reason) => reason.startsWith('capture-error:generic')))
     assert.ok(manifest)
-    assert.equal(manifest.captures.length, 44)
+    assert.equal(manifest.captures.length, 48)
     assert.equal(manifest.stagingCommitSha, sha)
-    assert.equal(new Set(manifest.captures.map((c) => `${c.pageKey}|${c.width}|${c.requestedTheme}`)).size, 44)
+    assert.equal(new Set(manifest.captures.map((c) => `${c.pageKey}|${c.width}|${c.requestedTheme}`)).size, 48)
   } finally {
     if (savedSha === undefined) delete process.env.STAGING_COMMIT_SHA
     else process.env.STAGING_COMMIT_SHA = savedSha
@@ -1460,16 +1465,16 @@ test('a staging run with no full SHA refuses before any browser context is opene
   }
 })
 
-test('admin coverage starts at /admin and only the admin-dashboard gap is a passing N/A', () => {
+test('admin coverage preserves denial and adds four mandatory dashboard cells', () => {
   const admin = vb.PAGE_SPECS.find((spec) => spec.pageKey === 'signed-in-admin-access')
   assert.equal(admin.routeTemplate, '/admin')
   assert.equal(admin.expectedPaths[0], '/admin')
   assert.ok(admin.expectedPaths.includes('/admin/login'))
-  assert.equal(vb.ADMIN_GAP.pageKey, 'admin-dashboard')
-  assert.equal(vb.ADMIN_GAP.na, true)
-  assert.equal(vb.ADMIN_GAP.fails, false)
+  const dashboard = vb.buildMatrix().filter((entry) => entry.pageKey === 'admin-dashboard')
+  assert.equal(dashboard.length, 4)
+  assert.ok(dashboard.every((entry) => entry.auth === 'admin' && entry.requiresAdminDashboard))
   const manifest = vb.buildManifest()
-  assert.equal(manifest.gaps.filter((gap) => gap.na === true && gap.fails === false).length, 1)
+  assert.equal(manifest.gaps.filter((gap) => gap.na === true && gap.fails === false).length, 0)
 })
 
 test('resolved route validation rejects wrong course, wrong lesson, lesson-less and off-origin finals', () => {
@@ -1868,15 +1873,15 @@ test('current staging excludes exactly the source-gated synthetic previews and k
     '/courses/dmama-haya', '/learn/preview', '/learn/preview/dmama-haya',
     '/login/test', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome',
     '/courses/[slug]/interest', '/learn/[courseId]/survey', '/learn/[courseId]/[lessonId]',
-    '/learn/preview/dmama-haya?step=lesson', '/admin (dashboard)',
+    '/learn/preview/dmama-haya?step=lesson',
   ].sort())
   assert.match(excluded.get('/courses/dmama-haya'), /local development.*explicit local flag.*loopback.*intentionally unavailable/)
   for (const route of ['/learn/preview', '/learn/preview/dmama-haya']) {
     assert.match(excluded.get(route), /requirePrivatePreview.*older tdspace demo service\/host.*current staging is outside/)
   }
   const matrix = vb.buildMatrix()
-  assert.equal(vb.PAGE_SPECS.length, 11)
-  assert.equal(matrix.length, 44)
+  assert.equal(vb.PAGE_SPECS.length, 12)
+  assert.equal(matrix.length, 48)
   for (const route of ['/courses/dmama-haya', '/learn/preview', '/learn/preview/dmama-haya']) {
     assert.equal(matrix.some((entry) => entry.routeTemplate === route), false)
   }
@@ -1911,7 +1916,7 @@ test('generic masks on arbitrary pages reach the only disk write as approved byt
       page.screenshot = async (options) => {
         assert.equal('path' in options, false)
         assert.equal(options.maskColor, '#000000')
-        assert.equal(options.mask.length, 4)
+        assert.equal(options.mask.length, 7)
         return masked
       }
       const capture = await captureFrom({ page, entry: entryFor(pageKey), bytes: null })

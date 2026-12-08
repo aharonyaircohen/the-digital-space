@@ -9,13 +9,15 @@ const crypto = require('node:crypto')
 const zlib = require('node:zlib')
 const { PUBLIC_NAME_MARKERS, captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
+const { loadAdminCredentials, loginAdmin } = require('./visual-baseline-admin.cjs')
+
 const MODE = 'visual-baseline'
 const SCHEMA_VERSION = 1
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const STORAGE_KEY = 'tdspace-preview-theme'
 const COOKIE_NAME = 'tdspace-theme'
 const OUTPUT_DIRNAME = 'baseline'
-const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
+const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login', '/admin/api/users/login'])
 const FORBIDDEN_IDS = ['17530', '17532']
 // Exact public business support mailbox declared in
 // app/(learner)/_components/auth-notices.ts (helpEmail). It is a static product
@@ -104,6 +106,11 @@ const PAGE_SPECS = [
     isAdmin: true,
   },
 
+  {
+    pageKey: 'admin-dashboard', auth: 'admin', routeTemplate: '/admin',
+    reason: 'Read-only dashboard with the separate staging QA admin; credentials and identity stay in memory.',
+    expectedPaths: ['/admin'], requiresAdminDashboard: true,
+  },
 ]
 
 const EXCLUDED_ROUTES = [
@@ -117,16 +124,7 @@ const EXCLUDED_ROUTES = [
   { routeTemplate: '/learn/[courseId]/survey', reason: 'Date-gated form and survey submit path; no survey writes in this baseline.' },
   { routeTemplate: '/learn/[courseId]/[lessonId]', reason: 'Generic text lesson page needs a discovered lesson id and exposes protected media; baseline covers the discovered video lesson query only.' },
   { routeTemplate: '/learn/preview/dmama-haya?step=lesson', reason: 'Alternate synthetic preview step shares the excluded overview requirePrivatePreview service/host gate.' },
-  { routeTemplate: '/admin (dashboard)', reason: 'Needs an admin test account, decision for Kody/Aharon; see the single non-failing N/A gap in the manifest.' },
 ]
-
-const ADMIN_GAP = {
-  pageKey: 'admin-dashboard',
-  status: 'N/A',
-  na: true,
-  fails: false,
-  reason: 'needs an admin test account, decision for Kody/Aharon',
-}
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
@@ -504,6 +502,7 @@ function buildMatrix() {
           requiresVideoDiscovery: spec.requiresVideoDiscovery === true,
           requiresLessonDiscovery: spec.requiresLessonDiscovery === true,
           isAdmin: spec.isAdmin === true,
+          requiresAdminDashboard: spec.requiresAdminDashboard === true,
           width: vp.width,
           height: vp.height,
           isMobile: vp.isMobile,
@@ -537,7 +536,7 @@ function buildManifest({
     commitShaOk: commitShaOk === true,
     screenshotKind: String(screenshotKind),
     pages: buildMatrix(),
-    gaps: [copy(ADMIN_GAP), ...(Array.isArray(gaps) ? gaps.map(copy) : [])],
+    gaps: Array.isArray(gaps) ? gaps.map(copy) : [],
     exclusions: EXCLUDED_ROUTES.map((entry) => ({ routeTemplate: entry.routeTemplate, reason: entry.reason })),
     guard: {
       ownBlocked: Number(guard && guard.ownBlocked) || 0,
@@ -588,6 +587,7 @@ function evaluateCapture({
   adminScreen,
   optionalUnavailable,
   alternateGap,
+  requiresAdminDashboard = false,
 }) {
   const reasons = []
   const expected = Array.isArray(expectedPaths) ? expectedPaths : []
@@ -614,9 +614,12 @@ function evaluateCapture({
   }
   // A documented 401/403 IS the admin denial; a 200/302-rendered admin page must
   // still show the actual access-denied/login screen.
-  if (adminScreen !== undefined) {
+  if (adminScreen !== undefined && !requiresAdminDashboard) {
     const denialStatus = status === 401 || status === 403
     if (!denialStatus && adminScreen !== 'access-denied' && adminScreen !== 'login') reasons.push('admin-screen-unknown')
+  }
+  if (requiresAdminDashboard && (!(status >= 200 && status < 300) || adminScreen !== 'dashboard' || finalPath !== '/admin')) {
+    reasons.push('admin-dashboard-not-authenticated')
   }
   return { ok: reasons.length === 0, reasons, gap }
 }
@@ -1384,7 +1387,8 @@ function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, 
       designColors,
       pii: { unexpectedEmails, renderedEmailCount: emails.length, publicNameRendered },
       identity: { nameDisplayed, matches: nameMatches },
-      adminScreen: denied ? 'access-denied' : loginForm ? 'login' : 'unknown',
+      adminScreen: denied ? 'access-denied' : loginForm ? 'login'
+        : document.querySelector('.dashboard') ? 'dashboard' : 'unknown',
     }
 }
 
@@ -1444,7 +1448,10 @@ function captureReadyInPage(requestedTheme) {
   const root = document.documentElement
   const light = root.hasAttribute('data-light')
   const dark = root.hasAttribute('data-dark')
-  const applied = light !== dark ? (light ? 'light' : 'dark') : root.getAttribute('data-theme')
+  const payloadTheme = root.getAttribute('data-theme')
+  const applied = light !== dark ? (light ? 'light' : 'dark')
+    : ['auto', 'system'].includes(payloadTheme)
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : payloadTheme
   if ((light && dark) || applied !== requestedTheme || document.fonts.status !== 'loaded') return false
   const visible = (el) => {
     const style = window.getComputedStyle(el)
@@ -1475,7 +1482,7 @@ async function waitForCaptureReady(page, requestedTheme, timeout = 15000) {
   }
 }
 
-async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null, readinessTimeout = 15000 }) {
+async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null, readinessTimeout = 15000, sensitiveValues = [] }) {
   await waitForCaptureReady(page, entry.theme, readinessTimeout)
   const snap = await snapshotPage(page, { expectedEmail })
   // Validate the REAL resolved identities in memory first. Redaction below is
@@ -1488,7 +1495,8 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     baseOrigin,
   })
   const preReasons = []
-  if (snap.pii.unexpectedEmails > 0) preReasons.push('unexpected-email-rendered')
+  // Every rendered email, including unexpected identities, requires a live mask.
+  // The shared helper proves the region before returning any bytes.
   // Function scope: the report's screenshot field needs this even when the
   // screenshot preflight refuses capture (screenshot stays null in that case).
   const fileName = `${entry.pageKey}-${entry.width}-${entry.theme}.png`
@@ -1504,6 +1512,8 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
         publicNameRequired: snap.pii.publicNameRendered,
         accountNameRequired: snap.identity.nameDisplayed,
         screenshotBytes,
+        emailRequired: snap.pii.renderedEmailCount > 0 || snap.pii.unexpectedEmails > 0,
+        sensitiveValues,
       })
     } catch {
       if (snap.pii.publicNameRendered) preReasons.push('personal-name-rendered')
@@ -1584,7 +1594,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
   }
 }
 
-async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null }) {
+async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null, sensitiveValues = [] }) {
   let page = null
   let consoleErrorCount = () => 0
   try {
@@ -1600,7 +1610,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     return await buildCapture({
       page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount,
-      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics,
+      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics, sensitiveValues,
     })
   } catch (err) {
     return failureCapture(entry, safeCaptureErrorReason(err))
@@ -1679,7 +1689,8 @@ function finalizeCaptures(captures) {
       horizontalOverflow: capture.horizontalOverflow,
       png: capture.png,
       luminanceDirectionValue: capture.luminanceDirection,
-      adminScreen: spec.isAdmin ? (capture.adminScreen || 'unknown') : undefined,
+      adminScreen: spec.isAdmin || spec.requiresAdminDashboard ? (capture.adminScreen || 'unknown') : undefined,
+      requiresAdminDashboard: spec.requiresAdminDashboard,
       optionalUnavailable: spec.optionalUnavailable,
       alternateGap: spec.alternateGap,
     })
@@ -1704,7 +1715,7 @@ function finalizeCaptures(captures) {
  * Isolated visual baseline case. Every context is closed in finally; the runner
  * closes the browser and writes qa-report.json/qa-log.txt after this returns.
  */
-async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password }) {
+async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials }) {
   const scope = MODE
   const contexts = []
   let captures = []
@@ -1783,6 +1794,8 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
       writeManifest()
       return false
     }
+
+    const adminCredentials = adminCredentialLoader({ target, baseUrl, checkRequest })
 
     for (const vp of VIEWPORTS) {
       for (const theme of THEMES) {
@@ -1884,6 +1897,32 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         } finally {
           if (inCtx) await inCtx.close().catch(() => {})
         }
+
+        // A separate context prevents admin cookies from affecting learner denial.
+        const adminOwner = `admin:${tag}`
+        const adminScope = `${scope}:${adminOwner}`
+        const adminState = createGuardState()
+        let adminCtx = null
+        try {
+          if (!adminCredentials.ok) {
+            setupFailures('admin', vp, theme, adminOwner, adminCredentials.reason)
+          } else {
+            adminCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, adminScope, installNetworkGuard, note, q2b, adminState)
+            contexts.push(adminCtx)
+            guardStates.set(adminOwner, adminState)
+            const identity = await loginAdmin({ ctx: adminCtx, baseOrigin, credentials: adminCredentials,
+              checkRequest, navigateSafely, requestWithSafeRedirects, scope: adminScope, note })
+            for (const entry of groupEntries('admin', vp, theme)) {
+              addCapture(await capturePage({ ctx: adminCtx, entry, baseUrl, baseOrigin,
+                expectedEmail: adminCredentials.email, sensitiveValues: identity.sensitiveValues,
+                outDir, screenshotKind, note, scope: adminScope }), adminOwner)
+            }
+          }
+        } catch {
+          setupFailures('admin', vp, theme, adminOwner, 'admin-login-or-context-refused')
+        } finally {
+          if (adminCtx) await adminCtx.close().catch(() => {})
+        }
       }
     }
 
@@ -1942,7 +1981,6 @@ module.exports = {
   THEMES,
   PAGE_SPECS,
   EXCLUDED_ROUTES,
-  ADMIN_GAP,
   checkRequest,
   isAllowedOrigin,
   isLoopbackOrigin,

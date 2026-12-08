@@ -1178,299 +1178,324 @@
   ],
   "gaps": [
     {
+      "pageKey": "signed-out-home",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-landing",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-course-preview",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=page"
+    },
+    {
+      "pageKey": "signed-out-learn-preview",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-screening",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-in-video-course",
+      "width": 390,
+      "theme": "light",
+      "fails": false,
+      "na": false,
+      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
+    },
+    {
+      "pageKey": "signed-in-account",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unverified-account-display-name"
+    },
+    {
+      "pageKey": "signed-in-admin-access",
+      "width": 390,
+      "theme": "light",
+      "fails": false,
+      "na": false,
+      "reason": "documented-alternate-route: actual-screen=admin-access"
+    },
+    {
+      "pageKey": "signed-in-preview-overview",
+      "width": 390,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-home",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-landing",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-course-preview",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=page"
+    },
+    {
+      "pageKey": "signed-out-learn-preview",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-screening",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-in-video-course",
+      "width": 390,
+      "theme": "dark",
+      "fails": false,
+      "na": false,
+      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
+    },
+    {
+      "pageKey": "signed-in-account",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unverified-account-display-name"
+    },
+    {
+      "pageKey": "signed-in-admin-access",
+      "width": 390,
+      "theme": "dark",
+      "fails": false,
+      "na": false,
+      "reason": "documented-alternate-route: actual-screen=admin-access"
+    },
+    {
+      "pageKey": "signed-in-preview-overview",
+      "width": 390,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-home",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-landing",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-course-preview",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=page"
+    },
+    {
+      "pageKey": "signed-out-learn-preview",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-screening",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-in-video-course",
+      "width": 1280,
+      "theme": "light",
+      "fails": false,
+      "na": false,
+      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
+    },
+    {
+      "pageKey": "signed-in-account",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unverified-account-display-name"
+    },
+    {
+      "pageKey": "signed-in-admin-access",
+      "width": 1280,
+      "theme": "light",
+      "fails": false,
+      "na": false,
+      "reason": "documented-alternate-route: actual-screen=admin-access"
+    },
+    {
+      "pageKey": "signed-in-preview-overview",
+      "width": 1280,
+      "theme": "light",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-home",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-landing",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-out-course-preview",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=page"
+    },
+    {
+      "pageKey": "signed-out-learn-preview",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
+      "pageKey": "signed-out-screening",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": false,
+      "reason": "personal-name-rendered"
+    },
+    {
+      "pageKey": "signed-in-video-course",
+      "width": 1280,
+      "theme": "dark",
+      "fails": false,
+      "na": false,
+      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
+    },
+    {
+      "pageKey": "signed-in-account",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unverified-account-display-name"
+    },
+    {
+      "pageKey": "signed-in-admin-access",
+      "width": 1280,
+      "theme": "dark",
+      "fails": false,
+      "na": false,
+      "reason": "documented-alternate-route: actual-screen=admin-access"
+    },
+    {
+      "pageKey": "signed-in-preview-overview",
+      "width": 1280,
+      "theme": "dark",
+      "fails": true,
+      "na": true,
+      "reason": "unavailable-page: actual-screen=preview"
+    },
+    {
       "pageKey": "admin-dashboard",
-      "status": "N/A",
-      "na": true,
-      "fails": false,
-      "reason": "needs an admin test account, decision for Kody/Aharon"
-    },
-    {
-      "pageKey": "signed-out-home",
       "width": 390,
       "theme": "light",
       "fails": true,
       "na": false,
-      "reason": "personal-name-rendered"
+      "reason": "admin-dashboard-baseline-pending"
     },
     {
-      "pageKey": "signed-out-landing",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-out-course-preview",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=page"
-    },
-    {
-      "pageKey": "signed-out-learn-preview",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-screening",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-in-video-course",
-      "width": 390,
-      "theme": "light",
-      "fails": false,
-      "na": false,
-      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
-    },
-    {
-      "pageKey": "signed-in-account",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unverified-account-display-name"
-    },
-    {
-      "pageKey": "signed-in-admin-access",
-      "width": 390,
-      "theme": "light",
-      "fails": false,
-      "na": false,
-      "reason": "documented-alternate-route: actual-screen=admin-access"
-    },
-    {
-      "pageKey": "signed-in-preview-overview",
-      "width": 390,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-home",
+      "pageKey": "admin-dashboard",
       "width": 390,
       "theme": "dark",
       "fails": true,
       "na": false,
-      "reason": "personal-name-rendered"
+      "reason": "admin-dashboard-baseline-pending"
     },
     {
-      "pageKey": "signed-out-landing",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-out-course-preview",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=page"
-    },
-    {
-      "pageKey": "signed-out-learn-preview",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-screening",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-in-video-course",
-      "width": 390,
-      "theme": "dark",
-      "fails": false,
-      "na": false,
-      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
-    },
-    {
-      "pageKey": "signed-in-account",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unverified-account-display-name"
-    },
-    {
-      "pageKey": "signed-in-admin-access",
-      "width": 390,
-      "theme": "dark",
-      "fails": false,
-      "na": false,
-      "reason": "documented-alternate-route: actual-screen=admin-access"
-    },
-    {
-      "pageKey": "signed-in-preview-overview",
-      "width": 390,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-home",
+      "pageKey": "admin-dashboard",
       "width": 1280,
       "theme": "light",
       "fails": true,
       "na": false,
-      "reason": "personal-name-rendered"
+      "reason": "admin-dashboard-baseline-pending"
     },
     {
-      "pageKey": "signed-out-landing",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-out-course-preview",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=page"
-    },
-    {
-      "pageKey": "signed-out-learn-preview",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-screening",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-in-video-course",
-      "width": 1280,
-      "theme": "light",
-      "fails": false,
-      "na": false,
-      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
-    },
-    {
-      "pageKey": "signed-in-account",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unverified-account-display-name"
-    },
-    {
-      "pageKey": "signed-in-admin-access",
-      "width": 1280,
-      "theme": "light",
-      "fails": false,
-      "na": false,
-      "reason": "documented-alternate-route: actual-screen=admin-access"
-    },
-    {
-      "pageKey": "signed-in-preview-overview",
-      "width": 1280,
-      "theme": "light",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-home",
+      "pageKey": "admin-dashboard",
       "width": 1280,
       "theme": "dark",
       "fails": true,
       "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-out-landing",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-out-course-preview",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=page"
-    },
-    {
-      "pageKey": "signed-out-learn-preview",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
-    },
-    {
-      "pageKey": "signed-out-screening",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": false,
-      "reason": "personal-name-rendered"
-    },
-    {
-      "pageKey": "signed-in-video-course",
-      "width": 1280,
-      "theme": "dark",
-      "fails": false,
-      "na": false,
-      "reason": "video-hydration-lesson-rewrite: actual-screen=learner"
-    },
-    {
-      "pageKey": "signed-in-account",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unverified-account-display-name"
-    },
-    {
-      "pageKey": "signed-in-admin-access",
-      "width": 1280,
-      "theme": "dark",
-      "fails": false,
-      "na": false,
-      "reason": "documented-alternate-route: actual-screen=admin-access"
-    },
-    {
-      "pageKey": "signed-in-preview-overview",
-      "width": 1280,
-      "theme": "dark",
-      "fails": true,
-      "na": true,
-      "reason": "unavailable-page: actual-screen=preview"
+      "reason": "admin-dashboard-baseline-pending"
     }
   ],
   "exclusions": [
@@ -1505,10 +1530,6 @@
     {
       "routeTemplate": "/learn/preview/dmama-haya?step=lesson",
       "reason": "Alternate step branch of the captured overview; no separate baseline page."
-    },
-    {
-      "routeTemplate": "/admin (dashboard)",
-      "reason": "Needs an admin test account, decision for Kody/Aharon; see the single non-failing N/A gap in the manifest."
     }
   ],
   "guard": {
@@ -19626,5 +19647,88 @@
       ],
       "gap": "unavailable-page: actual-screen=preview"
     }
-  ]
+  ],
+  "pendingCaptures": [
+    {
+      "pageKey": "admin-dashboard",
+      "auth": "admin",
+      "reason": "Read-only dashboard with the separate staging QA admin; credentials and identity stay in memory.",
+      "routeTemplate": "/admin",
+      "expectedPaths": [
+        "/admin"
+      ],
+      "alternateGap": null,
+      "optionalUnavailable": false,
+      "requiresVideoDiscovery": false,
+      "requiresLessonDiscovery": false,
+      "isAdmin": false,
+      "requiresAdminDashboard": true,
+      "width": 390,
+      "height": 844,
+      "isMobile": true,
+      "hasTouch": true,
+      "theme": "light"
+    },
+    {
+      "pageKey": "admin-dashboard",
+      "auth": "admin",
+      "reason": "Read-only dashboard with the separate staging QA admin; credentials and identity stay in memory.",
+      "routeTemplate": "/admin",
+      "expectedPaths": [
+        "/admin"
+      ],
+      "alternateGap": null,
+      "optionalUnavailable": false,
+      "requiresVideoDiscovery": false,
+      "requiresLessonDiscovery": false,
+      "isAdmin": false,
+      "requiresAdminDashboard": true,
+      "width": 390,
+      "height": 844,
+      "isMobile": true,
+      "hasTouch": true,
+      "theme": "dark"
+    },
+    {
+      "pageKey": "admin-dashboard",
+      "auth": "admin",
+      "reason": "Read-only dashboard with the separate staging QA admin; credentials and identity stay in memory.",
+      "routeTemplate": "/admin",
+      "expectedPaths": [
+        "/admin"
+      ],
+      "alternateGap": null,
+      "optionalUnavailable": false,
+      "requiresVideoDiscovery": false,
+      "requiresLessonDiscovery": false,
+      "isAdmin": false,
+      "requiresAdminDashboard": true,
+      "width": 1280,
+      "height": 800,
+      "isMobile": false,
+      "hasTouch": false,
+      "theme": "light"
+    },
+    {
+      "pageKey": "admin-dashboard",
+      "auth": "admin",
+      "reason": "Read-only dashboard with the separate staging QA admin; credentials and identity stay in memory.",
+      "routeTemplate": "/admin",
+      "expectedPaths": [
+        "/admin"
+      ],
+      "alternateGap": null,
+      "optionalUnavailable": false,
+      "requiresVideoDiscovery": false,
+      "requiresLessonDiscovery": false,
+      "isAdmin": false,
+      "requiresAdminDashboard": true,
+      "width": 1280,
+      "height": 800,
+      "isMobile": false,
+      "hasTouch": false,
+      "theme": "dark"
+    }
+  ],
+  "inventoryNote": "Historical pages/captures and commit metadata are unchanged. Current runtime matrix has 48 mandatory cells; four admin dashboard baselines are pending post-merge staging capture."
 }

@@ -18,6 +18,6 @@ without new staging requests.
 
 The active inventory is 11 pages × 2 widths × 2 themes = 44 cells. Unexpected
 404s on included pages still fail. The admin access outcome stays included;
-the actual admin dashboard is still a separate non-failing account gap.
+the actual admin dashboard now has four mandatory authenticated cells (390/1280, light/dark). The historical captures remain references; pending dashboard inventory is explicit until the next staging baseline.
 Historical step-1 manifest and all PNGs remain unchanged. Future live references
 must be added in a distinct run directory alongside the historical files.

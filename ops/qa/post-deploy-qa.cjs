@@ -963,6 +963,11 @@ async function main() {
         if (method === 'POST' && ALLOWED_POST_PATHS.has(pathname)) {
           return route.continue()
         }
+        if (method === 'POST' && pathname === '/admin/api/users/login' &&
+            target === 'staging' && scope.startsWith('visual-baseline:admin:')) {
+          const { isAllowedOrigin } = require('./visual-baseline.cjs')
+          if (isAllowedOrigin(baseOrigin) && new URL(req.url()).origin === baseOrigin) return route.continue()
+        }
         // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY for registered mock pages on staging
         // Checks: same origin as baseUrl, exact pathname match, and request's page is in the allowed set.
         if (method === 'POST' && pathname === '/api/progress-position') {

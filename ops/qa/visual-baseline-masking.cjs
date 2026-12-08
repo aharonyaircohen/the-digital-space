@@ -33,31 +33,40 @@ function renderedRegions(elements) {
   })
 }
 
-function nameLocators(page) {
+function nameLocators(page, sensitiveValues = []) {
   return [
     page.locator(PUBLIC_NAME_MARKERS.join(', ')),
     page.locator(ACCOUNT_NAME_MARKERS.join(', ')),
     // Preserve the original semantic account-name guard even without test IDs.
     page.locator('h2, p, span').filter({ hasText: /^שם$/ }).locator('xpath=following-sibling::*[1]'),
     page.locator('#learner-mobile-nav-name, [role="menuitem"][aria-disabled="true"], .MuiAvatar-root'),
+    // Semantic identity fields across learner and Payload screens. No route bypass.
+    page.locator('[data-field="name"], [data-field="email"], .account__name, .dashboard__label, .greeting'),
+    page.locator('text=/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/'),
+    // Input values are not matched by text selectors. Mask all editable values,
+    // including autofill and passwords, without inspecting or serializing them.
+    page.locator('input, textarea, [contenteditable="true"]'),
+    ...sensitiveValues.filter((value) => typeof value === 'string' && value.trim())
+      .map((value) => page.locator('text=' + JSON.stringify(value))),
   ]
 }
 
 async function captureMaskedScreenshot(page, options = {}) {
   try {
     if (!options || Object.hasOwn(options, 'path')) throw maskingFailure()
-    const { fullPage = true, publicNameRequired = false, accountNameRequired = false, screenshotBytes = null } = options
-    const masks = nameLocators(page)
+    const { fullPage = true, publicNameRequired = false, accountNameRequired = false, screenshotBytes = null, emailRequired = false, sensitiveValues = [] } = options
+    const masks = nameLocators(page, sensitiveValues)
     const inspect = async () => {
       const groups = await Promise.all(masks.map((locator) => locator.evaluateAll(renderedRegions)))
       if (!groups.every((regions) => validRegions(regions)) ||
           !validRegions(groups[0], publicNameRequired) ||
+          (emailRequired && groups[5].length + groups[6].length === 0) ||
           (accountNameRequired && groups[1].length + groups[2].length === 0)) throw maskingFailure()
       return groups.flat().length
     }
     const count = await inspect()
     // Test buffers are trusted only in fixtures with no detected/required names.
-    if (screenshotBytes !== null && (count || publicNameRequired || accountNameRequired)) throw maskingFailure()
+    if (screenshotBytes !== null && (count || publicNameRequired || accountNameRequired || emailRequired)) throw maskingFailure()
     const bytes = screenshotBytes === null
       ? await page.screenshot({ fullPage, mask: masks, maskColor: MASK_COLOR, animations: 'disabled', timeout: 30000 })
       : screenshotBytes

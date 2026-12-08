@@ -40,7 +40,7 @@ test('all pages use path-free opaque live locator masks, including multiple and 
   assert.equal(page.calls.length, 1)
   assert.equal('path' in page.calls[0], false)
   assert.equal(page.calls[0].maskColor, MASK_COLOR)
-  assert.equal(page.calls[0].mask.length, 4)
+  assert.equal(page.calls[0].mask.length, 7)
   assert.equal(page.calls[0].fullPage, false)
 })
 
