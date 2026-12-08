@@ -38,9 +38,9 @@ test('visual baseline matrix covers every page spec at both viewports and both t
   const keys = new Set(matrix.map((entry) => entry.pageKey))
   for (const key of [
     'signed-out-home', 'signed-out-login', 'signed-out-landing', 'signed-out-consent',
-    'signed-out-course-preview', 'signed-out-learn-preview', 'signed-out-screening',
+    'signed-out-screening',
     'signed-in-learn', 'signed-in-video-course', 'signed-in-video-lesson', 'signed-in-account',
-    'signed-in-purchase-thanks', 'signed-in-admin-access', 'signed-in-preview-overview',
+    'signed-in-purchase-thanks', 'signed-in-admin-access',
   ]) assert.ok(keys.has(key), `missing page ${key}`)
 })
 
@@ -1016,13 +1016,12 @@ test('capture errors keep typed causes without raw messages and unavailable page
   assert.ok(!JSON.stringify(failed).includes('raw secret detail'))
 
   const unavailable = await captureFrom({
-    page: mockPage({ snapshot: makeSnapshot({ finalUrl: STAGING + '/courses/dmama-haya' }) }),
-    entry: entryFor('signed-out-course-preview'),
+    page: mockPage({ snapshot: makeSnapshot({ finalUrl: STAGING + '/courses/masa-banishima' }) }),
+    entry: entryFor('signed-out-landing'),
     response: { status: () => 404 },
   })
   vb.finalizeCaptures([unavailable])
-  assert.ok(unavailable.reasons.includes('unavailable-page'))
-  assert.match(unavailable.gap, /^unavailable-page:/)
+  assert.ok(unavailable.reasons.includes('unexpected-status'))
   assert.equal(unavailable.ok, false)
 })
 
@@ -1155,7 +1154,7 @@ test('a setup failure still produces exactly one failure record per matrix captu
   assert.equal(source.includes('redact(err'), false)
 })
 
-test('a successful mocked staging run emits exactly 56 capture records with the SHA on each', async () => {
+test('a successful mocked staging run emits exactly 44 capture records with the SHA on each', async () => {
   const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
   const savedSha = process.env.STAGING_COMMIT_SHA
   const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
@@ -1262,7 +1261,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
     assert.equal(new Set(records.map((record) => record.name)).size, records.length)
     assert.ok(records.every((record) => record.ok === true))
     assert.ok(manifest)
-    assert.equal(manifest.captures.length, 56)
+    assert.equal(manifest.captures.length, 44)
     assert.equal(manifest.stagingCommitSha, sha)
     assert.ok(manifest.captures.every((capture) => capture.stagingCommitSha === sha))
     assert.ok(manifest.captures.every((capture) => capture.guardBlocked === 0))
@@ -1275,7 +1274,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
   }
 })
 
-test('a second signed-out newPage failure after first capture keeps 56 unique cells and preserves first success', async () => {
+test('a second signed-out newPage failure after first capture keeps 44 unique cells and preserves first success', async () => {
   const sha = 'd7ebe15a2b5d00ddaa25149117e9d9cc6232f402'
   const savedSha = process.env.STAGING_COMMIT_SHA
   const savedFs = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, readFileSync: fs.readFileSync }
@@ -1386,9 +1385,9 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
     })
     assert.equal(ok, false)
     assert.equal(records.length, vb.buildMatrix().length)
-    assert.equal(records.length, 56)
+    assert.equal(records.length, 44)
     const keys = records.map((record) => `${record.raw.pageKey}|${record.raw.width}|${record.raw.requestedTheme}`)
-    assert.equal(new Set(keys).size, 56)
+    assert.equal(new Set(keys).size, 44)
     assert.equal(new Set(records.map((record) => record.name)).size, records.length)
     // First signed-out 390-light capture succeeded and must be preserved (no duplicate/overwrite).
     const first = records.find((record) => record.raw.pageKey === 'signed-out-home' && record.raw.width === 390 && record.raw.requestedTheme === 'light')
@@ -1401,9 +1400,9 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
     assert.notEqual(failed[0].raw.pageKey, 'signed-out-home')
     assert.ok(failed[0].raw.reasons.some((reason) => reason.startsWith('capture-error:generic')))
     assert.ok(manifest)
-    assert.equal(manifest.captures.length, 56)
+    assert.equal(manifest.captures.length, 44)
     assert.equal(manifest.stagingCommitSha, sha)
-    assert.equal(new Set(manifest.captures.map((c) => `${c.pageKey}|${c.width}|${c.requestedTheme}`)).size, 56)
+    assert.equal(new Set(manifest.captures.map((c) => `${c.pageKey}|${c.width}|${c.requestedTheme}`)).size, 44)
   } finally {
     if (savedSha === undefined) delete process.env.STAGING_COMMIT_SHA
     else process.env.STAGING_COMMIT_SHA = savedSha
@@ -1847,4 +1846,42 @@ test('guard forwards request headers in memory to route.fetch and never logs sec
   assert.equal(seen[0].maxRedirects, 0)
   assert.ok(!JSON.stringify(notes).includes('payload-token=secret'))
   assert.ok(!JSON.stringify(notes).includes('secret'))
+})
+
+
+test('current staging excludes exactly the source-gated synthetic previews and keeps every other page active', () => {
+  const excluded = new Map(vb.EXCLUDED_ROUTES.map((entry) => [entry.routeTemplate, entry.reason]))
+  assert.equal(excluded.size, vb.EXCLUDED_ROUTES.length)
+  assert.deepEqual([...excluded.keys()].sort(), [
+    '/courses/dmama-haya', '/learn/preview', '/learn/preview/dmama-haya',
+    '/login/test', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome',
+    '/courses/[slug]/interest', '/learn/[courseId]/survey', '/learn/[courseId]/[lessonId]',
+    '/learn/preview/dmama-haya?step=lesson', '/admin (dashboard)',
+  ].sort())
+  assert.match(excluded.get('/courses/dmama-haya'), /local development.*explicit local flag.*loopback.*intentionally unavailable/)
+  for (const route of ['/learn/preview', '/learn/preview/dmama-haya']) {
+    assert.match(excluded.get(route), /requirePrivatePreview.*older tdspace demo service\/host.*current staging is outside/)
+  }
+  const matrix = vb.buildMatrix()
+  assert.equal(vb.PAGE_SPECS.length, 11)
+  assert.equal(matrix.length, 44)
+  for (const route of ['/courses/dmama-haya', '/learn/preview', '/learn/preview/dmama-haya']) {
+    assert.equal(matrix.some((entry) => entry.routeTemplate === route), false)
+  }
+  const manifest = vb.buildManifest({ captures: [], timestamp: 'synthetic', stagingCommitSha: null })
+  assert.deepEqual(manifest.exclusions, vb.EXCLUDED_ROUTES)
+})
+
+
+test('optional unavailable policy remains a failing explicit gap for callers that request it', () => {
+  const result = vb.evaluateCapture({
+    status: 404, finalPath: '/synthetic-preview', requestedPath: '/synthetic-preview',
+    expectedPaths: ['/synthetic-preview'], appliedTheme: 'light', requestedTheme: 'light',
+    storedTheme: 'light', cookieTheme: 'light', horizontalOverflow: false,
+    png: { ok: true, nonBlank: true }, luminanceDirectionValue: 'light-gt-dark', optionalUnavailable: true,
+  })
+  assert.equal(result.ok, false)
+  assert.ok(result.reasons.includes('unexpected-status'))
+  assert.ok(result.reasons.includes('unavailable-page'))
+  assert.match(result.gap, /^unavailable-page:/)
 })
