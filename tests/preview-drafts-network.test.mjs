@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {sameOriginGet, createPreviewProgressScope, createNetworkGuard} from '../ops/qa/preview-drafts-network.cjs'
 
+import {createPlaybackCaptureClock, normalizeCapturedAt} from '../progress/playback.ts'
+
 const origin = 'https://staging.example.invalid'
 
 test('API helper rejects foreign and credential-bearing destinations before touching the authenticated client', async () => {
@@ -114,4 +116,23 @@ test('existing staging mock position permission cannot grant preview action writ
       continue: () => {actual = 'allow'}, abort: () => {actual = 'block'}})
     assert.equal(actual, expected)
   }
+})
+
+test('installed guard accepts actual player capture-clock timestamps and rejects malformed timestamps', async () => {
+  const {scope, page, send} = await guardFixture()
+  const capturedAt = createPlaybackCaptureClock().capture(Date.parse('2026-12-08T19:00:00Z'))
+  assert.equal(typeof capturedAt, 'number')
+  assert.notEqual(normalizeCapturedAt(capturedAt), null)
+  const position = value => ({path: '/api/progress-position',
+    body: {courseId: 3, lessonId: 7, positionSeconds: 4, capturedAt: value}})
+  assert.equal(await send(position(capturedAt)), 'block')
+  await scope.run(page, {courseId: 3, lessonId: 7}, async () => {
+    assert.equal(await send(position(capturedAt)), 'allow')
+    assert.equal(await send(position(normalizeCapturedAt(capturedAt))), 'allow')
+    for (const invalid of [null, true, {}, '', 'bad', NaN, Infinity, -Infinity, 9e15]) {
+      assert.equal(normalizeCapturedAt(invalid), null)
+      assert.equal(await send(position(invalid)), 'block')
+    }
+  })
+  assert.equal(await send(position(capturedAt)), 'block')
 })

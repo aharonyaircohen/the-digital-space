@@ -44,8 +44,11 @@ function createPreviewProgressScope({baseUrl, target}) {
         if (body.courseId !== fixture.courseId || body.lessonId !== fixture.lessonId) return false
         // The module views a lesson; it never completes/undoes lessons or surveys.
         if (url.pathname === '/api/progress-action') return body.action === 'view'
+        // The player capture clock sends epoch milliseconds; the endpoint also accepts ISO strings.
+        const capturedMillis = typeof body.capturedAt === 'number' ? body.capturedAt :
+          typeof body.capturedAt === 'string' ? Date.parse(body.capturedAt) : NaN
         return Number.isInteger(body.positionSeconds) && body.positionSeconds >= 0 &&
-          typeof body.capturedAt === 'string' && Number.isFinite(Date.parse(body.capturedAt))
+          Number.isFinite(capturedMillis) && Number.isFinite(new Date(capturedMillis).getTime())
       } catch { return false }
     },
   }

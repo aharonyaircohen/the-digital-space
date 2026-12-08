@@ -3,7 +3,8 @@ import test from 'node:test'
 import {EventEmitter} from 'node:events'
 import {runInNewContext} from 'node:vm'
 import {runPreviewDrafts, checkPublicExclusions} from '../ops/qa/preview-drafts.cjs'
-import {createPreviewProgressScope} from '../ops/qa/preview-drafts-network.cjs'
+import {createPlaybackCaptureClock} from '../progress/playback.ts'
+import {createNetworkGuard, createPreviewProgressScope} from '../ops/qa/preview-drafts-network.cjs'
 import {withProgressResponse} from '../ops/qa/preview-drafts-playback.cjs'
 
 const origin = 'https://staging.example.invalid'
@@ -19,9 +20,14 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
   let authenticatedPage
   const browser = {newContext: async () => {
     const anonymous = contexts.length > 0
-    const context = {closed: false, close: async () => {context.closed = true}, newPage: async () => page}
-    const emitProgress = (path, body, data = {}) => {
-      const req = {method: () => 'POST', url: () => origin + path, postDataJSON: () => body}
+    let routeHandler
+    const captureClock = createPlaybackCaptureClock()
+    const context = {route: async (pattern, handler) => {routeHandler = handler}, closed: false, close: async () => {context.closed = true}, newPage: async () => page}
+    const emitProgress = async (path, body, data = {}) => {
+      const req = {frame: () => ({page: () => page}), method: () => 'POST', url: () => origin + path, postDataJSON: () => body}
+      let allowed = false
+      await routeHandler({request: () => req, continue: () => {allowed = true}, abort: () => {}})
+      assert.equal(allowed, true, `Representative player request blocked: ${path}`)
       page.emit('response', {...response(path.endsWith('position') ? saveStatus : 200, data), request: () => req})
     }
     const frame = {
@@ -36,7 +42,7 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
         if (!video.paused) video.currentTime = Math.max(video.currentTime + 4, 4)
         else {
           persisted = Math.floor(video.currentTime)
-          emitProgress('/api/progress-position', {courseId: 3, lessonId: 7, positionSeconds: persisted}, {lastPositionSeconds: persisted})
+          await emitProgress('/api/progress-position', {courseId: 3, lessonId: 7, positionSeconds: persisted, capturedAt: captureClock.capture(Date.now())}, {lastPositionSeconds: persisted})
         }
       }}),
     }
@@ -44,14 +50,14 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
       context: () => context,
       goto: async url => {
         page.currentUrl = anonymous && url.includes('/learn/') ? origin + '/login' : url
-        if (url.includes('/learn/3') && preview && !anonymous) emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
+        if (url.includes('/learn/3') && preview && !anonymous) await emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
         return response(!preview && url.includes('/learn/3') && !anonymous ? 404 : 200)
       },
       url: () => page.currentUrl,
       reload: async () => {
         active = false
         video = {currentTime: badRestore ? 0 : persisted, paused: true}
-        emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
+        await emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
         return response(200)
       },
       fill: async () => {}, click: async () => {}, waitForURL: async () => {},
@@ -79,8 +85,10 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
     return context
   }}
   const scope = createPreviewProgressScope({baseUrl: origin, target: 'staging'})
+  const install = createNetworkGuard({baseUrl: origin, target: 'staging', previewProgress: scope,
+    allowedProgressPositionPages: new Set(), blocked: []})
   const run = (extra = {}) => runPreviewDrafts({browser, baseUrl: origin, email: 'fixture', password: 'fixture',
-    courseId: '3', courseTitle: title, expectPreview: String(preview), installNetworkGuard: async c => guarded.push(c),
+    courseId: '3', courseTitle: title, expectPreview: String(preview), installNetworkGuard: async (c, label) => {guarded.push(c); await install(c, label)},
     record: row => records.push(row), note: () => {}, withProgress: scope.run, ...extra})
   return {run, records, requests, contexts, guarded, scope, get page() {return authenticatedPage}, get playerClicks() {return playerClicks}}
 }

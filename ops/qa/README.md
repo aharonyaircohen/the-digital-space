@@ -384,3 +384,5 @@ guard decisions, permission cleanup, authenticated/anonymous public exclusions,
 activation/save/reload success and injected player/save/restore failures. Live
 YouTube availability and browser behavior require the separately authorized
 staging rerun; offline stubs do not establish live playback.
+
+The preview progress guard accepts the player capture clock’s numeric epoch-millisecond timestamps and valid date strings, matching the endpoint contract. Offline playback fixtures pass representative view/position requests through the installed guard before returning responses.
