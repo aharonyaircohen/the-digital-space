@@ -1,4 +1,5 @@
 import type { AuthStrategy, Payload } from 'payload'
+import { courseContent, learnerViewer, visibilitySql } from '../content/visibility.ts'
 import { googleConfig } from './google-config.ts'
 import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
 import { resolveLearnerIdentity, type Identity } from './learner-identity.ts'
@@ -60,8 +61,10 @@ export function store(payload: Payload) {
       }
     },
     async canReadCourse(id: number, course: number) {
+      const viewer = await learnerViewer(pool, id)
+      const parameters = [id, course]
       const {rows} = await pool.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.id=$2 AND c.state='published' LIMIT 1`, [id, course])
+        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters}, viewer)} LIMIT 1`, parameters)
       return rows.length > 0
     },
     async revoke(session: string | null) {

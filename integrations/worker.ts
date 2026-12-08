@@ -3,7 +3,7 @@ import { deliverBrevo, type Contact } from './brevo.ts'
 import { deliverGrow } from '../grow/approve.ts'
 import type { GrowApprovalConfig } from '../grow/config.ts'
 import type { BrevoConfig, EventType } from './config.ts'
-import { releasedToLearnersSql } from '../collections/lesson-visibility.ts'
+import { courseContent, lessonContent, systemViewer, visibilitySql } from '../content/visibility.ts'
 
 export const maxAttempts = 8
 export const batchSize = 10
@@ -17,12 +17,16 @@ async function contactFor(db: Connection, event: Event) {
     SELECT email, name, phone, COALESCE(marketing_consent,false) AS consent
     FROM users WHERE id=$1 AND role='learner' AND NOT disabled AND NOT test_user FOR SHARE`, [event.user_id])
   if (!user) return null
+  // System-job visibility: static fragments, no per-user capability binding (empty parameters).
+  const coursePublished = visibilitySql(courseContent, { alias: 'c', parameters: [] }, systemViewer)
+  // Lesson-only progress filter (no independent parent-course state filter) — baseline preserved.
+  const lessonReleased = visibilitySql(lessonContent, { alias: 'l', clock: 'now()', parameters: [] }, systemViewer)
   const {rows: [{courses, progress}]} = await db.query<Pick<Contact, 'courses' | 'progress'>>(`
     SELECT COALESCE((SELECT string_agg(c.title, ', ' ORDER BY c.id)
-      FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published'), '') AS courses,
+      FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.revoked_at IS NULL AND e.user_id=$1 AND ${coursePublished}), '') AS courses,
       COALESCE((100 * count(p.lesson_id) / NULLIF(count(l.id),0))::int, 0) AS progress
     FROM lessons l LEFT JOIN lesson_progress p ON p.lesson_id=l.id AND p.user_id=$1 AND p.status='completed'
-    WHERE l.course_id=$2 AND ${releasedToLearnersSql}`, [event.user_id, event.course_id])
+    WHERE l.course_id=$2 AND ${lessonReleased}`, [event.user_id, event.course_id])
   return {...user, courses, progress}
 }
 

@@ -41,3 +41,15 @@ run(['exec', '--', 'payload', 'run', 'tests/unpaid-consents-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/course-overview-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/lesson-publish-at-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/playback-position-db.ts'])
+run(['exec', '--', 'payload', 'run', 'tests/content-visibility-db.ts'])
+
+// System visibility proof needs an empty DB to avoid unrelated worker processing.
+const systemDatabase = new URL(env.DATABASE_URL)
+const systemName = 'visibility_system_proof'
+execFileSync(path.join(process.env.PG_BIN, 'createdb'), [
+  '-h', systemDatabase.hostname, '-p', systemDatabase.port, '-U', decodeURIComponent(systemDatabase.username), systemName,
+], {stdio: 'inherit', env: {...process.env, PGPASSWORD: decodeURIComponent(systemDatabase.password)}})
+systemDatabase.pathname = '/' + systemName
+const systemEnv = {...env, DATABASE_URL: systemDatabase.href}
+run(['run', 'migrate'], systemEnv)
+run(['exec', '--', 'payload', 'run', 'tests/content-visibility-system-db.ts'], systemEnv)

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lessonIsReleased, learnerReleasedWhere } from '../collections/lesson-visibility.ts'
+import { contentIsVisible, lessonContent, systemViewer, visibilityWhere } from '../content/visibility.ts'
 import { formatLessonPublishAt } from '../app/(payload)/admin/_components/lesson-publish-at-format.ts'
 
 const at = new Date('2026-12-08T19:00:00.000Z')
+
+// Test-local wrappers delegate to the actual central API (no policy reimplementation).
+const lessonIsReleased = (state, publishAt, now) =>
+  contentIsVisible(lessonContent, { state, publishAt }, now, systemViewer)
+const learnerReleasedWhere = (now) => visibilityWhere(lessonContent, now, systemViewer)
 
 test('a published lesson with no publishAt is already released', () => {
   assert.equal(lessonIsReleased('published', null, at), true)
