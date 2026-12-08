@@ -16,7 +16,12 @@ const COOKIE_NAME = 'tdspace-theme'
 const OUTPUT_DIRNAME = 'baseline'
 const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
 const FORBIDDEN_IDS = ['17530', '17532']
-const ADMIN_DISPLAY_NAME = 'demo-viewer'
+// Exact synthetic identity seeded by staging/bootstrap.ts; no substring or wildcard match.
+const DEMO_DISPLAY_NAMES = new Set(['Demo learner'])
+// Public marketing landing renders a real person's name in this marker. We only
+// record that the marker rendered (never the name or the surrounding body text).
+const PUBLIC_NAME_MARKERS = ['.guide-note strong']
+const MAX_REDIRECTS = 5
 const REWRITE_TIMEOUT_MS = 12000
 
 const VIEWPORTS = [
@@ -91,7 +96,7 @@ const PAGE_SPECS = [
   },
   {
     pageKey: 'signed-in-account', auth: 'signed-in', routeTemplate: '/account',
-    reason: 'Read-only account screen; the displayed name must be the demo viewer (no real learner data).',
+    reason: 'Read-only account screen; a displayed name must be the exact synthetic Demo learner (no real learner data).',
     expectedPaths: ['/account'],
     requiresDemoViewerName: true,
   },
@@ -101,9 +106,9 @@ const PAGE_SPECS = [
     expectedPaths: ['/purchase/thanks'],
   },
   {
-    pageKey: 'signed-in-admin-access', auth: 'signed-in', routeTemplate: '/admin/login',
-    reason: 'Actual learner-facing admin access-denied/login screen; no admin credentials and no role changes.',
-    expectedPaths: ['/admin/login', '/admin', '/admin/unauthorized'],
+    pageKey: 'signed-in-admin-access', auth: 'signed-in', routeTemplate: '/admin',
+    reason: 'Start at /admin and capture its actual denial/login outcome; no admin credentials and no role changes.',
+    expectedPaths: ['/admin', '/admin/login', '/admin/unauthorized'],
     isAdmin: true,
   },
   {
@@ -190,10 +195,86 @@ function redactRouteIds(raw) {
   if (!text) return '[redacted]'
   let u
   try { u = new URL(text, 'http://baseline.invalid') } catch { return '[redacted]' }
+  // URL parsing percent-encodes literal template braces; keep {id} templates
+  // byte-for-byte so requested paths match the redacted final path and expectedPaths.
   const pathname = u.pathname
+    .replace(/%7B/gi, '{')
+    .replace(/%7D/gi, '}')
     .replace(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=\/|$)/gi, '/{id}')
   const query = u.searchParams.has('lesson') ? '?lesson={id}' : ''
   return pathname + query
+}
+
+/**
+ * Single classification point for browser requests and manually followed URLs.
+ * Returns null when the request is allowed, otherwise a short stable reason.
+ * Write methods are never allowed here except the exact same-origin login paths.
+ */
+function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS }) {
+  let parsed
+  try { parsed = new URL(String(url == null ? '' : url)) } catch { return 'invalid-url' }
+  if (parsed.username || parsed.password) return 'credentials'
+  if (parsed.origin !== baseOrigin) return 'off-origin'
+  if (isForbiddenLessonPath(parsed.pathname)) return 'forbidden-course'
+  const verb = String(method == null ? 'GET' : method).toUpperCase()
+  if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return null
+  if (verb === 'POST' && allowedPosts instanceof Set && allowedPosts.has(parsed.pathname)) return null
+  return 'write-method'
+}
+
+/** Validates one redirect destination without following it; never returns body text. */
+function validateRedirectTarget({ location, fromUrl, baseOrigin }) {
+  if (location == null || String(location).trim() === '') return { ok: false, reason: 'redirect-without-location' }
+  let target
+  try { target = new URL(String(location), fromUrl) } catch { return { ok: false, reason: 'invalid-redirect-url' } }
+  const reason = classifyRequest({ url: target.href, method: 'GET', baseOrigin })
+  if (reason) return { ok: false, reason: `redirect-${reason}` }
+  return { ok: true, url: target.href }
+}
+
+/**
+ * Read-only GET resolution of a same-origin chain. Every destination is validated
+ * before it is requested; automatic redirects are always disabled (maxRedirects:0).
+ * No write method is ever issued by this helper.
+ */
+async function requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { timeout = 20000, maxRedirects = MAX_REDIRECTS } = {}) {
+  const initial = classifyRequest({ url: rawUrl, method: 'GET', baseOrigin })
+  if (initial) return { ok: false, reason: initial }
+  let current = String(rawUrl)
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    let response
+    try {
+      response = await requestContext.get(current, { timeout, maxRedirects: 0 })
+    } catch {
+      return { ok: false, reason: 'request-failed' }
+    }
+    const status = Number(response && typeof response.status === 'function' ? response.status() : 0) || 0
+    if (status >= 300 && status < 400) {
+      const headers = response && typeof response.headers === 'function' ? (response.headers() || {}) : {}
+      const validated = validateRedirectTarget({ location: headers.location || headers.Location, fromUrl: current, baseOrigin })
+      if (!validated.ok) return { ok: false, reason: validated.reason, status }
+      if (hop === maxRedirects) return { ok: false, reason: 'redirect-chain-too-long', status }
+      current = validated.url
+      continue
+    }
+    return { ok: true, url: current, response, status, redirects: hop }
+  }
+  return { ok: false, reason: 'redirect-chain-too-long' }
+}
+
+/** Stable, typed error causes: no raw messages, but reference/timeout stay diagnosable. */
+function safeCaptureErrorReason(err) {
+  const codes = new Set(['navigation-refused', 'redirect-chain-too-long', 'unresolved-template'])
+  if (err && typeof err === 'object') {
+    const code = String(err.code || '')
+    if (codes.has(code)) return `capture-error:${code}`
+    const name = String(err.name || '')
+    if (name === 'TimeoutError' || /timeout/i.test(name)) return 'capture-error:timeout'
+    if (name === 'ReferenceError') return 'capture-error:reference'
+    if (name === 'TypeError') return 'capture-error:type'
+    if (name === 'Error') return 'capture-error:generic'
+  }
+  return 'capture-error:generic'
 }
 
 function sanitizeTitle(value, expectedEmail) {
@@ -548,13 +629,14 @@ function screenshotKindForEnv(env = process.env) {
   return env && String(env.BASELINE_VIEWPORT_ONLY) === '1' ? 'viewport' : 'fullPage'
 }
 
-async function readStagingCommitSha(ctx, baseUrl) {
+async function readStagingCommitSha(ctx, baseUrl, baseOrigin) {
   const fromEnv = String(process.env.STAGING_COMMIT_SHA || '').trim()
   if (fromEnv) return { sha: fromEnv.slice(0, 100), source: 'env' }
   try {
-    const res = await ctx.request.get(baseUrl + '/api/health', { timeout: 20000 })
-    if (res && res.ok()) {
-      const body = await res.json()
+    // Health GET must never auto-follow a redirect; the helper validates every hop.
+    const resolved = await requestWithSafeRedirects(ctx.request, baseUrl + '/api/health', baseOrigin)
+    if (resolved.ok && resolved.response && resolved.response.ok()) {
+      const body = await resolved.response.json()
       const candidate = body && (body.commitSha || body.commit || body.sha || body.gitCommit || body.buildCommit)
       if (typeof candidate === 'string' && candidate.trim()) return { sha: candidate.trim().slice(0, 100), source: 'health' }
     }
@@ -562,9 +644,24 @@ async function readStagingCommitSha(ctx, baseUrl) {
   return { sha: null, source: 'unavailable' }
 }
 
+/** Resolve the chain first, then navigate only to the approved same-origin URL. */
+async function navigateSafely(page, requestContext, rawUrl, baseOrigin, scope, note, timeout = 90000) {
+  const resolved = await requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { timeout })
+  if (!resolved.ok) {
+    note(`[${scope}] navigation refused ${resolved.reason} ${redactRouteIds(rawUrl)}`)
+    const err = new Error('navigation refused')
+    err.code = 'navigation-refused'
+    throw err
+  }
+  return page.goto(resolved.url, { waitUntil: 'load', timeout })
+}
+
 async function installBaselineGuard(ctx, scope, baseOrigin, note) {
-  // Last-added route runs first; fallback keeps the runner's guard intact.
-  await ctx.route('**/*', (route) => {
+  // The shared runner guard stays installed and unchanged. This guard is added
+  // last so it runs first: it fetches with redirects disabled and fulfills only
+  // responses whose redirect destinations have been validated. No redirect is
+  // ever forwarded unchecked, including subresource redirects.
+  await ctx.route('**/*', async (route) => {
     const req = route.request()
     let url
     try { url = new URL(req.url()) } catch {
@@ -572,18 +669,43 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note) {
       return route.abort()
     }
     const method = String(req.method() || 'GET').toUpperCase()
-    let reason = null
-    if (url.username || url.password) reason = 'credentials'
-    else if (url.origin !== baseOrigin) reason = 'off-origin'
-    else if (isForbiddenLessonPath(url.pathname)) reason = 'forbidden-course'
-    else if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') reason = null
-    else if (method === 'POST' && LOGIN_POSTS.has(url.pathname)) reason = null
-    else reason = 'write-method'
+    const reason = classifyRequest({ url: url.href, method, baseOrigin })
     if (reason) {
       note(`[${scope}] guard blocked ${reason} ${redactRouteIds(url.href)}`)
       return route.abort()
     }
-    return route.fallback()
+    try {
+      const response = await route.fetch({ maxRedirects: 0, timeout: 30000 })
+      const status = Number(response.status()) || 0
+      if (status >= 300 && status < 400) {
+        const headers = { ...(response.headers() || {}) }
+        const location = headers.location || headers.Location
+        if (method === 'POST') {
+          // Only the exact same-origin login POST may write. Validate its Location
+          // before forwarding it; the browser's follow-up GET is guarded anew.
+          const checked = validateRedirectTarget({ location, fromUrl: url.href, baseOrigin })
+          if (!checked.ok) {
+            note(`[${scope}] guard blocked ${checked.reason} ${redactRouteIds(url.href)}`)
+            return route.abort()
+          }
+          return route.fulfill({ response })
+        }
+        // GET/HEAD/OPTIONS: resolve the whole chain read-only and rewrite the
+        // Location to the approved final URL so no later hop can leave origin.
+        const resolved = await requestWithSafeRedirects(ctx.request, new URL(location || url.href, url.href).href, baseOrigin)
+        if (!resolved.ok) {
+          note(`[${scope}] guard blocked ${resolved.reason} ${redactRouteIds(url.href)}`)
+          return route.abort()
+        }
+        headers.location = resolved.url
+        delete headers.Location
+        return route.fulfill({ status, headers, body: await response.body() })
+      }
+      return route.fulfill({ response })
+    } catch {
+      // Typed abort only; never log a raw error or response body.
+      return route.abort()
+    }
   })
 }
 
@@ -596,22 +718,28 @@ async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope,
     hasTouch: vp.hasTouch,
     serviceWorkers: 'block',
   })
-  await installNetworkGuard(ctx, scope)
-  await ctx.addInitScript((choice) => {
-    try { window.localStorage.setItem('tdspace-preview-theme', choice) } catch {}
-  }, theme)
-  await ctx.addCookies([{
-    name: COOKIE_NAME,
-    value: theme,
-    url: baseUrl + '/',
-    path: '/',
-    sameSite: 'Lax',
-    secure: String(baseOrigin).startsWith('https:'),
-  }])
-  // T12/card discovery: reuse the pure picker and its in-page snapshot collector.
-  await ctx.addInitScript(`window.Q2B_pickVideoCourse = ${q2b.Q2B_pickVideoCourse.toString()}`)
-  await installBaselineGuard(ctx, scope, baseOrigin, note)
-  return ctx
+  try {
+    await installNetworkGuard(ctx, scope)
+    await ctx.addInitScript((choice) => {
+      try { window.localStorage.setItem('tdspace-preview-theme', choice) } catch {}
+    }, theme)
+    // url alone supplies the domain; path with url is mutually exclusive in Playwright.
+    await ctx.addCookies([{
+      name: COOKIE_NAME,
+      value: theme,
+      url: baseUrl + '/',
+      sameSite: 'Lax',
+      secure: String(baseOrigin).startsWith('https:'),
+    }])
+    // T12/card discovery: reuse the pure picker and its in-page snapshot collector.
+    await ctx.addInitScript(`window.Q2B_pickVideoCourse = ${q2b.Q2B_pickVideoCourse.toString()}`)
+    await installBaselineGuard(ctx, scope, baseOrigin, note)
+    return ctx
+  } catch (err) {
+    // Callers register the context for cleanup only after this returns.
+    await ctx.close().catch(() => {})
+    throw err
+  }
 }
 
 function attachConsoleCount(page) {
@@ -621,8 +749,8 @@ function attachConsoleCount(page) {
   return () => count
 }
 
-async function loginViaRealForm(page, baseUrl, email, password) {
-  await page.goto(baseUrl + '/login?next=/learn', { waitUntil: 'load', timeout: 90000 })
+async function loginViaRealForm(page, requestContext, baseUrl, baseOrigin, email, password, scope, note) {
+  await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
   await page.waitForLoadState('networkidle').catch(() => {})
   await page.fill('input[name=email], input[type=email]', email)
   await page.fill('input[name=password], input[type=password]', password)
@@ -631,8 +759,8 @@ async function loginViaRealForm(page, baseUrl, email, password) {
   await page.waitForLoadState('networkidle').catch(() => {})
 }
 
-async function snapshotPage(page, { expectedEmail }) {
-  return page.evaluate(({ expectedEmail: allowedEmail, cookieName, storageKey, demoName }) => {
+/** In-page probe. Named so tests can serialize and run it in an offline vm with a fake DOM. */
+function snapshotInPage({ expectedEmail: allowedEmail, cookieName, storageKey, demoNames, nameMarkers }) {
     const root = document.documentElement
     const body = document.body
     const style = (el) => el ? window.getComputedStyle(el) : null
@@ -684,9 +812,15 @@ async function snapshotPage(page, { expectedEmail }) {
       const value = siblings[siblings.indexOf(nameLabel) + 1]
       if (value && value.children.length === 0 && visible(value)) {
         nameDisplayed = true
-        nameMatches = (value.textContent || '').trim() === demoName
+        nameMatches = Array.isArray(demoNames) && demoNames.includes((value.textContent || '').trim())
       }
     }
+    // Public-name preflight: record only whether the marker rendered, never its
+    // text or the surrounding marketing body. Any known public-name marker stops
+    // the screenshot; the UI is never masked, hidden or altered.
+    const publicNameRendered = (Array.isArray(nameMarkers) ? nameMarkers : []).some((selector) =>
+      Array.from(document.querySelectorAll(selector)).some((el) =>
+        visible(el) && String(el.textContent || '').trim().length > 0))
     const bodyStyle = style(body)
     const denied = Array.from(document.querySelectorAll('h1, p')).some((el) =>
       el.children.length === 0 && visible(el) && (el.textContent || '').includes('אין לך הרשאת ניהול'))
@@ -705,11 +839,20 @@ async function snapshotPage(page, { expectedEmail }) {
       bodyTextColor: String(bodyStyle?.color || ''),
       backgroundChain: backgrounds.slice(0, 8),
       designColors,
-      pii: { unexpectedEmails, renderedEmailCount: emails.length },
+      pii: { unexpectedEmails, renderedEmailCount: emails.length, publicNameRendered },
       identity: { nameDisplayed, matches: nameMatches },
       adminScreen: denied ? 'access-denied' : loginForm ? 'login' : 'unknown',
     }
-  }, { expectedEmail, cookieName: COOKIE_NAME, storageKey: STORAGE_KEY, demoName: ADMIN_DISPLAY_NAME })
+}
+
+async function snapshotPage(page, { expectedEmail }) {
+  return page.evaluate(snapshotInPage, {
+    expectedEmail,
+    cookieName: COOKIE_NAME,
+    storageKey: STORAGE_KEY,
+    demoNames: Array.from(DEMO_DISPLAY_NAMES),
+    nameMarkers: [...PUBLIC_NAME_MARKERS],
+  })
 }
 
 function failureCapture(entry, reason) {
@@ -717,7 +860,7 @@ function failureCapture(entry, reason) {
     pageKey: entry.pageKey,
     reason: entry.reason,
     auth: entry.auth,
-    routeTemplate: entry.routeTemplate,
+    routeTemplate: redactRouteIds(entry.routeTemplate),
     requestedPath: redactRouteIds(entry.routeTemplate),
     finalPath: '[not-navigated]',
     status: null,
@@ -741,25 +884,32 @@ function failureCapture(entry, reason) {
     luminance: null,
     luminanceDirection: null,
     ok: false,
+    preReasons: [reason],
     reasons: [reason],
-    gap: null,
+    gap: reason,
   }
 }
 
-async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b }) {
+async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null }) {
   const snap = await snapshotPage(page, { expectedEmail })
   const preReasons = []
   if (snap.pii.unexpectedEmails > 0) preReasons.push('unexpected-email-rendered')
+  if (snap.pii.publicNameRendered) preReasons.push('personal-name-rendered')
   if (entry.requiresDemoViewerName && snap.identity.nameDisplayed && !snap.identity.matches) {
     preReasons.push('demo-viewer-name-mismatch')
   }
+  // Function scope: the report's screenshot field needs this even when the
+  // screenshot preflight refuses capture (screenshot stays null in that case).
+  const fileName = `${entry.pageKey}-${entry.width}-${entry.theme}.png`
+  const relative = path.posix.join(OUTPUT_DIRNAME, fileName)
   let png = null
   if (!preReasons.length) {
-    const fileName = `${entry.pageKey}-${entry.width}-${entry.theme}.png`
-    const relative = path.posix.join(OUTPUT_DIRNAME, fileName)
     const absolute = path.join(outDir, OUTPUT_DIRNAME, fileName)
-    await page.screenshot({ path: absolute, fullPage: screenshotKind === 'fullPage' })
-    const bytes = fs.readFileSync(absolute)
+    let bytes = screenshotBytes
+    if (!Buffer.isBuffer(bytes)) {
+      await page.screenshot({ path: absolute, fullPage: screenshotKind === 'fullPage' })
+      bytes = fs.readFileSync(absolute)
+    }
     const decoded = inspectPng(bytes)
     png = {
       sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
@@ -768,7 +918,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
       height: decoded.height,
       distinctColors: decoded.distinctColors,
       sampleCount: decoded.sampleCount,
-      decodeOk: decoded.ok,
+      ok: decoded.ok,
       nonBlank: decoded.nonBlank,
       decodeReason: decoded.reason || null,
     }
@@ -784,11 +934,13 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     pageKey: entry.pageKey,
     reason: entry.reason,
     auth: entry.auth,
-    routeTemplate: entry.routeTemplate,
+    routeTemplate: redactRouteIds(entry.routeTemplate),
     requestedPath: redactRouteIds(entry.routeTemplate),
     finalPath: redactRouteIds(snap.finalUrl),
     status: response ? response.status() : null,
     requestedTheme: entry.theme,
+    width: entry.width,
+    height: entry.height,
     appliedTheme: snap.applied,
     colorScheme: snap.colorScheme,
     storedTheme: snap.stored,
@@ -799,7 +951,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     scrollHeight: snap.scrollHeight,
     scrollWidth: snap.scrollWidth,
     clientWidth: snap.clientWidth,
-    horizontalOverflow: snap.scrollWidth > snap.clientWidth + 1,
+    horizontalOverflow: snap.scrollWidth > snap.clientWidth,
     bodyBackground: snap.bodyBackground,
     bodyTextColor: snap.bodyTextColor,
     designColors: snap.designColors,
@@ -819,38 +971,49 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
   }
 }
 
-async function capturePage({ ctx, entry, baseUrl, expectedEmail, outDir, screenshotKind, note, scope }) {
+async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null }) {
   const page = await ctx.newPage()
   const consoleErrorCount = attachConsoleCount(page)
   try {
-    const response = await page.goto(baseUrl + entry.routeTemplate, { waitUntil: 'load', timeout: 90000 })
+    const target = entry.navigateUrl || baseUrl + entry.routeTemplate
+    if (/\{[^{}]+\}/.test(target)) {
+      const err = new Error('unresolved route template')
+      err.code = 'unresolved-template'
+      throw err
+    }
+    const response = await navigateSafely(page, ctx.request, target, baseOrigin, scope, note)
     await page.waitForLoadState('networkidle').catch(() => {})
     return await buildCapture({
       page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount,
-      q2b: require('./q2-focus-rings.cjs'), note,
+      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes,
     })
   } catch (err) {
-    return failureCapture(entry, `capture-error:${err && err.code ? err.code : 'generic'}`)
+    return failureCapture(entry, safeCaptureErrorReason(err))
   } finally {
     await page.close().catch(() => {})
   }
 }
 
-async function discoverVideoAndLesson(ctx, entry, baseUrl, expectedEmail, outDir, screenshotKind, note, scope) {
+async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null) {
   const page = await ctx.newPage()
   const consoleErrorCount = attachConsoleCount(page)
   try {
-    const response = await page.goto(baseUrl + entry.routeTemplate, { waitUntil: 'load', timeout: 90000 })
+    // Discover on the actual library page; never navigate a literal /learn/{id}.
+    await navigateSafely(page, ctx.request, new URL('/learn', baseOrigin).href, baseOrigin, scope, note)
     await page.waitForLoadState('networkidle').catch(() => {})
     const q2b = require('./q2-focus-rings.cjs')
     const picked = await page.evaluate(q2b.Q2B_discoverVideoCourse, {
-      origin: new URL(page.url()).origin,
+      origin: baseOrigin,
       forbiddenIds: FORBIDDEN_IDS,
     }).catch(() => null)
     if (!picked || !/^\d+$/.test(String(picked.id)) || isForbiddenLessonPath(`/learn/${picked.id}`)) {
       return { capture: failureCapture(entry, 'no-video-course-discovered'), videoId: null, lesson: null }
     }
-    // Real navigation rewrite only: no play click, no progress write.
+    // Navigate only to the validated discovered course. Real rewrite only: no
+    // play/resume click and no progress write.
+    const courseUrl = new URL(`/learn/${picked.id}`, baseOrigin).href
+    const response = await navigateSafely(page, ctx.request, courseUrl, baseOrigin, scope, note)
+    await page.waitForLoadState('networkidle').catch(() => {})
     const deadline = Date.now() + REWRITE_TIMEOUT_MS
     let lesson = null
     while (Date.now() < deadline) {
@@ -859,12 +1022,12 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, expectedEmail, outDir
       await page.waitForTimeout(200)
     }
     const capture = await buildCapture({
-      page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b,
+      page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes,
     })
     capture.discoveredVideo = { source: picked.source, forbidden: false }
     return { capture, videoId: picked.id, lesson }
   } catch (err) {
-    return { capture: failureCapture(entry, `capture-error:${err && err.code ? err.code : 'generic'}`), videoId: null, lesson: null }
+    return { capture: failureCapture(entry, safeCaptureErrorReason(err)), videoId: null, lesson: null }
   } finally {
     await page.close().catch(() => {})
   }
@@ -873,8 +1036,8 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, expectedEmail, outDir
 function finalizeCaptures(captures) {
   for (const pageKey of Array.from(new Set(captures.map((c) => c.pageKey)))) {
     for (const vp of VIEWPORTS) {
-      const light = captures.find((c) => c.pageKey === pageKey && c.width === vp.width && c.theme === 'light')
-      const dark = captures.find((c) => c.pageKey === pageKey && c.width === vp.width && c.theme === 'dark')
+      const light = captures.find((c) => c.pageKey === pageKey && c.width === vp.width && c.requestedTheme === 'light')
+      const dark = captures.find((c) => c.pageKey === pageKey && c.width === vp.width && c.requestedTheme === 'dark')
       const direction = light && dark ? luminanceDirection(light.luminance, dark.luminance) : null
       for (const capture of [light, dark].filter(Boolean)) {
         capture.luminanceDirection = direction
@@ -900,8 +1063,12 @@ function finalizeCaptures(captures) {
       optionalUnavailable: spec.optionalUnavailable,
       alternateGap: spec.alternateGap,
     })
-    capture.reasons = [...(capture.preReasons || []), ...evaluated.reasons]
-    capture.gap = evaluated.gap
+    const preserved = Array.isArray(capture.preReasons) ? [...capture.preReasons] : []
+    const preflightGap = preserved.find((reason) => reason === 'personal-name-rendered' || reason === 'unexpected-email-rendered')
+    capture.reasons = [...preserved, ...evaluated.reasons]
+    // Original failure reasons survive finalization; preflight and navigation
+    // failures get an explicit failing gap instead of being silently replaced.
+    capture.gap = preflightGap || (capture.status === null && preserved.length ? preserved[0] : evaluated.gap)
     capture.ok = capture.reasons.length === 0
     delete capture.preReasons
     delete capture.discoveredVideo
@@ -949,7 +1116,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     fs.mkdirSync(path.join(outDir, OUTPUT_DIRNAME), { recursive: true })
     const firstCtx = await browser.newContext({ serviceWorkers: 'block' })
     contexts.push(firstCtx)
-    commit = await readStagingCommitSha(firstCtx, baseUrl)
+    commit = await readStagingCommitSha(firstCtx, baseUrl, baseOrigin)
 
     for (const vp of VIEWPORTS) {
       for (const theme of THEMES) {
@@ -960,7 +1127,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         contexts.push(outCtx)
         try {
           for (const entry of buildMatrix().filter((item) => item.auth === 'signed-out' && item.width === vp.width && item.theme === theme)) {
-            captures.push(await capturePage({ ctx: outCtx, entry, baseUrl, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }))
+            captures.push(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }))
           }
         } catch (err) {
           record({ scope, name: `signed-out pass ${tag}`, ok: false, detail: redact(err && err.message ? err.message : String(err)) })
@@ -975,7 +1142,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         try {
           const loginPage = await inCtx.newPage()
           try {
-            await loginViaRealForm(loginPage, baseUrl, email, password)
+            await loginViaRealForm(loginPage, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note)
           } finally {
             await loginPage.close().catch(() => {})
           }
@@ -983,7 +1150,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           let lesson = null
           for (const entry of buildMatrix().filter((item) => item.auth === 'signed-in' && item.width === vp.width && item.theme === theme)) {
             if (entry.requiresVideoDiscovery) {
-              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, email, outDir, screenshotKind, note, inScope)
+              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, baseOrigin, email, outDir, screenshotKind, note, inScope)
               captures.push(result.capture)
               videoId = result.videoId
               lesson = result.lesson
@@ -996,16 +1163,22 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
                 captures.push(failureCapture(entry, videoId ? 'no-lesson-discovered' : 'no-video-course-discovered'))
                 gaps.push({ pageKey: entry.pageKey, width: entry.width, theme: entry.theme, na: true, fails: true, reason: videoId ? 'no-lesson-discovered' : 'no-video-course-discovered' })
               } else {
-                captures.push(await capturePage({ ctx: inCtx, entry: { ...entry, routeTemplate: `/learn/${videoId}?lesson=${lesson}` }, baseUrl, expectedEmail: email, outDir, screenshotKind, note, scope: inScope }))
+                // Keep the serialized route a redacted template; the resolved ids
+                // exist only in navigateUrl and are never written to metadata.
+                captures.push(await capturePage({
+                  ctx: inCtx,
+                  entry: { ...entry, routeTemplate: '/learn/{id}?lesson={id}', navigateUrl: `${baseOrigin}/learn/${videoId}?lesson=${lesson}` },
+                  baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope,
+                }))
               }
               continue
             }
-            captures.push(await capturePage({ ctx: inCtx, entry, baseUrl, expectedEmail: email, outDir, screenshotKind, note, scope: inScope }))
+            captures.push(await capturePage({ ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope }))
           }
         } catch (err) {
           record({ scope, name: `signed-in pass ${tag}`, ok: false, detail: redact(err && err.message ? err.message : String(err)) })
           for (const entry of buildMatrix().filter((item) => item.auth === 'signed-in' && item.width === vp.width && item.theme === theme)) {
-            if (!captures.some((c) => c.pageKey === entry.pageKey && c.width === entry.width && c.theme === entry.theme)) {
+            if (!captures.some((c) => c.pageKey === entry.pageKey && c.width === entry.width && c.requestedTheme === entry.theme)) {
               captures.push(failureCapture(entry, 'signed-in-pass-error'))
             }
           }
@@ -1018,7 +1191,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     finalizeCaptures(captures)
     for (const capture of captures) {
       if (capture.gap) gaps.push({
-        pageKey: capture.pageKey, width: capture.width, theme: capture.theme,
+        pageKey: capture.pageKey, width: capture.width, theme: capture.requestedTheme,
         fails: !capture.ok,
         na: capture.gap.startsWith('unavailable-page'),
         reason: capture.gap,
@@ -1028,7 +1201,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     for (const capture of captures) {
       record({
         scope,
-        name: `${capture.pageKey} ${capture.width}-${capture.theme}`,
+        name: `${capture.pageKey} ${capture.width}-${capture.requestedTheme}`,
         ok: capture.ok,
         detail: `status=${capture.status} requested=${capture.requestedPath} final=${capture.finalPath} theme=${capture.requestedTheme}/${capture.appliedTheme} overflow=${capture.horizontalOverflow} nonblank=${capture.png ? capture.png.nonBlank : false} lum=${capture.luminance == null ? 'none' : capture.luminance.toFixed(4)}${capture.reasons.length ? ` reasons=${capture.reasons.join(',')}` : ''}${capture.gap ? ` gap=${capture.gap}` : ''}`,
         shot: capture.screenshot,
@@ -1055,6 +1228,10 @@ module.exports = {
   STORAGE_KEY,
   COOKIE_NAME,
   FORBIDDEN_IDS,
+  LOGIN_POSTS,
+  DEMO_DISPLAY_NAMES,
+  PUBLIC_NAME_MARKERS,
+  MAX_REDIRECTS,
   VIEWPORTS,
   THEMES,
   PAGE_SPECS,
@@ -1066,6 +1243,11 @@ module.exports = {
   isForbiddenLessonPath,
   requiresStagingTarget,
   redactRouteIds,
+  classifyRequest,
+  validateRedirectTarget,
+  requestWithSafeRedirects,
+  navigateSafely,
+  safeCaptureErrorReason,
   sanitizeTitle,
   screenFromPath,
   luminanceDirection,
@@ -1079,5 +1261,16 @@ module.exports = {
   inspectPng,
   encodePngForTest,
   screenshotKindForEnv,
+  readStagingCommitSha,
+  installBaselineGuard,
+  initThemedContext,
+  loginViaRealForm,
+  snapshotInPage,
+  snapshotPage,
+  failureCapture,
+  buildCapture,
+  capturePage,
+  discoverVideoAndLesson,
+  finalizeCaptures,
   runVisualBaselineCase,
 }
