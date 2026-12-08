@@ -1,7 +1,7 @@
 import { readLearnerSurvey } from '../surveys/postgres'
 import { youtubeVideoId } from '../collections/youtube-url'
 import { inTransaction, type Pool } from '../database/transaction'
-import { courseContent, learnerViewer, lessonContent, visibilitySql } from '../content/visibility'
+import { contentIsVisible, courseContent, learnerViewer, lessonContent, systemViewer, visibilitySql } from '../content/visibility'
 import {
   completionEventCandidates, normalizeDurationSeconds, normalizePositionSeconds, summarizeProgress, transitionProgress,
   type ProgressAction, type ProgressStatus,
@@ -111,7 +111,7 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     if (!active.rowCount) return null
     const viewer = await learnerViewer(db, actor.id)
     const grantParameters = [actor.id, courseId]
-    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+    const grant = await db.query<{state: string}>(`SELECT c.state FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
@@ -137,8 +137,9 @@ export async function writeProgress(pool: Pool, actor: {id: number; role: string
     [actor.id, lessonId, next.status, next.firstViewedAt, next.completedAt, next.lastViewedAt, at])
     const summaryRaw = summarizeProgress(lessons, [...progress.filter(row => row.lessonId !== lessonId), {...next, lessonId}])
     const summary = deferred.has(courseId) ? {...summaryRaw, complete: false} : summaryRaw
-    const candidates = completionEventCandidates({userId: actor.id, courseId, lessonId},
-      previous?.status ?? 'not_started', next.status, before.complete, summary.complete)
+    // Preview progress is personal bookkeeping; it must never drive system deliveries.
+    const candidates = contentIsVisible(courseContent, grant.rows[0], new Date(), systemViewer) ? completionEventCandidates({userId: actor.id, courseId, lessonId},
+      previous?.status ?? 'not_started', next.status, before.complete, summary.complete) : []
     const insertedTypes = new Set<string>()
     for (const {type, idempotencyKey} of candidates) {
       const inserted = await db.query<{type: string}>(`
@@ -171,7 +172,7 @@ export async function writePlaybackPosition(
     if (!active.rowCount) return null
     const viewer = await learnerViewer(db, actor.id)
     const grantParameters = [actor.id, courseId]
-    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+    const grant = await db.query<{state: string}>(`SELECT c.state FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)
@@ -240,7 +241,7 @@ export async function writeLessonDuration(
     if (!active.rowCount) return null
     const viewer = await learnerViewer(db, actor.id)
     const grantParameters = [actor.id, courseId]
-    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+    const grant = await db.query<{state: string}>(`SELECT c.state FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, { alias: 'c', form: 'released', parameters: grantParameters }, viewer)} FOR SHARE OF e,c`, grantParameters)
     if (!grant.rowCount) return null
     const survey = await readLearnerSurvey(db, actor.id, courseId)

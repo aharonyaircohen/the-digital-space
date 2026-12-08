@@ -66,6 +66,13 @@ try {
     (next_attempt_at > now()) AS delayed FROM domain_events WHERE id=$1`, [id])).rows[0]
   const brevo = readIntegrations({BREVO_SYNC_ENABLED:'true', BREVO_API_KEY:'fixture',
     BREVO_EVENT_LISTS:'{"course_completed":{"operational":[10],"marketing":[20]}}'}).brevo
+  const draftEvent = await enqueue('integration:draft')
+  assert.equal(await workOutbox(db, brevo, async () => {assert.fail('Draft course must not trigger a delivery')}), 1)
+  assert.equal((await read(draftEvent)).status, 'skipped_ineligible')
+  // Delivery/backoff assertions below exercise a published course; draft events
+  // are intentionally ineligible now that preview progress can exist.
+  await payload.create({collection: 'lessons', data: {course: course.id, title: 'Integration published lesson', position: 10, state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+  await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
   const first = await enqueue('integration:one')
   let start!: () => void
   let release!: () => void

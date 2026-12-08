@@ -1,7 +1,8 @@
 // Shared with the admin survey report (readSurveyReport) and the course overview
 // funnel. Eligible learners are those with a non-null answer on this course, or
 // an active enrollment. Skips (answers IS NULL) are not responses and do not,
-// by themselves, make a former enrollee eligible. Test users are always excluded.
+// by themselves, make a former enrollee eligible. Test users and preview answers
+// are excluded; existing enrollment-based eligibility remains unchanged.
 // $1 is a course id, or null for every course.
 
 export const surveyReportEligiblePredicate = (courseIdSql: string) =>
@@ -26,12 +27,12 @@ survey_report_counts AS (
     SELECT sr.course_id, sr.user_id
     FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id AND u.role = 'learner' AND NOT u.test_user
-    WHERE sr.answers IS NOT NULL AND sr.stage IN ('before', 'after')
+    WHERE sr.answers IS NOT NULL AND NOT sr.preview AND sr.stage IN ('before', 'after')
       AND ($1::integer IS NULL OR sr.course_id = $1)
   ) eligible
   LEFT JOIN survey_responses b
-    ON b.user_id = eligible.user_id AND b.course_id = eligible.course_id AND b.stage = 'before'
+    ON b.user_id = eligible.user_id AND b.course_id = eligible.course_id AND b.stage = 'before' AND NOT b.preview
   LEFT JOIN survey_responses a
-    ON a.user_id = eligible.user_id AND a.course_id = eligible.course_id AND a.stage = 'after'
+    ON a.user_id = eligible.user_id AND a.course_id = eligible.course_id AND a.stage = 'after' AND NOT a.preview
   GROUP BY eligible.course_id
 )`

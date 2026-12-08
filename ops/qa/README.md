@@ -213,6 +213,8 @@ Round 2 of the standalone module keeps the same invocation and safety contract a
 
 Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.
 
+- `preview-drafts.cjs` runs guarded read-only draft exclusion/preview checks (isolate with `MODE=preview-drafts`); optional `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft for regular-user exclusion; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a local fixture expectation. No readable draft enrollment produces explicit N/A/skip; no grants/enrollments are changed.
+
 ### Capture readiness (CHI9-FLAKE)
 
 Every cell passes one shared readiness gate in `buildCapture`, before snapshot,

@@ -1,3 +1,4 @@
+import * as migration_20261208_160000_preview_drafts_permission from './20261208_160000_preview_drafts_permission';
 import * as migration_20261125_145835_initial_course_schema from './20261125_145835_initial_course_schema';
 import * as migration_20261125_175132_add_video_course from './20261125_175132_add_video_course';
 import * as migration_20261125_182533_add_google_learner_subject from './20261125_182533_add_google_learner_subject';
@@ -185,5 +186,10 @@ export const migrations = [
     up: migration_20261206_090000_course_screenings.up,
     down: migration_20261206_090000_course_screenings.down,
     name: '20261206_090000_course_screenings',
+  },
+  {
+    up: migration_20261208_160000_preview_drafts_permission.up,
+    down: migration_20261208_160000_preview_drafts_permission.down,
+    name: '20261208_160000_preview_drafts_permission',
   },
 ];

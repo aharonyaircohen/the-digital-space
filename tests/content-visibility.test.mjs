@@ -240,12 +240,12 @@ test('visibilitySql: shared bind-values array is required, untouched, and output
   assert.doesNotMatch(courseSql, /\$\d+/)
 })
 
-test('learnerViewer: baseline-only identity, no DB query (PR2 extension point)', async () => {
+test('learnerViewer: resolves authoritative capability instead of JWT claims', async () => {
   let calls = 0
   const db = { query: async () => { calls++; return { rows: [] } } }
   const viewer = await learnerViewer(db, 123)
-  assert.deepEqual(viewer, { kind: 'baseline', userId: 123 })
-  assert.equal(calls, 0, 'PR1 must not query DB; dependency is accepted for PR2 resolver')
+  assert.deepEqual(viewer, { kind: 'learner', userId: 123, previewCourseIds: [] })
+  assert.equal(calls, 1)
   // Returned viewer is accepted by decisions.
   assert.equal(contentIsVisible(lessonContent, { state: 'published', publishAt: null }, AT, viewer), true)
 })

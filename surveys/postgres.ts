@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type PayloadRequest } from 'payload'
 import { inTransaction, type Pool } from '../database/transaction'
-import { courseContent, learnerViewer, visibilitySql } from '../content/visibility'
+import { courseContent, learnerViewer, systemViewer, visibilitySql } from '../content/visibility'
 import { buildLearnerSurveyComparison, type SurveyComparison } from './comparison'
 import {
   defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyLearner,
@@ -28,13 +28,13 @@ const configuration = `
   LEFT JOIN LATERAL (
     SELECT sr.questions FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id
-    WHERE sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT u.test_user
+    WHERE sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
     ORDER BY sr.id LIMIT 1
   ) first_before ON true
   LEFT JOIN LATERAL (
     SELECT sr.questions FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id
-    WHERE sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT u.test_user
+    WHERE sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
     ORDER BY sr.id LIMIT 1
   ) first_after ON true
   WHERE c.id=$1`
@@ -91,7 +91,7 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
     if (!active.rowCount) return 'forbidden'
     const viewer = await learnerViewer(db, actor.id)
     const grantParameters = [actor.id, courseId]
-    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+    const grant = await db.query(`SELECT ${visibilitySql(courseContent, {alias: 'c', parameters: []}, systemViewer)} AS baseline FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters: grantParameters}, viewer)} FOR SHARE OF e FOR NO KEY UPDATE OF c`, grantParameters)
     if (!grant.rowCount) return 'forbidden'
     const survey = await learnerState(db, actor.id, courseId)
@@ -104,10 +104,10 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
     const answers = input.skip ? null : readAnswers(questions, input.answers)
     if (!input.skip && answers === null) return 'invalid'
 
-    const inserted = await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,course_id,stage) DO NOTHING`,
-    [actor.id, courseId, stage, JSON.stringify(questions), answers && JSON.stringify(answers)])
-    if (inserted.rowCount && answers) {
+    const inserted = await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview)
+      VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (user_id,course_id,stage) DO NOTHING`,
+    [actor.id, courseId, stage, JSON.stringify(questions), answers && JSON.stringify(answers), !grant.rows[0].baseline])
+    if (inserted.rowCount && answers && grant.rows[0].baseline) {
       const {type, key} = surveyEvent(stage, actor.id, courseId)
       await db.query(`INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload)
         VALUES ($1,$2,$3,$4,'{}'::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [type, actor.id, courseId, key])
@@ -127,7 +127,7 @@ export async function readableLessonCourses(db: Reader, userId: number) {
         c.survey_closing_enabled IS NOT TRUE AND EXISTS (
           SELECT 1 FROM survey_responses r
           JOIN users u ON u.id = r.user_id
-          WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT u.test_user
+          WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT r.preview AND NOT u.test_user
         )
       ))
     )`, parameters)
@@ -183,8 +183,8 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
     const {rows} = await db.query<ReportRow>(`
       SELECT u.name, u.email, b.answers AS before, a.answers AS after
       FROM users u
-      LEFT JOIN survey_responses b ON b.user_id=u.id AND b.course_id=$1 AND b.stage='before'
-      LEFT JOIN survey_responses a ON a.user_id=u.id AND a.course_id=$1 AND a.stage='after'
+      LEFT JOIN survey_responses b ON b.user_id=u.id AND b.course_id=$1 AND b.stage='before' AND NOT b.preview
+      LEFT JOIN survey_responses a ON a.user_id=u.id AND a.course_id=$1 AND a.stage='after' AND NOT a.preview
       WHERE u.role='learner' AND ${surveyReportEligiblePredicate('$1')}
       ORDER BY u.name, u.email, u.id`, [courseId])
     return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows}
@@ -201,7 +201,7 @@ export async function readLearnerSurveyComparison(
     if (!active.rowCount) return null
     const viewer = await learnerViewer(db, userId)
     const grantParameters = [userId, courseId]
-    const grant = await db.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+    const grant = await db.query(`SELECT ${visibilitySql(courseContent, {alias: 'c', parameters: []}, systemViewer)} AS baseline FROM enrollments e JOIN courses c ON c.id=e.course_id
       WHERE e.revoked_at IS NULL AND e.user_id=$1 AND e.course_id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters: grantParameters}, viewer)} FOR SHARE OF e FOR SHARE OF c`, grantParameters)
     if (!grant.rowCount) return null
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])

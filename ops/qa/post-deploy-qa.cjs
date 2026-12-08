@@ -979,6 +979,24 @@ async function main() {
       })
     }
 
+    // Preview drafts uses the unchanged shared write guard and read-only checks.
+    if ((!getEnv('MODE') && !getEnv('Q2_ONLY')) || getEnv('MODE') === 'preview-drafts') {
+      try {
+        const { runPreviewDrafts } = require('./preview-drafts.cjs')
+        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note})
+      } catch (error) {
+        record({scope: 'preview-drafts', name: 'preview drafts coverage', ok: false, detail: redact(String(error.message || error))})
+      }
+      if (getEnv('MODE') === 'preview-drafts') {
+        await browser.close()
+        browser = null
+        const failed = results.filter(result => !result.ok).length
+        writeOutputs({qaMode: 'preview-drafts', summary: {total: results.length, failed, problems: problems.length, blocked: blocked.length, passed: !failed && !problems.length}})
+        process.exitCode = failed || problems.length ? 2 : 0
+        return
+      }
+    }
+
     // ----- CHI-9 / MODE=visual-baseline: isolated visual baseline registration -----
     // Requested by MODE=visual-baseline OR Q2_ONLY=visual-baseline. This is the
     // first case after the shared guard: no other case runs, and the default

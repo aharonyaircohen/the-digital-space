@@ -179,6 +179,10 @@ export interface User {
   notes?: string | null;
   disabled: boolean;
   /**
+   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
+   */
+  canPreviewDrafts?: boolean | null;
+  /**
    * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
    */
   testUser: boolean;
@@ -434,6 +438,7 @@ export interface SurveyResponse {
     | number
     | boolean
     | null;
+  preview: boolean;
   updatedAt: string;
   createdAt: string;
 }
@@ -695,7 +700,8 @@ export interface EmailSend {
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
-  deliveryStatus?: ('delivered' | 'soft_bounce' | 'blocked' | 'hard_bounce' | 'invalid_email' | 'spam' | 'unsubscribed') | null;
+  deliveryStatus?:
+    ('delivered' | 'soft_bounce' | 'blocked' | 'hard_bounce' | 'invalid_email' | 'spam' | 'unsubscribed') | null;
   deliveryEventAt?: string | null;
   providerMessageId?: string | null;
   lastError?: string | null;
@@ -927,6 +933,7 @@ export interface UsersSelect<T extends boolean = true> {
       };
   notes?: T;
   disabled?: T;
+  canPreviewDrafts?: T;
   testUser?: T;
   loginEmailChangedAt?: T;
   loginEmailChangedBy?: T;
@@ -1076,6 +1083,7 @@ export interface SurveyResponsesSelect<T extends boolean = true> {
   stage?: T;
   questions?: T;
   answers?: T;
+  preview?: T;
   updatedAt?: T;
   createdAt?: T;
 }

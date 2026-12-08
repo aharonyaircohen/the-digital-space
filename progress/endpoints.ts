@@ -1,6 +1,6 @@
 import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
-import { lessonContent, systemViewer, visibilitySql } from '../content/visibility'
+import { courseContent, lessonContent, systemViewer, visibilitySql } from '../content/visibility'
 import { encodeStudentCsv } from '../students/csv'
 import { normalizeDurationSeconds, normalizePositionSeconds, progressActions, progressTotals, type ProgressAction } from './domain'
 import { normalizeCapturedAt } from './playback'
@@ -109,11 +109,12 @@ const report: Endpoint['handler'] = async req => {
   const scopeFilter = scope === 'course' ? 'c.id=$1 AND NOT u.test_user' : 'u.id=$1'
   const label = scope === 'course' ? "concat_ws(' · ',u.name,u.email)" : 'c.title'
   const parameters = [id, exporting ? null : 51, exporting ? 0 : (page - 1) * 50]
+  const coursePublished = visibilitySql(courseContent, { alias: 'c', parameters }, systemViewer)
   const lessonReleased = visibilitySql(lessonContent, { alias: 'l', form: 'released', parameters }, systemViewer)
   const {rows} = await req.payload.db.pool.query(`WITH selected AS (
     SELECT e.user_id, e.course_id, ${label} AS label
     FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
-    WHERE e.revoked_at IS NULL AND u.role='learner' AND ${scopeFilter}
+    WHERE e.revoked_at IS NULL AND u.role='learner' AND ${scopeFilter} AND ${coursePublished}
     ORDER BY label, e.user_id, e.course_id LIMIT $2 OFFSET $3
   )
   SELECT s.user_id, s.course_id, s.label, a.total, a.completed, a.last_activity
