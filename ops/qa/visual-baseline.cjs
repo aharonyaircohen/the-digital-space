@@ -380,9 +380,16 @@ async function requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { ti
   if (initial) return { ok: false, reason: initial }
   let current = String(rawUrl)
   for (let hop = 0; hop <= maxRedirects; hop++) {
+    // Validate before every GET (includes each redirect hop target).
+    const hopReason = classifyRequest({ url: current, method: 'GET', baseOrigin })
+    if (hopReason) return { ok: false, reason: hopReason }
     let response
     try {
-      response = await requestContext.get(current, { timeout, maxRedirects: 0 })
+      response = await requestContext.get(current, {
+        timeout,
+        maxRedirects: 0,
+        headers: { Origin: String(baseOrigin) },
+      })
     } catch {
       return { ok: false, reason: 'request-failed' }
     }
@@ -951,6 +958,11 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
 }
 
 async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope, installNetworkGuard, note, q2b, guardState = createGuardState()) {
+  if (!isAllowedOrigin(baseOrigin)) {
+    const err = new Error('invalid base origin')
+    err.code = 'context-init'
+    throw err
+  }
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     locale: 'he-IL',
@@ -958,6 +970,7 @@ async function initThemedContext(browser, vp, theme, baseUrl, baseOrigin, scope,
     isMobile: vp.isMobile,
     hasTouch: vp.hasTouch,
     serviceWorkers: 'block',
+    extraHTTPHeaders: { Origin: String(baseOrigin) },
   })
   try {
     if (typeof ctx.setDefaultTimeout === 'function') ctx.setDefaultTimeout(30000)

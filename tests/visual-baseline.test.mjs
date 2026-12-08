@@ -487,6 +487,64 @@ test('initThemedContext uses a url-only cookie and closes the context when setup
   assert.equal(closed, true)
 })
 
+test('initThemedContext sets extraHTTPHeaders Origin and requestWithSafeRedirects sends it per GET (fake API authorizes only matching Origin)', async () => {
+  const baseOrigin = STAGING
+  const events = []
+  const ctx = {
+    route: async () => events.push('route'),
+    addInitScript: async () => events.push('init'),
+    addCookies: async (cookies) => events.push(cookies),
+    close: async () => events.push('close'),
+  }
+  const vp = { width: 390, height: 844, isMobile: true, hasTouch: true }
+  await vb.initThemedContext(
+    { newContext: async (opts) => { events.push(opts); return ctx } },
+    vp, 'light', STAGING, baseOrigin, 'vb:test', async () => {}, () => {}, q2b,
+  )
+  const opts = events.find((event) => event && !Array.isArray(event) && event.viewport)
+  assert.deepEqual(opts.extraHTTPHeaders, { Origin: baseOrigin })
+
+  // Fake API: 200 only when Origin matches; otherwise 307 /login (or user null).
+  const fakeGet = async (_url, options) => {
+    const origin = options && options.headers ? options.headers.Origin : undefined
+    if (origin === baseOrigin) {
+      return {
+        status: () => 200,
+        headers: () => ({}),
+        json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
+      }
+    }
+    return { status: () => 307, headers: () => ({ location: '/login' }), json: async () => ({ user: null }) }
+  }
+
+  // Document preflight / safe GET helper must pass authorized.
+  const seen = []
+  const requestContext = { get: async (url, options) => { seen.push({ url, options }); return fakeGet(url, options) } }
+  const preflight = await vb.requestWithSafeRedirects(requestContext, baseOrigin + '/learn', baseOrigin, { timeout: 1000, maxRedirects: 0 })
+  assert.equal(preflight.ok, true)
+  assert.equal(preflight.status, 200)
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].options.headers.Origin, baseOrigin)
+  assert.equal(seen[0].options.maxRedirects, 0)
+
+  // /api/users/me helper must also send matching Origin and pass authorized.
+  const meSeen = []
+  const meCtx = { get: async (url, options) => { meSeen.push({ url, options }); return fakeGet(url, options) } }
+  const identity = await vb.readUsersMeIdentity(meCtx, baseOrigin, TEST_EMAIL)
+  assert.equal(identity.ok, true)
+  assert.equal(identity.source, 'users-me')
+  assert.equal(meSeen.length, 1)
+  assert.equal(meSeen[0].options.headers.Origin, baseOrigin)
+
+  // Existing refusal-before-GET guard remains: off-origin is refused before any GET.
+  const offSeen = []
+  const off = await vb.requestWithSafeRedirects({ get: async (url, options) => { offSeen.push({ url, options }); return fakeGet(url, options) } },
+    'https://evil.example/learn', baseOrigin, { timeout: 1000, maxRedirects: 0 })
+  assert.equal(off.ok, false)
+  assert.equal(off.reason, 'off-origin')
+  assert.equal(offSeen.length, 0)
+})
+
 test('staging SHA is env-only, must be full 40 hex, and is required only off loopback', async () => {
   const fullSha = 'D7EBE15A2B5D00DDAA25149117E9D9CC6232F402'
   const lower = fullSha.toLowerCase()
@@ -1642,7 +1700,6 @@ test('login refuses unknown/wrong identity before captures (staging requires kno
 })
 
 test('guard forwards request headers in memory to route.fetch and never logs secrets', async () => {
-  const h = guardHarness()
   const seen = []
   // custom install to capture fetch opts
   let handler = null
