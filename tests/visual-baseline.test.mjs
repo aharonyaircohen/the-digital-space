@@ -837,7 +837,7 @@ test('capture errors keep typed causes without raw messages and unavailable page
   assert.equal(unavailable.ok, false)
 })
 
-test('login waits for POST and authenticated document, then records only structured diagnostics', async () => {
+test('login waits for POST, validates cookie+identity, then explicitly navigates to /learn (200) with structured diagnostics', async () => {
   const events = []
   const gotoUrls = []
   const notes = []
@@ -860,65 +860,55 @@ test('login waits for POST and authenticated document, then records only structu
   const postResponse = {
     status: () => 200, url: () => STAGING + '/api/users/login',
     request: () => ({ method: () => 'POST' }),
+    json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
   }
-  const learnResponse = {
-    status: () => 200, url: () => STAGING + '/learn',
-    request: () => ({ method: () => 'GET' }),
-  }
-  page.waitForResponse = async (predicate) => {
-    if (predicate(postResponse)) return postResponse
-    if (predicate(learnResponse)) return learnResponse
-    return null
-  }
+  page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
   page.url = () => STAGING + '/learn'
   const state = vb.createGuardState()
   state.loginPosts = 1
   state.loginStatus = 200
   state.sessionCookiePresent = true
-  state.lastLearnGetStatus = 200
-  const ctx = { cookies: async () => [] }
+  const ctx = { cookies: async () => [{ name: 'payload-token', value: 'synthetic-token' }] }
+  const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
   const diagnostics = await vb.loginViaRealForm(
-    page, ctx, mockCtx({ page }).request, STAGING, STAGING,
+    page, ctx, requestContext, STAGING, STAGING,
     TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
   )
-  assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn'])
+  assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn', STAGING + '/learn'])
   assert.deepEqual(events, [
     'password:fill:input[name=email], input[type=email]',
     'password:fill:input[type=password], input[name=password]',
     'password:click:button[type=submit]',
   ])
   assert.ok(!events.some((event) => event.startsWith('google:') || event.startsWith('page-wide:')))
-  assert.deepEqual(diagnostics, {
-    stage: 'authenticated', postCount: 1, postStatus: 200,
-    sessionCookiePresent: true, finalPath: '/learn', ok: true,
-  })
-  assert.equal(notes.length, 1)
-  assert.match(notes[0], /login-diagnostics stage=authenticated postCount=1 status=200 cookie=true final=\/learn/)
+  assert.equal(diagnostics.stage, 'authenticated')
+  assert.equal(diagnostics.postCount, 1)
+  assert.equal(diagnostics.postStatus, 200)
+  assert.equal(diagnostics.sessionCookiePresent, true)
+  assert.equal(diagnostics.finalPath, '/learn')
+  assert.equal(diagnostics.finalStatus, 200)
+  assert.equal(diagnostics.identitySource, 'login-json')
+  assert.equal(diagnostics.identityEmailMatch, true)
+  assert.equal(diagnostics.identityRoleLearner, true)
+  assert.equal(diagnostics.identityIdMatch, true)
+  assert.equal(diagnostics.identityOk, true)
+  assert.equal(diagnostics.ok, true)
+  const noteLine = notes.find((line) => line.includes('login-diagnostics'))
+  assert.ok(noteLine)
+  assert.match(noteLine, /stage=authenticated/)
+  assert.match(noteLine, /finalStatus=200/)
+  assert.match(noteLine, /identityEmailMatch=true/)
+  assert.match(noteLine, /identityRoleLearner=true/)
+  assert.match(noteLine, /identityIdMatch=true/)
   assert.ok(!JSON.stringify(notes).includes('synthetic-password'))
+  assert.ok(!JSON.stringify(notes).includes('synthetic-token'))
   assert.ok(!JSON.stringify(notes).includes(TEST_EMAIL))
-
-  // A URL prefix alone never satisfies auth: missing document status fails with a
-  // typed stage label and structured diagnostic note.
-  page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
-  const badState = vb.createGuardState()
-  badState.loginPosts = 1
-  badState.loginStatus = 200
-  badState.sessionCookiePresent = true
-  let err = null
-  try {
-    await vb.loginViaRealForm(page, ctx, mockCtx({ page }).request, STAGING, STAGING,
-      TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), badState)
-  } catch (error) { err = error }
-  assert.ok(err)
-  assert.equal(err.code, 'login-setup:authenticated-page-missing')
-  assert.equal(vb.safeCaptureErrorReason(err), 'capture-error:login-setup')
-  assert.ok(notes.some((line) => line.includes('stage=authenticated-page')))
 
   // Ambiguity fails safely with a typed reason instead of guessing a form.
   page.locator = () => ({ count: async () => 2 })
-  err = null
+  let err = null
   try {
-    await vb.loginViaRealForm(page, ctx, mockCtx({ page }).request, STAGING, STAGING,
+    await vb.loginViaRealForm(page, ctx, requestContext, STAGING, STAGING,
       TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state)
   } catch (error) { err = error }
   assert.ok(err)
@@ -992,6 +982,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
       const postResponse = {
         status: () => 200, url: () => STAGING + '/api/users/login',
         request: () => ({ method: () => 'POST' }),
+        json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
       }
       const learnResponse = {
         status: () => 200, url: () => STAGING + '/learn',
@@ -1054,6 +1045,7 @@ test('a successful mocked staging run emits exactly 56 capture records with the 
       }
       return {
         request: { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) },
+        cookies: async () => [{ name: 'payload-token', value: 'synthetic' }],
         newPage: async () => page,
         route: async (pattern, handler) => { state.routeHandler = handler },
         addInitScript: async () => {},
@@ -1110,6 +1102,7 @@ test('a second signed-out newPage failure after first capture keeps 56 unique ce
       const postResponse = {
         status: () => 200, url: () => STAGING + '/api/users/login',
         request: () => ({ method: () => 'POST' }),
+        json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
       }
       const learnResponse = {
         status: () => 200, url: () => STAGING + '/learn',
@@ -1406,4 +1399,157 @@ test('login POST Set-Cookie is copied into the browser context without logging c
   assert.equal(refused.state.blocked, 1)
   assert.equal(refused.state.redirectsRefused, 1)
   assert.equal(refused.state.sessionCookiePresent, false)
+})
+
+test('login succeeds when POST 200 and explicit safe GET /learn is 200 even if auto learn redirect was aborted by guard', async () => {
+  const notes = []
+  const gotoUrls = []
+  const page = mockPage({ gotoUrls, snapshot: makeSnapshot() })
+  page.locator = (selector) => {
+    assert.equal(selector, 'form:has(input[type=password], input[name=password])')
+    return {
+      count: async () => 1,
+      locator: () => ({ fill: async () => {}, click: async () => {} }),
+    }
+  }
+  const postResponse = {
+    status: () => 200, url: () => STAGING + '/api/users/login',
+    request: () => ({ method: () => 'POST' }),
+    json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
+  }
+  page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+  page.url = () => STAGING + '/learn'
+  const state = vb.createGuardState()
+  state.loginPosts = 1
+  state.loginStatus = 200
+  // Simulates the app's automatic GET /learn 3xx being refused by our guard.
+  state.redirectsRefused = 1
+  state.redirectAborted = { status: 302, source: '/learn', destination: '/login', allowedDestination: true }
+  const ctx = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+  const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
+  const diagnostics = await vb.loginViaRealForm(
+    page, ctx, requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+  )
+  assert.equal(diagnostics.ok, true)
+  assert.equal(diagnostics.finalStatus, 200)
+  assert.equal(diagnostics.finalPath, '/learn')
+  assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn', STAGING + '/learn'])
+  assert.ok(!JSON.stringify(notes).includes('synthetic'))
+})
+
+test('login fails when explicit /learn navigation returns non-200 or wrong route', async () => {
+  const makePage = (finalUrl, gotoStatus) => {
+    const gotoUrls = []
+    const page = mockPage({ gotoUrls, snapshot: makeSnapshot() })
+    page.locator = () => ({ count: async () => 1, locator: () => ({ fill: async () => {}, click: async () => {} }) })
+    const postResponse = {
+      status: () => 200, url: () => STAGING + '/api/users/login',
+      request: () => ({ method: () => 'POST' }),
+      json: async () => ({ user: { email: TEST_EMAIL, role: 'learner', id: 2 } }),
+    }
+    page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+    page.url = () => finalUrl
+    page.goto = async (target) => { gotoUrls.push(target); return { status: () => gotoStatus } }
+    return page
+  }
+
+  // Non-200 final response.
+  const notes1 = []
+  const state1 = vb.createGuardState(); state1.loginPosts = 1; state1.loginStatus = 200
+  const ctx = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+  const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
+  await assert.rejects(() => vb.loginViaRealForm(
+    makePage(STAGING + '/learn', 503), ctx, requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (line) => notes1.push(line), state1,
+  ), (err) => err.code === 'login-setup:authenticated-page-missing')
+  assert.ok(notes1.some((line) => line.includes('stage=authenticated-page') && line.includes('finalStatus=503')))
+
+  // Wrong final route (200 but not /learn).
+  const notes2 = []
+  const state2 = vb.createGuardState(); state2.loginPosts = 1; state2.loginStatus = 200
+  await assert.rejects(() => vb.loginViaRealForm(
+    makePage(STAGING + '/login', 200), ctx, requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (line) => notes2.push(line), state2,
+  ), (err) => err.code === 'login-setup:authenticated-final-path')
+  assert.ok(notes2.some((line) => line.includes('stage=authenticated-page')))
+})
+
+test('login refuses unknown/wrong identity before captures (staging requires known test identity)', async () => {
+  const make = (json) => {
+    const notes = []
+    const gotoUrls = []
+    const page = mockPage({ gotoUrls, snapshot: makeSnapshot() })
+    page.locator = () => ({ count: async () => 1, locator: () => ({ fill: async () => {}, click: async () => {} }) })
+    const postResponse = {
+      status: () => 200, url: () => STAGING + '/api/users/login',
+      request: () => ({ method: () => 'POST' }),
+      json: async () => json,
+    }
+    page.waitForResponse = async (predicate) => (predicate(postResponse) ? postResponse : null)
+    page.url = () => STAGING + '/login'
+    const state = vb.createGuardState(); state.loginPosts = 1; state.loginStatus = 200
+    const ctx = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
+    const requestContext = { get: async () => ({ status: () => 404, ok: () => false, headers: () => ({}) }) }
+    return { page, ctx, requestContext, state, notes, gotoUrls }
+  }
+
+  // Wrong email.
+  const wrongEmail = make({ user: { email: 'other@example.invalid', role: 'learner', id: 2 } })
+  await assert.rejects(() => vb.loginViaRealForm(wrongEmail.page, wrongEmail.ctx, wrongEmail.requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongEmail.notes.push(l), wrongEmail.state),
+    (err) => err.code === 'login-setup:identity-email')
+  assert.ok(wrongEmail.notes.some((l) => l.includes('identityEmailMatch=false')))
+  assert.ok(!wrongEmail.gotoUrls.includes(STAGING + '/learn'))
+
+  // Wrong role.
+  const wrongRole = make({ user: { email: TEST_EMAIL, role: 'admin', id: 2 } })
+  await assert.rejects(() => vb.loginViaRealForm(wrongRole.page, wrongRole.ctx, wrongRole.requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongRole.notes.push(l), wrongRole.state),
+    (err) => err.code === 'login-setup:identity-role')
+  assert.ok(wrongRole.notes.some((l) => l.includes('identityRoleLearner=false')))
+
+  // Wrong staging id.
+  const wrongId = make({ user: { email: TEST_EMAIL, role: 'learner', id: 999 } })
+  await assert.rejects(() => vb.loginViaRealForm(wrongId.page, wrongId.ctx, wrongId.requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongId.notes.push(l), wrongId.state),
+    (err) => err.code === 'login-setup:identity-id')
+  assert.ok(wrongId.notes.some((l) => l.includes('identityIdMatch=false')))
+
+  // Missing identity and /api/users/me unusable.
+  const missing = make({ ok: true })
+  await assert.rejects(() => vb.loginViaRealForm(missing.page, missing.ctx, missing.requestContext, STAGING, STAGING,
+    TEST_EMAIL, 'pw', 'vb:test', (l) => missing.notes.push(l), missing.state),
+    (err) => String(err.code).startsWith('login-setup:identity-'))
+  assert.ok(missing.notes.some((l) => l.includes('identityOk=false')))
+})
+
+test('guard forwards request headers in memory to route.fetch and never logs secrets', async () => {
+  const h = guardHarness()
+  const seen = []
+  const origInstall = h.install
+  // custom install to capture fetch opts
+  let handler = null
+  const notes = []
+  const state = vb.createGuardState()
+  await vb.installBaselineGuard({
+    route: async (_pattern, fn) => { handler = fn },
+    addCookies: async () => {},
+  }, 'vb:test', STAGING, (line) => notes.push(line), state)
+  const route = {
+    request: () => ({
+      url: () => STAGING + '/learn',
+      method: () => 'GET',
+      allHeaders: async () => ({ cookie: 'payload-token=secret; a=b', accept: 'text/html' }),
+    }),
+    fetch: async (opts) => { seen.push(opts); return { status: () => 200, headers: () => ({}) } },
+    fulfill: async () => ({ fulfilled: true }),
+    abort: async () => ({ aborted: true }),
+  }
+  await handler(route)
+  assert.equal(seen.length, 1)
+  assert.deepEqual(seen[0].headers, { cookie: 'payload-token=secret; a=b', accept: 'text/html' })
+  assert.equal(seen[0].maxRedirects, 0)
+  assert.ok(!JSON.stringify(notes).includes('payload-token=secret'))
+  assert.ok(!JSON.stringify(notes).includes('secret'))
 })

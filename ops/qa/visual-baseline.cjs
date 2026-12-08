@@ -406,6 +406,8 @@ function safeCaptureErrorReason(err) {
     'navigation-refused', 'redirect-chain-too-long', 'unresolved-template',
     'unresolved-login-form', 'login-post-rejected', 'session-cookie-missing',
     'authenticated-page-missing', 'authenticated-final-path',
+    'identity-missing', 'identity-mismatch', 'identity-role', 'identity-email', 'identity-id',
+    'identity-unverified',
   ])
   if (err && typeof err === 'object') {
     const code = String(err.code || '')
@@ -847,6 +849,7 @@ function createGuardState() {
     loginStatus: null,
     sessionCookiePresent: false,
     lastLearnGetStatus: null,
+    redirectAborted: null,
   }
 }
 
@@ -877,7 +880,12 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
       return route.abort()
     }
     try {
-      const response = await route.fetch({ maxRedirects: 0, timeout: 30000 })
+      // Preserve browser request headers (including Cookie) in memory only.
+      // Never serialize or log headers/cookies/body.
+      const reqHeaders = req && typeof req.allHeaders === 'function' ? await req.allHeaders() : undefined
+      const fetchOpts = { maxRedirects: 0, timeout: 30000 }
+      if (reqHeaders && typeof reqHeaders === 'object') fetchOpts.headers = reqHeaders
+      const response = await route.fetch(fetchOpts)
       const status = Number(response.status()) || 0
       // Categorical refusal: GET and login POST alike. The login form posts JSON
       // to /api/users/login (or /auth/test-login) and both routes answer 200, so
@@ -885,6 +893,21 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
       // handing an unchecked chain back to the browser.
       if (status >= 300 && status < 400) {
         state.redirectsRefused++
+        const headers = response && typeof response.headers === 'function' ? (response.headers() || {}) : {}
+        const location = typeof headers['location'] === 'string' ? headers['location'] : ''
+        let destinationRedacted = '[missing]'
+        let allowedDestination = false
+        if (location.trim()) {
+          // Validate destination before any request to it (none is made).
+          const check = validateRedirectTarget({ location, fromUrl: url.href, baseOrigin })
+          allowedDestination = check.ok === true
+          if (check.ok && check.url) destinationRedacted = redactRouteIds(check.url.href)
+          else {
+            try { destinationRedacted = redactRouteIds(new URL(location, url.href).href) } catch { destinationRedacted = '[unparseable]' }
+          }
+        }
+        state.redirectAborted = { status, source: redactRouteIds(url.href), destination: destinationRedacted, allowedDestination }
+        note(`[${scope}] guard refused-3xx source=${redactRouteIds(url.href)} status=${status} destination=${destinationRedacted} allowedDestination=${allowedDestination}`)
         noteGuardBlock(state, scope, 'redirect-not-forwarded', url.href, note)
         return route.abort()
       }
@@ -892,7 +915,7 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
       // not enter the browser jar when the response is merely fulfilled. Forward
       // only the cookies returned by the validated same-origin login POST. No
       // cookie value, name or header is logged; only a boolean is exported.
-      if (method === 'GET' && canonical === '/learn') state.lastLearnGetStatus = status
+      if (method === 'GET' && canonical === '/learn' && status >= 200 && status < 300) state.lastLearnGetStatus = status
       if (method === 'POST' && canonical !== null && LOGIN_POSTS.has(canonical)) {
         state.loginPosts++
         state.loginStatus = status
@@ -979,6 +1002,12 @@ function createLoginDiagnostics() {
     postStatus: null,
     sessionCookiePresent: false,
     finalPath: '[redacted]',
+    finalStatus: null,
+    identitySource: 'none',
+    identityEmailMatch: null,
+    identityRoleLearner: null,
+    identityIdMatch: null,
+    identityOk: false,
     ok: false,
   }
 }
@@ -991,7 +1020,7 @@ function noteLoginDiagnostics(scope, diagnostics, note, page = null) {
     } catch {}
   }
   // Structured only: no credentials, cookie content, response JSON, names or raw errors.
-  note(`[${scope}] login-diagnostics stage=${diagnostics.stage} postCount=${diagnostics.postCount} status=${diagnostics.postStatus} cookie=${diagnostics.sessionCookiePresent} final=${diagnostics.finalPath}`)
+  note(`[${scope}] login-diagnostics stage=${diagnostics.stage} postCount=${diagnostics.postCount} status=${diagnostics.postStatus} cookie=${diagnostics.sessionCookiePresent} finalStatus=${diagnostics.finalStatus} final=${diagnostics.finalPath} identitySource=${diagnostics.identitySource} identityEmailMatch=${diagnostics.identityEmailMatch} identityRoleLearner=${diagnostics.identityRoleLearner} identityIdMatch=${diagnostics.identityIdMatch} identityOk=${diagnostics.identityOk}`)
 }
 
 function loginFailure(code, stage) {
@@ -999,6 +1028,64 @@ function loginFailure(code, stage) {
   err.code = code
   err.stage = stage
   return err
+}
+
+function isStagingOrigin(baseOrigin) {
+  return String(baseOrigin || '') === STAGING_ORIGIN
+}
+
+function evaluateLoginIdentity(body, expectedEmail, baseOrigin) {
+  const empty = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-missing' }
+  if (!body || typeof body !== 'object') return empty
+  const user = body.user && typeof body.user === 'object' ? body.user : (body.id !== undefined || body.email !== undefined || body.role !== undefined ? body : null)
+  if (!user || typeof user !== 'object') return empty
+  const expected = String(expectedEmail == null ? '' : expectedEmail).trim().toLowerCase()
+  const actualEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
+  const emailMatch = expected.length > 0 && actualEmail === expected
+  const roleLearner = user.role === 'learner'
+  const staging = isStagingOrigin(baseOrigin)
+  let idMatch = null
+  if (Object.prototype.hasOwnProperty.call(user, 'id') && user.id !== null && user.id !== '') {
+    if (staging) idMatch = Number(user.id) === 2
+    else idMatch = true // localhost/disposable: no staging id constraint
+  } else {
+    idMatch = staging ? null : null
+  }
+  let reasonCode = null
+  if (!emailMatch) reasonCode = 'identity-email'
+  else if (!roleLearner) reasonCode = 'identity-role'
+  else if (staging && idMatch === false) reasonCode = 'identity-id'
+  const ok = emailMatch && roleLearner && !(staging && idMatch === false)
+  // On staging, if id is available it must match; if unavailable, email+role still prove the test identity.
+  return { source: 'none', emailMatch, roleLearner, idMatch, ok, reasonCode: ok ? null : (reasonCode || 'identity-unverified') }
+}
+
+async function readUsersMeIdentity(requestContext, baseOrigin, expectedEmail) {
+  try {
+    const meUrl = new URL('/api/users/me', baseOrigin).href
+    // Safe GET resolver: validate before GET, no redirects auto.
+    const resolved = await requestWithSafeRedirects(requestContext, meUrl, baseOrigin, { timeout: 20000, maxRedirects: 0 })
+    if (!resolved.ok || resolved.status !== 200) {
+      return { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-missing' }
+    }
+    let body = null
+    try { body = await resolved.response.json() } catch { body = null }
+    const identity = evaluateLoginIdentity(body, expectedEmail, baseOrigin)
+    if (identity.ok) identity.source = 'users-me'
+    return identity
+  } catch {
+    return { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-missing' }
+  }
+}
+
+function isKnownRedirectAbortTransient(err, guardState) {
+  // Recover only the typed transient caused by our own guard refusing a browser 3xx.
+  // Never swallow preflight navigation refusals or unrelated errors.
+  if (!guardState || guardState.redirectsRefused < 1 || !guardState.redirectAborted) return false
+  if (!err || typeof err !== 'object') return false
+  const code = String(err.code || '')
+  if (code === 'navigation-refused' || code.startsWith('login-setup:')) return false
+  return true
 }
 
 async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState()) {
@@ -1023,18 +1110,11 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
         return url.origin === baseOrigin && pathname !== null && LOGIN_POSTS.has(pathname)
       } catch { return false }
     }
-    const isLearnDocument = (response) => {
-      try {
-        if (response.request().method() !== 'GET') return false
-        const url = new URL(response.url())
-        const status = Number(response.status()) || 0
-        return url.origin === baseOrigin && url.pathname === '/learn' && status >= 200 && status < 400
-      } catch { return false }
-    }
-    // Wait for both responses explicitly BEFORE clicking: the app posts JSON,
-    // then does window.location.replace('/learn').
-    const postPromise = page.waitForResponse(isLoginPost, { timeout: 90000 }).catch(() => null)
-    const learnPromise = page.waitForResponse(isLearnDocument, { timeout: 90000 }).catch(() => null)
+
+    // Wait for the POST response explicitly BEFORE clicking. Do NOT depend on the
+    // app's automatic window.location.replace('/learn') GET: that GET may be a 3xx
+    // our guard refuses, and the robust official runner opens /learn explicitly.
+    const postPromise = page.waitForResponse(isLoginPost, { timeout: 30000 }).catch(() => null)
     await form.locator('button[type=submit]').click()
     const postResponse = await postPromise
     diagnostics.stage = 'login-post'
@@ -1045,26 +1125,75 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
     if (diagnostics.postCount < 1 || !(diagnostics.postStatus >= 200 && diagnostics.postStatus < 300)) {
       throw loginFailure('login-post-rejected', 'login-post')
     }
-    // The session cookie boolean is the only cookie fact exported.
+
+    // Inspect login JSON in memory only for boolean identity checks. Never
+    // serialize JSON, token, name, email, or id values.
+    diagnostics.stage = 'identity'
+    let identity = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false }
+    try {
+      const body = postResponse && typeof postResponse.json === 'function' ? await postResponse.json() : null
+      identity = evaluateLoginIdentity(body, email, baseOrigin)
+      if (identity.ok) identity.source = 'login-json'
+    } catch {
+      identity = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false }
+    }
+
+    // The session cookie boolean is the only cookie fact exported. Check the
+    // actual browser cookie jar (not just addCookies success).
     diagnostics.stage = 'session-cookie'
-    diagnostics.sessionCookiePresent = guardState.sessionCookiePresent === true
+    let hasPayloadToken = false
+    try {
+      const cookies = typeof ctx.cookies === 'function' ? await ctx.cookies(baseOrigin + '/') : []
+      hasPayloadToken = Array.isArray(cookies) && cookies.some((c) => c && c.name === 'payload-token' && typeof c.value === 'string' && c.value.length > 0)
+    } catch {
+      hasPayloadToken = false
+    }
+    diagnostics.sessionCookiePresent = hasPayloadToken
     if (!diagnostics.sessionCookiePresent) throw loginFailure('session-cookie-missing', 'session-cookie')
 
+    // If missing user JSON identity, establish it via approved same-origin GET
+    // /api/users/me through the safe GET resolver (validate before GET, no redirects).
+    if (!identity.ok) {
+      const me = await readUsersMeIdentity(requestContext, baseOrigin, email)
+      if (me.ok) identity = me
+    }
+    diagnostics.identitySource = identity.source
+    diagnostics.identityEmailMatch = identity.emailMatch
+    diagnostics.identityRoleLearner = identity.roleLearner
+    diagnostics.identityIdMatch = identity.idMatch
+    diagnostics.identityOk = identity.ok === true
+    if (!diagnostics.identityOk) {
+      const reason = identity.reasonCode || 'identity-unverified'
+      throw loginFailure(reason, 'identity')
+    }
+
+    // Explicitly navigate to /learn after validated login+cookie+identity.
+    // Do not count a 3xx as authenticated; navigateSafely preflights with
+    // maxRedirects 0 and page.goto returns the actual document response.
     diagnostics.stage = 'authenticated-page'
-    const learnResponse = await learnPromise
-    const learnStatus = learnResponse
-      ? Number(learnResponse.status()) || 0
-      : (guardState.lastLearnGetStatus == null ? null : Number(guardState.lastLearnGetStatus))
-    if (!(learnStatus >= 200 && learnStatus < 400)) throw loginFailure('authenticated-page-missing', 'authenticated-page')
-    await page.waitForURL((url) => {
-      try { return new URL(url).pathname === '/learn' } catch { return false }
-    }, { timeout: 90000 })
+    let navResponse = null
+    try {
+      navResponse = await navigateSafely(page, requestContext, baseUrl + '/learn', baseOrigin, scope, note, 30000)
+    } catch (err) {
+      // If the app's automatic navigation caused a known redirect-abort transient,
+      // recover only that typed case with one fresh safe navigation.
+      if (isKnownRedirectAbortTransient(err, guardState)) {
+        navResponse = await navigateSafely(page, requestContext, baseUrl + '/learn', baseOrigin, scope, note, 30000)
+      } else {
+        throw err
+      }
+    }
+    const navStatus = navResponse && typeof navResponse.status === 'function' ? Number(navResponse.status()) || 0 : 0
+    diagnostics.finalStatus = navStatus
+    // Only HTTP 200 proves the authenticated page was served (not a 3xx).
+    if (navStatus !== 200) throw loginFailure('authenticated-page-missing', 'authenticated-page')
+    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+
     let finalUrl = ''
     try { finalUrl = String(page.url() || '') } catch {}
     let finalPath = null
     try { finalPath = new URL(finalUrl).pathname } catch {}
-    // startsWith('/learn') is deliberately NOT enough: require the exact final
-    // path and the already-validated 2xx document response.
+    // startsWith('/learn') is deliberately NOT enough: require exact final path.
     if (finalPath !== '/learn') throw loginFailure('authenticated-final-path', 'authenticated-page')
     diagnostics.finalPath = redactRouteIds(finalUrl)
     diagnostics.stage = 'authenticated'
@@ -1074,9 +1203,12 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
     if (err && typeof err === 'object' && err.code) {
       const wrapped = new Error('login setup refused')
       wrapped.code = `login-setup:${err.code}`
+      wrapped.diagnostics = diagnostics
       throw wrapped
     }
-    throw loginFailure('login-setup', diagnostics.stage)
+    const wrapped = loginFailure('login-setup', diagnostics.stage)
+    wrapped.diagnostics = diagnostics
+    throw wrapped
   } finally {
     noteLoginDiagnostics(scope, diagnostics, note, page)
   }
@@ -1664,12 +1796,20 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
             && err && typeof err === 'object' && String(err.code || '').startsWith('login-setup')
           const diag = loginError ? createLoginDiagnostics() : null
           if (diag) {
-            diag.stage = String(err.code || 'login-setup')
-            diag.postCount = inState.loginPosts
-            diag.postStatus = inState.loginStatus
-            diag.sessionCookiePresent = inState.sessionCookiePresent
+            const src = (err && typeof err === 'object' && err.diagnostics && typeof err.diagnostics === 'object') ? err.diagnostics : null
+            diag.stage = src ? String(src.stage || err.code || 'login-setup') : String(err.code || 'login-setup')
+            diag.postCount = src && src.postCount != null ? src.postCount : inState.loginPosts
+            diag.postStatus = src && src.postStatus !== undefined ? src.postStatus : inState.loginStatus
+            diag.sessionCookiePresent = src && src.sessionCookiePresent !== undefined ? src.sessionCookiePresent : inState.sessionCookiePresent
+            diag.finalPath = src && src.finalPath ? String(src.finalPath) : '[redacted]'
+            diag.finalStatus = src && src.finalStatus !== undefined ? src.finalStatus : null
+            diag.identitySource = src && src.identitySource ? String(src.identitySource) : 'none'
+            diag.identityEmailMatch = src && src.identityEmailMatch !== undefined ? src.identityEmailMatch : null
+            diag.identityRoleLearner = src && src.identityRoleLearner !== undefined ? src.identityRoleLearner : null
+            diag.identityIdMatch = src && src.identityIdMatch !== undefined ? src.identityIdMatch : null
+            diag.identityOk = src && src.identityOk !== undefined ? src.identityOk : false
           }
-          const label = diag ? diag.stage : `${signedInStage}:${safeCaptureErrorReason(err)}`
+          const label = diag ? String((err && err.code) || diag.stage) : `${signedInStage}:${safeCaptureErrorReason(err)}`
           setupFailures('signed-in', vp, theme, signedInOwner, `setup-failed:${label}`, diag)
         } finally {
           if (inCtx) await inCtx.close().catch(() => {})
@@ -1770,6 +1910,10 @@ module.exports = {
   initThemedContext,
   createLoginDiagnostics,
   noteLoginDiagnostics,
+  isStagingOrigin,
+  evaluateLoginIdentity,
+  readUsersMeIdentity,
+  isKnownRedirectAbortTransient,
   loginViaRealForm,
   snapshotInPage,
   snapshotPage,
