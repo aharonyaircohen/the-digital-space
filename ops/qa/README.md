@@ -39,7 +39,7 @@ Update the existing VPS package at `/srv/ops/qa`, which already contains `packag
 
 ```bash
 cp -a /srv/ops/qa "/srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)"
-cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/README.md /srv/ops/qa/
+cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/visual-baseline.cjs ops/qa/README.md /srv/ops/qa/
 ```
 
 These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata, wrapper, and installed dependencies/browsers. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest. The Q2 helper modules are plain CommonJS files (no new packages); `q2-menu-focus.cjs` implements the `MODE=menu-focus` case and is required by the runner at startup.
@@ -102,3 +102,38 @@ Exit codes: `0` all checks passed, `2` check failures, `1` crash.
 ## Healthchecks hook
 
 If `HC_PING_URL` is set in the env file, the wrapper pings it on success or `${HC_PING_URL}/fail` on failure. Curl's stdout and stderr are both discarded, so the URL is never printed on success or failure; only `healthchecks ping: ok|failed|skipped` is logged. A ping failure does not change the QA exit code, which comes only from the node script.
+
+## CHI-9 step 1 — visual baseline (isolated, staging only)
+
+Writer: opencode. Reviewer: an independent fresh Codex session with no history (review happens after this patch; no review claim is made here).
+
+This is a **visual baseline only**: it captures screens and writes evidence. It does not fix, change or grade app design. No baseline artifacts are stored in this repository; the orchestrator captures them from staging by running this mode.
+
+Full invocation on the VPS (the wrapper supplies the secrets from its env file):
+
+```bash
+MODE=visual-baseline Q2_ONLY=visual-baseline /srv/ops/qa/post-deploy-qa staging
+```
+
+Either `MODE=visual-baseline` or `Q2_ONLY=visual-baseline` requests isolated mode. When running from a fresh clone instead of the installed wrapper, use the installed QA root and Playwright assets (no new dependencies; Playwright is supplied by `/srv/ops/qa`):
+
+```bash
+QA_ROOT=/srv/ops/qa NODE_PATH=/srv/ops/qa/node_modules \
+PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+MODE=visual-baseline Q2_ONLY=visual-baseline \
+TARGET=staging BASE_URL=https://course-hub-private-preview.onrender.com \
+OUT_DIR=/srv/ops/qa/runs/<timestamp> \
+node /srv/ops/qa/post-deploy-qa.cjs staging
+```
+
+Optional environment: `STAGING_COMMIT_SHA=<sha>` pins the manifest SHA; otherwise a same-origin `GET /api/health` is tried and `commitShaSource` records `env`, `health` or `unavailable`. `BASELINE_VIEWPORT_ONLY=1` captures the viewport instead of the default full page; each record states `screenshotKind` explicitly.
+
+Safety and refusal: `TARGET` must be `staging`; `BASE_URL` must be exactly `https://course-hub-private-preview.onrender.com` or an HTTP `localhost`/`127.0.0.1`/`[::1]` origin (no credentials, path, query or hash). Prod, wildcard onrender hosts and deceptive lookalikes are refused before any context or navigation. The runner guard is reused and an additional per-context route (installed last, with `route.fallback()`) enforces the exact origin, GET/HEAD/OPTIONS only, and POST only to `/auth/test-login`, `/login/test` or `/api/users/login`, blocking `/learn/17530` and `/learn/17532` before any GET. Service workers are blocked. There is no playback, play/resume click, progress write, survey submit, form fill except the real test-login form, admin login, role change or deletion. Redirects and subresources are guarded too, so prod is never visited even on redirect.
+
+Matrix: 390x844 and 1280x800, light and dark, for each page found in `app/**/page.tsx`. Signed out: `/`, `/login`, `/courses/masa-banishima`, `/courses/masa-banishima/consent` (GET only), `/courses/dmama-haya`, `/learn/preview` and `/courses/masa-banishima/screening`. Signed in: `/learn`, the discovered video course `/learn/{id}` and its discovered `?lesson={id}` rewrite (T12/card picker with forbidden ids excluded before GET), `/account`, `/purchase/thanks`, the actual `/admin/login` access-denied/login screen, and `/learn/preview/dmama-haya`. Signed-out auth redirects and documented conditional redirects are captured as the real screen with an explicit gap detail; they are not fabricated passes. An unavailable preview/course, a missing video course or lesson, or an unmatched screen is a failing, explicit gap. The only non-failing N/A is the separate admin-dashboard gap: `needs an admin test account, decision for Kody/Aharon`. Every other discovered route is in the manifest's `exclusions` with a reason (duplicate login entry, conditional screening-stop redirect, post-registration welcome, dynamic course-specific interest form, date-gated survey, generic text lesson page, alternate preview step, admin dashboard). No arbitrary unrendered page is declared a passing N/A.
+
+Pass rules per capture: expected final route (redacted path), 2xx/3xx success (401/403 only for the documented admin screen), no 5xx, exact applied `data-light`/`data-dark` theme plus persisted `tdspace-preview-theme`/`tdspace-theme`, no horizontal overflow, no unexpected rendered email in text or input values (the supplied test email is the only allowed one), demo-viewer account name if a name is displayed, and `consoleErrorCount` only. The PNG is decoded with `node:zlib` (RGB/RGBA, filters 0–4): it must exist and contain more than one actual pixel color; file size and DOM colors alone never count as nonblank. For each page and width, light body effective background luminance must be strictly greater than dark. Luminance is evaluated before the single `record()` per capture, so failures live in that capture's `reasons`. Titles are email-sanitized; URL paths redact numeric/UUID ids and `lesson` and strip other queries and hash; no absolute origin appears in a capture URL, and no raw body text, request URL or console string is logged.
+
+Outputs: `OUT_DIR/baseline/<page>-<width>-<theme>.png` plus `OUT_DIR/baseline/manifest.json` (`schemaVersion`, `timestamp`, `stagingCommitSha`, `commitShaSource`, `screenshotKind`, `pages`, `gaps`, `exclusions`, `captures`), and the runner's redacted `qa-report.json` and `qa-log.txt` with a summary. Isolated mode closes all contexts and the browser, writes outputs, and exits `0` on all-pass or `2` on any failure; it runs before every other case. A default run does not require the module, add records or change existing counts.
+
+Install (after merge, by Kody): first `cp -a /srv/ops/qa /srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)`, then copy **only** the runner, this module and this README with the backup-first command shown above. Keep the installed `package.json`, lockfile, wrapper, `node_modules` and browsers intact; there are no new packages. Offline pure-helper tests: `node --test tests/visual-baseline.test.mjs` (also picked up by `npm run test:unit`).
