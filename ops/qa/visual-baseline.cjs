@@ -59,20 +59,8 @@ const PAGE_SPECS = [
     expectedPaths: ['/courses/masa-banishima/consent', '/courses/masa-banishima/screening'],
     alternateGap: 'conditional-screening-redirect',
   },
-  {
-    pageKey: 'signed-out-course-preview', auth: 'signed-out', routeTemplate: '/courses/dmama-haya',
-    reason: 'Central safe public course preview (source: pure GET render); host-gated preview may be unavailable.',
-    expectedPaths: ['/courses/dmama-haya', '/login', '/auth'],
-    alternateGap: 'signed-out-auth-redirect',
-    optionalUnavailable: true,
-  },
-  {
-    pageKey: 'signed-out-learn-preview', auth: 'signed-out', routeTemplate: '/learn/preview',
-    reason: 'Signed-out preview probe: requirePrivatePreview()/learnerSession() can redirect to login; record the original gap and actual screen explicitly.',
-    expectedPaths: ['/learn/preview', '/login', '/auth'],
-    alternateGap: 'signed-out-auth-redirect',
-    optionalUnavailable: true,
-  },
+
+
   {
     pageKey: 'signed-out-screening', auth: 'signed-out', routeTemplate: '/courses/masa-banishima/screening',
     reason: 'Central safe screening GET render; source redirects to the landing page when screening is disabled.',
@@ -115,23 +103,20 @@ const PAGE_SPECS = [
     expectedPaths: ['/admin', '/admin/login', '/admin/unauthorized'],
     isAdmin: true,
   },
-  {
-    pageKey: 'signed-in-preview-overview', auth: 'signed-in', routeTemplate: '/learn/preview/dmama-haya',
-    reason: 'Central safe signed-in preview overview (source: pure GET render); host-gated preview may be unavailable.',
-    expectedPaths: ['/learn/preview/dmama-haya'],
-    optionalUnavailable: true,
-  },
+
 ]
 
 const EXCLUDED_ROUTES = [
+  { routeTemplate: '/courses/dmama-haya', reason: 'Synthetic public fixture requires local development, explicit local flag and loopback host; intentionally unavailable on hosted staging.' },
+  { routeTemplate: '/learn/preview', reason: 'requirePrivatePreview is pinned to the older tdspace demo service/host; current staging is outside that gate (signed-out and signed-in).' },
+  { routeTemplate: '/learn/preview/dmama-haya', reason: 'requirePrivatePreview is pinned to the older tdspace demo service/host; current staging is outside that gate.' },
   { routeTemplate: '/login/test', reason: 'Duplicate test-login entry; baseline logs in only through the real /login form.' },
   { routeTemplate: '/courses/masa-banishima/screening/stop', reason: 'Conditional post-screening result/redirect; not a baseline GET screen.' },
   { routeTemplate: '/courses/masa-banishima/welcome', reason: 'Post-registration duplicate screen; no registration in this baseline.' },
   { routeTemplate: '/courses/[slug]/interest', reason: 'Dynamic course-specific form with a POST submit path; outside a read-only baseline.' },
   { routeTemplate: '/learn/[courseId]/survey', reason: 'Date-gated form and survey submit path; no survey writes in this baseline.' },
   { routeTemplate: '/learn/[courseId]/[lessonId]', reason: 'Generic text lesson page needs a discovered lesson id and exposes protected media; baseline covers the discovered video lesson query only.' },
-  { routeTemplate: '/learn/preview (signed-in)', reason: 'Signed-out auth probe only; signed-in preview is covered by /learn/preview/dmama-haya.' },
-  { routeTemplate: '/learn/preview/dmama-haya?step=lesson', reason: 'Alternate step branch of the captured overview; no separate baseline page.' },
+  { routeTemplate: '/learn/preview/dmama-haya?step=lesson', reason: 'Alternate synthetic preview step shares the excluded overview requirePrivatePreview service/host gate.' },
   { routeTemplate: '/admin (dashboard)', reason: 'Needs an admin test account, decision for Kody/Aharon; see the single non-failing N/A gap in the manifest.' },
 ]
 
