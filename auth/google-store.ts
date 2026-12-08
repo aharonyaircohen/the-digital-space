@@ -1,7 +1,7 @@
 import type { AuthStrategy, Payload } from 'payload'
-import { googleConfig } from './google-config'
-import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens'
-import { resolveLearnerIdentity, type Identity } from './learner-identity'
+import { googleConfig } from './google-config.ts'
+import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
+import { resolveLearnerIdentity, type Identity } from './learner-identity.ts'
 
 const generation = 'google-oauth-v1'
 const sessionIdle = 30 * 60
@@ -90,7 +90,9 @@ export const googleLearnerStrategy: AuthStrategy = {
     const {docs} = await payload.find({collection: 'users', where: {and: [
       {id: {equals: id}}, {role: {equals: 'learner'}}, {disabled: {equals: false}}, {googleSubject: {exists: true}},
     ]}, depth: 0, limit: 1, overrideAccess: true,
-    select: {email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
+    // name is required by the account page, the header and the mobile drawer:
+    // without this projection Google learners see no prefill and no display name.
+    select: {name: true, email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
     return {user: docs[0] ? {...docs[0], collection: 'users', _strategy: 'google-learner-session'} : null}
   },
 }

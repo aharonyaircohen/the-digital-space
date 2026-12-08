@@ -102,3 +102,52 @@ Exit codes: `0` all checks passed, `2` check failures, `1` crash.
 ## Healthchecks hook
 
 If `HC_PING_URL` is set in the env file, the wrapper pings it on success or `${HC_PING_URL}/fail` on failure. Curl's stdout and stderr are both discarded, so the URL is never printed on success or failure; only `healthchecks ping: ok|failed|skipped` is logged. A ping failure does not change the QA exit code, which comes only from the node script.
+
+## Q3 / account-name — standalone disposable-local E2E (append)
+
+`ops/qa/q3-account-name.cjs` is a NEW standalone module. It is NOT required by `post-deploy-qa.cjs`; the default post-deploy runner and all existing QA modules are unchanged. It must be installed separately by the parent into `/srv/ops/qa` (`cp ops/qa/q3-account-name.cjs /srv/ops/qa/`) and invoked directly. It is the only QA case that intentionally writes learner data.
+
+### Safety contract
+
+- Requires `Q3_ONLY=account-name`, `Q3_DISPOSABLE_LOCAL=1`, and an `http` loopback `BASE_URL` (`localhost` or `127.0.0.1`, normalized to `localhost` because the built Next server normalizes request URLs). Any other origin — staging, prod, HTTPS, remote — aborts before the browser launches. This case NEVER runs against staging/prod.
+- Own headless Chromium instance (no `connectOverCDP`, no Chrome ports 9222/9223). Playwright is loaded from the installed `/srv/ops/qa/node_modules` (`NODE_PATH` may be set); `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers`. Service workers are blocked.
+- Per-context network guard: same-origin GET/HEAD/OPTIONS only; POST permitted only to `/auth/test-login` and `/account/name`; all remote calls and all other mutations are aborted and recorded by method+path only.
+- No email/password is printed or written to the report; screenshots mask the email value locator (`[data-testid="account-email-value"]`). Only synthetic Hebrew/Latin names are written.
+- The exact original stored name is read from the prefilled input, a no-op preflight write through the same endpoint proves it can be restored, and the original value is restored in `finally` on every path where it was read — even on failure — then verified on reload. A restore failure fails the run.
+
+### Invoke (parent only, disposable local stack)
+
+```bash
+Q3_ONLY=account-name Q3_DISPOSABLE_LOCAL=1 \
+BASE_URL=http://localhost:8963 \
+OUT_DIR=/srv/ops/qa/runs/q3-account-name \
+Q3_TEST_EMAIL='<disposable test learner>' Q3_TEST_PASSWORD='<disposable password>' \
+NODE_PATH=/srv/ops/qa/node_modules \
+node /srv/ops/qa/q3-account-name.cjs
+```
+
+`OUT_DIR` receives screenshots (`q3-account-name-<step>-<light|dark>-<390|1280>.png`) and `q3-account-name-report.json` with one record per step, viewport and theme plus blocked-request metadata. Exit codes: `0` all steps passed, `2` any step/restore failed or a precondition was missing. A non-matching `Q3_ONLY` writes a skipped report and makes no requests.
+
+### Results
+
+Not run in the implementation sandbox (code-only; no browser, no local stack, no credentials). The parent owns installation, the real disposable-local browser run, before/after screenshots at 390/1280 in light/dark, and independent review.
+
+Q3 browser redirect regression (no app or credentials needed):
+
+```bash
+NODE_PATH=/srv/ops/qa/node_modules node ops/qa/q3-account-name-guard.test.cjs
+```
+
+This launches its own installed Playwright browser and two temporary loopback HTTP servers. It checks real browser GET and UI name POST 302/307 redirects to a forbidden path and another origin, requiring zero destination requests. Browser routing fetches with `maxRedirects: 0`, aborts all redirect responses before delivery, and fulfills only non-redirect responses. The reopened name editor is also checked against the persisted server value in the Q3 E2E run.
+
+### Q3 / account-name — round 2 standalone safety notes (append)
+
+Round 2 of the standalone module keeps the same invocation and safety contract and adds:
+
+- All `APIRequestContext` and Node `fetch` calls go through one URL/method allowlist (`assertApiAllowed`) before any request. `maxRedirects: 0` (Playwright) and `redirect: 'manual'` (fetch) plus a bounded timeout mean even a local 302/307 to a foreign origin or an unlisted mutation path is never followed; credentials are only ever sent to the disposable loopback origin. The browser `context.route` guard and service-worker blocking remain in place.
+- `postName` wraps a string name as `{ name }` centrally (preflight, save, invalid-name and restore), while the body-injection negative still sends an object with the extra field. The stored name is restored through the same helper in `finally` and verified on reload, including on the injected failure path.
+- `Q3_INJECT_POST_SAVE_FAILURE=1` is accepted **only** together with `Q3_DISPOSABLE_LOCAL=1`; it fails the run after a successful save so the parent can prove that restoration and verification still run and that the run exits nonzero. `OUT_DIR` is created before the report is written, even for precondition failures.
+- Screenshots are full-page for account view/edit/error/saved and mask every email locator (including `[dir="ltr"]` elements containing `@`); mobile drawer and desktop menu screenshots are taken in both the immediately-saved and post-reload states after animations settle. Focus-after-save is asserted before any menu/drawer interaction.
+- Helpers are exported behind `require.main === module` so `tests/q3-account-name-qa.test.mjs` can verify preconditions, cookie options, redirect settings, body shapes and restore-after-injection offline without launching a browser.
+
+Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.
