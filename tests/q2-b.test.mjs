@@ -62,11 +62,11 @@ test('gold focus ring clears 4.25:1 against every recorded artwork sample', () =
 
   // The samples must still come from the real artwork CSS, not a fixture palette.
   const art = source('app/(learner)/_components/course-art.ts')
-  const base = art.match(/linear-gradient\(120deg, #([0-9a-f]{6}), #([0-9a-f]{6})\)/)
-  assert.ok(base, 'course art gradient endpoints changed')
-  const stops = [hexToRgb(base[1]), hexToRgb(base[2])]
-  const ripple = art.match(/#([0-9a-f]{8})/)
-  assert.ok(ripple, 'course art translucent ripple changed')
+  assert.match(art, /linear-gradient\(120deg, var\(--learner-ripple-start\), var\(--learner-ripple-end\)\)/)
+  assert.match(art, /var\(--learner-ripple-line\)/)
+  const stops = ['--learner-ripple-start', '--learner-ripple-end'].map(name => hexToRgb(tokenHex(tokensCss, name)))
+  const ripple = tokensCss.match(/--learner-ripple-line:#([0-9a-f]{8});/)
+  assert.ok(ripple, 'course art translucent ripple token changed')
   const tint = hexToRgb(ripple[1].slice(0, 6))
   const alpha = parseInt(ripple[1].slice(6, 8), 16) / 255
   const envelope = stops.concat(stops.map(stop => stop.map((v, i) => v * (1 - alpha) + tint[i] * alpha)))

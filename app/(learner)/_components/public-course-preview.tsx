@@ -34,7 +34,7 @@ const actionStyles = {
   '&:focus-visible': { outlineColor: 'text.primary', outlineOffset: 4 },
 }
 
-const rim = ['#f5cf9b', '#ecc08e', '#dfad82', '#ce9573', '#ba7d68', '#9e665d', '#855650', '#694842']
+const rim = ['var(--learner-stillness-rim-1)', 'var(--learner-stillness-rim-2)', 'var(--learner-stillness-rim-3)', 'var(--learner-stillness-rim-4)', 'var(--learner-stillness-rim-5)', 'var(--learner-stillness-rim-6)', 'var(--learner-stillness-rim-7)', 'var(--learner-stillness-rim-8)']
 
 function StillnessArt() {
   return (
@@ -43,7 +43,7 @@ function StillnessArt() {
       sx={{
         aspectRatio: { xs: '4 / 3', sm: '5 / 4', md: '1 / 1' },
         minWidth: 0,
-        bgcolor: '#152427',
+        bgcolor: 'var(--learner-stillness-surface)',
         borderRadius: '48% 48% 1rem 1rem / 38% 38% 1rem 1rem',
         overflow: 'hidden',
         border: '1px solid',
@@ -54,23 +54,23 @@ function StillnessArt() {
       <svg aria-hidden="true" focusable="false" viewBox="0 0 640 640" preserveAspectRatio="xMidYMid slice">
         <defs>
           <radialGradient id="tds-stillness-sky" cx="50%" cy="63%" r="68%">
-            <stop stopColor="#5c493f" />
-            <stop offset=".44" stopColor="#313d3c" />
-            <stop offset="1" stopColor="#122225" />
+            <stop stopColor="var(--learner-stillness-sky-start)" />
+            <stop offset=".44" stopColor="var(--learner-stillness-sky-mid)" />
+            <stop offset="1" stopColor="var(--learner-stillness-sky-end)" />
           </radialGradient>
           <radialGradient id="tds-stillness-halo">
-            <stop stopColor="#f4bd80" stopOpacity=".67" />
-            <stop offset="1" stopColor="#efaa71" stopOpacity="0" />
+            <stop stopColor="var(--learner-stillness-halo-start)" stopOpacity=".67" />
+            <stop offset="1" stopColor="var(--learner-stillness-halo-end)" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="tds-stillness-sun" x1="0" x2="0" y1="0" y2="1">
-            <stop stopColor="#ffe1a8" />
-            <stop offset="1" stopColor="#d18b62" />
+            <stop stopColor="var(--learner-stillness-sun-start)" />
+            <stop offset="1" stopColor="var(--learner-stillness-sun-end)" />
           </linearGradient>
         </defs>
         <path fill="url(#tds-stillness-sky)" d="M0 0h640v640H0z" />
         <circle cx="320" cy="337" r="226" fill="url(#tds-stillness-halo)" />
         <path d="M226 374a94 94 0 0 1 188 0z" fill="url(#tds-stillness-sun)" />
-        <path d="M-30 375c144-12 216-18 350 0s229 17 350 0v305H-30z" fill="#1d2a2b" />
+        <path d="M-30 375c144-12 216-18 350 0s229 17 350 0v305H-30z" fill="var(--learner-stillness-water)" />
         {rim.map((color, index) => (
           <ellipse
             key={color}
@@ -84,9 +84,9 @@ function StillnessArt() {
             opacity={0.86 - index * 0.06}
           />
         ))}
-        <circle cx="118" cy="193" r="2" fill="#f9d4a1" opacity=".65" />
-        <circle cx="470" cy="141" r="2.5" fill="#f9d4a1" opacity=".75" />
-        <circle cx="507" cy="243" r="1.5" fill="#f9d4a1" opacity=".55" />
+        <circle cx="118" cy="193" r="2" fill="var(--learner-stillness-star)" opacity=".65" />
+        <circle cx="470" cy="141" r="2.5" fill="var(--learner-stillness-star)" opacity=".75" />
+        <circle cx="507" cy="243" r="1.5" fill="var(--learner-stillness-star)" opacity=".55" />
       </svg>
     </Box>
   )

@@ -3,6 +3,31 @@
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans-latin.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AA,U+20AC}
 :root{
+  /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
+  --learner-ripple-surface:#153b36;
+  --learner-ripple-line:#a8d3b242;
+  --learner-ripple-start:#102e2a;
+  --learner-ripple-end:#184f48;
+  --learner-stillness-surface:#152427;
+  --learner-stillness-sky-start:#5c493f;
+  --learner-stillness-sky-mid:#313d3c;
+  --learner-stillness-sky-end:#122225;
+  --learner-stillness-halo-start:#f4bd80;
+  --learner-stillness-halo-end:#efaa71;
+  --learner-stillness-sun-start:#ffe1a8;
+  --learner-stillness-sun-end:#d18b62;
+  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-star:#f9d4a1;
+  --learner-stillness-rim-1:#f5cf9b;
+  --learner-stillness-rim-2:#ecc08e;
+  --learner-stillness-rim-3:#dfad82;
+  --learner-stillness-rim-4:#ce9573;
+  --learner-stillness-rim-5:#ba7d68;
+  --learner-stillness-rim-6:#9e665d;
+  --learner-stillness-rim-7:#855650;
+  --learner-stillness-rim-8:#694842;
+  --learner-video-placeholder:#153b36;
+
   /* color: night shell */
   --night:#101b18; --night-2:#1a2924; --night-3:#0b1511;
   --on-night:#f6eddc; --on-night-muted:#b9c7b9; --line:rgba(195,218,201,.18);
@@ -103,6 +128,31 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
+  --learner-ripple-surface:#153b36;
+  --learner-ripple-line:#a8d3b242;
+  --learner-ripple-start:#102e2a;
+  --learner-ripple-end:#184f48;
+  --learner-stillness-surface:#152427;
+  --learner-stillness-sky-start:#5c493f;
+  --learner-stillness-sky-mid:#313d3c;
+  --learner-stillness-sky-end:#122225;
+  --learner-stillness-halo-start:#f4bd80;
+  --learner-stillness-halo-end:#efaa71;
+  --learner-stillness-sun-start:#ffe1a8;
+  --learner-stillness-sun-end:#d18b62;
+  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-star:#f9d4a1;
+  --learner-stillness-rim-1:#f5cf9b;
+  --learner-stillness-rim-2:#ecc08e;
+  --learner-stillness-rim-3:#dfad82;
+  --learner-stillness-rim-4:#ce9573;
+  --learner-stillness-rim-5:#ba7d68;
+  --learner-stillness-rim-6:#9e665d;
+  --learner-stillness-rim-7:#855650;
+  --learner-stillness-rim-8:#694842;
+  --learner-video-placeholder:#153b36;
+
   /* Marketing chrome/state roles preserve their independent palette and cascade. */
   --marketing-line:var(--line-paper);
   --marketing-focus:#b06a3d;

@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 
-const [baseTokens, baseDesign, repo, output, fixturePath, extraStylesPath] = process.argv.slice(2)
+const [baseTokens, baseDesign, repo, output, fixturePath, extraStylesPath, baseFixturePath] = process.argv.slice(2)
 if (![baseTokens, baseDesign, repo, output].every(Boolean)) throw new Error('Expected base tokens, base design, repo root, output directory')
 const styles = [
   fs.readFileSync(baseTokens, 'utf8') + fs.readFileSync(baseDesign, 'utf8'),
@@ -23,12 +23,12 @@ const fixture = fixturePath ? fs.readFileSync(fixturePath, 'utf8') : `<main clas
 <a class="button primary" href="#sample">המשך</a></div><div class="hero-visual"><figure class="hero-art">
 <img alt="" width="440" height="350" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 350'%3E%3Ccircle cx='220' cy='175' r='170' fill='currentColor'/%3E%3C/svg%3E">
 </figure></div></div></main><h1 id="sample"><em>דוגמה מחוץ למסע</em></h1>`
-const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor', 'boxShadow', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke', 'accentColor']
+const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor', 'boxShadow', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke', 'accentColor', 'stopColor', 'stopOpacity', 'strokeOpacity']
 async function snapshot(page) {
   return page.evaluate(properties => [...document.querySelectorAll('body *')].flatMap(element => ['', '::before', '::after'].map(pseudo => {
     const style = getComputedStyle(element, pseudo || null)
     const rect = element.getBoundingClientRect()
-    return { tag: element.tagName, class: element.className, pseudo,
+    return { tag: element.tagName, class: typeof element.className === 'string' ? element.className.replace(/\bcss-[\w-]+/g, '').trim() : element.className.baseVal, pseudo,
       colors: Object.fromEntries(properties.map(property => [property, style[property]])),
       rect: [rect.x, rect.y, rect.width, rect.height] }
   })), properties)
@@ -46,7 +46,7 @@ async function main() {
           try {
             await context.route('**/*', route => route.abort())
             const page = await context.newPage()
-            await page.setContent(`<html dir="rtl" data-${theme}><head><meta charset="utf-8"><style>${css}</style></head><body>${fixture}</body></html>`)
+            await page.setContent(`<html dir="rtl" data-${theme}><head><meta charset="utf-8"><style>${css}</style></head><body>${index === 0 && baseFixturePath ? fs.readFileSync(baseFixturePath, 'utf8') : fixture}</body></html>`)
             await page.evaluate(() => document.fonts.ready)
             const initial = await snapshot(page)
             const png = await page.screenshot({ path: path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.png`), animations: 'disabled', fullPage: true })
