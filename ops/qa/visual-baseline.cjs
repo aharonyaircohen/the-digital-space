@@ -16,6 +16,11 @@ const COOKIE_NAME = 'tdspace-theme'
 const OUTPUT_DIRNAME = 'baseline'
 const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
 const FORBIDDEN_IDS = ['17530', '17532']
+// Exact public business support mailbox declared in
+// app/(learner)/_components/auth-notices.ts (helpEmail). It is a static product
+// contact rendered by AuthHelpLine, never a learner identity. Only this exact
+// address may appear in a capture besides the supplied synthetic test identity.
+const SUPPORT_EMAIL = 'the.digital.reality.space@gmail.com'
 // Exact synthetic identity seeded by staging/bootstrap.ts; no substring or wildcard match.
 const DEMO_DISPLAY_NAMES = new Set(['Demo learner'])
 // Public marketing landing renders a real person's name in this marker. We only
@@ -184,23 +189,45 @@ function checkRequest({ target, baseUrl }) {
   return { ok: true, origin: u.origin }
 }
 
+/**
+ * Decode every path segment exactly once. Ambiguous input is refused (null):
+ * malformed escapes, raw or encoded slash/backslash, an escape introduced by
+ * decoding (nested escaping), path-like delimiters and control characters.
+ * This keeps encoded forbidden course ids from being smuggled past either the
+ * policy check or metadata redaction.
+ */
+function canonicalizePathname(raw) {
+  const text = String(raw == null ? '' : raw)
+  if (!text.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(text)) return null
+  const decoded = []
+  for (const segment of text.split('/')) {
+    if (segment === '') { decoded.push(''); continue }
+    let value
+    try { value = decodeURIComponent(segment) } catch { return null }
+    if (/[/\\%?#\u0000-\u001f\u007f]/.test(value)) return null
+    decoded.push(value)
+  }
+  return decoded.join('/')
+}
+
 function isForbiddenLessonPath(pathname) {
-  const p = String(pathname == null ? '' : pathname)
+  const p = canonicalizePathname(pathname)
+  // Fail safe: an ambiguous path is never treated as an allowed course path.
+  if (p === null) return true
   return FORBIDDEN_IDS.some(id => p === `/learn/${id}` || p.startsWith(`/learn/${id}/`))
 }
 
-/** Path-only manifest URL: numeric/UUID ids redacted, lesson redacted, other queries and hash stripped. */
+/** Path-only manifest URL: segments canonicalized once, ids redacted, lesson redacted, other queries and hash stripped. */
 function redactRouteIds(raw) {
   const text = String(raw == null ? '' : raw)
   if (!text) return '[redacted]'
   let u
   try { u = new URL(text, 'http://baseline.invalid') } catch { return '[redacted]' }
-  // URL parsing percent-encodes literal template braces; keep {id} templates
-  // byte-for-byte so requested paths match the redacted final path and expectedPaths.
-  const pathname = u.pathname
-    .replace(/%7B/gi, '{')
-    .replace(/%7D/gi, '}')
-    .replace(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=\/|$)/gi, '/{id}')
+  const canonical = canonicalizePathname(u.pathname)
+  if (canonical === null) return '[redacted]'
+  // Decoding once also restores the literal {id} templates that URL parsing
+  // percent-encodes, so requested paths match the redacted final path.
+  const pathname = canonical.replace(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?=\/|$)/gi, '/{id}')
   const query = u.searchParams.has('lesson') ? '?lesson={id}' : ''
   return pathname + query
 }
@@ -215,10 +242,12 @@ function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS }
   try { parsed = new URL(String(url == null ? '' : url)) } catch { return 'invalid-url' }
   if (parsed.username || parsed.password) return 'credentials'
   if (parsed.origin !== baseOrigin) return 'off-origin'
-  if (isForbiddenLessonPath(parsed.pathname)) return 'forbidden-course'
+  const canonical = canonicalizePathname(parsed.pathname)
+  if (canonical === null) return 'ambiguous-path'
+  if (isForbiddenLessonPath(canonical)) return 'forbidden-course'
   const verb = String(method == null ? 'GET' : method).toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return null
-  if (verb === 'POST' && allowedPosts instanceof Set && allowedPosts.has(parsed.pathname)) return null
+  if (verb === 'POST' && allowedPosts instanceof Set && allowedPosts.has(canonical)) return null
   return 'write-method'
 }
 
@@ -264,7 +293,7 @@ async function requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { ti
 
 /** Stable, typed error causes: no raw messages, but reference/timeout stay diagnosable. */
 function safeCaptureErrorReason(err) {
-  const codes = new Set(['navigation-refused', 'redirect-chain-too-long', 'unresolved-template'])
+  const codes = new Set(['navigation-refused', 'redirect-chain-too-long', 'unresolved-template', 'unresolved-login-form'])
   if (err && typeof err === 'object') {
     const code = String(err.code || '')
     if (codes.has(code)) return `capture-error:${code}`
@@ -658,9 +687,11 @@ async function navigateSafely(page, requestContext, rawUrl, baseOrigin, scope, n
 
 async function installBaselineGuard(ctx, scope, baseOrigin, note) {
   // The shared runner guard stays installed and unchanged. This guard is added
-  // last so it runs first: it fetches with redirects disabled and fulfills only
-  // responses whose redirect destinations have been validated. No redirect is
-  // ever forwarded unchecked, including subresource redirects.
+  // last so it runs first: it fetches with redirects disabled and refuses every
+  // browser 3xx response. No Location is forwarded or rewritten: Playwright
+  // would otherwise continue later hops outside this route (including 307 POST
+  // replays). Expected document GET chains are resolved read-only, with each
+  // hop validated before its GET, by requestWithSafeRedirects before page.goto.
   await ctx.route('**/*', async (route) => {
     const req = route.request()
     let url
@@ -677,29 +708,13 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note) {
     try {
       const response = await route.fetch({ maxRedirects: 0, timeout: 30000 })
       const status = Number(response.status()) || 0
+      // Categorical refusal: GET and login POST alike. The login form posts JSON
+      // to /api/users/login (or /auth/test-login) and both routes answer 200, so
+      // no expected capture needs a browser redirect. Fail safely instead of
+      // handing an unchecked chain back to the browser.
       if (status >= 300 && status < 400) {
-        const headers = { ...(response.headers() || {}) }
-        const location = headers.location || headers.Location
-        if (method === 'POST') {
-          // Only the exact same-origin login POST may write. Validate its Location
-          // before forwarding it; the browser's follow-up GET is guarded anew.
-          const checked = validateRedirectTarget({ location, fromUrl: url.href, baseOrigin })
-          if (!checked.ok) {
-            note(`[${scope}] guard blocked ${checked.reason} ${redactRouteIds(url.href)}`)
-            return route.abort()
-          }
-          return route.fulfill({ response })
-        }
-        // GET/HEAD/OPTIONS: resolve the whole chain read-only and rewrite the
-        // Location to the approved final URL so no later hop can leave origin.
-        const resolved = await requestWithSafeRedirects(ctx.request, new URL(location || url.href, url.href).href, baseOrigin)
-        if (!resolved.ok) {
-          note(`[${scope}] guard blocked ${resolved.reason} ${redactRouteIds(url.href)}`)
-          return route.abort()
-        }
-        headers.location = resolved.url
-        delete headers.Location
-        return route.fulfill({ status, headers, body: await response.body() })
+        note(`[${scope}] guard blocked redirect-not-forwarded ${redactRouteIds(url.href)}`)
+        return route.abort()
       }
       return route.fulfill({ response })
     } catch {
@@ -752,15 +767,25 @@ function attachConsoleCount(page) {
 async function loginViaRealForm(page, requestContext, baseUrl, baseOrigin, email, password, scope, note) {
   await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
   await page.waitForLoadState('networkidle').catch(() => {})
-  await page.fill('input[name=email], input[type=email]', email)
-  await page.fill('input[name=password], input[type=password]', password)
-  await page.click('button[type=submit]')
+  // The login page renders the Google form before the password form when Google
+  // is configured. Scope every interaction to the exact form owning the password
+  // input; never fill or click the first page-wide email input or submit button.
+  const form = page.locator('form:has(input[type=password], input[name=password])')
+  const formCount = await form.count()
+  if (formCount !== 1) {
+    const err = new Error('login form is not unique')
+    err.code = 'unresolved-login-form'
+    throw err
+  }
+  await form.locator('input[name=email], input[type=email]').fill(email)
+  await form.locator('input[type=password], input[name=password]').fill(password)
+  await form.locator('button[type=submit]').click()
   await page.waitForURL((url) => new URL(url).pathname.startsWith('/learn'), { timeout: 90000 })
   await page.waitForLoadState('networkidle').catch(() => {})
 }
 
 /** In-page probe. Named so tests can serialize and run it in an offline vm with a fake DOM. */
-function snapshotInPage({ expectedEmail: allowedEmail, cookieName, storageKey, demoNames, nameMarkers }) {
+function snapshotInPage({ allowedEmails, expectedEmail, cookieName, storageKey, demoNames, nameMarkers }) {
     const root = document.documentElement
     const body = document.body
     const style = (el) => el ? window.getComputedStyle(el) : null
@@ -801,8 +826,12 @@ function snapshotInPage({ expectedEmail: allowedEmail, cookieName, storageKey, d
       if (visible(el)) sources.push(String(el.value || ''))
     }
     const emails = sources.join('\n').match(emailPattern) || []
-    const allowed = String(allowedEmail || '').trim().toLowerCase()
-    const unexpectedEmails = emails.filter((email) => email.toLowerCase() !== allowed).length
+    // Only the supplied synthetic identity and the exact public support mailbox
+    // are allowed. No wildcard, domain or substring match; every other rendered
+    // address (including a real person's mailbox) remains a failing PII finding.
+    const allowed = new Set((Array.isArray(allowedEmails) && allowedEmails.length ? allowedEmails : [expectedEmail])
+      .map((value) => String(value == null ? '' : value).trim().toLowerCase()).filter(Boolean))
+    const unexpectedEmails = emails.filter((email) => !allowed.has(email.toLowerCase())).length
     let nameDisplayed = false
     let nameMatches = false
     const nameLabel = Array.from(document.querySelectorAll('h2, p, span')).find((el) =>
@@ -848,6 +877,7 @@ function snapshotInPage({ expectedEmail: allowedEmail, cookieName, storageKey, d
 async function snapshotPage(page, { expectedEmail }) {
   return page.evaluate(snapshotInPage, {
     expectedEmail,
+    allowedEmails: [expectedEmail, SUPPORT_EMAIL],
     cookieName: COOKIE_NAME,
     storageKey: STORAGE_KEY,
     demoNames: Array.from(DEMO_DISPLAY_NAMES),
@@ -1130,7 +1160,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
             captures.push(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }))
           }
         } catch (err) {
-          record({ scope, name: `signed-out pass ${tag}`, ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+          record({ scope, name: `signed-out pass ${tag}`, ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
         } finally {
           await outCtx.close().catch(() => {})
         }
@@ -1176,7 +1206,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
             captures.push(await capturePage({ ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope }))
           }
         } catch (err) {
-          record({ scope, name: `signed-in pass ${tag}`, ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+          record({ scope, name: `signed-in pass ${tag}`, ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
           for (const entry of buildMatrix().filter((item) => item.auth === 'signed-in' && item.width === vp.width && item.theme === theme)) {
             if (!captures.some((c) => c.pageKey === entry.pageKey && c.width === entry.width && c.requestedTheme === entry.theme)) {
               captures.push(failureCapture(entry, 'signed-in-pass-error'))
@@ -1211,7 +1241,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     note(`[${scope}] ${captures.filter((c) => c.ok).length}/${captures.length} captures passed; manifest=baseline/manifest.json kind=${screenshotKind} commitSource=${commit.source}`)
     return captures.every((c) => c.ok)
   } catch (err) {
-    record({ scope, name: 'visual baseline runner', ok: false, detail: redact(err && err.message ? err.message : String(err)) })
+    record({ scope, name: 'visual baseline runner', ok: false, detail: `reason=${safeCaptureErrorReason(err)}` })
     if (!manifestWritten) {
       try { writeManifest() } catch {}
     }
@@ -1228,6 +1258,7 @@ module.exports = {
   STORAGE_KEY,
   COOKIE_NAME,
   FORBIDDEN_IDS,
+  SUPPORT_EMAIL,
   LOGIN_POSTS,
   DEMO_DISPLAY_NAMES,
   PUBLIC_NAME_MARKERS,
@@ -1240,6 +1271,7 @@ module.exports = {
   checkRequest,
   isAllowedOrigin,
   isLoopbackOrigin,
+  canonicalizePathname,
   isForbiddenLessonPath,
   requiresStagingTarget,
   redactRouteIds,
