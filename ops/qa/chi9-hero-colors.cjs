@@ -73,6 +73,8 @@ async function main() {
               for (const control of document.querySelectorAll('[data-chi9-control-states] :disabled')) {
                 control.disabled = false
                 control.classList.remove('Mui-disabled')
+                // MUI SSR also suppresses disabled buttons in keyboard navigation.
+                if (control.matches('button')) control.tabIndex = 0
               }
             })
             // Native FAQ keyboard toggles must preserve both closed/open rendering.
@@ -122,6 +124,14 @@ async function main() {
               focus.push({ ...state, rendering: await stateSnapshot(page) })
             }
             assert.ok(focus.length, 'fixture has keyboard tab stops')
+            // Every visible enabled fixture button must be reached, including
+            // responsive navigation in each override variant. Radio groups keep
+            // their native single tab stop and are not counted as buttons.
+            const expectedButtons = await page.locator('[data-chi9-control-states] button:visible:enabled').evaluateAll(elements =>
+              elements.map(el => ({ index: [...document.querySelectorAll('body *')].indexOf(el),
+                fixture: el.closest('[data-fixture]').getAttribute('data-fixture'), label: el.textContent.trim() })))
+            for (const button of expectedButtons) assert.ok(seen.has(button.index),
+              `${width}/${theme} fixture ${button.fixture} keyboard missed button ${button.index}: ${button.label}`)
             const opposite = theme === 'dark' ? 'light' : 'dark'
             await page.evaluate(({ theme, opposite }) => {
               document.documentElement.removeAttribute(`data-${theme}`)

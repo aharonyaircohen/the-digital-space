@@ -41,3 +41,5 @@ The learner guard parses TS/TSX string and template values with the existing Typ
 ## Learner controls and fallbacks
 
 `--learner-*-fallback` roles retain the original last-resort colors behind `--tds-*` and local paper overrides; they do not establish new tds defaults. Both root and light mappings are explicit and identical. The paper fallback stays independent of `--focus-on-paper` so an absent override keeps its original value. Synthetic watch gradient and translucent ring roles retain their exact alpha. The shared component guard covers all five consumers with an empty allowlist. Offline SSR fixtures exercise controls with default, absent and local tds overrides at both widths/themes; hydration and actual-page privacy gaps remain explicit.
+
+Fixture-only enabling restores MUI disabled buttons to normal tab order after initial disabled snapshots. The comparator requires keyboard traversal to visit every visible enabled fixture button in every override variant, including responsive navigation at both widths; radio groups retain native tab behavior.
