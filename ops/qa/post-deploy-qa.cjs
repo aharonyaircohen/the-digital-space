@@ -979,6 +979,38 @@ async function main() {
       })
     }
 
+    // ----- CHI-9 / MODE=visual-baseline: isolated visual baseline registration -----
+    // Requested by MODE=visual-baseline OR Q2_ONLY=visual-baseline. This is the
+    // first case after the shared guard: no other case runs, and the default
+    // run neither requires nor invokes the module.
+    {
+      const vbRequested = getEnv('MODE').trim().toLowerCase() === 'visual-baseline'
+        || getEnv('Q2_ONLY').trim().toLowerCase() === 'visual-baseline'
+      if (vbRequested) {
+        const { runVisualBaselineCase } = require('./visual-baseline.cjs')
+        // The module installs its own last-registered route guard and counts its
+        // aborts in baseline/manifest.json (guard.ownBlocked, per-capture
+        // guardBlocked) and in each record's guardOwn= detail. The shared
+        // blocked[] below is this runner's counter only and is unchanged here.
+        const vbOk = await runVisualBaselineCase({
+          browser, installNetworkGuard, record, note, redact,
+          baseUrl, baseOrigin, outDir, target, email, password,
+        })
+        try { if (browser) await browser.close() } catch {}
+        browser = null
+        const vbFailed = results.filter(r => !r.ok).length
+        const vbPassed = !!vbOk && vbFailed === 0 && problems.length === 0
+        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${results.length - vbFailed}/${results.length} checks passed, ${problems.length} problems`)
+        writeOutputs({
+          qaMode: 'visual-baseline',
+          summary: { total: results.length, failed: vbFailed, problems: problems.length, blocked: blocked.length, passed: vbPassed },
+        })
+        process.exitCode = vbPassed ? 0 : 2
+        return
+      }
+    }
+    // ----- end CHI-9 visual baseline registration -----
+
     // ----- Q2 lesson names (delimited) -----
     {
       const Q2_ONLY = (process.env.Q2_ONLY || '').trim()
