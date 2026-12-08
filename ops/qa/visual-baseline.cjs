@@ -103,7 +103,6 @@ const PAGE_SPECS = [
     pageKey: 'signed-in-account', auth: 'signed-in', routeTemplate: '/account',
     reason: 'Read-only account screen; displayed names are masked before screenshot persistence.',
     expectedPaths: ['/account'],
-    requiresDemoViewerName: true,
   },
   {
     pageKey: 'signed-in-purchase-thanks', auth: 'signed-in', routeTemplate: '/purchase/thanks',
@@ -519,7 +518,6 @@ function buildMatrix() {
           optionalUnavailable: spec.optionalUnavailable === true,
           requiresVideoDiscovery: spec.requiresVideoDiscovery === true,
           requiresLessonDiscovery: spec.requiresLessonDiscovery === true,
-          requiresDemoViewerName: spec.requiresDemoViewerName === true,
           isAdmin: spec.isAdmin === true,
           width: vp.width,
           height: vp.height,

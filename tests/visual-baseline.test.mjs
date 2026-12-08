@@ -1914,3 +1914,13 @@ test('disk permission failure produces a safe failed cell without a screenshot p
     assert.ok(!JSON.stringify(capture).includes('SYNTHETIC_PRIVATE_TEXT'))
   } finally { fs.writeFileSync = savedWrite }
 })
+
+
+test('manifest describes account name masking without the obsolete demo-name requirement', () => {
+  const manifest = vb.buildManifest()
+  const accountPages = manifest.pages.filter((page) => page.pageKey === 'signed-in-account')
+  assert.equal(accountPages.length, 4)
+  assert.ok(accountPages.every((page) => /names are masked before screenshot persistence/.test(page.reason)))
+  assert.ok(manifest.pages.every((page) => !Object.hasOwn(page, 'requiresDemoViewerName')))
+  assert.ok(vb.PAGE_SPECS.every((page) => !Object.hasOwn(page, 'requiresDemoViewerName')))
+})
