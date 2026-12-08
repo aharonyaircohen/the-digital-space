@@ -1,0 +1,78 @@
+'use strict'
+
+const LOGIN_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
+const PROGRESS_PATHS = new Set(['/api/progress-action', '/api/progress-position'])
+
+// APIRequestContext shares browser cookies but does not infer a browser Origin.
+// Never follow a redirect with that cookie jar, even to another same-origin path.
+function sameOriginGet(origin, request) {
+  const expected = new URL(origin).origin
+  return async destination => {
+    const url = new URL(destination, expected)
+    if (url.origin !== expected || url.username || url.password) throw new Error('Foreign API destination refused')
+    const response = await request.get(url.href, {headers: {Origin: expected}, maxRedirects: 0, timeout: 30000})
+    if (response.status() >= 300 && response.status() < 400) throw new Error(`API redirect refused: HTTP ${response.status()}`)
+    return response
+  }
+}
+
+function safeId(value) {
+  return /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) > 0
+}
+
+function createPreviewProgressScope({baseUrl, target}) {
+  const origin = new URL(baseUrl).origin
+  const pages = new Map()
+  return {
+    async run(page, {courseId, lessonId}, step) {
+      if (target !== 'staging' || !safeId(courseId) || !safeId(lessonId) || ['2', '17530', '17532'].includes(String(courseId))) {
+        throw new Error('Preview progress requires a safe staging fixture')
+      }
+      if (pages.has(page)) throw new Error('Preview progress scope already active')
+      pages.set(page, {context: page.context(), courseId: Number(courseId), lessonId: Number(lessonId)})
+      try { return await step() } finally { pages.delete(page) }
+    },
+    allows(request, context) {
+      try {
+        const url = new URL(request.url())
+        const page = request.frame().page()
+        const fixture = pages.get(page)
+        if (target !== 'staging' || request.method() !== 'POST' || url.origin !== origin ||
+            url.username || url.password || url.search || !PROGRESS_PATHS.has(url.pathname) ||
+            !fixture || fixture.context !== context || page.context() !== context) return false
+        const body = request.postDataJSON()
+        if (body.courseId !== fixture.courseId || body.lessonId !== fixture.lessonId) return false
+        // The module views a lesson; it never completes/undoes lessons or surveys.
+        if (url.pathname === '/api/progress-action') return body.action === 'view'
+        return Number.isInteger(body.positionSeconds) && body.positionSeconds >= 0 &&
+          typeof body.capturedAt === 'string' && Number.isFinite(Date.parse(body.capturedAt))
+      } catch { return false }
+    },
+  }
+}
+
+// Both production runner and offline tests install this same routing policy.
+function createNetworkGuard({baseUrl, target, allowedProgressPositionPages, previewProgress, blocked}) {
+  const origin = new URL(baseUrl).origin
+  return async (context, scope) => {
+    await context.route('**/*', route => {
+      const request = route.request()
+      const method = request.method().toUpperCase()
+      let url
+      try { url = new URL(request.url()) } catch { return route.abort() }
+      if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.continue()
+      if (method === 'POST' && url.origin === origin && LOGIN_POST_PATHS.has(url.pathname)) return route.continue()
+      if (previewProgress.allows(request, context)) return route.continue()
+      if (target === 'staging' && method === 'POST' && url.origin === origin && url.pathname === '/api/progress-position') {
+        try {
+          const page = request.frame().page()
+          if (page.context() === context && allowedProgressPositionPages.has(page)) return route.continue()
+        } catch { /* Requests without a frame cannot inherit page permission. */ }
+      }
+      blocked.push(`${scope} ${method} ${url.pathname}`)
+      return route.abort()
+    })
+  }
+}
+
+module.exports = {sameOriginGet, createPreviewProgressScope, createNetworkGuard}

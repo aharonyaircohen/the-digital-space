@@ -1,36 +1,182 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {runPreviewDrafts} from '../ops/qa/preview-drafts.cjs'
-test('no-grant target reports explicit N/A and closes its guarded context', async () => {
-  const records = []
-  let guarded = false
-  let closed = false
-  const page = {goto:async()=>{},fill:async()=>{},click:async()=>{},waitForURL:async()=>{},request:{get:async()=>({ok:()=>false,status:()=>403})}}
-  const browser = {newContext:async()=>({newPage:async()=>page,close:async()=>{closed=true}})}
-  const result = await runPreviewDrafts({browser, baseUrl:'http://127.0.0.1:33764', email:'synthetic@proof.invalid', password:'fixture', installNetworkGuard:async()=>{guarded=true},record:row=>records.push(row),note:()=>{}})
-  assert.equal(guarded,true)
-  assert.equal(closed,true)
-  assert.equal(result.skipped,true)
-  assert.match(result.reason,/no readable draft enrollment/)
-  assert.match(records[0].detail,/N\/A\/skip:/)
+import {EventEmitter} from 'node:events'
+import {runInNewContext} from 'node:vm'
+import {runPreviewDrafts, checkPublicExclusions} from '../ops/qa/preview-drafts.cjs'
+import {createPreviewProgressScope} from '../ops/qa/preview-drafts-network.cjs'
+import {withProgressResponse} from '../ops/qa/preview-drafts-playback.cjs'
+
+const origin = 'https://staging.example.invalid'
+const title = 'Synthetic draft'
+const publicPaths = ['/courses/masa-banishima', '/courses', '/sitemap.xml']
+const response = (status, data = {}) => ({ok: () => status >= 200 && status < 300, status: () => status,
+  json: async () => data, text: async () => typeof data === 'string' ? data : JSON.stringify(data)})
+
+function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id: 7, youtubeUrl: 'fixture'}]},
+  noCourse = false, badRestore = false, saveStatus = 200, playbackFails = false} = {}) {
+  const records = [], requests = [], contexts = [], guarded = []
+  let persisted = 0, active = false, video = {currentTime: 0, paused: true}, playerClicks = 0
+  let authenticatedPage
+  const browser = {newContext: async () => {
+    const anonymous = contexts.length > 0
+    const context = {closed: false, close: async () => {context.closed = true}, newPage: async () => page}
+    const emitProgress = (path, body, data = {}) => {
+      const req = {method: () => 'POST', url: () => origin + path, postDataJSON: () => body}
+      page.emit('response', {...response(path.endsWith('position') ? saveStatus : 200, data), request: () => req})
+    }
+    const frame = {
+      evaluate: async fn => runInNewContext(`(${fn.toString()})()`, {document: {querySelector: () => video}}),
+      waitForFunction: async (fn, arg) => {
+        if (playbackFails || !runInNewContext(`(${fn.toString()})(arg)`, {arg, document: {querySelector: () => video}})) throw new Error('media condition failed')
+      },
+      locator: selector => ({waitFor: async () => {}, click: async () => {
+        assert.equal(selector, '.ytp-play-button')
+        playerClicks++
+        video.paused = !video.paused
+        if (!video.paused) video.currentTime = Math.max(video.currentTime + 4, 4)
+        else {
+          persisted = Math.floor(video.currentTime)
+          emitProgress('/api/progress-position', {courseId: 3, lessonId: 7, positionSeconds: persisted}, {lastPositionSeconds: persisted})
+        }
+      }}),
+    }
+    const page = Object.assign(new EventEmitter(), {
+      context: () => context,
+      goto: async url => {
+        page.currentUrl = anonymous && url.includes('/learn/') ? origin + '/login' : url
+        if (url.includes('/learn/3') && preview && !anonymous) emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
+        return response(!preview && url.includes('/learn/3') && !anonymous ? 404 : 200)
+      },
+      url: () => page.currentUrl,
+      reload: async () => {
+        active = false
+        video = {currentTime: badRestore ? 0 : persisted, paused: true}
+        emitProgress('/api/progress-action', {courseId: 3, lessonId: 7, action: 'view'})
+        return response(200)
+      },
+      fill: async () => {}, click: async () => {}, waitForURL: async () => {},
+      getByRole: () => ({click: async () => {active = true}}),
+      locator: selector => ({
+        innerText: async () => preview ? title : 'Library',
+        count: async () => selector.startsWith('iframe') ? Number(active) : Number(preview),
+        waitFor: async () => {assert.equal(active, true)},
+        getAttribute: async () => `https://www.youtube-nocookie.com/embed/fixture?start=${badRestore ? 0 : persisted}`,
+        elementHandle: async () => ({contentFrame: async () => frame}),
+      }),
+      request: {get: async (url, options) => {
+        requests.push({url, options, anonymous})
+        const path = new URL(url).pathname
+        if (publicPaths.includes(path)) return response(200, 'Baseline public page')
+        if (anonymous) return response(403)
+        if (path === '/admin/api/courses') return noCourse || !preview ? response(403) : response(200, {docs: [{id: 3, title, state: 'draft', format: 'video'}]})
+        if (path === '/admin/api/courses/3') return preview ? response(200, {id: 3, title, state: 'draft'}) : response(403)
+        if (path === '/admin/api/lessons') return response(lessonsStatus, lessonBody)
+        throw new Error('Unexpected request')
+      }},
+    })
+    contexts.push(context)
+    if (!anonymous) authenticatedPage = page
+    return context
+  }}
+  const scope = createPreviewProgressScope({baseUrl: origin, target: 'staging'})
+  const run = (extra = {}) => runPreviewDrafts({browser, baseUrl: origin, email: 'fixture', password: 'fixture',
+    courseId: '3', courseTitle: title, expectPreview: String(preview), installNetworkGuard: async c => guarded.push(c),
+    record: row => records.push(row), note: () => {}, withProgress: scope.run, ...extra})
+  return {run, records, requests, contexts, guarded, scope, get page() {return authenticatedPage}, get playerClicks() {return playerClicks}}
+}
+
+test('no-grant unconfigured target retains explicit N/A and closes its guarded context', async () => {
+  const f = fixture({noCourse: true})
+  const result = await f.run({courseId: undefined})
+  assert.equal(result.skipped, true)
+  assert.match(f.records[0].detail, /N\/A\/skip:/)
+  assert.equal(f.contexts[0].closed, true)
+  assert.equal(f.guarded.length, 1)
 })
 
-for (const [label, status, body] of [
-  ['forbidden', 403, {errors: []}], ['server error', 500, {errors: []}],
-  ['missing docs', 200, {}], ['invalid docs', 200, {docs: {}}],
-]) {
-  test(`preview lesson discovery fails on ${label} instead of N/A`, async () => {
-    const records = []
-    let closed = false
-    const response = (code, data) => ({ok:()=>code === 200, status:()=>code, json:async()=>data})
-    const page = {
-      goto:async()=>response(200, {}), fill:async()=>{}, click:async()=>{}, waitForURL:async()=>{},
-      locator:()=>({innerText:async()=> 'Synthetic draft', count:async()=>1}),
-      request:{get:async url=>url.includes('/lessons?') ? response(status,body) : response(200,{docs:[{id:7,title:'Synthetic draft',format:'video'}]})},
+for (const preview of [true, false]) {
+  test(`${preview ? 'preview' : 'regular'} learner checks all public exclusions authenticated and anonymous`, async () => {
+    const f = fixture({preview})
+    await f.run()
+    for (const label of ['authenticated', 'anonymous']) {
+      for (const path of publicPaths) {
+        const row = f.records.find(row => row.name === `${label} public exclusion ${path}`)
+        assert.equal(row?.ok, true)
+        assert.equal(f.requests.filter(r => r.anonymous === (label === 'anonymous') && new URL(r.url).pathname === path).length, 1)
+      }
     }
-    const browser = {newContext:async()=>({newPage:async()=>page,close:async()=>{closed=true}})}
-    await assert.rejects(()=>runPreviewDrafts({browser, baseUrl:'http://127.0.0.1:33764', email:'synthetic@proof.invalid', password:'fixture', installNetworkGuard:async()=>{},record:row=>records.push(row),note:()=>{}}), /Lesson discovery/)
-    assert.equal(closed,true)
-    assert.ok(!records.some(row=>/N\/A/.test(row.detail)))
+    assert.ok(f.records.every(row => row.ok), JSON.stringify(f.records))
+    assert.equal(f.contexts.length, 2)
+    assert.equal(f.guarded.length, 2)
+    assert.ok(f.contexts.every(c => c.closed))
+    assert.ok(f.requests.every(r => r.options.headers.Origin === origin && r.options.maxRedirects === 0))
+    if (!preview) assert.equal(f.playerClicks, 0)
   })
 }
+
+test('preview activates real-player boundary, advances, saves and reloads at server position', async () => {
+  const f = fixture()
+  await f.run()
+  for (const name of ['permitted draft course REST', 'permitted enrolled draft course', 'draft video iframe activated',
+    'draft video playback advances', 'draft progress saved', 'draft progress restored']) assert.equal(f.records.find(row => row.name === name)?.ok, true)
+  assert.ok(f.playerClicks >= 2)
+  assert.equal(f.page.listenerCount('response'), 0)
+  const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
+    postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
+  assert.equal(f.scope.allows(request, f.page.context()), false, 'permission revoked after success')
+})
+
+for (const [label, options, error] of [
+  ['save rejected', {saveStatus: 403}, /Progress save HTTP 403/],
+  ['restore mismatch', {badRestore: true}, /saved server position/],
+  ['no playback', {playbackFails: true}, /media condition failed/],
+]) {
+  test(`preview fails closed on ${label}, cleans permission/listeners and already checked exclusions`, async () => {
+    const f = fixture(options)
+    await assert.rejects(() => f.run(), error)
+    assert.ok(!f.records.some(row => row.name === 'draft progress restored'))
+    assert.equal(f.records.filter(row => row.name.includes('public exclusion')).length, 6)
+    assert.ok(f.contexts.every(c => c.closed))
+    assert.equal(f.page.listenerCount('response'), 0)
+    const request = {method: () => 'POST', url: () => origin + '/api/progress-action', frame: () => ({page: () => f.page}),
+      postDataJSON: () => ({courseId: 3, lessonId: 7, action: 'view'})}
+    assert.equal(f.scope.allows(request, f.page.context()), false)
+  })
+}
+
+for (const [label, status, body] of [
+  ['forbidden', 403, {}], ['server error', 500, {}], ['missing docs', 200, {}], ['invalid docs', 200, {docs: {}}],
+]) {
+  test(`preview lesson discovery fails on ${label} instead of N/A`, async () => {
+    const f = fixture({lessonsStatus: status, lessonBody: body})
+    await assert.rejects(() => f.run(), /Lesson discovery/)
+    assert.ok(f.contexts.every(c => c.closed))
+    assert.ok(!f.records.some(row => /N\/A/.test(row.detail)))
+  })
+}
+
+test('public exclusion detects leaked title/link and refuses auth/server/redirect statuses and missing title', async () => {
+  for (const [status, body, knownTitle] of [[200, title, title], [200, '<a href="/learn/3">Draft</a>', title],
+    [403, '', title], [500, '', title], [302, '', title], [200, '', undefined]]) {
+    const records = []
+    await checkPublicExclusions({get: async () => response(status, body), origin, id: '3', title: knownTitle,
+      label: 'authenticated', report: (name, ok) => records.push({name, ok})})
+    assert.equal(records.length, 3)
+    assert.ok(records.every(row => !row.ok))
+  }
+})
+
+test('response correlation ignores a foreign origin, other lesson and other endpoint', async () => {
+  const page = new EventEmitter()
+  const emit = (url, lessonId, data) => page.emit('response', {...response(200, data), request: () => ({
+    url: () => url, method: () => 'POST', postDataJSON: () => ({courseId: 3, lessonId, action: 'view'}),
+  })})
+  const result = await withProgressResponse(page, {origin, pathname: '/api/progress-action', courseId: 3, lessonId: 7}, async () => {
+    emit('https://foreign.invalid/api/progress-action', 7, {wrong: true})
+    emit(origin + '/api/progress-action', 8, {wrong: true})
+    emit(origin + '/api/progress-position', 7, {wrong: true})
+    emit(origin + '/api/progress-action', 7, {correct: true})
+  })
+  assert.deepEqual(result.data, {correct: true})
+  assert.equal(page.listenerCount('response'), 0)
+})

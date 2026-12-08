@@ -10,7 +10,7 @@ const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
-const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
+const {createNetworkGuard, createPreviewProgressScope} = require('./preview-drafts-network.cjs')
 // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY during the mock case on staging
 // Guard is per-context/page: checked via a Set of allowed pages, origin match, and exact pathname match.
 const allowedProgressPositionPages = new Set()
@@ -950,43 +950,14 @@ async function main() {
       }
     }
 
-    const installNetworkGuard = async (context, scope) => {
-      await context.route('**/*', (route) => {
-        const req = route.request()
-        const method = req.method().toUpperCase()
-        const pathname = safeUrlPath(req.url())
-        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-          return route.continue()
-        }
-        if (method === 'POST' && ALLOWED_POST_PATHS.has(pathname)) {
-          return route.continue()
-        }
-        if (method === 'POST' && pathname === '/admin/api/users/login' &&
-            target === 'staging' && scope.startsWith('visual-baseline:admin:')) {
-          const { isAllowedOrigin } = require('./visual-baseline.cjs')
-          if (isAllowedOrigin(baseOrigin) && new URL(req.url()).origin === baseOrigin) return route.continue()
-        }
-        // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY for registered mock pages on staging
-        // Checks: same origin as baseUrl, exact pathname match, and request's page is in the allowed set.
-        if (method === 'POST' && pathname === '/api/progress-position') {
-          try {
-            const reqUrl = new URL(req.url())
-            const reqPage = req.frame()?.page()
-            if (reqUrl.origin === baseOrigin && allowedProgressPositionPages.has(reqPage)) {
-              return route.continue()
-            }
-          } catch {}
-        }
-        blocked.push(`${scope} ${method} ${pathname}`)
-        return route.abort()
-      })
-    }
+    const previewProgress = createPreviewProgressScope({baseUrl, target})
+    const installNetworkGuard = createNetworkGuard({baseUrl, target, allowedProgressPositionPages, previewProgress, blocked})
 
-    // Preview drafts uses the unchanged shared write guard and read-only checks.
+    // Preview progress permission is confined to its own page and fixture step.
     if ((!getEnv('MODE') && !getEnv('Q2_ONLY')) || getEnv('MODE') === 'preview-drafts') {
       try {
         const { runPreviewDrafts } = require('./preview-drafts.cjs')
-        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note})
+        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress: previewProgress.run})
       } catch (error) {
         record({scope: 'preview-drafts', name: 'preview drafts coverage', ok: false, detail: redact(String(error.message || error))})
       }

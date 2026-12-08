@@ -224,7 +224,7 @@ Round 2 of the standalone module keeps the same invocation and safety contract a
 
 Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.
 
-- `preview-drafts.cjs` runs guarded read-only draft exclusion/preview checks (isolate with `MODE=preview-drafts`); optional `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft for regular-user exclusion; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a local fixture expectation. No readable draft enrollment produces explicit N/A/skip; no grants/enrollments are changed.
+- `preview-drafts.cjs` runs draft exclusion/preview checks (isolate with `MODE=preview-drafts`); `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft and is required before playback writes; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a fixture expectation. Set `PREVIEW_DRAFT_COURSE_TITLE` for the regular learner, who cannot discover the title through private REST. No readable draft and no configured fixture produces explicit N/A/skip; grants/enrollments are never changed.
 
 ### Capture readiness (CHI9-FLAKE)
 
@@ -334,3 +334,53 @@ or credentials are used. Unit configuration/integration contracts run with
 required. The regression exports `runRasterRegression({launchOptions, outDir})`
 for the same-test negative control with prior production launch options; the
 production runner has no option override.
+
+### Preview draft video save/restore
+
+`preview-drafts-network.cjs` centralizes same-origin authenticated GETs and the
+runner's routing guard. GETs send `Origin: new URL(BASE_URL).origin`, reject
+foreign/credential-bearing URLs before sending, and set `maxRedirects: 0`.
+Every redirect fails closed, including same-origin redirects. Headers are scoped
+to the API call, so third-party iframe requests do not inherit them. Browser
+contexts block service workers to keep UI requests subject to routing.
+
+Both authenticated learner branches and the isolated anonymous context check
+`/courses/masa-banishima`, `/courses`, and `/sitemap.xml` before playback. The
+landing page must return 200; catalog/sitemap may return 200 or the baseline 404
+when those routes do not exist. Auth errors, redirects and server errors fail.
+Each response must exclude the selected draft title and learner link. A missing
+known title fails coverage rather than claiming a regular learner proved title
+exclusion. Anonymous REST and learner-page exclusion remain separate assertions.
+
+On staging, only the explicitly selected synthetic draft video lesson enters a
+progress step. During that step only its registered page/context can POST to
+exact same-origin `/api/progress-action` (action `view`) and
+`/api/progress-position`, with matching course/lesson IDs. Permission is revoked
+in `finally`. Other pages, contexts, methods, destinations, paths and fixture IDs
+cannot inherit it. Login POSTs remain same-origin; the existing mock playback
+page permission stays separate. `/api/lesson-duration`, completions, surveys and
+all unrelated writes remain blocked and visible in the blocked-request report.
+The real player attempts a duration-cache write: this is intentionally denied,
+and is not evidence that the scoped progress save failed.
+
+`preview-drafts-playback.cjs` clicks the lesson activation control, requires a
+real YouTube iframe/media element, observes at least two seconds of playback,
+pauses through the iframe control, and correlates a successful position response
+to the selected lesson. The response must confirm the stored position. It then
+reloads the document, activates the player again, and checks both its server-fed
+`start` parameter and actual media time against the saved position. No mocked
+YouTube response or direct API mutation substitutes for this proof. A failed
+player, save or restore fails the run; successful paths stop the player before
+closing permission. The saved position remains on the synthetic QA lesson.
+
+Offline regressions (no browser, network or credentials):
+
+```sh
+node --test tests/preview-drafts-{origin,network,qa}.test.mjs
+```
+
+These cover Origin/redirect boundaries, foreign-destination rejection, installed
+guard decisions, permission cleanup, authenticated/anonymous public exclusions,
+activation/save/reload success and injected player/save/restore failures. Live
+YouTube availability and browser behavior require the separately authorized
+staging rerun; offline stubs do not establish live playback.
