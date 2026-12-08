@@ -304,3 +304,33 @@ width/theme hash changes diagnosed after PR #215 reflect intentional opaque
 privacy masks. Each needs explicit fresh review/baseline acceptance with its
 provenance; the responsive fix does not restore old hashes. Historical baselines
 must remain immutable. No baseline is updated by these regression tests.
+
+### Deterministic Chromium raster capture
+
+`browser-launch.cjs` owns the runner's Chromium launch options. Alongside the
+existing shared-memory flag, `--disable-partial-raster` prevents repaint history
+from changing anti-aliasing blends on rounded borders (the admin worker alert
+previously varied by one RGB level at 22 corner pixels). The entire alert remains
+visible; this mechanism adds no mask, pixel tolerance, application style change,
+or readiness wait. Existing font readiness, disabled screenshot animations and
+privacy masks continue to apply. Full raster may change reference pixels; every
+new difference still requires baseline review before acceptance.
+
+Copy `browser-launch.cjs` alongside `post-deploy-qa.cjs` when installing the runner.
+Offline browser regression, using the installed Playwright/browser assets:
+
+```sh
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+  node ops/qa/browser-raster.test.cjs
+```
+
+The regression consumes the production launch options and compares entire PNG
+bytes at 390/1280 in light/dark across two fresh Chromium processes. It visibly
+repaints a synthetic alert's border and restores it four times per cell, requiring
+every restored capture to equal the initial capture. `RASTER_OUT_DIR` optionally
+retains synthetic PNGs and hash results outside the repository. No staging access
+or credentials are used. Unit configuration/integration contracts run with
+`npm run test:unit`; existing admin, readiness and masking browser suites remain
+required. The regression exports `runRasterRegression({launchOptions, outDir})`
+for the same-test negative control with prior production launch options; the
+production runner has no option override.

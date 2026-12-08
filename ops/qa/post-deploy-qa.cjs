@@ -6,6 +6,7 @@
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
+const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
@@ -929,10 +930,7 @@ async function main() {
 
   let browser
   try {
-    browser = await chromium.launch({
-      headless: true,
-      args: ['--disable-dev-shm-usage'],
-    })
+    browser = await chromium.launch(chromiumLaunchOptions())
 
     // ----- Q2-C (MODE=menu-focus) scoped registration -----
     // Declared before the network guard exists; invoked immediately after it is
