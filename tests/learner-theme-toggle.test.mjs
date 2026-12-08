@@ -39,7 +39,8 @@ test('LearnerTheme is an unconditional system-default ThemeProvider with data co
   assert.match(theme, /modeStorageKey=\{themeModeStorageKey\}/)
   assert.match(theme, /storageManager=\{themeStorageManager\}/)
   assert.match(theme, /cssVariables:\s*\{\s*colorSchemeSelector:\s*'data'\s*\}/)
-  assert.match(theme, /colorSchemes:\s*\{/)
+  assert.match(theme, /colorSchemes:\s*learnerMuiColorSchemes/)
+  assert.ok(theme.includes("import { learnerMuiColorSchemes } from '../../learner-mui-tokens'"))
   assert.match(theme, /export const themeModeStorageKey = 'tdspace-preview-theme' satisfies typeof themeStorageKey/)
 })
 
@@ -108,11 +109,11 @@ test('theme control tabs to the selected radio and persists an explicit choice e
 })
 
 test('theme palette reuses shared token colors instead of inventing new shades', () => {
-  const theme = source(learnerTheme)
+  const theme = source('app/learner-mui-tokens.ts')
   const tokenValues = new Set(
     [...source(tokens).matchAll(/--[\w-]+:\s*(#[0-9a-f]{6})/gi)].map(match => match[1].toLowerCase()),
   )
-  const light = theme.match(/colorSchemes:\s*\{\s*light:\s*\{([\s\S]*?)\n\s*dark:/)?.[1] || ''
+  const light = theme.match(/learnerMuiColorSchemes =\s*\{\s*light:\s*\{([\s\S]*?)\n\s*dark:/)?.[1] || ''
   const colors = [...light.matchAll(/#[0-9a-f]{6}/gi)].map(match => match[0].toLowerCase())
   assert.ok(colors.length > 0, 'light palette has token-backed colors')
   for (const color of colors) {

@@ -19,7 +19,7 @@ module.exports=renderToStaticMarkup(<><PublicHome course={course}/><StoryboardCo
 <Box data-fixture="ripple" sx={{...courseArt,height:180}}/><Box sx={{position:'relative',height:180}}>
 <YouTubePlayer courseId={0} lessonId={0} videoId="synthetic" title="דוגמה" startSeconds={0} captureClock={{}} onEnded={()=>{}} onPosition={()=>{}}/>
 </Box></>);`
-const { files = defaultFiles, entry = defaultEntry } = specPath ? require(path.resolve(specPath)) : {}
+const { files = defaultFiles, entry = defaultEntry, mocks = {} } = specPath ? require(path.resolve(specPath)) : {}
 fs.mkdirSync(output, { recursive: true })
 async function main() {
   for (const state of ['base', 'migrated']) {
@@ -27,6 +27,8 @@ async function main() {
     const result = await build({ stdin: { contents: entry, resolveDir: repo, loader: 'tsx' }, bundle: true,
       platform: 'node', format: 'cjs', external: ['react', 'react-dom', 'react-dom/server', 'react/jsx-runtime', 'next/link'], jsx: 'automatic', write: false,
       plugins: [{ name: 'baseline-artwork', setup(builder) {
+        builder.onResolve({ filter: /.*/ }, args => Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'fixture-mock' } : undefined)
+        builder.onLoad({ filter: /.*/, namespace: 'fixture-mock' }, args => ({ contents: mocks[args.path], loader: 'tsx' }))
         builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'offline' }))
         builder.onLoad({ filter: /.*/, namespace: 'offline' }, () => ({ contents: `export const useRouter=()=>({}); export const useSearchParams=()=>new URLSearchParams();` }))
         builder.onLoad({ filter: /\.[jt]sx?$/ }, args => {

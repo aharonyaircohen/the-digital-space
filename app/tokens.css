@@ -3,6 +3,12 @@
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans-latin.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AA,U+20AC}
 :root{
+  /* Numeric MUI compatibility roles; see learner-mui-tokens.ts and its parity test. */
+  --learner-mui-primary:var(--gold);
+  --learner-mui-on-primary:var(--on-gold);
+  --learner-mui-primary-dark:#d49a58;
+  --learner-mui-error:#e08a6a;
+
   /* Learner control fallbacks stay behind local tds overrides in both schemes. */
   --learner-focus-fallback:#936513;
   --learner-paper-focus-fallback:#8c482b;
@@ -142,6 +148,12 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* MUI light primary/error use terra; contrast stays warm cream, not light shell ink. */
+  --learner-mui-primary:var(--terra);
+  --learner-mui-on-primary:#f6eddc;
+  --learner-mui-primary-dark:#d49a58;
+  --learner-mui-error:var(--terra);
+
   /* Learner control fallbacks stay behind local tds overrides in both schemes. */
   --learner-focus-fallback:#936513;
   --learner-paper-focus-fallback:#8c482b;
