@@ -1,24 +1,24 @@
-// CHI9 PR 1: offline, synthetic RTL hero browser regression. No app requests or PII.
+// CHI9: offline RTL marketing color regression; optional synthetic HTML fixture. No app requests or PII.
 'use strict'
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require('playwright')
 
-const [baseTokens, baseDesign, repo, output] = process.argv.slice(2)
+const [baseTokens, baseDesign, repo, output, fixturePath] = process.argv.slice(2)
 if (![baseTokens, baseDesign, repo, output].every(Boolean)) throw new Error('Expected base tokens, base design, repo root, output directory')
 const styles = [
   fs.readFileSync(baseTokens, 'utf8') + fs.readFileSync(baseDesign, 'utf8'),
   fs.readFileSync(path.join(repo, 'app/tokens.css'), 'utf8') + fs.readFileSync(path.join(repo, 'public/courses/masa-banishima/design.css'), 'utf8'),
 ]
 // Synthetic content intentionally avoids the public name that blocks actual-page captures.
-const fixture = `<main class="hero"><div class="frame hero-body"><div class="hero-copy">
+const fixture = fixturePath ? fs.readFileSync(fixturePath, 'utf8') : `<main class="hero"><div class="frame hero-body"><div class="hero-copy">
 <h1>דוגמה <em>למסע</em></h1><p class="hero-name">כותרת לדוגמה</p>
 <p class="hero-questions">שאלה לדוגמה</p><p class="hero-sub">טקסט לדוגמה</p>
 <a class="button primary" href="#sample">המשך</a></div><div class="hero-visual"><figure class="hero-art">
 <img alt="" width="440" height="350" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 350'%3E%3Ccircle cx='220' cy='175' r='170' fill='currentColor'/%3E%3C/svg%3E">
 </figure></div></div></main><h1 id="sample"><em>דוגמה מחוץ למסע</em></h1>`
-const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke']
+const properties = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'borderBottomColor', 'borderLeftColor', 'borderRightColor', 'boxShadow', 'outlineColor', 'maskImage', 'opacity', 'fill', 'stroke']
 async function snapshot(page) {
   return page.evaluate(properties => [...document.querySelectorAll('body *')].flatMap(element => ['', '::before', '::after'].map(pseudo => {
     const style = getComputedStyle(element, pseudo || null)
@@ -45,28 +45,42 @@ async function main() {
             await page.evaluate(() => document.fonts.ready)
             const initial = await snapshot(page)
             const png = await page.screenshot({ path: path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.png`), animations: 'disabled', fullPage: true })
+            // Capture hover and keyboard states for every fixture link before changing theme.
+            const interactions = []
+            for (const link of await page.locator('a').all()) {
+              await link.hover()
+              const hover = await snapshot(page)
+              await page.mouse.move(0, 0)
+              interactions.push({ hover })
+            }
             // Exercise the existing native keyboard focus ring and live theme cascade.
-            await page.keyboard.press('Tab')
-            const focus = await page.locator('.primary').evaluate(el => ({ focused: el === document.activeElement, outline: getComputedStyle(el).outline }))
-            assert.equal(focus.focused, true)
+            const focus = []
+            for (const link of await page.locator('a').all()) {
+              await page.keyboard.press('Tab')
+              const state = await link.evaluate(el => ({ focused: el === document.activeElement, outline: getComputedStyle(el).outline }))
+              assert.equal(state.focused, true)
+              focus.push(state)
+            }
             const opposite = theme === 'dark' ? 'light' : 'dark'
             await page.evaluate(({ theme, opposite }) => {
               document.documentElement.removeAttribute(`data-${theme}`)
               document.documentElement.setAttribute(`data-${opposite}`, '')
             }, { theme, opposite })
             const switched = await snapshot(page)
-            records.push({ initial, focus, switched, png })
+            records.push({ initial, focus, interactions, switched, png })
+            fs.writeFileSync(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), JSON.stringify({ initial, focus, interactions, switched }, null, 2) + '\n')
           } finally { await context.close() }
         }
         assert.deepEqual(records[1].initial, records[0].initial, `${width}/${theme} initial computed colors/geometry`)
+        assert.deepEqual(records[1].interactions, records[0].interactions, `${width}/${theme} link hover`)
         assert.deepEqual(records[1].focus, records[0].focus, `${width}/${theme} keyboard focus`)
         assert.deepEqual(records[1].switched, records[0].switched, `${width}/${theme} live theme switch`)
         assert.deepEqual(records[1].png, records[0].png, `${width}/${theme} exact screenshot bytes`)
-        results.push({ width, theme, computedEqual: true, keyboardEqual: true, themeSwitchEqual: true, pngBytesEqual: true })
+        results.push({ width, theme, computedEqual: true, keyboardEqual: true, hoverEqual: true, themeSwitchEqual: true, pngBytesEqual: true })
       }
     }
   } finally { await browser.close() }
   fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ fixtureOnly: true, actualPagePrivacyGap: true, results }, null, 2) + '\n')
-  console.log('PASS: 4 hero fixture cells, exact computed values/geometry/PNGs, keyboard focus and live theme switch')
+  console.log('PASS: 4 marketing fixture cells, exact computed values/geometry/PNGs, keyboard focus and live theme switch')
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1 })

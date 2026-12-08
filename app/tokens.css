@@ -17,6 +17,24 @@
   --marketing-hero-start:#21372d; --marketing-hero-mid:#14221d; --marketing-hero-end:#101b18;
   --marketing-hero-heading:#c9d9bf; --marketing-hero-questions:#d5ddd3; --marketing-hero-copy:#c3cec2;
   --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
+  /* Evidence and results keep independent palettes; light label/pin overrides remain in design.css. */
+  --marketing-evidence-border:#789184;
+  --marketing-evidence-copy:#c3cec2;
+  --marketing-results-surface:#f0eadc;
+  --marketing-results-label:#3c6250;
+  --marketing-results-pin:#a05a37;
+  --marketing-results-heading:#213a30;
+  --marketing-results-copy:#365447;
+  --marketing-results-group-surface:#f7f3ea;
+  --marketing-results-group-border:#b7bdad;
+  --marketing-results-note:#3f554a;
+  --marketing-results-legend:#304b3f;
+  --marketing-results-opening:#986348;
+  --marketing-results-ending:#416753;
+  --marketing-results-divider:#c6c9bf;
+  --marketing-results-track:#e0e3d9;
+  --marketing-results-value:#29463a;
+  --marketing-results-source-hover:#843e2b;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -37,6 +55,24 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Explicit results mappings include roles whose colors are constant across themes. */
+  --marketing-evidence-border:#789184;
+  --marketing-evidence-copy:#c3cec2;
+  --marketing-results-surface:#f5efe2;
+  --marketing-results-label:#3c6250;
+  --marketing-results-pin:#a05a37;
+  --marketing-results-heading:#213a30;
+  --marketing-results-copy:#365447;
+  --marketing-results-group-surface:#fdfaf3;
+  --marketing-results-group-border:#c6c9bf;
+  --marketing-results-note:#3f554a;
+  --marketing-results-legend:#304b3f;
+  --marketing-results-opening:#986348;
+  --marketing-results-ending:#416753;
+  --marketing-results-divider:#c6c9bf;
+  --marketing-results-track:#e0e3d9;
+  --marketing-results-value:#29463a;
+  --marketing-results-source-hover:#843e2b;
   /* The art border and opacity mask deliberately do not change with the shell. */
   --marketing-hero-start:#f0eadc; --marketing-hero-mid:var(--paper); --marketing-hero-end:var(--paper);
   --marketing-hero-heading:var(--green); --marketing-hero-questions:var(--ink-muted); --marketing-hero-copy:#3d5649;

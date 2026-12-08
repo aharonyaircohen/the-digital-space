@@ -1,0 +1,21 @@
+#!/bin/bash
+# Offline QA entrypoint: base tokens, base design, repository root, output directory.
+set -uo pipefail
+if [[ $# != 4 ]]; then
+  echo 'Expected base tokens, base design, repository root, output directory' >&2
+  exit 2
+fi
+base_tokens=$1 base_design=$2 repo=$3 out=$4
+mkdir -p "$out"
+if [[ ${CHI9_COLORS_LOCKED:-} != 1 ]]; then
+  CHI9_COLORS_LOCKED=1 flock -w 3600 /run/lock/vps-backup-packaging.lock bash "$0" "$@"
+  rc=$?
+  printf 'exit=%s result=offline hero and results browser QA completed\n' "$rc" > "$out/browser.status"
+  exit "$rc"
+fi
+clock_local=$(TZ=Asia/Jerusalem date +%H%M)
+[[ $clock_local < 0345 || $clock_local > 0430 ]] || exit 3
+export NODE_PATH=/srv/ops/qa/node_modules
+export PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/hero" > "$out/hero.log" 2>&1 || exit $?
+node "$repo/ops/qa/chi9-hero-colors.cjs" "$base_tokens" "$base_design" "$repo" "$out/results" "$repo/ops/qa/chi9-results-fixture.html" > "$out/results.log" 2>&1
