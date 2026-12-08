@@ -24,7 +24,7 @@ function ready({ theme = 'light', attrs = { 'data-light': '' }, fonts = 'loaded'
       ? controls.filter((el) => el.hasAttribute('data-theme-mode')) : controls,
   }
   return vm.runInNewContext(`(${captureReadyInPage.toString()})(${JSON.stringify(theme)})`, {
-    document, window: { getComputedStyle: () => ({ visibility: 'visible' }) },
+    document, window: { matchMedia: () => ({ matches: false }), getComputedStyle: () => ({ visibility: 'visible' }) },
   })
 }
 
@@ -32,7 +32,10 @@ test('readiness requires explicit requested theme and loaded fonts even without 
   assert.equal(ready(), true)
   assert.equal(ready({ theme: 'dark', attrs: { 'data-dark': '' } }), true)
   assert.equal(ready({ theme: 'dark', attrs: { 'data-theme': 'dark' } }), true)
-  for (const attrs of [{}, { 'data-theme': 'auto' }, { 'data-theme': 'system' },
+  assert.equal(ready({ attrs: { 'data-theme': 'auto' } }), true)
+  assert.equal(ready({ attrs: { 'data-theme': 'system' } }), true)
+  assert.equal(ready({ theme: 'dark', attrs: { 'data-theme': 'auto' } }), false)
+  for (const attrs of [{},
     { 'data-dark': '' }, { 'data-light': '', 'data-dark': '', 'data-theme': 'light' }]) {
     assert.equal(ready({ attrs }), false)
   }
