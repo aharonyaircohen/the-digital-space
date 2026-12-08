@@ -27,3 +27,16 @@ test('ratchet inspects nested rules and alpha/functions while ignoring comments 
     assert.equal(Object.keys(literalColorDeclarations(`@media(min-width:1px){#abc{color:${color}}}`)).length, 1)
   }
 })
+
+
+test('ratchet rejects named colors and modern color functions in migrated selectors', () => {
+  for (const color of ['red', 'rebeccapurple', 'DarkSlateGray', 'hwb(0 0% 0%)', 'lab(50% 0 0)', 'lch(50% 10 120)', 'oklab(50% 0 0)', 'oklch(50% 0.1 120)', 'color(srgb 1 0 0)', 'device-cmyk(0 1 1 0)', 'color-mix(in srgb, red, var(--ink))']) {
+    assert.equal(unexpectedColorDeclarations(`.hero-sub{color:${color}}`, {}).length, 1, color)
+  }
+})
+
+test('ratchet permits contextual keywords and semantic variable references', () => {
+  for (const color of ['transparent', 'currentColor', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'var(--red)', 'color-mix(in srgb, var(--ink), transparent)']) {
+    assert.deepEqual(unexpectedColorDeclarations(`.hero-sub{color:${color}}`, {}), [], color)
+  }
+})
