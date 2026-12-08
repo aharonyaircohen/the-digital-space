@@ -105,6 +105,18 @@ async function run() {
         assert.ok(refused.preReasons.includes('name-mask-unresolved'))
         assert.equal(screenshots, 0)
         assert.equal(fs.existsSync(path.join(outDir, 'baseline', `${refusedEntry.pageKey}-${entry.width}-${entry.theme}.png`)), false)
+        // Unresolved text-email coverage cannot be replaced by the valid input mask.
+        await page.locator('.account__name').evaluate((el) => { el.style.cssText = '' })
+        const locate = page.locator.bind(page)
+        page.locator = (selector, ...args) => selector.startsWith('text=/')
+          ? locate('[data-unresolved-email-fixture]') : locate(selector, ...args)
+        const emailEntry = { ...entry, pageKey: 'refused-email-dashboard' }
+        const missingEmail = await vb.buildCapture({ page, response, entry: emailEntry, expectedEmail: email,
+          sensitiveValues: identity.sensitiveValues, outDir, screenshotKind: 'fullPage', consoleErrorCount: () => 0, q2b: require('./q2-focus-rings.cjs'), baseOrigin: origin })
+        assert.equal(missingEmail.screenshot, null)
+        assert.ok(missingEmail.preReasons.includes('name-mask-unresolved'))
+        assert.equal(screenshots, 0)
+        assert.equal(fs.existsSync(path.join(outDir, 'baseline', `${emailEntry.pageKey}-${entry.width}-${entry.theme}.png`)), false)
         await page.close()
       } finally { await ctx.close() }
     }

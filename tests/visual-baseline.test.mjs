@@ -82,7 +82,7 @@ test('luminanceDirection handles both orders, inversion failures and equality', 
   assert.equal(vb.effectiveBackgroundLuminance([]), null)
 })
 
-test('buildManifest has the required schema, a single non-failing N/A and no input mutation', () => {
+test('buildManifest has the required schema, no implicit admin gap and no input mutation', () => {
   const captures = [{ pageKey: 'x', reasons: [], nested: { a: 1 } }]
   const gaps = [{ pageKey: 'x', fails: true, reason: 'unavailable-page' }]
   deepFreeze(captures)

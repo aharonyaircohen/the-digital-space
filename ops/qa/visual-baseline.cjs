@@ -17,7 +17,7 @@ const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const STORAGE_KEY = 'tdspace-preview-theme'
 const COOKIE_NAME = 'tdspace-theme'
 const OUTPUT_DIRNAME = 'baseline'
-const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login', '/admin/api/users/login'])
+const LOGIN_POSTS = new Set(['/auth/test-login', '/login/test', '/api/users/login'])
 const FORBIDDEN_IDS = ['17530', '17532']
 // Exact public business support mailbox declared in
 // app/(learner)/_components/auth-notices.ts (helpEmail). It is a static product
@@ -326,7 +326,7 @@ function validateResolvedRoute({ finalUrl, expectedPaths, resolvedCourseId = nul
   return { ok: reasons.length === 0, reasons }
 }
 
-function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS }) {
+function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS, scope = '' }) {
   let parsed
   try { parsed = new URL(String(url == null ? '' : url)) } catch { return 'invalid-url' }
   if (parsed.username || parsed.password) return 'credentials'
@@ -336,6 +336,10 @@ function classifyRequest({ url, method, baseOrigin, allowedPosts = LOGIN_POSTS }
   if (isForbiddenLessonPath(canonical)) return 'forbidden-course'
   const verb = String(method == null ? 'GET' : method).toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return null
+  // Only isolated admin capture contexts may authenticate the QA admin.
+  if (verb === 'POST' && canonical === '/admin/api/users/login') {
+    return scope.startsWith('visual-baseline:admin:') && isAllowedOrigin(baseOrigin) ? null : 'write-method'
+  }
   if (verb === 'POST' && allowedPosts instanceof Set && allowedPosts.has(canonical)) return null
   return 'write-method'
 }
@@ -885,7 +889,7 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
     }
     const method = String(req.method() || 'GET').toUpperCase()
     const canonical = canonicalizePathname(url.pathname)
-    const reason = classifyRequest({ url: url.href, method, baseOrigin })
+    const reason = classifyRequest({ url: url.href, method, baseOrigin, scope })
     if (reason) {
       noteGuardBlock(state, scope, reason, url.href, note)
       return route.abort()

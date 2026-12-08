@@ -58,7 +58,7 @@ test('admin identity requires matching enabled synthetic admin; dashboard cannot
 })
 
 test('login endpoint allowlist is exact, same-origin and does not permit any admin mutation', () => {
-  assert.equal(vb.classifyRequest({ url: origin + '/admin/api/users/login', method: 'POST', baseOrigin: origin }), null)
+  assert.equal(vb.classifyRequest({ url: origin + '/admin/api/users/login', method: 'POST', baseOrigin: origin, scope: 'visual-baseline:admin:fixture' }), null)
   for (const url of [origin + '/admin/api/users', origin + '/admin/api/users/login/extra', 'https://unrecognized.invalid/admin/api/users/login']) {
     assert.ok(vb.classifyRequest({ url, method: 'POST', baseOrigin: origin }))
   }
@@ -87,4 +87,25 @@ test('checked-in historical references stay evidence, new dashboard inventory ca
   assert.equal(gaps.length, 4)
   assert.ok(gaps.every((gap) => gap.fails && !gap.na && gap.reason === 'admin-dashboard-baseline-pending'))
   assert.ok(!manifest.exclusions.some((entry) => entry.routeTemplate === '/admin (dashboard)'))
+})
+
+
+test('effective baseline guard permits admin login only in admin contexts', async () => {
+  for (const scope of ['visual-baseline:admin:390-light', 'visual-baseline:signed-out:390-light', 'visual-baseline:signed-in:390-light', 'visual-baseline', '']) {
+    let handler
+    await vb.installBaselineGuard({ route: async (_pattern, fn) => { handler = fn } }, scope, origin, () => {})
+    const actions = []
+    const route = {
+      request: () => ({ url: () => origin + '/admin/api/users/login', method: () => 'POST' }),
+      fetch: async () => { actions.push('fetch'); return { status: () => 200, headers: () => ({}), body: async () => Buffer.alloc(0) } },
+      fulfill: async () => { actions.push('fulfill') },
+      abort: async () => { actions.push('abort') },
+    }
+    await handler(route)
+    assert.deepEqual(actions, scope.startsWith('visual-baseline:admin:') ? ['fetch', 'fulfill'] : ['abort'])
+    assert.equal(vb.classifyRequest({ url: origin + '/auth/test-login', method: 'POST', baseOrigin: origin, scope }), null)
+  }
+  for (const scope of ['', 'visual-baseline:signed-out:390-light', 'visual-baseline:signed-in:390-light']) {
+    assert.equal(vb.classifyRequest({ url: origin + '/admin/api/users/login', method: 'POST', baseOrigin: origin, scope }), 'write-method')
+  }
 })

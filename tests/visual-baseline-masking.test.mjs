@@ -89,3 +89,14 @@ test('path options and shell-only matches cannot satisfy required account name r
   await assert.rejects(captureMaskedScreenshot(clean, { path: '/unused.png' }))
   assert.equal(clean.calls.length, 0)
 })
+
+
+test('unrelated editable values cannot satisfy required email-text coverage', async () => {
+  const page = pageWith([[], [], [], [], [], [], [box]])
+  await assert.rejects(captureMaskedScreenshot(page, { emailRequired: true }), { code: 'name-mask-unresolved' })
+  assert.equal(page.calls.length, 0)
+  const covered = pageWith([[], [], [], [], [], [box], [box]])
+  const result = await captureMaskedScreenshot(covered, { emailRequired: true })
+  assert.equal(result.masking.status, 'masked')
+  assert.equal(covered.calls.length, 1)
+})
