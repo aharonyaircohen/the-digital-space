@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import ts from 'typescript'
 import { hasRawColorValue } from './color-literal-ratchet.mjs'
 
-const files = [
-  'app/(learner)/_components/video-course.tsx',
-  'app/(learner)/_components/course-survey.tsx',
-  'app/(learner)/_components/lesson-card.tsx',
-  'app/(learner)/_components/continue-lesson.tsx',
-  'app/(learner)/learn/preview/_components/synthetic-lesson-nav.tsx',
-  'app/(learner)/_components/course-art.ts',
-  'app/(learner)/_components/public-course-preview.tsx',
-  'app/(learner)/learn/preview/_components/synthetic-course-art.tsx',
-  'app/(learner)/_components/youtube-player.tsx',
-]
+// The final audit found no remaining literals in either public component tree.
+// Include previously zero-literal files and future additions in the same empty ratchet.
+function componentFiles(directory) {
+  return readdirSync(new URL('../' + directory, import.meta.url), { withFileTypes: true }).flatMap(entry => {
+    const path = `${directory}/${entry.name}`
+    return entry.isDirectory() ? componentFiles(path) : /\.tsx?$/.test(entry.name) ? [path] : []
+  })
+}
+const files = [...componentFiles('app/(learner)'), ...componentFiles('app/(landing)')]
+
 // TypeScript parses JS escapes and ignores comments/identifiers. Inspect every string
 // (including template spans) so palettes and responsive style objects need no special cases.
 function rawComponentColors(source) {
@@ -28,7 +27,7 @@ function rawComponentColors(source) {
   return colors
 }
 
-test('learner artwork and controls have no raw colors (empty allowlist)', () => {
+test('public and learner components have no raw colors (empty allowlist)', () => {
   for (const file of files) {
     const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
     assert.deepEqual(rawComponentColors(source), [], file)

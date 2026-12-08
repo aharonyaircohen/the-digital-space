@@ -43,3 +43,43 @@ The learner guard parses TS/TSX string and template values with the existing Typ
 `--learner-*-fallback` roles retain the original last-resort colors behind `--tds-*` and local paper overrides; they do not establish new tds defaults. Both root and light mappings are explicit and identical. The paper fallback stays independent of `--focus-on-paper` so an absent override keeps its original value. Synthetic watch gradient and translucent ring roles retain their exact alpha. The shared component guard covers all five consumers with an empty allowlist. Offline SSR fixtures exercise controls with default, absent and local tds overrides at both widths/themes; hydration and actual-page privacy gaps remain explicit.
 
 Fixture-only enabling restores MUI disabled buttons to normal tab order after initial disabled snapshots. The comparator requires keyboard traversal to visit every visible enabled fixture button in every override variant, including responsive navigation at both widths; radio groups retain native tab behavior.
+
+
+## MUI compatibility palette
+
+`app/learner-mui-tokens.ts` owns the numeric MUI seeds formerly inline in
+`learner-theme.tsx`. MUI performs color arithmetic and generates channels,
+implicit shades and component colors from these inputs; passing CSS `var()`
+strings to `createTheme` would change that contract. The adapter works during
+SSR without reading the DOM. Its deliberately small, explicit light/dark maps
+are checked against CSS roles by `tests/learner-mui-tokens.test.mjs`. It also
+compares the complete generated CSS and serializable palette with independent
+pre-migration inputs, including MUI's defaults and omitted shades.
+
+| MUI seed | Semantic CSS role |
+|---|---|
+| primary.main | --learner-mui-primary (gold dark / terra light) |
+| primary.contrastText | --learner-mui-on-primary (on-gold dark / warm cream light) |
+| dark primary.dark override | --learner-mui-primary-dark (fixed dark-only seed; light derives its shade) |
+| background.default / paper | --night / --paper |
+| text.primary / secondary | --on-night / --on-night-muted |
+| divider | --line |
+| error.main | --learner-mui-error (warm error dark / terra light) |
+
+Existing paper/text/divider roles match both theme mappings. The primary,
+on-primary and error roles differ from the shell's accent remapping and need
+separate semantic roles. All four compatibility roles declare both CSS scheme
+mappings; the fixed primary-dark seed is consumed only by MUI's dark palette.
+Paper component overrides, color-scheme selector, persistence, generated channels
+and all existing token names are unchanged. Numeric literals are permitted only
+in token owners; the empty-allowlist component guard now covers all public landing and learner
+TS/TSX files (77 at migration), including learner-theme and future additions.
+
+Offline QA entrypoint: `/srv/ops/qa/chi9-learner-palette-colors.sh` delegates to the
+versioned script. It renders actual LearnerTheme with synthetic MUI controls and
+palette swatches, compares exact screenshots/computed colors/geometry at 390 and
+1280 in both themes, and compares hover, keyboard focus and live theme attribute
+switching. Only Next's SSR cache wrapper is replaced by an identity wrapper so
+Emotion can emit styles outside the Next renderer. Effects and hydration do not
+run; theme-control click/persistence behavior is covered by the existing unit
+fixtures, not this screenshot check. Actual-page privacy coverage remains open.
