@@ -44,6 +44,14 @@
   --marketing-journey-heading:#b8cdb0; --marketing-journey-copy:#cfdbcd; --marketing-journey-footnote:#bfcbbd;
   --marketing-ribbon-muted:#668373; --marketing-ribbon-line:#f0b46b;
   --marketing-ribbon-marker:#d6c5a3; --marketing-ribbon-numbers:#c9d8ca;
+  /* Guide and FAQ keep independent paper palettes in both shell themes. */
+  --marketing-guide-surface:#dce5d7;
+  --marketing-guide-note:#3d5649;
+  --marketing-guide-marker-border:#759183;
+  --marketing-guide-marker-ink:#294839;
+  --marketing-faq-surface:#f5efe2;
+  --marketing-faq-divider:#a8b4a6;
+  --marketing-faq-answer:#3d5146;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -64,6 +72,15 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Guide and FAQ keep independent paper palettes in both shell themes. */
+  --marketing-guide-surface:#dce5d7;
+  --marketing-guide-note:#3d5649;
+  --marketing-guide-marker-border:#759183;
+  --marketing-guide-marker-ink:#294839;
+  --marketing-faq-surface:#f5efe2;
+  --marketing-faq-divider:#a8b4a6;
+  --marketing-faq-answer:#3d5146;
+
   /* Journey paper/green aliases retain the established light surface/heading roles. */
   --marketing-journey-start:#f0eadc; --marketing-journey-mid:var(--paper); --marketing-journey-end:var(--paper);
   --marketing-journey-heading:var(--green); --marketing-journey-copy:#3d5649; --marketing-journey-footnote:#3d5649;

@@ -45,6 +45,28 @@ async function main() {
             await page.evaluate(() => document.fonts.ready)
             const initial = await snapshot(page)
             const png = await page.screenshot({ path: path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.png`), animations: 'disabled', fullPage: true })
+            // Native FAQ keyboard toggles must preserve both closed/open rendering.
+            const detailsStates = []
+            for (const summary of await page.locator('summary').all()) {
+              await summary.focus()
+              const wasOpen = await summary.evaluate(el => el.parentElement.open)
+              await page.keyboard.press('Enter')
+              assert.equal(await summary.evaluate(el => el.parentElement.open), !wasOpen)
+              const toggled = await snapshot(page)
+              const toggledPng = await page.screenshot({ animations: 'disabled', fullPage: true })
+              await page.keyboard.press('Enter')
+              assert.equal(await summary.evaluate(el => el.parentElement.open), wasOpen)
+              detailsStates.push({ toggled, toggledPng, restored: await snapshot(page) })
+            }
+            // Reset tab order after native details checks; links precede summaries in fixtures.
+            if (detailsStates.length) await page.evaluate(() => {
+              document.activeElement.blur()
+              const start = document.createElement('span')
+              start.tabIndex = -1
+              document.body.prepend(start)
+              start.focus()
+              start.remove()
+            })
             // Capture hover and keyboard states for every fixture link before changing theme.
             const interactions = []
             for (const link of await page.locator('a').all()) {
@@ -67,10 +89,11 @@ async function main() {
               document.documentElement.setAttribute(`data-${opposite}`, '')
             }, { theme, opposite })
             const switched = await snapshot(page)
-            records.push({ initial, focus, interactions, switched, png })
-            fs.writeFileSync(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), JSON.stringify({ initial, focus, interactions, switched }, null, 2) + '\n')
+            records.push({ initial, focus, interactions, switched, detailsStates, png })
+            fs.writeFileSync(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), JSON.stringify({ initial, focus, interactions, switched, detailsStates }, null, 2) + '\n')
           } finally { await context.close() }
         }
+        assert.deepEqual(records[1].detailsStates, records[0].detailsStates, `${width}/${theme} native details keyboard toggles`)
         assert.deepEqual(records[1].initial, records[0].initial, `${width}/${theme} initial computed colors/geometry`)
         assert.deepEqual(records[1].interactions, records[0].interactions, `${width}/${theme} link hover`)
         assert.deepEqual(records[1].focus, records[0].focus, `${width}/${theme} keyboard focus`)
