@@ -39,6 +39,11 @@
   --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
   --marketing-practice-stage:#20332a; --marketing-practice-border:#51685a;
   --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
+  /* Journey gradient and ribbon roles are independent of hero/art and shell gold. */
+  --marketing-journey-start:#22382d; --marketing-journey-mid:#15251f; --marketing-journey-end:#101b18;
+  --marketing-journey-heading:#b8cdb0; --marketing-journey-copy:#cfdbcd; --marketing-journey-footnote:#bfcbbd;
+  --marketing-ribbon-muted:#668373; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#d6c5a3; --marketing-ribbon-numbers:#c9d8ca;
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -59,6 +64,12 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* Journey paper/green aliases retain the established light surface/heading roles. */
+  --marketing-journey-start:#f0eadc; --marketing-journey-mid:var(--paper); --marketing-journey-end:var(--paper);
+  --marketing-journey-heading:var(--green); --marketing-journey-copy:#3d5649; --marketing-journey-footnote:#3d5649;
+  --marketing-ribbon-muted:#a0c8b0; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#e0ae76; --marketing-ribbon-numbers:#3d5649;
+
   /* Paper-section markers share their role; practice art keeps its own palette. */
   --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
   --marketing-practice-stage:var(--paper); --marketing-practice-border:#51685a;

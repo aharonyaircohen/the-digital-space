@@ -9,6 +9,7 @@ const landingNav = read('../app/(landing)/courses/masa-banishima/_components/Lan
 const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
 const welcomePage = read('../app/(landing)/courses/masa-banishima/welcome/page.tsx')
 const css = read('../public/courses/masa-banishima/design.css')
+const tokens = read('../app/tokens.css')
 const consentCss = read('../public/courses/masa-banishima/consent.css')
 
 // Top-level imports from landing/site.ts
@@ -171,14 +172,16 @@ test('journey footnote uses small muted styling in both themes', () => {
   assert.ok(page.includes('<p className="journey-footnote">'), 'Footnote should use dedicated journey-footnote class')
   assert.match(
     css,
-    /\.journey-copy>p\.journey-footnote\{[^}]*font-size:\.8rem[^}]*color:#bfcbbd/,
+    /\.journey-copy>p\.journey-footnote\{[^}]*font-size:\.8rem[^}]*color:var\(--marketing-journey-footnote\)/,
     'Journey footnote should have small muted dark-theme styling',
   )
   assert.match(
     css,
-    /\[data-light\] \.journey-copy>p\.journey-footnote\{[^}]*color:#3d5649/,
+    /\[data-light\] \.journey-copy>p\.journey-footnote\{[^}]*color:var\(--marketing-journey-footnote\)/,
     'Journey footnote should have muted light-theme color',
   )
+  assert.match(tokens, /:root\{[^}]*--marketing-journey-footnote:#bfcbbd;/, 'Dark footnote token preserves its exact color')
+  assert.match(tokens, /\[data-light\]\{[^}]*--marketing-journey-footnote:#3d5649;/, 'Light footnote token preserves its exact color')
 })
 
 test('journey copy paragraphs are wrapped in one journey-copy div', () => {
