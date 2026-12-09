@@ -1,4 +1,10 @@
 #!/bin/bash
+# Capture all child diagnostics before they reach a terminal or redirected log.
+qa_sanitizer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/log-sanitizer.cjs"
+if [[ ${QA_SANITIZER_SHELL:-} != "${BASH_SOURCE[0]}" ]]; then
+  QA_SANITIZER_SHELL="${BASH_SOURCE[0]}" node "$qa_sanitizer" --run bash "${BASH_SOURCE[0]}" "$@"
+  exit $?
+fi
 # Offline QA entrypoint: base tokens, base design, repository root, output directory.
 set -uo pipefail
 if [[ $# != 4 ]]; then
@@ -10,7 +16,7 @@ mkdir -p "$out"
 if [[ ${CHI9_COLORS_LOCKED:-} != 1 ]]; then
   CHI9_COLORS_LOCKED=1 flock -w 3600 /run/lock/vps-backup-packaging.lock bash "$0" "$@"
   rc=$?
-  printf 'exit=%s result=offline hero, results, practice, journey, guide/FAQ details/share/footer and chrome/state browser QA completed\n' "$rc" > "$out/browser.status"
+  printf 'exit=%s result=offline hero, results, practice, journey, guide/FAQ details/share/footer and chrome/state browser QA completed\n' "$rc" | node "$qa_sanitizer" --text > "$out/browser.status"
   exit "$rc"
 fi
 clock_local=$(TZ=Asia/Jerusalem date +%H%M)

@@ -1,5 +1,8 @@
-// Render actual artwork consumers offline. SSR runs no player effects or progress writes.
 'use strict'
+const sanitizer = require('./log-sanitizer.cjs')
+if (require.main === module && sanitizer.launchCaptured(__filename)) return
+const { safeConsole: console } = sanitizer
+// Render actual artwork consumers offline. SSR runs no player effects or progress writes.
 const fs = require('node:fs')
 const path = require('node:path')
 const Module = require('node:module')
@@ -42,7 +45,7 @@ async function main() {
     mod.filename = path.join(repo, 'ops/qa/chi9-art-generated.cjs')
     mod.paths = Module._nodeModulePaths(repo)
     mod._compile(result.outputFiles[0].text, mod.filename)
-    fs.writeFileSync(path.join(output, `${state}-fixture.html`), mod.exports)
+    sanitizer.writeTextFile(path.join(output, `${state}-fixture.html`), mod.exports)
   }
 }
 main().catch(error => { console.error(error.stack); process.exitCode = 1 })

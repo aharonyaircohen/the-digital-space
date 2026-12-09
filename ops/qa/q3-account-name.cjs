@@ -1,8 +1,10 @@
+'use strict'
+const sanitizer = require('./log-sanitizer.cjs')
+if (require.main === module && sanitizer.launchCaptured(__filename)) return
 // Q3 — standalone, isolated E2E for the editable learner display name on /account.
 // THIS MODULE MUTATES DATA. It runs ONLY with Q3_ONLY=account-name,
 // Q3_DISPOSABLE_LOCAL=1 and an http loopback BASE_URL (never staging/prod).
 // It is never required by post-deploy-qa.cjs and never changes the default runner.
-'use strict'
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -146,7 +148,7 @@ function writeReport() {
   if (!outDir) return
   fs.mkdirSync(outDir, { recursive: true }) // safe even when OUT_DIR is brand new
   report.finishedAt = new Date().toISOString()
-  fs.writeFileSync(path.join(outDir, 'q3-account-name-report.json'), JSON.stringify(report, null, 2) + '\n')
+  sanitizer.writeJsonFile(path.join(outDir, 'q3-account-name-report.json'), report)
 }
 
 function requirePlaywright() {

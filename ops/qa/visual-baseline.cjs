@@ -1,3 +1,4 @@
+const sanitizer = require('./log-sanitizer.cjs')
 // CHI-9 step 1: isolated visual baseline capture. Staging/loopback, GET-only,
 // no playback, no progress, no submit beyond the existing test-login form.
 // Plain CommonJS; Playwright is supplied by post-deploy-qa.cjs. No new packages.
@@ -1747,7 +1748,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
   }
   const writeManifest = () => {
     fs.mkdirSync(path.join(outDir, OUTPUT_DIRNAME), { recursive: true })
-    fs.writeFileSync(path.join(outDir, OUTPUT_DIRNAME, 'manifest.json'), JSON.stringify(buildManifest({
+    sanitizer.writeManifestFile(path.join(outDir, OUTPUT_DIRNAME, 'manifest.json'), buildManifest({
       timestamp: new Date().toISOString(),
       stagingCommitSha: commit.sha,
       commitShaSource: commit.source,
@@ -1757,7 +1758,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
       captures,
       gaps,
       guard: guardTotals(),
-    }), null, 2))
+    }))
     manifestWritten = true
   }
   const cellKey = (capture) => `${capture.pageKey}|${capture.width}|${capture.requestedTheme}`
