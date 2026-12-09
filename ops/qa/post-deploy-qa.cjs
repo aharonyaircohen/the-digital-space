@@ -106,6 +106,9 @@ function isKnownThirdPartyNoise(text) {
 // Main runner
 // ========================================================================
 async function main() {
+  // Isolated read-only case returns before any broad playback or progress tests.
+  if (getEnv('MODE') === 'resume-thumbnail') return require('./resume-thumbnail.cjs').run()
+
   const missing = REQUIRED.filter(k => !getEnv(k).trim())
   if (missing.length) {
     console.error(`Missing required env: ${missing.join(', ')}`)

@@ -28,6 +28,7 @@ import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
 import { BackTo } from './back-to'
 import { ContinueCard } from './continue-lesson'
+import { VideoThumbnail } from './video-thumbnail'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
@@ -39,7 +40,6 @@ import {
   getNextLesson,
   resolveSelectedLesson,
   shouldAdvanceAutoNext,
-  youtubeThumbnailUrl,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 
@@ -257,7 +257,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           publishAt: lesson.publishAt, createdAt: lesson.createdAt, now: nowMs,
         })
         const duration = formatDurationLabel(lesson.durationSeconds)
-        const thumbnail = youtubeThumbnailUrl(lesson.videoId)
         const ariaLabel = recordingAriaLabel(lesson.title, badge, duration, { index: index + 1, current })
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
@@ -270,11 +269,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
                   outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))',
                   outlineOffset: -3,
                 } }}>
-              {thumbnail && <Box component="img" src={thumbnail} alt="" width={80} height={45}
-                loading="lazy" decoding="async" sx={{
-                  width: 80, height: 45, flex: '0 0 auto', borderRadius: 0.75, objectFit: 'cover',
-                  bgcolor: 'var(--paper-2)',
-                }} />}
+              <VideoThumbnail videoId={lesson.videoId} width={80} />
               <LessonNumber index={index + 1} />{' '}
               {done && <CheckMark />}
               <Typography component="span" sx={{ minWidth: 'min(100%, 8rem)', flex: '1 1 auto', overflowWrap: 'normal', wordBreak: 'normal', fontWeight: current ? 700 : 500 }}>
