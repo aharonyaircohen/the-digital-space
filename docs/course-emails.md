@@ -107,3 +107,32 @@ The admin form accepts a course id or the slug `masa-banishima`, and an optional
 5. Get the copy approved, approve the templates, remove the allowlist, then pause the matching Smoove automations so nobody gets two copies.
 
 S5 delivery receipts and global suppression handling: see [Brevo delivery webhook](brevo-delivery-webhook.md); activation requires owner approval and remains off by default.
+
+## Rendering color ownership (CHI-9 b2)
+
+`app/tokens.css` owns the standalone shell palette and the fixed `--email-*`
+roles. `emails/color-tokens.ts` is the small typed numeric adapter for inline
+email styles: email clients cannot reliably resolve CSS variables. Its link,
+button, button text, background, surface, text, divider and muted roles preserve
+the original purple email appearance, independently of the website theme.
+Tests compare every adapter value both to an independent base literal and to
+its resolved CSS role; actual rendered HTML/text/subjects must also equal base.
+
+The standalone unsubscribe renderer imports `app/email-page-tokens.generated.ts`.
+This checked-in **generated build artifact** contains only the shared default
+root and font faces, compiled from `app/tokens.css` by `npm run tokens:embed`.
+It is not an editable palette owner. `prebuild`, `predev` and unit tests reject
+stale output. Run that command after changing the shared owner and include the
+artifact in the same review. A normal TypeScript string import works in Node,
+Next webpack SSR and standalone deployment, without a CSS loader, runtime file
+reads, source-file tracing dependencies, or an external stylesheet request.
+The offline QA bundles and imports the actual renderer to test this contract.
+Only the default shared root is embedded so the unsubscribe page keeps its
+original explicit and automatic theme cascade, including focus and hover rules.
+Its existing self-hosted fonts and mark still load normally.
+
+`tests/fixtures/b2/*.ts.txt` freeze the actual two renderer sources at
+`8738c107206f1a12ec40bfa2380340c906d18c37`. These literal-bearing evidence inputs
+are not production consumers. The shared AST color ratchet has zero allowances
+for both migrated consumers; numeric literals belong in the adapter/shared
+owner only. No sending or unsubscribe action is needed to exercise rendering.

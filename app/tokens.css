@@ -48,6 +48,18 @@
   --learner-stillness-rim-8:#694842;
   --learner-video-placeholder:#153b36;
 
+  /* Standalone unsubscribe state roles; email numeric adapter parity is tested. */
+  --unsubscribe-button-hover:#f6d09c;
+  --unsubscribe-button-outline:var(--marketing-action-outline);
+  --email-link:#5b4bb7;
+  --email-button:var(--email-link);
+  --email-on-button:#ffffff;
+  --email-background:#f6f4fb;
+  --email-surface:var(--email-on-button);
+  --email-text:#222;
+  --email-divider:#e5e1f0;
+  --email-muted:#777;
+
   /* color: night shell */
   --night:#101b18; --night-2:#1a2924; --night-3:#0b1511;
   --on-night:#f6eddc; --on-night-muted:#b9c7b9; --line:rgba(195,218,201,.18);
