@@ -83,3 +83,9 @@ switching. Only Next's SSR cache wrapper is replaced by an identity wrapper so
 Emotion can emit styles outside the Next renderer. Effects and hydration do not
 run; theme-control click/persistence behavior is covered by the existing unit
 fixtures, not this screenshot check. Actual-page privacy coverage remains open.
+
+## Payload custom admin
+
+The custom admin palette has a separate Payload-scoped owner and shares the
+component AST ratchet. See [admin token ownership and offline QA](admin-color-tokens.md).
+It does not import this page's marketing/root token stylesheet.

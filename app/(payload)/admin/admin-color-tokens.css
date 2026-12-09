@@ -1,0 +1,15 @@
+/* Payload-only fixed palette: preserve authored paints in both admin themes.
+ * No marketing imports, global defaults, or color-scheme declarations. */
+html[data-theme="light"],
+html[data-theme="dark"] {
+  --admin-border: #ddd;
+  --admin-error: #a4001d;
+  --admin-muted: #666;
+  --admin-preview-text-surface: #f6f4fb;
+  --admin-preview-surface: #fff;
+  --admin-alert-surface: #fdecef;
+  --admin-alert-ink: #7a0016;
+  --admin-email-warning: #8a5a00;
+  --admin-content-error: #a33;
+  --admin-consent-warning: #9a6700;
+}
