@@ -582,3 +582,31 @@ noise without masks or tolerances. See `docs/admin-color-tokens.md` for scope.
 Retain the existing marketing, learner artwork, learner controls and learner
 palette entrypoints and fixtures; the admin fixture adds coverage. Parent-run
 installed live visual matrix and fresh independent review are still required.
+
+### CHI-9 standalone unsubscribe and inline email palette (b2)
+
+Run `bash ops/qa/chi9-email-colors.sh <absolute-repo> <absolute-output>` from a
+plain blocking wrapper that records its exit status. This entrypoint owns the
+packaging lock and rejects the 03:42–04:30 Asia/Jerusalem backup window; do not
+wrap it in another packaging lock. Playwright and browsers come exclusively
+from `/srv/ops/qa`. Repository dependencies provide esbuild; nothing installs.
+
+The comparator verifies frozen original-source hashes against base
+`8738c107206f1a12ec40bfa2380340c906d18c37`, then bundles/imports the actual standalone
+SSR renderer. At 390/1280 it compares all five branded responses under automatic
+light/dark and explicit light/dark against the opposite OS setting. It captures
+normal, hover and keyboard focus states, live system/storage theme changes and
+CSS-only automatic fallback. Inline email cases cover body links, buttons,
+empty optionals, unsafe CTA omission and escaping in both OS schemes. All
+computed element/pseudo colors and geometry and every PNG byte must equal base.
+Before/after PNGs, computed JSON and `results.json` are synthetic local proof.
+Routes fulfill only fixture HTML and known local fonts/mark; all other requests
+fail, including POSTs and external requests. No links or forms are activated.
+
+Parent integration: install the reviewed `chi9-email-colors.sh` and
+`chi9-email-colors.cjs` with existing `log-sanitizer.cjs` and `browser-launch.cjs`
+through the normal backup/hash verification process. The installed shell selects
+the comparator in the explicit repository; retain its frozen test fixtures and
+`tests/b2-base.mjs` as dependencies. This additive offline fixture leaves all
+existing CHI-9 entrypoints runnable. The parent's required installed live visual
+matrix remains separate; offline parity is not deployment or live E2E proof.

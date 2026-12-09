@@ -1,3 +1,4 @@
+import { emailPageTokens } from '../../email-page-tokens.generated.ts'
 import { escapeHtml } from '../../../emails/render.ts'
 import { themePrePaintScript } from '../../_theme/persistence.ts'
 import { authCopy, coursePageHref, helpEmail, helpMailto } from '../../(learner)/_components/auth-notices.ts'
@@ -5,13 +6,10 @@ import { unsubscribeCopy, unsubscribeCourseName, unsubscribeMarkSrc, unsubscribe
 
 export const unsubscribeHeaders = {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer'}
 
-// Self-hosted type and tokens for the branded /emails/unsubscribe page. Token values mirror
-// app/tokens.css and the landing chrome; colors, type, spacing and radius come from var(--...).
-const unsubscribeStyles = `@font-face{font-family:JourneySerif;src:url(/courses/masa-banishima/fonts/journey-serif.woff2) format('woff2');font-display:swap;font-weight:500 700;unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
-@font-face{font-family:JourneySerif;src:url(/courses/masa-banishima/fonts/journey-serif-latin.woff2) format('woff2');font-display:swap;font-weight:500 700;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AA,U+20AC}
-@font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
-@font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans-latin.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AA,U+20AC}
-:root{color-scheme:dark;--night:#101b18;--night-2:#1a2924;--night-3:#0b1511;--on-night:#f6eddc;--on-night-muted:#b9c7b9;--line:rgba(195,218,201,.18);--paper:#efe9db;--paper-2:#f7f2e7;--ink:#182b24;--ink-muted:#4d625a;--line-paper:#dcd4c2;--line-paper-ui:#766e5f;--gold:#f1b875;--on-gold:#1a140a;--water:#9dbba7;--green:#395c4d;--terra:#8c482b;--accent-text:var(--gold);--link-accent:var(--gold);--focus:#f1b875;--focus-on-paper:#8c482b;--focus-on-shell:var(--gold);--tds-focus-ring:var(--focus);--font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;--font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;--fs-display:clamp(2.4rem,6vw,4.2rem);--fs-h1:clamp(2rem,4vw,3rem);--fs-h2:clamp(1.6rem,3vw,2.2rem);--fs-h3:1.25rem;--fs-body:1.0625rem;--fs-small:.875rem;--fs-eyebrow:.8rem;--lh-heading:1.15;--lh-body:1.75;--s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;--s-8:64px;--s-9:96px;--section-pad:clamp(56px,8vw,104px);--frame:1120px;--reading:68ch;--header-h:64px;--header-h-shrunk:56px;--r-sm:8px;--r-md:16px;--r-lg:24px;--r-pill:999px;--sh-header:0 10px 30px -18px rgba(0,0,0,.5);--sh-card:0 24px 60px -28px rgba(0,0,0,.55);--sh-gold:0 18px 50px -24px rgba(241,184,117,.45);--ease:cubic-bezier(.2,.7,.2,1);--t-fast:200ms;--t-med:350ms}
+// Generated shared root/fonts are bundled as a string for Node SSR and standalone
+// deployments. The page's explicit/automatic theme cascade remains local.
+const unsubscribeStyles = `${emailPageTokens}
+:root{color-scheme:dark}
 [data-dark]{color-scheme:dark}
 [data-light]{color-scheme:light;--night:var(--paper);--night-2:var(--paper-2);--night-3:var(--paper);--on-night:var(--ink);--on-night-muted:var(--ink-muted);--line:var(--line-paper);--dark:var(--paper-2);--darker:var(--paper);--soft:var(--ink-muted);--pale:var(--ink);--water:var(--green);--focus:var(--focus-on-paper);--focus-on-shell:var(--focus-on-paper);--tds-focus-ring:var(--focus-on-paper);--accent-text:var(--terra);--link-accent:var(--terra)}
 @media (prefers-color-scheme:light){:root:not([data-light]):not([data-dark]){color-scheme:light;--night:var(--paper);--night-2:var(--paper-2);--night-3:var(--paper);--on-night:var(--ink);--on-night-muted:var(--ink-muted);--line:var(--line-paper);--dark:var(--paper-2);--darker:var(--paper);--soft:var(--ink-muted);--pale:var(--ink);--water:var(--green);--focus:var(--focus-on-paper);--focus-on-shell:var(--focus-on-paper);--tds-focus-ring:var(--focus-on-paper);--accent-text:var(--terra);--link-accent:var(--terra)}
@@ -40,8 +38,8 @@ a:hover{color:var(--terra)}
 .card .lead{color:var(--on-night-muted);font-size:var(--fs-body);line-height:var(--lh-body);margin-block-end:var(--s-5);max-width:var(--reading)}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:52px;border-radius:var(--r-pill);border:1px solid transparent;padding:.75rem 1.75rem;font:700 var(--fs-body)/1 var(--font-body);background:var(--gold);color:var(--on-gold);text-decoration:none;cursor:pointer}
 .button.primary{background:var(--gold);color:var(--on-gold)}
-.button:hover{background:#f6d09c}
-.button.secondary{background:transparent;color:var(--gold);border-color:#a57c56}
+.button:hover{background:var(--unsubscribe-button-hover)}
+.button.secondary{background:transparent;color:var(--gold);border-color:var(--unsubscribe-button-outline)}
 .button.secondary:hover{background:var(--gold);color:var(--night)}
 .form{margin-block-start:var(--s-5)}
 .help{margin-block-start:var(--s-4);font-size:var(--fs-small);color:var(--on-night-muted)}

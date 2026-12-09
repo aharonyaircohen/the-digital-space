@@ -18,7 +18,10 @@
     "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create",
     "pilot:seed": "payload run staging/pilot-seed.ts",
     "pilot:smoke": "node --env-file-if-exists=.env staging/pilot-smoke.mjs",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "tokens:embed": "node scripts/embed-email-tokens.mjs",
+    "prebuild": "node scripts/embed-email-tokens.mjs --check",
+    "predev": "node scripts/embed-email-tokens.mjs --check"
   },
   "keywords": [],
   "author": "",
