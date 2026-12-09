@@ -2,6 +2,7 @@
 
 const EXTERNAL_REASON = 'YouTube player LOGIN_REQUIRED; playback, position save and restore remain unverified'
 const PLAYBACK_CHECKS = ['draft video playback advances', 'draft progress saved', 'draft progress restored']
+class ExternalPlaybackUnavailable extends Error {}
 const PLAYER = 'iframe[title^="נגן וידאו:"]'
 
 function progressBody(request, origin, pathname, courseId, lessonId) {
@@ -39,7 +40,7 @@ async function withProgressResponse(page, {origin, pathname, courseId, lessonId,
   }
 }
 
-async function activatePlayer(page, onFrame = () => {}) {
+async function activatePlayer(page, onFrame = () => {}, waitForMedia = action => action()) {
   const iframe = page.locator(PLAYER)
   if (!await iframe.count()) await page.getByRole('button', {name: /לצפייה בשיעור/}).click({timeout: 15000})
   await iframe.waitFor({state: 'visible', timeout: 30000})
@@ -51,7 +52,7 @@ async function activatePlayer(page, onFrame = () => {}) {
   const frame = await handle.contentFrame()
   if (!frame) throw new Error('YouTube frame unavailable')
   onFrame(frame)
-  await frame.locator('video').waitFor({state: 'attached', timeout: 30000})
+  await waitForMedia(() => frame.locator('video').waitFor({state: 'attached', timeout: 30000}))
   return {frame, src}
 }
 
@@ -65,16 +66,22 @@ async function mediaState(frame) {
 // Observe only the selected real embed's player API. Keep raw response content
 // out of evidence, and bound JSON completion if a response body never finishes.
 function observeLoginRequired(page) {
-  const pending = new Set(), refusals = new Set()
+  const pending = new Set(), states = new Map()
+  let sequence = 0
   let selectedFrame, closed = false
   const listener = response => {
     try {
       const request = response.request(), url = new URL(request.url())
-      if (request.method() !== 'POST' || !response.ok() || url.protocol !== 'https:' || url.port || url.username || url.password ||
+      if (request.method() !== 'POST' || url.protocol !== 'https:' || url.port || url.username || url.password ||
           !['www.youtube.com', 'www.youtube-nocookie.com'].includes(url.hostname) || url.pathname !== '/youtubei/v1/player') return
       const frame = request.frame()
+      // Response arrival order wins over asynchronous body completion. Any newer
+      // response, including HTTP/JSON errors, invalidates the previous refusal.
+      const current = {sequence: ++sequence, status: null}
+      states.set(frame, current)
+      if (!response.ok()) return
       const task = Promise.resolve().then(() => response.json()).then(data => {
-        if (!closed && data?.playabilityStatus?.status === 'LOGIN_REQUIRED') refusals.add(frame)
+        if (!closed && states.get(frame) === current) current.status = data?.playabilityStatus?.status
       }).catch(() => {}).finally(() => pending.delete(task))
       pending.add(task)
     } catch { /* Unusable response metadata cannot authorize an external skip. */ }
@@ -86,30 +93,38 @@ function observeLoginRequired(page) {
       let timer
       try {
         await Promise.race([Promise.all([...pending]), new Promise(resolve => {timer = setTimeout(resolve, 3000)})])
-        return Boolean(selectedFrame && refusals.has(selectedFrame))
+        return Boolean(selectedFrame && states.get(selectedFrame)?.status === 'LOGIN_REQUIRED')
       } finally {clearTimeout(timer)}
     },
-    close() {closed = true; page.off('response', listener); refusals.clear(); pending.clear()},
+    close() {closed = true; page.off('response', listener); states.clear(); pending.clear()},
   }
 }
 
 async function exercisePreviewPlayback({page, origin, courseId, lessonId, report}) {
   const fixture = {origin, courseId, lessonId}
   const observer = observeLoginRequired(page)
+  // Convert only a player's expected readiness/control/advance timeout. Runtime,
+  // reporting, activation/navigation and application save/restore errors propagate.
+  const waitForInitialPlayer = async action => {
+    try {return await action()} catch (error) {
+      if (error?.name === 'TimeoutError' && await observer.refused()) throw new ExternalPlaybackUnavailable(EXTERNAL_REASON)
+      throw error
+    }
+  }
   let frame
   try {
     try {
-      ;({frame} = await activatePlayer(page, observer.select))
+      ;({frame} = await activatePlayer(page, observer.select, waitForInitialPlayer))
       report('draft video iframe activated', true, 'Real YouTube iframe appeared after activation')
       const initial = await mediaState(frame)
       if (!initial) throw new Error('Real YouTube media unavailable')
-      if (initial.paused) await frame.locator('.ytp-play-button').click({timeout: 15000})
-      await frame.waitForFunction(start => {
+      if (initial.paused) await waitForInitialPlayer(() => frame.locator('.ytp-play-button').click({timeout: 15000}))
+      await waitForInitialPlayer(() => frame.waitForFunction(start => {
         const video = document.querySelector('video')
         return video && !video.paused && video.currentTime >= Math.max(2, start + 2)
-      }, initial.time, {timeout: 45000})
+      }, initial.time, {timeout: 45000}))
     } catch (error) {
-      if (!await observer.refused()) throw error
+      if (!(error instanceof ExternalPlaybackUnavailable)) throw error
       for (const name of PLAYBACK_CHECKS) report(name, null, EXTERNAL_REASON, 'external-skip')
       return {status: 'external-skip', reason: EXTERNAL_REASON}
     }

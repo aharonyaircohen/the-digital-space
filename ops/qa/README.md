@@ -415,11 +415,15 @@ The preview progress guard accepts the player capture clock’s numeric epoch-mi
 
 Real preview playback observes only POST `/youtubei/v1/player` responses from
 `https://www.youtube.com` or `https://www.youtube-nocookie.com` in the selected
-embed frame. If initial playback cannot complete and that player reports exactly
+embed frame. If an initial player readiness/control/advancement wait times out and that player reports exactly
 `playabilityStatus.status=LOGIN_REQUIRED`, playback advance, position save and
 reload restore each record `status: "external-skip"`, `ok: null` and a fixed reason.
 These checks remain unverified; raw YouTube bodies/reasons are never logged.
-Other statuses, URLs, frames, malformed responses and ordinary timeouts fail.
+Only the latest selected-frame player response can establish refusal; response
+arrival order is preserved even if an earlier JSON body completes later. New HTTP,
+JSON or non-login player errors invalidate previous refusal evidence. Other
+statuses, URLs, frames, malformed responses and ordinary timeouts fail. JavaScript,
+reporting and activation/navigation failures always propagate, even with refusal.
 Position save/restore failures after media advances always fail, even if an earlier
 player response contained LOGIN_REQUIRED. Observation/listeners close before those
 application assertions and scoped write permissions always close normally.

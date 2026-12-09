@@ -16,7 +16,8 @@ const response = (status, data = {}) => ({ok: () => status >= 200 && status < 30
 function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id: 7, youtubeUrl: 'fixture'}]},
   noCourse = false, badRestore = false, saveStatus = 200, playbackFails = false,
   playerSignal = null, signalUrl = 'https://www.youtube-nocookie.com/youtubei/v1/player',
-  signalMethod = 'POST', signalHttp = 200, foreignFrame = false, jsonFails = false, delayedSignal = false} = {}) {
+  signalMethod = 'POST', signalHttp = 200, foreignFrame = false, jsonFails = false, delayedSignal = false,
+  playerSignals = null, mediaRuntimeFails = false} = {}) {
   const records = [], requests = [], contexts = [], guarded = []
   let persisted = 0, active = false, video = {currentTime: 0, paused: true}, playerClicks = 0
   let authenticatedPage
@@ -40,9 +41,12 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
       page.emit('response', {...response(path.endsWith('position') ? saveStatus : 200, data), request: () => req})
     }
     const frame = {
-      evaluate: async fn => runInNewContext(`(${fn.toString()})()`, {document: {querySelector: () => video}}),
+      evaluate: async fn => {
+        if (mediaRuntimeFails) throw new TypeError('synthetic media runtime failure')
+        return runInNewContext(`(${fn.toString()})()`, {document: {querySelector: () => video}})
+      },
       waitForFunction: async (fn, arg) => {
-        if (playbackFails || !runInNewContext(`(${fn.toString()})(arg)`, {arg, document: {querySelector: () => video}})) throw new Error('media condition failed')
+        if (playbackFails || !runInNewContext(`(${fn.toString()})(arg)`, {arg, document: {querySelector: () => video}})) throw Object.assign(new Error('media condition failed'), {name: 'TimeoutError'})
       },
       locator: selector => ({waitFor: async () => {}, click: async () => {
         assert.equal(selector, '.ytp-play-button')
@@ -73,13 +77,13 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
       fill: async () => {}, click: async () => {}, waitForURL: async () => {},
       getByRole: () => ({click: async () => {
         await checkPlayerPost(true); active = true
-        if (playerSignal) page.emit('response', {
+        for (const signal of playerSignals || (playerSignal ? [{status: playerSignal, delay: delayedSignal ? 10 : 0}] : [])) page.emit('response', {
           ...response(signalHttp), request: () => ({url: () => signalUrl, method: () => signalMethod,
             frame: () => foreignFrame ? {} : frame}),
           json: async () => {
-            if (delayedSignal) await new Promise(resolve => setTimeout(resolve, 10))
+            if (signal.delay) await new Promise(resolve => setTimeout(resolve, signal.delay))
             if (jsonFails) throw new Error('invalid JSON')
-            return {playabilityStatus: {status: playerSignal, reason: 'unsafe raw body must not enter records'}}
+            return {playabilityStatus: {status: signal.status, reason: 'unsafe raw body must not enter records'}}
           },
         })
       }}),
@@ -256,3 +260,30 @@ for (const options of [{saveStatus: 403}, {badRestore: true}]) {
     assert.ok(f.contexts.every(c => c.closed))
   })
 }
+
+for (const laterStatus of ['ERROR', 'UNPLAYABLE', 'OK']) {
+  for (const delay of [0, 15]) {
+    test(`later ${laterStatus} supersedes LOGIN_REQUIRED even when older JSON is delayed ${delay}ms`, async () => {
+      const f = fixture({playbackFails: true, playerSignals: [{status: 'LOGIN_REQUIRED', delay}, {status: laterStatus}]})
+      await assert.rejects(() => f.run(), /media condition failed/)
+      assert.ok(!f.records.some(row => row.status === 'external-skip'))
+      assert.equal(f.page.listenerCount('response'), 0)
+      assert.ok(f.contexts.every(c => c.closed))
+    })
+  }
+}
+test('LOGIN_REQUIRED cannot suppress media runtime errors', async () => {
+  const f = fixture({playerSignal: 'LOGIN_REQUIRED', mediaRuntimeFails: true})
+  await assert.rejects(() => f.run(), TypeError)
+  assert.ok(!f.records.some(row => row.status === 'external-skip'))
+  assert.equal(f.page.listenerCount('response'), 0)
+  assert.ok(f.contexts.every(c => c.closed))
+})
+test('LOGIN_REQUIRED cannot suppress reporting errors, including timeout-named errors', async () => {
+  const f = fixture({playerSignal: 'LOGIN_REQUIRED'})
+  await assert.rejects(() => f.run({record: row => {
+    if (row.name === 'draft video iframe activated') throw Object.assign(new Error('synthetic reporting failure'), {name: 'TimeoutError'})
+  }}), /synthetic reporting failure/)
+  assert.equal(f.page.listenerCount('response'), 0)
+  assert.ok(f.contexts.every(c => c.closed))
+})
