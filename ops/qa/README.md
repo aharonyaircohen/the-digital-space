@@ -555,3 +555,30 @@ This mode blocks every external request and never logs into staging. The install
 The isolated case also server-renders the actual continue variants and recording-size thumbnail, waits for completed 404/network/success requests before hydration, and verifies a working hydrated continue button handler. Pending images must survive hydration and subsequently decode. It asserts decorative fallback and original responsive dimensions at every width/theme cell, with sixteen additional labelled synthetic SSR screenshots. `tests/resume-thumbnail-hydration-fixture.tsx` supplies the identical server/browser tree.
 
 When a live continue target exists, its actual artwork must be a complete decoded image at the validated YouTube URL shape or a sized decorative fallback; labels alone do not pass. Missing targets stay explicit and never cause progress creation. Live captures use only `captureMaskedScreenshot` from `visual-baseline-masking.cjs`, with the login email supplied as a sensitive value; persisted results contain artwork booleans, counts and masking metadata, never learner DOM/text. The parent may use its separate read-only live matrix script; the writer's offline runs do not contact staging.
+
+### CHI-9 custom admin palette
+
+Versioned offline entrypoint: `bash ops/qa/chi9-admin-colors.sh <repo> <base-source-directory> <output>`.
+The base directory contains the seven original component paths listed in
+`chi9-admin-fixture.cjs` from `3c86fa06c02b48e07aede2084598e2bdc5b3c9a1`.
+The entrypoint owns the packaging lock and excludes the backup window; do not
+wrap it in another lock. It requires the repository dependencies for esbuild,
+React and Payload CSS, plus **only** `/srv/ops/qa` Playwright/browser installs.
+
+Install the shell entrypoint, comparator and fixture together with existing
+`log-sanitizer.cjs` and `browser-launch.cjs` dependencies using the normal parent
+backup/hash-verification process. No installation is performed by the writer.
+The installed shell delegates to the versioned comparator in `<repo>`.
+
+This fixture mounts actual admin components with synthetic Payload hooks and
+local fetch responses, exercises preview/error/permission states and disabled
+controls, and compares exact base/after computed colors, geometry and PNGs at
+390/1280 light/dark. It never clicks send, copy confirmation, payment, or
+suppression mutation actions. Network requests and browser errors fail the run.
+Base/after PNGs and computed JSON, `results.json`, and `browser.status` are saved
+under `<output>`. The shared browser launch options prevent partial-raster edge
+noise without masks or tolerances. See `docs/admin-color-tokens.md` for scope.
+
+Retain the existing marketing, learner artwork, learner controls and learner
+palette entrypoints and fixtures; the admin fixture adds coverage. Parent-run
+installed live visual matrix and fresh independent review are still required.

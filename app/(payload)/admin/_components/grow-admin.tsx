@@ -125,6 +125,6 @@ export function ConsentCell({cellData}: {cellData?: string | null}) {
   return <span dir="rtl" {...(missing ? {
     role: 'status' as const,
     title: 'אזהרה בלבד. ההרשמה לא נחסמה והלומד לא מקבל פנייה.',
-    style: {fontWeight: 700, color: '#9a6700'},
+    style: {fontWeight: 700, color: 'var(--admin-consent-warning)'},
   } : {})}>{cellData}</span>
 }

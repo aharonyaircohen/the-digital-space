@@ -96,17 +96,17 @@ export function CourseEmailPreviewView() {
       </label>
       <button type="submit" disabled={busy}>{busy ? 'טוען…' : 'הצג תצוגה מקדימה'}</button>
     </form>
-    {error && <p role="alert" style={{color: '#a4001d'}}>{error}</p>}
+    {error && <p role="alert" style={{color: 'var(--admin-error)'}}>{error}</p>}
     {result?.status === 200 && <>
       <p>
         מקור: {result.source === 'cms' ? 'תבניות הקורס (כולל טיוטות)' : 'טקסטי המדגם שבמאגר הקוד'} ·
         קורס: {result.courseTitle} · קישורים: <span dir="ltr">{result.origin}</span>
       </p>
-      <p style={{color: '#666'}}>
+      <p style={{color: 'var(--admin-muted)'}}>
         from: {result.from?.name} &lt;{result.from?.email}&gt; · reply-to: {result.replyTo ?? 'none'}
       </p>
       {result.previews.map(preview => (
-        <details key={preview.key} style={{border: '1px solid #ddd', borderRadius: 8, padding: 12, margin: '0 0 12px'}}>
+        <details key={preview.key} style={{border: '1px solid var(--admin-border)', borderRadius: 8, padding: 12, margin: '0 0 12px'}}>
           <summary style={{cursor: 'pointer'}}>{preview.title} · <span dir="ltr">{preview.key}</span> · {preview.subject}</summary>
           <dl dir="rtl" style={{display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', margin: '12px 0'}}>
             <dt>נושא</dt><dd style={{margin: 0}}>{preview.subject}</dd>
@@ -116,9 +116,9 @@ export function CourseEmailPreviewView() {
             {preview.ctaUrl && <><dt>קישור כפתור</dt><dd style={{margin: 0}} dir="ltr"><a href={preview.ctaUrl} target="_blank" rel="noreferrer">{preview.ctaUrl}</a></dd></>}
             <dt>ביטול מיילים</dt><dd style={{margin: 0}} dir="ltr">{preview.unsubscribeUrl}</dd>
           </dl>
-          <pre dir="rtl" style={{whiteSpace: 'pre-wrap', fontFamily: 'inherit', background: '#f6f4fb', padding: 12, overflowX: 'auto'}}>{preview.text}</pre>
+          <pre dir="rtl" style={{whiteSpace: 'pre-wrap', fontFamily: 'inherit', background: 'var(--admin-preview-text-surface)', padding: 12, overflowX: 'auto'}}>{preview.text}</pre>
           <iframe title={`תצוגת HTML של ${preview.title}`} sandbox="" srcDoc={preview.html}
-            style={{width: '100%', minHeight: 420, border: '1px solid #ddd', borderRadius: 8, background: '#fff'}} />
+            style={{width: '100%', minHeight: 420, border: '1px solid var(--admin-border)', borderRadius: 8, background: 'var(--admin-preview-surface)'}} />
         </details>
       ))}
       {!result.previews.length && <p>אין מיילים להצגה</p>}

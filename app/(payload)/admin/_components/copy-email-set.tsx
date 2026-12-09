@@ -145,7 +145,7 @@ export function CopyEmailSet() {
   }
 
   const current = preview?.key === currentKey ? preview : null
-  return <section dir="rtl" style={{display: 'grid', gap: 10, marginBlock: '1rem', padding: '1rem', border: '1px solid #ddd', borderRadius: 6}}>
+  return <section dir="rtl" style={{display: 'grid', gap: 10, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}>
     <h3 style={{margin: 0}}>העתקת סט מיילים לקורס אחר</h3>
     <p style={{margin: 0, fontSize: 13}}>{help}</p>
     <div style={{display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))'}}>
@@ -195,7 +195,7 @@ export function CopyEmailSet() {
       {current.plan.created.some(row => row.error) && <p role="alert" style={{margin: 0}}>לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.</p>}
       <div style={{overflowX: 'auto'}}>
         <table style={{borderCollapse: 'collapse', fontSize: 12}}>
-          <thead><tr>{columns.map(label => <th key={label} scope="col" style={{padding: 4, borderBottom: '1px solid #ddd'}}>{label}</th>)}</tr></thead>
+          <thead><tr>{columns.map(label => <th key={label} scope="col" style={{padding: 4, borderBottom: '1px solid var(--admin-border)'}}>{label}</th>)}</tr></thead>
           <tbody>{current.plan.created.map(row => <tr key={row.key}>
             <td style={{padding: 4}}>{row.key}</td>
             <td style={{padding: 4}}>{row.title}</td>

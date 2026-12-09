@@ -99,7 +99,7 @@ export function LearnerSuppression() {
     }
   }
 
-  return <section dir="rtl" style={{display: 'grid', gap: 8, marginBlock: '1rem', padding: '1rem', border: '1px solid #ddd', borderRadius: 6}}
+  return <section dir="rtl" style={{display: 'grid', gap: 8, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}
     onFocus={() => void load()}>
     <h3 style={{margin: 0}}>חסימת מייל גלובלית</h3>
     <p style={{margin: 0, fontSize: 13}}>כתובת ברשימה לא תקבל מייל מהמערכת (מיילי קורס ודיוור).</p>
