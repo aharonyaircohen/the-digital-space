@@ -1,3 +1,4 @@
+const {resultStatus, isFailure, summarizeResults} = require('./qa-results.cjs')
 // opencode/big-pickle
 // Fixed, model-free post-deploy QA runner. Run: node post-deploy-qa.cjs
 // Config via env: BASE_URL, TARGET, TEST_USER_EMAIL, TEST_USER_PASSWORD, HEALTH_TOKEN, OUT_DIR, PLAYWRIGHT_BROWSERS_PATH(optional)
@@ -10,7 +11,7 @@ const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
-const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
+const {createNetworkGuard, createPreviewProgressScope} = require('./preview-drafts-network.cjs')
 // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY during the mock case on staging
 // Guard is per-context/page: checked via a Set of allowed pages, origin match, and exact pathname match.
 const allowedProgressPositionPages = new Set()
@@ -153,10 +154,10 @@ async function main() {
   const record = (entry) => {
     const safeEntry = redactDeep(entry)
     results.push(safeEntry)
-    const status = safeEntry.ok ? 'OK' : 'CHECK'
+    const status = resultStatus(safeEntry) === 'external-skip' ? 'EXTERNAL SKIP' : resultStatus(safeEntry) === 'pass' ? 'OK' : 'CHECK'
     const detail = safeEntry.detail ? ` ${safeEntry.detail}` : ''
     note(`[${safeEntry.scope}] ${safeEntry.name}: ${status}${detail}${safeEntry.shot ? ` | ${path.basename(safeEntry.shot)}` : ''}`)
-    if (!safeEntry.ok) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
+    if (isFailure(safeEntry)) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
   }
 
   const writeOutputs = (extra = {}) => {
@@ -170,6 +171,9 @@ async function main() {
       consoleErrors: consoleErrors.map(redact),
       log: log.map(redact),
       ...redactDeep(extra),
+      // Normalize every mode's output using the same three-state contract.
+      ...(extra.summary ? {summary: {...redactDeep(extra.summary), ...summarizeResults(results, problems.length, blocked.length),
+        passed: extra.summary.passed && summarizeResults(results, problems.length).passed}} : {}),
     }
     writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(report, null, 2))
     writeFileSafe(path.join(outDir, 'qa-log.txt'), log.join('\n') + '\n')
@@ -950,50 +954,21 @@ async function main() {
       }
     }
 
-    const installNetworkGuard = async (context, scope) => {
-      await context.route('**/*', (route) => {
-        const req = route.request()
-        const method = req.method().toUpperCase()
-        const pathname = safeUrlPath(req.url())
-        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-          return route.continue()
-        }
-        if (method === 'POST' && ALLOWED_POST_PATHS.has(pathname)) {
-          return route.continue()
-        }
-        if (method === 'POST' && pathname === '/admin/api/users/login' &&
-            target === 'staging' && scope.startsWith('visual-baseline:admin:')) {
-          const { isAllowedOrigin } = require('./visual-baseline.cjs')
-          if (isAllowedOrigin(baseOrigin) && new URL(req.url()).origin === baseOrigin) return route.continue()
-        }
-        // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY for registered mock pages on staging
-        // Checks: same origin as baseUrl, exact pathname match, and request's page is in the allowed set.
-        if (method === 'POST' && pathname === '/api/progress-position') {
-          try {
-            const reqUrl = new URL(req.url())
-            const reqPage = req.frame()?.page()
-            if (reqUrl.origin === baseOrigin && allowedProgressPositionPages.has(reqPage)) {
-              return route.continue()
-            }
-          } catch {}
-        }
-        blocked.push(`${scope} ${method} ${pathname}`)
-        return route.abort()
-      })
-    }
+    const previewProgress = createPreviewProgressScope({baseUrl, target})
+    const installNetworkGuard = createNetworkGuard({baseUrl, target, allowedProgressPositionPages, previewProgress, blocked})
 
-    // Preview drafts uses the unchanged shared write guard and read-only checks.
+    // Preview progress permission is confined to its own page and fixture step.
     if ((!getEnv('MODE') && !getEnv('Q2_ONLY')) || getEnv('MODE') === 'preview-drafts') {
       try {
         const { runPreviewDrafts } = require('./preview-drafts.cjs')
-        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note})
+        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress: previewProgress.run, withPlayback: previewProgress.runPlayback})
       } catch (error) {
         record({scope: 'preview-drafts', name: 'preview drafts coverage', ok: false, detail: redact(String(error.message || error))})
       }
       if (getEnv('MODE') === 'preview-drafts') {
         await browser.close()
         browser = null
-        const failed = results.filter(result => !result.ok).length
+        const failed = results.filter(isFailure).length
         writeOutputs({qaMode: 'preview-drafts', summary: {total: results.length, failed, problems: problems.length, blocked: blocked.length, passed: !failed && !problems.length}})
         process.exitCode = failed || problems.length ? 2 : 0
         return
@@ -1019,9 +994,9 @@ async function main() {
         })
         try { if (browser) await browser.close() } catch {}
         browser = null
-        const vbFailed = results.filter(r => !r.ok).length
+        const vbFailed = results.filter(isFailure).length
         const vbPassed = !!vbOk && vbFailed === 0 && problems.length === 0
-        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${results.length - vbFailed}/${results.length} checks passed, ${problems.length} problems`)
+        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
         writeOutputs({
           qaMode: 'visual-baseline',
           summary: { total: results.length, failed: vbFailed, problems: problems.length, blocked: blocked.length, passed: vbPassed },
@@ -1051,10 +1026,10 @@ async function main() {
           try { if (browser) await browser.close() } catch {}
           browser = null
           note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-          const failedCount = results.filter(r => !r.ok).length
+          const failedCount = results.filter(isFailure).length
           const problemCount = problems.length
           const passed = failedCount === 0 && problemCount === 0
-          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
           if (problemCount) note(`problems: ${problems.join(' | ')}`)
           writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
           process.exitCode = passed ? 0 : 2
@@ -1081,9 +1056,9 @@ async function main() {
           // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
           await browser.close()
           browser = null
-          const Q2B_failed = results.filter(r => !r.ok).length
+          const Q2B_failed = results.filter(isFailure).length
           process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
-          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
           writeOutputs({
             summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
             q2Mode: Q2B_mode,
@@ -1112,12 +1087,12 @@ async function main() {
         if (q2cIsolated) {
           try { if (browser) await browser.close() } catch {}
           browser = null
-          const q2cFailed = results.filter(r => !r.ok).length
+          const q2cFailed = results.filter(isFailure).length
           const q2cProblems = problems.length
           const q2cPassed = q2cFailed === 0 && q2cProblems === 0
           let outputOk = true
           try {
-            note(`Q2-C isolated summary ${results.length - q2cFailed}/${results.length} checks passed, ${q2cProblems} problems`)
+            note(`Q2-C isolated summary ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${q2cProblems} problems`)
             writeOutputs({
               q2Only: 'menu-focus',
               summary: { total: results.length, failed: q2cFailed, problems: q2cProblems, blocked: blocked.length, passed: q2cPassed },
@@ -2429,10 +2404,10 @@ async function main() {
     browser = null
 
     note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-    const failedCount = results.filter(r => !r.ok).length
+    const failedCount = results.filter(isFailure).length
     const problemCount = problems.length
     const passed = failedCount === 0 && problemCount === 0
-    note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+    note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
     if (problemCount) note(`problems: ${problems.join(' | ')}`)
     writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
     process.exit(passed ? 0 : 2)

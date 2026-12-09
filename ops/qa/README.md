@@ -224,7 +224,7 @@ Round 2 of the standalone module keeps the same invocation and safety contract a
 
 Round-2 results: offline unit tests are authored but were not run in the implementation sandbox (Node 22 without TypeScript support); the parent owns the real disposable-local run, screenshots, CI and review.
 
-- `preview-drafts.cjs` runs guarded read-only draft exclusion/preview checks (isolate with `MODE=preview-drafts`); optional `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft for regular-user exclusion; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a local fixture expectation. No readable draft enrollment produces explicit N/A/skip; no grants/enrollments are changed.
+- `preview-drafts.cjs` runs draft exclusion/preview checks (isolate with `MODE=preview-drafts`); `PREVIEW_DRAFT_COURSE_ID` selects a synthetic draft and is required before playback writes; `PREVIEW_DRAFT_EXPECT_VISIBLE=true/false` pins a fixture expectation. Set `PREVIEW_DRAFT_COURSE_TITLE` for the regular learner, who cannot discover the title through private REST. No readable draft and no configured fixture produces explicit N/A/skip; grants/enrollments are never changed.
 
 ### Capture readiness (CHI9-FLAKE)
 
@@ -334,3 +334,104 @@ or credentials are used. Unit configuration/integration contracts run with
 required. The regression exports `runRasterRegression({launchOptions, outDir})`
 for the same-test negative control with prior production launch options; the
 production runner has no option override.
+
+### Preview draft video save/restore
+
+`preview-drafts-network.cjs` centralizes same-origin authenticated GETs and the
+runner's routing guard. GETs send `Origin: new URL(BASE_URL).origin`, reject
+foreign/credential-bearing URLs before sending, and set `maxRedirects: 0`.
+Every redirect fails closed, including same-origin redirects. Headers are scoped
+to the API call, so third-party iframe requests do not inherit them. Browser
+contexts block service workers to keep UI requests subject to routing.
+
+Both authenticated learner branches and the isolated anonymous context check
+`/courses/masa-banishima`, `/courses`, and `/sitemap.xml` before playback. The
+landing page must return 200; catalog/sitemap may return 200 or the baseline 404
+when those routes do not exist. Auth errors, redirects and server errors fail.
+Each response must exclude the selected draft title and learner link. A missing
+known title fails coverage rather than claiming a regular learner proved title
+exclusion. Anonymous REST and learner-page exclusion remain separate assertions.
+
+On staging, only the explicitly selected synthetic draft video lesson enters a
+progress step. During that step only its registered page/context can POST to
+exact same-origin `/api/progress-action` (action `view`) and
+`/api/progress-position`, with matching course/lesson IDs. Permission is revoked
+in `finally`. Other pages, contexts, methods, destinations, paths and fixture IDs
+cannot inherit it. Login POSTs remain same-origin; the existing mock playback
+page permission stays separate. `/api/lesson-duration`, completions, surveys and
+all unrelated writes remain blocked and visible in the blocked-request report.
+The real player attempts a duration-cache write: this is intentionally denied,
+and is not evidence that the scoped progress save failed.
+
+A separate staging playback permission surrounds only `exercisePreviewPlayback`,
+including activation and reload. Only the `preview-drafts` guard on its registered
+page/context permits HTTPS POSTs to exact `www.youtube.com` or
+`www.youtube-nocookie.com` hosts at exactly `/youtubei/v1/player`, `/youtubei/v1/next` and
+`/youtubei/v1/log_event`, the paths observed in Q1. Unrelated API operations
+and nested paths are denied.
+A registration-bound synchronous check immediately before dispatch prevents
+pending header inspection or cleanup races from extending permission.
+It is revoked in `finally` on success or failure; progress scope alone cannot
+permit these requests. No context-wide headers or blanket page exemption is used.
+External player POSTs carrying Cookie, Authorization, Proxy-Authorization, or the
+application Origin are aborted. Native YouTube Origin is preserved. This fails
+closed rather than relying on a Cookie header override, which Playwright ignores.
+
+Googlevideo media GET/range requests already pass the read policy; no media POST
+exception is needed. Waa `/$rpc/google.internal.waa.v1.Waa/GenerateIT` and
+`/api/stats/qoe` POSTs remain blocked: the observed failures do not establish that
+these anti-abuse/telemetry requests are required for playback. Live playback must
+still prove this minimal allowance sufficient; offline tests make no such claim.
+`app/(learner)/_components/youtube-player.tsx` lines 197–211 treats lesson-duration
+as a best-effort list-view cache with ignored failure; its independent position
+save at lines 306–339 reads duration from the local player. Thus no
+`/api/lesson-duration` permission is granted, even during playback.
+
+`preview-drafts-playback.cjs` clicks the lesson activation control, requires a
+real YouTube iframe/media element, observes at least two seconds of playback,
+pauses through the iframe control, and correlates a successful position response
+to the selected lesson. The response must confirm the stored position. It then
+reloads the document, activates the player again, and checks both its server-fed
+`start` parameter and actual media time against the saved position. No mocked
+YouTube response or direct API mutation substitutes for this proof. A failed
+player, save or restore fails the run; successful paths stop the player before
+closing permission. The saved position remains on the synthetic QA lesson.
+
+Offline regressions (no browser, network or credentials):
+
+```sh
+node --test tests/preview-drafts-{origin,network,qa}.test.mjs
+```
+
+These cover Origin/redirect boundaries, foreign-destination rejection, installed
+guard decisions, permission cleanup, authenticated/anonymous public exclusions,
+activation/save/reload success and injected player/save/restore failures. Live
+YouTube availability and browser behavior require the separately authorized
+staging rerun; offline stubs do not establish live playback.
+
+The preview progress guard accepts the player capture clock’s numeric epoch-millisecond timestamps and valid date strings, matching the endpoint contract. Offline playback fixtures pass representative view/position requests through the installed guard before returning responses.
+
+### External YouTube refusal
+
+Real preview playback observes only POST `/youtubei/v1/player` responses from
+`https://www.youtube.com` or `https://www.youtube-nocookie.com` in the selected
+embed frame. If an initial player readiness/control/advancement wait times out and that player reports exactly
+`playabilityStatus.status=LOGIN_REQUIRED`, playback advance, position save and
+reload restore each record `status: "external-skip"`, `ok: null` and a fixed reason.
+These checks remain unverified; raw YouTube bodies/reasons are never logged.
+Only the latest selected-frame player response can establish refusal; response
+arrival order is preserved even if an earlier JSON body completes later. New HTTP,
+JSON or non-login player errors invalidate previous refusal evidence. Other
+statuses, URLs, frames, malformed responses and ordinary timeouts fail. JavaScript,
+reporting and activation/navigation failures always propagate, even with refusal.
+Position save/restore failures after media advances always fail, even if an earlier
+player response contained LOGIN_REQUIRED. Observation/listeners close before those
+application assertions and scoped write permissions always close normally.
+
+Every runner summary includes `passedCount`, `failed`, `externalSkipped`, `status`
+and `passed`. External skips count in total, never in passedCount or problems;
+status is `external-skip` and passed=false. Exit0 means no actual failures/problems,
+so consumers must inspect status to distinguish incomplete external coverage from
+pass. Any actual failure/problem takes precedence and yields exit2. JSON rows and
+human logs explicitly retain EXTERNAL SKIP plus its reason. Offline regressions:
+`node --test tests/preview-drafts-qa.test.mjs tests/qa-results.test.mjs`.
