@@ -31,7 +31,7 @@ Fixed, model-free post-deploy QA for the portal. This package replaces model-bas
 
 ## Install on VPS
 
-This repo's `ops/qa` directory is a partial source, not a complete standalone package. It contains only the runner (`post-deploy-qa.cjs`), its Q2 helper modules (`q2-*.cjs`, installed by the wildcard command below), this README, and the offline cleanup harness (`post-deploy-qa-cleanup.test.cjs`). It does not include `package.json`, a lockfile, or the `post-deploy-qa` wrapper.
+This repo's `ops/qa` directory is a partial source, not a complete standalone package. It contains only the runner (`post-deploy-qa.cjs`), its Q2 helper modules (`q2-*.cjs`, installed by the wildcard command below), this README, and the offline cleanup harness (`post-deploy-qa-cleanup.test.cjs`). It does not include `package.json` or a lockfile. It now includes the canonical `post-deploy-qa` wrapper and the shared text sanitizer. The complete rollout closure below supersedes the older partial copy recipes in this document.
 
 **After merge, installing this updated runner + README into the existing `/srv/ops/qa` is REQUIRED (Kody). This task does not touch the installed VPS copy.** The old runner used `selectOption` on the removed native `<select aria-label="ערכת צבעים">`; it is not compatible with the current accessible 3-button radiogroup UI and must be replaced by this runner.
 
@@ -42,7 +42,7 @@ cp -a /srv/ops/qa "/srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)"
 cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/README.md /srv/ops/qa/
 ```
 
-These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata, wrapper, and installed dependencies/browsers. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest. The Q2 helper modules are plain CommonJS files (no new packages); `q2-menu-focus.cjs` implements the `MODE=menu-focus` case and is required by the runner at startup.
+These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata and installed dependencies/browsers; replace the wrapper with the repository-owned canonical equivalent as part of the complete rollout below. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest. The Q2 helper modules are plain CommonJS files (no new packages); `q2-menu-focus.cjs` implements the `MODE=menu-focus` case and is required by the runner at startup.
 
 Playwright is isolated under `/srv/ops/qa` (`node_modules` + `browsers`). `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers` but can be overridden.
 
@@ -435,3 +435,92 @@ so consumers must inspect status to distinguish incomplete external coverage fro
 pass. Any actual failure/problem takes precedence and yields exit2. JSON rows and
 human logs explicitly retain EXTERNAL SKIP plus its reason. Offline regressions:
 `node --test tests/preview-drafts-qa.test.mjs tests/qa-results.test.mjs`.
+
+## Shared text output sanitizer and complete rollout closure
+
+`log-sanitizer.cjs` owns email/password/token redaction for runtime text. Main
+runner callbacks protect preview helpers; the final file boundary also sanitizes
+report root fields, nested values, JSON keys, logs and errors. Q3 and CHI9 report
+and fixture writers use the same boundary. Visual manifests refuse email-bearing
+identity fields (page/auth/viewport/theme identifiers, screenshot/file paths and
+kinds, route identities including `expectedPaths`, complete `png` and `identity`
+metadata, hashes, schema/timestamp and commit provenance) before writing rather
+than silently changing capture identity. Protected arrays/objects must also remain
+exact, including their keys; valid values are preserved unchanged. Other manifest
+text is sanitized. Historical manifests are never rewritten. PNG buffers bypass
+text sanitization, retaining their bytes and SHA256 hashes. Specialized visual
+route/title/privacy policies still apply before this final boundary.
+
+All nonempty environment variables ending in `_EMAIL` (including
+`STAGING_ADMIN_QA_EMAIL`, `STAGING_LEARNER_QA_EMAIL`, `STAGING_TEST_USER_EMAIL`,
+`TEST_USER_EMAIL`, `PROD_TEST_USER_EMAIL`, `Q3_TEST_EMAIL`) are matched exactly,
+case insensitively. A conservative generic email matcher also catches addresses
+with dotted domains, multiple occurrences and uppercase. `%40` and JSON Unicode
+escapes (including fully escaped strings and doubled backslashes) are matched
+through a decoded projection. Matching also searches the original text so configured
+values containing literal `%40` or `\u0041` sequences remain protected, including
+their JSON-escaped spelling in captured serialized text. Configured values are not
+decoded: raw and projected matches are merged in original text
+coordinates before replacement. Configured passwords, health tokens and ping URLs
+remain case sensitive; configured email aliases remain case insensitive.
+Unrelated words, `at`, package names and ordinary
+paths retain their original representation. `[REDACTED]` replaces matched addresses.
+Existing configured passwords, health tokens, ping URLs and bearer-token
+protections remain shared. Generic discovery consumes each local-part run once
+and checks a domain only immediately after an actual `@`. Healthcheck matching
+consumes each complete URL candidate before checking for `hc-ping`; repeated URL
+prefixes without that marker therefore do not rescan the token. Projection decoding
+also consumes entire backslash runs, including those without a Unicode escape.
+These scans preserve ordinary in-budget long tokens rather than discarding them
+or repeatedly backtracking over their suffixes. This is a conservative output filter, not an RFC email
+validator or a general PII detector; obfuscated addresses outside those encodings,
+names and arbitrary unconfigured secrets are outside its scope. Colliding keys
+that redact to the same key retain the last value. No global filesystem patch or
+global environment mutation is used.
+
+Conversion failures produce only `[QA output withheld: sanitization failed]`;
+JSON conversion failures produce a valid JSON string containing that message.
+Filesystem failures throw generic errors without the path or original exception.
+No raw fallback is written. Unsafe manifest identities fail before a file write.
+The sanitizer CLI catches its own errors without printing argv, environment or
+stacks. Node entrypoints and shell wrappers capture child stdout/stderr before
+any sink, including startup/dependency errors. Capture is delayed until stream
+completion and bounded to 1 MiB per stream; overflow discards that entire stream
+and emits the generic message. UTF8 and email/escape sequences can span arbitrary
+chunks. Child exit codes, including nonzero codes, are preserved; signal exits
+use conventional 128+signal codes. Shell log lines pass through `--text` before
+redirection. Node must already be on PATH to bootstrap capture; env files and
+node-env scripts remain trusted executable shell configuration. Do not enable
+shell tracing, which runs outside these output boundaries.
+
+Parent/operator rollout after independent review and merge: back up and inventory
+the entire installed QA tree under the prescribed locks. Install this complete
+runtime closure together, preserving installed package/lock metadata, dependencies,
+browsers and historical baselines. No dependency installation is needed. The
+canonical wrapper is not invoked during source verification.
+
+```bash
+cp -- ops/qa/post-deploy-qa ops/qa/log-sanitizer.cjs ops/qa/post-deploy-qa.cjs \
+  ops/qa/qa-results.cjs ops/qa/browser-launch.cjs ops/qa/q2-*.cjs \
+  ops/qa/theme-icon-only.cjs ops/qa/preview-drafts*.cjs \
+  ops/qa/visual-baseline.cjs ops/qa/visual-baseline-admin.cjs \
+  ops/qa/visual-baseline-masking.cjs ops/qa/q3-account-name.cjs \
+  ops/qa/chi9-hero-colors.cjs ops/qa/chi9-learner-art-render.cjs \
+  ops/qa/chi9-learner-controls-fixture.cjs ops/qa/chi9-learner-palette-fixture.cjs \
+  ops/qa/chi9-*-colors.sh ops/qa/chi9-*-fixture.html ops/qa/README.md /srv/ops/qa/
+```
+
+Verify the installed closure against repository hashes and verify the historical
+baseline inventory is unchanged before running any approved QA. Offline regression
+(no application or browser needed):
+
+```bash
+node --test ops/qa/log-sanitizer.test.cjs ops/qa/post-deploy-qa-cleanup.test.cjs
+```
+
+The regression executes actual runner output closures with synthetic fixtures,
+writes an actual Q3 report, checks escaped keys/values and failure boundaries,
+exercises split stdout/stderr and UTF8 through the CLI, verifies early failures,
+and preserves PNG bytes and manifest hashes/identity. These are synthetic offline
+proofs, not staging evidence. The test scripts themselves are developer harnesses,
+not installed runtime output entrypoints.

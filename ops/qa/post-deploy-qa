@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Capture all child diagnostics before they reach a terminal or redirected log.
+qa_sanitizer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/log-sanitizer.cjs"
+if [[ ${QA_SANITIZER_SHELL:-} != "${BASH_SOURCE[0]}" ]]; then
+  QA_SANITIZER_SHELL="${BASH_SOURCE[0]}" node "$qa_sanitizer" --run bash "${BASH_SOURCE[0]}" "$@"
+  exit $?
+fi
+# opencode/big-pickle
+# Fixed, model-free post-deploy QA wrapper. Usage: post-deploy-qa prod|staging
+set -euo pipefail
+
+usage() {
+  echo "Usage: post-deploy-qa <prod|staging>" >&2
+  exit 1
+}
+
+if [[ "${1:-}" == "" ]]; then
+  usage
+fi
+
+TARGET_INPUT="$1"
+case "$TARGET_INPUT" in
+  prod|staging)
+    TARGET="$TARGET_INPUT"
+    ;;
+  https://*)
+    # Raw URL accepted only if TARGET can be inferred; we cannot safely infer, so require prod|staging.
+    echo "Raw URL given; please specify prod or staging explicitly." >&2
+    usage
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QA_ROOT="${QA_ROOT:-$SCRIPT_DIR}"
+if [[ ! -d "$QA_ROOT" ]]; then
+  QA_ROOT="$SCRIPT_DIR"
+fi
+
+# Source env: QA_ENV_FILE overrides default VPS path.
+ENV_FILE="${QA_ENV_FILE:-/srv/ops/secrets/portal-qa.env}"
+if [[ -f "$ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+fi
+
+case "$TARGET" in
+  prod)
+    BASE_URL="${PROD_BASE_URL:-https://gameofcreation.tech}"
+    TEST_USER_EMAIL="${PROD_TEST_USER_EMAIL:-}"
+    TEST_USER_PASSWORD="${PROD_TEST_USER_PASSWORD:-}"
+    HEALTH_TOKEN="${PROD_HEALTH_TOKEN:-}"
+    ;;
+  staging)
+    BASE_URL="${STAGING_BASE_URL:-https://course-hub-private-preview.onrender.com}"
+    TEST_USER_EMAIL="${STAGING_TEST_USER_EMAIL:-}"
+    TEST_USER_PASSWORD="${STAGING_TEST_USER_PASSWORD:-}"
+    HEALTH_TOKEN="${STAGING_HEALTH_TOKEN:-}"
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+missing=()
+[[ -z "${BASE_URL:-}" ]] && missing+=("BASE_URL")
+[[ -z "${TEST_USER_EMAIL:-}" ]] && missing+=("TEST_USER_EMAIL")
+[[ -z "${TEST_USER_PASSWORD:-}" ]] && missing+=("TEST_USER_PASSWORD")
+[[ -z "${HEALTH_TOKEN:-}" ]] && missing+=("HEALTH_TOKEN")
+if [[ ${#missing[@]} -gt 0 ]]; then
+  echo "Missing required configuration for target '$TARGET': ${missing[*]}" >&2
+  echo "Expected secrets file: $ENV_FILE" >&2
+  exit 1
+fi
+
+# Node 24 on VPS
+if [[ -f /root/.codex/node-env.sh ]]; then
+  # shellcheck disable=SC1091
+  . /root/.codex/node-env.sh
+fi
+
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$QA_ROOT/browsers}"
+export BASE_URL TARGET TEST_USER_EMAIL TEST_USER_PASSWORD HEALTH_TOKEN HC_PING_URL
+
+TS="$(TZ=Asia/Jerusalem date +%Y%m%dT%H%M%S%z)"
+RUNS_BASE="/srv/ops/qa/runs"
+if ! mkdir -p "$RUNS_BASE" 2>/dev/null; then
+  RUNS_BASE="$QA_ROOT/runs"
+fi
+OUT_DIR="$RUNS_BASE/$TS"
+mkdir -p "$OUT_DIR"
+chmod 750 "$RUNS_BASE" "$OUT_DIR" 2>/dev/null || true
+export OUT_DIR
+
+LOG_FILE="$OUT_DIR/qa-log.txt"
+touch "$LOG_FILE"
+
+printf '%s\n' "[wrapper] target=$TARGET base_url=$BASE_URL out_dir=$OUT_DIR" | node "$qa_sanitizer" --text >> "$LOG_FILE"
+
+set +e
+node "$QA_ROOT/post-deploy-qa.cjs"
+NODE_EXIT=$?
+set -e
+
+printf '%s\n' "[wrapper] node_exit=$NODE_EXIT" | node "$qa_sanitizer" --text >> "$LOG_FILE"
+
+HC_STATUS="skipped"
+if [[ -n "${HC_PING_URL:-}" ]]; then
+  if [[ $NODE_EXIT -eq 0 ]]; then
+    PING_URL="$HC_PING_URL"
+  else
+    PING_URL="${HC_PING_URL%/}/fail"
+  fi
+  if curl -fsS -m 15 -o /dev/null "$PING_URL" 2>/dev/null; then
+    HC_STATUS="ok"
+  else
+    HC_STATUS="failed"
+  fi
+fi
+
+printf '%s\n' "healthchecks ping: $HC_STATUS" | node "$qa_sanitizer" --text >> "$LOG_FILE"
+printf '%s\n' "[wrapper] healthchecks_ping=$HC_STATUS" | node "$qa_sanitizer" --text >> "$LOG_FILE"
+
+exit "$NODE_EXIT"

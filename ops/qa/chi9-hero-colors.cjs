@@ -1,5 +1,8 @@
-// CHI9: offline RTL marketing color regression; optional synthetic HTML fixture. No app requests or PII.
 'use strict'
+const sanitizer = require('./log-sanitizer.cjs')
+if (require.main === module && sanitizer.launchCaptured(__filename)) return
+const { safeConsole: console } = sanitizer
+// CHI9: offline RTL marketing color regression; optional synthetic HTML fixture. No app requests or PII.
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
@@ -139,7 +142,7 @@ async function main() {
             }, { theme, opposite })
             const switched = await stateSnapshot(page)
             records.push({ initial, focus, interactions, switched, detailsStates, png })
-            fs.writeFileSync(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), JSON.stringify({ initial, focus, interactions, switched, detailsStates }, null, 2) + '\n')
+            sanitizer.writeJsonFile(path.join(output, `${index === 0 ? 'base' : 'migrated'}-${width}-${theme}.json`), { initial, focus, interactions, switched, detailsStates })
           } finally { await context.close() }
         }
         assert.deepEqual(records[1].detailsStates, records[0].detailsStates, `${width}/${theme} native details keyboard toggles`)
@@ -152,7 +155,7 @@ async function main() {
       }
     }
   } finally { await browser.close() }
-  fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ fixtureOnly: true, actualPagePrivacyGap: true, results }, null, 2) + '\n')
+  sanitizer.writeJsonFile(path.join(output, 'result.json'), { fixtureOnly: true, actualPagePrivacyGap: true, results })
   console.log('PASS: 4 marketing fixture cells, exact computed values/geometry/PNGs, keyboard focus and live theme switch')
 }
 main().catch(error => { console.error(error.stack); process.exitCode = 1 })

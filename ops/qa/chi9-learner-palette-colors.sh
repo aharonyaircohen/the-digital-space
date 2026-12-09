@@ -1,4 +1,10 @@
 #!/bin/bash
+# Capture all child diagnostics before they reach a terminal or redirected log.
+qa_sanitizer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/log-sanitizer.cjs"
+if [[ ${QA_SANITIZER_SHELL:-} != "${BASH_SOURCE[0]}" ]]; then
+  QA_SANITIZER_SHELL="${BASH_SOURCE[0]}" node "$qa_sanitizer" --run bash "${BASH_SOURCE[0]}" "$@"
+  exit $?
+fi
 # Offline QA entrypoint: repository, pre-migration snapshot, output directory.
 set -euo pipefail
 repo=$1 base=$2 out=$3

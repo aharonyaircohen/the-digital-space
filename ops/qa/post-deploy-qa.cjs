@@ -1,3 +1,6 @@
+const sanitizer = require('./log-sanitizer.cjs')
+if (require.main === module && sanitizer.launchCaptured(__filename)) return
+const { safeConsole: console } = sanitizer
 const {resultStatus, isFailure, summarizeResults} = require('./qa-results.cjs')
 // opencode/big-pickle
 // Fixed, model-free post-deploy QA runner. Run: node post-deploy-qa.cjs
@@ -60,29 +63,8 @@ function getEnv(name) {
   return typeof v === 'string' ? v : ''
 }
 
-function redact(text) {
-  let out = String(text == null ? '' : text)
-  const secrets = [getEnv('TEST_USER_PASSWORD'), getEnv('HEALTH_TOKEN'), getEnv('HC_PING_URL')]
-  for (const s of secrets) {
-    if (s) out = out.split(s).join('[REDACTED]')
-  }
-  // Redact bearer tokens and healthcheck-like URLs if they appear
-  out = out.replace(/Bearer\s+[A-Za-z0-9._\-~+/]+=*/g, 'Bearer [REDACTED]')
-  out = out.replace(/https?:\/\/[^\s"'<>]*hc-ping[^\s"'<>]*/gi, '[REDACTED_HC_URL]')
-  out = out.replace(/https?:\/\/hc-ping\.com\/[^\s"'<>]*/gi, '[REDACTED_HC_URL]')
-  return out
-}
-
-function redactDeep(value) {
-  if (typeof value === 'string') return redact(value)
-  if (Array.isArray(value)) return value.map(redactDeep)
-  if (value && typeof value === 'object') {
-    const out = {}
-    for (const key of Object.keys(value)) out[key] = redactDeep(value[key])
-    return out
-  }
-  return value
-}
+function redact(text) { return sanitizer.redact(text, process.env) }
+function redactDeep(value) { return sanitizer.redactDeep(value, process.env) }
 
 function safeUrlPath(rawUrl) {
   try {
@@ -97,7 +79,13 @@ function ensureDir(dir) {
 }
 
 function writeFileSafe(filePath, content) {
-  fs.writeFileSync(filePath, content)
+  if (path.extname(filePath) === '.json') {
+    // Sanitize structured data before serialization, never JSON punctuation.
+    let value
+    try { value = JSON.parse(content) } catch { value = sanitizer.FAILURE }
+    return sanitizer.writeJsonFile(filePath, value, fs)
+  }
+  sanitizer.writeTextFile(filePath, content, fs)
 }
 
 async function screenshot(page, filePath) {
@@ -175,7 +163,7 @@ async function main() {
       ...(extra.summary ? {summary: {...redactDeep(extra.summary), ...summarizeResults(results, problems.length, blocked.length),
         passed: extra.summary.passed && summarizeResults(results, problems.length).passed}} : {}),
     }
-    writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(report, null, 2))
+    writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(redactDeep(report), null, 2))
     writeFileSafe(path.join(outDir, 'qa-log.txt'), log.join('\n') + '\n')
   }
 
@@ -2424,4 +2412,4 @@ async function main() {
   }
 }
 
-main()
+main().catch(() => { console.error(sanitizer.FAILURE); process.exitCode = 1 })
