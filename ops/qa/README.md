@@ -524,3 +524,34 @@ exercises split stdout/stderr and UTF8 through the CLI, verifies early failures,
 and preserves PNG bytes and manifest hashes/identity. These are synthetic offline
 proofs, not staging evidence. The test scripts themselves are developer harnesses,
 not installed runtime output entrypoints.
+
+## KOD-111 isolated resume thumbnails
+
+`MODE=resume-thumbnail` exits before the broad runner (especially its progress-writing playback cases). It accepts only `TARGET=staging` at the exact staging origin and requires `KOD_THUMB_FIXTURE_SOURCE` to be an explicit absolute local repository path containing app code, tests and installed app build dependencies. Playwright and browsers resolve only from the existing `/srv/ops/qa` installation; no new dependencies or QA installation are needed for writer validation. `resume-thumbnail.cjs` and `resume-thumbnail-hydration.cjs` must accompany `post-deploy-qa.cjs` when the parent installs the reviewed package later.
+
+The matrix is 390/1280 × light/dark. Live mode authenticates the existing learner and verifies learner ID 6 before reading `/learn` and `/learn/3`, recording continue counts without activating a card or player. Service workers are blocked. The context guard permits GET/HEAD and only the exact staging `/api/users/login` POST; all other writes (including hydration's view requests) are aborted and recorded. It creates no playback/progress fixture on staging. No live learner text or screenshots are persisted; screenshots contain synthetic data only.
+
+Each cell then mounts the actual `ContinueCard`, `ContinueHint`, `VideoThumbnail` (recording size) and `LearnerTheme` from the chosen repository in a separate offline page. `tests/resume-thumbnail-fixture.tsx` supplies only synthetic props and component mounting, without UI imitation or player effects. Deterministic image responses exercise decoding success, HTTP 404, network failure, recovery after changing source and invalid IDs. The runner asserts dimensions, 16:9 ratio, decorative semantics, token background and retained enabled continue control. Twenty screenshots are visibly labelled **SYNTHETIC**; `resume-thumbnail.json` distinguishes `live-read-only`, `live-not-run` and `synthetic-actual-components`. Live absence is recorded explicitly and synthetic evidence remains labelled even if a live target exists.
+
+Writer's offline-only validation through the installed sanitized wrapper, using the uninstalled repository QA files:
+
+```bash
+# Run inside the job's plain blocking shell/status wrapper and packaging flock,
+# outside 03:45–04:30 Asia/Jerusalem. Do not nest another packaging lock.
+export NODE_PATH=/srv/ops/qa/node_modules
+export QA_ROOT=/absolute/job/work/ops/qa
+export KOD_THUMB_FIXTURE_SOURCE=/absolute/job/work
+export MODE=resume-thumbnail KOD_THUMB_OFFLINE=1
+export QA_ENV_FILE=/dev/null HC_PING_URL=
+export STAGING_TEST_USER_EMAIL=synthetic@example.invalid
+export STAGING_TEST_USER_PASSWORD=synthetic-offline
+export STAGING_HEALTH_TOKEN=synthetic-offline
+export PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
+bash /srv/ops/qa/post-deploy-qa staging
+```
+
+This mode blocks every external request and never logs into staging. The installed wrapper creates the evidence directory under `/srv/ops/qa/runs`; the QA code is selected with `QA_ROOT` and is not installed. For the parent's later installed staging verification, use the reviewed source path, installed QA root and configured learner-6 secret file; omit `KOD_THUMB_OFFLINE` and all synthetic credential overrides. Keep `HC_PING_URL` disabled for this isolated task. Preserve the sanitizer, take the packaging/staging locks under the parent's rollout procedure, and retain the JSON and all four cells' synthetic screenshots as evidence. Do not run broad playback cases to manufacture a missing live target.
+
+The isolated case also server-renders the actual continue variants and recording-size thumbnail, waits for completed 404/network/success requests before hydration, and verifies a working hydrated continue button handler. Pending images must survive hydration and subsequently decode. It asserts decorative fallback and original responsive dimensions at every width/theme cell, with sixteen additional labelled synthetic SSR screenshots. `tests/resume-thumbnail-hydration-fixture.tsx` supplies the identical server/browser tree.
+
+When a live continue target exists, its actual artwork must be a complete decoded image at the validated YouTube URL shape or a sized decorative fallback; labels alone do not pass. Missing targets stay explicit and never cause progress creation. Live captures use only `captureMaskedScreenshot` from `visual-baseline-masking.cjs`, with the login email supplied as a sensitive value; persisted results contain artwork booleans, counts and masking metadata, never learner DOM/text. The parent may use its separate read-only live matrix script; the writer's offline runs do not contact staging.
