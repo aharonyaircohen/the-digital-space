@@ -93,6 +93,11 @@ function createNetworkGuard({baseUrl, target, allowedProgressPositionPages, prev
       try { url = new URL(request.url()) } catch { return route.abort() }
       if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.continue()
       if (method === 'POST' && url.origin === origin && LOGIN_POST_PATHS.has(url.pathname)) return route.continue()
+      if (target === 'staging' && method === 'POST' && url.origin === origin &&
+          url.pathname === '/admin/api/users/login' && scope.startsWith('visual-baseline:admin:')) {
+        const {isAllowedOrigin} = require('./visual-baseline.cjs')
+        if (isAllowedOrigin(origin)) return route.continue()
+      }
       const canDispatchPlayback = await previewProgress.preparePlaybackDispatch(request, context, scope)
       if (canDispatchPlayback && canDispatchPlayback()) return route.continue()
       if (previewProgress.allows(request, context)) return route.continue()

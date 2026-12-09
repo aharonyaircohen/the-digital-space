@@ -24,7 +24,7 @@ async function runPreviewDrafts({browser, baseUrl, email, password, installNetwo
   courseTitle = process.env.PREVIEW_DRAFT_COURSE_TITLE}) {
   const origin = new URL(baseUrl).origin
   const context = await browser.newContext({serviceWorkers: 'block'})
-  const report = (name, ok, detail) => record({scope: 'preview-drafts', name, ok, detail})
+  const report = (name, ok, detail, status) => record({scope: 'preview-drafts', name, ok, detail, ...(status ? {status} : {})})
   try {
     await installNetworkGuard(context, 'preview-drafts')
     const page = await context.newPage()
@@ -87,18 +87,19 @@ async function runPreviewDrafts({browser, baseUrl, email, password, installNetwo
     if (!/^[1-9]\d*$/.test(String(lesson.id)) || Number(lesson.id) <= 0) throw new Error('Invalid draft lesson ID')
     if (!courseId) throw new Error('Explicit PREVIEW_DRAFT_COURSE_ID is required for progress')
     if (!withProgress || !withPlayback) throw new Error('Preview progress and playback scopes are required for playback')
+    let playbackResult
     await withProgress(page, {courseId: id, lessonId: lesson.id}, async () => {
       let courseResponse
       await withProgressResponse(page, {origin, pathname: '/api/progress-action', courseId: id, lessonId: lesson.id, accepts: body => body.action === 'view'}, async () => {
         courseResponse = await page.goto(`${origin}/learn/${id}?lesson=${lesson.id}`, {waitUntil: 'networkidle'})
       })
       report('permitted enrolled draft course', courseResponse.ok() && (await page.locator('body').innerText()).includes(draft.title) && library.includes(draft.title), 'Draft appears in library and selected course page; lesson view saved')
-      await withPlayback(page, {courseId: id, lessonId: lesson.id},
+      playbackResult = await withPlayback(page, {courseId: id, lessonId: lesson.id},
         () => exercisePreviewPlayback({page, origin, courseId: id, lessonId: lesson.id, report}))
       // Stop any periodic/page-hide flush before the scoped permission closes.
       await page.goto('about:blank')
     })
-    return {skipped: false}
+    return {skipped: false, ...(playbackResult || {})}
   } finally {await context.close()}
 }
 module.exports = {runPreviewDrafts, checkPublicExclusions}

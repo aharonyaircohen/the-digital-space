@@ -243,3 +243,24 @@ for (const fails of [false, true]) {
     assert.equal(await pending, 'block')
   })
 }
+
+test('rebased shared guard retains develop admin-only staging login exception', async () => {
+  const staging = 'https://course-hub-private-preview.onrender.com'
+  for (const [baseUrl, target, label, destination, expected] of [
+    [staging, 'staging', 'visual-baseline:admin:390-light', staging, 'allow'],
+    ['http://127.0.0.1:33764', 'staging', 'visual-baseline:admin:fixture', 'http://127.0.0.1:33764', 'allow'],
+    [staging, 'staging', 'preview-drafts', staging, 'block'],
+    [staging, 'staging', 'visual-baseline:admin:390-light', 'https://foreign.invalid', 'block'],
+    [staging, 'prod', 'visual-baseline:admin:390-light', staging, 'block'],
+    ['https://foreign.invalid', 'staging', 'visual-baseline:admin:390-light', 'https://foreign.invalid', 'block'],
+  ]) {
+    let handler, actual
+    const context = {route: async (_, callback) => {handler = callback}}
+    const install = createNetworkGuard({baseUrl, target, blocked: [], allowedProgressPositionPages: new Set(),
+      previewProgress: createPreviewProgressScope({baseUrl, target})})
+    await install(context, label)
+    await handler({request: () => ({method: () => 'POST', url: () => destination + '/admin/api/users/login'}),
+      continue: () => {actual = 'allow'}, abort: () => {actual = 'block'}})
+    assert.equal(actual, expected, JSON.stringify({baseUrl, target, label, destination}))
+  }
+})

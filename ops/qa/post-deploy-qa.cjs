@@ -1,3 +1,4 @@
+const {resultStatus, isFailure, summarizeResults} = require('./qa-results.cjs')
 // opencode/big-pickle
 // Fixed, model-free post-deploy QA runner. Run: node post-deploy-qa.cjs
 // Config via env: BASE_URL, TARGET, TEST_USER_EMAIL, TEST_USER_PASSWORD, HEALTH_TOKEN, OUT_DIR, PLAYWRIGHT_BROWSERS_PATH(optional)
@@ -153,10 +154,10 @@ async function main() {
   const record = (entry) => {
     const safeEntry = redactDeep(entry)
     results.push(safeEntry)
-    const status = safeEntry.ok ? 'OK' : 'CHECK'
+    const status = resultStatus(safeEntry) === 'external-skip' ? 'EXTERNAL SKIP' : resultStatus(safeEntry) === 'pass' ? 'OK' : 'CHECK'
     const detail = safeEntry.detail ? ` ${safeEntry.detail}` : ''
     note(`[${safeEntry.scope}] ${safeEntry.name}: ${status}${detail}${safeEntry.shot ? ` | ${path.basename(safeEntry.shot)}` : ''}`)
-    if (!safeEntry.ok) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
+    if (isFailure(safeEntry)) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
   }
 
   const writeOutputs = (extra = {}) => {
@@ -170,6 +171,9 @@ async function main() {
       consoleErrors: consoleErrors.map(redact),
       log: log.map(redact),
       ...redactDeep(extra),
+      // Normalize every mode's output using the same three-state contract.
+      ...(extra.summary ? {summary: {...redactDeep(extra.summary), ...summarizeResults(results, problems.length, blocked.length),
+        passed: extra.summary.passed && summarizeResults(results, problems.length).passed}} : {}),
     }
     writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(report, null, 2))
     writeFileSafe(path.join(outDir, 'qa-log.txt'), log.join('\n') + '\n')
@@ -964,7 +968,7 @@ async function main() {
       if (getEnv('MODE') === 'preview-drafts') {
         await browser.close()
         browser = null
-        const failed = results.filter(result => !result.ok).length
+        const failed = results.filter(isFailure).length
         writeOutputs({qaMode: 'preview-drafts', summary: {total: results.length, failed, problems: problems.length, blocked: blocked.length, passed: !failed && !problems.length}})
         process.exitCode = failed || problems.length ? 2 : 0
         return
@@ -990,9 +994,9 @@ async function main() {
         })
         try { if (browser) await browser.close() } catch {}
         browser = null
-        const vbFailed = results.filter(r => !r.ok).length
+        const vbFailed = results.filter(isFailure).length
         const vbPassed = !!vbOk && vbFailed === 0 && problems.length === 0
-        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${results.length - vbFailed}/${results.length} checks passed, ${problems.length} problems`)
+        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
         writeOutputs({
           qaMode: 'visual-baseline',
           summary: { total: results.length, failed: vbFailed, problems: problems.length, blocked: blocked.length, passed: vbPassed },
@@ -1022,10 +1026,10 @@ async function main() {
           try { if (browser) await browser.close() } catch {}
           browser = null
           note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-          const failedCount = results.filter(r => !r.ok).length
+          const failedCount = results.filter(isFailure).length
           const problemCount = problems.length
           const passed = failedCount === 0 && problemCount === 0
-          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
           if (problemCount) note(`problems: ${problems.join(' | ')}`)
           writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
           process.exitCode = passed ? 0 : 2
@@ -1052,9 +1056,9 @@ async function main() {
           // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
           await browser.close()
           browser = null
-          const Q2B_failed = results.filter(r => !r.ok).length
+          const Q2B_failed = results.filter(isFailure).length
           process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
-          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
           writeOutputs({
             summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
             q2Mode: Q2B_mode,
@@ -1083,12 +1087,12 @@ async function main() {
         if (q2cIsolated) {
           try { if (browser) await browser.close() } catch {}
           browser = null
-          const q2cFailed = results.filter(r => !r.ok).length
+          const q2cFailed = results.filter(isFailure).length
           const q2cProblems = problems.length
           const q2cPassed = q2cFailed === 0 && q2cProblems === 0
           let outputOk = true
           try {
-            note(`Q2-C isolated summary ${results.length - q2cFailed}/${results.length} checks passed, ${q2cProblems} problems`)
+            note(`Q2-C isolated summary ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${q2cProblems} problems`)
             writeOutputs({
               q2Only: 'menu-focus',
               summary: { total: results.length, failed: q2cFailed, problems: q2cProblems, blocked: blocked.length, passed: q2cPassed },
@@ -2400,10 +2404,10 @@ async function main() {
     browser = null
 
     note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-    const failedCount = results.filter(r => !r.ok).length
+    const failedCount = results.filter(isFailure).length
     const problemCount = problems.length
     const passed = failedCount === 0 && problemCount === 0
-    note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+    note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
     if (problemCount) note(`problems: ${problems.join(' | ')}`)
     writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
     process.exit(passed ? 0 : 2)

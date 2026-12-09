@@ -410,3 +410,24 @@ YouTube availability and browser behavior require the separately authorized
 staging rerun; offline stubs do not establish live playback.
 
 The preview progress guard accepts the player capture clock’s numeric epoch-millisecond timestamps and valid date strings, matching the endpoint contract. Offline playback fixtures pass representative view/position requests through the installed guard before returning responses.
+
+### External YouTube refusal
+
+Real preview playback observes only POST `/youtubei/v1/player` responses from
+`https://www.youtube.com` or `https://www.youtube-nocookie.com` in the selected
+embed frame. If initial playback cannot complete and that player reports exactly
+`playabilityStatus.status=LOGIN_REQUIRED`, playback advance, position save and
+reload restore each record `status: "external-skip"`, `ok: null` and a fixed reason.
+These checks remain unverified; raw YouTube bodies/reasons are never logged.
+Other statuses, URLs, frames, malformed responses and ordinary timeouts fail.
+Position save/restore failures after media advances always fail, even if an earlier
+player response contained LOGIN_REQUIRED. Observation/listeners close before those
+application assertions and scoped write permissions always close normally.
+
+Every runner summary includes `passedCount`, `failed`, `externalSkipped`, `status`
+and `passed`. External skips count in total, never in passedCount or problems;
+status is `external-skip` and passed=false. Exit0 means no actual failures/problems,
+so consumers must inspect status to distinguish incomplete external coverage from
+pass. Any actual failure/problem takes precedence and yields exit2. JSON rows and
+human logs explicitly retain EXTERNAL SKIP plus its reason. Offline regressions:
+`node --test tests/preview-drafts-qa.test.mjs tests/qa-results.test.mjs`.

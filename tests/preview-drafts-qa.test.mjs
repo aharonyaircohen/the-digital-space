@@ -14,7 +14,9 @@ const response = (status, data = {}) => ({ok: () => status >= 200 && status < 30
   json: async () => data, text: async () => typeof data === 'string' ? data : JSON.stringify(data)})
 
 function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id: 7, youtubeUrl: 'fixture'}]},
-  noCourse = false, badRestore = false, saveStatus = 200, playbackFails = false} = {}) {
+  noCourse = false, badRestore = false, saveStatus = 200, playbackFails = false,
+  playerSignal = null, signalUrl = 'https://www.youtube-nocookie.com/youtubei/v1/player',
+  signalMethod = 'POST', signalHttp = 200, foreignFrame = false, jsonFails = false, delayedSignal = false} = {}) {
   const records = [], requests = [], contexts = [], guarded = []
   let persisted = 0, active = false, video = {currentTime: 0, paused: true}, playerClicks = 0
   let authenticatedPage
@@ -69,7 +71,18 @@ function fixture({preview = true, lessonsStatus = 200, lessonBody = {docs: [{id:
         return response(200)
       },
       fill: async () => {}, click: async () => {}, waitForURL: async () => {},
-      getByRole: () => ({click: async () => {await checkPlayerPost(true); active = true}}),
+      getByRole: () => ({click: async () => {
+        await checkPlayerPost(true); active = true
+        if (playerSignal) page.emit('response', {
+          ...response(signalHttp), request: () => ({url: () => signalUrl, method: () => signalMethod,
+            frame: () => foreignFrame ? {} : frame}),
+          json: async () => {
+            if (delayedSignal) await new Promise(resolve => setTimeout(resolve, 10))
+            if (jsonFails) throw new Error('invalid JSON')
+            return {playabilityStatus: {status: playerSignal, reason: 'unsafe raw body must not enter records'}}
+          },
+        })
+      }}),
       locator: selector => ({
         innerText: async () => preview ? title : 'Library',
         count: async () => selector.startsWith('iframe') ? Number(active) : Number(preview),
@@ -200,3 +213,46 @@ test('response correlation ignores a foreign origin, other lesson and other endp
   assert.deepEqual(result.data, {correct: true})
   assert.equal(page.listenerCount('response'), 0)
 })
+
+for (const delayedSignal of [false, true]) {
+  test(`LOGIN_REQUIRED explicitly skips all unverified playback checks (async=${delayedSignal})`, async () => {
+    const f = fixture({playerSignal: 'LOGIN_REQUIRED', playbackFails: true, delayedSignal})
+    const result = await f.run()
+    const skipped = f.records.filter(row => row.status === 'external-skip')
+    assert.deepEqual(skipped.map(row => row.name), ['draft video playback advances', 'draft progress saved', 'draft progress restored'])
+    assert.ok(skipped.every(row => row.ok === null && /LOGIN_REQUIRED/.test(row.detail)))
+    assert.ok(!JSON.stringify(skipped).includes('unsafe raw body'))
+    assert.equal(result.status, 'external-skip')
+    assert.equal(f.page.listenerCount('response'), 0)
+    assert.ok(f.contexts.every(c => c.closed))
+    const req = {frame: () => ({page: () => f.page}), method: () => 'POST', url: () => origin + '/api/progress-position',
+      postDataJSON: () => ({courseId: 3, lessonId: 7, positionSeconds: 4, capturedAt: 123})}
+    assert.equal(f.scope.allows(req, f.page.context()), false)
+    assert.equal(await f.scope.preparePlaybackDispatch({...req, url: () => 'https://www.youtube.com/youtubei/v1/player', allHeaders: async () => ({})}, f.page.context(), 'preview-drafts'), false)
+  })
+}
+
+for (const options of [
+  {playerSignal: 'UNPLAYABLE'}, {playerSignal: 'ERROR'}, {playerSignal: 'LOGIN_REQUIRED', signalUrl: 'https://foreign.invalid/youtubei/v1/player'},
+  {playerSignal: 'LOGIN_REQUIRED', signalUrl: 'https://www.youtube.com/youtubei/v1/next'},
+  {playerSignal: 'LOGIN_REQUIRED', signalUrl: 'http://www.youtube.com/youtubei/v1/player'},
+  {playerSignal: 'LOGIN_REQUIRED', signalMethod: 'GET'}, {playerSignal: 'LOGIN_REQUIRED', signalHttp: 500},
+  {playerSignal: 'LOGIN_REQUIRED', foreignFrame: true}, {playerSignal: 'LOGIN_REQUIRED', jsonFails: true},
+]) {
+  test(`unrelated/malformed player response still fails: ${JSON.stringify(options)}`, async () => {
+    const f = fixture({...options, playbackFails: true})
+    await assert.rejects(() => f.run(), /media condition failed/)
+    assert.ok(!f.records.some(row => row.status === 'external-skip'))
+    assert.equal(f.page.listenerCount('response'), 0)
+    assert.ok(f.contexts.every(c => c.closed))
+  })
+}
+for (const options of [{saveStatus: 403}, {badRestore: true}]) {
+  test(`LOGIN_REQUIRED cannot hide later position failures: ${JSON.stringify(options)}`, async () => {
+    const f = fixture({...options, playerSignal: 'LOGIN_REQUIRED'})
+    await assert.rejects(() => f.run(), options.saveStatus ? /Progress save HTTP 403/ : /saved server position/)
+    assert.ok(!f.records.some(row => row.status === 'external-skip'))
+    assert.equal(f.page.listenerCount('response'), 0)
+    assert.ok(f.contexts.every(c => c.closed))
+  })
+}
