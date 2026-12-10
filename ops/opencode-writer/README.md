@@ -8,6 +8,10 @@ installation and live Box/Mac verification remain **PENDING HANDOFF**.
 `origin/develop` README unchanged. [Handoff](docs/HANDOFF.md) covers deployment
 and live checks; [rollback](docs/rollback.md) covers partial installation.
 
+## Job temp lifecycle (KOD-TMP-CLEAN)
+
+Wrappers use the sourced helper `p3/job-tmp.sh` (installed alongside the package): each job allocates its own `JOB_TMP=$(mktemp -d /tmp/<validated-job-name>-XXXXXX)`, exports `TMPDIR=$JOB_TMP`, and registers an EXIT trap that removes **only** the exact captured directory after guards (nonempty, exact path, expected literal prefix `/tmp/<validated-job-name>-`, directory, not symlink). Cleanup is chained with prior EXIT behavior and preserves exit status; INT/TERM paths are directed through EXIT cleanup in the wrapper flow. Nested wrappers own separate temp dirs. **Limits:** if the process is killed with **SIGKILL** (or the host crashes/power loss), normal traps do not run and an orphaned `/tmp/<prefix>-*` dir may remain until manual cleanup; cleanup never globs/scans outside the exact owned path. Some flows assume conventional `/tmp` behavior; under systemd units the helper creates the dir inside the unit namespace (see operations docs). Persistent artifacts, patches, and handoff files must live in explicit persistent locations (e.g. an explicit `--artifacts-parent`), not inside `JOB_TMP`.
+
 The portable shell entry delegates to the stdlib Python CLI. `p3/profiles.py`
 is the sole model list. Alpha models (`*-alpha-*`) are excluded from every
 profile until an owner decision changes that policy. `p3/process.py` owns bounded process groups;

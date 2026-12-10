@@ -63,7 +63,7 @@ main() {
  local result=0
  systemd-run --unit="ocdev-job-$job" --uid=ocdev --gid=ocdev --collect --wait --pipe \
   "${OCDEV_PROPERTIES[@]}" /usr/bin/env -i HOME=/home/ocdev USER=ocdev LOGNAME=ocdev \
-  PATH=/home/ocdev/.opencode/bin:/usr/bin:/bin TMPDIR=/home/ocdev/tmp NO_COLOR=1 OCDEV_SANDBOX=1 \
+  PATH=/home/ocdev/.opencode/bin:/usr/bin:/bin NO_COLOR=1 OCDEV_SANDBOX=1 \
   "OCDEV_WORKTREE_PATCH=$seed" /home/ocdev/bin/run-job.sh "$prompt" "$sha" "$model" "$job" {packaging_lock_fd}>&- || result=$?
  lock_note "job finished; releasing shared packaging lock"
  exec {packaging_lock_fd}>&-

@@ -1,4 +1,9 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec python3 "$base/p3/cli.py" "$@"
+# shellcheck source=p3/job-tmp.sh
+source "$base/p3/job-tmp.sh"
+ocw_job_tmp_init "ocdev-writer"
+rc=0
+python3 "$base/p3/cli.py" "$@" || rc=$?
+exit "$rc"

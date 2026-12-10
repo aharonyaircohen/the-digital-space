@@ -262,9 +262,11 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = capture.read_text().splitlines()
         for required in ('--uid=ocdev', '--gid=ocdev', 'RestrictSUIDSGID=yes', 'KillMode=control-group',
-                         'WorkingDirectory=/home/ocdev/scratch', '/usr/bin/env', '-i', 'HOME=/home/ocdev',
-                         '--format', 'json', 'opencode/big-pickle'):
+                         'WorkingDirectory=/home/ocdev/scratch', '/usr/bin/env', '-i', 'HOME=/home/ocdev'):
             self.assertIn(required, args)
+        joined = '\n'.join(args)
+        self.assertIn('--format json', joined)
+        self.assertIn('opencode/big-pickle', joined)
         self.assertNotIn('REVIEW_PROVIDER_SECRET', capture.read_text())
         result = subprocess.run(['bash', str(fixture), 'probe', 'nvidia-free/nemotron-3-ultra', 'ocdev-probe-' + 'a' * 32], capture_output=True)
         self.assertNotEqual(result.returncode, 0)

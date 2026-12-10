@@ -20,9 +20,12 @@ class Result:
 
 def clean_env():
     home = str(Path.home())
-    return {'HOME': home, 'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
-            'USER': os.environ.get('USER', ''), 'LOGNAME': os.environ.get('USER', ''),
-            'NO_COLOR': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    env = {'HOME': home, 'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+           'USER': os.environ.get('USER', ''), 'LOGNAME': os.environ.get('USER', ''),
+           'NO_COLOR': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    if 'TMPDIR' in os.environ:
+        env['TMPDIR'] = os.environ['TMPDIR']
+    return env
 
 
 def group_alive(pgid):
