@@ -153,6 +153,143 @@ packaging wrapper runs the existing `/srv/ops` regression against candidate
 launcher definitions with only its sandbox-source path redirected to the sibling
 candidate; its fake job never starts a real unit.
 
+## KOD-113 P2: offline ripgrep provisioner
+
+Builder: Codex fallback after two failed OpenCode writing rounds (see `WRITER.md`
+in the retained job evidence). Independent fresh review is required. Source
+change only: this builder does not install, change services, settings or the
+sandbox, commit or publish. Installation is a separate authorized two-way task.
+
+### Why
+
+The installed OpenCode resolver looks up `rg` on PATH, then `${cache.bin}/rg`
+(`/home/ocdev/.cache/opencode/bin/rg`). Its fallback downloads the pinned archive
+and expands all members with native `tar -xzf` into a temporary `ripgrep-*` under
+that cache. Under the unchanged `RestrictSUIDSGID=yes` sandbox GNU tar 1.35 calls
+`openat2(... RESOLVE_BENEATH ...)` to create archive directories and receives
+`ENOSYS`; extraction aborts and no `rg` is published. The provisioner publishes the
+single verified binary before the model runs instead of weakening the sandbox.
+
+`provision-ripgrep.py` reads the compressed archive once into an immutable bounded
+snapshot and validates its pinned digest. It streams only the pinned regular member
+through Python `tarfile` (no directory extraction, commands or network), validates
+the member digest, and stages verified bytes in a private 0700 directory under a caller-owned ancestor on the
+target filesystem. Root staging remains root-owned until the final file ownership
+handoff inside that private directory. The cache owner cannot replace the staging
+directory or access the staged file. Archive, destination and backup ancestors are
+pinned through no-follow directory descriptors; subsequent file opens, hashes,
+chmod/chown, cleanup and renames use those descriptors. Directory identity checks
+report moved paths; descriptor-relative operations provide the security boundary.
+
+A replacement first copies and verifies a backup, then uses Linux `renameat2`
+exchange to atomically publish and retain the previous inode in private staging.
+The exchanged inode must match the pinned original and backup digest before it is
+retired. A changed destination path fails clearly; an exchange is restored on
+identity failure, with the original retained privately if restoration fails.
+A new install uses `RENAME_NOREPLACE`, preserving a concurrent target. A trusted
+same-filesystem staging ancestor and Linux `renameat2` are required; absence fails
+closed. Links, special entries, traversal names, unsafe destinations and
+oversized inputs fail closed. Existing targets and backups are capped at 64 MiB:
+initial descriptor sizes are checked before reads, and consumed-byte bounds reject
+concurrent growth during hashing, copying and retired-inode verification.
+Root installs use ocdev ownership and mode 0755;
+an already matching target is left untouched (idempotent).
+
+### Usage
+
+```bash
+# root, real target and pinned archive in the resolver's cache:
+sudo python3 ops/opencode-writer/provision-ripgrep.py
+
+# isolated scratch (no real paths, no chown; synthetic tests patch imported module constants):
+python3 ops/opencode-writer/provision-ripgrep.py \
+  --archive /tmp/fixture/ripgrep.tar.gz --target /tmp/fixture/bin/rg \
+  --backup-dir /tmp/fixture/backups --no-chown
+```
+
+The reusable API is `provision(archive, target, backup_dir, ...)`; defaults are the
+real resolver paths. Archive/member names and hashes are production constants;
+the API and CLI expose no digest/member override. There is no production resolver
+surrogate or guessed environment override.
+
+### Hash verification (from the installed OpenCode resolver)
+
+| Item | Pinned SHA256 |
+| --- | --- |
+| `ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz` | `1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599` |
+| member `ripgrep-15.1.0-x86_64-unknown-linux-musl/rg` | `ebeaf56f8a25e102e9419933423738b3a2a613a444fd749d695e15eba53f71f2` |
+
+Both values are pinned in `provision-ripgrep.py` and in `tests/test_ripgrep.py`;
+the archive value matches the one embedded in the installed OpenCode resolver.
+Verify independently without extracting directories:
+
+```bash
+sha256sum /home/ocdev/.cache/opencode/bin/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz
+python3 - <<'PY'
+import hashlib, tarfile
+p = '/home/ocdev/.cache/opencode/bin/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz'
+n = 'ripgrep-15.1.0-x86_64-unknown-linux-musl/rg'
+with tarfile.open(p, 'r:gz') as t:
+    with t.extractfile(t.getmember(n)) as f:
+        print(hashlib.sha256(f.read()).hexdigest())
+PY
+sha256sum /home/ocdev/.cache/opencode/bin/rg   # after install; also check mode 0755, owner ocdev
+```
+
+### Rollback
+
+Each replacement writes `<target>.backup.<UTC>.<pid>.<sha12>` into the backup
+directory (default: the target's directory), mode 0600, and verifies its hash
+before the rename. To roll back: stop writers/jobs, pick a verified backup and
+rename it back through a same-directory temporary, restoring mode 0755 and
+ocdev ownership. Keep backups until the replacement is independently verified;
+do not delete backups without owner approval (one-way rule below).
+
+### Offline verification
+
+```bash
+python3 ops/opencode-writer/tests/test_ripgrep.py
+```
+
+The Python suite covers pinned digests, member safety, destination rejection,
+idempotency, backup verification/failures, atomic publication/failures, deterministic
+destination and ancestor substitution, verified archive snapshot consumption,
+root ownership, hostile ocdev staging access and actual unprivileged scratch use.
+Fixtures are retained in `/tmp/kod113-ripgrep-*`. Only scratch artifacts mutate.
+
+The suite invokes `tests/ripgrep_resolver_contract.cjs`, adapted from the retained
+`review-p2-1/resolver-contract.cjs`. Its fixture
+`tests/fixtures/ripgrep_resolver_snippet.txt` is an exact byte-for-byte copy of
+phase-a's `a-evidence/ripgrep-resolver.txt`, SHA256
+`79e6e0f02a51b042441d496a68c6fea172895a5f7885816776d3b7f44870fbe3`.
+The test checks that hash and slices the actual `filepath` generator body, rather
+than rewriting its lookup logic. Offline Effect/filesystem/PATH adapters supply
+local operations and a pinned local archive. Assertions cover PATH precedence,
+missing cache entering an **injected native-tar ENOSYS** failure (RED), provisioned
+cache bypassing extraction (GREEN), real `rg --json` search, and the actual
+resolver's selection of a regular mode-0644 cache file without an execute check.
+PATH lookup is an adapter; this does not certify the full installed PATH runtime.
+
+This ENOSYS injection is simulated, not a new live sandbox reproduction. Phase-a's
+live proof remains `a-evidence/native-all.log` (tar exit 2),
+`native-all.strace:644` (`openat2(...RESOLVE_BENEATH...) = -1 ENOSYS`) and
+`rg-workaround.log` (verified rg and JSON match with unchanged sandbox).
+No live OpenCode Grep or CI result is claimed. No network, model or sandbox changes
+are used. Publication protects the pinned inodes during this operation; it cannot
+prevent the destination owner from changing their cache after publication. It is
+not a transaction against power loss or a continuously hostile owner removing
+already-published backups. Retained private staging on restoration failure needs
+operator recovery; it is deliberately not discarded.
+
+### Post-install verification (orchestrator, after merge and install)
+
+This builder cannot verify the installed Grep tool without touching installed
+files or services. After merge and root installation, the orchestrator must:
+(1) re-run the hash/mode/owner checks above; (2) run a real OpenCode Grep against
+a known token in the clone and confirm the expected match; (3) confirm the
+sandbox still has `RestrictSUIDSGID=yes` and that no provider/config setting
+changed; (4) record the evidence. Do not run these in the source-only session.
+
 ## Team rule (verbatim)
 
 לפני שאתה או בוט אחר בצוות שולחים מייל או הודעה למישהו מחוץ לצוות, קונים, מפרסמים או מוחקים משהו, תעצור ותבקש ממני אישור. כשאתה מעביר משימה לבוט אחר, תכתוב לו גם את הכלל הזה.
