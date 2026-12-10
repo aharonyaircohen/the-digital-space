@@ -301,7 +301,12 @@ class Adapter:
             _atomic_write_bytes(self.directory / 'status-after.txt', status_bytes)
             self.last_patch_valid = bool(patch_bytes) and valid_patch(
                 Path(patch_path), self.directory, deadline=self.collection_deadline)
-            if self.last_patch_valid:
+            if patch_bytes and not self.last_patch_valid:
+                # Saved bytes remain available, but an invalid/unvalidated
+                # partial is never sufficient authorization to restore a tree.
+                self.collection_ok = False
+                self.saved_attempt = False
+            elif self.last_patch_valid:
                 _atomic_write_bytes(self.directory / 'latest.patch', patch_bytes)
         return result
 

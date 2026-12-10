@@ -83,6 +83,16 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual((self.repo / 'WRITER-RESULT.json').read_text(), 'guard')
         self.assertEqual((self.artifacts / 'attempt.patch').read_bytes(), saved)
 
+    def test_validation_failure_blocks_restore_even_on_capacity_exit(self):
+        with patch.object(adapters, 'run', side_effect=self.fake_run), \
+             patch.object(adapters, 'valid_patch', return_value=False):
+            self.attempt()
+        self.assertFalse(self.adapter.collection_ok)
+        self.assertFalse(self.adapter.saved_attempt)
+        self.assertFalse(self.adapter.prepare_next_attempt())
+        self.assertEqual((self.repo / 'tracked').read_text(), 'partial\n')
+        self.assertIn(b'partial', (self.artifacts / 'attempt.patch').read_bytes())
+
     def test_collected_patch_failure_never_labels_previous_patch_current(self):
         (self.artifacts / 'latest.patch').write_bytes(b'previous')
         def failed_collection(*_):
