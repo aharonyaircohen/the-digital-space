@@ -424,12 +424,25 @@ class PolicyTests(unittest.TestCase):
                  b'+diff --git a/WRITER-RESULT.json b/WRITER-RESULT.json\n')
         self.assertEqual(filter_patch_bytes(patch), (patch, []))
 
+    def test_hunk_content_resembling_file_header_is_preserved(self):
+        patch = (b'diff --git a/normal.txt b/normal.txt\n'
+                 b'--- a/normal.txt\n+++ b/normal.txt\n@@ -0,0 +1 @@\n'
+                 b'+++ b/WRITER-RESULT.json\n')
+        self.assertEqual(filter_patch_bytes(patch), (patch, []))
+
     def test_quoted_binary_guard_section_is_excluded(self):
         patch = (b'diff --git "a/odd\\tname/WRITER-RESULT.json" "b/odd\\tname/WRITER-RESULT.json"\n'
                  b'new file mode 100644\nGIT binary patch\nliteral 4\nLc${NkU|;|M00aO5\n\n')
         filtered, excluded = filter_patch_bytes(patch)
         self.assertEqual(filtered, b'')
         self.assertTrue(excluded)
+
+    def test_quoted_arrow_directory_status_guard(self):
+        raw = b'?? "foo -> bar/WRITER-RESULT.json"\n'
+        self.assertEqual(filter_status_bytes(raw), (b'', ['foo -> bar/WRITER-RESULT.json']))
+
+    def test_external_signal_never_falls_through(self):
+        self.assertEqual(classify_failure(exit_code=-9, stdout_bytes=b'HTTP 429'), 'signal')
 
     def test_patch_and_status_filtering(self):
         status = b' M tracked.txt\n?? WRITER-RESULT.json\n?? nested/WRITER-REQUEST.json\n'

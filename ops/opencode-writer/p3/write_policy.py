@@ -100,11 +100,18 @@ def _status_path(line: str) -> str | None:
 
 
 def _split_rename(path: str) -> list[str]:
-    # Porcelain v1 uses "orig -> dest" for renames/copies.
-    arrow = ' -> '
-    if arrow in path:
-        left, right = path.split(arrow, 1)
-        return [left, right]
+    # Split only outside Git C-quoted tokens. A directory may itself contain
+    # the literal arrow, including in an ordinary untracked status entry.
+    quoted, escaped = False, False
+    for index, character in enumerate(path):
+        if escaped:
+            escaped = False
+        elif quoted and character == '\\':
+            escaped = True
+        elif character == '"':
+            quoted = not quoted
+        elif not quoted and path.startswith(' -> ', index):
+            return [path[:index], path[index + 4:]]
     return [path]
 
 
@@ -137,7 +144,9 @@ def _diff_section_paths(section: bytes) -> list[str]:
         line = ''
     paths = []
     # Prefer +++/--- lines which are unambiguous.
-    for raw in section.splitlines()[:10]:
+    for raw in section.splitlines()[1:]:
+        if raw.startswith((b'@@', b'GIT binary patch', b'Binary files ')):
+            break
         try:
             text = raw.decode('utf-8', errors='replace')
         except Exception:
@@ -276,6 +285,8 @@ def classify_failure(*, reason: str = 'exit', exit_code: int | None = None,
     Lifecycle/collection failures take precedence over capacity text.
     """
     # Lifecycle/collection precedence.
+    if exit_code is not None and exit_code < 0:
+        return 'signal'
     if not collection_ok:
         return 'collection-failed'
     if reason in ('timeout', 'signal', 'teardown-failed', 'unit-not-quiescent', 'spawn-error'):

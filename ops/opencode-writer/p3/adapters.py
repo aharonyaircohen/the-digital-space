@@ -75,11 +75,11 @@ def checked(command, directory, label, *, cwd=None, env=None, deadline=None):
     return (directory / (label + '.stdout')).read_bytes()
 
 
-def valid_patch(patch, directory):
+def valid_patch(patch, directory, *, deadline=None):
     if not patch.is_file() or not patch.stat().st_size:
         return False
     try:
-        checked(['git', 'apply', '--numstat', '--binary', str(patch)], directory, 'patch-check')
+        checked(['git', 'apply', '--numstat', '--binary', str(patch)], directory, 'patch-check', deadline=deadline)
         return True
     except ValueError:
         return False
@@ -274,6 +274,8 @@ class Adapter:
         """Run one writer attempt and collect immutable artifacts."""
         self.collection_ok = True
         self.saved_attempt = False
+        self.last_patch_valid = False
+        self.collection_deadline = None
         self.last_excluded_handoff = []
         self._attempt_index += 1
         self.write_diagnostics = b''
@@ -297,7 +299,9 @@ class Adapter:
             self.collection_ok = False
         if self.collection_ok:
             _atomic_write_bytes(self.directory / 'status-after.txt', status_bytes)
-            if patch_bytes and valid_patch(Path(patch_path), self.directory):
+            self.last_patch_valid = bool(patch_bytes) and valid_patch(
+                Path(patch_path), self.directory, deadline=self.collection_deadline)
+            if self.last_patch_valid:
                 _atomic_write_bytes(self.directory / 'latest.patch', patch_bytes)
         return result
 
@@ -373,6 +377,7 @@ class Adapter:
             self.collection_ok = False
             return result  # Snapshot forbidden while a descendant can still mutate.
         collection_end = time.monotonic() + 8
+        self.collection_deadline = collection_end
         # A separate, initially absent index; preserve real index and all binary bytes.
         index_dir = Path(tempfile.mkdtemp(prefix='index-', dir=d))
         env['GIT_INDEX_FILE'] = str(index_dir / 'index')

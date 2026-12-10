@@ -132,10 +132,11 @@ def _write_attempts(a, d, adapter, selected, deadline):
         stdout = _read_bytes(d / 'writer.stdout') + getattr(adapter, 'write_diagnostics', b'')
         stderr = _read_bytes(d / 'writer.stderr')
         patch_bytes = patch_path.stat().st_size if patch_path.is_file() else 0
-        patch_is_valid = valid_patch(patch_path, d) if patch_bytes else False
+        patch_is_valid = (adapter.last_patch_valid if hasattr(adapter, 'last_patch_valid')
+                          else valid_patch(patch_path, d) if patch_bytes else False)
         excluded = getattr(adapter, 'last_excluded_handoff', [])
         failure_class = classify_failure(
-            reason=result.reason,
+            reason='signal' if getattr(a, 'stop_requested', False) else result.reason,
             exit_code=result.rc,
             stdout_bytes=stdout,
             stderr_bytes=stderr,

@@ -323,7 +323,7 @@ class Supervisor:
         # Refuse a reset that could overwrite guarded tracked content. Untracked
         # protocol files survive clean at every depth; checkout itself refuses
         # an untracked collision. Keep the existing ownership/snapshot gates.
-        tracked = self.git('diff', '--name-only', 'HEAD', '--',
+        tracked = self.git('diff-index', '--name-only', 'HEAD', '--',
                            '**/WRITER-RESULT.json', 'WRITER-RESULT.json',
                            '**/WRITER-REQUEST.json', 'WRITER-REQUEST.json', end=end)
         if tracked.strip():
