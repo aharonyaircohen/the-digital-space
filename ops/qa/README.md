@@ -610,3 +610,31 @@ the comparator in the explicit repository; retain its frozen test fixtures and
 `tests/b2-base.mjs` as dependencies. This additive offline fixture leaves all
 existing CHI-9 entrypoints runnable. The parent's required installed live visual
 matrix remains separate; offline parity is not deployment or live E2E proof.
+
+### Existing saved resume position (KOD-RESUME-R2)
+
+The isolated `MODE=resume-thumbnail` case can also check an **existing** saved
+position for staging preview learner 6, course 3, lesson 7 (`QA 1`). Set
+`KOD_RESUME_EXPECTED_POSITION_SECONDS=83` (or its current saved positive integer,
+maximum 43200), with live mode and the usual staging learner-6 credentials.
+Do not set `KOD_THUMB_OFFLINE`. This option rejects offline mode and other
+origins/targets. It never creates or resets progress. If no card exists, it fails.
+
+Use the existing sanitized wrapper, locks and explicit fixture repository above:
+
+```bash
+export MODE=resume-thumbnail KOD_RESUME_EXPECTED_POSITION_SECONDS=83
+export KOD_THUMB_OFFLINE=0 HC_PING_URL=
+# QA_ENV_FILE supplies the usual staging learner-6 configuration in memory.
+bash /srv/ops/qa/post-deploy-qa staging
+```
+
+All four width/theme cells retain the artwork assertions and masked card captures.
+They additionally check the exact lesson/time label, library CTA href, and click
+both the library link and course card button. Each landing must select
+`/learn/3?lesson=7` and pass the saved second into the real YouTube iframe's
+`start` parameter. `saved-landing-*.png` and `savedPosition` JSON record that proof.
+The unchanged GET/HEAD/login guard blocks view/progress and third-party POSTs;
+view-save warnings may therefore appear in captures. Media playback may be
+externally unavailable (including YouTube LOGIN_REQUIRED) and is not asserted.
+Keep `resume-saved-position.cjs` with the runner package when installing it.

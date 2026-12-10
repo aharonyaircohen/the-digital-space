@@ -8,6 +8,7 @@ const sanitizer = require('./log-sanitizer.cjs')
 const { buildHydrationFixture, checkHydration } = require('./resume-thumbnail-hydration.cjs')
 const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 const { chromiumLaunchOptions } = require('./browser-launch.cjs')
+const { expectedSavedPosition, checkSavedPosition } = require('./resume-saved-position.cjs')
 
 function validateConfig(env) {
   assert.equal(env.TARGET, 'staging', 'resume-thumbnail requires TARGET=staging')
@@ -45,6 +46,7 @@ function liveThumbnailStates(nodes) {
 
 async function run(env = process.env) {
   const { repo, origin, offline } = validateConfig(env)
+  const savedSeconds = expectedSavedPosition(env, offline)
   // Resolve build dependencies from the explicitly selected repository; Playwright stays installed in /srv/ops/qa.
   const repoRequire = createRequire(path.join(repo, 'package.json'))
   const { build } = repoRequire('esbuild')
@@ -98,6 +100,7 @@ async function run(env = process.env) {
             assert.equal(response.status(), 200)
             const labels = page.getByText(/^להמשיך:/)
             const count = await labels.count()
+            if (savedSeconds !== null) assert.equal(count, 1, 'saved-position fixture card is absent')
             // Poll through pending lazy loads or hydration fallback without activating progress.
             let thumbnails = []
             if (count) {
@@ -111,8 +114,13 @@ async function run(env = process.env) {
             const shot = `live-${width}-${mode}-${pathname === '/learn' ? 'library' : 'course'}.png`
             const capture = await captureMaskedScreenshot(page, { fullPage: true, sensitiveValues: [env.TEST_USER_EMAIL] })
             fs.writeFileSync(path.join(env.OUT_DIR, shot), capture.bytes)
+            const savedPosition = savedSeconds === null ? null : await checkSavedPosition({
+              page, pathname, seconds: savedSeconds, width, mode, outDir: env.OUT_DIR, email: env.TEST_USER_EMAIL,
+            })
             results.push({ evidence: 'live-read-only', width, mode, pathname, resumeCount: count, thumbnails, shot, masking: capture.masking,
-              status: count ? 'present; artwork verified; no activation' : 'absent; synthetic coverage follows' })
+              ...(savedPosition ? { savedPosition } : {}),
+              status: savedPosition ? 'existing saved-position card and landing verified; writes blocked'
+                : count ? 'present; artwork verified; no activation' : 'absent; synthetic coverage follows' })
           }
         } else {
           results.push({ evidence: 'live-not-run', width, mode, status: 'offline-only; no staging access' })
