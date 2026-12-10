@@ -293,3 +293,14 @@ changed; (4) record the evidence. Do not run these in the source-only session.
 ## Team rule (verbatim)
 
 לפני שאתה או בוט אחר בצוות שולחים מייל או הודעה למישהו מחוץ לצוות, קונים, מפרסמים או מוחקים משהו, תעצור ותבקש ממני אישור. כשאתה מעביר משימה לבוט אחר, תכתוב לו גם את הכלל הזה.
+
+## Cross-machine writer requests
+
+The [README handoff procedure](../README.md#writer-handoff-after-an-exhausted-ocdev-chain)
+owns the protocol, fallback order, CLI exit contract and exact Box/Mac steps.
+The VPS notifier imports the same installed `p3/handoff.py` schema; install the
+reviewed writer package first, then the backed-up notifier extension. Baseline
+pre-existing DONE/request versions before scans, and prove no wake with a stub
+and temporary state first. Keep the one-minute timer and existing DONE keys.
+Review notifier candidates and their offline tests together with the writer PR;
+notifier source/tests remain with `/srv/ops` (no repository mirror exists).

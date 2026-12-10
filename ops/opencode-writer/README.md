@@ -133,3 +133,194 @@ exist. The workflow runs offline stdlib suites without pip, models or APIs and
 clearly skips the existing VPS packaging harness when `/srv/ops` is absent.
 
 לפני שאתה או בוט אחר בצוות שולחים מייל או הודעה למישהו מחוץ לצוות, קונים, מפרסמים או מוחקים משהו, תעצור ותבקש ממני אישור. כשאתה מעביר משימה לבוט אחר, תכתוב לו גם את הכלל הזה.
+
+## Writer handoff after an exhausted ocdev chain
+
+The orchestrator owns this state machine (the CLI never launches Codex): one
+installed ocdev probe pass, then an answering ocdev writer; if **all** ocdev
+models fail, create a request and wait up to 45 minutes for Box/Mac. A valid
+`failed` result, timeout, invalid/mismatched result or failed Git verification
+permits Codex writing. An `ok` result is usable only after `handoff-verify`.
+Fresh Codex review and green CI remain mandatory for every writer's branch.
+Record model/job IDs, exits, failure codes and patch bytes in the job's WRITER.md.
+For piece F's bootstrap only, the handoff does not yet exist: all ocdev models
+failing permits Codex without a remote handoff. Never repeat a capped chain.
+
+All protocol JSON is schemaVersion 1, UTF-8, at most 64 KiB, with duplicate and
+unknown keys rejected. Job `example` means exactly `/root/kod-example` (the job
+field omits `kod-`). Job directories and input files cannot traverse symlinks.
+Prompts are readable regular files inside that directory, at most 120 KiB; the
+request contains their path, never their text. Allowed paths are repository
+relative exact paths or directory prefixes (component boundaries, optional `/`);
+absolute paths, backslashes, empty/dot/parent components and `.git` are rejected.
+There are 1–128 paths and 1–32 ocdev failure records. Branches must be safe Git
+refs under `kody/`. SHAs are 40 lowercase hex digits. Timestamps use UTC `Z`.
+Models are bounded identifiers; failures/reasons are short codes up to 96
+characters (`limit-429`, `all-models-failed`), never stdout/stderr or secrets.
+Optional result writer metadata must include environment, profile and model.
+`patchBytes` is an integer 0–100 MiB. Results must finish within the request's
+createdAt/deadline interval.
+
+```sh
+# attempts.json is a bounded JSON list, e.g. the attempts array below.
+writer=/srv/ops/bin/opencode-writer/ocdev-writer
+"$writer" handoff-request --job-dir /root/kod-example --job example \
+  --branch kody/example --base-sha 1111111111111111111111111111111111111111 \
+  --prompt-file /root/kod-example/PROMPT.txt --allowed-path ops/opencode-writer/ \
+  --attempts-file /root/kod-example/attempts.json
+"$writer" handoff-wait --job-dir /root/kod-example --timeout-seconds 2700
+"$writer" handoff-verify --job-dir /root/kod-example --cwd /root/kod-example/work
+```
+
+Request default deadline is now + 45 minutes. Publication is locked, mode 0640,
+fsync then sibling rename. Existing requests are refused unless `--new-round`
+is explicit; previous requests/results are retained as hidden audit files.
+Wait uses a monotonic timeout and UTC request deadline with sleeps up to 30s,
+no model or busy loop. Exit codes: **0 valid result present** (inspect status;
+`failed` is still valid), **10 timeout**, **11 no request**, **12 invalid or
+mismatched request/result**. Other commands return 2 on invalid input or failed
+verification. Verify fetches only the requested branch and develop from the
+work clone's configured origin into unique retained `refs/writer-handoff/*`;
+origin must be the authorized GitHub repo. It checks exact head SHA and merge-base
+against develop, net changed paths and each linear commit's paths. Renames check
+both sides; merges are rejected. It never checks out or executes remote code.
+Use the verified branch/head for checks and review; do not rewrite its history.
+
+Worked request (substitute actual SHA/times/paths):
+
+```json
+{
+  "schemaVersion": 1,
+  "job": "example",
+  "branch": "kody/example",
+  "baseSha": "1111111111111111111111111111111111111111",
+  "promptFile": "/root/kod-example/PROMPT.txt",
+  "allowedPaths": ["ops/opencode-writer/"],
+  "deadline": "2026-12-10T18:45:00Z",
+  "createdAt": "2026-12-10T18:00:00Z",
+  "attempts": [{"profile":"ocdev","model":"opencode/big-pickle","failure":"limit-429"}]
+}
+```
+
+### Box side: Kody's exact operating procedure
+
+1. A VPS `kody-notify` wake has `event: "writer-request"`, `job`, `out_dir`,
+   `branch`, `baseSha`, `allowedPathsCount`, `deadline`. It contains no prompt.
+   Using the existing root SSH key, read the request (never evaluate its fields
+   as shell code):
+
+   ```sh
+   VPS_SSH_HOST='<established root VPS SSH alias>'
+   mkdir -m 700 "$HOME/kod-example-handoff"
+   cd "$HOME/kod-example-handoff"
+   ssh "$VPS_SSH_HOST" 'cat /root/kod-example/WRITER-REQUEST.json' > request.json
+   ```
+
+2. Read and validate that file; stop if expired. Copy only its `promptFile`
+   from the job directory (use the actual path from the request):
+
+   ```sh
+   scp "$VPS_SSH_HOST:/root/kod-example/PROMPT.txt" ./PROMPT.txt
+   ```
+
+3. Use a fresh clone and the existing GitHub push helper on Box. Check out the
+   exact requested base and create only the requested branch:
+
+   ```sh
+   git clone https://github.com/aharonyaircohen/the-digital-space.git work
+   git -C work checkout --detach 1111111111111111111111111111111111111111
+   git -C work switch -c kody/example
+   ```
+
+4. Transfer the complete verified portable package as described in
+   [docs/HANDOFF.md](docs/HANDOFF.md) (entry **and** p3 directory, never providers
+   or credentials). The P3c transfer pattern is: create a fresh private release
+   directory, scp the release `.tar.gz` and `.sha256`, `shasum -a 256 -c` the
+   checksum file, then `tar -xzf` the verified archive. The orchestrator supplies
+   an archive of the exact merged/installed source. Set `release` to that directory.
+   Use the portable chain, with artifacts outside the worktree:
+
+   ```sh
+   sh "$release/ocdev-writer" profiles
+   sh "$release/ocdev-writer" catalog --profile box
+   mkdir -m 700 "$PWD/writer-artifacts"
+   sh "$release/ocdev-writer" write --profile box --job example \
+     --sha 1111111111111111111111111111111111111111 --prompt "$PWD/PROMPT.txt" \
+     --cwd "$PWD/work" --artifacts-parent "$PWD/writer-artifacts"
+   ```
+
+   `write` performs the exact catalog/probe gate once and writes with the first
+   answering model: configured Zen, then nvidia-free, then openrouter-free.
+   It prints `artifacts=...`; inspect `result.json`, `probes.tsv`, `latest.patch`
+   and status. Retain failures; do not repeat a capped chain. Box writes directly
+   into that fresh worktree and also snapshots a patch. **Do not reapply** that
+   patch to the already modified tree. If transferring it to a separate fresh
+   checkout of the base, use `git apply --check` then `git apply` there.
+
+   Alternatively on Mac, its established runner accepts **prompt TEXT in $1**,
+   optional model in $2. This example passes the whole UTF-8 prompt as one argv
+   element without shell interpolation:
+
+   ```sh
+   python3 - <<'PYMAC'
+   import pathlib, subprocess
+   prompt = pathlib.Path('PROMPT.txt').read_text(encoding='utf-8')
+   subprocess.run(['/Users/yac/Projects/opencode-zen/run-job.sh', prompt,
+                   'opencode/big-pickle'], check=True)
+   PYMAC
+   ```
+
+   Use only `opencode/*-free` or `opencode/big-pickle` on Mac. Copy its
+   `/Users/yac/Projects/opencode-zen/out/latest.patch` and `out/status-after.txt`
+   back to Box through the established private transfer, inspect them, then
+   `git -C work apply --check /absolute/latest.patch` and
+   `git -C work apply /absolute/latest.patch` on the fresh base checkout.
+   Do not confuse a successful probe with completed writing.
+
+5. Inspect every changed path against `allowedPaths`, including both rename
+   sides and untracked files. Reject outside edits or deletions. Run the cheap
+   checks named in the prompt (writer-only example below), inspect the diff,
+   stage **only the named allowed files**, commit as Kody PM, and push only the
+   requested branch with the existing GitHub push helper. Never push main/develop.
+
+   ```sh
+   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+     -s work/ops/opencode-writer/tests -p 'test_p3_*.py' -v
+   git -C work diff --check
+   git -C work status --short
+   # Replace this path with the actual explicit allowed changed files:
+   git -C work add ops/opencode-writer/p3/handoff.py
+   git -C work -c user.name='Kody PM' -c user.email='kody-pm@users.noreply.github.com' \
+     commit -m 'Implement requested writer task'
+   git -C work push origin HEAD:refs/heads/kody/example
+   git -C work rev-parse HEAD
+   ```
+
+6. Write a result with the actual pushed SHA, known writer metadata, patch byte
+   count and current UTC finish time. Example `result.json` (ok):
+
+   ```json
+   {"schemaVersion":1,"job":"example","status":"ok","branch":"kody/example","headSha":"2222222222222222222222222222222222222222","writer":{"environment":"box","profile":"box","model":"opencode/big-pickle"},"patchBytes":1234,"finishedAt":"2026-12-10T18:20:00Z"}
+   ```
+
+   Failure example (no headSha needed; metadata may be omitted if unknown):
+
+   ```json
+   {"schemaVersion":1,"job":"example","status":"failed","branch":"kody/example","reason":"all-models-failed","finishedAt":"2026-12-10T18:20:00Z"}
+   ```
+
+   Atomic VPS publication, from the locally prepared JSON (fixed paths, JSON is
+   stdin, never interpolated into a remote shell). Use only one result per round:
+
+   ```sh
+   printf '%s\n' "$(cat result.json)" | ssh "$VPS_SSH_HOST" 'umask 027; tmp=$(mktemp /root/kod-example/.writer-result.XXXXXXXX) && cat > "$tmp" && chmod 0640 "$tmp" && mv -T -- "$tmp" /root/kod-example/WRITER-RESULT.json'
+   ```
+
+   The VPS orchestrator waits, validates and independently verifies the Git
+   branch before accepting it. It still obtains a fresh Codex review and CI.
+
+7. Stay inside allowedPaths and deadline. Never place secrets, prompt text, raw
+   errors or PII in requests/results/reports. Never change Mac settings, OpenCode
+   providers/keys, Ollama or Google sign-in; never open a Google sign-in. No
+   Chrome ports 9222/9223. No production/main, sends, deletions or fixture resets.
+   On failure send only the short failure result using step 6, retain artifacts.
