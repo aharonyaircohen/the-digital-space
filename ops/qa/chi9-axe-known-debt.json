@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "page": "admin-dashboard",
+      "rule": "label",
+      "impact": "critical",
+      "target": [
+        "#react-select-_r_1_-input"
+      ],
+      "reason": "Payload DashboardBreadcrumbDropdown internal select; known upstream Payload control debt.",
+      "evidenceRef": "/root/kod-next-w2/AXE-AFTER-A.json"
+    },
+    {
+      "page": "admin-dashboard",
+      "rule": "aria-hidden-focus",
+      "impact": "serious",
+      "target": [
+        ".dropdown-indicator"
+      ],
+      "reason": "Payload DashboardBreadcrumbDropdown internal select; known upstream Payload control debt.",
+      "evidenceRef": "/root/kod-next-w2/AXE-AFTER-A.json"
+    }
+  ]
+}

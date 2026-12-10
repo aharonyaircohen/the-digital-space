@@ -659,7 +659,7 @@ function paeth(a, b, c) {
   return pb <= pc ? b : c
 }
 
-function inspectPng(buffer) {
+function inspectPng(buffer, { includeRgba = false } = {}) {
   const fail = (reason) => ({ ok: false, nonBlank: false, width: 0, height: 0, colorType: null, bitDepth: null, distinctColors: 0, sampleCount: 0, reason })
   const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || [])
   if (data.length < 33 || !data.subarray(0, 8).equals(PNG_SIGNATURE)) return fail('bad-signature')
@@ -705,6 +705,7 @@ function inspectPng(buffer) {
   if (inflated.length < header.height * (stride + 1)) return fail('short-pixel-data')
   const rowStep = Math.max(1, Math.floor(header.height / 64))
   const colStep = Math.max(1, Math.floor(header.width / 64))
+  const rgba = includeRgba ? Buffer.alloc(header.width * header.height * 4) : null
   const colors = new Set()
   let sampleCount = 0
   let previous = Buffer.alloc(stride)
@@ -725,6 +726,16 @@ function inspectPng(buffer) {
       else if (filter === 3) value = value + ((left + above) >> 1)
       else if (filter === 4) value = value + paeth(left, above, upperLeft)
       current[i] = value & 0xff
+    }
+    if (rgba) {
+      for (let x = 0; x < header.width; x++) {
+        const at = x * channels, out = (y * header.width + x) * 4
+        const gray = channels <= 2
+        rgba[out] = current[at]
+        rgba[out + 1] = gray ? current[at] : current[at + 1]
+        rgba[out + 2] = gray ? current[at] : current[at + 2]
+        rgba[out + 3] = channels === 2 ? current[at + 1] : channels === 4 ? current[at + 3] : 255
+      }
     }
     if (y % rowStep === 0) {
       for (let x = 0; x < header.width; x += colStep) {
@@ -760,6 +771,7 @@ function inspectPng(buffer) {
   }
   return {
     ok: true,
+    ...(rgba ? { rgba } : {}),
     nonBlank: colors.size >= 2 && sampleCount > 0,
     width: header.width,
     height: header.height,
@@ -769,6 +781,11 @@ function inspectPng(buffer) {
     sampleCount,
     reason: colors.size >= 2 ? '' : 'single-colour-or-transparent',
   }
+}
+
+// Reuse the validated PNG parser and unfiltering path for exact gate comparison.
+function decodePngRgba(buffer) {
+  return inspectPng(buffer, { includeRgba: true })
 }
 
 /** Test-only encoder for synthetic PNG fixtures; no dependency and no browser. */
@@ -1487,7 +1504,7 @@ async function waitForCaptureReady(page, requestedTheme, timeout = 15000) {
   }
 }
 
-async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null, readinessTimeout = 15000, sensitiveValues = [] }) {
+async function buildCapture({ page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes = null, baseOrigin = null, loginDiagnostics = null, readinessTimeout = 15000, sensitiveValues = [], observer = null }) {
   await waitForCaptureReady(page, entry.theme, readinessTimeout)
   const snap = await snapshotPage(page, { expectedEmail })
   // Validate the REAL resolved identities in memory first. Redaction below is
@@ -1546,6 +1563,14 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
       fs.writeFileSync(absolute, bytes)
     }
   }
+  // Optional per-capture observer (CHI-9 post-deploy gate axe collection). It
+  // runs while the page is alive and after the masked PNG is persisted, so the
+  // screenshot state is unchanged. An observer failure fails the capture.
+  let observed = null
+  if (observer && !preReasons.length) {
+    try { observed = await observer({ page, entry }) }
+    catch { preReasons.push('observer-failed') }
+  }
   let discovered = null
   if (entry.requiresVideoDiscovery || entry.requiresLessonDiscovery) {
     discovered = await page.evaluate(q2b.Q2B_discoverVideoCourse, {
@@ -1590,6 +1615,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
     screenshotKind: png ? screenshotKind : null,
     png,
     masking,
+    ...(observed === null ? {} : { observed }),
     luminance: effectiveBackgroundLuminance(snap.backgroundChain),
     luminanceDirection: null,
     discoveredVideo: entry.requiresVideoDiscovery || entry.requiresLessonDiscovery
@@ -1603,7 +1629,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
   }
 }
 
-async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null, sensitiveValues = [] }) {
+async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null, sensitiveValues = [], observer = null }) {
   let page = null
   let consoleErrorCount = () => 0
   try {
@@ -1619,7 +1645,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     return await buildCapture({
       page, response, entry, expectedEmail, outDir, screenshotKind, consoleErrorCount,
-      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics, sensitiveValues,
+      q2b: require('./q2-focus-rings.cjs'), note, screenshotBytes, baseOrigin, loginDiagnostics, sensitiveValues, observer,
     })
   } catch (err) {
     return failureCapture(entry, safeCaptureErrorReason(err))
@@ -1628,7 +1654,7 @@ async function capturePage({ ctx, entry, baseUrl, baseOrigin, expectedEmail, out
   }
 }
 
-async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null) {
+async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedEmail, outDir, screenshotKind, note, scope, screenshotBytes = null, loginDiagnostics = null, observer = null) {
   let page = null
   let consoleErrorCount = () => 0
   try {
@@ -1661,7 +1687,7 @@ async function discoverVideoAndLesson(ctx, entry, baseUrl, baseOrigin, expectedE
       // The discovered id is used for in-memory validation only and is never
       // copied into the capture object or manifest.
       page, response, entry: { ...entry, resolvedCourseId: String(picked.id) },
-      expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes, baseOrigin, loginDiagnostics,
+      expectedEmail, outDir, screenshotKind, consoleErrorCount, q2b, screenshotBytes, baseOrigin, loginDiagnostics, observer,
     })
     capture.discoveredVideo = { source: picked.source, forbidden: false }
     return { capture, videoId: picked.id, lesson }
@@ -1724,7 +1750,7 @@ function finalizeCaptures(captures) {
  * Isolated visual baseline case. Every context is closed in finally; the runner
  * closes the browser and writes qa-report.json/qa-log.txt after this returns.
  */
-async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials }) {
+async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials, observer = null }) {
   const scope = MODE
   const contexts = []
   let captures = []
@@ -1819,7 +1845,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           contexts.push(outCtx)
           guardStates.set(signedOutOwner, outState)
           for (const entry of groupEntries('signed-out', vp, theme)) {
-            addCapture(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope }), signedOutOwner)
+            addCapture(await capturePage({ ctx: outCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: signedOutScope, observer }), signedOutOwner)
           }
         } catch (err) {
           setupFailures('signed-out', vp, theme, signedOutOwner, `setup-failed:context-init:${safeCaptureErrorReason(err)}`)
@@ -1851,7 +1877,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           let lesson = null
           for (const entry of groupEntries('signed-in', vp, theme)) {
             if (entry.requiresVideoDiscovery) {
-              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, baseOrigin, email, outDir, screenshotKind, note, inScope, null, diagnostics)
+              const result = await discoverVideoAndLesson(inCtx, entry, baseUrl, baseOrigin, email, outDir, screenshotKind, note, inScope, null, diagnostics, observer)
               addCapture(result.capture, signedInOwner)
               videoId = result.videoId
               lesson = result.lesson
@@ -1874,13 +1900,13 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
                     resolvedCourseId: String(videoId),
                     resolvedLessonId: String(lesson),
                   },
-                  baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics,
+                  baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics, observer,
                 }), signedInOwner)
               }
               continue
             }
             addCapture(await capturePage({
-              ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics,
+              ctx: inCtx, entry, baseUrl, baseOrigin, expectedEmail: email, outDir, screenshotKind, note, scope: inScope, loginDiagnostics: diagnostics, observer,
             }), signedInOwner)
           }
         } catch (err) {
@@ -1924,7 +1950,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
             for (const entry of groupEntries('admin', vp, theme)) {
               addCapture(await capturePage({ ctx: adminCtx, entry, baseUrl, baseOrigin,
                 expectedEmail: adminCredentials.email, sensitiveValues: identity.sensitiveValues,
-                outDir, screenshotKind, note, scope: adminScope }), adminOwner)
+                outDir, screenshotKind, note, scope: adminScope, observer }), adminOwner)
             }
           }
         } catch {
@@ -2019,6 +2045,7 @@ module.exports = {
   attachGuardCounts,
   evaluateCapture,
   inspectPng,
+  decodePngRgba,
   encodePngForTest,
   screenshotKindForEnv,
   readStagingCommitSha,

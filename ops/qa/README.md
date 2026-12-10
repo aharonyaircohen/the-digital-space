@@ -638,3 +638,109 @@ The unchanged GET/HEAD/login guard blocks view/progress and third-party POSTs;
 view-save warnings may therefore appear in captures. Media playback may be
 externally unavailable (including YouTube LOGIN_REQUIRED) and is not asserted.
 Keep `resume-saved-position.cjs` with the runner package when installing it.
+
+## CHI-9 stage 5 — post-deploy gate (staging only, read-only)
+
+`chi9-post-deploy-gate.sh` is the staging-only entrypoint; `chi9-post-deploy-gate.cjs`
+is the gate. It reuses the shared 48-cell matrix and capture owner
+(`visual-baseline.cjs`), whose optional per-capture observer collects the axe audit
+on the SAME live page after the masked PNG is written. It never runs a second
+browser traversal and never writes application data. The broad
+`post-deploy-qa.cjs` progress/playback cases are not entered.
+
+The public entrypoint refuses any target but staging and any origin other than the
+exact `https://course-hub-private-preview.onrender.com` (prod/main, wildcard
+`onrender.com`, lookalikes, credentials, paths/query/fragment and loopback are all
+refused) before secrets, browser or output side effects. `STAGING_COMMIT_SHA`
+(full 40 hex, supplied externally after Render GET) is required. Callers own the
+staging/packaging locks (`heavy.sh`, `staging-lock.sh`) and root-owned staging QA
+credentials; the gate reads no secrets and nests no locks.
+
+Inputs:
+- Accepted pointer `current.json` (`schemaVersion`, `status: ACCEPTED`,
+  `manifestSha256`, `captureCount: 48`, staging commit). The manifest hash,
+  identity set, every capture PNG hash and safe contained paths are validated
+  before any comparison. The pointer's `manifest` lives under its
+  `baselineDirectory`.
+- Candidate manifest/PNGs from the shared capture, with one successful pinned-axe
+  observation per cell (48 distinct). Missing, empty or errored audits fail;
+  incomplete results are preserved separately and never excuse violations.
+- `chi9-visual-allowlist.json`: versioned, bound to the exact baseline manifest.
+  Identical full RGBA pixels pass. Different pixels require both reviewed PNG
+  hashes to match the entry exactly; a new digest fails.
+- `chi9-axe-known-debt.json`: exact page/rule/effective-node-impact/full-target
+  matches only. Serious/critical findings gate; moderate/minor and best-practice
+  findings are reported. No wildcard, substring or impact-only matching.
+
+Visual comparison decodes full PNG dimensions and ALL RGBA bytes; identical
+pixels pass even when compression or metadata differs. Failures expose sanitized
+fixed reason codes and counts only.
+
+Exit contract: `0` pass, `2` regression/policy refusal (including origin refusal),
+`1` execution/input/integrity failure. The gate retains `gate-result.json` in the
+explicit output directory with counts and privacy-safe cell/rule/selector evidence.
+Stdout and `gate-summary.txt` contain a short counts summary.
+
+Offline tests (synthetic data, no staging/browser):
+
+```sh
+node --test ops/qa/chi9-post-deploy-gate.test.cjs
+```
+
+Browser comparator regression (installed Playwright only, synthetic local page):
+
+```sh
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+  node --test ops/qa/chi9-post-deploy-gate.browser.test.cjs
+```
+
+Live run (after install and Render SHA verification, under caller locks):
+
+```sh
+STAGING_COMMIT_SHA=<40-hex> BASE_URL=https://course-hub-private-preview.onrender.com \
+  /srv/ops/qa/chi9-post-deploy-gate.sh staging /path/to/out
+```
+
+The shell forwards `--target staging --baseUrl <origin> --outDir <out>
+--baseline-pointer <pointer> --allowlist <file> --known-debt <file>` to the gate.
+It reads no secrets itself; credentials stay in the established env file.
+
+
+Visual policy format (`chi9-visual-allowlist.json`):
+
+```json
+{
+  "schemaVersion": 1,
+  "baselineManifestSha256": "<64 hex>",
+  "inheritedBaselineExplanations": [
+    {"cell": "<page>-<width>-<theme>", "reason": "Already incorporated", "evidenceRef": "<reviewed evidence>"}
+  ],
+  "entries": [
+    {"cell": "<page>-<width>-<theme>", "reason": "Reviewed cause", "evidenceRef": "<reviewed evidence>", "baselinePngSha256": "<64 hex>", "candidatePngSha256": "<64 hex>"}
+  ]
+}
+```
+
+A differing image passes only for that exact reviewed PNG pair. Inherited
+explanations describe pixels already in the baseline and grant no exemptions.
+To add an explained diff, retain the before/after PNGs and pixel evidence, establish
+the cause, and add its cell, reason, evidence reference and both hashes in a
+separate reviewed PR. Never widen policy merely to turn a live failure green.
+Baseline pointer changes only by Kody/Aharon decision.
+
+Known-debt format (`chi9-axe-known-debt.json`): `schemaVersion: 1` and `entries`,
+each with `page`, `rule`, `impact`, exact `target` array, `reason`, `evidenceRef`.
+The only accepted entries are page `admin-dashboard`, rule `label`, impact
+`critical`, target `["#react-select-_r_1_-input"]`, and the same page, rule
+`aria-hidden-focus`, impact `serious`, target `[".dropdown-indicator"]`.
+They record Payload DashboardBreadcrumbDropdown debt; no rules are disabled.
+A changed page, rule, impact or full selector signature fails. Policy changes
+require evidence and independent review, with no application suppression.
+
+The immutable, hash-validated baseline may contain successful documented
+alternate-route metadata (`fails:false`, `na:false`). Candidates may reuse only
+those exact per-cell gap reasons. Failed/missing captures and new gaps still fail.
+Moderate/minor findings are retained as rule/impact/node counts; incomplete results
+(including axe's null impact) are retained separately. Synthetic browser evidence
+includes passing and seeded failing PNGs at both390 and1280; set
+`GATE_BROWSER_OUT_DIR` to retain it at an explicit location.

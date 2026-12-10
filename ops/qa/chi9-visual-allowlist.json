@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "baselineManifestSha256": "1e5f76cfd4741a70777a5c480d22aa27755e4eb0be30b50f0f93c86701589d76",
+  "inheritedBaselineExplanations": [
+    {
+      "cell": "signed-in-learn-1280-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-learn-1280-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-learn-390-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-learn-390-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-course-1280-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-course-1280-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-course-390-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-course-390-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-lesson-1280-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-lesson-1280-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-lesson-390-dark",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    },
+    {
+      "cell": "signed-in-video-lesson-390-light",
+      "reason": "Accepted #228/#229 dark thumbnail explanation already incorporated into the post-229 baseline; retained as metadata only, not a future visual diff exemption.",
+      "evidenceRef": "ops/qa/baselines/chi-9/provenance.json#acceptedExplainedThumbnailCells"
+    }
+  ],
+  "entries": [
+    {
+      "cell": "signed-in-admin-access-390-light",
+      "baselinePngSha256": "836858e567100e7fb0c3e181a08f5be60087bb847f853e398b83b58e2798e58a",
+      "candidatePngSha256": "9379189e402e6268ae5eb7a5fac325753c7ccac7f99647f802496dbd4014dbda",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/signed-in-admin-access-390-light"
+    },
+    {
+      "cell": "admin-dashboard-390-light",
+      "baselinePngSha256": "2bb209ef43cc0bbec632c037a0f3dc0bcf3937d8f5f3571bd6309bc5d49a4d32",
+      "candidatePngSha256": "7986c69dacceec7ea72a87d7fca0bb25515201d706dd8c7d20bf1bbe9948a5e8",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/admin-dashboard-390-light"
+    },
+    {
+      "cell": "signed-in-admin-access-390-dark",
+      "baselinePngSha256": "75b23a5d40524bc33a089e72281dca633d1e3276129960cf490b79e65d8f8bc1",
+      "candidatePngSha256": "f95c91d8f4500883524bed45e50b8c3b38b464c228c72d0f6c71dfae749f25c8",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/signed-in-admin-access-390-dark"
+    },
+    {
+      "cell": "admin-dashboard-390-dark",
+      "baselinePngSha256": "094725b35a9c62c853c764dd97f8fd904a0c09a34691e7c40e4f87ab9fa47551",
+      "candidatePngSha256": "01adf3094fe2b2d7696f0652aff9132b1480855fa8c22002d0ac11ed66399c59",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/admin-dashboard-390-dark"
+    },
+    {
+      "cell": "signed-in-admin-access-1280-light",
+      "baselinePngSha256": "b0fd0b6359d6f19cd5188283f7a94123ca0255eea99e7e79f9df5173ba8749b5",
+      "candidatePngSha256": "0bdfcda0e314d19914e3fe16fb22ea7419db2e74d1941b5b71de11efab15f97b",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/signed-in-admin-access-1280-light"
+    },
+    {
+      "cell": "admin-dashboard-1280-light",
+      "baselinePngSha256": "2dc991d63c78ac7f098ce1795472d7b67485288b8b83e88b94d660a4685f6224",
+      "candidatePngSha256": "79f7222d0373bea31e73e747aa679aaad05288156e966118099730c173f3fccd",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/admin-dashboard-1280-light"
+    },
+    {
+      "cell": "signed-in-admin-access-1280-dark",
+      "baselinePngSha256": "d430e8bd381c27869a289a670143a8a5d7b332fe1d1f0b6c8bea4cc66f2db090",
+      "candidatePngSha256": "f98cb630e9703fe6c1d894f793531af74e4d1aa341607d2ba2d53624c944c8f4",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/signed-in-admin-access-1280-dark"
+    },
+    {
+      "cell": "admin-dashboard-1280-dark",
+      "baselinePngSha256": "d6f89375ca63effbd2c133331ed599ff6ec99fad0f5e9aab3851a5edc19b2897",
+      "candidatePngSha256": "5dc67a77e77c79660de0220ddb33bde37afaee699652eee43992c5d7017d0c9c",
+      "reason": "Reviewed #231 create-action and permission-page control footprint enlargement; no other pixels changed.",
+      "evidenceRef": "/root/kod-next-w2/a-evidence/differences/admin-dashboard-1280-dark"
+    }
+  ]
+}
