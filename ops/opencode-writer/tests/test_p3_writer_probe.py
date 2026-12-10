@@ -141,8 +141,8 @@ printf 'KOD_PROBE_OK\\n'; printf 'quota exhausted\\n' >&2; exit 9
         self.assertFalse((d / 'probes.tsv').exists())
 
     def test_profiles_and_mac_contract_rejection_before_catalog(self):
-        self.assertEqual(len(profiles.ZEN), 13)
-        self.assertEqual(len(profiles.BOX), 20)
+        self.assertEqual(len(profiles.ZEN), 10)
+        self.assertEqual(len(profiles.BOX), 17)
         self.assertNotIn('opencode/subq-savant-free', profiles.BOX)
         self.assertEqual(profiles.PROFILES['mac'], profiles.ZEN)
         r, d = self.invoke('write', '--profile', 'mac')

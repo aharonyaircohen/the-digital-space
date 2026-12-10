@@ -2,8 +2,7 @@
 ZEN = tuple('opencode/' + name for name in (
     'hy4-flash-free', 'subq-savant-1.4-free', 'deepseek-v4.1-flash-free',
     'big-pickle', 'iceman-free', 'flint-v1.1-free', 'nemotron-3.5-super-vl-free',
-    'nemotron-3.5-lightning-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free',
-    'seaglass-alpha-free', 'tidepool-alpha-free', 'tinsel-alpha-free'))
+    'nemotron-3.5-lightning-free', 'mimo-v2.6-flash-free', 'muse-ember-1.1-free'))
 BOX = ZEN + tuple('nvidia-free/' + name for name in (
     'mistral-large-4', 'nemotron-3-ultra', 'nemotron-3.5-lightning', 'nemotron-3.5-super-vl')) + tuple(
     'openrouter-free/' + name for name in (

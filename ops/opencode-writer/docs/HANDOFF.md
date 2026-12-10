@@ -95,15 +95,23 @@ sh ~/kod-writer-reviewed/ocdev-writer catalog --profile mac
 sh ~/kod-writer-reviewed/ocdev-writer probe --profile mac
 ```
 
-**Mac writes are blocked pending a user-verified interface.** Inspect the actual
-`/Users/yac/Projects/opencode-zen/run-job.sh` with its owner; do not infer its
-argument order. Record a local JSON contract with `verified_by` and an `argv`
-array containing the exact confirmed literal arguments/placeholders. Supported
-placeholders are `{prompt}` (absolute filename), `{sha}`, `{model}`, `{job}`;
-arguments are passed as an argv list without a shell. No example ordering is
-provided because the interface has not been seen or verified. The runner path
-is fixed, and collection reads only that project's `out/latest.patch` and
-`out/status-after.txt`. Confirm those paths and fresh per-task output behavior
-with the owner before any live write. Supply `--mac-contract /path/to/confirmed.json`
-together with the documented write arguments. A successful fixture does not
-establish that the live Mac runner shares this interface or process ownership.
+**Mac runner contract:** `/Users/yac/Projects/opencode-zen/run-job.sh` expects
+prompt TEXT in `$1` and an optional model in `$2`. A local owner-verified JSON
+contract is still required; for that interface its `argv` is `["{prompt}", "{model}"]`
+(or `["{prompt}"]` when the owner confirms the runner default). Include a nonempty
+`verified_by`; supply `--mac-contract /path/to/confirmed.json`. Supported placeholders
+remain `{prompt}`, `{sha}`, `{model}`, `{job}` for explicitly verified contracts.
+`{prompt}` now means UTF-8 text, not an absolute filename. The prompt must be a
+readable regular non-symlink file, at most 120 KiB of UTF-8 bytes without NUL.
+It is read once with a bounded descriptor read before catalog/probes and retained
+for invocation. Leading dashes, newlines, Unicode and shell metacharacters remain
+literal within one argv element; there is no shell interpolation. Oversize, invalid
+UTF-8, NUL, special files and unreadable files fail before any provider call.
+Models are restricted to `opencode/*-free` or `opencode/big-pickle`. Alpha models
+are excluded from every profile by policy until Aharon decides otherwise.
+
+The runner path is fixed, and collection reads only that project's `out/latest.patch`
+and `out/status-after.txt`. Confirm fresh per-task output behavior with the owner
+before any live write. Offline stub tests establish argv handling, not live Mac
+compatibility. This follow-up did not access or modify the Mac, Box, settings or
+Ollama. Existing no-sign-in restrictions apply.
