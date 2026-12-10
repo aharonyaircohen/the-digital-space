@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Actual CLI, Bash OpenCode stub; no installed model, API or units."""
 import importlib.util
+import itertools
 import json
 import os
 import shutil
@@ -148,6 +149,19 @@ printf 'KOD_PROBE_OK\\n'; printf 'quota exhausted\\n' >&2; exit 9
         self.assertEqual(r.returncode, 2)
         self.assertIn('user-verified', r.stderr)
         self.assertFalse((d / 'catalog.stdout').exists())
+
+    def test_profile_policy_block_order_and_uniqueness(self):
+        # Policy lives in profiles.py; assert invariants, not the model lists.
+        self.assertEqual(profiles.PROFILES['ocdev'], profiles.ZEN)
+        self.assertEqual(profiles.PROFILES['mac'], profiles.ZEN)
+        self.assertEqual(profiles.BOX[:len(profiles.ZEN)], profiles.ZEN)
+        tail = profiles.BOX[len(profiles.ZEN):]
+        blocks = [provider for provider, _ in itertools.groupby(
+            tail, key=lambda model: model.split('/', 1)[0])]
+        self.assertEqual(blocks, ['nvidia-free', 'openrouter-free'])
+        for name, sequence in profiles.PROFILES.items():
+            self.assertEqual(len(sequence), len(set(sequence)), name)
+            self.assertNotIn('nvidia-free/minimax-m3.1-flash', sequence, name)
 
     def test_output_inside_repo_rejected_and_missing_prompt(self):
         r, d = self.invoke('write', '--artifacts-parent', str(self.repo))
