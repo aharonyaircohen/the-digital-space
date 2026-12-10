@@ -170,6 +170,9 @@ class Fixture(unittest.TestCase):
             policy = SOURCE.parents[1] / 'p3' / 'write_policy.py'
             if policy.exists():
                 (self.root / 'write_policy.py').write_text(policy.read_text())
+            job_tmp = SOURCE.parents[1] / 'p3' / 'job-tmp.sh'
+            if job_tmp.exists():
+                (self.root / 'job-tmp.sh').write_text(job_tmp.read_text())
             text = self.entry_text
         self.runner.write_text(text.replace('/home/ocdev', str(self.home)))
         return self.runner

@@ -32,6 +32,9 @@ def answer_ok(raw):
 
 
 def private_directory(parent):
+    # Artifacts must survive wrapper scratch cleanup, including without a flag.
+    if parent is None:
+        parent = Path.cwd()
     if parent:
         parent = parent.resolve(strict=True)
         if not parent.is_dir():

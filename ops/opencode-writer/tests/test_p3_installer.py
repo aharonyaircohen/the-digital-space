@@ -379,7 +379,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(str(layout['p3/write_policy.py']), '/srv/ops/bin/opencode-writer/p3/write_policy.py')
         siblings = i.sibling_layout(files)
         self.assertEqual([(src, str(dst)) for src, dst in siblings],
-                         [('p3/write_policy.py', '/home/ocdev/bin/write_policy.py')])
+                         [('p3/write_policy.py', '/home/ocdev/bin/write_policy.py'),
+                          ('p3/job-tmp.sh', '/home/ocdev/bin/job-tmp.sh')])
         with self.assertRaises(ValueError):
             i.layout({})
 

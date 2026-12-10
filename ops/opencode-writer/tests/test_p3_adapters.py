@@ -262,10 +262,27 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = capture.read_text().splitlines()
         for required in ('--uid=ocdev', '--gid=ocdev', 'RestrictSUIDSGID=yes', 'KillMode=control-group',
-                         'WorkingDirectory=/home/ocdev/scratch', '/usr/bin/env', '-i', 'HOME=/home/ocdev',
-                         '--format', 'json', 'opencode/big-pickle'):
+                         'WorkingDirectory=/home/ocdev/scratch', '/usr/bin/env', '-i', 'HOME=/home/ocdev'):
             self.assertIn(required, args)
+        joined = '\n'.join(args)
+        self.assertIn('--format json', joined)
+        self.assertIn('opencode/big-pickle', joined)
         self.assertNotIn('REVIEW_PROVIDER_SECRET', capture.read_text())
+        # Execute the captured unit payload with local binaries, preserving its
+        # env -i boundary. The deployed helper must be in sandbox-visible /home.
+        payload = args[args.index('/bin/bash') + 2]
+        self.assertIn('source /home/ocdev/bin/job-tmp.sh', payload)
+        tool = self.base / 'unit-tool'
+        scratch_log = self.base / 'unit-tmp'
+        tool.write_text('#!/bin/bash\nprintf "%s" "$TMPDIR" > "' + str(scratch_log) + '"\nexit 42\n')
+        tool.chmod(0o755)
+        payload = payload.replace('/home/ocdev/bin/job-tmp.sh', str(SOURCE / 'p3/job-tmp.sh'))
+        payload = payload.replace('/home/ocdev/.opencode/bin/opencode', str(tool))
+        executed = subprocess.run(['/usr/bin/env', '-i', 'PATH=/usr/bin:/bin',
+                                   '/bin/bash', '-c', payload, '--', 'ocdev-probe-' + 'a' * 32],
+                                  capture_output=True)
+        self.assertEqual(executed.returncode, 42, executed.stderr)
+        self.assertFalse(Path(scratch_log.read_text()).exists())
         result = subprocess.run(['bash', str(fixture), 'probe', 'nvidia-free/nemotron-3-ultra', 'ocdev-probe-' + 'a' * 32], capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('{packaging_lock_fd}>&- {clone_fd}>&-', shell)

@@ -183,7 +183,8 @@ def layout(files, root=Path('/')):
         if name.startswith('p3/') and name.endswith(('.py', '.sh')):
             mapping[name] = Path('/srv/ops/bin/opencode-writer') / name
     required = {'p3/cli.py', 'p3/adapters.py', 'p3/process.py', 'p3/profiles.py',
-                'p3/root-probe.sh', 'p3/installer.py', 'p3/write_policy.py', 'provision-ripgrep.py'}
+                'p3/root-probe.sh', 'p3/installer.py', 'p3/write_policy.py', 'provision-ripgrep.py',
+                'p3/job-tmp.sh'}
     if not required.issubset(files) or not set(mapping).issubset(files):
         raise ValueError('missing required tracked source')
     mapping['provision-ripgrep.py'] = Path('/srv/ops/bin/opencode-writer/provision-ripgrep.py')
@@ -195,6 +196,8 @@ def sibling_layout(files, root=Path('/')):
     extras = []
     if 'p3/write_policy.py' in files:
         extras.append(('p3/write_policy.py', root / 'home/ocdev/bin/write_policy.py'))
+    if 'p3/job-tmp.sh' in files:
+        extras.append(('p3/job-tmp.sh', root / 'home/ocdev/bin/job-tmp.sh'))
     return extras
 
 
