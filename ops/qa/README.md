@@ -756,7 +756,8 @@ Two identity policies coexist in the shared login identity check, threaded as
   stays compatible (tolerated) on staging.
 - **Dedicated policy:** the post-deploy gate explicitly supplies the dedicated
   synthetic learner id 6 via `expectedLearnerId`. An explicit policy requires an
-  actual valid matching response id; a missing id fails.
+  actual valid matching response id (positive safe integer or canonical decimal
+  string); missing, unsafe and coercible malformed IDs fail.
 
 An explicit expected learner id is strictly validated: it must be a positive safe
 integer. An explicit `null`, blank, malformed, unsafe (non-safe-integer) zero or

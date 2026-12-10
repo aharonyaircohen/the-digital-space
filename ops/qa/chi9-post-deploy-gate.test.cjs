@@ -303,3 +303,68 @@ test('human summary counts incomplete rule observations (not targets) and preser
   assert.match(text, /2 incomplete rule observations/)
   assert.doesNotMatch(text, /incomplete nodes/)
 })
+
+// CommonJS dependency doubles only, following the offline vm tests elsewhere in
+// this package. Source text is executed unchanged; no live browser/network.
+function offlineGate(f, onRunner = () => {}) {
+  const vm = require('node:vm')
+  const { createRequire } = require('node:module')
+  const modulePath = require.resolve(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
+  const realRequire = createRequire(modulePath)
+  const output = []
+  const fakeProcess = {
+    env: { ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only' },
+    cwd: () => process.cwd(), stdout: { write: text => output.push(text) }, exitCode: 0,
+  }
+  const compiled = { exports: {} }
+  const customRequire = name => {
+    if (name === './visual-baseline.cjs') return {
+      ...baseline,
+      async runVisualBaselineCase(options) {
+        onRunner(options)
+        const dir = path.join(options.outDir, 'baseline')
+        fs.mkdirSync(dir, { recursive: true })
+        for (const c of f.candidateManifest.captures) fs.writeFileSync(path.join(dir, c.screenshot), f.bytes)
+        fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(f.candidateManifest))
+        options.record({ ok: true, name: 'synthetic capture', detail: 'offline' })
+        return true
+      },
+    }
+    if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
+    return realRequire(name)
+  }
+  const source = fs.readFileSync(modulePath, 'utf8')
+  vm.runInNewContext('(function(require,module,exports,__dirname,process){' + source + '\n})', { URL, Buffer }, { filename: modulePath })(customRequire, compiled, compiled.exports, path.dirname(modulePath), fakeProcess)
+  const args = ['--target', 'staging', '--baseUrl', gate.STAGING_ORIGIN, '--outDir', f.candidateDir,
+    '--baseline-pointer', f.inputs.pointerPath, '--allowlist', f.inputs.allowlistPath, '--known-debt', f.inputs.knownDebtPath]
+  return { gate: compiled.exports, args, output, fakeProcess }
+}
+
+test('saved summary and console count rules rather than unequal node targets', async () => {
+  const f = fixture()
+  f.candidateManifest.captures[1].observed.wcag.incomplete.push({ id: 'color-contrast', impact: 'serious', nodes: Array.from({ length: 2 }, (_, n) => ({ target: [`#a${n}`], impact: 'serious' })) })
+  f.candidateManifest.captures[2].observed.bestPractice.incomplete.push({ id: 'aria-allowed-role', impact: null, nodes: Array.from({ length: 5 }, (_, n) => ({ target: [`#b${n}`], impact: null })) })
+  const h = offlineGate(f)
+  await h.gate.main(h.args)
+  assert.equal(h.fakeProcess.exitCode, 0)
+  const text = fs.readFileSync(path.join(f.candidateDir, 'gate-summary.txt'), 'utf8')
+  // First assertion about units intentionally works on base: it fails on the
+  // original "2 incomplete nodes" wording, not on a new field/export.
+  assert.match(text, /2 incomplete rule observations/)
+  assert.doesNotMatch(text, /incomplete nodes/)
+  const consoleReport = JSON.parse(h.output.join(''))
+  assert.equal(consoleReport.axe.incomplete, 2)
+  assert.equal(consoleReport.axe.incompleteRuleObservations, 2)
+  const saved = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+  assert.equal(saved.summary.incompleteCount, 2)
+  assert.equal(saved.axe.results.flatMap(r => [...r.incomplete.wcag, ...r.incomplete.bestPractice]).reduce((sum, rule) => sum + rule.nodes.length, 0), 7)
+})
+
+test('gate runtime supplies the dedicated policy to the shared capture runner', async () => {
+  const f = fixture()
+  let calls = 0
+  const h = offlineGate(f, options => { calls++; assert.equal(options.expectedLearnerId, 6) })
+  await h.gate.main(h.args)
+  assert.equal(calls, 1)
+  assert.equal(h.fakeProcess.exitCode, 0)
+})

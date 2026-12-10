@@ -4,7 +4,9 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 
 const baseline = require('./visual-baseline.cjs')
-const gate = require('./chi9-post-deploy-gate.cjs')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 
 const STAGING = baseline.STAGING_ORIGIN
 const EMAIL = 'synthetic-learner@example.invalid'
@@ -47,8 +49,7 @@ function makePage({ postResponse, finalUrl = STAGING + '/learn', gotoStatus = 20
       if (selector.startsWith('form:has(')) return form
       throw new Error('unexpected locator ' + selector)
     },
-    async waitForResponse() { return postResponse }
-    ,
+    async waitForResponse() { return postResponse },
     async goto() {
       return { status() { return gotoStatus } }
     },
@@ -60,11 +61,6 @@ function makeCtx({ cookies = [{ name: 'payload-token', value: 'token' }] } = {})
   return {
     async cookies() { return cookies },
   }
-}
-
-function makeNotes() {
-  const notes = []
-  return { notes, note(msg) { notes.push(String(msg)) } }
 }
 
 test('evaluateLoginIdentity: default legacy policy accepts staging learner id 2', () => {
@@ -111,7 +107,7 @@ test('evaluateLoginIdentity: wrong email and wrong role fail', () => {
 })
 
 test('evaluateLoginIdentity: malformed explicit policy fails closed', () => {
-  for (const bad of [null, '', '6', 0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, 1.2]) {
+  for (const bad of [null, '', '6', 0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, 1.2]) {
     // id 2 would satisfy the legacy default, so this only fails when the explicit policy is validated.
     const result = baseline.evaluateLoginIdentity({ user: { id: 2, email: EMAIL, role: 'learner' } }, EMAIL, STAGING, bad)
     assert.equal(result.ok, false, String(bad))
@@ -146,7 +142,7 @@ test('readUsersMeIdentity: uses safe GET and explicit expected learner id', asyn
 test('readUsersMeIdentity: non-200/redirect refusal/malformed json fail with missing identity', async () => {
   for (const responder of [
     async () => makeResponse({ status: 401, body: { user: { id: 6, email: EMAIL, role: 'learner' } } }),
-    async () => { const err = new Error('redirect'); err.code = 'redirect'; return { status() { return 302 }, headers() { return { location: STAGING + '/login' } }, async json() { return {} } } },
+    async () => { return { status() { return 302 }, headers() { return { location: STAGING + '/login' } }, async json() { return {} } } },
   ]) {
     const requestContext = makeRequestContext({ getResponder: responder })
     const result = await baseline.readUsersMeIdentity(requestContext, STAGING, EMAIL, 6)
@@ -225,7 +221,7 @@ test('loginViaRealForm: preserves failed /me reason when POST JSON unavailable a
   const h = makeLoginHarness({ postJsonThrows: true, meBody: { user: { id: 2, email: EMAIL, role: 'learner' } } })
   await assert.rejects(
     () => baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState, 6),
-    (err) => err && err.code === 'login-setup:identity-id' && err.diagnostics && err.diagnostics.identitySource === 'none' && err.diagnostics.identityIdMatch === false && err.diagnostics.identityEmailMatch === true && err.diagnostics.identityRoleLearner === true
+    (err) => err && err.code === 'login-setup:identity-id' && err.diagnostics && err.diagnostics.stage === 'identity' && err.diagnostics.identitySource === 'none' && err.diagnostics.identityIdMatch === false && err.diagnostics.identityEmailMatch === true && err.diagnostics.identityRoleLearner === true
   )
 })
 
@@ -233,7 +229,7 @@ test('loginViaRealForm: prefers meaningful POST mismatch over missing /me fallba
   const h = makeLoginHarness({ postBody: { user: { id: 2, email: EMAIL, role: 'learner' } }, meBody: { nope: true } })
   await assert.rejects(
     () => baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState, 6),
-    (err) => err && err.code === 'login-setup:identity-id' && err.diagnostics && err.diagnostics.identityIdMatch === false && err.diagnostics.identityEmailMatch === true
+    (err) => err && err.code === 'login-setup:identity-id' && err.diagnostics && err.diagnostics.stage === 'identity' && err.diagnostics.identityIdMatch === false && err.diagnostics.identityEmailMatch === true
   )
 })
 
@@ -255,7 +251,7 @@ test('loginViaRealForm: absent cookie fails closed', async () => {
   const h = makeLoginHarness({ postBody: { user: { id: 6, email: EMAIL, role: 'learner' } }, cookiePresent: false })
   await assert.rejects(
     () => baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState, 6),
-    (err) => err && err.code === 'login-setup:session-cookie-missing'
+    (err) => err && err.code === 'login-setup:session-cookie-missing' && err.diagnostics.stage === 'session-cookie'
   )
 })
 
@@ -285,9 +281,56 @@ test('loginViaRealForm: notes/diagnostics do not leak credential or secret value
   assert.equal(joined.includes('payload-token'), false)
 })
 
-test('gate passes dedicated expected learner id 6 (integration assertion)', () => {
-  assert.equal(gate.EXPECTED_LEARNER_ID, 6)
-  const src = gate.runGate.toString()
-  assert.match(src, /expectedLearnerId:\s*EXPECTED_LEARNER_ID/)
-  assert.equal(src.includes('expectedLearnerId: 2'), false)
+
+test('explicit response IDs reject malformed/coercible values through helper and login', async () => {
+  for (const id of [undefined, null, '', ' ', [6], { value: 6 }, true, '0x6', '6e0', '06', '6.0', ' 6 ', 0, -6, 6.1, Number.MAX_SAFE_INTEGER + 1]) {
+    const user = { id, email: EMAIL, role: 'learner' }
+    assert.equal(baseline.evaluateLoginIdentity({ user }, EMAIL, STAGING, 6).ok, false)
+    const h = makeLoginHarness({ postJsonThrows: true, meBody: { user } })
+    await assert.rejects(
+      () => baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState, 6),
+      err => err.code === 'login-setup:identity-id' && err.diagnostics.stage === 'identity'
+    )
+  }
+  assert.equal(baseline.evaluateLoginIdentity({ user: { id: '6', email: EMAIL, role: 'learner' } }, EMAIL, STAGING, 6).ok, true)
+})
+
+// Exercise the real runner -> login -> /me chain. Page capture is deliberately
+// unavailable: this test proves setup identity, not raster or axe acceptance.
+test('shared runner threads dedicated policy into all four real login contexts', async () => {
+  const oldSha = process.env.STAGING_COMMIT_SHA
+  process.env.STAGING_COMMIT_SHA = 'b'.repeat(40)
+  try {
+    for (const id of [6, 2]) {
+      const notes = []
+      const browser = {
+        async newContext() {
+          const h = makeLoginHarness({ postJsonThrows: true, meBody: { user: { id, email: EMAIL, role: 'learner' } } })
+          h.page.close = async () => {}
+          return {
+            ...h.ctx, request: h.requestContext,
+            async addInitScript() {}, async addCookies() {}, async route() {}, async close() {},
+            async newPage() { return h.page },
+          }
+        },
+      }
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-identity-runner-'))
+      await baseline.runVisualBaselineCase({ browser, installNetworkGuard: async () => {}, record: () => {},
+        note: line => notes.push(line), redact: String, baseUrl: STAGING, outDir, target: 'staging',
+        email: EMAIL, password: 'synthetic-password', expectedLearnerId: 6,
+        adminCredentialLoader: () => null })
+      const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'baseline/manifest.json')))
+      const diagnosticNotes = notes.filter(line => line.includes('identityOk='))
+      assert.equal(diagnosticNotes.length, 4)
+      assert.equal(diagnosticNotes.filter(line => line.includes(`identityOk=${id === 6}`)).length, 4)
+      if (id === 2) {
+        const refusals = manifest.captures.filter(c => c.loginDiagnostics)
+        assert.equal(refusals.length, 24)
+        assert.ok(refusals.every(c => c.loginDiagnostics.stage === 'identity' && c.loginDiagnostics.identityIdMatch === false))
+      }
+    }
+  } finally {
+    if (oldSha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = oldSha
+  }
 })

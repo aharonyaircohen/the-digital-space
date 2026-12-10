@@ -1097,7 +1097,13 @@ function evaluateLoginIdentity(body, expectedEmail, baseOrigin, expectedLearnerI
   let idMatch = null
   const hasId = Object.prototype.hasOwnProperty.call(user, 'id') && user.id !== null && user.id !== ''
   if (hasId) {
-    if (staging) idMatch = Number(user.id) === policy.value
+    if (staging) {
+      // Explicit policies accept JSON integers and canonical decimal ID strings,
+      // never coercible arrays, booleans, hex/exponent strings or unsafe IDs.
+      const validId = (typeof user.id === 'number' || (typeof user.id === 'string' && /^[1-9]\d*$/.test(user.id)))
+        && Number.isSafeInteger(Number(user.id)) && Number(user.id) > 0
+      idMatch = (!policy.explicit || validId) && Number(user.id) === policy.value
+    }
     else idMatch = true // localhost/disposable: no staging id constraint
   } else {
     // Legacy default keeps missing-ID compatibility on staging; an explicit
@@ -1216,6 +1222,7 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
     // /api/users/me through the safe GET resolver (validate before GET, no redirects).
     // Prefer meaningful POST mismatch evidence over a missing /me fallback, but
     // preserve failed /me reason/booleans when POST JSON was unavailable.
+    diagnostics.stage = 'identity'
     const meaningfulMismatch = (value) => value && value.ok !== true && ['identity-email', 'identity-role', 'identity-id'].includes(String(value.reasonCode || ''))
     if (!identity.ok && !meaningfulMismatch(identity)) {
       identity = await readUsersMeIdentity(requestContext, baseOrigin, email, expectedLearnerId)
