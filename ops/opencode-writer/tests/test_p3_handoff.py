@@ -182,6 +182,29 @@ class HandoffTests(unittest.TestCase):
         (self.job / h.REQUEST).write_text('{}')
         self.assertEqual(h.wait(self.job, 0), 12)
 
+    def test_nested_worktree_result_is_ignored_and_work_job_dir_rejected(self):
+        # Valid request lives only at top-level job dir.
+        h.write_request(self.job, self.req)
+        nested = self.job / 'work'
+        nested.mkdir()
+        (nested / h.RESULT).write_text(json.dumps(self.returned()))
+        # wait() must not read nested work/WRITER-RESULT.json.
+        self.assertEqual(h.wait(self.job, 0), 10)
+        # verify() must not read nested work/WRITER-RESULT.json.
+        with self.assertRaises((ValueError, OSError)):
+            h.verify(self.job, self.root / 'not-a-repo')
+        # Supplying work as --job-dir is rejected (not pinned top-level job dir).
+        # Even if a request is placed there, schema/pinning rejects it.
+        nested_req = dict(self.req, promptFile=str((nested / 'prompt.txt').resolve()))
+        (nested / 'prompt.txt').write_text('x')
+        (nested / h.REQUEST).write_text(json.dumps(nested_req))
+        with self.assertRaises(ValueError):
+            h.load_request(nested)
+        self.assertNotEqual(h.wait(nested, 0), 0)
+        # Malformed top-level JSON remains rejected even if nested is valid.
+        (self.job / h.RESULT).write_text('{bad')
+        self.assertEqual(h.wait(self.job, 0), 12)
+
     def git(self, *args, cwd=None):
         return subprocess.check_output(['git', *args], cwd=cwd or self.repo, stderr=subprocess.DEVNULL).decode().strip()
 

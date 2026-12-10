@@ -33,6 +33,38 @@ class AdapterTests(unittest.TestCase):
         uid_lookup.start()
         self.addCleanup(uid_lookup.stop)
 
+    def test_ocdev_and_mac_collection_filter_guarded_patch_and_status(self):
+        normal = (b'diff --git a/source.txt b/source.txt\n--- a/source.txt\n'
+                  b'+++ b/source.txt\n@@ -1 +1 @@\n-before\n+after\n')
+        guarded = (b'diff --git a/WRITER-RESULT.json b/WRITER-RESULT.json\n'
+                   b'new file mode 100644\n--- /dev/null\n+++ b/WRITER-RESULT.json\n'
+                   b'@@ -0,0 +1 @@\n+{}\n')
+        for profile in ('ocdev', 'mac'):
+            with self.subTest(profile=profile):
+                self.args.profile = profile
+                self.adapter.mac_prompt = 'fixture'
+                self.adapter.contract = {'argv': ['{prompt}', '{model}']}
+                def fake_run(command, out, err, seconds, **kw):
+                    Path(out).write_bytes(normal + guarded if command[0] == adapters.ROOT_PULL else b'')
+                    Path(err).write_bytes(b'HTTP 429')
+                    if command[:2] == ['systemctl', 'show']:
+                        Path(out).write_bytes(b'LoadState=loaded\nActiveState=inactive\n')
+                    return Result(0 if command[0] == adapters.ROOT_PULL or command[0] == 'systemctl' else 1,
+                                  .01, 'exit')
+                def fake_copy(source, target, **kw):
+                    if source.name == 'excluded-handoff.json':
+                        raise FileNotFoundError()
+                    if target is None:
+                        return b'HTTP 429'
+                    target.write_bytes(normal + guarded if source.name == 'latest.patch' else
+                                       b' M source.txt\n?? WRITER-RESULT.json\n')
+                with patch.object(adapters, 'run', side_effect=fake_run), \
+                     patch.object(adapters, 'copy_regular', side_effect=fake_copy):
+                    self.adapter.write('opencode/big-pickle', 2)
+                self.assertEqual((self.base / 'latest.patch').read_bytes(), normal)
+                self.assertNotIn(b'WRITER-', (self.base / 'status-after.txt').read_bytes())
+                self.assertIn('WRITER-RESULT.json', self.adapter.last_excluded_handoff)
+
     def test_root_write_four_args_stop_and_pull_even_failure(self):
         calls = []
         def fake_run(command, out, err, seconds, **kw):
@@ -117,8 +149,8 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(result.rc, 7)
                 self.assertEqual(result.reason, 'exit')
                 self.assertTrue(self.adapter.collection_ok)
-                copied.assert_called_once()
-                self.assertEqual(copied.call_args.kwargs['expected_uid'], os.getuid())
+                self.assertTrue(any(c.args[0].name == 'status-after.txt' for c in copied.call_args_list))
+                self.assertTrue(all(c.kwargs['expected_uid'] == os.getuid() for c in copied.call_args_list))
 
     def test_probe_stop_failure_after_answer_cancels_future_calls_and_writer(self):
         self.args.command = 'write'

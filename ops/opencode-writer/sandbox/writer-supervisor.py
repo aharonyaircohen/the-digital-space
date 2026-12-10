@@ -17,6 +17,12 @@ import sys
 import tempfile
 import time
 
+_HERE = Path(__file__).resolve().parent
+for _candidate in (_HERE, _HERE.parent / 'p3'):
+    if str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
+from write_policy import HANDOFF_PATHSPECS, filter_status_bytes
+
 HOME = Path('/home/ocdev')
 WRITER_CAP_SECONDS = 900  # Fixed policy, never read from the environment.
 CHECKPOINT_SECONDS = 30
@@ -85,6 +91,7 @@ class Supervisor:
         self.writer_deadline = None
         self.ready = False
         self.patch_failed = False
+        self.last_excluded_handoff = []
         # Adopt orphaned grandchildren so killed helper/writer groups are reaped.
         libc = ctypes.CDLL(None, use_errno=True)
         if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
@@ -185,8 +192,11 @@ class Supervisor:
 
     def inspect(self, end, interruptible=False):
         # Errors are exceptions, never an empty/clean status.
-        return self.git('status', '--porcelain', '--untracked-files=all',
-                        end=end, interruptible=interruptible)
+        # Ownership checks consume the full status, never presentation filtering.
+        raw = self.git('status', '--porcelain', '--untracked-files=all',
+                       end=end, interruptible=interruptible)
+        _, self.last_excluded_handoff = filter_status_bytes(raw)
+        return raw
 
     def snapshot(self, target, end, interruptible=False):
         safe_directory(target.parent)
@@ -197,10 +207,10 @@ class Supervisor:
             index = Path(name + '.index')
             try:
                 env = dict(os.environ, GIT_INDEX_FILE=str(index))
-                for args in (('read-tree', 'HEAD'), ('add', '-A')):
+                for args in (('read-tree', 'HEAD'), ('add', '-A', *HANDOFF_PATHSPECS)):
                     self.git(*args, end=end, env=env, interruptible=interruptible)
                 with temporary.open('wb') as output:
-                    self.git('diff', '--cached', '--binary', 'HEAD', end=end,
+                    self.git('diff', '--cached', '--binary', 'HEAD', *HANDOFF_PATHSPECS, end=end,
                              env=env, output=output, interruptible=interruptible)
                 if self.remaining(end) < 0.1:
                     raise Failure('publication deadline exhausted')
@@ -310,8 +320,18 @@ class Supervisor:
         # A retry must use the saved artifact, never snapshot setup's clean tree
         # over it. Failed publication leaves the still-owned worktree untouched.
         self.write_state('handoff:' + previous)
+        # Refuse a reset that could overwrite guarded tracked content. Untracked
+        # protocol files survive clean at every depth; checkout itself refuses
+        # an untracked collision. Keep the existing ownership/snapshot gates.
+        tracked = self.git('diff-index', '--name-only', 'HEAD', '--',
+                           '**/WRITER-RESULT.json', 'WRITER-RESULT.json',
+                           '**/WRITER-REQUEST.json', 'WRITER-REQUEST.json', end=end)
+        if tracked.strip():
+            raise Failure('guarded tracked handoff changes; refusing reset')
         # Dedicated disposable clone only. All previous edits were saved above.
-        for command in (('reset', '--hard'), ('clean', '-fdx'), ('checkout', '--detach', resolved)):
+        for command in (('reset', '--hard'),
+                        ('clean', '-fdx', '-e', 'WRITER-RESULT.json', '-e', 'WRITER-REQUEST.json'),
+                        ('checkout', '--detach', resolved)):
             if self.stop_signal:
                 raise Failure('stop requested during setup')
             self.git(*command, end=end, interruptible=True)
@@ -377,7 +397,14 @@ class Supervisor:
         if self.out:
             with (self.out / 'status-after.txt').open('ab') as handle:
                 handle.write(f'exit={rc}\nend={stamp()}\npatch_status={"failed" if self.patch_failed else "ok"}\n'.encode())
-                handle.write(status)
+                handle.write(filter_status_bytes(status)[0])
+            try:
+                excluded = getattr(self, 'last_excluded_handoff', [])
+                if excluded:
+                    (self.out / 'excluded-handoff.json').write_text(
+                        __import__('json').dumps({'excludedHandoffFiles': excluded}, indent=2) + '\n')
+            except Exception:
+                pass
         # Every registered group must be gone before return releases the lock.
         # If an uninterruptible kernel task defies KILL, retain the lock and fail
         # closed; systemd's unchanged hard stop is the final external boundary.

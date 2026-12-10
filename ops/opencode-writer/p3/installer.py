@@ -183,11 +183,19 @@ def layout(files, root=Path('/')):
         if name.startswith('p3/') and name.endswith(('.py', '.sh')):
             mapping[name] = Path('/srv/ops/bin/opencode-writer') / name
     required = {'p3/cli.py', 'p3/adapters.py', 'p3/process.py', 'p3/profiles.py',
-                'p3/root-probe.sh', 'p3/installer.py', 'provision-ripgrep.py'}
+                'p3/root-probe.sh', 'p3/installer.py', 'p3/write_policy.py', 'provision-ripgrep.py'}
     if not required.issubset(files) or not set(mapping).issubset(files):
         raise ValueError('missing required tracked source')
     mapping['provision-ripgrep.py'] = Path('/srv/ops/bin/opencode-writer/provision-ripgrep.py')
     return {name: root / target.relative_to('/') for name, target in mapping.items()}
+
+
+def sibling_layout(files, root=Path('/')):
+    """Same-source extra installs. Each item is (source_name, target_path)."""
+    extras = []
+    if 'p3/write_policy.py' in files:
+        extras.append(('p3/write_policy.py', root / 'home/ocdev/bin/write_policy.py'))
+    return extras
 
 
 def recovery(home, clone, backup, transaction, account):
@@ -310,6 +318,7 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
     files = verify_source(source, expected)
     guard_fn()  # Called while the shell owns both locks.
     mapping = layout(files, root)
+    siblings = sibling_layout(files, root)
     home = root / 'home/ocdev'
     account = account or pwd.getpwnam('ocdev')
     with pinned_runner_directory(home / 'bin', account, runner_dir_check) as runner_fd:
@@ -321,7 +330,7 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
         print('backup=' + str(backup), flush=True)
         changelog = root / 'srv/ops/CHANGELOG.md'
         # All backups (including CHANGELOG and rg) must finish before the first replacement.
-        targets = list(mapping.values()) + [changelog, home / '.cache/opencode/bin/rg', home / '.job-state']
+        targets = list(mapping.values()) + [target for _, target in siblings] + [changelog, home / '.cache/opencode/bin/rg', home / '.job-state']
         # Ocdev-owned paths use no-follow ancestor checks without root ownership requirement.
         def artifact_validate(path):
             for parent in path.parents:
@@ -330,8 +339,9 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
             if path.is_symlink() or path.exists() and not path.is_file():
                 raise ValueError('unsafe artifact target')
         entries = {}
+        sibling_targets = {target for _, target in siblings}
         for target in targets:
-            if target in mapping.values() or target == changelog:
+            if target in mapping.values() or target in sibling_targets or target == changelog:
                 # Runtime bin is pinned for the whole transaction, including backup reads.
                 if target.is_relative_to(home / 'bin'):
                     artifact_validate(target)
@@ -364,7 +374,7 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
         recovery(home, home / 'work/the-digital-space', backup, tx, account)
         tx.validate = saved_validate
         guard_fn()
-        for name, target in mapping.items():
+        for name, target in list(mapping.items()) + siblings:
             if target.is_relative_to(home / 'bin'):
                 def publish_runner(path, data, mode, uid, gid):
                     runner_dir_check(path.parent, account.pw_uid, account.pw_gid, fd=runner_fd)
@@ -377,7 +387,7 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
         tx.publish = publish
         old = b'' if entries[changelog]['absent'] else (backup / entries[changelog]['backup']).read_bytes()
         text = (f"## {stamp.isoformat()} — root orchestrator\n"
-                f"Installed KOD-113 writer after merge; bounded probes/writes and preservation.\n"
+                f"Installed reviewed portable writer after merge; capacity fallback and patch preservation.\n"
                 f"Source: {expected}\nBackup: {backup}\n"
                 f"Undo: follow source docs/rollback.md using {backup}/manifest.json; quarantine new files.\n\n")
         tx.replace(entries[changelog], text.encode() + old, mode=0o644)

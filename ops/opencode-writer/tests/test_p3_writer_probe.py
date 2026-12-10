@@ -73,7 +73,8 @@ exit 0
         args = ['sh', str(self.package / 'ocdev-writer'), command, '--profile', 'box',
                 '--artifacts-parent', str(self.base), '--cwd', str(self.repo)]
         if command == 'write':
-            args += ['--prompt', str(self.prompt), '--job', 'fixture', '--sha', 'abcdef0']
+            sha = subprocess.check_output(['git', '-C', str(self.repo), 'rev-parse', 'HEAD']).decode().strip()
+            args += ['--prompt', str(self.prompt), '--job', 'fixture', '--sha', sha]
         result = subprocess.run(args + list(extra), env=env, capture_output=True, text=True, timeout=12)
         directory = next((Path(line.split('=', 1)[1]) for line in result.stdout.splitlines()
                           if line.startswith('artifacts=')), None)
@@ -196,9 +197,10 @@ printf 'KOD_PROBE_OK\\n'; printf 'quota exhausted\\n' >&2; exit 9
         p = self.bin / 'opencode'
         p.write_text(p.read_text().replace("printf '\\000\\001\\377' > binary\nexit 0", 'touch started\nsleep 8'))
         env = dict(os.environ, PATH=str(self.bin) + ':/usr/bin:/bin')
+        sha = subprocess.check_output(['git', '-C', str(self.repo), 'rev-parse', 'HEAD']).decode().strip()
         child = subprocess.Popen(['sh', str(self.package / 'ocdev-writer'), 'write', '--profile', 'box',
              '--cwd', str(self.repo), '--artifacts-parent', str(self.base), '--prompt', str(self.prompt),
-             '--job', 'signal', '--sha', 'abcdef0'], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+             '--job', 'signal', '--sha', sha], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         until = time.monotonic() + 4
         while not (self.repo / 'started').exists() and time.monotonic() < until:
             time.sleep(.02)

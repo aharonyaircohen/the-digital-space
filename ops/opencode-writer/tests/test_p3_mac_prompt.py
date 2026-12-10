@@ -29,8 +29,10 @@ class MacPromptTests(unittest.TestCase):
             '(p/"argv.json").write_text(json.dumps(sys.argv[1:]))\n')
         self.runner.chmod(0o700)
         (self.base / 'out').mkdir()
-        for name in ('latest.patch', 'status-after.txt'):
-            (self.base / 'out' / name).write_text('fixture')
+        (self.base / 'out/latest.patch').write_text(
+            'diff --git a/fixture.txt b/fixture.txt\n'
+            '--- a/fixture.txt\n+++ b/fixture.txt\n@@ -1 +1 @@\n-before\n+after\n')
+        (self.base / 'out/status-after.txt').write_text(' M fixture.txt\n')
         self.args = argparse.Namespace(profile='mac', job='fixture', sha='abcdef0',
                                        prompt=self.prompt, mac_contract=self.contract)
         self.adapter = adapters.Adapter(self.args, self.base)
