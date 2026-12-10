@@ -261,3 +261,45 @@ test('malformed rules and nodes fail without throwing; identical invalid PNG fai
   }
   assert.equal(gate.evaluateVisualDiff({ cell, baselineBuf: Buffer.from('bad'), candidateBuf: Buffer.from('bad'), allowlistEntries: [] }).status, 'fail')
 })
+
+test('human summary counts incomplete rule observations (not targets) and preserves machine units', () => {
+  const f = fixture()
+  f.candidateManifest.captures[1].observed.wcag.incomplete.push({
+    id: 'color-contrast', impact: 'serious',
+    nodes: [{ target: ['#a'], impact: 'serious' }, { target: ['#b'], impact: 'serious' }],
+  })
+  f.candidateManifest.captures[2].observed.bestPractice.incomplete.push({
+    id: 'aria-allowed-role', impact: null,
+    nodes: [
+      { target: ['#c'], impact: null },
+      { target: ['#d'], impact: null },
+      { target: ['#e'], impact: null },
+      { target: ['#f'], impact: null },
+      { target: ['#g'], impact: null },
+    ],
+  })
+  const result = f.evaluate()
+  assert.equal(result.ok, true)
+  assert.equal(result.summary.incompleteCount, 2)
+  assert.equal(result.summary.incompleteRuleObservations, 2)
+  assert.equal(Array.isArray(result.incompleteRuleObservations), true)
+  assert.equal(result.incompleteRuleObservations.length, 2)
+  const totalTargets = result.incompleteRuleObservations.reduce((sum, r) => sum + r.nodes, 0)
+  assert.equal(totalTargets, 7)
+
+  const lines = gate.formatGateSummaryLines({
+    status: 'pass',
+    reason: 'pass',
+    visualPass: result.summary.visualPass,
+    visualFail: result.summary.visualFail,
+    cells: result.summary.cells,
+    axePass: result.summary.axePass,
+    axeFail: result.summary.axeFail,
+    incompleteRuleObservations: result.summary.incompleteRuleObservations,
+    captureRecords: 48,
+    captureFailures: 0,
+  })
+  const text = lines.join('\n')
+  assert.match(text, /2 incomplete rule observations/)
+  assert.doesNotMatch(text, /incomplete nodes/)
+})

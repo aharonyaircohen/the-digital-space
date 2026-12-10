@@ -744,3 +744,47 @@ Moderate/minor findings are retained as rule/impact/node counts; incomplete resu
 (including axe's null impact) are retained separately. Synthetic browser evidence
 includes passing and seeded failing PNGs at both390 and1280; set
 `GATE_BROWSER_OUT_DIR` to retain it at an explicit location.
+
+### CHI-9 stage 5 — learner identity policy and incomplete-observation units (append)
+
+Two identity policies coexist in the shared login identity check, threaded as
+`expectedLearnerId` through `runVisualBaselineCase` -> `loginViaRealForm` ->
+`readUsersMeIdentity` -> `evaluateLoginIdentity` in `visual-baseline.cjs`:
+
+- **Legacy default:** when `expectedLearnerId` is `undefined`, callers keep the
+  historical policy of expected staging learner id 2, and a missing response id
+  stays compatible (tolerated) on staging.
+- **Dedicated policy:** the post-deploy gate explicitly supplies the dedicated
+  synthetic learner id 6 via `expectedLearnerId`. An explicit policy requires an
+  actual valid matching response id; a missing id fails.
+
+An explicit expected learner id is strictly validated: it must be a positive safe
+integer. An explicit `null`, blank, malformed, unsafe (non-safe-integer) zero or
+negative value fails closed with reason code `identity-id` before any comparison.
+On HTTP loopback/disposable origins there is no staging id constraint.
+
+When the login POST JSON is unavailable, the approved same-origin GET
+`/api/users/me` fallback still runs through the safe GET resolver, and its failed
+reasons/booleans are preserved in the login diagnostics. A meaningful POST
+mismatch (email, role or id) is preferred over a missing `/me` fallback, so a real
+mismatch is never masked by the fallback.
+
+Incomplete axe results are counted as **rule observations/entries**, not axe
+node/target counts. The human summary says "incomplete rule observations"; the
+machine fields `incompleteCount` and `incompleteNodes` are kept for compatibility
+with the same units (rule observations, not nodes), and the additive
+`summary.incompleteRuleObservations` carries the same count explicitly.
+
+Offline tests (no browser, network or credentials):
+
+```sh
+node --test ops/qa/visual-baseline-identity.test.cjs
+node --test ops/qa/chi9-post-deploy-gate.test.cjs
+```
+
+Partial-install contract for this change: after merge, back up `/srv/ops/qa` and
+copy **only the changed `ops/qa` files** (`visual-baseline.cjs`,
+`chi9-post-deploy-gate.cjs`, their test files and this README) into `/srv/ops/qa`,
+keeping the installed `package.json`, `node_modules`, browsers, baselines and
+fixtures intact. No new packages; no dependency installation. This section
+documents behavior only and contains no secrets or PII.
