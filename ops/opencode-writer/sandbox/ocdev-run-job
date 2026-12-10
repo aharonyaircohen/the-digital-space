@@ -1,0 +1,73 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+lock_note() {
+ local message="ocdev-run-job: $*"
+ printf '%s\n' "$message" >&2
+ logger -t ocdev-run-job -- "$message"
+}
+
+acquire_packaging_lock() {
+ local path=${VPS_BACKUP_PACKAGING_LOCK:-/run/lock/vps-backup-packaging.lock}
+ local timeout=${OCDEV_BACKUP_LOCK_WAIT_SECONDS:-4500} metadata started=$SECONDS
+ [[ $timeout =~ ^[0-9]+([.][0-9]+)?$ ]] || { lock_note 'invalid OCDEV_BACKUP_LOCK_WAIT_SECONDS'; return 2; }
+ # noclobber creates atomically without following an attacker-created symlink.
+ # /run/lock is sticky: other users cannot replace a root-owned lock inode.
+ if [[ ! -e $path && ! -L $path ]]; then
+  (umask 077; set -o noclobber; : > "$path") 2>/dev/null || true
+ fi
+ [[ -f $path && ! -L $path ]] || { lock_note 'packaging lock is not a regular file'; return 2; }
+ metadata=$(stat -c '%u:%a:%h' -- "$path")
+ [[ $metadata == 0:600:1 ]] || { lock_note 'packaging lock must be root-owned mode 0600 with one link'; return 2; }
+ exec {packaging_lock_fd}<>"$path"
+ [[ $(stat -Lc '%d:%i' -- "/proc/$$/fd/$packaging_lock_fd") == "$(stat -c '%d:%i' -- "$path")" ]] || {
+  lock_note 'packaging lock inode changed'; return 2;
+ }
+ lock_note "waiting for shared packaging lock $path; timeout ${timeout}s"
+ if ! flock --shared --timeout "$timeout" "$packaging_lock_fd"; then
+  lock_note "packaging lock timeout after $((SECONDS-started))s; job not started"
+  exec {packaging_lock_fd}>&-
+  return 3
+ fi
+ lock_note "acquired shared packaging lock after $((SECONDS-started))s"
+}
+
+validate_input() {
+ local p
+ p=$(realpath -e -- "$1")
+ [[ $p == /home/ocdev/in/* && -f $p ]] || { echo 'input must be under /home/ocdev/in/' >&2; return 2; }
+ runuser -u ocdev -- test -r "$p" || return 2
+ printf '%s' "$p"
+}
+
+main() {
+ [[ $EUID == 0 ]] || { echo 'root required' >&2; exit 2; }
+ [[ $# -ge 3 && $# -le 4 ]] || { echo 'usage: ocdev-run-job <job-id> <base-sha> <prompt-file> [model]' >&2; exit 2; }
+ job=$1 sha=$2 model=${4:-opencode/nemotron-3.5-lightning-free}
+ [[ $job =~ ^[A-Za-z0-9_-]+$ && ${#job} -le 80 && $sha =~ ^[[:xdigit:]]{7,40}$ ]] || { echo 'invalid job-id or sha' >&2; exit 2; }
+ [[ $model == opencode/big-pickle || $model =~ ^opencode/[A-Za-z0-9._-]+-free$ ]] || { echo 'only free Zen models allowed' >&2; exit 2; }
+ prompt=$(validate_input "$3")
+ seed=''
+ if [[ -n ${OCDEV_WORKTREE_PATCH:-} ]]; then seed=$(validate_input "$OCDEV_WORKTREE_PATCH"); fi
+ # Leave >=3 GiB available even at this unit's 3 GiB maximum; >=20 GiB disk.
+ avail=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
+ free_disk=$(df -Pk /home/ocdev | awk 'NR==2 {print $4}')
+ (( avail >= 6*1024*1024 && free_disk >= 20*1024*1024 )) || { echo 'RAM/disk headroom insufficient' >&2; exit 3; }
+ clock_local=$(TZ=Asia/Jerusalem date +%H%M)
+ [[ $clock_local < 0345 || $clock_local > 0430 ]] || { echo 'backup exclusion window' >&2; exit 3; }
+ source /usr/local/lib/ocdev-sandbox.sh
+ acquire_packaging_lock
+ # The shell owns the flock until systemd-run --wait returns. Do not exec:
+ # systemd-run is free to close inherited FDs. Its unit never receives the lock FD.
+ local result=0
+ systemd-run --unit="ocdev-job-$job" --uid=ocdev --gid=ocdev --collect --wait --pipe \
+  "${OCDEV_PROPERTIES[@]}" /usr/bin/env -i HOME=/home/ocdev USER=ocdev LOGNAME=ocdev \
+  PATH=/home/ocdev/.opencode/bin:/usr/bin:/bin TMPDIR=/home/ocdev/tmp NO_COLOR=1 OCDEV_SANDBOX=1 \
+  "OCDEV_WORKTREE_PATCH=$seed" /home/ocdev/bin/run-job.sh "$prompt" "$sha" "$model" "$job" {packaging_lock_fd}>&- || result=$?
+ lock_note "job finished; releasing shared packaging lock"
+ exec {packaging_lock_fd}>&-
+ return "$result"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
