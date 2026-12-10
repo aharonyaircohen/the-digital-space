@@ -17,7 +17,7 @@ export const learnerMuiColorSchemes = {
   dark: {
     palette: {
       primary: { main: '#f1b875', dark: '#d49a58', contrastText: '#1a140a' },
-      background: { default: '#101b18', paper: '#efe9db' },
+      background: { default: '#0b1511', paper: '#efe9db' },
       text: { primary: '#f6eddc', secondary: '#b9c7b9' },
       divider: 'rgba(195,218,201,.18)',
       error: { main: '#e08a6a' },

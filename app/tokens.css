@@ -287,4 +287,8 @@
   --focus:var(--focus-on-paper); --focus-on-shell:var(--focus-on-paper); --tds-focus-ring:var(--focus-on-paper);
   --accent-text:var(--terra); --link-accent:var(--terra);
 }
-[data-dark]{color-scheme:dark}
+/* Explicit dark paint keeps standalone email embedding and all light roles stable. */
+[data-dark]{
+  color-scheme:dark;
+  --night:#0b1511; --night-2:#14231d; --night-3:#07100c;
+}

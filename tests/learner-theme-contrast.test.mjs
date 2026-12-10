@@ -602,7 +602,7 @@ test('theme control text, selected state and 3px focus ring contrast on shell an
   try {
     const computed = element => window.getComputedStyle(element)
     const expectations = {
-      dark: { surface: '#1a2924', text: '#f6eddc', ring: '#f1b875', selectedBg: '#f1b875', selectedInk: '#1a140a' },
+      dark: { surface: '#14231d', text: '#f6eddc', ring: '#f1b875', selectedBg: '#f1b875', selectedInk: '#1a140a' },
       light: { surface: '#efe9db', text: '#182b24', ring: '#8c482b', selectedBg: '#8c482b', selectedInk: '#efe9db' },
     }
 
