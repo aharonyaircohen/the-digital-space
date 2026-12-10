@@ -1073,7 +1073,18 @@ function isStagingOrigin(baseOrigin) {
   return String(baseOrigin || '') === STAGING_ORIGIN
 }
 
-function evaluateLoginIdentity(body, expectedEmail, baseOrigin) {
+function normalizeExpectedLearnerId(expectedLearnerId) {
+  if (expectedLearnerId === undefined) return { ok: true, value: 2, explicit: false }
+  const value = typeof expectedLearnerId === 'number' ? expectedLearnerId : Number.NaN
+  if (!Number.isSafeInteger(value) || value <= 0) return { ok: false, value: null, explicit: true }
+  return { ok: true, value, explicit: true }
+}
+
+function evaluateLoginIdentity(body, expectedEmail, baseOrigin, expectedLearnerId) {
+  const policy = normalizeExpectedLearnerId(expectedLearnerId)
+  if (!policy.ok) {
+    return { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-id' }
+  }
   const empty = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-missing' }
   if (!body || typeof body !== 'object') return empty
   const user = body.user && typeof body.user === 'object' ? body.user : (body.id !== undefined || body.email !== undefined || body.role !== undefined ? body : null)
@@ -1084,22 +1095,32 @@ function evaluateLoginIdentity(body, expectedEmail, baseOrigin) {
   const roleLearner = user.role === 'learner'
   const staging = isStagingOrigin(baseOrigin)
   let idMatch = null
-  if (Object.prototype.hasOwnProperty.call(user, 'id') && user.id !== null && user.id !== '') {
-    if (staging) idMatch = Number(user.id) === 2
+  const hasId = Object.prototype.hasOwnProperty.call(user, 'id') && user.id !== null && user.id !== ''
+  if (hasId) {
+    if (staging) {
+      // Explicit policies accept JSON integers and canonical decimal ID strings,
+      // never coercible arrays, booleans, hex/exponent strings or unsafe IDs.
+      const validId = (typeof user.id === 'number' || (typeof user.id === 'string' && /^[1-9]\d*$/.test(user.id)))
+        && Number.isSafeInteger(Number(user.id)) && Number(user.id) > 0
+      idMatch = (!policy.explicit || validId) && Number(user.id) === policy.value
+    }
     else idMatch = true // localhost/disposable: no staging id constraint
   } else {
-    idMatch = staging ? null : null
+    // Legacy default keeps missing-ID compatibility on staging; an explicit
+    // dedicated policy requires an actual matching response id.
+    idMatch = staging && policy.explicit ? false : null
   }
   let reasonCode = null
   if (!emailMatch) reasonCode = 'identity-email'
   else if (!roleLearner) reasonCode = 'identity-role'
   else if (staging && idMatch === false) reasonCode = 'identity-id'
   const ok = emailMatch && roleLearner && !(staging && idMatch === false)
-  // On staging, if id is available it must match; if unavailable, email+role still prove the test identity.
+  // On staging, a legacy (default) missing id is tolerated for compatibility;
+  // explicit dedicated policies and any present id must match.
   return { source: 'none', emailMatch, roleLearner, idMatch, ok, reasonCode: ok ? null : (reasonCode || 'identity-unverified') }
 }
 
-async function readUsersMeIdentity(requestContext, baseOrigin, expectedEmail) {
+async function readUsersMeIdentity(requestContext, baseOrigin, expectedEmail, expectedLearnerId) {
   try {
     const meUrl = new URL('/api/users/me', baseOrigin).href
     // Safe GET resolver: validate before GET, no redirects auto.
@@ -1109,7 +1130,7 @@ async function readUsersMeIdentity(requestContext, baseOrigin, expectedEmail) {
     }
     let body = null
     try { body = await resolved.response.json() } catch { body = null }
-    const identity = evaluateLoginIdentity(body, expectedEmail, baseOrigin)
+    const identity = evaluateLoginIdentity(body, expectedEmail, baseOrigin, expectedLearnerId)
     if (identity.ok) identity.source = 'users-me'
     return identity
   } catch {
@@ -1132,7 +1153,7 @@ function isKnownRedirectAbortTransient(err, guardState) {
   return /ERR_ABORTED|ERR_FAILED|navigation interrupted/i.test(message)
 }
 
-async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState()) {
+async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState(), expectedLearnerId = undefined) {
   const diagnostics = createLoginDiagnostics()
   try {
     await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
@@ -1173,13 +1194,15 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
     // Inspect login JSON in memory only for boolean identity checks. Never
     // serialize JSON, token, name, email, or id values.
     diagnostics.stage = 'identity'
-    let identity = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false }
+    let identity = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false, reasonCode: 'identity-missing' }
     try {
       const body = postResponse && typeof postResponse.json === 'function' ? await postResponse.json() : null
-      identity = evaluateLoginIdentity(body, email, baseOrigin)
-      if (identity.ok) identity.source = 'login-json'
+      if (body != null) {
+        identity = evaluateLoginIdentity(body, email, baseOrigin, expectedLearnerId)
+        if (identity.ok) identity.source = 'login-json'
+      }
     } catch {
-      identity = { source: 'none', emailMatch: null, roleLearner: null, idMatch: null, ok: false }
+      // POST JSON unavailable; the /me fallback below still applies.
     }
 
     // The session cookie boolean is the only cookie fact exported. Check the
@@ -1197,9 +1220,12 @@ async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, 
 
     // If missing user JSON identity, establish it via approved same-origin GET
     // /api/users/me through the safe GET resolver (validate before GET, no redirects).
-    if (!identity.ok) {
-      const me = await readUsersMeIdentity(requestContext, baseOrigin, email)
-      if (me.ok) identity = me
+    // Prefer meaningful POST mismatch evidence over a missing /me fallback, but
+    // preserve failed /me reason/booleans when POST JSON was unavailable.
+    diagnostics.stage = 'identity'
+    const meaningfulMismatch = (value) => value && value.ok !== true && ['identity-email', 'identity-role', 'identity-id'].includes(String(value.reasonCode || ''))
+    if (!identity.ok && !meaningfulMismatch(identity)) {
+      identity = await readUsersMeIdentity(requestContext, baseOrigin, email, expectedLearnerId)
     }
     diagnostics.identitySource = identity.source
     diagnostics.identityEmailMatch = identity.emailMatch
@@ -1750,7 +1776,7 @@ function finalizeCaptures(captures) {
  * Isolated visual baseline case. Every context is closed in finally; the runner
  * closes the browser and writes qa-report.json/qa-log.txt after this returns.
  */
-async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials, observer = null }) {
+async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials, observer = null, expectedLearnerId = undefined }) {
   const scope = MODE
   const contexts = []
   let captures = []
@@ -1868,7 +1894,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           signedInStage = 'login-page'
           const loginPage = await inCtx.newPage()
           try {
-            diagnostics = await loginViaRealForm(loginPage, inCtx, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note, inState)
+            diagnostics = await loginViaRealForm(loginPage, inCtx, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note, inState, expectedLearnerId)
           } finally {
             await loginPage.close().catch(() => {})
           }
@@ -2055,6 +2081,7 @@ module.exports = {
   createLoginDiagnostics,
   noteLoginDiagnostics,
   isStagingOrigin,
+  normalizeExpectedLearnerId,
   evaluateLoginIdentity,
   readUsersMeIdentity,
   isKnownRedirectAbortTransient,

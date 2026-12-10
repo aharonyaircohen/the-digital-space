@@ -19,6 +19,7 @@ const POINTER_SCHEMA = 1
 const ALLOWLIST_SCHEMA = 1
 const KNOWN_DEBT_SCHEMA = 1
 const EXPECTED_CAPTURE_COUNT = 48
+const EXPECTED_LEARNER_ID = 6
 const EXIT_PASS = 0
 const EXIT_EXECUTION = 1
 const EXIT_REGRESSION = 2
@@ -589,11 +590,11 @@ function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, all
 
   const visualFailed = visualResults.filter((r) => r.status !== 'pass')
   const axeFailed = axeResults.filter((r) => r.status !== 'pass')
-  const incompleteNodes = []
+  const incompleteRuleObservations = []
   for (const r of axeResults) {
     for (const section of ['wcag', 'bestPractice']) {
       for (const rule of (r.incomplete && r.incomplete[section]) || []) {
-        incompleteNodes.push({ cell: r.cell, section, rule: rule.id, impact: rule.impact, nodes: (rule.nodes || []).length })
+        incompleteRuleObservations.push({ cell: r.cell, section, rule: rule.id, impact: rule.impact, nodes: (rule.nodes || []).length })
       }
     }
   }
@@ -609,9 +610,11 @@ function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, all
       visualFail: visualFailed.length,
       axePass: axeResults.filter((r) => r.status === 'pass').length,
       axeFail: axeFailed.length,
-      incompleteCount: incompleteNodes.length,
+      incompleteCount: incompleteRuleObservations.length,
+      incompleteRuleObservations: incompleteRuleObservations.length,
     },
-    incompleteNodes,
+    incompleteRuleObservations,
+    incompleteNodes: incompleteRuleObservations,
   }
 }
 
@@ -622,6 +625,16 @@ function writeJson(filePath, value) {
 
 function resultRecord(ok, name, detail, extra = {}) {
   return { ok, name, detail: String(detail || ''), ...extra }
+}
+
+function formatGateSummaryLines({ status, reason, visualPass, visualFail, cells, axePass, axeFail, incompleteRuleObservations, captureRecords, captureFailures }) {
+  return [
+    `CHI-9 gate: ${String(status).toUpperCase()}`,
+    `reason: ${reason}`,
+    `visual: ${visualPass}/${cells} pass, ${visualFail} fail`,
+    `axe: ${axePass}/${cells} pass, ${axeFail} fail, ${incompleteRuleObservations} incomplete rule observations`,
+    `captures: ${captureRecords} records, ${captureFailures} failures`,
+  ]
 }
 
 async function runGate(opts) {
@@ -735,6 +748,7 @@ async function runGate(opts) {
       target,
       email,
       password,
+      expectedLearnerId: EXPECTED_LEARNER_ID,
       observer: runAxeObserver,
     })
   } catch (err) {
@@ -816,13 +830,19 @@ async function runGate(opts) {
   }
 
   // Short human summary (counts only, no secrets/DOM/text).
-  const summaryLines = [
-    `CHI-9 gate: ${out.status.toUpperCase()}`,
-    `reason: ${out.reason}`,
-    `visual: ${evaluation.summary.visualPass}/${evaluation.summary.cells} pass, ${evaluation.summary.visualFail} fail`,
-    `axe: ${evaluation.summary.axePass}/${evaluation.summary.cells} pass, ${evaluation.summary.axeFail} fail, ${evaluation.summary.incompleteCount} incomplete nodes`,
-    `captures: ${rec.results.length} records, ${captureFailures.length} failures`,
-  ]
+  // "incomplete rule observations" counts rule observations (entries), not axe node/target count.
+  const summaryLines = formatGateSummaryLines({
+    status: out.status,
+    reason: out.reason,
+    visualPass: evaluation.summary.visualPass,
+    visualFail: evaluation.summary.visualFail,
+    cells: evaluation.summary.cells,
+    axePass: evaluation.summary.axePass,
+    axeFail: evaluation.summary.axeFail,
+    incompleteRuleObservations: evaluation.summary.incompleteRuleObservations ?? evaluation.summary.incompleteCount,
+    captureRecords: rec.results.length,
+    captureFailures: captureFailures.length,
+  })
   try { fs.writeFileSync(path.join(outDir, 'gate-summary.txt'), summaryLines.join('\n') + '\n') } catch {}
   return out
 }
@@ -836,7 +856,7 @@ async function main(argv = process.argv.slice(2)) {
     reason: report.reason,
     exitCode: report.exitCode,
     visual: report.summary ? { pass: report.summary.visualPass, fail: report.summary.visualFail, cells: report.summary.cells } : null,
-    axe: report.summary ? { pass: report.summary.axePass, fail: report.summary.axeFail, incomplete: report.summary.incompleteCount } : null,
+    axe: report.summary ? { pass: report.summary.axePass, fail: report.summary.axeFail, incomplete: report.summary.incompleteCount, incompleteRuleObservations: report.summary.incompleteRuleObservations ?? report.summary.incompleteCount } : null,
   }
   try {
     const outDir = checkLiveOrigin({ target: args.target || process.env.TARGET, baseUrl: args.baseUrl || args['base-url'] || process.env.BASE_URL }).ok && path.resolve(String(args.outDir || args['out-dir'] || process.env.OUT_DIR || ''))
@@ -852,6 +872,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   STAGING_ORIGIN,
   EXPECTED_CAPTURE_COUNT,
+  EXPECTED_LEARNER_ID,
   EXIT_PASS,
   EXIT_EXECUTION,
   EXIT_REGRESSION,
@@ -881,6 +902,7 @@ module.exports = {
   evaluateCandidate,
   loadAndValidateInputs,
   runAxeObserver,
+  formatGateSummaryLines,
   runGate,
   main,
 }
