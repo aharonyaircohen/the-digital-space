@@ -301,12 +301,15 @@ set -euo pipefail
 source /srv/ops/bin/opencode-writer/p3/job-tmp.sh
 # <validated-job-name> must match ^[A-Za-z0-9_-]{1,80}$ (example: "kod-kg-paths-job")
 ocw_job_tmp_init "<validated-job-name>"
-# ... existing wrapper logic using $JOB_TMP / $TMPDIR ...
+# Run managed children with signal forwarding and teardown before cleanup:
+ocw_job_tmp_run python3 /path/to/orchestrator.py
 # EXIT cleanup is chained: only the exact created directory is removed after guards
 # (nonempty, exact captured path, expected prefix /tmp/<name>-, directory, not symlink).
 ```
 
-Rules (must hold): each wrapper allocates its own dir via the helper; never glob/scan/delete outside the exact captured path; chain existing EXIT behavior and preserve exit status; INT/TERM should lead to EXIT cleanup after owned-child teardown in practice; nested wrappers get separate dirs; do not `exec` in a way that loses required shell cleanup. Persistent artifacts, patches, and handoff files must remain under explicit persistent paths (not inside the job `JOB_TMP`).
+Prior EXIT callbacks run once in a subshell with the original status, after scratch cleanup; they must not wait for wrapper children or require scratch contents. The managed child runner uses GNU `env --default-signal` (Linux/coreutils) so async children can receive SIGINT. It waits for the managed child to finish its own bounded teardown and preserves its nonzero exit status on signals; unmanaged generic children must implement their own bounded teardown.
+
+Rules (must hold): each wrapper allocates its own dir via the helper; never glob/scan/delete outside the exact captured path; chain existing EXIT behavior and preserve exit status; INT/TERM should lead to EXIT cleanup after owned-child teardown in practice; nested wrappers get separate dirs; do not `exec` in a way that loses required shell cleanup. Persistent artifacts, patches, and handoff files must remain under persistent paths (CLI artifacts default to the current working directory; use `--artifacts-parent` to override).
 
 ## Team rule (verbatim)
 

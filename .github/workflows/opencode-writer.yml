@@ -23,11 +23,14 @@ jobs:
         run: bash -n ops/opencode-writer/install.sh ops/opencode-writer/ocdev-writer ops/opencode-writer/p3/root-probe.sh
       - name: Maintained offline suites (stdlib, local Bash stubs)
         run: |
+          python3 ops/opencode-writer/tests/test_job_tmp.py
           python3 ops/opencode-writer/tests/test_patch_preservation.py
           python3 ops/opencode-writer/tests/test_ripgrep.py
           python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
       - name: P3 offline suites as root
-        run: sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
+        run: |
+          sudo env PYTHONDONTWRITEBYTECODE=1 python3 ops/opencode-writer/tests/test_job_tmp.py
+          sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
       - name: Existing VPS packaging harness against source
         run: |
           if [ -f /srv/ops/tests/test-ocdev-run-job-lock.sh ]; then

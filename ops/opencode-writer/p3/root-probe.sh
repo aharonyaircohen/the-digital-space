@@ -30,5 +30,5 @@ systemd-run --unit="$unit" --uid=ocdev --gid=ocdev \
  --collect --wait --pipe "${OCDEV_PROPERTIES[@]}" -p RuntimeMaxSec=25 -p TimeoutStopSec=3 \
  /usr/bin/env -i HOME=/home/ocdev USER=ocdev LOGNAME=ocdev \
  PATH=/home/ocdev/.opencode/bin:/usr/bin:/bin NO_COLOR=1 OCDEV_SANDBOX=1 \
- /bin/bash -lc 'source /srv/ops/bin/opencode-writer/p3/job-tmp.sh; ocw_job_tmp_init "$1"; /usr/bin/timeout --signal=TERM --kill-after=3 25 '"$cmd_str" -- "$unit" \
+ /bin/bash -c 'set -e; source /home/ocdev/bin/job-tmp.sh; ocw_job_tmp_init "$1"; ocw_job_tmp_run /usr/bin/timeout --signal=TERM --kill-after=3 25 '"$cmd_str" -- "$unit" \
  {packaging_lock_fd}>&- {clone_fd}>&-

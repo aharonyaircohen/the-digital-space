@@ -8,5 +8,5 @@ export GIT_CONFIG_GLOBAL=/home/ocdev/.gitconfig GIT_CONFIG_NOSYSTEM=1
 source "$(dirname -- "$(readlink -f -- "$0")")/job-tmp.sh"
 ocw_job_tmp_init "ocdev-job"
 rc=0
-python3 "$(dirname -- "$(readlink -f -- "$0")")/writer-supervisor.py" "$@" || rc=$?
+ocw_job_tmp_run python3 "$(dirname -- "$(readlink -f -- "$0")")/writer-supervisor.py" "$@" || rc=$?
 exit $rc
