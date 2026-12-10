@@ -1,7 +1,5 @@
-/* Payload-only fixed palette: preserve authored paints in both admin themes.
- * No marketing imports, global defaults, or color-scheme declarations. */
-html[data-theme="light"],
-html[data-theme="dark"] {
+/* Payload owns these roles; explicit light paints preserve the original contract. */
+html[data-theme="light"] {
   --admin-border: #ddd;
   --admin-error: #a4001d;
   --admin-muted: #666;
@@ -12,4 +10,24 @@ html[data-theme="dark"] {
   --admin-email-warning: #8a5a00;
   --admin-content-error: #a33;
   --admin-consent-warning: #9a6700;
+}
+
+html[data-theme="dark"] {
+  --admin-border: #789184;
+  --admin-error: #e08a6a;
+  --admin-muted: #b9c7b9;
+  --admin-preview-text-surface: #14231d;
+  --admin-preview-surface: #fff;
+  --admin-alert-surface: #261c1b;
+  --admin-alert-ink: #f6eddc;
+  --admin-email-warning: #f1b875;
+  --admin-content-error: var(--admin-error);
+  --admin-consent-warning: var(--admin-email-warning);
+  --admin-action: var(--admin-email-warning);
+}
+
+/* The learner logout control also renders in Payload's unauthorized shell.
+ * MUI owns this variant property; map only its dark text paint, not its states. */
+html[data-theme="dark"] .MuiButton-text.MuiButton-colorPrimary {
+  --variant-textColor: var(--admin-action);
 }

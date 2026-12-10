@@ -21,6 +21,7 @@ exports.mocks = {
 exports.entry = `import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FixtureContext } from '@payloadcms/ui'
+import { LogoutButton } from './app/(learner)/_components/session-actions'
 import { CopyEmailSet } from './app/(payload)/admin/_components/copy-email-set'
 import { CourseEmailPreviewView } from './app/(payload)/admin/_components/course-email-preview'
 import { EmailJobHeartbeatBanner } from './app/(payload)/admin/_components/email-job-heartbeat'
@@ -134,6 +135,7 @@ function Fixture() {
   return (
     <FixtureContext.Provider value={value}>
       <div key={scenario}>
+        <section data-fixture="logout"><LogoutButton /></section>
         <section data-fixture="heartbeat">
           <EmailJobHeartbeatBanner />
         </section>
