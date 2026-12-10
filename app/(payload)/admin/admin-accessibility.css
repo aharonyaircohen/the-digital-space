@@ -1,35 +1,22 @@
-/* KOD-117 admin accessibility: scoped styles only for the listed targets. */
-
-/* Unauthorized admin shell (learner redirected to unauthorized page) */
-.admin-unauthorized a {
+/* App-owned targets on the Payload dashboard and learner permission page only. */
+.admin-unauthorized > p > a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0.25rem 0.5rem;
-  box-sizing: border-box;
-}
-.admin-unauthorized .MuiButton-root {
   min-height: 44px;
   min-width: 44px;
   box-sizing: border-box;
 }
 
-/* Dashboard create links: scoped to dashboard surfaces.
-   Targets collection "create" entry points on the dashboard (hrefs under /admin/collections/*/create). */
-[class*="dashboard"] a[href*="/collections/"][href$="/create"],
-[class*="dashboard"] a[href*="/collections/"][href*="/create?"],
-[class*="dashboard"] a[href*="/collections/"][href*="/create#"],
-.dashboard a[href*="/collections/"][href$="/create"],
-.dashboard a[href*="/collections/"][href*="/create?"],
-.dashboard a[href*="/collections/"][href*="/create#"],
-#dashboard a[href*="/collections/"][href$="/create"],
-#dashboard a[href*="/collections/"][href*="/create?"],
-#dashboard a[href*="/collections/"][href*="/create#"] {
-  display: inline-flex;
-  align-items: center;
+.admin-unauthorized > .MuiButton-root {
   min-height: 44px;
   min-width: 44px;
-  padding: 0.25rem 0.5rem;
+  box-sizing: border-box;
+}
+
+/* CollectionCards renders the create action separately from the card-wide link.
+   Enlarge only that action; keep card layout and all link destinations intact. */
+.dashboard .card__actions a[href*="/collections/"][href$="/create"] {
+  min-height: 44px;
+  min-width: 44px;
   box-sizing: border-box;
 }

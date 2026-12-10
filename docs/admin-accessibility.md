@@ -18,7 +18,7 @@ All other admin pages and controls remain unchanged. No visible wording changes.
 - `app/(payload)/admin/importMap.js` (regenerated if components change; none changed in this iteration)
 - `app/(payload)/admin/admin-accessibility.css` (new, scoped)
 - `app/(payload)/admin/_components/dashboard-accessibility.tsx` (not added; no supported boundary proven)
-- QA/verification files per plan (`ops/qa/chi9-admin-accessibility.*`, `tests/admin-accessibility.test.mjs`) — **to be added/verified as part of test work**
+- QA/verification files per plan (`ops/qa/chi9-admin-accessibility.*`, `tests/admin-accessibility.test.mjs`) — actual staging browser/axe runner and gate/permission tests
 
 ## Supported API evidence (dashboard breadcrumb / ReactSelect)
 
@@ -46,3 +46,13 @@ Observed in the installed Payload 3.94.2 stack (per plan/discovery notes):
 ## Unavoidable new hidden strings
 
 Prefer reusing existing translations (e.g. `general:dashboard`) if a supported integration allows it. No new visible strings were added. Any unavoidable hidden-only string (if later enabled via a supported API) must be listed here before merge.
+
+## Running the regression
+
+Run `bash /srv/ops/qa/chi9-admin-accessibility.sh https://course-hub-private-preview.onrender.com OUTPUT` under the orchestrator's staging and packaging locks, outside the backup window. The reviewed scripts must be installed beside the existing QA helpers. Before installation the equivalent repository script can run beside the same versioned helpers. It requires the existing root-only staging QA credential files, Playwright/browser installation, and pinned axe-core 4.14.1 at `/srv/codex/projects/kod-q2-out/tools/node_modules/axe-core/axe.min.js`; unavailable dependencies fail rather than skip. No application dependency is added.
+
+This is an actual-component regression on the deployed application, not reproduced test markup. It audits both themes at 390/1280 with the established guarded browser context, shared safe navigation and identity validation. It verifies seven dashboard create links and two learner permission-page controls, their minimum 24px dimensions and keyboard reachability, actual theme and permission view. It never activates logout/create controls. Every full-document WCAG and best-practice violation/incomplete is retained. Any target-size finding fails even when axe chooses a generic selector such as `a`. Unit tests also cover false-green selectors, missing/disabled/unreachable controls, wrong views/themes, hostile origins, writes/redirect refusals and admin permissions.
+
+The JSON separates `targetChecksOk` (exit status for this implemented subset) from `fullAcceptance`. The latter remains false while the documented select label/indicator findings exist. No rule is disabled. Compare the same runner on the authorized base and deployed head to retain red/green evidence; failures caused by setup are not regression proof. The separate 60-cell audit checks all rules for new findings. The 48-cell capture comparison must additionally prove that every changed pixel lies within these controls' before/after footprints; the baseline pointer is not changed.
+
+No new hidden label string was added because those items remain blocked. The next decision is an upstream prop/component hook, an approved dependency upgrade that provides it, or a separately scoped dashboard replacement. This PR must not be presented as complete KOD-117 acceptance.

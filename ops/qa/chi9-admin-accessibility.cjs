@@ -1,327 +1,167 @@
 'use strict'
 const sanitizer = require('./log-sanitizer.cjs')
 if (require.main === module && sanitizer.launchCaptured(__filename)) return
-const { safeConsole: console } = sanitizer
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { chromium } = require('/srv/ops/qa/node_modules/playwright')
-const { chromiumLaunchOptions } = require('./browser-launch.cjs')
+const baseline = require('./visual-baseline.cjs')
 const { loadAdminCredentials, loginAdmin } = require('./visual-baseline-admin.cjs')
-
-const [baseUrlArg, outArg] = process.argv.slice(2)
-const baseUrl = String(baseUrlArg || process.env.BASE_URL || '').trim().replace(/\/+$/, '')
-const outDir = String(outArg || process.env.OUT_DIR || '').trim()
-if (!baseUrl || !outDir) throw Error('Expected baseUrl and output directory (args or BASE_URL/OUT_DIR)')
-const baseOrigin = new URL(baseUrl).origin
-const target = String(process.env.TARGET || 'staging').trim().toLowerCase()
-
-const AFFECTED_SELECTORS = [
-  '.admin-unauthorized a',
-  '.admin-unauthorized .MuiButton-root',
-  '[class*="dashboard"] a[href*="/collections/"][href$="/create"]',
-  '[class*="dashboard"] a[href*="/collections/"][href*="/create?"]',
-  '[class*="dashboard"] a[href*="/collections/"][href*="/create#"]',
-  '.dashboard a[href*="/collections/"][href$="/create"]',
-  '.dashboard a[href*="/collections/"][href*="/create?"]',
-  '.dashboard a[href*="/collections/"][href*="/create#"]',
-  '#dashboard a[href*="/collections/"][href$="/create"]',
-  '#dashboard a[href*="/collections/"][href*="/create?"]',
-  '#dashboard a[href*="/collections/"][href*="/create#"]',
-]
+const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
-const BEST_PRACTICE_TAGS = ['best-practice']
+const AXE_SOURCE = '/srv/codex/projects/kod-q2-out/tools/node_modules/axe-core/axe.min.js'
+// Use the actual DOM targets, never substrings of axe's generated selectors.
+const CREATE_SELECTOR = '.dashboard .card__actions a[href*="/collections/"][href$="/create"]'
+const ACCESS_SELECTOR = 'main > p > a, main > button.MuiButton-root'
 
-function checkRequest({ target: requestTarget, baseUrl: requestBase }) {
-  try {
-    const origin = new URL(requestBase).origin
-    const isLoopback = origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1') || origin.startsWith('http://[::1]')
-    if (requestTarget === 'staging') return { ok: origin === 'https://course-hub-private-preview.onrender.com' || isLoopback }
-    if (requestTarget === 'prod') return { ok: origin === 'https://my-breath.work' || isLoopback }
-    return { ok: isLoopback }
-  } catch {
-    return { ok: false }
-  }
+// The shared form helper intentionally pins the older matrix learner (id 2).
+// This supplemental regression must pin the separately provisioned learner 6.
+function learnerIdentity(body, expectedEmail) {
+  const user = body && body.user
+  return !!user && user.id === 6 && user.role === 'learner' && user.disabled === false &&
+    user.testUser === true && typeof user.email === 'string' && user.email.toLowerCase() === expectedEmail.toLowerCase()
 }
 
-async function navigateSafely(page, request, url, origin, scope, note) {
-  const check = checkRequest({ target, baseUrl: origin })
-  if (!check.ok) throw new Error('origin-refused')
-  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
-  const final = page.url()
-  if (new URL(final).origin !== origin) throw new Error('redirect-refused')
-  if (note) note(`[${scope}] navigated ${new URL(final).pathname} status=${response ? response.status() : 'none'}`)
-  return response
-}
-
-async function requestWithSafeRedirects(request, url, origin) {
-  const check = checkRequest({ target, baseUrl: origin })
-  if (!check.ok) return { ok: false, reason: 'origin-refused' }
-  let current = url
-  for (let i = 0; i < 5; i += 1) {
-    const response = await request.get(current, { maxRedirects: 0, timeout: 30000 })
-    const status = response.status()
-    const location = response.headers().location
-    if (status >= 300 && status < 400 && location) {
-      const next = new URL(location, current)
-      if (next.origin !== origin) return { ok: false, reason: 'redirect-refused' }
-      current = next.toString()
-      continue
-    }
-    return { ok: true, status, url: current, response }
-  }
-  return { ok: false, reason: 'redirect-limit' }
-}
-
-function readAxeSource() {
-  const candidates = [
-    process.env.AXE_CORE_PATH,
-    '/srv/ops/qa/node_modules/axe-core/axe.min.js',
-    '/srv/ops/qa/node_modules/axe-core/axe.js',
-  ].filter(Boolean)
-  for (const candidate of candidates) {
+async function loginTestLearner(page, ctx, origin, email, password, scope) {
+  await baseline.navigateSafely(page, ctx.request, origin + '/login', origin, scope, () => {})
+  const status = await page.evaluate(async ({ email, password }) => {
     try {
-      if (fs.existsSync(candidate)) return fs.readFileSync(candidate, 'utf8')
-    } catch {
-      // try next candidate
-    }
+      const response = await fetch('/api/users/login', { method: 'POST', credentials: 'same-origin',
+        redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      return response.status
+    } catch { return 0 }
+  }, { email, password })
+  assert.equal(status, 200, 'learner-login-refused')
+  const me = await baseline.requestWithSafeRedirects(ctx.request, origin + '/api/users/me', origin)
+  assert(me.ok && me.status === 200 && me.url === origin + '/api/users/me', 'learner-identity-refused')
+  assert(learnerIdentity(await me.response.json(), email), 'learner-identity-refused')
+}
+
+function checkCell(cell) {
+  const reasons = []
+  if (cell.status !== 200 || cell.finalPath !== (cell.kind === 'admin' ? '/admin' : '/admin/unauthorized')) reasons.push('wrong-route')
+  if (cell.appliedTheme !== cell.theme) reasons.push('wrong-theme')
+  if (cell.controls.length !== (cell.kind === 'admin' ? 7 : 2)) reasons.push('missing-controls')
+  if (!cell.permissionOk) reasons.push('wrong-permission-view')
+  if (cell.controls.some(c => c.width < 24 || c.height < 24 || c.disabled)) reasons.push('target-geometry')
+  if (cell.controls.some(c => !c.keyboardReachable)) reasons.push('keyboard-unreachable')
+  // Full-document rule results include all targets even if axe chooses 'a' or
+  // an aria-label selector. Known select defects remain separately reported.
+  for (const section of ['wcag', 'bestPractice']) {
+    if (cell[section].violations.some(v => v.id === 'target-size')) reasons.push('axe-target-size')
+    if (cell[section].incomplete.some(v => v.id === 'target-size')) reasons.push('axe-target-size-incomplete')
   }
-  try {
-    const resolved = require.resolve('axe-core/axe.min.js', { paths: ['/srv/ops/qa/node_modules', process.cwd()] })
-    return fs.readFileSync(resolved, 'utf8')
-  } catch {
-    // fall through
-  }
-  try {
-    const resolved = require.resolve('axe-core/axe.js', { paths: ['/srv/ops/qa/node_modules', process.cwd()] })
-    return fs.readFileSync(resolved, 'utf8')
-  } catch {
-    // fall through
-  }
-  throw new Error('axe-core 4.14.1 not found (set AXE_CORE_PATH or install axe-core)')
+  return [...new Set(reasons)]
 }
 
-function summarizeViolations(violations) {
-  return (violations || []).map((v) => ({
-    id: v.id,
-    impact: v.impact || null,
-    tags: (v.tags || []).filter((tag) => WCAG_TAGS.includes(tag) || BEST_PRACTICE_TAGS.includes(tag)),
-    nodeCount: Array.isArray(v.nodes) ? v.nodes.length : 0,
-    nodes: (v.nodes || []).map((node) => ({
-      target: Array.isArray(node.target) ? node.target.map(String) : [],
-      html: typeof node.html === 'string' ? node.html.replace(/\s+/g, ' ').slice(0, 160) : '',
-      failureSummary: typeof node.failureSummary === 'string' ? node.failureSummary.replace(/\s+/g, ' ').slice(0, 240) : '',
-    })),
-  }))
+function summarizeAxe(result) {
+  const trim = rule => ({ id: rule.id, impact: rule.impact,
+    nodes: rule.nodes.map(node => ({ target: node.target, impact: node.impact })) })
+  return { violations: result.violations.map(trim), incomplete: result.incomplete.map(trim) }
 }
 
-function nodeMatchesAffected(targets) {
-  return (targets || []).some((target) => {
-    const t = String(target)
-    if (t.includes('admin-unauthorized')) return true
-    if (t.includes('/collections/') && t.includes('/create')) return true
-    return false
-  })
-}
-
-function affectedSeriousCritical(violations) {
-  return (violations || []).flatMap((v) => {
-    if (!['serious', 'critical'].includes(v.impact)) return []
-    const nodes = (v.nodes || []).filter((node) => nodeMatchesAffected(node.target))
-    if (!nodes.length) return []
-    return [{ id: v.id, impact: v.impact, nodeCount: nodes.length, targets: nodes.map((n) => n.target) }]
-  })
-}
-
-async function runAxe(page, tags) {
-  return page.evaluate(async ({ runTags }) => {
-    if (!window.axe) throw new Error('axe-core not loaded')
-    const result = await window.axe.run(document, {
-      runOnly: { type: 'tag', values: runTags },
-      resultTypes: ['violations'],
+async function audit(page) {
+  await page.addScriptTag({ path: AXE_SOURCE })
+  const result = await page.evaluate(async tags => {
+    if (window.axe.version !== '4.14.1') throw Error('axe-version-mismatch')
+    const run = values => window.axe.run(document, {
+      resultTypes: ['violations', 'incomplete'], runOnly: { type: 'tag', values },
     })
-    return { violations: result.violations }
-  }, { runTags: tags })
+    const wcag = await run(tags), bestPractice = await run(['best-practice'])
+    return { wcag, bestPractice }
+  }, WCAG_TAGS)
+  await page.evaluate(() => { delete window.axe })
+  return { wcag: summarizeAxe(result.wcag), bestPractice: summarizeAxe(result.bestPractice) }
 }
 
-async function installAxe(page, axeSource) {
-  await page.addScriptTag({ content: axeSource })
-  const loaded = await page.evaluate(() => !!(window.axe && window.axe.run))
-  if (!loaded) throw new Error('axe-core failed to initialize')
-}
-
-async function loginLearner(ctx, email, password, scope) {
-  const page = await ctx.newPage()
-  try {
-    await navigateSafely(page, ctx.request, baseOrigin + '/login', baseOrigin, scope, (msg) => console.log(msg))
-    const status = await page.evaluate(async ({ emailValue, passwordValue }) => {
-      try {
-        const response = await fetch('/api/users/login', {
-          method: 'POST',
-          credentials: 'same-origin',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: emailValue, password: passwordValue }),
-        })
-        return response.status
-      } catch {
-        return 0
-      }
-    }, { emailValue: email, passwordValue: password })
-    if (status !== 200) throw new Error('learner-login-refused')
-    const result = await requestWithSafeRedirects(ctx.request, baseOrigin + '/api/users/me', baseOrigin)
-    if (!result.ok || result.status !== 200) throw new Error('learner-identity-refused')
-    const body = await result.response.json().catch(() => null)
-    const user = body && body.user
-    if (!user || String(user.email || '').toLowerCase() !== String(email).toLowerCase() || user.role !== 'learner') {
-      throw new Error('learner-identity-refused')
-    }
-  } catch (error) {
-    if (error && typeof error.message === 'string' && (error.message === 'learner-login-refused' || error.message === 'learner-identity-refused')) throw error
-    throw new Error('learner-login-refused')
-  } finally {
-    await page.close().catch(() => {})
-  }
-}
-
-async function auditPage({ browser, width, route, name, setupContext, axeSource }) {
-  const context = await browser.newContext({
-    viewport: { width, height: 900 },
-    colorScheme: 'light',
-    reducedMotion: 'reduce',
-    locale: 'he-IL',
-    timezoneId: 'UTC',
-  })
-  const failures = []
-  try {
-    const page = await context.newPage()
-    page.on('pageerror', (error) => failures.push(String(error && error.message ? error.message : error)))
-    await setupContext(context, page)
-    await navigateSafely(page, context.request, baseOrigin + route, baseOrigin, name, (msg) => console.log(msg))
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(500)
-    await installAxe(page, axeSource)
-
-    const wcag = await runAxe(page, WCAG_TAGS)
-    const bestPractice = await runAxe(page, BEST_PRACTICE_TAGS)
-    const wcagSummary = summarizeViolations(wcag.violations)
-    const bestPracticeSummary = summarizeViolations(bestPractice.violations)
-    const blocking = affectedSeriousCritical(wcag.violations)
-
-    return {
-      name,
-      route,
-      width,
-      wcagViolations: wcagSummary,
-      bestPracticeViolations: bestPracticeSummary,
-      wcagViolationCount: wcagSummary.reduce((n, v) => n + v.nodeCount, 0),
-      bestPracticeViolationCount: bestPracticeSummary.reduce((n, v) => n + v.nodeCount, 0),
-      blockingAffectedSeriousCritical: blocking,
-      pageErrors: failures.map((f) => f.replace(/\s+/g, ' ').slice(0, 200)),
-    }
-  } finally {
-    await context.close()
-  }
-}
-
-async function main() {
-  fs.mkdirSync(outDir, { recursive: true })
-  const axeSource = readAxeSource()
-  const axeVersionMatch = axeSource.match(/axe\.v?(\d+\.\d+\.\d+)/) || axeSource.match(/"version":"(\d+\.\d+\.\d+)"/)
-  const axeVersion = axeVersionMatch ? axeVersionMatch[1] : 'unknown'
-  assert.equal(axeVersion, '4.14.1', `pinned axe-core 4.14.1 required, found ${axeVersion}`)
-
-  const learnerEmail = String(process.env.TEST_USER_EMAIL || '').trim()
-  const learnerPassword = String(process.env.TEST_USER_PASSWORD || '')
-  if (!learnerEmail || !learnerPassword) throw new Error('Missing TEST_USER_EMAIL/TEST_USER_PASSWORD for learner unauthorized-page audit')
-
-  const adminCredentials = loadAdminCredentials({
-    target,
-    baseUrl,
-    checkRequest,
-  })
-  if (!adminCredentials.ok) throw new Error(`admin-credentials-unavailable:${adminCredentials.reason || 'unknown'}`)
-
-  const browser = await chromium.launch(chromiumLaunchOptions())
-  const results = []
-  try {
-    for (const width of [390, 1280]) {
-      // Unauthorized learner page (affected: .admin-unauthorized link/button)
-      results.push(await auditPage({
-        browser,
-        width,
-        route: '/admin/unauthorized',
-        name: `unauthorized-${width}`,
-        axeSource,
-        setupContext: async (context) => {
-          await loginLearner(context, learnerEmail, learnerPassword, `unauthorized-${width}`)
-        },
-      }))
-
-      // Admin dashboard (affected: dashboard create links)
-      results.push(await auditPage({
-        browser,
-        width,
-        route: '/admin',
-        name: `dashboard-${width}`,
-        axeSource,
-        setupContext: async (context) => {
-          await loginAdmin({
-            ctx: context,
-            baseOrigin,
-            credentials: adminCredentials,
-            checkRequest,
-            navigateSafely,
-            requestWithSafeRedirects,
-            scope: `dashboard-${width}`,
-            note: (msg) => console.log(msg),
-          })
-        },
-      }))
-    }
-  } finally {
-    await browser.close()
-  }
-
-  const blocking = results.flatMap((r) => r.blockingAffectedSeriousCritical.map((b) => ({ page: r.name, route: r.route, width: r.width, ...b })))
-  const summary = {
-    target,
-    baseOrigin,
-    widths: [390, 1280],
-    axeVersion,
-    wcagTags: WCAG_TAGS,
-    bestPracticeTags: BEST_PRACTICE_TAGS,
-    routes: [
-      { name: 'unauthorized-learner-page', route: '/admin/unauthorized' },
-      { name: 'admin-dashboard', route: '/admin' },
-    ],
-    affectedSelectors: AFFECTED_SELECTORS,
-    results,
-    blockingAffectedSeriousCritical: blocking,
-    ok: blocking.length === 0,
-  }
-
-  sanitizer.writeTextFile(path.join(outDir, 'admin-accessibility.json'), JSON.stringify(summary, null, 2))
-  console.log(JSON.stringify({
-    ok: summary.ok,
-    axeVersion,
-    widths: summary.widths,
-    routes: summary.routes.map((r) => r.route),
-    blockingAffectedSeriousCritical: blocking.map((b) => ({ page: b.page, id: b.id, impact: b.impact, nodeCount: b.nodeCount })),
-    wcagViolationRuleCounts: Object.fromEntries(results.map((r) => [r.name, r.wcagViolations.map((v) => ({ id: v.id, impact: v.impact, nodeCount: v.nodeCount }))])),
-    bestPracticeRuleCounts: Object.fromEntries(results.map((r) => [r.name, r.bestPracticeViolations.map((v) => ({ id: v.id, impact: v.impact, nodeCount: v.nodeCount }))])),
+async function inspectControls(page, kind) {
+  const selector = kind === 'admin' ? CREATE_SELECTOR : ACCESS_SELECTOR
+  const controls = await page.locator(selector).evaluateAll(elements => elements.map(el => {
+    const r = el.getBoundingClientRect()
+    return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height,
+      disabled: el.disabled === true, href: el.getAttribute('href'), keyboardReachable: false }
   }))
-
-  if (blocking.length > 0) {
-    console.error(`FAIL admin accessibility: ${blocking.length} serious/critical violation(s) in affected selectors`)
-    process.exitCode = 1
-    return
+  // Traverse without activating controls. Logout and create links are never clicked.
+  const reached = new Set()
+  for (let step = 0; step < 100 && reached.size < controls.length; step++) {
+    await page.keyboard.press('Tab')
+    const index = await page.locator(selector).evaluateAll(elements => elements.indexOf(document.activeElement))
+    if (index >= 0) reached.add(index)
   }
-  console.log('PASS admin accessibility: no serious/critical axe violations in affected selectors (WCAG 2.0/2.1/2.2 A/AA) at 390/1280')
+  return controls.map((control, index) => ({ ...control, keyboardReachable: reached.has(index) }))
 }
 
-main().catch((error) => {
-  console.error(String(error && error.message ? error.message : error))
+async function main(baseUrl, outDir) {
+  // Refuse all non-staging origins BEFORE reading credentials/loading a browser.
+  assert(baseline.checkRequest({ target: 'staging', baseUrl }).ok, 'staging-origin-required')
+  assert.equal(new URL(baseUrl).origin, baseline.STAGING_ORIGIN, 'exact-staging-origin-required')
+  assert.equal(new URL(baseUrl).pathname, '/', 'origin-only-required')
+  const email = process.env.TEST_USER_EMAIL, password = process.env.TEST_USER_PASSWORD
+  assert(email && password, 'learner-credentials-required')
+  assert(fs.existsSync(AXE_SOURCE), 'pinned-axe-core-required')
+  const admin = loadAdminCredentials({ target: 'staging', baseUrl, checkRequest: baseline.checkRequest })
+  assert(admin.ok, 'admin-credentials-refused')
+  const { chromium } = require('/srv/ops/qa/node_modules/playwright')
+  const { chromiumLaunchOptions } = require('./browser-launch.cjs')
+  fs.mkdirSync(outDir, { recursive: true })
+  const browser = await chromium.launch(chromiumLaunchOptions()), cells = []
+  try {
+    for (const viewport of baseline.VIEWPORTS) for (const theme of baseline.THEMES) for (const kind of ['learner', 'admin']) {
+      const scope = kind === 'admin' ? 'visual-baseline:admin:accessibility' : 'visual-baseline:accessibility'
+      const guard = baseline.createGuardState(), origin = baseline.STAGING_ORIGIN
+      const ctx = await baseline.initThemedContext(browser, viewport, theme, origin, origin, scope,
+        async () => {}, () => {}, require('./q2-focus-rings.cjs'), guard)
+      try {
+        const page = await ctx.newPage()
+        let sensitiveValues = [email]
+        if (kind === 'admin') {
+          const identity = await loginAdmin({ ctx, baseOrigin: origin, credentials: admin,
+            checkRequest: baseline.checkRequest, navigateSafely: baseline.navigateSafely,
+            requestWithSafeRedirects: baseline.requestWithSafeRedirects, scope, note: () => {} })
+          sensitiveValues = identity.sensitiveValues
+          const me = await baseline.requestWithSafeRedirects(ctx.request, origin + '/admin/api/users/me', origin)
+          assert(me.ok && me.status === 200 && (await me.response.json()).user?.id === 5, 'admin-fixture-refused')
+        } else {
+          await loginTestLearner(page, ctx, origin, email, password, scope)
+        }
+        const response = await baseline.navigateSafely(page, ctx.request, origin + '/admin', origin, scope, () => {})
+        await page.locator(kind === 'admin' ? '.dashboard' : 'main > p > a').waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        // Hydration enables the actual LogoutButton; never audit its initial disabled shell.
+        if (kind === 'learner') await page.waitForFunction(() => document.querySelector('main > button')?.disabled === false)
+        const snapshot = await baseline.snapshotPage(page, { expectedEmail: kind === 'admin' ? admin.email : email })
+        const controls = await inspectControls(page, kind)
+        const permissionOk = await page.evaluate(isAdmin => isAdmin
+          ? document.querySelectorAll('.dashboard').length === 1
+          : !document.querySelector('.dashboard') && document.querySelector('main > p > a')?.getAttribute('href') === '/learn', kind === 'admin')
+        const cell = { kind, width: viewport.width, theme, appliedTheme: snapshot.applied,
+          status: response.status(), finalPath: new URL(page.url()).pathname, permissionOk, controls,
+          ...(await audit(page)), guard: { blocked: guard.blocked, loginPosts: guard.loginPosts } }
+        cell.reasons = checkCell(cell)
+        cells.push(cell)
+        // Reset keyboard focus/scroll for consistent read-only captures.
+        await page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0) })
+        const shot = await captureMaskedScreenshot(page, { fullPage: true, sensitiveValues })
+        fs.writeFileSync(path.join(outDir, `${kind}-${viewport.width}-${theme}.png`), shot.bytes)
+      } finally { await ctx.close() }
+    }
+  } finally { await browser.close() }
+  assert.equal(cells.length, 8, 'incomplete-matrix')
+  const targetChecksOk = cells.every(cell => cell.reasons.length === 0)
+  const unresolved = cells.flatMap(cell => cell.wcag.violations
+    .filter(rule => ['serious', 'critical'].includes(rule.impact))
+    .map(rule => ({ kind: cell.kind, width: cell.width, theme: cell.theme, id: rule.id, impact: rule.impact, nodes: rule.nodes })))
+  const result = { axeVersion: '4.14.1', targetChecksOk, fullAcceptance: targetChecksOk && unresolved.length === 0, unresolved, cells }
+  sanitizer.writeJsonFile(path.join(outDir, 'admin-accessibility.json'), result)
+  sanitizer.safeConsole.log(JSON.stringify({ targetChecksOk, fullAcceptance: result.fullAcceptance, cells: cells.length,
+    failedCells: cells.filter(c => c.reasons.length).map(c => ({ kind: c.kind, width: c.width, theme: c.theme, reasons: c.reasons })), unresolvedRuleInstances: unresolved.length }))
+  // An implemented-target regression can pass while select defects are explicitly
+  // blocked. This is never reported as full acceptance; full 60-cell audit gates it.
+  if (!targetChecksOk) process.exitCode = 1
+}
+
+module.exports = { learnerIdentity, checkCell, summarizeAxe, CREATE_SELECTOR, ACCESS_SELECTOR, main }
+if (require.main === module) main(...process.argv.slice(2)).catch(error => {
+  sanitizer.safeConsole.error(JSON.stringify({ error: 'admin-accessibility-run-refused', reason: error.message, code: error.code }))
   process.exitCode = 1
 })
