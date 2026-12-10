@@ -276,6 +276,8 @@ Worked request (substitute actual SHA/times/paths):
 
    `write` performs the exact catalog/probe gate once and writes with the first
    answering model: configured Zen, then nvidia-free, then openrouter-free.
+   Write-time capacity failures advance through later catalog-present models
+   under the same 900-second deadline; other failures stop.
    It prints `artifacts=...`; inspect `result.json`, `probes.tsv`, `latest.patch`
    and status. Retain failures; do not repeat a capped chain. Box writes directly
    into that fresh worktree and also snapshots a patch. **Do not reapply** that
@@ -349,3 +351,10 @@ Worked request (substitute actual SHA/times/paths):
    providers/keys, Ollama or Google sign-in; never open a Google sign-in. No
    Chrome ports 9222/9223. No production/main, sends, deletions or fixture resets.
    On failure send only the short failure result using step 6, retain artifacts.
+
+The 900-second model budget is never renewed by fallback. Final stop and patch
+preservation still run after a timeout; Box Git collection shares one bounded
+eight-second safety epilogue. Retry preparation uses remaining chain time and
+is skipped when there is no next candidate. Raw sandbox status remains the
+ownership gate; only presentation is filtered. Untracked protocol files survive
+sandbox cleanup, and changed tracked protocol files block its reset.

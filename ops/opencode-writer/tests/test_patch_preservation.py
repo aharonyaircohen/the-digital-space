@@ -284,6 +284,28 @@ class PatchPreservation(Fixture):
         finally:
             self.killpg(child, signal.SIGKILL)
 
+    def test_handoff_file_in_unowned_tree_blocks_setup_and_stays_in_place(self):
+        protocol = self.repo / 'WRITER-RESULT.json'
+        protocol.write_text('model-result')
+        self.write_stub('exit 0')
+        self.write_runner()
+        child = self.start('guard-unowned')
+        self.assertNotEqual(child.wait(timeout=10), 0)
+        self.assertEqual(protocol.read_text(), 'model-result')
+
+    def test_owned_handoff_files_survive_next_setup(self):
+        self.write_stub("mkdir -p nested; printf guard > nested/WRITER-RESULT.json; printf request > WRITER-REQUEST.json")
+        self.write_runner()
+        first = self.start('guard-first')
+        self.assertEqual(first.wait(timeout=10), 0)
+        self.write_stub('exit 0')
+        second = self.start('guard-second')
+        self.assertEqual(second.wait(timeout=10), 0)
+        self.assertEqual((self.repo / 'nested/WRITER-RESULT.json').read_text(), 'guard')
+        self.assertEqual((self.repo / 'WRITER-REQUEST.json').read_text(), 'request')
+        self.assertNotIn(b'WRITER-', (self.home / 'out/guard-second/latest.patch').read_bytes())
+        self.assertNotIn(b'?? WRITER-', (self.home / 'out/guard-second/status-after.txt').read_bytes())
+
     def test_normal_exit_preserves_patch_without_touching_real_index(self):
         self.write_stub(EDIT_BODY)  # writer edits and exits normally
         child = self.start('first')

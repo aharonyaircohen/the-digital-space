@@ -19,8 +19,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 DEFAULT_SOURCE = HERE.parents[1]
-SOURCE = DEFAULT_SOURCE
-sys.path.insert(0, str(SOURCE / 'p3'))
+SOURCE = Path(os.environ.get('WRITER_SOURCE', DEFAULT_SOURCE))
+if len(sys.argv) > 1 and Path(sys.argv[1]).is_dir():
+    SOURCE = Path(sys.argv.pop(1)).resolve()
+# Policy assertions use the candidate helper; behavioral fixtures execute SOURCE.
+sys.path.insert(0, str(DEFAULT_SOURCE / 'p3'))
 from write_policy import classify_failure, filter_patch_bytes, filter_status_bytes, is_capacity_failure
 
 
@@ -124,8 +127,10 @@ for rel in w.get('remove',[]):
 msg=w.get('stdout','')
 err=w.get('stderr','')
 rc=int(w.get('rc',0))
-if msg: print(msg)
-if err: print(err, file=sys.stderr)
+if msg: print(msg, flush=True)
+if err: print(err, file=sys.stderr, flush=True)
+import time
+time.sleep(w.get('sleep', 0))
 raise SystemExit(rc)
 PY
 """
@@ -297,6 +302,88 @@ class WriterRetryTests(RetryFixture):
         self.assertEqual((self.repo / 'tracked.txt').read_text(), 'before\n')
 
 
+    def test_several_capacity_failures_then_success(self):
+        models = ['opencode/hy4-flash-free', 'opencode/subq-savant-1.4-free', 'opencode/big-pickle']
+        self.set_behavior({'catalog': models, 'write': {
+            models[0]: {'rc': 1, 'stderr': 'HTTP 429', 'files': {'first.txt': 'first\n'}},
+            models[1]: {'rc': 1, 'stderr': 'provider overloaded', 'files': {'second.txt': 'second\n'}},
+            models[2]: {'files': {'tracked.txt': 'accepted\n'}}}})
+        self.install_stateful_stub()
+        result, directory = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        meta = json.loads((directory / 'result.json').read_text())
+        self.assertEqual([a['model'] for a in meta['attempts']], models)
+        self.assertEqual((self.repo / 'tracked.txt').read_text(), 'accepted\n')
+        self.assertFalse((self.repo / 'first.txt').exists())
+        self.assertFalse((self.repo / 'second.txt').exists())
+        self.assertIn(b'first', (directory / meta['attempts'][0]['patchArtifact']).read_bytes())
+        self.assertIn(b'second', (directory / meta['attempts'][1]['patchArtifact']).read_bytes())
+
+    def test_all_capacity_failures_retain_earlier_partial_after_empty(self):
+        models = ['opencode/hy4-flash-free', 'opencode/subq-savant-1.4-free', 'opencode/big-pickle']
+        self.set_behavior({'catalog': models, 'write': {
+            models[0]: {'rc': 1, 'stderr': 'HTTP 429', 'files': {'partial.bin': 'base64:AAECAw=='}},
+            models[1]: {'rc': 1, 'stderr': 'quota exceeded'},
+            models[2]: {'rc': 1, 'stderr': 'at capacity'}}})
+        self.install_stateful_stub()
+        result, directory = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        meta = json.loads((directory / 'result.json').read_text())
+        self.assertEqual([a['model'] for a in meta['attempts']], models)
+        first = directory / meta['attempts'][0]['patchArtifact']
+        self.assertGreater(first.stat().st_size, 0)
+        self.assertEqual((directory / 'latest.patch').read_bytes(), first.read_bytes())
+        self.assertEqual(meta['attempts'][1]['patchBytes'], 0)
+        self.assertEqual(meta['attempts'][2]['patchBytes'], 0)
+
+    def test_zero_exit_capacity_event_without_patch_falls_through(self):
+        models = ['opencode/hy4-flash-free', 'opencode/subq-savant-1.4-free']
+        self.set_behavior({'catalog': models, 'write': {
+            models[0]: {'stdout': '{"type":"error","error":{"message":"HTTP 429"}}'},
+            models[1]: {'files': {'tracked.txt': 'success\n'}}}})
+        self.install_stateful_stub()
+        result, directory = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        meta = json.loads((directory / 'result.json').read_text())
+        self.assertEqual(meta['selected_written'], models[1])
+
+    def test_later_timeout_preserves_earlier_and_current_patches(self):
+        models = ['opencode/hy4-flash-free', 'opencode/subq-savant-1.4-free']
+        self.set_behavior({'catalog': models, 'write': {
+            models[0]: {'rc': 1, 'stderr': 'HTTP 429', 'files': {'first.txt': 'first\n'}},
+            models[1]: {'sleep': 5, 'files': {'second.txt': 'second\n'}}}})
+        self.install_stateful_stub()
+        result, directory = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        meta = json.loads((directory / 'result.json').read_text())
+        self.assertEqual(len(meta['attempts']), 2)
+        self.assertEqual(meta['attempts'][1]['failureClass'], 'timeout')
+        self.assertIn(b'first', (directory / meta['attempts'][0]['patchArtifact']).read_bytes())
+        self.assertIn(b'second', (directory / meta['attempts'][1]['patchArtifact']).read_bytes())
+        self.assertIn(b'second', (directory / 'latest.patch').read_bytes())
+
+    def test_tracked_staged_and_quoted_handoff_files_excluded(self):
+        # Guard both tracked changes and nested C-quoted names, without deleting.
+        for name in ['WRITER-RESULT.json', 'odd\tname/WRITER-REQUEST.json']:
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text('before')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'guard fixture')
+        model = 'opencode/hy4-flash-free'
+        self.set_behavior({'catalog': [model], 'write': {model: {'files': {
+            'tracked.txt': 'after\n', 'WRITER-RESULT.json': 'model-result',
+            'odd\tname/WRITER-REQUEST.json': 'model-request'}}}})
+        self.install_stateful_stub()
+        result, directory = self.invoke()
+        self.assertEqual(result.returncode, 0)
+        patch = (directory / 'latest.patch').read_bytes()
+        self.assertNotIn(b'WRITER-', patch)
+        self.assertNotIn('WRITER-', (directory / 'status-after.txt').read_text())
+        self.assertEqual((self.repo / 'WRITER-RESULT.json').read_text(), 'model-result')
+
+
+
 class PolicyTests(unittest.TestCase):
     def test_capacity_classifier_phrases_and_precedence(self):
         cases = [
@@ -330,6 +417,19 @@ class PolicyTests(unittest.TestCase):
         cls = classify_failure(reason='exit', exit_code=0, stdout_bytes=b'', stderr_bytes=b'',
                                collection_ok=True, patch_valid=True, patch_empty=False)
         self.assertEqual(cls, 'ok')
+
+    def test_literal_diff_content_is_preserved(self):
+        patch = (b'diff --git a/normal.txt b/normal.txt\n'
+                 b'--- a/normal.txt\n+++ b/normal.txt\n@@ -0,0 +1 @@\n'
+                 b'+diff --git a/WRITER-RESULT.json b/WRITER-RESULT.json\n')
+        self.assertEqual(filter_patch_bytes(patch), (patch, []))
+
+    def test_quoted_binary_guard_section_is_excluded(self):
+        patch = (b'diff --git "a/odd\\tname/WRITER-RESULT.json" "b/odd\\tname/WRITER-RESULT.json"\n'
+                 b'new file mode 100644\nGIT binary patch\nliteral 4\nLc${NkU|;|M00aO5\n\n')
+        filtered, excluded = filter_patch_bytes(patch)
+        self.assertEqual(filtered, b'')
+        self.assertTrue(excluded)
 
     def test_patch_and_status_filtering(self):
         status = b' M tracked.txt\n?? WRITER-RESULT.json\n?? nested/WRITER-REQUEST.json\n'

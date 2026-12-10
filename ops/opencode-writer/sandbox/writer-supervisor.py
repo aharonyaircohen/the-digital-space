@@ -192,20 +192,11 @@ class Supervisor:
 
     def inspect(self, end, interruptible=False):
         # Errors are exceptions, never an empty/clean status.
-        raw = self.git('status', '--porcelain', '--untracked-files=all', *HANDOFF_PATHSPECS,
+        # Ownership checks consume the full status, never presentation filtering.
+        raw = self.git('status', '--porcelain', '--untracked-files=all',
                        end=end, interruptible=interruptible)
-        filtered, excluded = filter_status_bytes(raw)
-        self.last_excluded_handoff = excluded
-        # Also capture full status for exclusion metadata without failing the job.
-        try:
-            full = self.git('status', '--porcelain', '--untracked-files=all',
-                            end=end, interruptible=interruptible)
-            _, full_excluded = filter_status_bytes(full)
-            if full_excluded:
-                self.last_excluded_handoff = full_excluded
-        except Exception:
-            pass
-        return filtered
+        _, self.last_excluded_handoff = filter_status_bytes(raw)
+        return raw
 
     def snapshot(self, target, end, interruptible=False):
         safe_directory(target.parent)
@@ -329,8 +320,18 @@ class Supervisor:
         # A retry must use the saved artifact, never snapshot setup's clean tree
         # over it. Failed publication leaves the still-owned worktree untouched.
         self.write_state('handoff:' + previous)
+        # Refuse a reset that could overwrite guarded tracked content. Untracked
+        # protocol files survive clean at every depth; checkout itself refuses
+        # an untracked collision. Keep the existing ownership/snapshot gates.
+        tracked = self.git('diff', '--name-only', 'HEAD', '--',
+                           '**/WRITER-RESULT.json', 'WRITER-RESULT.json',
+                           '**/WRITER-REQUEST.json', 'WRITER-REQUEST.json', end=end)
+        if tracked.strip():
+            raise Failure('guarded tracked handoff changes; refusing reset')
         # Dedicated disposable clone only. All previous edits were saved above.
-        for command in (('reset', '--hard'), ('clean', '-fdx'), ('checkout', '--detach', resolved)):
+        for command in (('reset', '--hard'),
+                        ('clean', '-fdx', '-e', 'WRITER-RESULT.json', '-e', 'WRITER-REQUEST.json'),
+                        ('checkout', '--detach', resolved)):
             if self.stop_signal:
                 raise Failure('stop requested during setup')
             self.git(*command, end=end, interruptible=True)
@@ -396,7 +397,7 @@ class Supervisor:
         if self.out:
             with (self.out / 'status-after.txt').open('ab') as handle:
                 handle.write(f'exit={rc}\nend={stamp()}\npatch_status={"failed" if self.patch_failed else "ok"}\n'.encode())
-                handle.write(status)
+                handle.write(filter_status_bytes(status)[0])
             try:
                 excluded = getattr(self, 'last_excluded_handoff', [])
                 if excluded:

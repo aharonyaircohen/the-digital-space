@@ -387,7 +387,7 @@ def install(expected, *, source=SOURCE, root=Path('/'), guard_fn=guard,
         tx.publish = publish
         old = b'' if entries[changelog]['absent'] else (backup / entries[changelog]['backup']).read_bytes()
         text = (f"## {stamp.isoformat()} — root orchestrator\n"
-                f"Installed KOD-113 writer after merge; bounded probes/writes and preservation.\n"
+                f"Installed reviewed portable writer after merge; capacity fallback and patch preservation.\n"
                 f"Source: {expected}\nBackup: {backup}\n"
                 f"Undo: follow source docs/rollback.md using {backup}/manifest.json; quarantine new files.\n\n")
         tx.replace(entries[changelog], text.encode() + old, mode=0o644)

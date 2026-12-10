@@ -13,26 +13,6 @@ HANDOFF_BASENAMES = frozenset({'WRITER-RESULT.json', 'WRITER-REQUEST.json'})
 HANDOFF_PATHSPECS = ('--', '.', ':(exclude,glob)**/WRITER-RESULT.json',
                      ':(exclude,glob)**/WRITER-REQUEST.json')
 
-_CAPACITY_PATTERNS = (
-    re.compile(r'\bhttp\s*429\b', re.I),
-    re.compile(r'\b429\b'),
-    re.compile(r'free\s+usage\s+exceeded', re.I),
-    re.compile(r'rate[\s_-]*limit', re.I),
-    re.compile(r'\bquota\b', re.I),
-    re.compile(r'at\s+capacity', re.I),
-    re.compile(r'\boverloaded\b', re.I),
-    re.compile(r'provider\s+(?:returned\s+)?503', re.I),
-    re.compile(r'\b503\b.*\b(provider|overload|capacity|unavailable)\b', re.I),
-    re.compile(r'\b(provider|overload|capacity|unavailable)\b.*\b503\b', re.I),
-)
-
-_LIFECYCLE_REASONS = frozenset({
-    'timeout', 'signal', 'teardown-failed', 'unit-not-quiescent',
-    'spawn-error', 'chain-deadline', 'snapshot-failed', 'collection-failed',
-    'invalid-patch', 'empty-patch', 'error-event', 'missing-catalog',
-    'nonzero-exit', 'invalid-answer',
-})
-
 
 def is_handoff_name(name: str) -> bool:
     """True when a repo-relative path is a guarded handoff protocol file."""
@@ -170,7 +150,10 @@ def _diff_section_paths(section: bytes) -> list[str]:
                 continue
             if token.startswith('b/') or token.startswith('a/'):
                 token = token[2:]
-            paths.append(normalize_git_path_token(token))
+            token = normalize_git_path_token(token)
+            if token.startswith(('a/', 'b/')):
+                token = token[2:]
+            paths.append(token)
         elif text.startswith('rename from ') or text.startswith('copy from '):
             paths.append(normalize_git_path_token(text.split(' ', 2)[2]))
         elif text.startswith('rename to ') or text.startswith('copy to '):
@@ -180,9 +163,10 @@ def _diff_section_paths(section: bytes) -> list[str]:
         payload = line[len('diff --git '):]
         parts = _split_diff_git_header(payload)
         for part in parts:
+            part = normalize_git_path_token(part)
             if part.startswith('a/') or part.startswith('b/'):
                 part = part[2:]
-            paths.append(normalize_git_path_token(part))
+            paths.append(part)
     return paths
 
 
@@ -226,38 +210,15 @@ def filter_patch_bytes(patch_bytes: bytes) -> tuple[bytes, list[str]]:
     """Remove diff sections touching handoff protocol files."""
     if not patch_bytes:
         return patch_bytes, []
-    marker = b'diff --git '
-    parts = []
-    # Preserve preamble if any (unlikely for git diff).
-    if patch_bytes.startswith(marker):
-        chunks = patch_bytes.split(marker)
-        for chunk in chunks[1:]:
-            parts.append(marker + chunk)
-    else:
-        idx = patch_bytes.find(b'\n' + marker)
-        if idx == -1:
-            # Unknown format; do not guess.
-            return patch_bytes, []
-        preamble = patch_bytes[:idx + 1]
-        rest = patch_bytes[idx + 1:]
-        chunks = rest.split(marker)
-        kept = [preamble]
-        excluded = []
-        for chunk in chunks[1:]:
-            section = marker + chunk
-            paths = _diff_section_paths(section)
-            if any(is_handoff_name(p) for p in paths):
-                excluded.extend([p for p in paths if is_handoff_name(p)])
-            else:
-                kept.append(section)
-        out = b''.join(kept)
-        return out, _dedupe(excluded)
-    kept = []
-    excluded = []
-    for section in parts:
-        paths = _diff_section_paths(section)
-        if any(is_handoff_name(p) for p in paths):
-            excluded.extend([p for p in paths if is_handoff_name(p)])
+    # Only actual Git section headers start at column zero. A hunk may contain
+    # the same literal text, and binary payloads must be retained byte for byte.
+    sections = re.split(br'(?m)(?=^diff --git )', patch_bytes)
+    kept, excluded = [], []
+    for section in sections:
+        paths = _diff_section_paths(section) if section.startswith(b'diff --git ') else []
+        guarded = [p for p in paths if is_handoff_name(p)]
+        if guarded:
+            excluded.extend(guarded)
         else:
             kept.append(section)
     return b''.join(kept), _dedupe(excluded)
@@ -327,16 +288,14 @@ def classify_failure(*, reason: str = 'exit', exit_code: int | None = None,
     # Determine error-event presence.
     error_event = has_error_event(stdout_bytes) if had_error_event is None else had_error_event
 
-    # Successful exit still needs semantic checks.
+    # Error events are failures even when OpenCode exits zero without edits.
+    if error_event:
+        return _capacity_match(stdout_bytes, stderr_bytes) or 'error-event'
     if reason == 'exit' and exit_code == 0:
         if not patch_valid:
             return 'invalid-patch'
         if patch_empty:
             return 'empty-patch'
-        if error_event:
-            # rc0 + error event is not a clean success; classify by content.
-            cap = _capacity_match(stdout_bytes, stderr_bytes)
-            return cap or 'error-event'
         return 'ok'
 
     # Non-zero / other failures: capacity only when it's not a lifecycle failure.

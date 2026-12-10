@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import os
+import signal
 import sys
 import tempfile
 import time
@@ -108,29 +109,9 @@ def _write_attempts(a, d, adapter, selected, deadline):
     final = None
     accepted = None
     last_partial = None
-    seen = set()
-    # Candidate order: selected first, then later profile models in original order.
-    candidates = []
-    for model in PROFILES[a.profile]:
-        if model == selected and model not in seen:
-            candidates.append(model)
-            seen.add(model)
-            break
-    for model in PROFILES[a.profile]:
-        if model in seen:
-            continue
-        candidates.append(model)
-        seen.add(model)
-    # But only keep selected and models after selected in original profile order,
-    # while allowing later models even if probe failed; skip missing-catalog.
-    ordered = []
-    found_selected = False
-    for model in PROFILES[a.profile]:
-        if model == selected:
-            found_selected = True
-        if found_selected:
-            ordered.append(model)
-    candidates = ordered
+    # Later probe failures are advisory; preserve the configured profile order.
+    chain = PROFILES[a.profile]
+    candidates = chain[chain.index(selected):]
 
     available = set(getattr(adapter, 'available_models', set()))
     if not available:
@@ -141,14 +122,14 @@ def _write_attempts(a, d, adapter, selected, deadline):
         if available is not None and model not in available:
             continue
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        if remaining <= 0 or getattr(a, 'stop_requested', False):
             # No attempt started after deadline.
             break
         patch_name = f'write-{len(attempts):02d}-{safe_artifact_name(model)}.patch'
         patch_path = d / patch_name
         status_path = d / f'write-{len(attempts):02d}-{safe_artifact_name(model)}.status.txt'
         result = adapter.write_attempt(model, remaining, patch_path=patch_path, status_path=status_path)
-        stdout = _read_bytes(d / 'writer.stdout')
+        stdout = _read_bytes(d / 'writer.stdout') + getattr(adapter, 'write_diagnostics', b'')
         stderr = _read_bytes(d / 'writer.stderr')
         patch_bytes = patch_path.stat().st_size if patch_path.is_file() else 0
         patch_is_valid = valid_patch(patch_path, d) if patch_bytes else False
@@ -178,8 +159,13 @@ def _write_attempts(a, d, adapter, selected, deadline):
         # Capacity failure only advances.
         if not is_capacity_failure(failure_class):
             break
-        # Prepare next attempt only after verified save.
-        if not adapter.prepare_next_attempt():
+        next_candidates = [m for m in candidates[index + 1:] if available is None or m in available]
+        if not next_candidates:
+            break
+        if time.monotonic() >= deadline or getattr(a, 'stop_requested', False):
+            break
+        # Preparation is destructive: require this attempt's verified save first.
+        if not patch_path.is_file() or not adapter.prepare_next_attempt():
             record['failureClass'] = 'collection-failed'
             final = ResultLike(result.rc, result.duration, 'snapshot-failed')
             break
@@ -220,6 +206,7 @@ def execute(a, d):
     started = time.monotonic()
     deadline = started + CHAIN_SECONDS
     adapter = Adapter(a, d)
+    adapter.deadline = deadline
     if a.command == 'write':
         if not a.prompt:
             raise ValueError('--prompt required')
@@ -291,7 +278,18 @@ def main():
     try:
         d = private_directory(a.artifacts_parent)
         print('artifacts=' + str(d), flush=True)
-        return execute(a, d)
+        # Defer stops during snapshot publication. The process runner supplies
+        # its own signal-aware child teardown while a model is running.
+        previous = {}
+        def stop_requested(_signum, _frame):
+            a.stop_requested = True
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous[sig] = signal.signal(sig, stop_requested)
+        try:
+            return execute(a, d)
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
     except (OSError, ValueError, KeyError) as exc:
         print(str(exc), file=sys.stderr)
         if d:

@@ -117,8 +117,8 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(result.rc, 7)
                 self.assertEqual(result.reason, 'exit')
                 self.assertTrue(self.adapter.collection_ok)
-                copied.assert_called_once()
-                self.assertEqual(copied.call_args.kwargs['expected_uid'], os.getuid())
+                self.assertTrue(any(c.args[0].name == 'status-after.txt' for c in copied.call_args_list))
+                self.assertTrue(all(c.kwargs['expected_uid'] == os.getuid() for c in copied.call_args_list))
 
     def test_probe_stop_failure_after_answer_cancels_future_calls_and_writer(self):
         self.args.command = 'write'

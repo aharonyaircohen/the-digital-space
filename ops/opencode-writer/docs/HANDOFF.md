@@ -129,3 +129,20 @@ the VPS job top level (`/root/kod-<job>/WRITER-RESULT.json`) after checking and
 pushing the branch. Kody inspects scope and stages only explicit allowed
 source/test/doc files; never protocol files or artifacts. The VPS wait/verify
 commands read only the top-level job directory and never fall back to clone files.
+
+
+## Write-time capacity fallback and artifacts
+
+`write` probes once, then starts with the first probe-OK model. A write-time
+capacity error advances to later catalog-present models in profile order,
+including later models with failed probes. Non-capacity and lifecycle failures
+stop. All attempts share the original 900-second deadline from before catalog;
+final stop/patch preservation still runs without renewing any model budget.
+Box snapshot collection has one bounded eight-second safety epilogue, and
+retry preparation uses only remaining chain time. Each attempt has a
+`write-NN-<model>.patch` plus bounded metadata in `result.json`. `latest.patch`
+is the accepted patch, or the last verified nonempty partial on failure.
+Verified saves precede restoration of the base; save failures stop retries.
+Both handoff basenames are excluded at every depth from patches/status, with
+`excludedHandoffFiles` metadata. Files remain on disk. The sandbox retains
+its full ownership checks; changed tracked handoff files block its reset.

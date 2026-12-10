@@ -5,8 +5,8 @@ import pwd
 import re
 import shutil
 import stat
-import subprocess
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -37,7 +37,7 @@ def read_mac_prompt(path):
     return raw.decode('utf-8')
 
 
-def copy_regular(source, target, *, expected_uid):
+def copy_regular(source, target, *, expected_uid, tail_bytes=None):
     source = Path(source).absolute()
     directory_fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -54,12 +54,22 @@ def copy_regular(source, target, *, expected_uid):
             raise ValueError('artifact is not regular')
         if metadata.st_uid != expected_uid:
             raise ValueError('artifact owner mismatch')
-        target.write_bytes(stream.read())
+        if tail_bytes is not None:
+            stream.seek(max(0, metadata.st_size - tail_bytes))
+            data = stream.read(tail_bytes)
+        else:
+            data = stream.read()
+        if target is None:
+            return data
+        target.write_bytes(data)
 
 
-def checked(command, directory, label, *, cwd=None, env=None):
+def checked(command, directory, label, *, cwd=None, env=None, deadline=None):
+    seconds = 8 if deadline is None else min(8, deadline - time.monotonic())
+    if seconds <= 0:
+        raise ValueError(f'{label} deadline exhausted')
     result = run(command, directory / (label + '.stdout'), directory / (label + '.stderr'),
-                 8, cwd=cwd, env=env)
+                 seconds, cwd=cwd, env=env)
     if result.rc:
         raise ValueError(f'{label} failed: {result.rc}')
     return (directory / (label + '.stdout')).read_bytes()
@@ -84,18 +94,18 @@ def _atomic_write_bytes(path, data):
         raise ValueError(f'atomic write verification failed: {path.name}')
 
 
-def _move_untracked_outside(root, quarantine, excluded_basenames):
+def _move_untracked_outside(root, quarantine, excluded_basenames, *, deadline):
     """Move untracked attempt files outside clone, preserving handoff files."""
     root = Path(root)
     quarantine = Path(quarantine)
     quarantine.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard', '-z'],
-                            cwd=root, capture_output=True, check=False)
-    if result.returncode != 0:
-        return False
-    for raw in result.stdout.split(b'\0'):
+    raw_paths = checked(['git', 'ls-files', '--others', '--exclude-standard', '-z'],
+                        quarantine, 'untracked', cwd=root, deadline=deadline)
+    for raw in raw_paths.split(b'\0'):
         if not raw:
             continue
+        if time.monotonic() >= deadline:
+            return False
         rel = os.fsdecode(raw)
         if Path(rel).name in excluded_basenames:
             continue
@@ -105,17 +115,6 @@ def _move_untracked_outside(root, quarantine, excluded_basenames):
         target = quarantine / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(source), str(target))
-    # Clean up now-empty dirs left by moves (but never remove root).
-    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
-        p = Path(dirpath)
-        if p == root:
-            continue
-        if p == root / '.git' or (root / '.git') in p.parents:
-            continue
-        try:
-            p.rmdir()
-        except OSError:
-            pass
     return True
 
 
@@ -211,6 +210,9 @@ class Adapter:
             self.root = root
             self._box_base = checked(['git', 'rev-parse', '--verify', a.sha + '^{commit}'],
                                      self.directory, 'base-resolve', cwd=self.root).decode().strip()
+            head = checked(['git', 'rev-parse', 'HEAD'], self.directory, 'head', cwd=self.root).decode().strip()
+            if head != self._box_base:
+                raise ValueError('worktree HEAD must match requested base')
             # Fail closed on dirty/unowned initial trees.
             status = checked(['git', 'status', '--porcelain=v1', '--untracked-files=all'],
                              self.directory, 'initial-status', cwd=self.root)
@@ -224,24 +226,24 @@ class Adapter:
         """Restore exact base for box retries after verified save. No git clean."""
         if self.args.profile != 'box':
             return True
-        if not self._box_base:
+        if not self._box_base or time.monotonic() >= getattr(self, 'deadline', float('inf')):
             return False
         d = self.directory
+        if not self.collection_ok or not getattr(self, 'saved_attempt', False):
+            return False
         try:
-            preserve = d / f'preserved-handoff-{self._attempt_index:02d}'
-            self._preserve_handoff_files(preserve)
-            # Restore tracked/staged changes exactly.
-            checked(['git', 'reset', '--hard', self._box_base], d, f'reset-{self._attempt_index:02d}', cwd=self.root)
-            # Move untracked non-handoff files outside clone.
+            preparation_end = min(getattr(self, 'deadline', float('inf')), time.monotonic() + 8)
+            # Quarantine untracked edits before restoring tracked paths: hard
+            # reset could otherwise remove an untracked obstruction. Guarded
+            # protocol files remain untouched in both the index and worktree.
             quarantine = d / f'quarantine-{self._attempt_index:02d}'
-            ok = _move_untracked_outside(self.root, quarantine, {'WRITER-RESULT.json', 'WRITER-REQUEST.json'})
-            if not ok:
+            if not _move_untracked_outside(self.root, quarantine, {'WRITER-RESULT.json', 'WRITER-REQUEST.json'}, deadline=preparation_end):
                 return False
-            # Restore preserved handoff files (tracked or untracked) exactly as they were.
-            self._restore_handoff_files(preserve)
+            checked(['git', 'restore', '--source=' + self._box_base, '--staged', '--worktree',
+                     *HANDOFF_PATHSPECS], d, f'reset-{self._attempt_index:02d}', cwd=self.root, deadline=preparation_end)
             # Verify tree is clean except allowed handoff files.
             status = checked(['git', 'status', '--porcelain=v1', '--untracked-files=all'],
-                             d, f'post-reset-status-{self._attempt_index:02d}', cwd=self.root)
+                             d, f'post-reset-status-{self._attempt_index:02d}', cwd=self.root, deadline=preparation_end)
             filtered, _ = filter_status_bytes(status)
             if filtered.strip():
                 (d / f'reset-verify-{self._attempt_index:02d}.txt').write_text(filtered.decode('utf-8', errors='replace'))
@@ -250,51 +252,6 @@ class Adapter:
         except ValueError as exc:
             (d / f'reset-error-{self._attempt_index:02d}.txt').write_text(str(exc))
             return False
-
-    def _preserve_handoff_files(self, preserve_dir):
-        root = Path(self.root)
-        preserve_dir = Path(preserve_dir)
-        manifest = []
-        # Find both tracked and untracked handoff files.
-        names = {'WRITER-RESULT.json', 'WRITER-REQUEST.json'}
-        seen = set()
-        for name in names:
-            # Use git ls-files to find tracked matches anywhere.
-            for cmd in (['git', 'ls-files', '-z', '--', f'**/{name}', name],
-                        ['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', f'**/{name}', name]):
-                result = subprocess.run(cmd, cwd=root, capture_output=True, check=False)
-                if result.returncode != 0:
-                    continue
-                for raw in result.stdout.split(b'\0'):
-                    if not raw:
-                        continue
-                    rel = os.fsdecode(raw)
-                    if rel in seen:
-                        continue
-                    src = root / rel
-                    if not src.is_file() or src.is_symlink():
-                        continue
-                    seen.add(rel)
-                    dest = preserve_dir / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, dest)
-                    manifest.append(rel)
-        (preserve_dir).mkdir(parents=True, exist_ok=True)
-        (preserve_dir / 'manifest.json').write_text(json.dumps(manifest))
-
-    def _restore_handoff_files(self, preserve_dir):
-        preserve_dir = Path(preserve_dir)
-        manifest_path = preserve_dir / 'manifest.json'
-        if not manifest_path.is_file():
-            return
-        manifest = json.loads(manifest_path.read_text())
-        for rel in manifest:
-            src = preserve_dir / rel
-            dest = Path(self.root) / rel
-            if not src.is_file():
-                continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
 
     def _save_patch_and_status(self, patch_bytes, status_bytes, patch_path, status_path):
         patch_bytes, excluded_patch = filter_patch_bytes(patch_bytes)
@@ -316,25 +273,32 @@ class Adapter:
     def write_attempt(self, model, remaining, *, patch_path, status_path):
         """Run one writer attempt and collect immutable artifacts."""
         self.collection_ok = True
+        self.saved_attempt = False
         self.last_excluded_handoff = []
         self._attempt_index += 1
+        self.write_diagnostics = b''
+        self.collected_patch = self.directory / f'collected-{self._attempt_index:02d}.patch'
+        self.collected_status = self.directory / f'collected-{self._attempt_index:02d}.status'
         result = self._write(model, remaining)
-        # _write sets collection_ok and may have written latest.patch/status-after.txt;
-        # we now save attempt-specific copies from the collected bytes.
+        # Collection uses distinct paths; earlier verified patches stay intact.
         try:
-            patch_bytes = (self.directory / 'latest.patch').read_bytes() if (self.directory / 'latest.patch').is_file() else b''
+            patch_bytes = self.collected_patch.read_bytes() if self.collected_patch.is_file() else b''
         except OSError:
             patch_bytes = b''
         try:
-            status_bytes = (self.directory / 'status-after.txt').read_bytes() if (self.directory / 'status-after.txt').is_file() else b''
+            status_bytes = self.collected_status.read_bytes() if self.collected_status.is_file() else b''
         except OSError:
             status_bytes = b''
         try:
             patch_bytes, status_bytes = self._save_patch_and_status(patch_bytes, status_bytes, patch_path, status_path)
+            self.saved_attempt = self.collection_ok
         except (OSError, ValueError) as exc:
             (self.directory / f'preserve-error-{self._attempt_index:02d}.txt').write_text(str(exc))
             self.collection_ok = False
-        # Preserve latest.patch as the current best candidate for inspection; cli will publish final.
+        if self.collection_ok:
+            _atomic_write_bytes(self.directory / 'status-after.txt', status_bytes)
+            if patch_bytes and valid_patch(Path(patch_path), self.directory):
+                _atomic_write_bytes(self.directory / 'latest.patch', patch_bytes)
         return result
 
     def write(self, model, remaining):
@@ -357,15 +321,26 @@ class Adapter:
             if result.reason in ('unit-not-quiescent', 'teardown-failed'):
                 self.collection_ok = False
                 return result
-            pull = run([ROOT_PULL, self.owned_job], d / 'latest.patch', d / 'pull.stderr', 8)
+            pull = run([ROOT_PULL, self.owned_job], self.collected_patch, d / 'pull.stderr', 8)
             (d / 'pull-exit.txt').write_text(str(pull.rc) + '\n')
             self.collection_ok = pull.rc == 0
             try:
                 copy_regular(Path('/home/ocdev/out') / self.owned_job / 'status-after.txt',
-                             d / 'status-after.txt', expected_uid=pwd.getpwnam('ocdev').pw_uid)
+                             self.collected_status, expected_uid=pwd.getpwnam('ocdev').pw_uid)
             except (OSError, ValueError) as exc:
                 (d / 'status-error.txt').write_text(str(exc))
                 self.collection_ok = False
+            try:
+                diagnostic = copy_regular(Path('/home/ocdev/out') / self.owned_job / 'job.log',
+                                          None, expected_uid=pwd.getpwnam('ocdev').pw_uid,
+                                          tail_bytes=1024 * 1024)
+                self.write_diagnostics = diagnostic if isinstance(diagnostic, bytes) else b''
+                excluded_file = d / f'excluded-{self._attempt_index:02d}.json'
+                copy_regular(Path('/home/ocdev/out') / self.owned_job / 'excluded-handoff.json',
+                             excluded_file, expected_uid=pwd.getpwnam('ocdev').pw_uid)
+                self.last_excluded_handoff = json.loads(excluded_file.read_text())['excludedHandoffFiles']
+            except (OSError, ValueError, KeyError):
+                pass
             # Filter handoff files from ocdev-collected artifacts.
             self._filter_collected_files()
             return result
@@ -382,7 +357,9 @@ class Adapter:
                 return result
             for name in ('latest.patch', 'status-after.txt'):
                 try:
-                    copy_regular(MAC_RUNNER.parent / 'out' / name, d / name, expected_uid=os.getuid())
+                    copy_regular(MAC_RUNNER.parent / 'out' / name,
+                                 self.collected_patch if name == 'latest.patch' else self.collected_status,
+                                 expected_uid=os.getuid())
                 except (OSError, ValueError) as exc:
                     (d / (name + '.error')).write_text(str(exc))
                     self.collection_ok = False
@@ -393,23 +370,25 @@ class Adapter:
                    a.prompt.read_text()]
         result = run(command, d / 'writer.stdout', d / 'writer.stderr', remaining, cwd=self.root, env=env)
         if result.reason == 'teardown-failed':
+            self.collection_ok = False
             return result  # Snapshot forbidden while a descendant can still mutate.
+        collection_end = time.monotonic() + 8
         # A separate, initially absent index; preserve real index and all binary bytes.
         index_dir = Path(tempfile.mkdtemp(prefix='index-', dir=d))
         env['GIT_INDEX_FILE'] = str(index_dir / 'index')
         try:
-            checked(['git', 'read-tree', 'HEAD'], d, f'read-tree-{self._attempt_index:02d}', cwd=self.root, env=env)
-            checked(['git', 'add', '-A', *HANDOFF_PATHSPECS], d, f'add-{self._attempt_index:02d}', cwd=self.root, env=env)
+            checked(['git', 'read-tree', 'HEAD'], d, f'read-tree-{self._attempt_index:02d}', cwd=self.root, env=env, deadline=collection_end)
+            checked(['git', 'add', '-A', *HANDOFF_PATHSPECS], d, f'add-{self._attempt_index:02d}', cwd=self.root, env=env, deadline=collection_end)
             patch = checked(['git', 'diff', '--cached', '--binary', 'HEAD', *HANDOFF_PATHSPECS],
-                            d, f'diff-{self._attempt_index:02d}', cwd=self.root, env=env)
-            (d / 'latest.patch').write_bytes(patch)
+                            d, f'diff-{self._attempt_index:02d}', cwd=self.root, env=env, deadline=collection_end)
+            _atomic_write_bytes(self.collected_patch, patch)
             status = checked(['git', 'status', '--porcelain=v1', '--untracked-files=all', *HANDOFF_PATHSPECS],
-                             d, f'status-{self._attempt_index:02d}', cwd=self.root)
+                             d, f'status-{self._attempt_index:02d}', cwd=self.root, deadline=collection_end)
             status_bytes, excluded = filter_status_bytes(status)
-            (d / 'status-after.txt').write_bytes(status_bytes)
+            _atomic_write_bytes(self.collected_status, status_bytes)
             # Also record excluded handoff files from full status for metadata.
             full_status = checked(['git', 'status', '--porcelain=v1', '--untracked-files=all'], d,
-                                  f'status-full-{self._attempt_index:02d}', cwd=self.root)
+                                  f'status-full-{self._attempt_index:02d}', cwd=self.root, deadline=collection_end)
             _, excluded_full = filter_status_bytes(full_status)
             self.last_excluded_handoff = excluded_full
         except ValueError as exc:
@@ -420,9 +399,8 @@ class Adapter:
     def _filter_collected_files(self):
         """Filter handoff files from already-collected patch/status artifacts."""
         d = self.directory
-        excluded = []
-        for name, filt in (('latest.patch', filter_patch_bytes), ('status-after.txt', filter_status_bytes)):
-            path = d / name
+        excluded = list(self.last_excluded_handoff)
+        for path, filt in ((self.collected_patch, filter_patch_bytes), (self.collected_status, filter_status_bytes)):
             if not path.is_file():
                 continue
             try:
