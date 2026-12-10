@@ -29,6 +29,17 @@ def fixture_validate(path):
             raise ValueError('unsafe fixture parent')
 
 
+def stat_metadata(st):
+    """Meaningful stat fields; excludes atime, which reads bump on strictatime mounts."""
+    return (st.st_mode, st.st_size, st.st_mtime_ns, st.st_ino, st.st_uid, st.st_gid)
+
+
+def sentinel_snapshot(path):
+    """File content plus atime-independent metadata for tamper comparisons."""
+    path = Path(path)
+    return (path.read_bytes(),) + stat_metadata(path.stat())
+
+
 class InstallerTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(tempfile.mkdtemp(prefix='kod-p3-install-'))
@@ -102,7 +113,7 @@ class InstallerTests(unittest.TestCase):
         sentinel.mkdir()
         outside = sentinel / 'runner'
         outside.write_bytes(b'sentinel')
-        before = outside.stat()
+        before = sentinel_snapshot(outside)
         tx = self.transaction()
         entry = tx.save(target)
         moved = self.base / 'original-bin'
@@ -127,7 +138,7 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(chowned)
         self.assertTrue(all(p.is_relative_to(moved) for p in chowned))
         self.assertEqual(outside.read_bytes(), b'sentinel')
-        self.assertEqual(outside.stat(), before)
+        self.assertEqual(sentinel_snapshot(outside), before)
         self.assertEqual((moved / 'runner').read_bytes(), b'old')
         self.assertEqual((tx.backup / entry['backup']).read_bytes(), b'old')
 
@@ -142,7 +153,7 @@ class InstallerTests(unittest.TestCase):
         sentinel.mkdir()
         outside = sentinel / 'runner'
         outside.write_bytes(b'sentinel')
-        before = outside.stat()
+        before = sentinel_snapshot(outside)
         tx = self.transaction()
         entry = tx.save(target)
         moved = self.base / 'pinned-bin'
@@ -159,7 +170,7 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaises((ValueError, OSError)):
                     tx.replace(entry, b'new')
         self.assertEqual(outside.read_bytes(), b'sentinel')
-        self.assertEqual(outside.stat(), before)
+        self.assertEqual(sentinel_snapshot(outside), before)
         self.assertEqual((moved / 'runner').read_bytes(), b'new')
         st = (moved / 'runner').stat()
         self.assertEqual((st.st_uid, st.st_gid, st.st_mode),
@@ -175,7 +186,7 @@ class InstallerTests(unittest.TestCase):
                 target.write_bytes(b'old')
                 sentinel = case / 'sentinel'
                 sentinel.write_bytes(b'untouched')
-                before = sentinel.stat()
+                before = sentinel_snapshot(sentinel)
                 tx = i.Transaction(case / 'backup', validate=fixture_validate, publish=i.publish_bytes)
                 entry = tx.save(target)
                 real_sync, real_mkdir = os.fsync, os.mkdir
@@ -208,9 +219,44 @@ class InstallerTests(unittest.TestCase):
                         tx.replace(entry, b'new')
                 self.assertEqual(target.read_bytes(), b'old')
                 self.assertEqual(sentinel.read_bytes(), b'untouched')
-                self.assertEqual(sentinel.stat(), before)
+                self.assertEqual(sentinel_snapshot(sentinel), before)
                 self.assertEqual((tx.backup / entry['backup']).read_bytes(), b'old')
                 self.assertTrue((tx.backup / 'manifest.json').is_file())
+
+    def test_sentinel_metadata_ignores_atime_but_detects_real_tampering(self):
+        sentinel = self.base / 'sentinel'
+
+        def baseline():
+            sentinel.write_bytes(b'original')
+            sentinel.chmod(0o640)
+            return sentinel_snapshot(sentinel)
+
+        before = baseline()
+        st = sentinel.stat()
+        os.utime(sentinel, ns=(st.st_atime_ns + 10 ** 9, st.st_mtime_ns))
+        self.assertEqual(sentinel_snapshot(sentinel), before, 'atime-only change must pass')
+
+        for label, mutate in (
+            ('content', lambda: sentinel.write_bytes(b'changed!')),  # equal size
+            ('mode', lambda: sentinel.chmod(0o600)),
+            ('size', lambda: sentinel.write_bytes(b'original extended')),
+            ('mtime', lambda: os.utime(sentinel, ns=(sentinel.stat().st_atime_ns,
+                                                     sentinel.stat().st_mtime_ns + 10 ** 9))),
+        ):
+            with self.subTest(change=label):
+                before = baseline()
+                mutate()
+                self.assertNotEqual(sentinel_snapshot(sentinel), before,
+                                    f'{label} change must fail')
+
+        # Inode alone: a byte-, mode- and mtime-identical replacement must still fail.
+        before = baseline()
+        st = sentinel.stat()
+        sentinel.rename(self.base / 'moved-sentinel')
+        sentinel.write_bytes(b'original')
+        sentinel.chmod(st.st_mode & 0o777)
+        os.utime(sentinel, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertNotEqual(sentinel_snapshot(sentinel), before, 'inode change must fail')
 
     def test_window_boundaries_and_idle(self):
         for hour, minute, blocked in ((3, 44, False), (3, 45, True), (4, 0, True),
@@ -302,9 +348,9 @@ class InstallerTests(unittest.TestCase):
     def test_existing_runner_directory_expected_owner_mode_and_no_symlink(self):
         runner = self.base / 'bin'
         runner.mkdir(mode=0o750)
-        before = runner.stat()
+        before = stat_metadata(runner.stat())
         i.validate_runner_directory(runner, os.getuid(), os.getgid())
-        self.assertEqual(runner.stat(), before)
+        self.assertEqual(stat_metadata(runner.stat()), before)
         for mode in (0o770, 0o757, 0o600):
             runner.chmod(mode)
             with self.assertRaises(ValueError):

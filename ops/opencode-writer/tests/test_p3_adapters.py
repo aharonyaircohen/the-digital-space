@@ -141,7 +141,7 @@ class AdapterTests(unittest.TestCase):
                 return Result(124, .01, 'timeout')
             Path(out).write_text('{"type":"text","part":{"type":"text","text":"KOD_PROBE_OK"}}')
             return Result(0, .01, 'exit')
-        with patch.object(adapters, 'run', side_effect=fake), patch.object(cli, 'run', side_effect=fake, create=True), patch.object(adapters.Adapter, 'validate_write'), patch.object(adapters.Adapter, 'write', return_value=Result(0, .01, 'exit')) as writer:
+        with patch.object(adapters.os, 'geteuid', return_value=0), patch.object(adapters, 'run', side_effect=fake), patch.object(cli, 'run', side_effect=fake, create=True), patch.object(adapters.Adapter, 'validate_write'), patch.object(adapters.Adapter, 'write', return_value=Result(0, .01, 'exit')) as writer:
             self.assertEqual(cli.execute(self.args, self.base), 1)
         self.assertEqual(len(probes), 2)
         writer.assert_not_called()
@@ -149,6 +149,16 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(metadata['cancelled'])
         self.assertEqual(metadata['selected'], profiles.ZEN[0])
         self.assertIn('\t124\t', (self.base / 'probes.tsv').read_text())
+
+    def test_model_command_refuses_non_root_before_running_anything(self):
+        with patch.object(adapters.os, 'geteuid', return_value=1000), \
+             patch.object(adapters, 'run', side_effect=AssertionError('must not run')) as run:
+            with self.assertRaisesRegex(ValueError, 'ocdev requires root'):
+                self.adapter.model_command('opencode/big-pickle')
+            with self.assertRaisesRegex(ValueError, 'ocdev requires root'):
+                self.adapter.run_model('opencode/big-pickle', self.base / 'out',
+                                       self.base / 'err', 1)
+            run.assert_not_called()
 
     def test_copy_owner_checked_before_read_and_valid_owner_retained(self):
         source, target = self.base / 'status', self.base / 'copy'
