@@ -24,7 +24,7 @@ export default async function Page({params, searchParams}: Args) {
   if (route === 'login' || route === 'unauthorized' || route === 'logout') {
     const {user} = await (await getPayload({config})).auth({headers: await headers()})
     if (user?.role === 'learner') {
-      return <main lang="he" dir="rtl"><h1>אין לך הרשאת ניהול</h1><p><Link href="/learn">חזרה לאזור הלימוד</Link></p>
+      return <main className="admin-unauthorized" lang="he" dir="rtl"><h1>אין לך הרשאת ניהול</h1><p><Link href="/learn">חזרה לאזור הלימוד</Link></p>
         <LogoutButton /></main>
     }
   }
