@@ -330,6 +330,9 @@ function offlineGate(f, onRunner = () => {}) {
         return true
       },
     }
+    // The pinned audit is not invoked by this capture double. Keep its file
+    // prerequisite job-local so non-root tests need no VPS directory access.
+    if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
     if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
     return realRequire(name)
   }
