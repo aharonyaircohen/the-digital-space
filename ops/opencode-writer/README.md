@@ -7,7 +7,6 @@ installation and live Box/Mac verification remain **PENDING HANDOFF**.
 [P1/P2 operations and recovery](docs/operations.md) preserves the original
 `origin/develop` README unchanged. [Handoff](docs/HANDOFF.md) covers deployment
 and live checks; [rollback](docs/rollback.md) covers partial installation.
-[Builder evidence](docs/P3-builder.md) records verification and limits.
 
 The portable shell entry delegates to the stdlib Python CLI. `p3/profiles.py`
 is the sole model list. `p3/process.py` owns bounded process groups;

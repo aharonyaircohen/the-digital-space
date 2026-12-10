@@ -10,16 +10,18 @@
 // could not create archive directories. No live sandbox, network, service, model
 // or installed file is touched here.
 //
-// Usage: node ripgrep_resolver_contract.mjs <provision-ripgrep.py> <archive> <workdir>
+// Usage: node ripgrep_resolver_contract.mjs <provisioner> <archive> <workdir> [archiveSha] [binarySha]
+// The optional digests let the caller supply the deterministic test fixtures;
+// omitting them keeps the known production pins (KOD_TEST_REAL_ARCHIVE mode).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
 
-const [provisioner, archivePath, workRoot] = process.argv.slice(2);
+const [provisioner, archivePath, workRoot, archiveShaArg, binaryShaArg] = process.argv.slice(2);
 if (!provisioner || !archivePath || !workRoot) {
-  throw Error('usage: ripgrep_resolver_contract.mjs <provision-ripgrep.py> <archive> <workdir>');
+  throw Error('usage: ripgrep_resolver_contract.mjs <provisioner> <archive> <workdir> [archiveSha] [binarySha]');
 }
 
 const snippetPath = new URL('./fixtures/ripgrep_resolver_snippet.txt', import.meta.url);
@@ -32,8 +34,13 @@ const start = source.indexOf('let G=yield*D(()=>P("rg"));');
 const end = source.indexOf('}))})}));function E', start);
 assert(start >= 0 && end > start, 'retained generator boundaries');
 const body = source.slice(start, end);
+// Immutable known production pins; fixture pins are passed explicitly by the
+// Python runner and are never compared against these values.
+const PRODUCTION_ARCHIVE_SHA = '1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599';
+const PRODUCTION_BINARY_SHA = 'ebeaf56f8a25e102e9419933423738b3a2a613a444fd749d695e15eba53f71f2';
 const archive = fs.readFileSync(archivePath);
-const archiveSha = '1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599';
+const archiveSha = archiveShaArg || PRODUCTION_ARCHIVE_SHA;
+const binarySha = binaryShaArg || PRODUCTION_BINARY_SHA;
 assert(crypto.createHash('sha256').update(archive).digest('hex') === archiveSha,
   'pinned archive digest');
 const platforms = {
@@ -182,6 +189,8 @@ function main() {
   assert(provisioned === path.join(provisionedCache, 'rg'),
     'provisioned cache binary must be selected');
   assert(extraction.count === 0, 'provisioned cache must bypass extraction');
+  assert(crypto.createHash('sha256').update(fs.readFileSync(provisioned)).digest('hex') === binarySha,
+    'provisioned cache binary digest');
   const needle = path.join(workRoot, 'needle.txt');
   fs.writeFileSync(needle, 'KOD113_RESOLVER_CONTRACT\n');
   const output = cp.execFileSync(provisioned, ['--json', 'KOD113_RESOLVER_CONTRACT', needle],
