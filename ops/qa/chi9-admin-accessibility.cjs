@@ -9,6 +9,7 @@ const { loadAdminCredentials, loginAdmin } = require('./visual-baseline-admin.cj
 const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
+const AXE_VERSION = '4.14.1'
 const AXE_SOURCE = '/srv/codex/projects/kod-q2-out/tools/node_modules/axe-core/axe.min.js'
 // Use the actual DOM targets, never substrings of axe's generated selectors.
 const CREATE_SELECTOR = '.dashboard .card__actions a[href*="/collections/"][href$="/create"]'
@@ -160,7 +161,7 @@ async function main(baseUrl, outDir) {
   if (!targetChecksOk) process.exitCode = 1
 }
 
-module.exports = { learnerIdentity, checkCell, summarizeAxe, CREATE_SELECTOR, ACCESS_SELECTOR, main }
+module.exports = { learnerIdentity, checkCell, summarizeAxe, audit, WCAG_TAGS, AXE_VERSION, AXE_SOURCE, CREATE_SELECTOR, ACCESS_SELECTOR, main }
 if (require.main === module) main(...process.argv.slice(2)).catch(error => {
   sanitizer.safeConsole.error(JSON.stringify({ error: 'admin-accessibility-run-refused', reason: error.message, code: error.code }))
   process.exitCode = 1
