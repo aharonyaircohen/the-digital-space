@@ -505,7 +505,7 @@ class StartupHandoff(Fixture):
         self.assertEqual(self.state(), 'handoff:first')
         self.assertEqual(self.git('status', '--porcelain'), b'')
         calls = (self.root / 'git-calls.txt').read_text()
-        self.assertIn('reset --hard\nclean -fdx\ncheckout --detach', calls)
+        self.assertIn('reset --hard\nclean -fdx -e WRITER-RESULT.json -e WRITER-REQUEST.json\ncheckout --detach', calls)
         self.assert_retry_preserves(saved)
 
     def stop_during_setup(self, command):
