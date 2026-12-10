@@ -10,7 +10,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const baseline = require('./visual-baseline.cjs')
-const { audit, AXE_VERSION, AXE_SOURCE, WCAG_TAGS, summarizeAxe } = require('./chi9-admin-accessibility.cjs')
+const { audit, AXE_VERSION, AXE_SOURCE } = require('./chi9-admin-accessibility.cjs')
 const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
 
@@ -123,16 +123,19 @@ function validatePointer(pointer, { expectedManifestSha256 } = {}) {
   return { ok: errors.length === 0, errors }
 }
 
-function validateManifestShape(manifest, { manifestSha256, sourceLabel } = {}) {
+function validateManifestShape(manifest, { sourceLabel, acceptedGaps = new Map() } = {}) {
   const errors = []
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return { ok: false, errors: [`${sourceLabel}-not-object`] }
   if (manifest.schemaVersion !== 1) errors.push(`${sourceLabel}-schema-version`)
   if (manifest.captureCount !== undefined && manifest.captureCount !== EXPECTED_CAPTURE_COUNT) errors.push(`${sourceLabel}-capture-count`)
   if (!Array.isArray(manifest.captures)) errors.push(`${sourceLabel}-captures-not-array`)
   if (Array.isArray(manifest.captures) && manifest.captures.length !== EXPECTED_CAPTURE_COUNT) errors.push(`${sourceLabel}-captures-length`)
-  if (Array.isArray(manifest.gaps) && manifest.gaps.length !== 0) errors.push(`${sourceLabel}-gaps-present`)
-  if (manifestSha256 && isSha256Hex(manifestSha256)) {
-    // caller checks hash against raw bytes; this is a logical slot for shape-only use
+  if (manifest.gaps !== undefined && !Array.isArray(manifest.gaps)) errors.push(`${sourceLabel}-gaps-invalid`)
+  for (const gap of Array.isArray(manifest.gaps) ? manifest.gaps : []) {
+    const key = cellKey(gap?.pageKey, gap?.width, gap?.theme)
+    if (!gap || gap.fails !== false || gap.na !== false || acceptedGaps.get(key) !== gap.reason) {
+      errors.push(`${sourceLabel}-gap-unapproved:${key}`)
+    }
   }
   const keys = []
   const seen = new Set()
@@ -148,7 +151,7 @@ function validateManifestShape(manifest, { manifestSha256, sourceLabel } = {}) {
       if (typeof capture.screenshot !== 'string' || !capture.screenshot) errors.push(`${sourceLabel}-screenshot-missing:${key}`)
       if (capture.ok !== true) errors.push(`${sourceLabel}-capture-not-ok:${key}`)
       if (Array.isArray(capture.reasons) && capture.reasons.length !== 0) errors.push(`${sourceLabel}-capture-reasons:${key}`)
-      if (capture.gap) errors.push(`${sourceLabel}-capture-gap:${key}`)
+      if (capture.gap && acceptedGaps.get(key) !== capture.gap) errors.push(`${sourceLabel}-capture-gap:${key}`)
     }
   }
   if (dupes.size) errors.push(`${sourceLabel}-duplicate-cells:${sortStrings([...dupes]).join(',')}`)
@@ -162,13 +165,25 @@ function validateManifestShape(manifest, { manifestSha256, sourceLabel } = {}) {
   return { ok: errors.length === 0, errors, keys }
 }
 
+// This map is trusted only after the pointer SHA has authenticated the manifest.
+// A documented alternate route is a successful capture, not a missing page.
+function acceptedGapMap(manifest) {
+  const result = new Map()
+  for (const gap of Array.isArray(manifest?.gaps) ? manifest.gaps : []) {
+    const key = cellKey(gap?.pageKey, gap?.width, gap?.theme)
+    const capture = manifest.captures?.find(c => captureCellKey(c) === key)
+    if (gap?.fails === false && gap.na === false && typeof gap.reason === 'string' && gap.reason && capture?.ok === true && capture.gap === gap.reason) result.set(key, gap.reason)
+  }
+  return result
+}
+
 function validateBaselineIntegrity({ baselineDir, manifest, manifestRawSha256, expectedManifestSha256 }) {
   const errors = []
   if (!isSha256Hex(manifestRawSha256)) errors.push('baseline-manifest-sha256-unavailable')
   if (isSha256Hex(expectedManifestSha256) && manifestRawSha256 !== expectedManifestSha256) {
     errors.push('baseline-manifest-sha256-mismatch')
   }
-  const shape = validateManifestShape(manifest, { sourceLabel: 'baseline' })
+  const shape = validateManifestShape(manifest, { sourceLabel: 'baseline', acceptedGaps: acceptedGapMap(manifest) })
   errors.push(...shape.errors)
   const files = new Map()
   if (Array.isArray(manifest && manifest.captures)) {
@@ -184,7 +199,7 @@ function validateBaselineIntegrity({ baselineDir, manifest, manifestRawSha256, e
         continue
       }
       const actual = sha256Buffer(buf)
-      if (actual !== capture.png.sha256) errors.push(`baseline-screenshot-sha256-mismatch:${key}`)
+      if (actual !== capture.png?.sha256) errors.push(`baseline-screenshot-sha256-mismatch:${key}`)
       const decoded = baseline.inspectPng(buf)
       if (!decoded.ok) errors.push(`baseline-screenshot-png-invalid:${key}`)
       files.set(key, { path: abs, sha256: actual, buffer: buf, decoded })
@@ -314,6 +329,8 @@ function comparePngBuffers(baselineBuf, candidateBuf) {
   const baseSha = sha256Buffer(baselineBuf)
   const candSha = sha256Buffer(candidateBuf)
   if (baseSha === candSha) {
+    const valid = baseline.inspectPng(baselineBuf)
+    if (!valid.ok) return { ok: false, reason: 'baseline-png-decode:invalid-png', baselineSha256: baseSha, candidateSha256: candSha }
     return { ok: true, identicalBytes: true, identicalPixels: true, baselineSha256: baseSha, candidateSha256: candSha }
   }
   const base = baseline.decodePngRgba(baselineBuf)
@@ -329,9 +346,6 @@ function comparePngBuffers(baselineBuf, candidateBuf) {
 
 function evaluateVisualDiff({ cell, baselineBuf, candidateBuf, allowlistEntries }) {
   const cmp = comparePngBuffers(baselineBuf, candidateBuf)
-  if (!cmp.ok && cmp.reason && cmp.reason !== 'dimension-mismatch' && !cmp.reason.startsWith('baseline-png-decode') && !cmp.reason.startsWith('candidate-png-decode')) {
-    // should not happen; fail closed
-  }
   if (cmp.identicalPixels) {
     return { cell, status: 'pass', ...cmp }
   }
@@ -377,12 +391,12 @@ function validateAxeResultShape(result) {
     for (const kind of ['violations', 'incomplete']) {
       if (!Array.isArray(section[kind])) { errors.push(`axe-${name}-${kind}-not-array`); continue }
       for (const rule of section[kind]) {
-        if (!rule || typeof rule.id !== 'string' || !rule.id) errors.push(`axe-${name}-${kind}-rule-id`)
-        if (typeof rule.impact !== 'string' || !rule.impact) errors.push(`axe-${name}-${kind}-rule-impact`)
-        if (!Array.isArray(rule.nodes)) { errors.push(`axe-${name}-${kind}-nodes-not-array`); continue }
+        if (!rule || typeof rule.id !== 'string' || !rule.id) { errors.push(`axe-${name}-${kind}-rule-id`); continue }
+        if (!['critical', 'serious', 'moderate', 'minor', ...(kind === 'incomplete' ? [null] : [])].includes(rule.impact)) errors.push(`axe-${name}-${kind}-rule-impact`)
+        if (!Array.isArray(rule.nodes) || rule.nodes.length === 0) { errors.push(`axe-${name}-${kind}-nodes-empty-or-invalid`); continue }
         for (const node of rule.nodes) {
-          if (!node || !isStringArray(node.target)) errors.push(`axe-${name}-${kind}-target-invalid`)
-          if (typeof node.impact !== 'string' || !node.impact) errors.push(`axe-${name}-${kind}-node-impact-invalid`)
+          if (!node || !isStringArray(node.target)) { errors.push(`axe-${name}-${kind}-target-invalid`); continue }
+          if (!['critical', 'serious', 'moderate', 'minor', ...(kind === 'incomplete' ? [null] : [])].includes(node.impact)) errors.push(`axe-${name}-${kind}-node-impact-invalid`)
         }
       }
     }
@@ -418,10 +432,7 @@ function evaluateAxeForCell({ cell, pageKey, result, knownDebtEntries }) {
     }
     for (const rule of section.incomplete) {
       incomplete[sectionName].push({ id: rule.id, impact: rule.impact, nodes: rule.nodes.map((n) => ({ impact: n.impact, target: n.target })) })
-      // Incomplete results are preserved separately and never excuse actual violations.
-      // They also do not count as passing known debt; but the plan says "Preserve incomplete results separately..." 
-      // and "incomplete results ... never excuse actual violations". It does not say incomplete serious/critical fails the gate by itself
-      // except "incomplete ... never excuse actual violations" - so actual violations fail; incomplete is reported.
+
     }
   }
   const gateFail = seriousCritical.length > 0
@@ -436,10 +447,8 @@ function evaluateAxeForCell({ cell, pageKey, result, knownDebtEntries }) {
 
 function makeRecorder() {
   const results = []
-  const problems = []
   return {
     results,
-    problems,
     record(entry) {
       const row = { ...entry, ok: entry.ok === true, status: entry.ok === true ? 'pass' : 'fail' }
       results.push(row)
@@ -502,16 +511,17 @@ function loadAndValidateInputs({ pointerPath, allowlistPath, knownDebtPath, outD
     baselineFiles: baselineIntegrity.files,
     allowlist: allowlistValidation,
     knownDebt: debtValidation,
+    acceptedGaps: acceptedGapMap(manifestRead.value),
   }
 }
 
-function validateCandidateManifest(manifest, sourceLabel = 'candidate') {
-  return validateManifestShape(manifest, { sourceLabel })
+function validateCandidateManifest(manifest, sourceLabel = 'candidate', acceptedGaps = new Map()) {
+  return validateManifestShape(manifest, { sourceLabel, acceptedGaps })
 }
 
-function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, allowlistEntries, knownDebtEntries }) {
+function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, allowlistEntries, knownDebtEntries, acceptedGaps = new Map() }) {
   const errors = []
-  const shape = validateCandidateManifest(candidateManifest, 'candidate')
+  const shape = validateCandidateManifest(candidateManifest, 'candidate', acceptedGaps)
   errors.push(...shape.errors)
 
   const captures = Array.isArray(candidateManifest && candidateManifest.captures) ? candidateManifest.captures : []
@@ -533,7 +543,7 @@ function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, all
       continue
     }
     // Candidate integrity
-    if (capture.ok !== true || (Array.isArray(capture.reasons) && capture.reasons.length) || capture.gap) {
+    if (capture.ok !== true || (Array.isArray(capture.reasons) && capture.reasons.length) || (capture.gap && acceptedGaps.get(key) !== capture.gap)) {
       visualResults.push({ cell: key, status: 'fail', reason: 'candidate-capture-not-ok' })
     } else {
       const shot = capture.screenshot
@@ -623,7 +633,6 @@ async function runGate(opts) {
   const pointerPath = path.resolve(String(args.baselinePointer || args['baseline-pointer'] || process.env.BASELINE_POINTER || '/srv/ops/qa/baselines/chi-9/current.json'))
   const allowlistPath = path.resolve(String(args.allowlist || process.env.ALLOWLIST_PATH || path.join(__dirname, 'chi9-visual-allowlist.json')))
   const knownDebtPath = path.resolve(String(args.knownDebt || args['known-debt'] || process.env.KNOWN_DEBT_PATH || path.join(__dirname, 'chi9-axe-known-debt.json')))
-  const dryRun = args.dryRun === true || args['dry-run'] === true
 
   const report = {
     schemaVersion: 1,
@@ -698,10 +707,6 @@ async function runGate(opts) {
   }
   report.checks.push(resultRecord(true, 'axe-source', 'present'))
 
-  if (dryRun) {
-    return fail(EXIT_PASS, 'dry-run-validated', { status: 'pass', exitCode: EXIT_PASS })
-  }
-
   // 6) Live capture (shared visual baseline implementation) with axe observer.
   const { chromium } = require(path.join(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules', 'playwright'))
   const { chromiumLaunchOptions } = require('./browser-launch.cjs')
@@ -759,6 +764,7 @@ async function runGate(opts) {
     baselineFiles: inputs.baselineFiles,
     allowlistEntries: inputs.allowlist.entries,
     knownDebtEntries: inputs.knownDebt.entries,
+    acceptedGaps: inputs.acceptedGaps,
   })
 
   report.visual = {
@@ -777,6 +783,7 @@ async function runGate(opts) {
       cell: r.cell, pageKey: r.pageKey, status: r.status, reason: r.reason || null,
       seriousCriticalCount: Array.isArray(r.seriousCritical) ? r.seriousCritical.length : 0,
       seriousCritical: (r.seriousCritical || []).map((n) => ({ section: n.section, rule: n.rule, impact: n.impact, target: n.target })),
+      reported: r.reported || { wcag: [], bestPractice: [] },
       incomplete: r.incomplete || { wcag: [], bestPractice: [] },
     })),
     incompleteCount: evaluation.incompleteNodes.length,
@@ -784,8 +791,8 @@ async function runGate(opts) {
   report.summary = {
     ...evaluation.summary,
     visualBaselineOk: visualOk === true,
-    captureRecordCount: rec.results.length,
-    captureFailureCount: rec.results.filter(isFailure).length,
+    captureRecordCount: summarizeResults(rec.results).total,
+    captureFailureCount: summarizeResults(rec.results).failed,
   }
   report.checks.push(resultRecord(evaluation.errors.length === 0, 'candidate-shape', evaluation.errors.length === 0 ? 'ok' : 'invalid', { errors: evaluation.errors }))
   report.checks.push(resultRecord(evaluation.summary.visualFail === 0, 'visual', `${evaluation.summary.visualPass}/${evaluation.summary.cells} pass`))
@@ -799,7 +806,7 @@ async function runGate(opts) {
     report.checks.push(resultRecord(true, 'visual-baseline-captures', `${rec.results.length} captures ok`))
   }
 
-  const gatePass = evaluation.ok && visualOk && captureFailures.length === 0
+  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0
   const exitCode = gatePass ? EXIT_PASS : EXIT_REGRESSION
   const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : 'regression-detected'))
   if (gatePass) out.status = 'pass'
@@ -815,9 +822,6 @@ async function runGate(opts) {
     `visual: ${evaluation.summary.visualPass}/${evaluation.summary.cells} pass, ${evaluation.summary.visualFail} fail`,
     `axe: ${evaluation.summary.axePass}/${evaluation.summary.cells} pass, ${evaluation.summary.axeFail} fail, ${evaluation.summary.incompleteCount} incomplete nodes`,
     `captures: ${rec.results.length} records, ${captureFailures.length} failures`,
-    `baseline: ${inputs.pointer.baselineDirectory}`,
-    `commit: ${commitSha}`,
-    `outDir: ${outDir}`,
   ]
   try { fs.writeFileSync(path.join(outDir, 'gate-summary.txt'), summaryLines.join('\n') + '\n') } catch {}
   return out
@@ -835,7 +839,7 @@ async function main(argv = process.argv.slice(2)) {
     axe: report.summary ? { pass: report.summary.axePass, fail: report.summary.axeFail, incomplete: report.summary.incompleteCount } : null,
   }
   try {
-    const outDir = path.resolve(String(args.outDir || args['out-dir'] || process.env.OUT_DIR || ''))
+    const outDir = checkLiveOrigin({ target: args.target || process.env.TARGET, baseUrl: args.baseUrl || args['base-url'] || process.env.BASE_URL }).ok && path.resolve(String(args.outDir || args['out-dir'] || process.env.OUT_DIR || ''))
     if (outDir && outDir !== path.resolve('')) {
       fs.mkdirSync(outDir, { recursive: true })
       writeJson(path.join(outDir, 'gate-result.json'), report)
@@ -866,6 +870,7 @@ module.exports = {
   validatePointer,
   validateManifestShape,
   validateBaselineIntegrity,
+  acceptedGapMap,
   validateAllowlist,
   validateKnownDebt,
   comparePngBuffers,

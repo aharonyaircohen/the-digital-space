@@ -38,6 +38,12 @@ fi
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BASELINE_POINTER=${BASELINE_POINTER:-/srv/ops/qa/baselines/chi-9/current.json}
 
+# Follow the QA package's established stdout/stderr sanitizer boundary.
+if [[ ${QA_SANITIZER_SHELL:-} != "${BASH_SOURCE[0]}" ]]; then
+  QA_SANITIZER_SHELL="${BASH_SOURCE[0]}" node "$SCRIPT_DIR/log-sanitizer.cjs" --run bash "${BASH_SOURCE[0]}" "$@"
+  exit $?
+fi
+
 exec node "$SCRIPT_DIR/chi9-post-deploy-gate.cjs" \
   --target staging \
   --baseUrl "$BASE_URL" \

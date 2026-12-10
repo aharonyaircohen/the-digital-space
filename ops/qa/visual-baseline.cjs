@@ -659,7 +659,7 @@ function paeth(a, b, c) {
   return pb <= pc ? b : c
 }
 
-function inspectPng(buffer) {
+function inspectPng(buffer, { includeRgba = false } = {}) {
   const fail = (reason) => ({ ok: false, nonBlank: false, width: 0, height: 0, colorType: null, bitDepth: null, distinctColors: 0, sampleCount: 0, reason })
   const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || [])
   if (data.length < 33 || !data.subarray(0, 8).equals(PNG_SIGNATURE)) return fail('bad-signature')
@@ -705,6 +705,7 @@ function inspectPng(buffer) {
   if (inflated.length < header.height * (stride + 1)) return fail('short-pixel-data')
   const rowStep = Math.max(1, Math.floor(header.height / 64))
   const colStep = Math.max(1, Math.floor(header.width / 64))
+  const rgba = includeRgba ? Buffer.alloc(header.width * header.height * 4) : null
   const colors = new Set()
   let sampleCount = 0
   let previous = Buffer.alloc(stride)
@@ -725,6 +726,16 @@ function inspectPng(buffer) {
       else if (filter === 3) value = value + ((left + above) >> 1)
       else if (filter === 4) value = value + paeth(left, above, upperLeft)
       current[i] = value & 0xff
+    }
+    if (rgba) {
+      for (let x = 0; x < header.width; x++) {
+        const at = x * channels, out = (y * header.width + x) * 4
+        const gray = channels <= 2
+        rgba[out] = current[at]
+        rgba[out + 1] = gray ? current[at] : current[at + 1]
+        rgba[out + 2] = gray ? current[at] : current[at + 2]
+        rgba[out + 3] = channels === 2 ? current[at + 1] : channels === 4 ? current[at + 3] : 255
+      }
     }
     if (y % rowStep === 0) {
       for (let x = 0; x < header.width; x += colStep) {
@@ -760,6 +771,7 @@ function inspectPng(buffer) {
   }
   return {
     ok: true,
+    ...(rgba ? { rgba } : {}),
     nonBlank: colors.size >= 2 && sampleCount > 0,
     width: header.width,
     height: header.height,
@@ -771,65 +783,9 @@ function inspectPng(buffer) {
   }
 }
 
-/**
- * Full RGBA decode used by the CHI-9 gate for exact pixel comparison. It keeps
- * inspectPng's contract untouched and rejects anything inspectPng rejects.
- */
+// Reuse the validated PNG parser and unfiltering path for exact gate comparison.
 function decodePngRgba(buffer) {
-  const fail = (reason) => ({ ok: false, rgba: null, width: 0, height: 0, reason })
-  const info = inspectPng(buffer)
-  if (!info.ok) return fail(info.reason || 'invalid-png')
-  const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || [])
-  let pos = 8
-  let header = null
-  const idat = []
-  while (pos + 12 <= data.length) {
-    const length = data.readUInt32BE(pos)
-    const type = data.toString('ascii', pos + 4, pos + 8)
-    const chunk = data.subarray(pos + 8, pos + 8 + length)
-    if (type === 'IHDR') header = { width: chunk.readUInt32BE(0), height: chunk.readUInt32BE(4), colorType: chunk[9] }
-    else if (type === 'IDAT') idat.push(chunk)
-    else if (type === 'IEND') break
-    pos += 12 + length
-  }
-  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[header.colorType]
-  if (!channels) return fail('unsupported-color-type')
-  let inflated
-  try { inflated = zlib.inflateSync(Buffer.concat(idat)) } catch { return fail('inflate-failed') }
-  const stride = header.width * channels
-  const rgba = Buffer.alloc(header.width * header.height * 4)
-  let previous = Buffer.alloc(stride)
-  let current = Buffer.alloc(stride)
-  let offset = 0
-  for (let y = 0; y < header.height; y++) {
-    const filter = inflated[offset++]
-    for (let i = 0; i < stride; i++) current[i] = inflated[offset + i]
-    offset += stride
-    if (filter > 4) return fail('bad-filter')
-    for (let i = 0; i < stride; i++) {
-      const left = i >= channels ? current[i - channels] : 0
-      const above = previous[i]
-      const upperLeft = i >= channels ? previous[i - channels] : 0
-      let value = current[i]
-      if (filter === 1) value += left
-      else if (filter === 2) value += above
-      else if (filter === 3) value += (left + above) >> 1
-      else if (filter === 4) value += paeth(left, above, upperLeft)
-      current[i] = value & 0xff
-    }
-    for (let x = 0; x < header.width; x++) {
-      const at = x * channels
-      const out = (y * header.width + x) * 4
-      if (channels === 1) { rgba[out] = rgba[out + 1] = rgba[out + 2] = current[at]; rgba[out + 3] = 255 }
-      else if (channels === 2) { rgba[out] = rgba[out + 1] = rgba[out + 2] = current[at]; rgba[out + 3] = current[at + 1] }
-      else if (channels === 3) { rgba[out] = current[at]; rgba[out + 1] = current[at + 1]; rgba[out + 2] = current[at + 2]; rgba[out + 3] = 255 }
-      else { rgba[out] = current[at]; rgba[out + 1] = current[at + 1]; rgba[out + 2] = current[at + 2]; rgba[out + 3] = current[at + 3] }
-    }
-    const swap = previous
-    previous = current
-    current = swap
-  }
-  return { ok: true, rgba, width: header.width, height: header.height, reason: '' }
+  return inspectPng(buffer, { includeRgba: true })
 }
 
 /** Test-only encoder for synthetic PNG fixtures; no dependency and no browser. */

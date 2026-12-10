@@ -7,7 +7,7 @@ const crypto = require('node:crypto')
 const os = require('node:os')
 const path = require('node:path')
 const baseline = require('./visual-baseline.cjs')
-const gate = require('./chi9-post-deploy-gate.cjs')
+const gate = require(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
 
 const sha = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex')
 const outDir = path.join(os.tmpdir(), 'chi9-gate-offline')
@@ -128,4 +128,136 @@ test('allow-list rejects duplicates, unknown cells and hash drift', () => {
 test('output directory is explicit and retained', () => {
   assert.equal(path.isAbsolute(outDir), true)
   assert.ok(outDir.startsWith(os.tmpdir()))
+})
+
+const fs = require('node:fs')
+const { spawnSync } = require('node:child_process')
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-gate-unit-'))
+  const baselineDir = path.join(dir, 'accepted')
+  const candidateDir = path.join(dir, 'candidate')
+  fs.mkdirSync(baselineDir); fs.mkdirSync(candidateDir)
+  const bytes = png()
+  const captures = baseline.buildMatrix().map(entry => ({
+    pageKey: entry.pageKey, width: entry.width, requestedTheme: entry.theme,
+    screenshot: `${gate.cellKey(entry.pageKey, entry.width, entry.theme)}.png`,
+    png: { sha256: sha(bytes) }, ok: true, reasons: [], gap: null,
+    observed: axeClean(),
+  }))
+  for (const c of captures) {
+    fs.writeFileSync(path.join(baselineDir, c.screenshot), bytes)
+    fs.writeFileSync(path.join(candidateDir, c.screenshot), bytes)
+  }
+  // Match the shared runner's documented, successful alternate-route metadata.
+  captures[0].gap = 'documented-alternate-route: actual-screen=landing'
+  const gaps = [{ pageKey: captures[0].pageKey, width: captures[0].width, theme: captures[0].requestedTheme, fails: false, na: false, reason: captures[0].gap }]
+  const manifest = { schemaVersion: 1, captures, gaps }
+  const raw = JSON.stringify(manifest)
+  fs.writeFileSync(path.join(baselineDir, 'manifest.json'), raw)
+  const pointer = { schemaVersion: 1, status: 'ACCEPTED', baselineDirectory: 'accepted', manifest: 'accepted/manifest.json', manifestSha256: sha(Buffer.from(raw)), stagingCommitSha: 'b'.repeat(40), captureCount: 48 }
+  const pointerPath = path.join(dir, 'current.json'), allowlistPath = path.join(dir, 'allowlist.json'), knownDebtPath = path.join(dir, 'debt.json')
+  fs.writeFileSync(pointerPath, JSON.stringify(pointer))
+  fs.writeFileSync(allowlistPath, JSON.stringify({ schemaVersion: 1, baselineManifestSha256: pointer.manifestSha256, inheritedBaselineExplanations: [], entries: [] }))
+  fs.writeFileSync(knownDebtPath, JSON.stringify(policy([debt, debtTwo])))
+  const inputs = { pointerPath, allowlistPath, knownDebtPath }
+  const loaded = gate.loadAndValidateInputs(inputs)
+  const candidateManifest = structuredClone(manifest)
+  const evaluate = (overrides = {}) => gate.evaluateCandidate({ candidateDir, candidateManifest, baselineFiles: loaded.baselineFiles, allowlistEntries: [], knownDebtEntries: [debt, debtTwo], acceptedGaps: loaded.acceptedGaps, ...overrides })
+  return { dir, inputs, loaded, pointer, manifest, candidateManifest, candidateDir, evaluate, bytes }
+}
+
+test('full 48-cell identical matrix passes including accepted alternate routes', () => {
+  const f = fixture()
+  assert.equal(f.loaded.ok, true, JSON.stringify(f.loaded.failures))
+  const result = f.evaluate()
+  assert.equal(result.ok, true, JSON.stringify(result.errors))
+  assert.equal(result.summary.visualPass, 48)
+  assert.equal(result.summary.axePass, 48)
+})
+
+test('full evaluator fails unexplained pixels and passes only reviewed exact pair', () => {
+  const f = fixture(), c = f.candidateManifest.captures[1], changed = png(true)
+  c.png.sha256 = sha(changed)
+  fs.writeFileSync(path.join(f.candidateDir, c.screenshot), changed)
+  assert.equal(f.evaluate().ok, false)
+  const allowed = [{ cell: gate.captureCellKey(c), baselinePngSha256: sha(f.bytes), candidatePngSha256: sha(changed), reason: 'synthetic', evidenceRef: 'synthetic://reviewed' }]
+  assert.equal(f.evaluate({ allowlistEntries: allowed }).ok, true)
+})
+
+for (const [name, mutate] of [
+  ['fewer than48', m => m.captures.pop()],
+  ['empty captures', m => { m.captures = [] }],
+  ['duplicate substitutes a required cell', m => { m.captures[1] = structuredClone(m.captures[0]) }],
+  ['capture error', m => { m.captures[1].ok = false; m.captures[1].reasons = ['capture-error'] }],
+  ['unexpected gap', m => { m.captures[1].gap = 'new-gap' }],
+  ['axe error/missing audit', m => { delete m.captures[1].observed }],
+  ['empty audit', m => { m.captures[1].observed = {} }],
+  ['wrong axe version', m => { m.captures[1].observed.axeVersion = '0.0.0' }],
+  ['PNG hash mismatch', m => { m.captures[1].png.sha256 = 'f'.repeat(64) }],
+  ['unsafe PNG path', m => { m.captures[1].screenshot = '../outside.png' }],
+]) test(`full evaluator fails closed: ${name}`, () => {
+  const f = fixture(); mutate(f.candidateManifest)
+  assert.equal(f.evaluate().ok, false)
+})
+
+for (const [name, mutate] of [
+  ['missing pointer', f => { f.inputs.pointerPath = path.join(f.dir, 'absent.json') }],
+  ['manifest hash mismatch', f => { fs.appendFileSync(path.join(f.dir, 'accepted', 'manifest.json'), '\n') }],
+  ['missing policy', f => { f.inputs.allowlistPath = path.join(f.dir, 'absent-policy.json') }],
+  ['invalid PNG', f => { fs.writeFileSync(path.join(f.dir, 'accepted', f.manifest.captures[0].screenshot), 'invalid') }],
+]) test(`input loading fails closed: ${name}`, () => {
+  const f = fixture(); mutate(f)
+  assert.equal(gate.loadAndValidateInputs(f.inputs).ok, false)
+})
+
+for (const [name, rule, expected] of [
+  ['new serious', { id: 'new-rule', impact: 'serious', nodes: [{ target: ['#new'], impact: 'serious' }] }, false],
+  ['critical signature drift', { id: 'label', impact: 'critical', nodes: [{ target: ['#different'], impact: 'critical' }] }, false],
+  ['empty critical nodes', { id: 'new-rule', impact: 'critical', nodes: [] }, false],
+  ['invalid node impact', { id: 'new-rule', impact: 'critical', nodes: [{ target: ['#new'], impact: 'unknown' }] }, false],
+  ['minor', { id: 'new-rule', impact: 'minor', nodes: [{ target: ['#new'], impact: 'minor' }] }, true],
+]) test(`full evaluator axe: ${name}`, () => {
+  const f = fixture(); f.candidateManifest.captures[1].observed.wcag.violations.push(rule)
+  assert.equal(f.evaluate().ok, expected)
+})
+
+test('full evaluator passes exactly known debt on dashboard and fails page drift', () => {
+  const f = fixture(), dashboard = f.candidateManifest.captures.find(c => c.pageKey === 'admin-dashboard')
+  const rules = [debt, debtTwo].map(d => ({ id: d.rule, impact: d.impact, nodes: [{ impact: d.impact, target: d.target }] }))
+  dashboard.observed.wcag.violations = rules
+  assert.equal(f.evaluate().ok, true)
+  f.candidateManifest.captures.find(c => c.pageKey !== 'admin-dashboard').observed.wcag.violations = rules
+  assert.equal(f.evaluate().ok, false)
+})
+
+test('legitimate incomplete null impact is reported separately', () => {
+  const f = fixture()
+  f.candidateManifest.captures[1].observed.wcag.incomplete.push({ id: 'review', impact: null, nodes: [{ target: ['#review'], impact: null }] })
+  assert.equal(f.evaluate().ok, true)
+  assert.equal(f.evaluate().summary.incompleteCount, 1)
+})
+
+test('CLI missing pointer is nonzero with a saved machine result and no browser', () => {
+  const f = fixture(), out = path.join(f.dir, 'cli')
+  const result = spawnSync(process.execPath, [require.resolve('./chi9-post-deploy-gate.cjs'), '--target', 'staging', '--baseUrl', gate.STAGING_ORIGIN, '--outDir', out, '--baseline-pointer', path.join(f.dir, 'missing.json')], { env: { ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: '', TEST_USER_PASSWORD: '' }, encoding: 'utf8' })
+  assert.equal(result.status, 1)
+  const saved = JSON.parse(fs.readFileSync(path.join(out, 'gate-result.json')))
+  assert.equal(saved.reason, 'pointer-unreadable')
+})
+
+test('shell refuses non-staging target/origin before output side effects', () => {
+  const f = fixture(), out = path.join(f.dir, 'must-not-exist')
+  for (const [target, origin] of [['prod', gate.STAGING_ORIGIN], ['main', gate.STAGING_ORIGIN], ['staging', 'https://other.onrender.com']]) {
+    const result = spawnSync('bash', [path.join(__dirname, 'chi9-post-deploy-gate.sh'), target, out], { env: { ...process.env, BASE_URL: origin }, encoding: 'utf8' })
+    assert.equal(result.status, 2)
+    assert.equal(fs.existsSync(out), false)
+  }
+})
+
+test('malformed rules and nodes fail without throwing; identical invalid PNG fails', () => {
+  for (const violation of [null, { id: 'bad', impact: 'serious', nodes: [null] }]) {
+    const result = axeClean(); result.wcag.violations.push(violation)
+    assert.equal(gate.evaluateAxeForCell({ cell, pageKey: 'signed-in-learn', result, knownDebtEntries: [] }).status, 'fail')
+  }
+  assert.equal(gate.evaluateVisualDiff({ cell, baselineBuf: Buffer.from('bad'), candidateBuf: Buffer.from('bad'), allowlistEntries: [] }).status, 'fail')
 })

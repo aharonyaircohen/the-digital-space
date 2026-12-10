@@ -1,59 +1,49 @@
 'use strict'
-
-// Offline browser test for CHI-9 post-deploy gate. Uses a local synthetic page
-// and the existing Playwright/browser conventions. Never weakens the live gate's
-// staging origin guard. Artifacts stay under an explicit output dir.
-
+// Offline synthetic evidence. No network, staging, credentials or fixture edits.
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const test = require('node:test')
-
+const { chromium } = require('playwright')
 const baseline = require('./visual-baseline.cjs')
 const gate = require('./chi9-post-deploy-gate.cjs')
 const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 
-function hasPlaywright() {
-  try {
-    const p = process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules'
-    require.resolve('playwright', { paths: [p, ...(require.resolve.paths('playwright') || [])] })
-    return true
-  } catch { return false }
-}
-
-test('synthetic local browser capture can be compared by the real evaluator', { skip: !hasPlaywright() && 'playwright not installed in this environment' }, async (t) => {
-  const playwrightPath = process.env.NODE_PATH ? path.join(process.env.NODE_PATH.split(path.delimiter)[0], 'playwright') : 'playwright'
-  const { chromium } = require(playwrightPath)
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-gate-browser-'))
+test('synthetic passing and seeded failing captures at390 and1280', async () => {
+  const outDir = process.env.GATE_BROWSER_OUT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-gate-browser-'))
+  fs.mkdirSync(outDir, { recursive: true })
   const browser = await chromium.launch(chromiumLaunchOptions())
+  const evidence = []
   try {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
-    const page = await ctx.newPage()
-    await page.setContent('<!doctype html><html><body style="margin:0;background:#0a141e"><main style="height:844px;width:390px;color:#fff">ok</main></body></html>')
-    const buf = await page.screenshot({ fullPage: true })
-    const shotPath = path.join(outDir, 'baseline', 'signed-out-home-390-light.png')
-    fs.mkdirSync(path.dirname(shotPath), { recursive: true })
-    fs.writeFileSync(shotPath, buf)
-    // same bytes pass
-    const same = gate.comparePngBuffers(buf, Buffer.from(buf))
-    assert.equal(same.ok, true)
-    // one-pixel diff fails
-    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } })
-    const page2 = await ctx2.newPage()
-    await page2.setContent('<!doctype html><html><body style="margin:0;background:#0a141e"><main style="height:844px;width:390px;color:#fff">ok<div style="position:absolute;left:0;top:0;width:1px;height:1px;background:#010203"></div></main></body></html>')
-    const buf2 = await page2.screenshot({ fullPage: true })
-    const diff = gate.comparePngBuffers(buf, buf2)
-    assert.equal(diff.identicalPixels, false)
-    // evaluator path: build a tiny fake candidate manifest for one cell and compare through real evaluator function
-    const manifest = { schemaVersion: 1, captures: [{ pageKey: 'signed-out-home', requestedTheme: 'light', width: 390, height: 844, screenshot: 'baseline/signed-out-home-390-light.png', png: { sha256: gate.sha256Buffer(buf) }, ok: true, reasons: [], gap: null, observed: { axeVersion: '4.14.1', wcag: { violations: [], incomplete: [] }, bestPractice: { violations: [], incomplete: [] } } }] }
-    // only this single cell exists so evaluator will report missing others; but we can directly compare PNGs via evaluateVisualDiff
-    const vis = gate.evaluateVisualDiff({ cell: 'signed-out-home-390-light', baselineBuf: buf, candidateBuf: Buffer.from(buf), allowlistEntries: [] })
-    assert.equal(vis.status, 'pass')
-    const visBad = gate.evaluateVisualDiff({ cell: 'signed-out-home-390-light', baselineBuf: buf, candidateBuf: buf2, allowlistEntries: [] })
-    assert.equal(visBad.status, 'fail')
-    await ctx.close(); await ctx2.close();
-  } finally {
-    await browser.close()
-  }
+    for (const width of [390, 1280]) {
+      const ctx = await browser.newContext({ viewport: { width, height: 844 } })
+      try {
+        await ctx.route('**/*', route => route.abort())
+        const page = await ctx.newPage()
+        await page.setContent('<!doctype html><html><body style="margin:0;background:#0a141e;color:white"><h1>SYNTHETIC gate fixture</h1><p>Passing reference; a seeded pixel change must fail.</p></body></html>')
+        const passing = await page.screenshot()
+        fs.writeFileSync(path.join(outDir, `passing-${width}.png`), passing)
+        // Independent same-page capture proves raster equality, not just Buffer copying.
+        const identical = await page.screenshot()
+        fs.writeFileSync(path.join(outDir, `identical-${width}.png`), identical)
+        await page.evaluate(() => {
+          const pixel = document.createElement('div')
+          pixel.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;background:#010203'
+          document.body.append(pixel)
+        })
+        const failing = await page.screenshot()
+        fs.writeFileSync(path.join(outDir, `seeded-failing-${width}.png`), failing)
+        assert.equal(baseline.inspectPng(passing).width, width)
+        assert.equal(baseline.inspectPng(failing).width, width)
+        const cell = `signed-out-home-${width}-light`
+        const good = gate.evaluateVisualDiff({ cell, baselineBuf: passing, candidateBuf: identical, allowlistEntries: [] })
+        const bad = gate.evaluateVisualDiff({ cell, baselineBuf: passing, candidateBuf: failing, allowlistEntries: [] })
+        assert.equal(good.status, 'pass')
+        assert.equal(bad.status, 'fail')
+        evidence.push({ width, passing: good.status, seeded: bad.status, passingSha256: gate.sha256Buffer(passing), failingSha256: gate.sha256Buffer(failing) })
+      } finally { await ctx.close() }
+    }
+  } finally { await browser.close() }
+  fs.writeFileSync(path.join(outDir, 'synthetic-evidence.json'), JSON.stringify(evidence, null, 2) + '\n')
 })
