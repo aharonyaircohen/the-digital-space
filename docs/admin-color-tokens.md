@@ -23,6 +23,7 @@ hover/focus behavior and geometry remain library-owned.
 | email-warning | Sender configuration warnings |
 | content-error | Template content problems |
 | consent-warning | Missing/unknown consent cell |
+| action | MUI text-primary logout in the unauthorized dark shell |
 
 Light warnings retain their distinct original paints. Dark warning and error aliases share semantic definitions. This
 migration changes 24 occurrences across seven files and changes no behavior.
@@ -30,7 +31,7 @@ Email rendering and standalone unsubscribe colors are separate work.
 
 `tests/admin-color-tokens.test.mjs` compares every migrated paint, in source
 order, against an independent transcription of base `3c86fa0`. It also checks
-scope, import isolation, and unique literal definitions. The empty allowance
+explicit theme scope, import isolation, independent light paints and dark contrast. The empty allowance
 covers every TS/TSX file recursively under the custom admin component tree,
 including future files. It shares the existing TypeScript AST parser and CSS
 color detector with the public/learner ratchet; no allowances were added.
