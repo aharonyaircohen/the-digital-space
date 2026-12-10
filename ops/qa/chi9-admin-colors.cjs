@@ -57,7 +57,9 @@ async function bundle(state) {
 async function snapshot(page) {
   return page.evaluate(() =>
     [...document.querySelectorAll('body *')]
-      .filter((el) => !['STYLE', 'SCRIPT'].includes(el.tagName))
+      // MUI ripple descendants have timer-driven lifetimes; compare the actual
+      // control geometry and retain full PNGs, not transient decorative nodes.
+      .filter((el) => !['STYLE', 'SCRIPT'].includes(el.tagName) && !el.closest('.MuiTouchRipple-root'))
       .flatMap((el) =>
         ['', '::before', '::after'].map((pseudo) => {
           const style = getComputedStyle(el, pseudo || null),

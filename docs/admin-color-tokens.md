@@ -66,3 +66,8 @@ Captures wait for each actual iframe srcDoc document and its fonts.
 Each state writes base/after PNGs and JSON; `results.json` and `browser.status`
 record outcomes. This local synthetic fixture supplements the installed live
 visual matrix; it does not replace actual-page staging QA or fresh review.
+
+The added actual LogoutButton uses MUI ripple decoration with timer-driven DOM
+lifetimes. Computed-node parity omits only that decorative subtree; the button's
+colors/state/rectangle and full screenshots remain checked. No axe rule or
+application node is changed, and the final live axe audit includes the full DOM.
