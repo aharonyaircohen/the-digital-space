@@ -257,7 +257,7 @@ destination and ancestor substitution, verified archive snapshot consumption,
 root ownership, hostile ocdev staging access and actual unprivileged scratch use.
 Fixtures are retained in `/tmp/kod113-ripgrep-*`. Only scratch artifacts mutate.
 
-The suite invokes `tests/ripgrep_resolver_contract.cjs`, adapted from the retained
+The suite invokes the native ESM test `tests/ripgrep_resolver_contract.mjs`, adapted from the retained
 `review-p2-1/resolver-contract.cjs`. Its fixture
 `tests/fixtures/ripgrep_resolver_snippet.txt` is an exact byte-for-byte copy of
 phase-a's `a-evidence/ripgrep-resolver.txt`, SHA256

@@ -249,7 +249,7 @@ class Publication(Fixture):
 
 class ResolverContract(Fixture):
     def test_actual_retained_resolver(self):
-        proc = subprocess.run(['node', str(TESTS_DIR / 'ripgrep_resolver_contract.cjs'),
+        proc = subprocess.run(['node', str(TESTS_DIR / 'ripgrep_resolver_contract.mjs'),
                                str(MODULE_PATH), str(self.archive), str(self.root)],
                               capture_output=True, text=True, check=True)
         self.assertIn('PASS provisioned-cache-green-json', proc.stdout)

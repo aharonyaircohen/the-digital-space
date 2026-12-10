@@ -10,20 +10,19 @@
 // could not create archive directories. No live sandbox, network, service, model
 // or installed file is touched here.
 //
-// Usage: node ripgrep_resolver_contract.cjs <provision-ripgrep.py> <archive> <workdir>
-'use strict';
+// Usage: node ripgrep_resolver_contract.mjs <provision-ripgrep.py> <archive> <workdir>
 
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const cp = require('node:child_process');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import cp from 'node:child_process';
 
 const [provisioner, archivePath, workRoot] = process.argv.slice(2);
 if (!provisioner || !archivePath || !workRoot) {
-  throw Error('usage: ripgrep_resolver_contract.cjs <provision-ripgrep.py> <archive> <workdir>');
+  throw Error('usage: ripgrep_resolver_contract.mjs <provision-ripgrep.py> <archive> <workdir>');
 }
 
-const snippetPath = path.join(__dirname, 'fixtures', 'ripgrep_resolver_snippet.txt');
+const snippetPath = new URL('./fixtures/ripgrep_resolver_snippet.txt', import.meta.url);
 // Exact copy of a-evidence/ripgrep-resolver.txt, retained during phase-a.
 const source = fs.readFileSync(snippetPath, 'utf8');
 assert(crypto.createHash('sha256').update(source).digest('hex') ===
@@ -101,7 +100,7 @@ function verify(bytes, name, expected) {
 function lookup({ cacheDir, pathDir, extraction }) {
   const download = () => effect(
     archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength));
-  const extract = function* extractMember(archiveFile, platform, target) {
+  const extract = function* extractMember() {
     extraction.count += 1;
     throw Error('tar: Cannot mkdir: Function not implemented '
       + '(injected native-tar ENOSYS boundary; simulates phase-a sandbox proof)');
