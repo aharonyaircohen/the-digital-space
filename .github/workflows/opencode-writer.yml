@@ -26,6 +26,8 @@ jobs:
           python3 ops/opencode-writer/tests/test_patch_preservation.py
           python3 ops/opencode-writer/tests/test_ripgrep.py
           python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
+      - name: P3 offline suites as root
+        run: sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
       - name: Existing VPS packaging harness against source
         run: |
           if [ -f /srv/ops/tests/test-ocdev-run-job-lock.sh ]; then

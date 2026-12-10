@@ -12,6 +12,7 @@ from pathlib import Path
 from adapters import Adapter, valid_patch
 from process import CHAIN_SECONDS, PROBE_SECONDS
 from profiles import PROFILES, CODEX_MARKER
+import handoff
 
 
 def answer_ok(raw):
@@ -40,7 +41,8 @@ def private_directory(parent):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['profiles', 'catalog', 'probe', 'write'])
+    p.add_argument('command', choices=['profiles', 'catalog', 'probe', 'write',
+                                      'handoff-request', 'handoff-wait', 'handoff-verify'])
     p.add_argument('--profile', choices=PROFILES, default='ocdev')
     p.add_argument('--artifacts-parent', type=Path, help='existing parent; private unique directory created inside')
     p.add_argument('--prompt', type=Path)
@@ -50,6 +52,7 @@ def parser():
     p.add_argument('--mac-contract', type=Path, help='user-verified JSON argument contract, see HANDOFF')
     p.add_argument('--failed-rounds-evidence', type=Path,
                    help='external JSON: two failed OpenCode rounds; emits marker only after all models fail')
+    handoff.add_arguments(p)
     return p
 
 
@@ -135,6 +138,12 @@ def main():
     if a.command == 'profiles':
         print(json.dumps({k: list(v) for k, v in PROFILES.items()}, indent=2))
         return 0
+    if a.command.startswith('handoff-'):
+        try:
+            return handoff.execute(a)
+        except (OSError, ValueError, TypeError, KeyError):
+            print('handoff-invalid-or-unverified', file=sys.stderr)
+            return 12 if a.command == 'handoff-wait' else 2
     os.umask(0o077)
     d = None
     try:
