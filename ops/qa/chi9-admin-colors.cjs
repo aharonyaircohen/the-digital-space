@@ -87,6 +87,31 @@ async function snapshot(page) {
       ),
   )
 }
+// Keep geometry/behavior parity while intentional dark paints differ.
+const geometry = computed => computed.map(({ colors: _colors, ...node }) => node)
+async function textContrast(page) {
+  return page.evaluate(() => {
+    const luminance = color => {
+      const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number)
+        .map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+    }
+    const nodes = [...document.querySelectorAll('[style], [data-fixture="logout"] button')]
+      .filter(el => el.getClientRects().length && (el.style.color || el.matches('[data-fixture="course"] pre, [data-fixture="logout"] button')))
+    return nodes.map(el => {
+      let surface = el, background
+      do {
+        background = getComputedStyle(surface).backgroundColor
+        if (!background.endsWith(', 0)')) break
+        surface = surface.parentElement
+      } while (surface)
+      const foreground = getComputedStyle(el).color
+      const a = luminance(foreground), b = luminance(background)
+      return { role: el.matches('button') ? 'mui-action' : el.tagName.toLowerCase(),
+        foreground, background, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
+    })
+  })
+}
 async function settle(page) {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(
@@ -161,6 +186,11 @@ async function main() {
               }
               await page.mouse.move(0, 0)
               const computed = await snapshot(page)
+              const contrast = await textContrast(page)
+              if (theme === 'dark' && (index || process.env.CHI9_REQUIRE_BASE_CONTRAST === '1')) {
+                assert.ok(contrast.length >= 5, 'status and actual logout coverage')
+                for (const pair of contrast) assert.ok(pair.ratio >= 4.5, `${name}/${pair.role}: ${pair.ratio}`)
+              }
               const png = await page.screenshot({
                 path: path.join(
                   output,
@@ -173,7 +203,7 @@ async function main() {
                 path.join(output, `${index ? 'migrated' : 'base'}-${width}-${theme}-${name}.json`),
                 JSON.stringify(computed, null, 2),
               )
-              states.push({ name, computed, png: hash(png) })
+              states.push({ name, computed, contrast, png: hash(png) })
             }
             // Initial state includes disabled copy/date/send controls, both warning roles,
             // content errors, unsaved muted copy, heartbeat alert and mobile table borders.
@@ -216,7 +246,8 @@ async function main() {
               .all()) {
               await control.focus()
               await control.hover()
-              focus.push(hash(JSON.stringify(await snapshot(page))))
+              const computed = await snapshot(page)
+              focus.push({paint:hash(JSON.stringify(computed)), geometry:hash(JSON.stringify(geometry(computed)))})
             }
             await page.evaluate(() => {
               document.activeElement.blur()
@@ -259,15 +290,25 @@ async function main() {
             await context.close()
           }
         }
-        assert.deepEqual(records[1], records[0], `exact base parity ${width}/${theme}`)
+        if (theme === 'light') {
+          assert.deepEqual(records[1], records[0], `exact light base parity ${width}`)
+        } else {
+          assert.deepEqual(records[1].calls, records[0].calls, 'dark request behavior unchanged')
+          assert.deepEqual(records[1].states.map(x => ({name:x.name, geometry:geometry(x.computed)})),
+            records[0].states.map(x => ({name:x.name, geometry:geometry(x.computed)})), 'dark geometry unchanged')
+          assert.deepEqual(records[1].focus.map(x => x.geometry), records[0].focus.map(x => x.geometry), 'focus geometry unchanged')
+        }
         results.push({
           width,
           theme,
-          states: records[0].states.map(({ name, png }) => ({
+          states: records[1].states.map(({ name, png, contrast }, index) => ({
             name,
             png,
-            computedEqual: true,
-            pngEqual: true,
+            computedEqual: theme === 'light',
+            pngEqual: png === records[0].states[index].png,
+            geometryEqual: true,
+            contrast,
+            beforeContrast: records[0].states[index].contrast,
           })),
           focusStates: records[0].focus.length,
           networkRequests: 0,
@@ -282,7 +323,7 @@ async function main() {
     JSON.stringify({ base: baseSHA, baselineHashes, results }, null, 2),
   )
   console.log(
-    'PASS actual admin components: exact computed colors, geometry and PNGs; 390/1280 light/dark; preview/error/disabled/permission states',
+    'PASS actual admin components: exact light colors/PNGs; dark AA text and geometry parity; 390/1280; preview/error/disabled/permission states',
   )
 }
 main().catch((error) => {

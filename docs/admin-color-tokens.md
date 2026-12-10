@@ -1,11 +1,17 @@
 # Custom admin color tokens (CHI-9 b1)
 
-`app/(payload)/admin/admin-color-tokens.css` owns the fixed authored colors of
+`app/(payload)/admin/admin-color-tokens.css` owns the theme roles of
 custom admin components. The Payload layout imports it after Payload's CSS.
-Its single rule matches only `html[data-theme="light"]` and
-`html[data-theme="dark"]`, Payload's own theme attribute. Both schemes use the
-same original values. It defines only `--admin-*` custom properties: no marketing
-imports, root defaults, `color-scheme`, or overrides of Payload variables.
+Its two explicit mappings use `html[data-theme="light"]` and
+`html[data-theme="dark"]`, Payload's own theme attribute. Light preserves every
+original paint. Dark uses muted cream, warm error, gold warning/action and a green
+border; heartbeat alerts use cream on a near-black warm surface. HTML email
+iframes remain white; plain-text previews use a dark backing so inherited Payload
+text stays readable. There are no marketing imports or Payload shell overrides.
+The unauthorized page's actual learner LogoutButton has no LearnerTheme provider:
+MUI blue text fails on Payload's dark surface. A scoped `.MuiButton-text.MuiButton-colorPrimary`
+consumer maps only MUI's `--variant-textColor` to `--admin-action`; disabled,
+hover/focus behavior and geometry remain library-owned.
 
 | Role | Consumers |
 | --- | --- |
@@ -18,8 +24,7 @@ imports, root defaults, `color-scheme`, or overrides of Payload variables.
 | content-error | Template content problems |
 | consent-warning | Missing/unknown consent cell |
 
-The warning roles retain their distinct original colors. Equal paints share a
-single definition; no theme duplication is needed for this fixed palette. This
+Light warnings retain their distinct original paints. Dark warning and error aliases share semantic definitions. This
 migration changes 24 occurrences across seven files and changes no behavior.
 Email rendering and standalone unsubscribe colors are separate work.
 
@@ -47,8 +52,12 @@ packaging lock, backup exclusion window and shared stable-raster launch options.
 Do not wrap it in another packaging lock. The parent installs the versioned QA
 files and runs the live matrix separately.
 
-At 390/1280 in light/dark, exact computed colors, geometry and PNG hashes must
-match base for initial, open preview, keyboard focus and failed-request states.
+At 390/1280, light computed colors, geometry and PNG hashes must match base.
+Dark geometry, control state and request behavior must match; intentional paint
+changes are captured separately. Computed foreground/backdrop ratios for status
+text, plain preview and the actual LogoutButton must reach 4.5:1 in initial,
+open preview, keyboard and failed-request states. Set
+`CHI9_REQUIRE_BASE_CONTRAST=1` to demonstrate the base dark contrast regression.
 Coverage includes both heartbeat branches, sender/content/consent warnings,
 muted metadata/unsaved notice, white frames, plain-text surface, every migrated
 border, invalid copy dates, disabled copy/send/suppression controls, and denied
