@@ -13,6 +13,25 @@ from process import run, clean_env
 MAC_RUNNER = Path('/Users/yac/Projects/opencode-zen/run-job.sh')
 ROOT_LAUNCHER = '/usr/local/bin/ocdev-run-job'
 ROOT_PULL = '/usr/local/bin/ocdev-pull-patch'
+# Below Linux's per-argument limit; also portable to the Mac runner.
+MAC_PROMPT_MAX_BYTES = 120 * 1024
+
+
+def read_mac_prompt(path):
+    """Read once from a regular descriptor, bounded before UTF-8/argv decoding."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError('Mac prompt must be a readable regular file')
+        if metadata.st_size > MAC_PROMPT_MAX_BYTES:
+            raise ValueError('Mac prompt exceeds 120 KiB argv limit')
+        raw = stream.read(MAC_PROMPT_MAX_BYTES + 1)
+    if len(raw) > MAC_PROMPT_MAX_BYTES:
+        raise ValueError('Mac prompt exceeds 120 KiB argv limit')
+    if b'\x00' in raw:
+        raise ValueError('Mac prompt cannot contain NUL in argv')
+    return raw.decode('utf-8')
 
 
 def copy_regular(source, target, *, expected_uid):
@@ -114,7 +133,8 @@ class Adapter:
             raise ValueError('invalid base sha')
         if not a.prompt.is_file():
             raise ValueError('prompt must be a readable regular file')
-        a.prompt.read_text()
+        if a.profile != 'mac':
+            a.prompt.read_text()
         if a.profile == 'ocdev':
             if os.geteuid() != 0 or not a.prompt.resolve().is_relative_to('/home/ocdev/in'):
                 raise ValueError('root ocdev prompt must be under /home/ocdev/in')
@@ -130,6 +150,7 @@ class Adapter:
             allowed = {'{prompt}', '{sha}', '{model}', '{job}'}
             if not all(isinstance(s, str) and ('{' not in s or s in allowed) for s in contract['argv']):
                 raise ValueError('invalid Mac argument contract')
+            self.mac_prompt = read_mac_prompt(a.prompt)
             self.contract = contract
         elif a.profile == 'box':
             root = Path(checked(['git', 'rev-parse', '--show-toplevel'], self.directory,
@@ -163,7 +184,10 @@ class Adapter:
                 self.collection_ok = False
             return result
         if a.profile == 'mac':
-            values = {'{prompt}': str(a.prompt.resolve()), '{sha}': a.sha,
+            if not (model == 'opencode/big-pickle' or
+                    re.fullmatch(r'opencode/[A-Za-z0-9._-]+-free', model)):
+                raise ValueError('Mac writer requires a free Zen model')
+            values = {'{prompt}': self.mac_prompt, '{sha}': a.sha,
                       '{model}': model, '{job}': a.job}
             command = [str(MAC_RUNNER)] + [values.get(s, s) for s in self.contract['argv']]
             result = run(command, d / 'writer.stdout', d / 'writer.stderr', remaining)

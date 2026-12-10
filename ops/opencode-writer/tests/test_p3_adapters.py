@@ -66,7 +66,7 @@ class AdapterTests(unittest.TestCase):
         with patch.object(adapters, 'run', side_effect=fake_run), patch.object(adapters, 'copy_regular') as copied:
             result = self.adapter.write('opencode/big-pickle', 2)
         self.assertEqual(result.rc, 7)
-        self.assertEqual(calls[0], ['/Users/yac/Projects/opencode-zen/run-job.sh', str(self.args.prompt),
+        self.assertEqual(calls[0], ['/Users/yac/Projects/opencode-zen/run-job.sh', 'fixture',
                                    'opencode/big-pickle', '--job', 'fixture'])
         self.assertEqual(copied.call_count, 2)
         for call in copied.call_args_list:

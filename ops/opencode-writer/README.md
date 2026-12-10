@@ -9,7 +9,8 @@ installation and live Box/Mac verification remain **PENDING HANDOFF**.
 and live checks; [rollback](docs/rollback.md) covers partial installation.
 
 The portable shell entry delegates to the stdlib Python CLI. `p3/profiles.py`
-is the sole model list. `p3/process.py` owns bounded process groups;
+is the sole model list. Alpha models (`*-alpha-*`) are excluded from every
+profile until an owner decision changes that policy. `p3/process.py` owns bounded process groups;
 `p3/adapters.py` owns environment-specific writer invocation and collection.
 The root probe shell reuses the installed launcher lock function and the complete
 installed sandbox property array. P1/P2 implementations and tests are unchanged.
@@ -91,7 +92,12 @@ Box reads prompt content, owns the OpenCode process group, stops descendants eve
 if the leader exits, then snapshots with a checked alternate index. The artifact
 directory must be outside the Git worktree. The real index, reset and clean are
 not used. Mac invokes only the literal existing runner after a user-verified
-contract and collects its fixed `out/latest.patch` and `out/status-after.txt`,
+contract. `{prompt}` expands to UTF-8 prompt text as one argv element, never
+the filename. Mac prompts must be regular readable non-symlink files, at most
+120 KiB of UTF-8 bytes with no NUL. The descriptor read is bounded and cached
+during validation before any catalog/probe; leading dashes, newlines and Unicode
+are passed literally without shell interpolation. Mac writer models remain
+`opencode/*-free` or `opencode/big-pickle` only. It collects its fixed `out/latest.patch` and `out/status-after.txt`,
 including failure. Mac/Box local probes use a small environment (HOME, PATH,
 USER, LOGNAME, NO_COLOR, GIT_OPTIONAL_LOCKS), without inherited provider variables.
 Root probes use unchanged sandbox properties, env-i, accessible scratch cwd,
