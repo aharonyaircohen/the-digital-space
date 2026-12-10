@@ -114,13 +114,27 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(len(list(self.job.glob('.writer-request-*.json'))), 1)
         self.assertEqual(len(list(self.job.glob('.writer-result-*.json'))), 1)
 
-    def test_atomic_failure_preserves_existing_request(self):
+    def test_atomic_failure_preserves_existing_request_and_result(self):
         h.write_request(self.job, self.req)
-        before = (self.job / h.REQUEST).read_bytes()
-        with patch.object(h.os, 'replace', side_effect=OSError('injected')):
-            with self.assertRaises(OSError):
-                h.write_request(self.job, dict(self.req, branch='kody/new'), new_round=True)
-        self.assertEqual((self.job / h.REQUEST).read_bytes(), before)
+        self.publish_result(self.returned())
+        before = {name:(self.job / name).read_bytes() for name in (h.REQUEST, h.RESULT)}
+        # Fail before publication, on rename, and after the new request replaces
+        # the old one. Every failure must preserve the previous usable pair.
+        real_sync = os.fsync
+        for stage in ('staging', 'replace', 'directory-sync'):
+            with self.subTest(stage=stage):
+                def sync(fd):
+                    import stat
+                    directory = stat.S_ISDIR(os.fstat(fd).st_mode)
+                    if stage == 'staging' or stage == 'directory-sync' and directory:
+                        raise OSError('injected sync failure')
+                    return real_sync(fd)
+                replace = patch.object(h.os, 'replace', side_effect=OSError('injected rename')) if stage == 'replace' else patch.object(h.os, 'fsync', side_effect=sync)
+                with replace, self.assertRaises(OSError):
+                    h.write_request(self.job, dict(self.req, branch='kody/new'), new_round=True)
+                for name, raw in before.items():
+                    self.assertEqual((self.job / name).read_bytes(), raw)
+                self.assertEqual(h.wait(self.job, 0), 0)
 
     def test_result_schema_ok_failed_invalid(self):
         good = self.returned(writer=dict(environment='box', profile='box', model='opencode/big-pickle'), patchBytes=4)

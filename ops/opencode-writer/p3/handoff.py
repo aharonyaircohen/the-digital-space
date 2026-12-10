@@ -185,25 +185,7 @@ def write_request(job_dir, value, *, new_round=False):
             except FileNotFoundError:
                 existing = None
             require(existing is None or new_round and stat.S_ISREG(existing.st_mode))
-            # Keep previous request/result versions for audit; stale results cannot
-            # be consumed by a new round, even if its job and branch are identical.
-            if existing is not None:
-                old = read_bytes(path / REQUEST)
-                require(old != raw)
-                archive = '.writer-request-' + uuid.uuid4().hex + '.json'
-                archived = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                                   0o640, dir_fd=parent)
-                with os.fdopen(archived, 'wb') as stream:
-                    stream.write(old)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                try:
-                    os.stat(RESULT, dir_fd=parent, follow_symlinks=False)
-                except FileNotFoundError:
-                    pass
-                else:
-                    os.rename(RESULT, '.writer-result-' + uuid.uuid4().hex + '.json',
-                              src_dir_fd=parent, dst_dir_fd=parent)
+            # Stage completely before disturbing the active request/result pair.
             staging = '.writer-request-stage-' + uuid.uuid4().hex
             fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                          0o640, dir_fd=parent)
@@ -212,8 +194,43 @@ def write_request(job_dir, value, *, new_round=False):
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(staging, REQUEST, src_dir_fd=parent, dst_dir_fd=parent)
-            os.fsync(parent)
+            archive = result_archive = None
+            published = False
+            try:
+                # Preserve the old request independently before replacing it.
+                if existing is not None:
+                    old = read_bytes(path / REQUEST)
+                    require(old != raw)
+                    archive = '.writer-request-' + uuid.uuid4().hex + '.json'
+                    archived = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                                       0o640, dir_fd=parent)
+                    with os.fdopen(archived, 'wb') as stream:
+                        stream.write(old)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                try:
+                    os.stat(RESULT, dir_fd=parent, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    require(new_round)
+                    candidate = '.writer-result-' + uuid.uuid4().hex + '.json'
+                    os.rename(RESULT, candidate, src_dir_fd=parent, dst_dir_fd=parent)
+                    result_archive = candidate
+                os.replace(staging, REQUEST, src_dir_fd=parent, dst_dir_fd=parent)
+                published = True
+                os.fsync(parent)
+            except BaseException:
+                # An unsuccessful round must leave the previous pair usable.
+                # Retain failed publications, rather than deleting audit evidence.
+                if published:
+                    os.rename(REQUEST, '.writer-request-failed-' + uuid.uuid4().hex,
+                              src_dir_fd=parent, dst_dir_fd=parent)
+                    if archive:
+                        os.rename(archive, REQUEST, src_dir_fd=parent, dst_dir_fd=parent)
+                if result_archive:
+                    os.rename(result_archive, RESULT, src_dir_fd=parent, dst_dir_fd=parent)
+                raise
         finally:
             os.close(lock)
     finally:
