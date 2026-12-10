@@ -88,6 +88,23 @@ marker. The external orchestrator must verify the evidence and two failed actual
 rounds. The tool never launches Codex or treats this self-described JSON as proof
 of independent review.
 
+Write uses one bounded attempt chain under the same monotonic 900-second cap
+(catalog + probes + all writes). It starts with the first probe-OK model. On a
+write-time capacity failure only (429/free-usage/rate-limit/quota/at-capacity/
+overloaded/provider 503), it advances to later `PROFILES[profile]` models in
+original order, skipping missing-catalog IDs. Probe failures do not disqualify
+later fallback candidates; capacity may clear. No probe-OK model means no write.
+Lifecycle/collection failures (timeout/signal/teardown/non-quiescence/snapshot or
+patch verification/invalid or empty successful patch/error-event semantics) stop
+the chain; rc0 plus error events is not accepted as success. Each attempt stores
+model/exit/failureClass/duration/patchBytes/artifact reference (never raw output
+or secrets) in `result.json` and keeps immutable `write-NN-*` patch/status files.
+`latest.patch` is the accepted patch on success, or the last verified nonempty
+partial on failure. Box retries restore the exact resolved base after verified
+save (moving untracked attempt files outside the clone; never git clean) and keep
+handoff protocol files in place. Handoff basenames `WRITER-RESULT.json` and
+`WRITER-REQUEST.json` are excluded from collected patch/status at any depth.
+
 Box reads prompt content, owns the OpenCode process group, stops descendants even
 if the leader exits, then snapshots with a checked alternate index. The artifact
 directory must be outside the Git worktree. The real index, reset and clean are
@@ -145,6 +162,14 @@ Fresh Codex review and green CI remain mandatory for every writer's branch.
 Record model/job IDs, exits, failure codes and patch bytes in the job's WRITER.md.
 For piece F's bootstrap only, the handoff does not yet exist: all ocdev models
 failing permits Codex without a remote handoff. Never repeat a capped chain.
+
+Model output contract: the model edits only requested `allowedPaths` and returns
+plain-text summary (tests/results/limitations). The model MUST NOT create, write,
+edit, commit, push, or return via `WRITER-RESULT.json` or `WRITER-REQUEST.json`
+anywhere (including inside a worktree). Only Kody (Box/Mac side) may publish
+`WRITER-RESULT.json` atomically over ssh to the VPS job top level
+(`/root/kod-<job>/WRITER-RESULT.json`) after checking and pushing the branch.
+Kody stages only explicit allowed source/test/doc files; never protocol files/artifacts.
 
 All protocol JSON is schemaVersion 1, UTF-8, at most 64 KiB, with duplicate and
 unknown keys rejected. Job `example` means exactly `/root/kod-example` (the job

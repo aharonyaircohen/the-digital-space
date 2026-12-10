@@ -13,6 +13,7 @@ from adapters import Adapter, valid_patch
 from process import CHAIN_SECONDS, PROBE_SECONDS
 from profiles import PROFILES, CODEX_MARKER
 import handoff
+from write_policy import classify_failure, is_capacity_failure, safe_artifact_name
 
 
 def answer_ok(raw):
@@ -56,24 +57,7 @@ def parser():
     return p
 
 
-def execute(a, d):
-    started = time.monotonic()
-    deadline = started + CHAIN_SECONDS
-    adapter = Adapter(a, d)
-    if a.command == 'write':
-        if not a.prompt:
-            raise ValueError('--prompt required')
-        adapter.validate_write()
-    catalog = adapter.run_model(None, d / 'catalog.stdout', d / 'catalog.stderr',
-                                min(PROBE_SECONDS, max(0, deadline - time.monotonic())))
-    if catalog.rc or catalog.reason in ('unit-not-quiescent', 'teardown-failed'):
-        (d / 'catalog-result.json').write_text(json.dumps(vars(catalog)))
-        raise ValueError('fresh catalog failed; no probes or writer invoked')
-    available = set((d / 'catalog.stdout').read_text(errors='replace').splitlines())
-    if a.command == 'catalog':
-        for model in PROFILES[a.profile]:
-            print(model + '\t' + ('available' if model in available else 'missing-catalog'))
-        return 0
+def _probe_rows_and_selected(a, d, adapter, available, deadline):
     rows, selected = [], None
     cancelled = False
     for number, model in enumerate(PROFILES[a.profile]):
@@ -103,6 +87,155 @@ def execute(a, d):
         writer = csv.writer(stream, delimiter='\t')
         writer.writerow(['model', 'exit', 'duration_seconds', 'reason'])
         writer.writerows(rows)
+    return rows, selected, cancelled
+
+
+def _attempt_record(model, result, failure_class, patch_path, patch_bytes, excluded_handoff):
+    return {
+        'model': model,
+        'exit': result.rc,
+        'durationSeconds': round(result.duration, 3),
+        'failureClass': failure_class,
+        'patchBytes': patch_bytes,
+        'patchArtifact': patch_path.name if patch_path else None,
+        'excludedHandoffFiles': excluded_handoff,
+    }
+
+
+def _write_attempts(a, d, adapter, selected, deadline):
+    """Bounded write attempts. Only capacity failures advance to next candidate."""
+    attempts = []
+    final = None
+    accepted = None
+    last_partial = None
+    seen = set()
+    # Candidate order: selected first, then later profile models in original order.
+    candidates = []
+    for model in PROFILES[a.profile]:
+        if model == selected and model not in seen:
+            candidates.append(model)
+            seen.add(model)
+            break
+    for model in PROFILES[a.profile]:
+        if model in seen:
+            continue
+        candidates.append(model)
+        seen.add(model)
+    # But only keep selected and models after selected in original profile order,
+    # while allowing later models even if probe failed; skip missing-catalog.
+    ordered = []
+    found_selected = False
+    for model in PROFILES[a.profile]:
+        if model == selected:
+            found_selected = True
+        if found_selected:
+            ordered.append(model)
+    candidates = ordered
+
+    available = set(getattr(adapter, 'available_models', set()))
+    if not available:
+        # Fallback: allow selected and any model not known-missing.
+        available = None
+
+    for index, model in enumerate(candidates):
+        if available is not None and model not in available:
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            # No attempt started after deadline.
+            break
+        patch_name = f'write-{len(attempts):02d}-{safe_artifact_name(model)}.patch'
+        patch_path = d / patch_name
+        status_path = d / f'write-{len(attempts):02d}-{safe_artifact_name(model)}.status.txt'
+        result = adapter.write_attempt(model, remaining, patch_path=patch_path, status_path=status_path)
+        stdout = _read_bytes(d / 'writer.stdout')
+        stderr = _read_bytes(d / 'writer.stderr')
+        patch_bytes = patch_path.stat().st_size if patch_path.is_file() else 0
+        patch_is_valid = valid_patch(patch_path, d) if patch_bytes else False
+        excluded = getattr(adapter, 'last_excluded_handoff', [])
+        failure_class = classify_failure(
+            reason=result.reason,
+            exit_code=result.rc,
+            stdout_bytes=stdout,
+            stderr_bytes=stderr,
+            collection_ok=getattr(adapter, 'collection_ok', True),
+            patch_valid=patch_is_valid if result.rc == 0 else True,
+            patch_empty=(patch_bytes == 0),
+        )
+        # For nonzero exits, invalid/empty patch does not override lifecycle precedence
+        # except collection failure already handled. Keep failure class from classifier.
+        record = _attempt_record(model, result, failure_class, patch_path, patch_bytes, excluded)
+        attempts.append(record)
+        final = result
+        if patch_bytes > 0 and patch_is_valid:
+            last_partial = patch_path
+        accepted_patch = (result.rc == 0 and getattr(adapter, 'collection_ok', True)
+                          and patch_is_valid and patch_bytes > 0 and failure_class == 'ok')
+        if accepted_patch:
+            _publish_latest(d, patch_path)
+            accepted = record
+            return attempts, final, accepted, last_partial
+        # Capacity failure only advances.
+        if not is_capacity_failure(failure_class):
+            break
+        # Prepare next attempt only after verified save.
+        if not adapter.prepare_next_attempt():
+            record['failureClass'] = 'collection-failed'
+            final = ResultLike(result.rc, result.duration, 'snapshot-failed')
+            break
+    # No accepted attempt.
+    if last_partial and last_partial.is_file():
+        _publish_latest(d, last_partial)
+    else:
+        # Keep existing latest.patch absent/empty only if none existed; do not replace good partial.
+        pass
+    return attempts, final, accepted, last_partial
+
+
+class ResultLike:
+    def __init__(self, rc, duration, reason):
+        self.rc = rc
+        self.duration = duration
+        self.reason = reason
+
+
+def _read_bytes(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return b''
+
+
+def _publish_latest(directory, source):
+    target = directory / 'latest.patch'
+    tmp = directory / '.latest.patch.tmp'
+    data = Path(source).read_bytes()
+    tmp.write_bytes(data)
+    os.replace(tmp, target)
+    if target.read_bytes() != data:
+        raise ValueError('latest.patch verification failed')
+
+
+def execute(a, d):
+    started = time.monotonic()
+    deadline = started + CHAIN_SECONDS
+    adapter = Adapter(a, d)
+    if a.command == 'write':
+        if not a.prompt:
+            raise ValueError('--prompt required')
+        adapter.validate_write()
+    catalog = adapter.run_model(None, d / 'catalog.stdout', d / 'catalog.stderr',
+                                min(PROBE_SECONDS, max(0, deadline - time.monotonic())))
+    if catalog.rc or catalog.reason in ('unit-not-quiescent', 'teardown-failed'):
+        (d / 'catalog-result.json').write_text(json.dumps(vars(catalog)))
+        raise ValueError('fresh catalog failed; no probes or writer invoked')
+    available = set((d / 'catalog.stdout').read_text(errors='replace').splitlines())
+    adapter.available_models = available
+    if a.command == 'catalog':
+        for model in PROFILES[a.profile]:
+            print(model + '\t' + ('available' if model in available else 'missing-catalog'))
+        return 0
+    rows, selected, cancelled = _probe_rows_and_selected(a, d, adapter, available, deadline)
     metadata = {'profile': a.profile, 'selected': selected, 'writer_exit': None,
                 'orchestration_exit': 1, 'code_written': False}
     if cancelled:
@@ -122,13 +255,22 @@ def execute(a, d):
     elif a.command == 'probe':
         metadata['orchestration_exit'] = 0
     elif time.monotonic() < deadline:
-        result = adapter.write(selected, deadline - time.monotonic())
-        metadata['writer_exit'] = result.rc
+        attempts, final, accepted, last_partial = _write_attempts(a, d, adapter, selected, deadline)
+        metadata['attempts'] = attempts
         if hasattr(adapter, 'owned_job'):
             metadata['owned_job'] = adapter.owned_job
-        metadata['writer_reason'] = result.reason
-        metadata['code_written'] = result.rc == 0 and adapter.collection_ok and valid_patch(d / 'latest.patch', d)
-        metadata['orchestration_exit'] = 0 if metadata['code_written'] else 1
+        if final is not None:
+            metadata['writer_exit'] = final.rc
+            metadata['writer_reason'] = final.reason
+        if accepted:
+            metadata['selected_written'] = accepted['model']
+            metadata['code_written'] = True
+            metadata['orchestration_exit'] = 0
+        else:
+            metadata['code_written'] = False
+            metadata['orchestration_exit'] = 1
+            if last_partial and last_partial.is_file():
+                metadata['last_partial_patch'] = last_partial.name
     (d / 'result.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return metadata['orchestration_exit']
 

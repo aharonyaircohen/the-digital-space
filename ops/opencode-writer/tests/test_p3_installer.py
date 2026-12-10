@@ -376,6 +376,10 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(str(layout['sandbox/ocdev-run-job']), '/usr/local/bin/ocdev-run-job')
         self.assertEqual(str(layout['sandbox/ocdev-sandbox.sh']), '/usr/local/lib/ocdev-sandbox.sh')
         self.assertEqual(str(layout['sandbox/run-job.sh']), '/home/ocdev/bin/run-job.sh')
+        self.assertEqual(str(layout['p3/write_policy.py']), '/srv/ops/bin/opencode-writer/p3/write_policy.py')
+        siblings = i.sibling_layout(files)
+        self.assertEqual([(src, str(dst)) for src, dst in siblings],
+                         [('p3/write_policy.py', '/home/ocdev/bin/write_policy.py')])
         with self.assertRaises(ValueError):
             i.layout({})
 
@@ -456,10 +460,14 @@ class InstallerTests(unittest.TestCase):
         files = i.verify_source(source, sha)
         root = self.base / 'root'
         mapping = i.layout(files, root)
+        siblings = i.sibling_layout(files, root)
         changelog = root / 'srv/ops/CHANGELOG.md'
         rg = root / 'home/ocdev/.cache/opencode/bin/rg'
         state = root / 'home/ocdev/.job-state'
-        for target in list(mapping.values()) + [changelog, rg, state]:
+        home_bin = root / 'home/ocdev/bin'
+        home_bin.mkdir(parents=True, exist_ok=True)
+        home_bin.chmod(0o750)
+        for target in list(mapping.values()) + [t for _, t in siblings] + [changelog, rg, state]:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'old')
             target.chmod(0o644)
@@ -489,12 +497,17 @@ class InstallerTests(unittest.TestCase):
                   ensure_dir=ensure, validate=fixture_validate, publish=publish,
                   provision_fn=provision, account=account)
         self.assertEqual(checks, ['guard', 'all backups precede provision', 'guard'])
-        for name, target in mapping.items():
+        for name, target in list(mapping.items()) + siblings:
             self.assertEqual(target.read_bytes(), files[name])
             self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+        # Shared policy module is installed beside supervisor for standalone import.
+        self.assertEqual((root / 'home/ocdev/bin/write_policy.py').read_bytes(), files['p3/write_policy.py'])
         self.assertTrue(changelog.read_text().startswith('## '))
         self.assertIn(sha, changelog.read_text())
         self.assertTrue(changelog.read_text().endswith('old'))
+        backups = list((root / 'srv/ops/backups/opencode-writer').iterdir())
+        manifest = json.loads((backups[0] / 'manifest.json').read_text())
+        self.assertTrue(any(e['path'].endswith('/home/ocdev/bin/write_policy.py') for e in manifest))
         # A second transaction fails mid-publish; backups and exact partial state remain.
         changed = []
         def failing_publish(path, data, mode, uid, gid):
