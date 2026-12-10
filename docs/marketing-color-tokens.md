@@ -89,3 +89,12 @@ fixtures, not this screenshot check. Actual-page privacy coverage remains open.
 The custom admin palette has a separate Payload-scoped owner and shares the
 component AST ratchet. See [admin token ownership and offline QA](admin-color-tokens.md).
 It does not import this page's marketing/root token stylesheet.
+
+## Dark shell tuning
+
+Explicit `[data-dark]` roles deepen the shell to `#0b1511`, `#14231d` and
+`#07100c`; cream text and gold links/focus remain unchanged. The numeric MUI
+background seed follows the effective dark CSS mapping. The legacy root defaults
+remain for standalone email embedding; the light declaration reference and every
+light MUI seed are fixed independently in tests. Paper reading surfaces and
+illustration palettes retain their existing roles. No consumer override is needed.
