@@ -1,0 +1,35 @@
+name: OpenCode writer offline checks
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+concurrency:
+  group: opencode-writer-offline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: bash -n ops/opencode-writer/install.sh ops/opencode-writer/ocdev-writer ops/opencode-writer/p3/root-probe.sh
+      - name: Maintained offline suites (stdlib, local Bash stubs)
+        run: |
+          python3 ops/opencode-writer/tests/test_patch_preservation.py
+          python3 ops/opencode-writer/tests/test_ripgrep.py
+          python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
+      - name: Existing VPS packaging harness against source
+        run: |
+          if [ -f /srv/ops/tests/test-ocdev-run-job-lock.sh ]; then
+            bash ops/opencode-writer/tests/test_packaging_lock.sh
+          else
+            echo 'SKIP packaging 6/6 harness: /srv/ops/tests/test-ocdev-run-job-lock.sh absent on CI'
+          fi

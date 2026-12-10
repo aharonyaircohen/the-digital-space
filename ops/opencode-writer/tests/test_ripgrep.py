@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Offline, deterministic tests for the pinned rg provisioner.
 
-Fixtures live in retained ``/tmp/kod113-ripgrep-*`` directories and are kept
-for evidence. No network, model, systemd unit or installed file is used. The
-real cached archive and its pinned digests are read from the local cache only.
+By default a tiny deterministic tar.gz and an executable stub ``rg`` are
+generated at startup, and a TEST COPY of the provisioner carries the generated
+fixture pins; the in-process module and CLI subprocesses share that boundary.
+Fixtures live in retained TMPDIR scratch directories for evidence. Set
+``KOD_TEST_REAL_ARCHIVE=1`` to exercise the real VPS archive with the original
+production module and its known production pins. No network, model, systemd
+unit, installed file, setting or production file is touched; nothing is deleted.
 """
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import io
 import os
@@ -20,25 +23,54 @@ import tempfile
 import unittest
 from unittest import mock
 
+from ripgrep_fixture import (
+    PRODUCTION_ARCHIVE_SHA,
+    PRODUCTION_BINARY_SHA,
+    PRODUCTION_MEMBER,
+    build_fixture,
+    sha256,
+)
+
 TESTS_DIR = Path(__file__).resolve().parent
-MODULE_PATH = TESTS_DIR.parent / 'provision-ripgrep.py'
+PRODUCTION_MODULE_PATH = TESTS_DIR.parent / 'provision-ripgrep.py'
 REAL_ARCHIVE = Path('/home/ocdev/.cache/opencode/bin/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz')
-PINNED_ARCHIVE_SHA = '1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599'
-PINNED_BINARY_SHA = 'ebeaf56f8a25e102e9419933423738b3a2a613a444fd749d695e15eba53f71f2'
-MEMBER = 'ripgrep-15.1.0-x86_64-unknown-linux-musl/rg'
+TMPDIR = os.environ.get('TMPDIR') or tempfile.gettempdir()
 
-_spec = importlib.util.spec_from_file_location('provision_ripgrep', MODULE_PATH)
-mod = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = mod  # dataclasses needs the module registered
-_spec.loader.exec_module(mod)
+# Immutable known production pins, kept separate from generated fixture pins.
+# No test compares a fixture digest against these production values.
+PINNED_ARCHIVE_SHA = PRODUCTION_ARCHIVE_SHA
+PINNED_BINARY_SHA = PRODUCTION_BINARY_SHA
+
+FIXTURE_ROOT = Path(tempfile.mkdtemp(prefix='kod113-ripgrep-fixture-', dir=TMPDIR))
+(FIXTURE_ARCHIVE, TEST_PROVISIONER, FIXTURE_ARCHIVE_SHA,
+ FIXTURE_BINARY_SHA, MEMBER) = build_fixture(PRODUCTION_MODULE_PATH, FIXTURE_ROOT)
+
+KOD_REAL = os.environ.get('KOD_TEST_REAL_ARCHIVE') == '1'
+if KOD_REAL:
+    MODULE_PATH = PRODUCTION_MODULE_PATH
+    ACTIVE_ARCHIVE = REAL_ARCHIVE
+else:
+    MODULE_PATH = TEST_PROVISIONER
+    ACTIVE_ARCHIVE = FIXTURE_ARCHIVE
+    PINNED_ARCHIVE_SHA = FIXTURE_ARCHIVE_SHA
+    PINNED_BINARY_SHA = FIXTURE_BINARY_SHA
 
 
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses needs the module registered
+    spec.loader.exec_module(module)
+    return module
+
+
+mod = _load_module('provision_ripgrep_active', MODULE_PATH)
+prod_mod = mod if KOD_REAL else _load_module(
+    'provision_ripgrep_production', PRODUCTION_MODULE_PATH)
 
 
 def pinned_binary() -> bytes:
-    with tarfile.open(REAL_ARCHIVE, 'r:gz') as tar:
+    with tarfile.open(ACTIVE_ARCHIVE, 'r:gz') as tar:
         return tar.extractfile(MEMBER).read()
 
 
@@ -64,9 +96,9 @@ class Fixture(unittest.TestCase):
     """Shared scratch setup; fixtures are deliberately retained."""
 
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix='kod113-ripgrep-', dir='/tmp'))
+        self.root = Path(tempfile.mkdtemp(prefix='kod113-ripgrep-', dir=TMPDIR))
         self.archive = self.root / 'ripgrep.tar.gz'
-        shutil.copyfile(REAL_ARCHIVE, self.archive)
+        shutil.copyfile(ACTIVE_ARCHIVE, self.archive)
         self.cache = self.root / 'cache-bin'
         self.cache.mkdir(mode=0o755)
         self.target = self.cache / 'rg'
@@ -99,14 +131,18 @@ class Fixture(unittest.TestCase):
 
 class PinnedDefaults(Fixture):
     def test_pinned_hash_defaults_stay_pinned(self):
+        self.assertEqual(prod_mod.ARCHIVE_SHA256, PRODUCTION_ARCHIVE_SHA)
+        self.assertEqual(prod_mod.BINARY_SHA256, PRODUCTION_BINARY_SHA)
+        self.assertEqual(prod_mod.MEMBER_NAME, PRODUCTION_MEMBER)
+        self.assertEqual(sha256(ACTIVE_ARCHIVE.read_bytes()), PINNED_ARCHIVE_SHA)
+        self.assertEqual(sha256(pinned_binary()), PINNED_BINARY_SHA)
         self.assertEqual(mod.ARCHIVE_SHA256, PINNED_ARCHIVE_SHA)
         self.assertEqual(mod.BINARY_SHA256, PINNED_BINARY_SHA)
         self.assertEqual(mod.MEMBER_NAME, MEMBER)
-        self.assertEqual(sha256(REAL_ARCHIVE.read_bytes()), PINNED_ARCHIVE_SHA)
-        self.assertEqual(sha256(pinned_binary()), PINNED_BINARY_SHA)
         # A patch of a test copy must not leak into the production constants.
-        with mock.patch.object(mod, 'BINARY_SHA256', '0' * 64):
-            self.assertEqual(MODULE_PATH.read_text().count(PINNED_BINARY_SHA), 1)
+        with mock.patch.object(prod_mod, 'BINARY_SHA256', '0' * 64):
+            self.assertEqual(
+                PRODUCTION_MODULE_PATH.read_text().count(PRODUCTION_BINARY_SHA), 1)
 
 
 class HashValidation(Fixture):
@@ -250,7 +286,8 @@ class Publication(Fixture):
 class ResolverContract(Fixture):
     def test_actual_retained_resolver(self):
         proc = subprocess.run(['node', str(TESTS_DIR / 'ripgrep_resolver_contract.mjs'),
-                               str(MODULE_PATH), str(self.archive), str(self.root)],
+                               str(MODULE_PATH), str(self.archive), str(self.root),
+                               PINNED_ARCHIVE_SHA, PINNED_BINARY_SHA],
                               capture_output=True, text=True, check=True)
         self.assertIn('PASS provisioned-cache-green-json', proc.stdout)
         self.assertIn('PASS missing-cache-red-enosys', proc.stdout)

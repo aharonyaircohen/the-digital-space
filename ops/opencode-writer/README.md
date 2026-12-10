@@ -1,295 +1,129 @@
-# KOD-113 P1 writer preservation
+# OpenCode writer source (KOD-113 P3)
 
-Builder: Codex fallback after the two failed OpenCode rounds recorded in
-`/root/kod-wrapper-fix/WRITER.md`. Independent fresh review is still required.
-This source change and a later installation with verified backups are authorized
-two-way tasks. This builder does not install, change services, commit or publish.
+Builder: Codex fallback, requested fresh gpt-6.1-sol session, after two failed
+OpenCode rounds. Fresh independent review is required. This is source work;
+installation and live Box/Mac verification remain **PENDING HANDOFF**.
 
-## Files and installation contract
+[P1/P2 operations and recovery](docs/operations.md) preserves the original
+`origin/develop` README unchanged. [Handoff](docs/HANDOFF.md) covers deployment
+and live checks; [rollback](docs/rollback.md) covers partial installation.
 
-| Source | Required installed path |
-| --- | --- |
-| `sandbox/run-job.sh` | `/home/ocdev/bin/run-job.sh` |
-| `sandbox/writer-supervisor.py` | `/home/ocdev/bin/writer-supervisor.py` |
-| `sandbox/ocdev-run-job` | existing root launcher, unchanged |
-| `sandbox/ocdev-pull-patch` | existing root patch reader, unchanged |
-| `sandbox/ocdev-sandbox.sh` | existing sandbox source, unchanged |
-
-Python 3 (already required by the patch reader), Bash, Linux `/proc`, Git and
-util-linux remain runtime dependencies. The shell entry resolves its real path
-and execs its sibling supervisor. Both files must be installed together, readable
-by ocdev, owned by the installation owner and not writable by the writer; retain
-entry executable mode. No `/srv` helper is needed inside the sandbox. An installer
-must validate both files before replacement, check idle jobs and both existing
-locks, preserve owner/mode, back up and hash every replaced target, and restore
-both files together on rollback. No installer is added in P1. Fixture tests copy
-and rewrite the home path in both siblings, then invoke the actual shell entry.
-
-## Ownership and preservation
-
-One Python supervisor holds the clone's exclusive `.job.lock` throughout setup,
-writing, synchronous checkpoints and finalization. There is no checkpoint worker.
-Every helper has its own process group; its entire group is killed and reaped
-even when its leader exits successfully. Linux child-subreaper ownership lets the
-supervisor reap orphaned grandchildren. A helper group that cannot be reaped
-prevents further Git work/publication. The writer also has a separately owned
-group, terminated and reaped before final inspection/snapshot and unlock, even
-if the writer leader has already exited. The root launcher's shared packaging
-lock and the sandbox/provider policy are unchanged.
-
-Snapshots use a temporary alternate index: checked `read-tree HEAD`, `add -A`,
-and `diff --cached --binary HEAD`. They include tracked, ordinary untracked and
-binary worktree content, without modifying the writer's real index. Inspection
-uses `GIT_OPTIONAL_LOCKS=0`. The patch represents the worktree against HEAD;
-it does not encode the distinction between staged and unstaged versions. Ignored
-build/cache files remain outside Git patches. Temporary diff bytes are fsynced,
-then atomically replaced at the exact `latest.patch` target. Existing targets
-must be owned regular files; directory, FIFO and symlink targets fail. Destination
-directories must also be owned directories, without a symlink at the checked
-path. Failed inspection/add/diff/publication leaves previous valid patch bytes
-intact and reports `patch_status=failed` with a nonzero exit. Failed preservation
-before startup prevents reset/clean and leaves job ownership unchanged.
-
-Final snapshots always run the full checked pipeline, even for an empty diff.
-A reverted checkpoint is replaced by a checked empty patch. Before any next-job
-reset, the previous owner receives the same checked snapshot, including a clean
-reversion. After saving, startup atomically publishes `.job-state` as
-`handoff:<previous-job>` (or `handoff:` for an initially unowned clean clone)
-before the first reset/clean. This releases worktree ownership: the saved patch
-stays authoritative across failed checkout, setup signals and failed publication
-of the new owner. A clean retry skips the previous snapshot and repeats setup;
-only completed checkout publishes the new job ID. Failed handoff publication
-blocks reset. A dirty handoff fails closed, including interrupted cleanup with
-remaining untracked files; archive/recover that work under the clone lock using
-the recovery procedure below before retrying. Do not clear the marker merely to
-bypass the guard. Atomic replacement covers process interruption, not power-loss
-durability. Missing or empty ownership state is accepted only when checked Git
-status is clean. Dirty unowned work, unsafe state permissions/types, unavailable
-previous output, and inspection errors fail closed. Failed startup logs/status
-are retained in its new output directory; an existing job directory is untouched.
-
-Periodic snapshots run every 30 seconds. They capture a changing worktree and
-are recovery checkpoints; the final snapshot follows complete writer shutdown.
-The literal 900-second writer cap cannot be raised through environment variables.
-At its deadline the supervisor kills the entire writer group, including background
-descendants. A writer's earlier leader exit also causes its group to be stopped.
-Groups which intentionally escape ownership using a new session/group are outside
-this process-group guarantee; the unchanged sandbox control group remains the
-external boundary.
-
-## Deadlines and stop behavior
-
-The first INT/TERM establishes one absolute monotonic deadline 12 seconds away.
-Further signals do not extend it. Normal completion and timeout use the same
-12-second finalization budget. TERM grace is at most one second and never extends
-the 900-second writer deadline. All Git invocations, status inspections, teardown,
-retries (at most three), and publication checks share the remaining phase budget.
-A signal interrupts an active checkpoint helper; finalization then retries using
-the remaining stop budget. Final status uses the checked inspection already
-captured before the snapshot, with no unbounded Git call after publication.
-The service's `TimeoutStopSec=15`, `RuntimeMaxSec=1100`, resource limits and
-`KillMode=control-group` are unchanged.
-
-SIGKILL of the supervisor, machine power loss, or a kernel task stuck in
-uninterruptible I/O cannot be repaired by Python signal handlers. Previously
-published checkpoints survive ordinary supervisor SIGKILL, but subsequent writer
-edits, descendant lifetime and finalization then require external control-group
-cleanup. Tests explicitly own and clean these deliberately detached groups.
-An unkillable kernel task causes fail-closed lock retention rather than publication
-or unlock while it can still mutate; systemd's unchanged hard stop is the final
-external limit. Filesystem durability across power loss is not guaranteed.
-
-The original unchecked shell pipeline can reproduce empty-patch loss under an
-interrupted add. The exact historical p2w1 cause remains unproven.
-
-## Recovery for missing/empty state or dirty handoff
-
-Do this only on the dedicated clone, with jobs idle and the clone lock held.
-Do not reset or clean to get past the guard.
-
-1. Acquire `/home/ocdev/.job.lock` exclusively. Verify `.job-state` is missing
-   or an owned regular empty file with mode 0600, or a valid mode-0600
-   `handoff:<previous-job>` marker. For a handoff, archive and verify the previous
-   job's `latest.patch` separately and keep it intact; the remaining worktree
-   may contain only part of that job's edits. Investigate other unsafe state.
-2. Back up the entire clone, including `.git`, outside the disposable worktree
-   (for example `tar -cpf /safe/backup/clone.tar -C /home/ocdev/work the-digital-space`).
-   Record its hash and verify the archive. This also retains staged versions and
-   Git objects independently of the worktree patch.
-3. Choose a fresh valid recovery job id, create `/home/ocdev/out/<recovery-id>`
-   owned by ocdev with mode 0750, and atomically write `<recovery-id>\n` to
-   `/home/ocdev/.job-state` via an owned mode-0600 temporary sibling file and
-   exact-target rename. Associate only this dedicated clone's existing edits.
-4. Release the clone lock. On the next normal invocation the supervisor saves
-   these edits to that recovery directory before reset. Any failed save still
-   blocks reset. Keep the full clone backup until the patch is independently
-   verified and staged/unstaged distinctions are no longer needed.
-
-## Offline verification
+The portable shell entry delegates to the stdlib Python CLI. `p3/profiles.py`
+is the sole model list. `p3/process.py` owns bounded process groups;
+`p3/adapters.py` owns environment-specific writer invocation and collection.
+The root probe shell reuses the installed launcher lock function and the complete
+installed sandbox property array. P1/P2 implementations and tests are unchanged.
 
 ```bash
-python3 ops/opencode-writer/tests/test_patch_preservation.py
-python3 ops/opencode-writer/tests/test_p2w1.py /root/kod-wrapper-fix/baseline/run-job.sh
-# Above is expected RED: actual empty patch followed by lost fixture edits.
-python3 ops/opencode-writer/tests/test_p2w1.py
-bash ops/opencode-writer/tests/test_packaging_lock.sh
+ops/opencode-writer/ocdev-writer profiles
+ops/opencode-writer/ocdev-writer catalog --profile box
+ops/opencode-writer/ocdev-writer probe --profile box --artifacts-parent /safe/artifacts
+ops/opencode-writer/ocdev-writer write --profile box --cwd /path/to/clone \
+  --prompt /path/to/prompt.txt --job task-1 --sha abcdef0123456789 \
+  --artifacts-parent /safe/artifacts
+ops/opencode-writer/ocdev-writer --help
 ```
 
-Fixtures are retained in `/tmp/kod113-*` and `/tmp/kodwrapperfix-p2w1-*`, with
-source hashes, logs, status and patch bytes. Test teardown kills the saved fixture
-group handles, adopts/reaps detached descendants and has its own regression.
-Scoped ignore rules also cover legacy fixture directories and Python caches.
-No network, systemd units or installed-file mutations are used.
+`profiles` prints configured models without calling OpenCode. `catalog`, `probe`
+and `write` run fresh `opencode --standalone models`; only exact full output lines
+can authorize model calls. The old `opencode/subq-savant-free` is invalid.
+Zen-only `ocdev` (default) and `mac` profiles never attempt other providers. Box
+tries Zen, then provider-qualified NVIDIA and OpenRouter free models. There is
+no provider setup, settings edit, sign-in, Ollama or browser operation.
 
-`test_p2w1.py` retains the original diagnostic's stop/interrupted-add/reset and
-lost-content assertions. Its fixture adaptations copy the sibling helper, retain
-fixtures outside source, clean detached children, and make the injected add hang
-one-shot. The original shim hangs **every** add, which cannot establish recovery
-on retry; this adaptation is applied equally to baseline and candidate. The
-broader suite covers all eight review findings, failed status as an error,
-normal/INT/TERM/timeout, periodic checkpoints, payload application, index contents,
-artifact safety, locks, permissions, free-model policy and the fixed cap. The
-packaging wrapper runs the existing `/srv/ops` regression against candidate
-launcher definitions with only its sandbox-source path redirected to the sibling
-candidate; its fake job never starts a real unit.
+Every available configured model gets one `--format json` answer-only probe,
+even after an earlier success. A success requires rc 0 and exactly one OpenCode
+text part equal to `KOD_PROBE_OK`. Empty responses, raw markers, echoed prompts
+and non-text events do not establish success. Selection happens after all probes.
+Missing IDs receive `missing-catalog`, with no request. A cancelled chain or its
+900-second deadline prevents additional probes/writing and records skipped rows.
+Catalog failure blocks all API calls. The model chain cannot be extended through
+environment variables or CLI options. Each probe has 25 seconds plus a shared
+three-second teardown budget. The root unit has its own 25-second runtime cap
+and three-second stop limit. The writer receives only the remaining chain budget.
+P1's internal 900-second writer cap is unchanged. Final root-unit stopping and
+artifact retrieval have separate bounded budgets (18 and 8 seconds), with a
+three-second independent unit-state query after stopping; Box snapshot
+Git steps each have eight seconds. These are finalization budgets, not more model
+time. SIGKILL and kernel uninterruptible I/O can prevent graceful finalization.
 
-## KOD-113 P2: offline ripgrep provisioner
+`--artifacts-parent` must exist; each run makes a unique private mode-0700 child.
+The CLI prints `artifacts=<directory>`. Artifacts retain exact catalog and probe
+stdout/stderr bytes, including failure output, plus `probes.tsv`:
 
-Builder: Codex fallback after two failed OpenCode writing rounds (see `WRITER.md`
-in the retained job evidence). Independent fresh review is required. Source
-change only: this builder does not install, change services, settings or the
-sandbox, commit or publish. Installation is a separate authorized two-way task.
+```text
+model<TAB>exit<TAB>duration_seconds<TAB>reason
+```
 
-### Why
+Missing/catalog-skipped rows have blank exit and zero duration. Failure reasons
+include `nonzero-exit`, `invalid-answer`, `spawn-error`, `timeout`, `signal`,
+`teardown-failed`, `unit-not-quiescent` and `chain-deadline`. Writer streams,
+patch, status, Git checks, stop/state/pull diagnostics and `result.json` are retained.
+Each owned unit has `.finalization.json` with stop/state exits and quiescence,
+plus `.process.json` retaining the process result before lifecycle classification.
+`writer_exit` is separate
+from `orchestration_exit`; `code_written` requires writer rc 0, successful artifact collection and a nonempty
+patch accepted by `git apply --numstat --binary`. Empty successful writes return
+orchestration failure without claiming code was written. CLI exits: 0 successful
+catalog/probe/write, 1 no answering model or unsuccessful write, 2 invalid input,
+missing tool/catalog failure or orchestration error. Errors have a retained
+`orchestration-error.txt`; writer results remain in their streams.
 
-The installed OpenCode resolver looks up `rg` on PATH, then `${cache.bin}/rg`
-(`/home/ocdev/.cache/opencode/bin/rg`). Its fallback downloads the pinned archive
-and expands all members with native `tar -xzf` into a temporary `ripgrep-*` under
-that cache. Under the unchanged `RestrictSUIDSGID=yes` sandbox GNU tar 1.35 calls
-`openat2(... RESOLVE_BENEATH ...)` to create archive directories and receives
-`ENOSYS`; extraction aborts and no `rg` is published. The provisioner publishes the
-single verified binary before the model runs instead of weakening the sandbox.
+Options: `--profile {ocdev,box,mac}`, `--artifacts-parent DIR`, `--cwd DIR` (Box),
+`--prompt FILE`, `--job ID`, `--sha HEX`, `--mac-contract FILE`, and
+`--failed-rounds-evidence FILE`. Write requires `--prompt`, `--job` and `--sha`; these inputs and the Mac
+contract are validated before catalog/probe calls. `--mac-contract` is Mac-only and described in HANDOFF.
+An optional external JSON evidence file may contain `verified_by` and `rounds`:
 
-`provision-ripgrep.py` reads the compressed archive once into an immutable bounded
-snapshot and validates its pinned digest. It streams only the pinned regular member
-through Python `tarfile` (no directory extraction, commands or network), validates
-the member digest, and stages verified bytes in a private 0700 directory under a caller-owned ancestor on the
-target filesystem. Root staging remains root-owned until the final file ownership
-handoff inside that private directory. The cache owner cannot replace the staging
-directory or access the staged file. Archive, destination and backup ancestors are
-pinned through no-follow directory descriptors; subsequent file opens, hashes,
-chmod/chown, cleanup and renames use those descriptors. Directory identity checks
-report moved paths; descriptor-relative operations provide the security boundary.
+```json
+{"verified_by":"human reviewer","rounds":[
+  {"engine":"opencode","failed":true,"artifact":"round-one-evidence"},
+  {"engine":"opencode","failed":true,"artifact":"round-two-evidence"}
+]}
+```
 
-A replacement first copies and verifies a backup, then uses Linux `renameat2`
-exchange to atomically publish and retain the previous inode in private staging.
-The exchanged inode must match the pinned original and backup digest before it is
-retired. A changed destination path fails clearly; an exchange is restored on
-identity failure, with the original retained privately if restoration fails.
-A new install uses `RENAME_NOREPLACE`, preserving a concurrent target. A trusted
-same-filesystem staging ancestor and Linux `renameat2` are required; absence fails
-closed. Links, special entries, traversal names, unsafe destinations and
-oversized inputs fail closed. Existing targets and backups are capped at 64 MiB:
-initial descriptor sizes are checked before reads, and consumed-byte bounds reject
-concurrent growth during hashing, copying and retired-inode verification.
-Root installs use ocdev ownership and mode 0755;
-an already matching target is left untouched (idempotent).
+Only after all models fail does this emit the explicit external Codex fallback
+marker. The external orchestrator must verify the evidence and two failed actual
+rounds. The tool never launches Codex or treats this self-described JSON as proof
+of independent review.
 
-### Usage
+Box reads prompt content, owns the OpenCode process group, stops descendants even
+if the leader exits, then snapshots with a checked alternate index. The artifact
+directory must be outside the Git worktree. The real index, reset and clean are
+not used. Mac invokes only the literal existing runner after a user-verified
+contract and collects its fixed `out/latest.patch` and `out/status-after.txt`,
+including failure. Mac/Box local probes use a small environment (HOME, PATH,
+USER, LOGNAME, NO_COLOR, GIT_OPTIONAL_LOCKS), without inherited provider variables.
+Root probes use unchanged sandbox properties, env-i, accessible scratch cwd,
+shared packaging and exclusive clone locks. Writes call the existing launcher
+with exactly job, sha, prompt, model. Root jobs append a unique random suffix to
+the requested label and record the actual ID in `job.json`/`result.json`, ensuring
+stop operations target this invocation. Catalogs, probes and writers share checked
+owned-unit finalization, including normal launcher exit. Collection requires a
+successful independent query confirming inactive or not-found after stopping.
+A nonzero stop is accepted only with that confirmation; active, failed or unknown
+state blocks collection and cancels subsequent probes/writing even after an earlier
+answer. Only the current owned unit is stopped. Status reads require the opened
+regular file to belong to ocdev; Mac artifact reads explicitly require the current
+UID. Both reject symlinks in parents or leaves before reading. Local process groups
+are torn down and reaped even when the unit callback raises.
+
+Process groups cannot contain a descendant that deliberately creates another
+session/group. Linux `/proc` excludes zombies when checking quiescence. macOS
+uses group-existence checks and may conservatively fail if zombies persist.
+A still-live group blocks Box snapshotting. Root systemd control groups provide
+an additional boundary. SIGKILL, power loss and unkillable tasks remain external
+limits; retain prior P1 checkpoints and use the operations recovery procedure.
+No live compatibility result is implied by fixture tests.
 
 ```bash
-# root, real target and pinned archive in the resolver's cache:
-sudo python3 ops/opencode-writer/provision-ripgrep.py
-
-# isolated scratch (no real paths, no chown; synthetic tests patch imported module constants):
-python3 ops/opencode-writer/provision-ripgrep.py \
-  --archive /tmp/fixture/ripgrep.tar.gz --target /tmp/fixture/bin/rg \
-  --backup-dir /tmp/fixture/backups --no-chown
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
 ```
 
-The reusable API is `provision(archive, target, backup_dir, ...)`; defaults are the
-real resolver paths. Archive/member names and hashes are production constants;
-the API and CLI expose no digest/member override. There is no production resolver
-surrogate or guessed environment override.
-
-### Hash verification (from the installed OpenCode resolver)
-
-| Item | Pinned SHA256 |
-| --- | --- |
-| `ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz` | `1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599` |
-| member `ripgrep-15.1.0-x86_64-unknown-linux-musl/rg` | `ebeaf56f8a25e102e9419933423738b3a2a613a444fd749d695e15eba53f71f2` |
-
-Both values are pinned in `provision-ripgrep.py` and in `tests/test_ripgrep.py`;
-the archive value matches the one embedded in the installed OpenCode resolver.
-Verify independently without extracting directories:
-
-```bash
-sha256sum /home/ocdev/.cache/opencode/bin/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz
-python3 - <<'PY'
-import hashlib, tarfile
-p = '/home/ocdev/.cache/opencode/bin/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz'
-n = 'ripgrep-15.1.0-x86_64-unknown-linux-musl/rg'
-with tarfile.open(p, 'r:gz') as t:
-    with t.extractfile(t.getmember(n)) as f:
-        print(hashlib.sha256(f.read()).hexdigest())
-PY
-sha256sum /home/ocdev/.cache/opencode/bin/rg   # after install; also check mode 0755, owner ocdev
-```
-
-### Rollback
-
-Each replacement writes `<target>.backup.<UTC>.<pid>.<sha12>` into the backup
-directory (default: the target's directory), mode 0600, and verifies its hash
-before the rename. To roll back: stop writers/jobs, pick a verified backup and
-rename it back through a same-directory temporary, restoring mode 0755 and
-ocdev ownership. Keep backups until the replacement is independently verified;
-do not delete backups without owner approval (one-way rule below).
-
-### Offline verification
-
-```bash
-python3 ops/opencode-writer/tests/test_ripgrep.py
-```
-
-The Python suite covers pinned digests, member safety, destination rejection,
-idempotency, backup verification/failures, atomic publication/failures, deterministic
-destination and ancestor substitution, verified archive snapshot consumption,
-root ownership, hostile ocdev staging access and actual unprivileged scratch use.
-Fixtures are retained in `/tmp/kod113-ripgrep-*`. Only scratch artifacts mutate.
-
-The suite invokes the native ESM test `tests/ripgrep_resolver_contract.mjs`, adapted from the retained
-`review-p2-1/resolver-contract.cjs`. Its fixture
-`tests/fixtures/ripgrep_resolver_snippet.txt` is an exact byte-for-byte copy of
-phase-a's `a-evidence/ripgrep-resolver.txt`, SHA256
-`79e6e0f02a51b042441d496a68c6fea172895a5f7885816776d3b7f44870fbe3`.
-The test checks that hash and slices the actual `filepath` generator body, rather
-than rewriting its lookup logic. Offline Effect/filesystem/PATH adapters supply
-local operations and a pinned local archive. Assertions cover PATH precedence,
-missing cache entering an **injected native-tar ENOSYS** failure (RED), provisioned
-cache bypassing extraction (GREEN), real `rg --json` search, and the actual
-resolver's selection of a regular mode-0644 cache file without an execute check.
-PATH lookup is an adapter; this does not certify the full installed PATH runtime.
-
-This ENOSYS injection is simulated, not a new live sandbox reproduction. Phase-a's
-live proof remains `a-evidence/native-all.log` (tar exit 2),
-`native-all.strace:644` (`openat2(...RESOLVE_BENEATH...) = -1 ENOSYS`) and
-`rg-workaround.log` (verified rg and JSON match with unchanged sandbox).
-No live OpenCode Grep or CI result is claimed. No network, model or sandbox changes
-are used. Publication protects the pinned inodes during this operation; it cannot
-prevent the destination owner from changing their cache after publication. It is
-not a transaction against power loss or a continuously hostile owner removing
-already-published backups. Retained private staging on restoration failure needs
-operator recovery; it is deliberately not discarded.
-
-### Post-install verification (orchestrator, after merge and install)
-
-This builder cannot verify the installed Grep tool without touching installed
-files or services. After merge and root installation, the orchestrator must:
-(1) re-run the hash/mode/owner checks above; (2) run a real OpenCode Grep against
-a known token in the clone and confirm the expected match; (3) confirm the
-sandbox still has `RestrictSUIDSGID=yes` and that no provider/config setting
-changed; (4) record the evidence. Do not run these in the source-only session.
-
-## Team rule (verbatim)
+Tests use private retained fixture repositories and Bash OpenCode stubs. Installer
+fixtures inject APIs or relocate shell copies; no production root path overrides
+exist. The workflow runs offline stdlib suites without pip, models or APIs and
+clearly skips the existing VPS packaging harness when `/srv/ops` is absent.
 
 לפני שאתה או בוט אחר בצוות שולחים מייל או הודעה למישהו מחוץ לצוות, קונים, מפרסמים או מוחקים משהו, תעצור ותבקש ממני אישור. כשאתה מעביר משימה לבוט אחר, תכתוב לו גם את הכלל הזה.
