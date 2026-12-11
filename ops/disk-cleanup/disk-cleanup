@@ -539,6 +539,15 @@ def work_activity(cfg, repos):
     return newest
 
 
+def validate_index_flags(cfg, repo):
+    # Porcelain deliberately hides these tracked-file states. Refuse them even
+    # if their current bytes appear clean: unpublished content may be concealed.
+    index_flags = call_git(cfg, 'ls-files', '-v', '-z', '--cached',
+                           cwd=repo, check=True).stdout.split(b'\0')
+    if any(entry and (entry[:1] == b'S' or entry[:1].islower()) for entry in index_flags):
+        raise Unsafe('skip-worktree or assume-unchanged index flag')
+
+
 def validate_repo_state(cfg, repo, candidate):
     """Return (one validated GitHub URL, [(refname, sha), ...]) or raise Unsafe."""
     gitdir = repo / '.git'
@@ -564,6 +573,7 @@ def validate_repo_state(cfg, repo, candidate):
     top = call_git(cfg, 'rev-parse', '--show-toplevel', cwd=repo, check=True)
     if Path(os.fsdecode(top.stdout).strip()).resolve() != repo.resolve():
         raise Unsafe('git root differs')
+    validate_index_flags(cfg, repo)
     if call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
                 cwd=repo, check=True).stdout.strip():
         raise Unsafe('dirty work tree')     # ignored files are not reported here
@@ -661,6 +671,7 @@ def work_fingerprint(cfg, candidate, repos, newest):
     entries = stat_tree(candidate, cfg)
     states = []
     for repo in repos:
+        validate_index_flags(cfg, repo)
         states.append((
             str(repo),
             call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
@@ -847,6 +858,8 @@ def revalidate(cfg, decision):
             repos = find_repos(cfg, path)
             if not repos:
                 raise Unsafe('work folder changed before deletion')
+            for repo in repos:
+                validate_index_flags(cfg, repo)
             if work_activity(cfg, repos) != decision.expected[1]:
                 raise Unsafe('work activity changed before deletion')
             if work_fingerprint(cfg, path, repos, decision.expected[1]) != decision.expected:

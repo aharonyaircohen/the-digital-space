@@ -892,5 +892,38 @@ class AdversarialTests(CleanupFixture):
         self.assertFalse((entry / 'second').exists())
 
 
+    def test_hidden_tracked_modifications_never_qualify_for_deletion(self):
+        for flag in ('--skip-worktree', '--assume-unchanged'):
+            with self.subTest(flag=flag):
+                folder, bare = self.make_work(name='kod-hidden-' + flag[2:] + '-work')
+                self.git(folder, 'update-index', flag, 'README.md')
+                (folder / 'README.md').write_text('only unpublished copy')
+                self.assertEqual(self.git(folder, 'status', '--porcelain').stdout, b'')
+                # status can refresh index mtime; model three days of inactivity
+                # AFTER that observation, as the real cleanup would see it.
+                self.set_age(folder, 4 * 86400)
+                runner = FakeRunner(remote=bare)
+                cfg = self.config(apply=True, runner=runner)
+                with self.assertRaisesRegex(M.Unsafe, 'index flag'):
+                    M.inspect_work(cfg, folder, M.read_protect(self.protect))
+                self.run_main(cfg)
+                self.assertEqual((folder / 'README.md').read_text(), 'only unpublished copy')
+                self.assertEqual(runner.count('fetch'), 0)
+
+
+    def test_hidden_index_flags_introduced_after_collection_are_refused(self):
+        for flag in ('--skip-worktree', '--assume-unchanged'):
+            with self.subTest(flag=flag):
+                folder, bare = self.make_work(name='kod-late-' + flag[2:] + '-work')
+                cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+                decision = M.inspect_work(cfg, folder, M.read_protect(self.protect))
+                self.assertIsNotNone(decision)
+                self.git(folder, 'update-index', flag, 'README.md')
+                (folder / 'README.md').write_text('only late unpublished copy')
+                with self.assertRaises(M.Unsafe):
+                    M.revalidate(cfg, decision)
+                self.assertEqual((folder / 'README.md').read_text(), 'only late unpublished copy')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

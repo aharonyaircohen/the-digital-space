@@ -155,3 +155,6 @@ and activity are compared again before deletion. Missing/symlinked protection
 files refuse cleanup. Logging intent is durable before each apply action;
 service/time guards are checked again for each action. Unknown inspections are
 refused. These conservative checks can retain otherwise clean folders.
+
+Tracked files marked `skip-worktree` or `assume-unchanged` refuse rule E because
+porcelain can hide unpublished changes behind those index flags.
