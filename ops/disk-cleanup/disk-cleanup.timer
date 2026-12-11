@@ -1,0 +1,18 @@
+[Unit]
+Description=KOD-96 disk hygiene every 3 hours at :20 Asia/Jerusalem
+
+[Timer]
+# :20 is deliberately before the 03:30-04:45 no-cleanup backup window.
+OnCalendar=*-*-* 00:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 03:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 06:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 09:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 12:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 15:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 18:20:00 Asia/Jerusalem
+OnCalendar=*-*-* 21:20:00 Asia/Jerusalem
+Persistent=true
+Unit=disk-cleanup.service
+
+[Install]
+WantedBy=timers.target

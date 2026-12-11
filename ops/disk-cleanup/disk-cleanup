@@ -1,0 +1,849 @@
+#!/usr/bin/python3
+"""Permanent, fail-closed disk hygiene for the VPS backup flow (KOD-96, rules E/F/G).
+
+One stdlib module, installed as /srv/ops/bin/disk-cleanup.  Manual runs are
+DRYRUN by default; only --apply deletes and only the systemd timer calls it
+with --apply.  Production roots/patterns are fixed constants below: the CLI
+accepts no path, no arbitrary "root" and no command override.  Every path used
+in tests is injected through Config, so fixtures never touch live /srv data.
+
+Rule G log schema is intentionally byte-identical to backup.py's
+cleanup_log_line(): "<Jerusalem ISO stamp> [DRYRUN ]<rule> <path> size=<n|unknown> <reason>".
+"""
+
+import argparse
+import datetime
+import fcntl
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zoneinfo
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class Unsafe(Exception):
+    """Inspection was inconclusive or state changed: never delete on this run."""
+
+
+# ---- Fixed policy (no configurable destructive production roots) -----------
+PROJECTS_ROOT = Path('/srv/codex/projects')
+PROTECT_FILE = Path('/srv/ops/cleanup-protect.txt')
+TMP_ROOT = Path('/tmp')
+NPM_CACHE = Path('/root/.npm/_cacache')
+PIP_CACHE = Path('/root/.cache/pip')
+UV_CACHE = Path('/root/.cache/uv')
+APT_CACHE = Path('/var/cache/apt/archives')
+APT_LOCKS = (Path('/var/lib/dpkg/lock'), Path('/var/lib/dpkg/lock-frontend'),
+             Path('/var/lib/apt/lists/lock'))
+PACKAGING_LOCK = Path('/run/lock/vps-backup-packaging.lock')
+OVERLAP_LOCK = Path('/run/lock/disk-cleanup.lock')
+BACKUP_SERVICE = 'vps-full-backup.service'
+CLEANUP_LOG = Path('/var/log/disk-cleanup.log')
+SCRATCH = Path(tempfile.gettempdir())
+PROC = Path('/proc')
+
+WORK_MIN_AGE = 3 * 24 * 3600          # rule E: 3 full days of inactivity
+CACHE_MIN_AGE = 12 * 3600             # rule F: 12 full hours
+WINDOW_START = (3, 30)                # Asia/Jerusalem 03:30
+WINDOW_END = (4, 45)                  # Asia/Jerusalem 04:45 (exclusive)
+DOCKER_PRUNE = ('docker', 'builder', 'prune', '-f', '--filter', 'until=12h')
+APT_CLEAN = ('apt-get', 'clean')
+WORK_SUFFIX = '-work'
+WORK_PREFIX = 'kod-'
+TMP_PATTERNS = ('kod-*', 'tmp.*', 'node-compile-cache', 'u2-*', 'q2c-*', 'kod113*')
+GITHUB_URL = re.compile(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?\Z')
+
+# Config keys that could redirect a fetch or execute code from Git metadata.
+# They are rejected even when the remote URL itself looks valid.
+FORBIDDEN_CONFIG_KEYS = frozenset({
+    'core.fsmonitor', 'core.sshcommand', 'core.alternaterefsprefix',
+    'core.alternaterefscommand', 'core.hookspath', 'core.worktree',
+})
+
+
+def jerusalem_now():
+    try:
+        return datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Jerusalem'))
+    except Exception:
+        # Fail safe on hosts without tzdata: Israel is UTC+2/UTC+3; +2 is the
+        # conservative side of the 03:30-04:45 no-cleanup window.
+        return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2)))
+
+
+def in_window(now):
+    """True inside the 03:30-04:45 Jerusalem backup window."""
+    current = now.hour * 60 + now.minute
+    return WINDOW_START[0] * 60 + WINDOW_START[1] <= current < WINDOW_END[0] * 60 + WINDOW_END[1]
+
+
+def cleanup_log_line(rule, path, size, reason, dry_run=False, now=None):
+    # Keep in sync with ops/vps-backup-workflow/backup.py::cleanup_log_line.
+    stamp = (now or jerusalem_now()).isoformat(timespec='seconds')
+    shown = str(size) if type(size) is int and size >= 0 else 'unknown'
+    return f"{stamp} {'DRYRUN ' if dry_run else ''}{rule} {path} size={shown} {reason}\n"
+
+
+class SubprocessRunner:
+    """Default command runner. Fixtures inject a compatible object."""
+
+    def run(self, argv, *, check=False, env=None, timeout=60):
+        argv = [str(a) for a in argv]
+        proc = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=env, timeout=timeout)
+        if check and proc.returncode:
+            raise Unsafe('command failed: ' + ' '.join(argv[:4]))
+        return proc
+
+
+@dataclass(frozen=True)
+class Config:
+    projects_root: Path
+    protect_file: Path
+    tmp_root: Path
+    npm_cache: Path
+    pip_cache: Path
+    uv_cache: Path
+    apt_cache: Path
+    apt_locks: tuple
+    packaging_lock: Path
+    overlap_lock: Path
+    log_path: Path
+    backup_service: str
+    scratch: Path
+    proc_root: Path
+    runner: object
+    now: datetime.datetime
+    apply: bool
+    # Production requires root-owned lock files; fixtures run unprivileged.
+    lock_uid: int = 0
+    lstat: object = field(default=os.lstat)
+
+    @classmethod
+    def production(cls, apply):
+        return cls(projects_root=PROJECTS_ROOT, protect_file=PROTECT_FILE,
+                   tmp_root=TMP_ROOT, npm_cache=NPM_CACHE, pip_cache=PIP_CACHE,
+                   uv_cache=UV_CACHE, apt_cache=APT_CACHE, apt_locks=APT_LOCKS,
+                   packaging_lock=PACKAGING_LOCK, overlap_lock=OVERLAP_LOCK,
+                   log_path=CLEANUP_LOG, backup_service=BACKUP_SERVICE,
+                   scratch=SCRATCH, proc_root=PROC, runner=SubprocessRunner(),
+                   now=jerusalem_now(), apply=apply)
+
+
+@dataclass
+class Decision:
+    rule: str
+    path: str
+    size: object
+    reason: str
+    kind: str                 # 'tree' | 'unlink' | 'command'
+    expected: tuple
+    argv: tuple = ()
+    target: object = None
+
+
+def log_decision(cfg, decision, dry_run, reason=None):
+    line = cleanup_log_line(decision.rule, decision.path, decision.size,
+                            reason or decision.reason, dry_run, cfg.now)
+    try:
+        with cfg.log_path.open('a') as handle:
+            handle.write(line)
+    except OSError:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+    if dry_run:
+        sys.stdout.write(line)
+        sys.stdout.flush()
+    return line
+
+
+# ---- Lock and global guards ------------------------------------------------
+def acquire_lock(cfg, path, label):
+    """Root-owned regular 0600 lock, exclusive and never blocking."""
+    path = Path(path)
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW |
+                     os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+    except OSError as exc:
+        raise Unsafe(f'{label} lock unavailable: {exc.strerror}')
+    handle = os.fdopen(fd, 'r+')
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != cfg.lock_uid or
+                stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise Unsafe(f'{label} lock must be a root-owned regular file, mode 0600, one link')
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            handle.close()
+            return None
+        return handle
+    except BaseException:
+        handle.close()
+        raise
+
+
+def service_inactive(cfg):
+    """Only an explicit 'inactive' answer permits cleanup; anything else refuses."""
+    proc = cfg.runner.run(['systemctl', 'is-active', '--quiet', cfg.backup_service],
+                          check=False, timeout=30)
+    if proc.returncode == 3:
+        return True
+    if proc.returncode == 0:
+        return False
+    raise Unsafe(f'{cfg.backup_service} state unknown (systemctl rc={proc.returncode})')
+
+
+# ---- Process inspection (lsof/fuser and /proc; errors are unsafe) ----------
+def _command_holds(cfg, argv):
+    proc = cfg.runner.run(argv, check=False, timeout=60)
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:      # no matches
+        return False
+    raise Unsafe('inspection command failed: ' + ' '.join(str(a) for a in argv[:4]))
+
+
+def _proc_holds(cfg, path):
+    target = str(Path(path).resolve())
+    root = Path(cfg.proc_root)
+    try:
+        pids = [p for p in root.iterdir() if p.name.isdecimal()]
+    except OSError as exc:
+        raise Unsafe(f'cannot enumerate processes: {exc.strerror}')
+
+    def matches(value):
+        value = value.removesuffix(' (deleted)')
+        if not value.startswith('/'):
+            return False
+        try:
+            resolved = str(Path(value).resolve())
+        except OSError as exc:
+            raise Unsafe(f'cannot resolve process path: {exc.strerror}')
+        return resolved == target or resolved.startswith(target.rstrip('/') + '/')
+
+    for entry in pids:
+        if entry.name == str(os.getpid()):
+            continue
+        try:
+            links = [entry / 'cwd'] + sorted((entry / 'fd').iterdir())
+        except (FileNotFoundError, ProcessLookupError):
+            continue                       # process exited; no longer a holder
+        except OSError as exc:
+            raise Unsafe(f'cannot inspect process descriptors: {exc.strerror}')
+        for link in links:
+            try:
+                value = os.readlink(link)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            except OSError as exc:
+                raise Unsafe(f'cannot read process descriptor: {exc.strerror}')
+            if matches(value):
+                return True
+        try:
+            maps = (entry / 'maps').read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except OSError as exc:
+            raise Unsafe(f'cannot read process mappings: {exc.strerror}')
+        for line in maps.splitlines():
+            parts = line.split()
+            if len(parts) >= 6 and parts[5].startswith('/') and matches(parts[5]):
+                return True
+    return False
+
+
+def process_uses(cfg, path):
+    """True means 'a process uses it'; Unsafe means 'could not establish that'."""
+    path = Path(path)
+    if _command_holds(cfg, ['lsof', '-nP', '+D', str(path)]):
+        return True
+    if _command_holds(cfg, ['fuser', str(path)]):
+        return True
+    return _proc_holds(cfg, path)
+
+
+# ---- Tree snapshots: no symlink traversal, no mount crossing ---------------
+def _kind(mode):
+    if stat.S_ISLNK(mode):
+        return 'link'
+    if stat.S_ISDIR(mode):
+        return 'dir'
+    if stat.S_ISREG(mode):
+        return 'file'
+    return None
+
+
+def stat_tree(path, cfg):
+    """Return ((path, kind, size, mtime_ns, dev, ino), ...) for the whole tree.
+
+    Symlinks are entries, never traversed.  A differing st_dev means a nested
+    mount and is refused.  Directories are recorded before their children so
+    reversed() always removes children first.
+    """
+    path = Path(path)
+    root = cfg.lstat(path)
+    dev = root.st_dev
+    entries = []
+
+    def visit(current):
+        info = cfg.lstat(current)
+        kind = _kind(info.st_mode)
+        if kind is None or info.st_dev != dev:
+            raise Unsafe('unexpected entry or mount crossing: ' + str(current))
+        entries.append((str(current), kind, info.st_size, info.st_mtime_ns,
+                        info.st_dev, info.st_ino))
+        if kind == 'dir':
+            try:
+                children = sorted(current.iterdir())
+            except OSError as exc:
+                raise Unsafe('cannot enumerate ' + str(current) + ': ' + str(exc.strerror))
+            for child in children:
+                visit(child)
+
+    visit(path)
+    return tuple(entries)
+
+
+def delete_tree(cfg, entries):
+    """Remove exactly the snapshotted entries, re-checking each inode."""
+    for name, kind, _size, _mtime, dev, ino in reversed(entries):
+        path = Path(name)
+        info = cfg.lstat(path)
+        if _kind(info.st_mode) != kind or info.st_dev != dev or info.st_ino != ino:
+            raise Unsafe('entry changed during deletion: ' + name)
+        if kind == 'dir':
+            path.rmdir()
+        else:
+            path.unlink()                  # symlinks are unlinked as links
+
+
+def tree_size(entries):
+    return sum(size for _p, kind, size, _m, _d, _i in entries if kind in ('file', 'link'))
+
+
+def newest_mtime(entries):
+    return max((m for _p, _k, _s, m, _d, _i in entries), default=0)
+
+
+def old_enough(newest_ns, cfg, minimum):
+    now_ns = int(cfg.now.timestamp() * 1_000_000_000)
+    return newest_ns > 0 and now_ns - newest_ns >= minimum * 1_000_000_000
+
+
+# ---- Rule E: work folders --------------------------------------------------
+def read_protect(path):
+    names, paths = set(), set()
+    try:
+        lines = Path(path).read_text().splitlines()
+    except FileNotFoundError:
+        return names, paths
+    except OSError as exc:
+        raise Unsafe(f'protect file unreadable: {exc.strerror}')
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        if line.startswith('/'):
+            paths.add(os.path.normpath(line))
+        else:
+            names.add(line)
+    return names, paths
+
+
+def is_protected(name, path, protect):
+    low = name.lower()
+    if 'k2' in low or name == 'the-digital-space' or name.endswith('-out'):
+        return True
+    if name in protect[0]:
+        return True
+    try:
+        resolved = str(Path(path).resolve())
+    except OSError as exc:
+        raise Unsafe(f'cannot resolve candidate: {exc.strerror}')
+    return any(resolved == entry or resolved.startswith(entry.rstrip('/') + '/')
+               for entry in protect[1])
+
+
+def valid_github_url(url):
+    return isinstance(url, str) and bool(GITHUB_URL.fullmatch(url)) and '..' not in url
+
+
+def call_git(cfg, *args, cwd=None, gitdir=None, check=False):
+    argv = ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false']
+    if gitdir is not None:
+        argv += ['--git-dir', str(gitdir)]
+    elif cwd is not None:
+        argv += ['-C', str(cwd)]
+    argv += [str(a) for a in args]
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+    proc = cfg.runner.run(argv, env=env, check=False, timeout=90)
+    if check and proc.returncode:
+        raise Unsafe('git operation failed: ' + ' '.join(argv[:6]))
+    return proc
+
+
+def find_repos(cfg, root):
+    """Every nested standalone repository, discovering no symlinked paths."""
+    repos = []
+
+    def onerror(exc):
+        raise Unsafe('repository discovery failed: ' + str(exc))
+
+    for directory, dirs, files in os.walk(root, topdown=True, followlinks=False, onerror=onerror):
+        for name in list(dirs):
+            try:
+                info = cfg.lstat(Path(directory) / name)
+            except OSError as exc:
+                raise Unsafe('cannot inspect discovery entry: ' + str(exc.strerror))
+            if stat.S_ISLNK(info.st_mode):
+                dirs.remove(name)          # never follow symlinked directories
+        if '.git' in dirs or '.git' in files:
+            gitdir = Path(directory) / '.git'
+            info = cfg.lstat(gitdir)
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise Unsafe('linked worktree or symlinked git dir: ' + str(gitdir))
+            repos.append(Path(directory))
+            if '.git' in dirs:
+                dirs.remove('.git')        # metadata is not a separate repo
+    return repos
+
+
+def _note_meta(path, cfg, newest):
+    if path.is_symlink():
+        raise Unsafe('symlink in git metadata: ' + str(path))
+    try:
+        mtime = cfg.lstat(path).st_mtime_ns
+    except OSError:
+        return newest
+    return max(newest, mtime)
+
+
+def work_activity(cfg, repos):
+    """Newest activity stamp, measured BEFORE status/fetch can touch the index."""
+    newest = 0
+    for repo in repos:
+        gitdir = repo / '.git'
+        for name in ('HEAD', 'index', 'packed-refs', 'config'):
+            newest = _note_meta(gitdir / name, cfg, newest)
+        for sub in ('logs', 'refs'):
+            base = gitdir / sub
+            if not base.exists():
+                continue
+            if base.is_symlink():
+                raise Unsafe('symlinked git metadata directory')
+            for directory, dirs, files in os.walk(base, followlinks=False,
+                                                  onerror=lambda exc: (_ for _ in ()).throw(
+                                                      Unsafe('git metadata discovery failed'))):
+                for name in dirs + files:
+                    newest = _note_meta(Path(directory) / name, cfg, newest)
+        tracked = call_git(cfg, 'ls-files', '-z', '--cached', cwd=repo, check=True)
+        for raw in tracked.stdout.split(b'\0'):
+            if not raw:
+                continue
+            path = repo / os.fsdecode(raw)
+            try:
+                newest = max(newest, cfg.lstat(path).st_mtime_ns)
+            except OSError:
+                continue                   # tracked-but-missing file is not activity
+    return newest
+
+
+def validate_repo_state(cfg, repo, candidate):
+    """Return (one validated GitHub URL, [(refname, sha), ...]) or raise Unsafe."""
+    gitdir = repo / '.git'
+    info = cfg.lstat(gitdir)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise Unsafe('unsafe git directory')
+    if info.st_dev != cfg.lstat(repo).st_dev:
+        raise Unsafe('git directory crosses a mount')
+    if (gitdir / 'objects' / 'info' / 'alternates').exists():
+        raise Unsafe('external Git object storage')   # not self-contained
+    for directory, dirs, files in os.walk(gitdir, followlinks=False,
+                                          onerror=lambda exc: (_ for _ in ()).throw(
+                                              Unsafe('git metadata discovery failed'))):
+        for name in dirs + files:
+            if (Path(directory) / name).is_symlink():
+                raise Unsafe('symlink inside git directory')
+    hooks = gitdir / 'hooks'
+    if hooks.exists() and any(not p.name.endswith('.sample') for p in hooks.iterdir()):
+        raise Unsafe('custom git hook')
+
+    # --local keeps host-wide admin config out of scope; only the repository's
+    # own redirect/execution hooks can hide unpublished data in this folder.
+    config = call_git(cfg, 'config', '--local', '--list', '--null', cwd=repo, check=True)
+    for record in config.stdout.decode(errors='replace').split('\0'):
+        if not record:
+            continue
+        key = record.partition('\n')[0].lower()
+        if (key in FORBIDDEN_CONFIG_KEYS or 'insteadof' in key or
+                'pushurl' in key or key.startswith('include')):
+            raise Unsafe('unsafe git config: ' + key)
+
+    if call_git(cfg, 'rev-parse', '--is-shallow-repository', cwd=repo).stdout.strip() != b'false':
+        raise Unsafe('shallow repository')
+    top = call_git(cfg, 'rev-parse', '--show-toplevel', cwd=repo, check=True)
+    if Path(os.fsdecode(top.stdout).strip()).resolve() != repo.resolve():
+        raise Unsafe('git root differs')
+    if call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
+                cwd=repo, check=True).stdout.strip():
+        raise Unsafe('dirty work tree')     # ignored files are not reported here
+    if call_git(cfg, 'submodule', 'status', cwd=repo, check=True).stdout.strip():
+        raise Unsafe('submodule present')
+    staged = call_git(cfg, 'ls-files', '--stage', cwd=repo, check=True).stdout
+    if staged.startswith(b'160000 ') or b'\n160000 ' in staged:
+        raise Unsafe('submodule entry')
+    if (repo / '.gitmodules').exists():
+        raise Unsafe('submodule configuration')
+    if call_git(cfg, 'for-each-ref', '--format=%(refname)', 'refs/stash',
+                cwd=repo, check=True).stdout.strip():
+        raise Unsafe('stash present')
+
+    candidate_root = candidate.resolve()
+    for line in call_git(cfg, 'worktree', 'list', '--porcelain', cwd=repo,
+                         check=True).stdout.decode().splitlines():
+        if line.startswith('worktree '):
+            resolved = Path(line.split(' ', 1)[1]).resolve()
+            if (resolved != candidate_root and
+                    not str(resolved).startswith(str(candidate_root) + os.sep)):
+                raise Unsafe('external linked worktree')
+    worktree_dir = gitdir / 'worktrees'
+    if worktree_dir.exists() and any(worktree_dir.iterdir()):
+        raise Unsafe('linked worktree metadata')
+
+    remotes = call_git(cfg, 'remote', cwd=repo, check=True)
+    names = remotes.stdout.decode().split()
+    if not names:
+        raise Unsafe('no configured remote')
+    urls = []
+    for name in names:
+        url = call_git(cfg, 'remote', 'get-url', name, cwd=repo, check=True).stdout.decode().strip()
+        if not valid_github_url(url):
+            raise Unsafe('remote is not a validated GitHub HTTPS URL')
+        urls.append(url)
+    branches = call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
+                        'refs/heads', cwd=repo, check=True)
+    if not branches.stdout.strip():
+        raise Unsafe('no local branches')
+    head = call_git(cfg, 'rev-parse', 'HEAD', cwd=repo, check=True).stdout.decode().strip()
+    tips = branches.stdout.decode().splitlines() + ['HEAD ' + head]
+    return sorted(urls)[0], tips
+
+
+def verify_fetched(cfg, repo, url, tips):
+    """Fetch into a throwaway bare repo; only these refs count as evidence."""
+    folder = Path(tempfile.mkdtemp(prefix='disk-cleanup-verify-', dir=str(cfg.scratch)))
+    try:
+        bare = folder / 'verify.git'
+        if call_git(cfg, 'init', '--bare', '-q', str(bare)).returncode:
+            raise Unsafe('cannot create isolated fetch repository')
+        alternates = bare / 'objects' / 'info' / 'alternates'
+        alternates.write_text(str((repo / '.git' / 'objects').resolve()) + '\n')
+        # Neutralise ambient GIT_CONFIG_* so an insteadOf rule or credential
+        # helper cannot redirect or authenticate this fresh GitHub fetch.
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_CONFIG')}
+        env.update(GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0',
+                   GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+        fetch = cfg.runner.run(
+            ['git', '--no-optional-locks', '-c', 'protocol.version=2', '--git-dir', str(bare),
+             'fetch', '--no-tags', '--no-write-fetch-head', '--quiet', url,
+             '+refs/heads/*:refs/verify/*'], env=env, check=False, timeout=120)
+        if fetch.returncode:
+            raise Unsafe('fresh GitHub fetch failed')   # offline => fail closed
+        refs = call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
+                        'refs/verify', gitdir=bare, check=True)
+        fetched = [line.split()[1] for line in refs.stdout.decode().splitlines()]
+        if not fetched:
+            raise Unsafe('fetch produced no branch refs')
+        for line in tips:
+            parts = line.split()
+            if len(parts) != 2:
+                raise Unsafe('malformed local ref')
+            reachable = False
+            for sha in fetched:
+                result = call_git(cfg, 'merge-base', '--is-ancestor', parts[1], sha,
+                                  gitdir=bare, check=False)
+                if result.returncode == 0:
+                    reachable = True
+                    break
+                if result.returncode != 1:
+                    raise Unsafe('ancestry verification failed')
+            if not reachable:
+                return False
+        return True
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def work_fingerprint(cfg, candidate, repos, newest):
+    """Content + process + git-state snapshot used for revalidation."""
+    entries = stat_tree(candidate, cfg)
+    states = []
+    for repo in repos:
+        states.append((
+            str(repo),
+            call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
+                     cwd=repo, check=True).stdout,
+            call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
+                     'refs/heads', cwd=repo, check=True).stdout,
+            call_git(cfg, 'rev-parse', 'HEAD', cwd=repo, check=True).stdout,
+            call_git(cfg, 'for-each-ref', '--format=%(refname)', 'refs/stash',
+                     cwd=repo, check=True).stdout,
+            call_git(cfg, 'worktree', 'list', '--porcelain', cwd=repo, check=True).stdout,
+        ))
+    return (entries, newest, tuple(states), process_uses(cfg, candidate))
+
+
+def inspect_work(cfg, candidate, protect):
+    name = candidate.name
+    if not (name.endswith(WORK_SUFFIX) or name.startswith(WORK_PREFIX)):
+        return None
+    if is_protected(name, candidate, protect):
+        return None
+    try:
+        info = cfg.lstat(candidate)
+    except OSError:
+        return None
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return None
+    if candidate.parent.resolve() != Path(cfg.projects_root).resolve():
+        return None
+    if info.st_dev != cfg.lstat(candidate.parent).st_dev:
+        return None                        # candidate itself is a mount point
+    repos = find_repos(cfg, candidate)
+    if not repos:
+        return None                        # non-git folders are protected
+    if process_uses(cfg, candidate):
+        return None
+    newest = work_activity(cfg, repos)     # before any status/fetch refresh
+    if not old_enough(newest, cfg, WORK_MIN_AGE):
+        return None
+    for repo in repos:
+        url, tips = validate_repo_state(cfg, repo, candidate)
+        if not verify_fetched(cfg, repo, url, tips):
+            return None                    # any unpushed tip => never delete
+    expected = work_fingerprint(cfg, candidate, repos, newest)
+    if expected[3]:
+        return None                        # process appeared during inspection
+    return Decision('E', str(candidate), tree_size(expected[0]),
+                    'idle work folder; every local branch reachable from a ref fetched this run',
+                    'tree', expected, target=candidate)
+
+
+def collect_e(cfg):
+    decisions = []
+    try:
+        protect = read_protect(cfg.protect_file)
+        children = sorted(Path(cfg.projects_root).iterdir())
+    except OSError:
+        return decisions                   # inspection error: rule E is skipped
+    for child in children:
+        try:
+            decision = inspect_work(cfg, child, protect)
+        except (Unsafe, OSError, ValueError):
+            continue                       # fail closed for this candidate only
+        if decision is not None:
+            decisions.append(decision)
+    return decisions
+
+
+# ---- Rule F: caches and top-level /tmp entries -----------------------------
+def tmp_pattern(name):
+    for pattern in TMP_PATTERNS:
+        if pattern == name:
+            return True
+        if pattern.endswith('*') and name.startswith(pattern[:-1]):
+            return True
+        if pattern.startswith('*') and name.endswith(pattern[1:]):
+            return True
+    return False
+
+
+def inspect_entry(cfg, path):
+    """One top-level cache/tmp entry; never expand into descendants."""
+    path = Path(path)
+    try:
+        info = cfg.lstat(path)
+    except OSError:
+        return None
+    kind = _kind(info.st_mode)
+    if kind not in ('link', 'file', 'dir'):
+        return None                        # socket/fifo/device: never a target
+    if kind == 'dir' and info.st_dev != cfg.lstat(path.parent).st_dev:
+        return None                        # a mount point is not a target
+    entries = stat_tree(path, cfg)         # rejects nested mounts and odd types
+    if not old_enough(newest_mtime(entries), cfg, CACHE_MIN_AGE):
+        return None
+    if process_uses(cfg, path):
+        return None
+    expected = (entries, newest_mtime(entries), False)
+    return Decision('F', str(path), tree_size(entries),
+                    'cache/tmp entry idle at least 12h and not held by a process',
+                    'tree', expected, target=path)
+
+
+def apt_idle(cfg):
+    cache = Path(cfg.apt_cache)
+    if not cache.exists() or cache.is_symlink() or not cache.is_dir():
+        return False
+    entries = stat_tree(cache, cfg)
+    if not old_enough(newest_mtime(entries), cfg, CACHE_MIN_AGE):
+        return False
+    for lock in cfg.apt_locks:
+        if Path(lock).exists() and process_uses(cfg, lock):
+            return False
+    return True
+
+
+def inspect_apt(cfg):
+    if not apt_idle(cfg):
+        return None
+    return Decision('F', 'apt-get clean', None,
+                    'apt cache idle at least 12h and apt/dpkg locks free',
+                    'command', ('apt',), argv=APT_CLEAN)
+
+
+def inspect_docker(cfg):
+    # until=12h is the safety boundary; no volumes/images/system prune, ever.
+    return Decision('F', ' '.join(DOCKER_PRUNE), None,
+                    'builder cache only, until=12h; no volumes/images/system prune',
+                    'command', ('docker',), argv=DOCKER_PRUNE)
+
+
+def collect_f(cfg):
+    decisions = []
+    for base in (cfg.npm_cache, cfg.pip_cache, cfg.uv_cache):
+        base = Path(base)
+        try:
+            if base.is_symlink() or not base.is_dir():
+                continue
+            children = sorted(base.iterdir())
+        except OSError:
+            continue                       # fail closed for this cache
+        for child in children:
+            try:
+                decision = inspect_entry(cfg, child)
+            except (Unsafe, OSError, ValueError):
+                continue
+            if decision is not None:
+                decisions.append(decision)
+    try:
+        apt = inspect_apt(cfg)
+    except (Unsafe, OSError, ValueError):
+        apt = None
+    if apt is not None:
+        decisions.append(apt)
+    decisions.append(inspect_docker(cfg))
+    try:
+        tmp_children = sorted(Path(cfg.tmp_root).iterdir())
+    except OSError:
+        tmp_children = []
+    for child in tmp_children:
+        if not tmp_pattern(child.name):
+            continue
+        try:
+            decision = inspect_entry(cfg, child)
+        except (Unsafe, OSError, ValueError):
+            continue
+        if decision is not None:
+            decisions.append(decision)
+    return decisions
+
+
+# ---- Revalidation and action -----------------------------------------------
+def revalidate(cfg, decision):
+    if decision.kind == 'tree':
+        path = Path(decision.target)
+        if decision.rule == 'E':
+            repos = find_repos(cfg, path)
+            if not repos:
+                raise Unsafe('work folder changed before deletion')
+            if work_fingerprint(cfg, path, repos, decision.expected[1]) != decision.expected:
+                raise Unsafe('work folder changed before deletion')
+        else:
+            entries = stat_tree(path, cfg)
+            fingerprint = (entries, newest_mtime(entries), process_uses(cfg, path))
+            if fingerprint != decision.expected:
+                raise Unsafe('cache entry changed before deletion')
+    elif decision.kind == 'command':
+        if decision.expected == ('apt',) and not apt_idle(cfg):
+            raise Unsafe('apt cache changed before clean')
+        if decision.expected == ('docker',) and decision.argv != DOCKER_PRUNE:
+            raise Unsafe('docker prune scope changed')
+
+
+def perform(cfg, decision, dry_run):
+    reason = decision.reason
+    try:
+        if not dry_run:
+            revalidate(cfg, decision)
+            if decision.kind == 'command':
+                proc = cfg.runner.run(decision.argv, check=False, timeout=600)
+                if proc.returncode:
+                    reason += ' (command failed, rc=' + str(proc.returncode) + ')'
+            else:
+                delete_tree(cfg, decision.expected[0])
+    except (Unsafe, OSError, ValueError) as exc:
+        log_decision(cfg, decision, dry_run, reason + '; refused: ' + str(exc))
+        raise Unsafe('cleanup refused: ' + str(exc)) from exc
+    log_decision(cfg, decision, dry_run, reason)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(description='Fail-closed VPS disk hygiene (rules E/F/G)')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true', help='actually delete (timer only)')
+    mode.add_argument('--dry-run', action='store_true', help='explicit dry run (default)')
+    return parser.parse_args(argv)
+
+
+def run_cleanup(cfg):
+    """All global guards and actions for an injected config.
+
+    Returns (status, decisions); status is 'done', 'skip-overlap',
+    'skip-packaging' or 'skip-window'. Raises Unsafe for any inconclusive
+    guard, so a caller can never proceed on uncertain state.
+    """
+    overlap = acquire_lock(cfg, cfg.overlap_lock, 'overlap')
+    if overlap is None:
+        return 'skip-overlap', []
+    try:
+        packaging = acquire_lock(cfg, cfg.packaging_lock, 'packaging')
+        if packaging is None:
+            return 'skip-packaging', []
+        try:
+            if not service_inactive(cfg):
+                raise Unsafe('backup service is active')
+            if in_window(cfg.now):
+                return 'skip-window', []
+            decisions = collect_e(cfg) + collect_f(cfg)
+            for decision in decisions:
+                perform(cfg, decision, dry_run=not cfg.apply)
+            return 'done', decisions
+        finally:
+            fcntl.flock(packaging, fcntl.LOCK_UN)
+            packaging.close()
+    finally:
+        fcntl.flock(overlap, fcntl.LOCK_UN)
+        overlap.close()
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    cfg = Config.production(args.apply)
+    try:
+        status, _decisions = run_cleanup(cfg)
+    except Unsafe as exc:
+        sys.stderr.write('disk-cleanup refused: ' + str(exc) + '\n')
+        return 1
+    if status != 'done':
+        sys.stderr.write('disk-cleanup skipped: ' + status + '\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

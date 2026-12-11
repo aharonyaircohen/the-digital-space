@@ -1,0 +1,18 @@
+[Unit]
+Description=KOD-96 fail-closed VPS disk hygiene (rules E, F, G)
+Documentation=file:/srv/ops/cleanup-README.md
+After=local-fs.target
+ConditionPathExists=/srv/ops/bin/disk-cleanup
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/
+# Idle scheduling: cleanup must never compete with a backup or interactive work.
+Nice=19
+IOSchedulingClass=idle
+IOSchedulingPriority=7
+# The task inspects real top-level /tmp entries, so it must see the host /tmp.
+PrivateTmp=no
+ExecStart=/srv/ops/bin/disk-cleanup --apply
+TimeoutStartSec=30min
