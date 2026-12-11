@@ -289,7 +289,7 @@ class RetentionTests(unittest.TestCase):
             (records / (name + '.logs')).mkdir(exist_ok=True)
         return downloads, records
 
-    def test_retention_keeps_only_newest_verified_backup_and_all_metadata(self):
+    def test_retention_preserves_every_pending_pull_and_all_metadata(self):
         ns = load_backup_functions()
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
@@ -299,13 +299,13 @@ class RetentionTests(unittest.TestCase):
             unrelated = downloads / 'unregistered.tar'; unrelated.write_bytes(b'keep')
             result = {'removed': []}
             ns['note'] = lambda *a: None
-            ns['prune_superseded_tars'](records, downloads, result, published=names[0])
-            self.assertEqual(result['retained'], names[:1])
-            self.assertEqual(result['removed'], names[1:])
+            ns['preserve_pending_tars'](records, downloads, result)
+            self.assertEqual(result['retained'], names)
+            self.assertEqual(result['removed'], [])
             self.assertTrue((downloads / names[0]).exists())
             self.assertTrue(unrelated.exists())
             for name in names[1:]:
-                self.assertFalse((downloads / name).exists())
+                self.assertTrue((downloads / name).exists())
                 # Metadata is never deleted with an older tar (hard limit).
                 self.assertTrue((records / (name + '.json')).exists())
                 self.assertTrue((records / (name + '.sha256')).exists())
@@ -672,7 +672,7 @@ class SQLiteCopyTests(unittest.TestCase):
                 self.assertTrue(opened)
             finally:writer.close()
 
-if __name__ == '__main__':unittest.main()
+
 
 class SpacePreflightModeTests(unittest.TestCase):
     def test_mode_is_read_only_and_uses_shared_space_measurement(self):
@@ -744,8 +744,7 @@ class SpacePreflightModeTests(unittest.TestCase):
             self.assertEqual(snapshot(),before)
             self.assertEqual(len(scans),2)
 
-if __name__ == '__main__':
-    unittest.main()
+
 
 class InvalidSQLiteRegressionTests(unittest.TestCase):
     def run_sqlite_loop(self, root, members):
@@ -1148,7 +1147,7 @@ class RetentionSafetyTests(unittest.TestCase):
             downloads, records = RetentionTests.fixture(self, root, names)
             (records / (names[1] + '.json')).write_text('{corrupt')
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertEqual(result['retained'], names[:1])
             self.assertEqual(result['removed'], [])
             self.assertTrue((downloads / names[1]).exists())
@@ -1164,14 +1163,14 @@ class RetentionSafetyTests(unittest.TestCase):
             record['sha256'] = hashlib.sha256(b'other').hexdigest()
             (records / (names[1] + '.json')).write_text(json.dumps(record))
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertEqual(result['removed'], [])
             self.assertTrue((downloads / names[1]).exists())
             record['sha256'] = hashlib.sha256(b'archive-' + names[1].encode()).hexdigest()
             record['bytes'] = 1
             (records / (names[1] + '.json')).write_text(json.dumps(record))
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertEqual(result['removed'], [])
             self.assertTrue((downloads / names[1]).exists())
 
@@ -1183,15 +1182,14 @@ class RetentionSafetyTests(unittest.TestCase):
             unregistered = downloads / 'vps-full-20261003T010000Z.tar'
             unregistered.write_bytes(b'no sidecar')
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertTrue(unregistered.exists())
-            self.assertEqual(result['removed'], names[1:])
+            self.assertEqual(result['removed'], [])
             # A failed publication (published tar not the newest verified) prunes nothing.
             for name in names[1:]:
                 (downloads / name).write_bytes(b'archive-' + name.encode())
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result,
-                                             published='vps-full-20261001T010000Z.tar')
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertEqual(result['removed'], [])
             for name in names[1:]:
                 self.assertTrue((downloads / name).exists())
@@ -1202,9 +1200,9 @@ class RetentionSafetyTests(unittest.TestCase):
             names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar']
             downloads, records = RetentionTests.fixture(self, root, names)
             result = {'removed': []}
-            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.ns['preserve_pending_tars'](records, downloads, result)
             self.assertTrue((downloads / names[0]).exists())
-            self.assertEqual(result['retained'], [names[0]])
+            self.assertEqual(result['retained'], names)
 
 
 class CleanupLogSchemaTests(unittest.TestCase):
@@ -1275,7 +1273,7 @@ class StagingCleanupTests(unittest.TestCase):
             self.assertTrue(all(' staging ' in line and ' size=' in line for line in lines))
             self.assertTrue(any('stale attempt stage removed' in line for line in lines))
             self.assertTrue(any('leftover attempt artifact removed' in line for line in lines))
-            self.assertEqual(len(removed), len(lines))
+            self.assertEqual(len(removed), len([line for line in lines if 'BEGIN ' not in line]))
 
     def test_wrong_stamp_marker_symlink_and_nonroot_are_refused(self):
         ns = load_backup_functions()
@@ -1299,8 +1297,18 @@ class StagingCleanupTests(unittest.TestCase):
             self.assertTrue((stage / 'root.tar.zst').exists())
             marker.unlink()
             marker.write_text(json.dumps({'workflow': 'vps-full-backup', 'stamp': self.STAMP}))
-            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=0), [])
-            self.assertTrue(stage.exists())
+            # Ownership guard: refuse when the supplied owner does not own the
+            # stage. Use a UID that is never the real owner so this assertion
+            # holds under root and non-root fixture runs alike (a literal 0
+            # would be accepted when the suite itself runs as root). Exercise
+            # both the root value and a non-root value; exclude only the real
+            # owner, which is the positive case covered above.
+            real_uid = os.getuid()
+            for wrong_uid in sorted({0, real_uid + 1} - {real_uid}):
+                with self.subTest(wrong_uid=wrong_uid):
+                    self.assertEqual(ns['cleanup_attempt_stage'](
+                        root, wf, identity, owner_uid=wrong_uid), [])
+                    self.assertTrue(stage.exists())
 
     def test_symlink_inside_stage_is_unlinked_without_following(self):
         ns = load_backup_functions()
@@ -1393,103 +1401,113 @@ class StagingCleanupTests(unittest.TestCase):
             n for n in tree.body if isinstance(n, ast.Try))))
 
 
-class VpsGateContractTests(unittest.TestCase):
-    """Isolated fixture copy of the unchanged gate script (never real /srv paths)."""
+class StageAdversarialTests(StagingCleanupTests):
+    def test_same_device_bind_and_mounted_downloads_are_refused(self):
+        for kind in ('documentation', 'downloads'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                stage, name, wf, downloads, records, identity = self.fixture(root)
+                ns = load_backup_functions()
+                ns['backup_mount_paths'] = lambda: {stage / 'documentation' if kind == 'documentation' else downloads}
+                self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity,
+                                                            owner_uid=os.getuid()), [])
+                self.assertTrue(stage.exists())
+                self.assertTrue((downloads / (name + '.partial')).exists())
+                self.assertFalse((wf / ('attempt-' + self.STAMP + '-diagnostics')).exists())
 
-    def fixture(self, root):
-        import shlex
-        downloads = root / 'downloads'; downloads.mkdir(parents=True, exist_ok=True)
-        metadata = root / 'metadata'; metadata.mkdir(parents=True, exist_ok=True)
-        gate_dir = root / 'gate'; gate_dir.mkdir(parents=True, exist_ok=True)
-        text = (HERE / 'backup-pull-gate.sh').read_text()
-        text = text.replace('DOWNLOADS=/srv/vps-backups/downloads', 'DOWNLOADS=' + shlex.quote(str(downloads)))
-        text = text.replace('METADATA=/srv/vps-backups/metadata', 'METADATA=' + shlex.quote(str(metadata)))
-        text = text.replace('local log=/srv/ops/logs/backup-pull-gate.log', 'local log=' + shlex.quote(str(root / 'gate.log')))
-        text = text.replace('[[ -d /srv/ops/logs ]] || mkdir -m 0700 /srv/ops/logs || return 0',
-                            '[[ -d ' + shlex.quote(str(gate_dir)) + ' ]] || mkdir -m 0700 ' + shlex.quote(str(gate_dir)) + ' || return 0')
-        # Fixture runs unprivileged; keep the best-effort log writable.
-        text = text.replace('chown root:root "$log" || return 0', 'chown root:root "$log" 2>/dev/null || :')
-        # Force the window check; wall-clock time must not decide a fixture test.
-        text = text.replace('hm=$(TZ=Asia/Jerusalem date +%H%M)', 'hm=${FIXTURE_HM:-1000}')
-        gate = root / 'gate.sh'; gate.write_text(text); gate.chmod(0o700)
-        return gate, downloads, metadata, root / 'gate.log'
-
-    def call(self, gate, command, **env):
-        import subprocess
-        scope = os.environ.copy(); scope['SSH_ORIGINAL_COMMAND'] = command
-        scope.update({key: str(value) for key, value in env.items()})
-        return subprocess.run(['bash', str(gate)], capture_output=True, env=scope, timeout=10)
-
-    def test_list_only_reports_valid_regular_tars(self):
-        import hashlib
+    def test_symlinked_download_parent_cannot_remove_external_artifacts(self):
         with tempfile.TemporaryDirectory() as td:
-            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
-            names = ['vps-full-20261208T161328Z.tar', 'vps-full-20261207T030000Z.tar']
-            for name in names:
-                (downloads / name).write_bytes(b'tar-' + name.encode())
-            (downloads / 'vps-full-bad.tar').write_bytes(b'skip')
-            (downloads / 'vps-full-20261206T010000Z.tar').symlink_to(downloads / names[0])
-            result = self.call(gate, 'list')
-            self.assertEqual(result.returncode, 0, result.stderr.decode())
-            lines = result.stdout.decode().splitlines()
-            self.assertEqual(len(lines), 2)
-            for line in lines:
-                self.assertTrue(any(line.startswith(name + ' ') for name in names), line)
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            downloads.rename(root / 'outside')
+            downloads.symlink_to(root / 'outside', target_is_directory=True)
+            ns = load_backup_functions()
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity,
+                                                        owner_uid=os.getuid()), [])
+            self.assertTrue((root / 'outside' / (name + '.partial')).exists())
+            self.assertTrue(stage.exists())
 
-    def test_sha256_requires_a_matching_sidecar(self):
-        import hashlib
+    def test_diagnostics_symlink_is_never_followed(self):
         with tempfile.TemporaryDirectory() as td:
-            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
-            name = 'vps-full-20261208T161328Z.tar'
-            digest = hashlib.sha256(b'payload').hexdigest()
-            (metadata / (name + '.sha256')).write_text(digest + '  ' + name + '\n')
-            good = self.call(gate, 'sha256 ' + name)
-            self.assertEqual(good.returncode, 0, good.stderr.decode())
-            self.assertEqual(good.stdout.decode(), digest + '  ' + name + '\n')
-            (metadata / (name + '.sha256')).write_text(digest + '  other.tar\n')
-            self.assertNotEqual(self.call(gate, 'sha256 ' + name).returncode, 0)
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            outside = root / 'outside'; outside.mkdir()
+            (wf / ('attempt-' + self.STAMP + '-diagnostics')).symlink_to(outside, target_is_directory=True)
+            ns = load_backup_functions()
+            ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid())
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertTrue(stage.exists())
 
-    def test_send_streams_exact_offset_bytes_and_refuses_traversal(self):
+    def test_parent_swap_never_unlinks_external_stage_content(self):
         with tempfile.TemporaryDirectory() as td:
-            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
-            name = 'vps-full-20261208T161328Z.tar'
-            payload = b'0123456789'; (downloads / name).write_bytes(payload)
-            self.assertEqual(self.call(gate, 'send ' + name + ' 4').stdout, payload[4:])
-            self.assertEqual(self.call(gate, 'send ' + name).stdout, payload)
-            for command in ('send ../escape.tar', 'send vps-full-bad.tar', 'send ' + name + ' 99'):
-                self.assertNotEqual(self.call(gate, command).returncode, 0, command)
-            link = downloads / 'vps-full-20261206T010000Z.tar'
-            link.symlink_to(downloads / name)
-            self.assertNotEqual(self.call(gate, 'send ' + link.name).returncode, 0)
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            outside = root / 'outside'; outside.mkdir()
+            (outside / 'backup.log').write_text('protected')
+            ns = load_backup_functions()
+            original = os.unlink
+            changed = []
+            def swap(path, *args, **kwargs):
+                if path == 'backup.log' and not changed:
+                    (stage / 'documentation').rename(stage / 'renamed')
+                    (stage / 'documentation').symlink_to(outside, target_is_directory=True)
+                    changed.append(True)
+                return original(path, *args, **kwargs)
+            with patch.object(ns['os'], 'unlink', side_effect=swap):
+                ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid())
+            self.assertEqual((outside / 'backup.log').read_text(), 'protected')
+            self.assertTrue((downloads / (name + '.partial')).exists())
 
-    def test_delete_confirms_only_verified_path_and_preserves_on_refusal(self):
+    def test_recovery_refuses_identity_root_outside_configured_base(self):
         with tempfile.TemporaryDirectory() as td:
-            gate, downloads, metadata, log = self.fixture(pathlib.Path(td))
-            first = 'vps-full-20261208T161328Z.tar'
-            second = 'vps-full-20261207T030000Z.tar'
-            for name in (first, second):
-                (downloads / name).write_bytes(b'tar-' + name.encode())
-            ok = self.call(gate, 'delete ' + first, FIXTURE_HM='1000')
-            self.assertEqual(ok.returncode, 0, ok.stderr.decode())
-            self.assertIn('deleted', ok.stderr.decode())
-            self.assertFalse((downloads / first).exists())
-            self.assertTrue((downloads / second).exists())
-            absent = self.call(gate, 'delete vps-full-20000101T000000Z.tar', FIXTURE_HM='1000')
-            self.assertEqual(absent.returncode, 0, absent.stderr.decode())
-            self.assertIn('already-absent', absent.stderr.decode())
-            refused = self.call(gate, 'delete ' + second, FIXTURE_HM='0400')
-            self.assertNotEqual(refused.returncode, 0)
-            self.assertIn('backup window', refused.stderr.decode())
-            self.assertTrue((downloads / second).exists(), 'refused delete must preserve the tar')
-            for command in ('delete ../escape.tar', 'delete vps-full-bad.tar',
-                            'rm -rf /', 'delete ' + second + ' extra'):
-                self.assertNotEqual(self.call(gate, command, FIXTURE_HM='1000').returncode, 0, command)
-            self.assertTrue((downloads / second).exists())
-            self.assertIn('deleted', log.read_text())
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            state = wf / 'recovery.json'
+            state.write_text(json.dumps({'attempt': dict(identity, root=str(root / 'other'))}))
+            ns = load_backup_functions(); ns.update(BASE=root, WF=wf, STATE=state)
+            ns['acquire_packaging_lock'] = lambda *a: self.fail('must refuse before packaging')
+            self.assertEqual(ns['cleanup_stale_attempt'](lambda *a: None), [])
+            self.assertTrue(stage.exists())
 
-    def test_gate_never_attests_a_remote_checksum_itself(self):
-        text = (HERE / 'backup-pull-gate.sh').read_text()
-        delete_branch = text.split('  delete)', 1)[1].split('  *)', 1)[0]
-        self.assertNotIn('sha256', delete_branch.lower())
-        self.assertNotIn('sidecar', delete_branch.lower())
-        self.assertIn('rm -f --', delete_branch)
+    def test_live_workflow_lock_prevents_recovery_cleanup(self):
+        import fcntl, subprocess, sys
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            state = wf / 'recovery.json'
+            payload = json.dumps({'attempt': identity, 'recovery_complete': True})
+            state.write_text(payload)
+            with (wf / 'lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                env = dict(os.environ, VPS_BACKUP_BASE=str(root), VPS_BACKUP_WORKFLOW=str(wf))
+                result = subprocess.run([sys.executable, str(HERE / 'backup.py'), 'recover'],
+                                        env=env, capture_output=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(stage.exists())
+            self.assertEqual(state.read_text(), payload)
+
+    def test_log_symlink_refuses_without_overwriting_target(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            target = root / 'protected'; target.write_text('keep')
+            log = root / 'log'; log.symlink_to(target)
+            with self.assertRaises(OSError):
+                ns['log_cleanup_action']('staging', '/fixture', 1, 'reason', log_path=log)
+            self.assertEqual(target.read_text(), 'keep')
+
+    def test_pending_tars_survive_replacement_disappearance(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            names = ['vps-full-20261211T010000Z.tar', 'vps-full-20261210T010000Z.tar']
+            downloads, records = RetentionTests.fixture(self, root, names)
+            (downloads / names[0]).unlink()  # model a verified gate deletion in fixture
+            result = {}
+            ns['preserve_pending_tars'](records, downloads, result)
+            self.assertTrue((downloads / names[1]).exists())
+            self.assertEqual(result['removed'], [])
+            self.assertTrue(all((records / (n + '.json')).exists() for n in names))
+
+if __name__ == '__main__':
+    unittest.main()

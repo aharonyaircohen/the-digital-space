@@ -241,100 +241,151 @@ def load_attempt_identity():
  except (OSError,ValueError,TypeError):return None
  return None
 
+def backup_mount_paths():
+ try:
+  return {pathlib.Path(re.sub(r'\\([0-7]{3})',lambda m:chr(int(m.group(1),8)),line.split()[4]))
+          for line in pathlib.Path('/proc/self/mountinfo').read_text().splitlines()}
+ except (OSError,ValueError,IndexError) as exc:raise RuntimeError('cannot inspect mounts') from exc
+
+def open_safe_directory(path):
+ fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC)
+ try:
+  for part in pathlib.Path(path).absolute().parts[1:]:
+   child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=fd)
+   os.close(fd);fd=child
+  return fd
+ except BaseException:os.close(fd);raise
+
 def _stage_entries(directory,dev,owner_uid):
- # Pre-validate without following symlinks or crossing devices before any unlink.
- entries=[]
+ # Inspect the complete tree before diagnostics or deletion; bind mounts count.
+ entries=[];mounts=backup_mount_paths()
  def visit(current):
   st=current.lstat()
-  if not stat.S_ISDIR(st.st_mode) or st.st_uid!=owner_uid or st.st_dev!=dev:raise RuntimeError('unsafe stage directory')
-  for child in sorted(current.iterdir()):
-   if child.is_symlink():
-    entries.append((child,'link',child.lstat().st_size));continue
-   lst=child.lstat()
-   if stat.S_ISDIR(lst.st_mode):
-    if lst.st_dev!=dev:raise RuntimeError('mount crossing inside stage')
-    entries.append((child,'dir',0));visit(child)
-   elif stat.S_ISREG(lst.st_mode):
-    if lst.st_dev!=dev or lst.st_uid!=owner_uid:raise RuntimeError('unsafe stage file')
-    entries.append((child,'file',lst.st_size))
-   else:raise RuntimeError('unexpected stage entry')
- visit(directory)
+  if current in mounts or st.st_dev!=dev:raise RuntimeError('mount crossing inside stage')
+  kind='dir' if stat.S_ISDIR(st.st_mode) else 'link' if stat.S_ISLNK(st.st_mode) else 'file' if stat.S_ISREG(st.st_mode) else None
+  if kind is None or st.st_uid!=owner_uid:raise RuntimeError('unsafe stage entry')
+  entries.append((current,kind,st.st_size,st.st_mtime_ns,st.st_dev,st.st_ino))
+  if kind=='dir':
+   fd=open_safe_directory(current)
+   try:
+    if os.fstat(fd).st_ino!=st.st_ino:raise RuntimeError('stage directory changed')
+    for name in sorted(os.listdir(fd)):visit(current/name)
+   finally:os.close(fd)
+ visit(pathlib.Path(directory))
  return entries
 
-def remove_stage_tree(stage,root,owner_uid,log_action):
- # Direct child only; fail closed on inspection errors before touching anything.
+def stage_handles(entries):
+ # Pin parents and reject all symlink/inode swaps before changing content.
+ root=entries[0][0];handles={root.parent:open_safe_directory(root.parent)}
+ try:
+  for path,kind,size,mtime,dev,ino in entries:
+   info=os.stat(path.name,dir_fd=handles[path.parent],follow_symlinks=False)
+   if (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)!=(dev,ino,size,mtime):raise RuntimeError('stage entry changed')
+   if path in backup_mount_paths():raise RuntimeError('stage mount changed')
+   if kind=='dir':
+    fd=os.open(path.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=handles[path.parent])
+    if os.fstat(fd).st_ino!=ino:os.close(fd);raise RuntimeError('stage directory changed')
+    handles[path]=fd
+  return handles
+ except BaseException:
+  for fd in handles.values():os.close(fd)
+  raise
+
+def remove_stage_tree(stage,root,owner_uid,log_action,entries=None):
  stage=pathlib.Path(stage);root=pathlib.Path(root)
  if stage.parent!=root:raise RuntimeError('stage is not a direct child')
- dev=root.lstat().st_dev
- try:entries=_stage_entries(stage,dev,owner_uid)
- except (OSError,RuntimeError) as exc:
-  log_action('staging',str(stage),-1,'stage cleanup refused: '+str(exc));return []
- removed=[]
- for path,kind,size in reversed(entries):
-  if kind=='dir':path.rmdir()
-  else:
-   path.unlink();removed.append(str(path))
-   log_action('staging',str(path),size,'stale attempt stage removed')
- stage.rmdir()
+ entries=entries or _stage_entries(stage,root.lstat().st_dev,owner_uid)
+ handles=stage_handles(entries);removed=[]
+ try:
+  log_action('staging',str(stage),sum(e[2] for e in entries if e[1]!='dir'),'BEGIN own attempt stage cleanup')
+  for path,kind,size,mtime,dev,ino in reversed(entries):
+   info=os.stat(path.name,dir_fd=handles[path.parent],follow_symlinks=False)
+   if (info.st_dev,info.st_ino)!=(dev,ino) or (kind!='dir' and (info.st_size,info.st_mtime_ns)!=(size,mtime)):raise RuntimeError('stage changed during cleanup')
+   if path in backup_mount_paths():raise RuntimeError('mount appeared during cleanup')
+   if kind=='dir':os.rmdir(path.name,dir_fd=handles[path.parent])
+   else:
+    os.unlink(path.name,dir_fd=handles[path.parent]);removed.append(str(path))
+    log_action('staging',str(path),size,'stale attempt stage removed')
+ finally:
+  for fd in handles.values():os.close(fd)
  return removed
 
-def retain_failure_diagnostics(wf,stage,stamp,owner_uid):
- # Copy only regular diagnostics into WF before the stage is removed.
- destination=pathlib.Path(wf)/('attempt-'+stamp+'-diagnostics')
- destination.mkdir(parents=True,exist_ok=True)
- source=pathlib.Path(stage)/'documentation'
- if source.is_symlink() or not source.is_dir():return destination
- stack=[source]
- while stack:
-  current=stack.pop()
-  for child in current.iterdir():
-   if child.is_symlink():continue
-   lst=child.lstat()
-   if stat.S_ISDIR(lst.st_mode):stack.append(child)
-   elif stat.S_ISREG(lst.st_mode) and lst.st_uid==owner_uid:
-    target=destination/child.relative_to(source);target.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copy2(child,target)
+def retain_failure_diagnostics(wf,stage,stamp,owner_uid,entries=None):
+ # Destination is a fresh, exclusive directory; read sources via pinned handles.
+ stage=pathlib.Path(stage);wf=pathlib.Path(wf)
+ entries=entries or _stage_entries(stage,stage.lstat().st_dev,owner_uid)
+ handles=stage_handles(entries);wf_fd=open_safe_directory(wf)
+ destination=wf/('attempt-'+stamp+'-diagnostics')
+ try:
+  os.mkdir(destination.name,mode=0o700,dir_fd=wf_fd)
+  out_fd=os.open(destination.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=wf_fd)
+  try:
+   # Flat numbered diagnostic copies avoid recreating untrusted path components.
+   index=[]
+   for path,kind,size,mtime,dev,ino in entries:
+    if kind!='file' or stage/'documentation' not in path.parents:continue
+    source_fd=os.open(path.name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=handles[path.parent])
+    with os.fdopen(source_fd,'rb') as source:
+     info=os.fstat(source.fileno())
+     if (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)!=(dev,ino,size,mtime):raise RuntimeError('diagnostic changed')
+     name=path.name if path.parent==stage/'documentation' else str(len(index))+'-'+path.name
+     fd=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=out_fd)
+     with os.fdopen(fd,'wb') as target:shutil.copyfileobj(source,target)
+     index.append({'source':str(path.relative_to(stage/'documentation')),'copy':name})
+   fd=os.open('diagnostics-index.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=out_fd)
+   with os.fdopen(fd,'w') as target:json.dump(index,target)
+  finally:os.close(out_fd)
+ finally:
+  os.close(wf_fd)
+  for fd in handles.values():os.close(fd)
  return destination
 
 def cleanup_attempt_stage(root,wf,identity,log_action=None,retain=True,owner_uid=0):
- # The ONE guarded stage cleanup used by failure, killed/timeout recovery and
- # success. Callers hold the workflow lock and the packaging lock. Only an
- # exact, root-owned, non-symlink stage carrying a matching workflow/stamp
- # marker is removed, plus this attempt's own leftover .partial/.failed files.
- log_action=log_action or (lambda *args,**kwargs:None)
- removed=[]
+ # All callers hold workflow and packaging locks; recovery takes them before
+ # examining the identity, so a live attempt is never cleaned. Only this stamp.
+ log_action=log_action or (lambda *args,**kwargs:None);removed=[]
  if not isinstance(identity,dict):return removed
  stamp=identity.get('stamp');name=identity.get('name')
  if not isinstance(stamp,str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z',stamp):return removed
- if not isinstance(name,str) or name!='vps-full-'+stamp+'.tar':return removed
- root=pathlib.Path(root);wf=pathlib.Path(wf)
- stage=root/('staging-'+stamp)
- if stage.parent!=root:return removed
- try:root_st=root.lstat()
- except OSError:return removed
- if not stat.S_ISDIR(root_st.st_mode) or root.is_symlink():return removed
- try:stage_st=stage.lstat()
- except OSError:stage_st=None
- if stage_st is not None:
-  if stage.is_symlink() or not stat.S_ISDIR(stage_st.st_mode) or stage_st.st_uid!=owner_uid or stage_st.st_dev!=root_st.st_dev:return removed
-  marker=stage/'workflow-marker.json'
+ if name!='vps-full-'+stamp+'.tar':return removed
+ root=pathlib.Path(root);wf=pathlib.Path(wf);stage=root/('staging-'+stamp)
+ if identity.get('root') is not None and pathlib.Path(identity['root'])!=root:return removed
+ try:
+  root_fd=open_safe_directory(root);os.close(root_fd)
+  wf_fd=open_safe_directory(wf);os.close(wf_fd)
+  downloads=root/'downloads';downloads_fd=open_safe_directory(downloads)
   try:
-   marker_st=marker.lstat()
-   if marker.is_symlink() or not stat.S_ISREG(marker_st.st_mode) or marker_st.st_uid!=owner_uid or marker_st.st_dev!=root_st.st_dev:return removed
-   marker_data=json.loads(marker.read_text())
-  except (OSError,ValueError):return removed
-  if not isinstance(marker_data,dict):return removed
-  if marker_data.get('workflow')!='vps-full-backup' or marker_data.get('stamp')!=stamp:return removed
-  if retain:retain_failure_diagnostics(wf,stage,stamp,owner_uid)
-  removed.extend(remove_stage_tree(stage,root,owner_uid,log_action))
- for suffix in ('.partial','.failed'):
-  artifact=root/'downloads'/(name+suffix)
-  try:artifact_st=artifact.lstat()
-  except OSError:continue
-  if (artifact.is_symlink() or not stat.S_ISREG(artifact_st.st_mode)
-      or artifact_st.st_uid!=owner_uid or artifact_st.st_dev!=root_st.st_dev):continue
-  artifact.unlink();removed.append(str(artifact))
-  log_action('staging',str(artifact),artifact_st.st_size,'leftover attempt artifact removed')
+   if downloads in backup_mount_paths() or wf in backup_mount_paths():raise RuntimeError('mounted cleanup parent')
+   root_st=root.lstat()
+   if stage.exists() or stage.is_symlink():
+    stage_st=stage.lstat()
+    if not stat.S_ISDIR(stage_st.st_mode) or stage_st.st_uid!=owner_uid:return removed
+    marker=stage/'workflow-marker.json'
+    stage_fd=open_safe_directory(stage)
+    try:fd=os.open(marker.name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=stage_fd)
+    finally:os.close(stage_fd)
+    with os.fdopen(fd) as handle:
+     info=os.fstat(handle.fileno())
+     if not stat.S_ISREG(info.st_mode) or info.st_uid!=owner_uid:return removed
+     marker_data=json.load(handle)
+    if not isinstance(marker_data,dict) or marker_data.get('workflow')!='vps-full-backup' or marker_data.get('stamp')!=stamp:return removed
+    entries=_stage_entries(stage,root_st.st_dev,owner_uid)
+    if retain:retain_failure_diagnostics(wf,stage,stamp,owner_uid,entries)
+    removed.extend(remove_stage_tree(stage,root,owner_uid,log_action,entries))
+   for suffix in ('.partial','.failed'):
+    artifact=downloads/(name+suffix)
+    try:info=os.stat(artifact.name,dir_fd=downloads_fd,follow_symlinks=False)
+    except FileNotFoundError:continue
+    if (artifact in backup_mount_paths() or not stat.S_ISREG(info.st_mode)
+        or info.st_uid!=owner_uid or info.st_dev!=root_st.st_dev):continue
+    log_action('staging',str(artifact),info.st_size,'BEGIN own attempt artifact cleanup')
+    check=os.stat(artifact.name,dir_fd=downloads_fd,follow_symlinks=False)
+    if (check.st_dev,check.st_ino,check.st_size,check.st_mtime_ns)!=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns):raise RuntimeError('artifact changed')
+    os.unlink(artifact.name,dir_fd=downloads_fd);removed.append(str(artifact))
+    log_action('staging',str(artifact),info.st_size,'leftover attempt artifact removed')
+  finally:os.close(downloads_fd)
+ except (OSError,ValueError,RuntimeError) as exc:
+  log_action('staging',str(stage),-1,'stage cleanup refused: '+str(exc))
  return removed
 
 def cleanup_stale_attempt(notify=None):
@@ -344,7 +395,8 @@ def cleanup_stale_attempt(notify=None):
  notify=notify or note
  identity=load_attempt_identity()
  if not identity:return []
- base=pathlib.Path(identity.get('root') or globals().get('BASE','/srv/vps-backups'))
+ base=pathlib.Path(globals().get('BASE','/srv/vps-backups'))
+ if identity.get('root')!=str(base):return []
  wf=pathlib.Path(globals().get('WF',base/'workflow'))
  stamp=identity['stamp'];name=identity['name']
  candidates=[base/('staging-'+stamp),base/'downloads'/(name+'.partial'),base/'downloads'/(name+'.failed')]
@@ -424,11 +476,12 @@ def cleanup_log_line(rule,path,size,reason,dry_run=False):
 
 def log_cleanup_action(rule,path,size,reason,dry_run=False,log_path=None):
  line=cleanup_log_line(rule,path,size,reason,dry_run)
- try:
-  destination=pathlib.Path(log_path or os.environ.get('DISK_CLEANUP_LOG','/var/log/disk-cleanup.log'))
-  with destination.open('a') as handle:handle.write(line)
- except OSError:
-  sys.stderr.write(line);sys.stderr.flush()
+ destination=pathlib.Path(log_path or os.environ.get('DISK_CLEANUP_LOG','/var/log/disk-cleanup.log'))
+ fd=os.open(destination,os.O_APPEND|os.O_CREAT|os.O_WRONLY|os.O_NOFOLLOW|os.O_CLOEXEC,0o600)
+ with os.fdopen(fd,'a') as handle:
+  info=os.fstat(handle.fileno())
+  if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.geteuid():raise RuntimeError('unsafe cleanup log')
+  handle.write(line);handle.flush();os.fsync(handle.fileno())
  if dry_run:sys.stdout.write(line);sys.stdout.flush()
  return line
 
@@ -727,45 +780,26 @@ def registered_backup(record,downloads):
  name=record.get('filename','')
  if record.get('status')!='success' or not isinstance(name,str) or not re.fullmatch(r'vps-full-[0-9]{8}T[0-9]{6}Z\.tar',name):return None
  p=downloads/name
+ if type(record.get('bytes')) is not int or record['bytes']<=0:return None
  if p.is_symlink() or not p.is_file() or p.stat().st_size!=record.get('bytes'):return None
  if sha(p)!=record.get('sha256'):return None
  return name
 
-def prune_superseded_tars(records,downloads,result,published=None,notify=None):
- # Narrow retention: unlink a tar ONLY when a strictly newer, fully verified
- # registered tar from a successful publication is still present. Corrupt,
- # unregistered or mismatched sidecars are skipped and their metadata is kept
- # intact (hard limit). The Mac's checksum-before-delete path is independent.
- notify=notify or note
- records=pathlib.Path(records);downloads=pathlib.Path(downloads)
- verified=[]
- for sidecar in sorted(records.glob('vps-full-*.tar.json')):
+def preserve_pending_tars(records,downloads,result):
+ # Mac checksum verification plus gate delete is the sole completed-tar deletion
+ # authority. Keeping pending pulls eliminates the race with a concurrent gate
+ # delete of a replacement tar, and never risks the only verified copy.
+ records=pathlib.Path(records);downloads=pathlib.Path(downloads);verified=[]
+ for sidecar in records.glob('vps-full-*.tar.json'):
   try:
    if sidecar.is_symlink() or not stat.S_ISREG(sidecar.lstat().st_mode):continue
    record=json.loads(sidecar.read_text())
-  except (OSError,ValueError):continue
-  if not isinstance(record,dict):continue
-  name=registered_backup(record,downloads)
-  if name and sidecar.name==name+'.json':verified.append(name)
- unique=sorted(set(verified),reverse=True)
- result['retained']=unique[:1]
- if not unique:return []
- newest=unique[0]
- if published is not None and newest!=published:return []  # never prune on another run's evidence
- def still_verified(name):
-  try:record=json.loads((records/(name+'.json')).read_text())
-  except (OSError,ValueError):return False
-  return registered_backup(record,downloads)==name
- if not still_verified(newest):return []
- removed=[]
- for obsolete in unique[1:]:
-  if not still_verified(obsolete):continue
-  try:(downloads/obsolete).unlink()
-  except OSError as exc:notify('WARNING retention kept '+obsolete+': '+str(exc));continue
-  removed.append(obsolete)
-  notify('Removed superseded backup tar '+obsolete+' (replacement '+newest+')')
- result['removed']=removed
- return removed
+   if not isinstance(record,dict):continue
+   name=registered_backup(record,downloads)
+   if name and sidecar.name==name+'.json':verified.append(name)
+  except (OSError,ValueError,TypeError):continue
+ result['retained']=sorted(set(verified),reverse=True);result['removed']=[]
+ return []
 
 def active(user=False,kind='service'):
  return [x.split()[0] for x in ctl(['list-units','--type='+kind,'--state=active','--no-legend','--no-pager'],user=user).stdout.decode().splitlines() if x.strip() and x.split()[0]!='vps-full-backup.service']
@@ -1010,7 +1044,7 @@ This is not a disk image and was not tested by a full restoration. Do not extrac
  save(records/(name+'.json'),result);(records/(name+'.sha256')).write_text(digest+'  '+name+'\n')
  # Corrupt/invalid sidecars are skipped by the helper and their metadata is
  # never deleted: keeping historical metadata is a hard limit.
- prune_superseded_tars(records,downloads,result,published=name,notify=note)
+ preserve_pending_tars(records,downloads,result)
  save(records/(name+'.json'),result)
  logdest=records/(name+'.logs');shutil.copytree(meta,logdest)
  # Guarded success cleanup of THIS attempt only, under packaging exclusion.

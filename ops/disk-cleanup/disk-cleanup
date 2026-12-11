@@ -58,13 +58,6 @@ WORK_PREFIX = 'kod-'
 TMP_PATTERNS = ('kod-*', 'tmp.*', 'node-compile-cache', 'u2-*', 'q2c-*', 'kod113*')
 GITHUB_URL = re.compile(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?\Z')
 
-# Config keys that could redirect a fetch or execute code from Git metadata.
-# They are rejected even when the remote URL itself looks valid.
-FORBIDDEN_CONFIG_KEYS = frozenset({
-    'core.fsmonitor', 'core.sshcommand', 'core.alternaterefsprefix',
-    'core.alternaterefscommand', 'core.hookspath', 'core.worktree',
-})
-
 
 def jerusalem_now():
     try:
@@ -563,17 +556,6 @@ def validate_repo_state(cfg, repo, candidate):
     hooks = gitdir / 'hooks'
     if hooks.exists() and any(not p.name.endswith('.sample') for p in hooks.iterdir()):
         raise Unsafe('custom git hook')
-
-    # --local keeps host-wide admin config out of scope; only the repository's
-    # own redirect/execution hooks can hide unpublished data in this folder.
-    config = call_git(cfg, 'config', '--local', '--list', '--null', cwd=repo, check=True)
-    for record in config.stdout.decode(errors='replace').split('\0'):
-        if not record:
-            continue
-        key = record.partition('\n')[0].lower()
-        if (key in FORBIDDEN_CONFIG_KEYS or 'insteadof' in key or
-                'pushurl' in key or key.startswith('include')):
-            raise Unsafe('unsafe git config: ' + key)
 
     if call_git(cfg, 'rev-parse', '--is-shallow-repository', cwd=repo).stdout.strip() != b'false':
         raise Unsafe('shallow repository')

@@ -31,14 +31,13 @@ Fixed, model-free post-deploy QA for the portal. This package replaces model-bas
 
 ## Install on VPS
 
-This repo's `ops/qa` directory is a partial source, not a complete standalone package. It contains only the runner (`post-deploy-qa.cjs`), its Q2 helper modules (`q2-*.cjs`, installed by the wildcard command below), this README, and the offline cleanup harness (`post-deploy-qa-cleanup.test.cjs`). It does not include `package.json` or a lockfile. It now includes the canonical `post-deploy-qa` wrapper and the shared text sanitizer. The complete rollout closure below supersedes the older partial copy recipes in this document.
+This repo's `ops/qa` directory is a partial source, not a complete standalone package. It contains only the runner (`post-deploy-qa.cjs`), its Q2 helper modules (`q2-*.cjs`, installed by the wildcard command below), this README, and the offline cleanup harness (`post-deploy-qa-cleanup.test.cjs`). It does not include `package.json` or a lockfile. It now includes the canonical `post-deploy-qa` wrapper and the shared text sanitizer. The complete rollout closure below supersedes the older partial install instructions in this document. QA sources are versioned here in Git; do not snapshot the installed QA tree.
 
 **After merge, installing this updated runner + README into the existing `/srv/ops/qa` is REQUIRED (Kody). This task does not touch the installed VPS copy.** The old runner used `selectOption` on the removed native `<select aria-label="ערכת צבעים">`; it is not compatible with the current accessible 3-button radiogroup UI and must be replaced by this runner.
 
-Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. First back up that package, then copy only the updated runner, its Q2 helper modules and the README into it. With this repository available on the VPS, run from the repository root:
+Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. Copy only the updated runner, its Q2 helper modules and the README into it; never copy the whole installed QA tree. Roll back any of these files from the reviewed Git commit (`git checkout <commit> -- ops/qa/<file>`) instead of keeping directory snapshots. With this repository available on the VPS, run from the repository root:
 
 ```bash
-cp -a /srv/ops/qa "/srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)"
 cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/README.md /srv/ops/qa/
 ```
 
@@ -150,11 +149,9 @@ Historical step-1 references under `baselines/chi-9/` are immutable. After indep
 
 Outputs: `OUT_DIR/baseline/<page>-<width>-<theme>.png` plus `OUT_DIR/baseline/manifest.json` (`schemaVersion`, `timestamp`, `stagingCommitSha`, `commitShaSource`, `commitShaRequired`, `commitShaOk`, `screenshotKind`, `pages`, `gaps`, `exclusions`, `guard`, `captures`). Each capture includes `stagingCommitSha`/`commitShaSource`, `themeMechanism`, `guardOwner`/`guardBlocked`, `loginDiagnostics`, `designColors`, `bodyBackground`/`bodyTextColor`, `png`, safe `masking` status/count/color metadata, `luminance` and `luminanceDirection`. The runner's redacted `qa-report.json` and `qa-log.txt` carry one result per capture with `guardOwn=` and `commit=` in the detail; its summary `blocked` is the shared runner counter only. Isolated mode closes all contexts and the browser, writes outputs, and exits `0` on all-pass or `2` on any failure; it runs before every other case. A default run does not require the module, add records or change existing counts.
 
-Install (after merge, by Kody): take a backup first, then copy **only** the runner, this module, its masking and admin helpers and this README. The earlier wildcard install command in this README is unchanged; this separate command is only for the visual-baseline rollout:
+Install (after merge, by Kody): copy **only** the runner, this module, its masking and admin helpers and this README; never snapshot the installed QA tree. Roll back from the reviewed Git commit if needed. The earlier per-file install command in this README is unchanged; this separate command is only for the visual-baseline rollout:
 
 ```bash
-backup="/srv/ops/qa.backup-$(date +%Y%m%dT%H%M%S)"
-cp -a /srv/ops/qa "$backup"
 for file in post-deploy-qa.cjs visual-baseline.cjs visual-baseline-masking.cjs visual-baseline-admin.cjs README.md; do cp "ops/qa/$file" /srv/ops/qa/; done
 ```
 

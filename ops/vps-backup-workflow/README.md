@@ -20,7 +20,9 @@ is not a Git repo, so install with the same-name mapping below.
 | `backup-pull-gate.sh` | `/srv/ops/bin/backup-pull-gate.sh` | 0750 |
 | `test-backup-gate-window.sh` | `/srv/ops/tests/test-backup-gate-window.sh` | 0750 |
 
-The gate script and its window regression are **snapshots for verification only**.
+`test_hygiene.py` is repository-only: its full-tree scan is a CI/developer
+regression and is not installed to `/srv`. The gate script and its window
+regression are **snapshots for verification only**.
 They are intentionally byte-identical to the baseline and are never changed by
 this work. Install with `cp -p`, keep a timestamped `.bak-<YYYYMMDDTHHMMSS+0200>`
 beside every replaced file, preserve owner/mode and verify installed SHA-256
@@ -29,11 +31,12 @@ from this repository.
 
 ## A — the VPS keeps no backup copies
 
-`backup.py` never deletes a tar that is not covered by a strictly newer,
-fully verified registered replacement from a successful publication
-(`prune_superseded_tars`). Sidecars with corrupt JSON, wrong filename/status,
-wrong size or wrong digest are skipped and their metadata stays intact —
-deleting metadata is a hard limit. The Mac-side `pull.py`/`backup-pull-gate.sh`
+`backup.py` preserves every completed tar pending a verified Mac pull
+(`preserve_pending_tars`). The restricted gate's `delete` after the trusted Mac
+checksum check is the sole completed-tar deletion path. This avoids a retention
+race where the gate removes a replacement while the workflow prunes older
+archives. Corrupt/unregistered/mismatched archives and all historical metadata
+remain untouched. The Mac-side `pull.py`/`backup-pull-gate.sh`
 protocol owns checksum-verified pull and the `delete` confirmation; the gate
 does not attest a remote checksum itself and is not modified here. A refused or
 unconfirmed VPS delete leaves the tar in place. Tests use scratch fixtures and
@@ -76,6 +79,12 @@ crossings and inspection errors, retains failure diagnostics under
 tar or metadata. The recovery CLI takes the workflow lock nonblocking so it
 cannot race an active backup; packaging exclusion is held during cleanup.
 
+The ownership guard is exercised with a UID that is never the fixture owner:
+`StagingCleanupTests.test_wrong_stamp_marker_symlink_and_nonroot_are_refused`
+tries both the root UID and a non-root UID, excluding only the real process
+owner. That keeps the test meaningful whether the suite runs as root or not;
+passing the root UID is not used as a proxy for "wrong owner".
+
 Cleanup actions use this module's stdlib rule-G logger — **no import of the
 later disk-cleanup module**:
 
@@ -86,6 +95,25 @@ later disk-cleanup module**:
 Lines append to `/var/log/disk-cleanup.log` (override with `DISK_CLEANUP_LOG`
 for fixtures); dry-run lines carry `DRYRUN` and also go to stdout. The separate
 disk-cleanup module must emit the identical schema.
+
+## C — the QA tool keeps no copies of itself
+
+`ops/qa/README.md` no longer contains a whole-QA-tree copy recipe or a snapshot
+directory name; both install procedures copy only the named source files into
+the existing `/srv/ops/qa` package and roll back from the reviewed Git commit.
+`ops/qa` sources stay in Git; no runtime dependencies or installed tree are
+copied. `test_hygiene.py::QaFullTreeCopyScanTests` scans repository
+operational-instruction files and fails if the retired mechanism reappears
+(the prohibited tokens are assembled from fragments so the regression cannot
+match its own source); a companion check proves the detector is not vacuous.
+
+The same file carries `VpsGateContractTests`. It reads the unchanged gate
+snapshot and rewrites `DOWNLOADS`, `METADATA`, the log path and the backup-window
+clock **only inside a scratch fixture**, pinning the clock to a permitted time
+(`FIXTURE_HM`, default `1000`). It covers `list`, `sha256`, `send`, `delete`,
+an in-window refusal and an already-absent delete, and asserts a refused delete
+preserves the tar. No live `/srv`, SSH, Mac or network path is used, and the
+gate snapshot itself stays byte-identical to the baseline.
 
 ## Tests
 
@@ -99,8 +127,23 @@ bash ops/vps-backup-workflow/test-backup-gate-window.sh \
   ops/vps-backup-workflow/backup-pull-gate.sh
 ```
 
-The gate regression must remain 28/28. In a sandbox without root, npm or Git
-commit permission, pre-existing environment tests (packaging-lock root check,
-npm PATH, real Git fixtures, one `/proc` fd WAL-discovery case) error before any
-of the new logic runs; they are unchanged from the baseline. This chunk covers
-A/B/D only: the disk-cleanup module, QA docs and CI are separate later chunks.
+The discover pattern includes `test_hygiene.py`, so the QA copy scan and the
+isolated gate contract tests run with the rest of the fixture suite. Keep the
+gate regression at 28/28 and the gate snapshot byte-identical to the baseline.
+
+One pre-existing environment-dependent case,
+`test_backup.SQLiteCopyTests.test_real_paused_wal_writer_discovery_copy_and_recovery`,
+reads a live `/proc/<pid>/fd` entry and is the only test quarantined in CI, by
+that exact ID with an explanatory note. Every other discovered test is
+enforced; a new failure is never tolerated. In a local sandbox without root,
+npm or Git commit permission, other pre-existing environment tests
+(packaging-lock root check, npm PATH, real Git fixtures) can error before any
+of the new logic runs; they are unchanged from the baseline and are not part
+of the CI quarantine. CI runs the suite as root with a synthetic Git author /
+committer identity so those baseline environment requirements are met without
+any live install or `/srv` access.
+
+This repository holds source and fixtures only: no live install, cleanup
+`--apply`, backup run, timer change or message is performed here. The
+disk-cleanup module, its units, docs and CI workflow are documented under
+`ops/disk-cleanup/` and `.github/workflows/disk-cleanup.yml`.
