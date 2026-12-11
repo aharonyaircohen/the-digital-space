@@ -1519,5 +1519,33 @@ class StageAdversarialTests(StagingCleanupTests):
             self.assertEqual(result['removed'], [])
             self.assertTrue(all((records / (n + '.json')).exists() for n in names))
 
+    def test_interrupted_diagnostics_retention_does_not_block_recovery(self):
+        for complete in (False, True):
+            with self.subTest(diagnostic_copy_complete=complete), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                stage, name, wf, downloads, records, identity = self.fixture(root)
+                ns = load_backup_functions()
+                first = wf / ('attempt-' + self.STAMP + '-diagnostics')
+                if complete:
+                    ns['retain_failure_diagnostics'](wf, stage, self.STAMP, os.getuid())
+                    retained = 'failure diagnostics'
+                else:
+                    first.mkdir()
+                    retained = 'partial diagnostic evidence'
+                    (first / 'backup.log').write_text(retained)
+                # Model death partway through copying or before stage deletion.
+                self.assertTrue(stage.exists())
+                removed = ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid())
+                self.assertTrue(removed)
+                self.assertFalse(stage.exists())
+                self.assertFalse((downloads / (name + '.partial')).exists())
+                self.assertFalse((downloads / (name + '.failed')).exists())
+                self.assertTrue((downloads / name).exists())
+                self.assertTrue((records / (name + '.json')).exists())
+                self.assertEqual((first / 'backup.log').read_text(), retained)
+                retry = wf / (first.name + '-retry1')
+                self.assertEqual((retry / 'backup.log').read_text(), 'failure diagnostics')
+
+
 if __name__ == '__main__':
     unittest.main()

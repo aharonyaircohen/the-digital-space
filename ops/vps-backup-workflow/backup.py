@@ -317,7 +317,18 @@ def retain_failure_diagnostics(wf,stage,stamp,owner_uid,entries=None):
  handles=stage_handles(entries);wf_fd=open_safe_directory(wf)
  destination=wf/('attempt-'+stamp+'-diagnostics')
  try:
-  os.mkdir(destination.name,mode=0o700,dir_fd=wf_fd)
+  base_name=destination.name
+  for retry in range(1024):
+   destination=wf/(base_name+('-retry'+str(retry) if retry else ''))
+   try:
+    os.mkdir(destination.name,mode=0o700,dir_fd=wf_fd)
+    break
+   except FileExistsError:
+    previous=os.stat(destination.name,dir_fd=wf_fd,follow_symlinks=False)
+    if (not stat.S_ISDIR(previous.st_mode) or previous.st_uid!=owner_uid
+        or previous.st_dev!=os.fstat(wf_fd).st_dev or destination in backup_mount_paths()):
+     raise RuntimeError('unsafe existing diagnostics destination')
+  else:raise RuntimeError('too many diagnostics recovery retries')
   out_fd=os.open(destination.name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=wf_fd)
   try:
    # Flat numbered diagnostic copies avoid recreating untrusted path components.

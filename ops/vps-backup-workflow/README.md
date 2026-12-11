@@ -147,3 +147,8 @@ This repository holds source and fixtures only: no live install, cleanup
 `--apply`, backup run, timer change or message is performed here. The
 disk-cleanup module, its units, docs and CI workflow are documented under
 `ops/disk-cleanup/` and `.github/workflows/disk-cleanup.yml`.
+
+Interrupted diagnostic retention is retryable: recovery creates an exclusive
+`attempt-<stamp>-diagnostics-retryN` directory when a prior root-owned regular
+diagnostic directory exists. Existing evidence is retained. Symlinked,
+non-owned or mounted destinations refuse cleanup.
