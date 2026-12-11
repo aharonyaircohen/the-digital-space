@@ -69,10 +69,8 @@ FORBIDDEN_CONFIG_KEYS = frozenset({
 def jerusalem_now():
     try:
         return datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Jerusalem'))
-    except Exception:
-        # Fail safe on hosts without tzdata: Israel is UTC+2/UTC+3; +2 is the
-        # conservative side of the 03:30-04:45 no-cleanup window.
-        return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2)))
+    except Exception as exc:
+        raise Unsafe('Jerusalem timezone unavailable') from exc
 
 
 def in_window(now):
@@ -149,12 +147,17 @@ class Decision:
 def log_decision(cfg, decision, dry_run, reason=None):
     line = cleanup_log_line(decision.rule, decision.path, decision.size,
                             reason or decision.reason, dry_run, cfg.now)
-    try:
-        with cfg.log_path.open('a') as handle:
-            handle.write(line)
-    except OSError:
-        sys.stderr.write(line)
-        sys.stderr.flush()
+    # Logging is a prerequisite for deletion, never a best-effort side effect.
+    fd = os.open(cfg.log_path, os.O_APPEND | os.O_CREAT | os.O_WRONLY |
+                 os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, 'a') as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or info.st_uid != cfg.lock_uid):
+            raise Unsafe('unsafe cleanup log')
+        handle.write(line)
+        handle.flush()
+        os.fsync(handle.fileno())
     if dry_run:
         sys.stdout.write(line)
         sys.stdout.flush()
@@ -203,7 +206,7 @@ def _command_holds(cfg, argv):
     proc = cfg.runner.run(argv, check=False, timeout=60)
     if proc.returncode == 0:
         return True
-    if proc.returncode == 1:      # no matches
+    if proc.returncode == 1 and not proc.stderr.strip():  # explicit no matches
         return False
     raise Unsafe('inspection command failed: ' + ' '.join(str(a) for a in argv[:4]))
 
@@ -227,8 +230,6 @@ def _proc_holds(cfg, path):
         return resolved == target or resolved.startswith(target.rstrip('/') + '/')
 
     for entry in pids:
-        if entry.name == str(os.getpid()):
-            continue
         try:
             links = [entry / 'cwd'] + sorted((entry / 'fd').iterdir())
         except (FileNotFoundError, ProcessLookupError):
@@ -251,8 +252,8 @@ def _proc_holds(cfg, path):
         except OSError as exc:
             raise Unsafe(f'cannot read process mappings: {exc.strerror}')
         for line in maps.splitlines():
-            parts = line.split()
-            if len(parts) >= 6 and parts[5].startswith('/') and matches(parts[5]):
+            parts = line.split(None, 5)
+            if len(parts) == 6 and parts[5].startswith('/') and matches(parts[5]):
                 return True
     return False
 
@@ -260,7 +261,8 @@ def _proc_holds(cfg, path):
 def process_uses(cfg, path):
     """True means 'a process uses it'; Unsafe means 'could not establish that'."""
     path = Path(path)
-    if _command_holds(cfg, ['lsof', '-nP', '+D', str(path)]):
+    flag = '+D' if path.is_dir() and not path.is_symlink() else '--'
+    if _command_holds(cfg, ['lsof', '-nP', flag, str(path)]):
         return True
     if _command_holds(cfg, ['fuser', str(path)]):
         return True
@@ -278,48 +280,100 @@ def _kind(mode):
     return None
 
 
-def stat_tree(path, cfg):
-    """Return ((path, kind, size, mtime_ns, dev, ino), ...) for the whole tree.
+def mount_paths():
+    """mountinfo also identifies bind mounts on the same filesystem."""
+    try:
+        lines = Path('/proc/self/mountinfo').read_text().splitlines()
+        return {Path(re.sub(r'\\([0-7]{3})',
+                           lambda m: chr(int(m.group(1), 8)), line.split()[4]))
+                for line in lines}
+    except (OSError, ValueError, IndexError) as exc:
+        raise Unsafe('cannot inspect mounts') from exc
 
-    Symlinks are entries, never traversed.  A differing st_dev means a nested
-    mount and is refused.  Directories are recorded before their children so
-    reversed() always removes children first.
-    """
-    path = Path(path)
+
+def open_directory(path):
+    """Open every ancestor without following symlinks, including policy roots."""
+    path = Path(path).absolute()
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for part in path.parts[1:]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
+                            os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def stat_tree(path, cfg):
+    """Snapshot without symlink traversal; reject every nested mount."""
+    path = Path(path).absolute()
+    mounts = mount_paths()
     root = cfg.lstat(path)
+    parent_fd = open_directory(path.parent)
+    os.close(parent_fd)
     dev = root.st_dev
     entries = []
 
     def visit(current):
         info = cfg.lstat(current)
         kind = _kind(info.st_mode)
-        if kind is None or info.st_dev != dev:
+        if current in mounts or kind is None or info.st_dev != dev:
             raise Unsafe('unexpected entry or mount crossing: ' + str(current))
         entries.append((str(current), kind, info.st_size, info.st_mtime_ns,
                         info.st_dev, info.st_ino))
         if kind == 'dir':
+            descriptor = open_directory(current)
             try:
-                children = sorted(current.iterdir())
-            except OSError as exc:
-                raise Unsafe('cannot enumerate ' + str(current) + ': ' + str(exc.strerror))
-            for child in children:
-                visit(child)
-
+                observed = os.fstat(descriptor)
+                if (observed.st_dev, observed.st_ino) != (info.st_dev, info.st_ino):
+                    raise Unsafe('directory changed during inspection')
+                for name in sorted(os.listdir(descriptor)):
+                    visit(current / name)
+            finally:
+                os.close(descriptor)
     visit(path)
     return tuple(entries)
 
 
 def delete_tree(cfg, entries):
-    """Remove exactly the snapshotted entries, re-checking each inode."""
-    for name, kind, _size, _mtime, dev, ino in reversed(entries):
-        path = Path(name)
-        info = cfg.lstat(path)
-        if _kind(info.st_mode) != kind or info.st_dev != dev or info.st_ino != ino:
-            raise Unsafe('entry changed during deletion: ' + name)
-        if kind == 'dir':
-            path.rmdir()
-        else:
-            path.unlink()                  # symlinks are unlinked as links
+    """Use anchored descriptors so a swapped symlink can never redirect unlink."""
+    mounts = mount_paths()
+    root = Path(entries[0][0])
+    descriptors = {str(root.parent): open_directory(root.parent)}
+    try:
+        # Open all directory handles and verify the complete snapshot first.
+        for name, kind, size, mtime, dev, ino in entries:
+            path = Path(name)
+            parent = descriptors[str(path.parent)]
+            info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if (path in mounts or _kind(info.st_mode) != kind or
+                    (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) !=
+                    (dev, ino, size, mtime)):
+                raise Unsafe('entry changed before deletion: ' + name)
+            if kind == 'dir':
+                fd = os.open(path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
+                             os.O_CLOEXEC, dir_fd=parent)
+                if os.fstat(fd).st_ino != ino:
+                    os.close(fd)
+                    raise Unsafe('directory changed before deletion')
+                descriptors[name] = fd
+        for name, kind, size, mtime, dev, ino in reversed(entries):
+            path = Path(name)
+            parent = descriptors[str(path.parent)]
+            info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if (_kind(info.st_mode) != kind or (info.st_dev, info.st_ino) != (dev, ino)
+                    or (kind != 'dir' and (info.st_size, info.st_mtime_ns) != (size, mtime))):
+                raise Unsafe('entry changed during deletion: ' + name)
+            if kind == 'dir':
+                os.rmdir(path.name, dir_fd=parent)
+            else:
+                os.unlink(path.name, dir_fd=parent)
+    finally:
+        for fd in descriptors.values():
+            os.close(fd)
 
 
 def tree_size(entries):
@@ -339,9 +393,11 @@ def old_enough(newest_ns, cfg, minimum):
 def read_protect(path):
     names, paths = set(), set()
     try:
+        if Path(path).is_symlink():
+            raise Unsafe('protect file must be non-symlink')
         lines = Path(path).read_text().splitlines()
-    except FileNotFoundError:
-        return names, paths
+    except FileNotFoundError as exc:
+        raise Unsafe('protect file missing') from exc
     except OSError as exc:
         raise Unsafe(f'protect file unreadable: {exc.strerror}')
     for raw in lines:
@@ -366,6 +422,7 @@ def is_protected(name, path, protect):
     except OSError as exc:
         raise Unsafe(f'cannot resolve candidate: {exc.strerror}')
     return any(resolved == entry or resolved.startswith(entry.rstrip('/') + '/')
+               or entry.startswith(resolved.rstrip('/') + '/')
                for entry in protect[1])
 
 
@@ -373,14 +430,43 @@ def valid_github_url(url):
     return isinstance(url, str) and bool(GITHUB_URL.fullmatch(url)) and '..' not in url
 
 
+def git_environment():
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    env.update(GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0',
+               GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
+               GIT_NO_REPLACE_OBJECTS='1')
+    return env
+
+
+def validate_git_config(cfg, repo):
+    # Config is data until proven safe: do this BEFORE status/ls-files. Git's
+    # clean filters and include directives can otherwise execute as root.
+    config = call_git(cfg, 'config', '--no-includes', '--local', '--list', '--null',
+                      cwd=repo, check=True)
+    allowed = {'core.repositoryformatversion', 'core.filemode', 'core.bare',
+               'core.logallrefupdates', 'core.ignorecase', 'core.precomposeunicode',
+               'user.name', 'user.email', 'remote.origin.url', 'remote.origin.fetch'}
+    for record in config.stdout.decode(errors='strict').split('\0'):
+        if not record:
+            continue
+        key = record.partition('\n')[0].lower()
+        if (key in allowed or re.fullmatch(r'remote\.[a-z0-9_-]+\.(url|fetch)', key)
+                or re.fullmatch(r'branch\..+\.(remote|merge)', key)):
+            continue
+        raise Unsafe('unsupported repository config: ' + key)
+
+
 def call_git(cfg, *args, cwd=None, gitdir=None, check=False):
-    argv = ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false']
+    if cwd is not None and args and args[0] != 'config':
+        validate_git_config(cfg, Path(cwd))
+    argv = ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
+            '-c', 'core.hooksPath=/dev/null']
     if gitdir is not None:
         argv += ['--git-dir', str(gitdir)]
     elif cwd is not None:
         argv += ['-C', str(cwd)]
     argv += [str(a) for a in args]
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+    env = git_environment()
     proc = cfg.runner.run(argv, env=env, check=False, timeout=90)
     if check and proc.returncode:
         raise Unsafe('git operation failed: ' + ' '.join(argv[:6]))
@@ -390,6 +476,8 @@ def call_git(cfg, *args, cwd=None, gitdir=None, check=False):
 def find_repos(cfg, root):
     """Every nested standalone repository, discovering no symlinked paths."""
     repos = []
+    # Establish mount/ancestor safety before discovery or any Git commands.
+    stat_tree(root, cfg)
 
     def onerror(exc):
         raise Unsafe('repository discovery failed: ' + str(exc))
@@ -418,8 +506,10 @@ def _note_meta(path, cfg, newest):
         raise Unsafe('symlink in git metadata: ' + str(path))
     try:
         mtime = cfg.lstat(path).st_mtime_ns
-    except OSError:
+    except FileNotFoundError:
         return newest
+    except OSError as exc:
+        raise Unsafe('cannot inspect git activity') from exc
     return max(newest, mtime)
 
 
@@ -427,6 +517,7 @@ def work_activity(cfg, repos):
     """Newest activity stamp, measured BEFORE status/fetch can touch the index."""
     newest = 0
     for repo in repos:
+        validate_git_config(cfg, repo)
         gitdir = repo / '.git'
         for name in ('HEAD', 'index', 'packed-refs', 'config'):
             newest = _note_meta(gitdir / name, cfg, newest)
@@ -531,7 +622,7 @@ def validate_repo_state(cfg, repo, candidate):
         raise Unsafe('no local branches')
     head = call_git(cfg, 'rev-parse', 'HEAD', cwd=repo, check=True).stdout.decode().strip()
     tips = branches.stdout.decode().splitlines() + ['HEAD ' + head]
-    return sorted(urls)[0], tips
+    return sorted(set(urls)), tips
 
 
 def verify_fetched(cfg, repo, url, tips):
@@ -543,17 +634,19 @@ def verify_fetched(cfg, repo, url, tips):
             raise Unsafe('cannot create isolated fetch repository')
         alternates = bare / 'objects' / 'info' / 'alternates'
         alternates.write_text(str((repo / '.git' / 'objects').resolve()) + '\n')
-        # Neutralise ambient GIT_CONFIG_* so an insteadOf rule or credential
-        # helper cannot redirect or authenticate this fresh GitHub fetch.
-        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_CONFIG')}
-        env.update(GIT_OPTIONAL_LOCKS='0', GIT_TERMINAL_PROMPT='0',
-                   GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
-        fetch = cfg.runner.run(
-            ['git', '--no-optional-locks', '-c', 'protocol.version=2', '--git-dir', str(bare),
-             'fetch', '--no-tags', '--no-write-fetch-head', '--quiet', url,
-             '+refs/heads/*:refs/verify/*'], env=env, check=False, timeout=120)
-        if fetch.returncode:
-            raise Unsafe('fresh GitHub fetch failed')   # offline => fail closed
+        # Only the approved root gh helper can supply private-GitHub auth.
+        # Repository/global transport config cannot influence this bare fetch.
+        env = git_environment()
+        for index, remote_url in enumerate([url] if isinstance(url, str) else url):
+            fetch = cfg.runner.run(
+                ['git', '--no-optional-locks', '-c', 'protocol.allow=never',
+                 '-c', 'protocol.https.allow=always', '-c', 'http.followRedirects=false',
+                 '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+                 '--git-dir', str(bare), 'fetch', '--no-tags', '--no-write-fetch-head',
+                 '--quiet', remote_url, '+refs/heads/*:refs/verify/' + str(index) + '/*'],
+                env=env, check=False, timeout=120)
+            if fetch.returncode:
+                raise Unsafe('fresh GitHub fetch failed')
         refs = call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
                         'refs/verify', gitdir=bare, check=True)
         fetched = [line.split()[1] for line in refs.stdout.decode().splitlines()]
@@ -622,13 +715,17 @@ def inspect_work(cfg, candidate, protect):
     newest = work_activity(cfg, repos)     # before any status/fetch refresh
     if not old_enough(newest, cfg, WORK_MIN_AGE):
         return None
-    for repo in repos:
-        url, tips = validate_repo_state(cfg, repo, candidate)
-        if not verify_fetched(cfg, repo, url, tips):
-            return None                    # any unpushed tip => never delete
+    validations = [(repo, *validate_repo_state(cfg, repo, candidate)) for repo in repos]
     expected = work_fingerprint(cfg, candidate, repos, newest)
     if expected[3]:
-        return None                        # process appeared during inspection
+        return None
+    for repo, url, tips in validations:
+        if not verify_fetched(cfg, repo, url, tips):
+            return None                    # any unpushed tip => never delete
+    if work_activity(cfg, repos) != newest:
+        raise Unsafe('work activity changed during fetch')
+    if work_fingerprint(cfg, candidate, repos, newest) != expected:
+        raise Unsafe('work folder changed during fetch')
     return Decision('E', str(candidate), tree_size(expected[0]),
                     'idle work folder; every local branch reachable from a ref fetched this run',
                     'tree', expected, target=candidate)
@@ -693,7 +790,9 @@ def apt_idle(cfg):
     entries = stat_tree(cache, cfg)
     if not old_enough(newest_mtime(entries), cfg, CACHE_MIN_AGE):
         return False
-    for lock in cfg.apt_locks:
+    if process_uses(cfg, cache):
+        return False
+    for lock in (*cfg.apt_locks, cache / 'lock'):
         if Path(lock).exists() and process_uses(cfg, lock):
             return False
     return True
@@ -759,9 +858,13 @@ def revalidate(cfg, decision):
     if decision.kind == 'tree':
         path = Path(decision.target)
         if decision.rule == 'E':
+            if is_protected(path.name, path, read_protect(cfg.protect_file)):
+                raise Unsafe('folder became protected')
             repos = find_repos(cfg, path)
             if not repos:
                 raise Unsafe('work folder changed before deletion')
+            if work_activity(cfg, repos) != decision.expected[1]:
+                raise Unsafe('work activity changed before deletion')
             if work_fingerprint(cfg, path, repos, decision.expected[1]) != decision.expected:
                 raise Unsafe('work folder changed before deletion')
         else:
@@ -780,6 +883,9 @@ def perform(cfg, decision, dry_run):
     reason = decision.reason
     try:
         if not dry_run:
+            if in_window(jerusalem_now()) or not service_inactive(cfg):
+                raise Unsafe('backup window or service became active')
+            log_decision(cfg, decision, False, 'BEGIN ' + reason)
             revalidate(cfg, decision)
             if decision.kind == 'command':
                 proc = cfg.runner.run(decision.argv, check=False, timeout=600)
@@ -837,7 +943,7 @@ def main(argv=None):
     cfg = Config.production(args.apply)
     try:
         status, _decisions = run_cleanup(cfg)
-    except Unsafe as exc:
+    except (Unsafe, OSError, subprocess.SubprocessError, ValueError) as exc:
         sys.stderr.write('disk-cleanup refused: ' + str(exc) + '\n')
         return 1
     if status != 'done':

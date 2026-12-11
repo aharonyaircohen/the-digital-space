@@ -431,7 +431,7 @@ class RuleETests(CleanupFixture):
 
         def flaky(*args, **kwargs):
             fingerprint = real(*args, **kwargs)
-            if getattr(flaky, 'calls', 0) == 1:
+            if getattr(flaky, 'calls', 0) == 2:
                 return (fingerprint[0], fingerprint[1], fingerprint[2], False, 'raced')
             flaky.calls = getattr(flaky, 'calls', 0) + 1
             return fingerprint
@@ -646,7 +646,7 @@ class GuardTests(CleanupFixture):
             self.assertTrue(folder.exists())
 
     def test_lock_root_ownership_enforced(self):
-        cfg = self.config(lock_uid=0)  # production value; fixture file is not root-owned
+        cfg = self.config(lock_uid=os.geteuid() + 1)  # guaranteed different owner
         with self.assertRaisesRegex(M.Unsafe, 'root-owned'):
             M.acquire_lock(cfg, self.packaging_lock, 'packaging')
 
@@ -657,7 +657,8 @@ class GuardTests(CleanupFixture):
         self.protect.unlink()
         folder, bare = self.make_work(name='k2-should-stay')
         cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
-        self.assertIsNone(self.decision_for_work(cfg, folder))
+        with self.assertRaises(M.Unsafe):
+            self.decision_for_work(cfg, folder)
 
     def decision_for_work(self, cfg, folder):
         return M.inspect_work(cfg, pathlib.Path(folder), M.read_protect(cfg.protect_file))
@@ -669,10 +670,202 @@ class GuardTests(CleanupFixture):
         cfg = self.config(apply=True)
         self.run_main(cfg)
         lines = self.log.read_text().splitlines()
-        matching = [line for line in lines if 'F ' + str(entry) + ' size=' in line]
+        matching = [line for line in lines if 'F ' + str(entry) + ' size=' in line and ' BEGIN ' not in line]
         self.assertEqual(len(matching), 1)
         self.assertRegex(matching[0],
                          r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d F .* size=\d+ ')
+
+
+class AdversarialTests(CleanupFixture):
+    def test_filter_configuration_is_rejected_before_status_execution(self):
+        folder, bare = self.make_work()
+        marker = self.tmp / 'executed'
+        self.git(folder, 'config', 'filter.fixture.clean', 'touch ' + str(marker) + '; cat')
+        (folder / '.gitattributes').write_text('README.md filter=fixture\n')
+        self.set_age(folder, 4 * 86400)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        with self.assertRaises(M.Unsafe):
+            M.inspect_work(cfg, folder, M.read_protect(self.protect))
+        self.assertFalse(marker.exists())
+        self.assertTrue(folder.exists())
+
+    def test_ambient_git_redirect_is_ignored(self):
+        folder, bare = self.make_work()
+        cfg = self.config(runner=FakeRunner(remote=bare))
+        with mock.patch.dict(os.environ, {'GIT_DIR': str(self.tmp / 'absent'),
+                                         'GIT_WORK_TREE': str(self.tmp),
+                                         'GIT_CONFIG_COUNT': '1',
+                                         'GIT_CONFIG_KEY_0': 'core.fsmonitor',
+                                         'GIT_CONFIG_VALUE_0': 'false'}):
+            decision = M.inspect_work(cfg, folder, M.read_protect(self.protect))
+        self.assertIsNotNone(decision)
+        self.assertTrue(folder.exists())
+
+    def test_same_device_bind_mount_is_refused(self):
+        entry = self.tmpdir / 'kod-mounted'
+        entry.mkdir()
+        mounted = entry / 'protected-bind'
+        mounted.mkdir()
+        (mounted / 'keep').write_text('keep')
+        self.set_age(entry, 13 * 3600)
+        with mock.patch.object(M, 'mount_paths', return_value={mounted}):
+            self.assertNotIn(str(entry), {d.path for d in M.collect_f(self.config())})
+        self.assertTrue((mounted / 'keep').exists())
+
+    def test_symlinked_ancestor_is_refused(self):
+        actual = self.tmp / 'actual'
+        actual.mkdir()
+        child = actual / 'old'
+        child.write_text('keep')
+        self.set_age(child, 13 * 3600)
+        link = self.tmp / 'link'
+        link.symlink_to(actual, target_is_directory=True)
+        with self.assertRaises(OSError):
+            M.inspect_entry(self.config(), link / 'old')
+        self.assertTrue(child.exists())
+
+    def test_parent_swap_never_unlinks_external_target(self):
+        entry = self.tmpdir / 'kod-race'
+        inside = entry / 'sub'
+        inside.mkdir(parents=True)
+        (inside / 'keep').write_text('candidate')
+        outside = self.tmp / 'outside'
+        outside.mkdir()
+        (outside / 'keep').write_text('protected')
+        self.set_age(entry, 13 * 3600)
+        cfg = self.config(apply=True)
+        snapshot = M.stat_tree(entry, cfg)
+        original_unlink = os.unlink
+        swapped = []
+        def swap(name, *args, **kwargs):
+            if name == 'keep' and not swapped:
+                inside.rename(entry / 'renamed')
+                inside.symlink_to(outside, target_is_directory=True)
+                swapped.append(True)
+            return original_unlink(name, *args, **kwargs)
+        with mock.patch.object(M.os, 'unlink', side_effect=swap):
+            with self.assertRaises((M.Unsafe, OSError)):
+                M.delete_tree(cfg, snapshot)
+        self.assertEqual((outside / 'keep').read_text(), 'protected')
+
+    def test_logging_failure_prevents_any_deletion(self):
+        entry = self.tmpdir / 'kod-log-refuse'
+        entry.mkdir()
+        self.set_age(entry, 13 * 3600)
+        target = self.tmp / 'protected-log-target'
+        target.write_text('keep')
+        self.log.symlink_to(target)
+        with self.assertRaises(OSError):
+            M.run_cleanup(self.config(apply=True))
+        self.assertTrue(entry.exists())
+        self.assertEqual(target.read_text(), 'keep')
+
+    def test_rc1_with_inspection_error_is_not_no_holder(self):
+        runner = FakeRunner()
+        runner.run = lambda *a, **k: result(1, err=b'inspection permission denied')
+        with self.assertRaises(M.Unsafe):
+            M.process_uses(self.config(runner=runner), self.tmpdir)
+
+    def test_backup_window_rechecked_before_apply(self):
+        entry = self.tmpdir / 'kod-window'
+        entry.mkdir()
+        self.set_age(entry, 13 * 3600)
+        with mock.patch.object(M, 'jerusalem_now', return_value=WINDOW_NOW):
+            with self.assertRaises(M.Unsafe):
+                M.run_cleanup(self.config(apply=True))
+        self.assertTrue(entry.exists())
+
+    def test_protect_entry_inside_candidate_protects_whole_folder(self):
+        folder, bare = self.make_work()
+        self.protect.write_text(str(folder / 'nested-protected') + '\n')
+        self.assertIsNone(M.inspect_work(self.config(runner=FakeRunner(remote=bare)),
+                                        folder, M.read_protect(self.protect)))
+
+    def test_changed_branch_during_fetch_is_never_accepted(self):
+        folder, bare = self.make_work()
+        runner = FakeRunner(remote=bare)
+        original = runner.run
+        def run(argv, **kwargs):
+            answer = original(argv, **kwargs)
+            if 'fetch' in argv:
+                (folder / 'new-work').write_text('unpublished')
+            return answer
+        runner.run = run
+        with self.assertRaises(M.Unsafe):
+            M.inspect_work(self.config(runner=runner), folder, M.read_protect(self.protect))
+        self.assertTrue((folder / 'new-work').exists())
+
+    def test_apt_cache_holder_refuses_clean(self):
+        (self.apt / 'old.deb').write_text('deb')
+        self.set_age(self.apt, 13 * 3600)
+        cfg = self.config(apply=True)
+        with mock.patch.object(M, 'process_uses', side_effect=lambda c, p: p == self.apt):
+            self.assertIsNone(M.inspect_apt(cfg))
+
+    def test_proc_mapping_with_spaces_is_held(self):
+        entry = self.tmpdir / 'kod-file with spaces'
+        entry.mkdir()
+        process = self.proc / '1234'
+        (process / 'fd').mkdir(parents=True)
+        (process / 'cwd').symlink_to(self.tmp)
+        (process / 'maps').write_text('1-2 rw-p 0 00:00 0 ' + str(entry / 'with space') + '\n')
+        self.assertTrue(M._proc_holds(self.config(), entry))
+
+    def test_second_remote_proves_a_branch_and_fixed_auth_is_used(self):
+        folder, first = self.make_work()
+        self.git(folder, 'checkout', '-q', '-b', 'topic')
+        (folder / 'topic').write_text('published on second remote')
+        self.git(folder, 'add', 'topic')
+        self.git(folder, 'commit', '-q', '-m', 'topic')
+        second = self.bare_repo('second')
+        self.git(folder, 'push', '-q', str(second), 'topic')
+        self.git(folder, 'remote', 'add', 'second', 'https://github.com/example/second.git')
+        self.set_age(folder, 4 * 86400)
+        runner = FakeRunner(remote=first)
+        original = runner.run
+        def run(argv, **kwargs):
+            if 'fetch' in argv:
+                runner.remote = second if 'https://github.com/example/second.git' in argv else first
+            return original(argv, **kwargs)
+        runner.run = run
+        self.assertIsNotNone(M.inspect_work(self.config(runner=runner), folder,
+                                            M.read_protect(self.protect)))
+        fetches = [call for call in runner.calls if 'fetch' in call]
+        self.assertEqual(len(fetches), 2)
+        self.assertTrue(all('credential.helper=!gh auth git-credential' in call for call in fetches))
+
+
+    def test_exact_work_and_cache_age_boundaries(self):
+        folder, bare = self.make_work()
+        tracked = folder / 'README.md'
+        self.set_age(tracked, 3 * 86400)
+        cfg = self.config(runner=FakeRunner(remote=bare))
+        self.assertIsNotNone(M.inspect_work(cfg, folder, M.read_protect(self.protect)))
+        self.set_age(tracked, 3 * 86400 - 1)
+        self.assertIsNone(M.inspect_work(cfg, folder, M.read_protect(self.protect)))
+        entry = self.tmpdir / 'kod-boundary'
+        entry.write_text('old')
+        self.set_age(entry, 12 * 3600)
+        self.assertIsNotNone(M.inspect_entry(cfg, entry))
+        self.set_age(entry, 12 * 3600 - 1)
+        self.assertIsNone(M.inspect_entry(cfg, entry))
+
+    def test_service_rechecked_before_apply(self):
+        entry = self.tmpdir / 'kod-service-race'
+        entry.mkdir()
+        self.set_age(entry, 13 * 3600)
+        runner = FakeRunner()
+        original = runner.run
+        checks = []
+        def run(argv, **kwargs):
+            if argv[0] == 'systemctl':
+                checks.append(True)
+                return result(3 if len(checks) == 1 else 0)
+            return original(argv, **kwargs)
+        runner.run = run
+        with self.assertRaises(M.Unsafe):
+            M.run_cleanup(self.config(apply=True, runner=runner))
+        self.assertTrue(entry.exists())
 
 
 if __name__ == '__main__':
