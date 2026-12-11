@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 import time, math
-import os, sys, subprocess as sp, json, pathlib, datetime, fcntl, stat, hashlib, sqlite3, tarfile, shutil, traceback, urllib.request, urllib.error, base64, re, signal
+import os, sys, subprocess as sp, json, pathlib, datetime, fcntl, stat, hashlib, sqlite3, tarfile, shutil, traceback, urllib.request, urllib.error, base64, re, signal, zoneinfo
 BASE=pathlib.Path(os.environ.get('VPS_BACKUP_BASE','/srv/vps-backups')); WF=pathlib.Path(os.environ.get('VPS_BACKUP_WORKFLOW',str(BASE/'workflow'))); STATE=WF/'recovery.json'
 os.umask(0o077)
 ENV=os.environ.copy(); ENV.update(XDG_RUNTIME_DIR='/run/user/0',DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/0/bus')
@@ -228,6 +228,131 @@ def allocate_stage(base,now=None):
    except FileExistsError:pass
   now+=datetime.timedelta(seconds=1)
 
+def load_attempt_identity():
+ # Exact attempt identity persisted before work; recovery trusts only this.
+ try:
+  state_path=globals().get('STATE')
+  if state_path is None:return None
+  state_path=pathlib.Path(state_path)
+  data=json.loads(state_path.read_text()) if state_path.exists() else {}
+  identity=data.get('attempt')
+  if isinstance(identity,dict) and re.fullmatch(r'[0-9]{8}T[0-9]{6}Z',str(identity.get('stamp',''))) \
+     and re.fullmatch(r'vps-full-[0-9]{8}T[0-9]{6}Z\.tar',str(identity.get('name',''))):return identity
+ except (OSError,ValueError,TypeError):return None
+ return None
+
+def _stage_entries(directory,dev,owner_uid):
+ # Pre-validate without following symlinks or crossing devices before any unlink.
+ entries=[]
+ def visit(current):
+  st=current.lstat()
+  if not stat.S_ISDIR(st.st_mode) or st.st_uid!=owner_uid or st.st_dev!=dev:raise RuntimeError('unsafe stage directory')
+  for child in sorted(current.iterdir()):
+   if child.is_symlink():
+    entries.append((child,'link',child.lstat().st_size));continue
+   lst=child.lstat()
+   if stat.S_ISDIR(lst.st_mode):
+    if lst.st_dev!=dev:raise RuntimeError('mount crossing inside stage')
+    entries.append((child,'dir',0));visit(child)
+   elif stat.S_ISREG(lst.st_mode):
+    if lst.st_dev!=dev or lst.st_uid!=owner_uid:raise RuntimeError('unsafe stage file')
+    entries.append((child,'file',lst.st_size))
+   else:raise RuntimeError('unexpected stage entry')
+ visit(directory)
+ return entries
+
+def remove_stage_tree(stage,root,owner_uid,log_action):
+ # Direct child only; fail closed on inspection errors before touching anything.
+ stage=pathlib.Path(stage);root=pathlib.Path(root)
+ if stage.parent!=root:raise RuntimeError('stage is not a direct child')
+ dev=root.lstat().st_dev
+ try:entries=_stage_entries(stage,dev,owner_uid)
+ except (OSError,RuntimeError) as exc:
+  log_action('staging',str(stage),-1,'stage cleanup refused: '+str(exc));return []
+ removed=[]
+ for path,kind,size in reversed(entries):
+  if kind=='dir':path.rmdir()
+  else:
+   path.unlink();removed.append(str(path))
+   log_action('staging',str(path),size,'stale attempt stage removed')
+ stage.rmdir()
+ return removed
+
+def retain_failure_diagnostics(wf,stage,stamp,owner_uid):
+ # Copy only regular diagnostics into WF before the stage is removed.
+ destination=pathlib.Path(wf)/('attempt-'+stamp+'-diagnostics')
+ destination.mkdir(parents=True,exist_ok=True)
+ source=pathlib.Path(stage)/'documentation'
+ if source.is_symlink() or not source.is_dir():return destination
+ stack=[source]
+ while stack:
+  current=stack.pop()
+  for child in current.iterdir():
+   if child.is_symlink():continue
+   lst=child.lstat()
+   if stat.S_ISDIR(lst.st_mode):stack.append(child)
+   elif stat.S_ISREG(lst.st_mode) and lst.st_uid==owner_uid:
+    target=destination/child.relative_to(source);target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(child,target)
+ return destination
+
+def cleanup_attempt_stage(root,wf,identity,log_action=None,retain=True,owner_uid=0):
+ # The ONE guarded stage cleanup used by failure, killed/timeout recovery and
+ # success. Callers hold the workflow lock and the packaging lock. Only an
+ # exact, root-owned, non-symlink stage carrying a matching workflow/stamp
+ # marker is removed, plus this attempt's own leftover .partial/.failed files.
+ log_action=log_action or (lambda *args,**kwargs:None)
+ removed=[]
+ if not isinstance(identity,dict):return removed
+ stamp=identity.get('stamp');name=identity.get('name')
+ if not isinstance(stamp,str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z',stamp):return removed
+ if not isinstance(name,str) or name!='vps-full-'+stamp+'.tar':return removed
+ root=pathlib.Path(root);wf=pathlib.Path(wf)
+ stage=root/('staging-'+stamp)
+ if stage.parent!=root:return removed
+ try:root_st=root.lstat()
+ except OSError:return removed
+ if not stat.S_ISDIR(root_st.st_mode) or root.is_symlink():return removed
+ try:stage_st=stage.lstat()
+ except OSError:stage_st=None
+ if stage_st is not None:
+  if stage.is_symlink() or not stat.S_ISDIR(stage_st.st_mode) or stage_st.st_uid!=owner_uid or stage_st.st_dev!=root_st.st_dev:return removed
+  marker=stage/'workflow-marker.json'
+  try:
+   marker_st=marker.lstat()
+   if marker.is_symlink() or not stat.S_ISREG(marker_st.st_mode) or marker_st.st_uid!=owner_uid or marker_st.st_dev!=root_st.st_dev:return removed
+   marker_data=json.loads(marker.read_text())
+  except (OSError,ValueError):return removed
+  if not isinstance(marker_data,dict):return removed
+  if marker_data.get('workflow')!='vps-full-backup' or marker_data.get('stamp')!=stamp:return removed
+  if retain:retain_failure_diagnostics(wf,stage,stamp,owner_uid)
+  removed.extend(remove_stage_tree(stage,root,owner_uid,log_action))
+ for suffix in ('.partial','.failed'):
+  artifact=root/'downloads'/(name+suffix)
+  try:artifact_st=artifact.lstat()
+  except OSError:continue
+  if (artifact.is_symlink() or not stat.S_ISREG(artifact_st.st_mode)
+      or artifact_st.st_uid!=owner_uid or artifact_st.st_dev!=root_st.st_dev):continue
+  artifact.unlink();removed.append(str(artifact))
+  log_action('staging',str(artifact),artifact_st.st_size,'leftover attempt artifact removed')
+ return removed
+
+def cleanup_stale_attempt(notify=None):
+ # Recovery CLI entry point: the caller already holds the workflow lock
+ # nonblocking, so an active backup is never raced. The packaging lock is held
+ # for the whole cleanup; a held lock means other writers are still active.
+ notify=notify or note
+ identity=load_attempt_identity()
+ if not identity:return []
+ base=pathlib.Path(identity.get('root') or globals().get('BASE','/srv/vps-backups'))
+ wf=pathlib.Path(globals().get('WF',base/'workflow'))
+ stamp=identity['stamp'];name=identity['name']
+ candidates=[base/('staging-'+stamp),base/'downloads'/(name+'.partial'),base/'downloads'/(name+'.failed')]
+ if not any(p.exists() or p.is_symlink() for p in candidates):return []
+ lock=acquire_packaging_lock(notify)
+ try:return cleanup_attempt_stage(base,wf,identity,log_cleanup_action,retain=True)
+ finally:release_packaging_lock(lock,notify)
+
 def classify_mounts(mounts,containers,volumes,info,containerd_root,output):
  # Overlay views are redundant only with proven Docker identity and captured backing storage.
  virtual={'tmpfs','devtmpfs','devpts','sysfs','securityfs','cgroup2','pstore','bpf','configfs','proc','autofs','tracefs','mqueue','hugetlbfs','debugfs','fusectl','binfmt_misc','nsfs'}
@@ -283,6 +408,29 @@ def note(message):
  else:
   sys.stderr.write(line);sys.stderr.flush()
   globals().setdefault('_early_notes',[]).append(line)
+
+# Rule G log schema, implemented here with stdlib only (no import from the
+# separate disk-cleanup module). One line per action:
+#   <Asia/Jerusalem ISO timestamp> [DRYRUN] <rule> <path> size=<bytes|unknown> <reason>
+# The cleanup module uses the identical schema; keep both in sync.
+def jerusalem_now():
+ try:return datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Jerusalem'))
+ except Exception:return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=2)))
+
+def cleanup_log_line(rule,path,size,reason,dry_run=False):
+ stamp=jerusalem_now().isoformat(timespec='seconds')
+ shown=str(size) if type(size) is int and size>=0 else 'unknown'
+ return f"{stamp} {'DRYRUN ' if dry_run else ''}{rule} {path} size={shown} {reason}\n"
+
+def log_cleanup_action(rule,path,size,reason,dry_run=False,log_path=None):
+ line=cleanup_log_line(rule,path,size,reason,dry_run)
+ try:
+  destination=pathlib.Path(log_path or os.environ.get('DISK_CLEANUP_LOG','/var/log/disk-cleanup.log'))
+  with destination.open('a') as handle:handle.write(line)
+ except OSError:
+  sys.stderr.write(line);sys.stderr.flush()
+ if dry_run:sys.stdout.write(line);sys.stdout.flush()
+ return line
 
 def acquire_packaging_lock(notify):
  path=os.environ.get('VPS_BACKUP_PACKAGING_LOCK','/run/lock/vps-backup-packaging.lock')
@@ -496,6 +644,44 @@ def measure_space(mount_plan):
  free=shutil.disk_usage(BASE).free
  return roots,exclusions,expected,occupied,free
 
+GIB=10*1024**3  # fixed headroom; a successful tar needs ~2x bytes at peak.
+
+def space_requirement(metadata):
+ # One selector for both the read-only preflight and the in-flow guard. The
+ # newest sidecar is chosen by its embedded backup timestamp/name, never by
+ # filesystem mtime. Historical metadata stays valid after the Mac deletes the
+ # tar: only the sidecar's own bytes field sizes the next backup.
+ metadata=pathlib.Path(metadata);valid=[]
+ for sidecar in metadata.glob('vps-full-*.tar.json'):
+  try:
+   if sidecar.is_symlink() or not stat.S_ISREG(sidecar.lstat().st_mode):continue
+   if not re.fullmatch(r'vps-full-[0-9]{8}T[0-9]{6}Z\.tar\.json',sidecar.name):continue
+   record=json.loads(sidecar.read_text())
+   if not isinstance(record,dict) or record.get('status')!='success':continue
+   name=record.get('filename')
+   if not isinstance(name,str) or not re.fullmatch(r'vps-full-[0-9]{8}T[0-9]{6}Z\.tar',name):continue
+   if sidecar.name!=name+'.json':continue
+   size=record.get('bytes')
+   if type(size) is not int or size<=0:continue  # bool and nonpositive bytes are invalid
+   valid.append((name,size))
+  except (OSError,ValueError,TypeError):continue  # corrupt sidecars are skipped, never fatal
+ if not valid:
+  return {'basis':'occupied-fallback','last_tar_name':None,'last_tar_bytes':None,
+          'estimated_peak':None,'headroom':None}
+ name,size=max(valid,key=lambda pair:pair[0])
+ return {'basis':'newest-sidecar','last_tar_name':name,'last_tar_bytes':size,
+         'estimated_peak':2*size,'headroom':GIB}
+
+def space_report(occupied,free,metadata):
+ requirement=space_requirement(metadata)
+ if requirement['basis']=='newest-sidecar':required=requirement['estimated_peak']+requirement['headroom']
+ else:required=occupied
+ return {'free_bytes':free,'occupied_disk_bytes':occupied,'required_bytes':required,
+         'sufficient':free>=required,
+         'basis':requirement['basis'],'last_tar_name':requirement['last_tar_name'],
+         'last_tar_bytes':requirement['last_tar_bytes'],
+         'estimated_peak':requirement['estimated_peak'],'headroom':requirement['headroom']}
+
 def space_preflight():
  mounts=json.loads(run(['findmnt','-J','-l','-o','TARGET,SOURCE,FSTYPE,OPTIONS']).stdout)['filesystems']
  ids=run(['docker','ps','-aq','--no-trunc']).stdout.decode().split()
@@ -505,12 +691,15 @@ def space_preflight():
  docker_info=json.loads(run(['docker','info','--format','{{json .}}']).stdout)
  mount_plan=classify_mounts(mounts,containers,volumes,docker_info,running_containerd_root(),str(BASE))
  _,_,_,occupied,free=measure_space(mount_plan)
- return {'free_bytes':free,'occupied_disk_bytes':occupied,'required_bytes':occupied,'sufficient':free>=occupied}
+ return space_report(occupied,free,BASE/'metadata')
 
 if len(sys.argv)>1 and sys.argv[1]=='recover':
  with open(WF/'lock','a') as recovery_lock:
+  # Nonblocking: never race an active workflow that still writes its stage.
   fcntl.flock(recovery_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-  result=recover();sys.exit(1 if result.get('recovery_errors') else 0)
+  result=recover()
+  cleanup_stale_attempt(note)  # killed/timeout attempts, guarded by identity.
+  sys.exit(1 if result.get('recovery_errors') else 0)
 
 if len(sys.argv)>1 and sys.argv[1]=='space-preflight':
  try:
@@ -542,6 +731,42 @@ def registered_backup(record,downloads):
  if sha(p)!=record.get('sha256'):return None
  return name
 
+def prune_superseded_tars(records,downloads,result,published=None,notify=None):
+ # Narrow retention: unlink a tar ONLY when a strictly newer, fully verified
+ # registered tar from a successful publication is still present. Corrupt,
+ # unregistered or mismatched sidecars are skipped and their metadata is kept
+ # intact (hard limit). The Mac's checksum-before-delete path is independent.
+ notify=notify or note
+ records=pathlib.Path(records);downloads=pathlib.Path(downloads)
+ verified=[]
+ for sidecar in sorted(records.glob('vps-full-*.tar.json')):
+  try:
+   if sidecar.is_symlink() or not stat.S_ISREG(sidecar.lstat().st_mode):continue
+   record=json.loads(sidecar.read_text())
+  except (OSError,ValueError):continue
+  if not isinstance(record,dict):continue
+  name=registered_backup(record,downloads)
+  if name and sidecar.name==name+'.json':verified.append(name)
+ unique=sorted(set(verified),reverse=True)
+ result['retained']=unique[:1]
+ if not unique:return []
+ newest=unique[0]
+ if published is not None and newest!=published:return []  # never prune on another run's evidence
+ def still_verified(name):
+  try:record=json.loads((records/(name+'.json')).read_text())
+  except (OSError,ValueError):return False
+  return registered_backup(record,downloads)==name
+ if not still_verified(newest):return []
+ removed=[]
+ for obsolete in unique[1:]:
+  if not still_verified(obsolete):continue
+  try:(downloads/obsolete).unlink()
+  except OSError as exc:notify('WARNING retention kept '+obsolete+': '+str(exc));continue
+  removed.append(obsolete)
+  notify('Removed superseded backup tar '+obsolete+' (replacement '+newest+')')
+ result['removed']=removed
+ return removed
+
 def active(user=False,kind='service'):
  return [x.split()[0] for x in ctl(['list-units','--type='+kind,'--state=active','--no-legend','--no-pager'],user=user).stdout.decode().splitlines() if x.strip() and x.split()[0]!='vps-full-backup.service']
 def request(url,auth=False,headers=None,method='GET'):
@@ -570,7 +795,10 @@ def verify_download(final,url,requester=None):
    f.seek(start)
    if data!=f.read(end-start+1):raise RuntimeError('HTTPS download bytes differ from final archive')
 
-state={'stopped':[],'user_stopped':[],'frozen':[],'containers':[]};save(STATE,state)
+state={'stopped':[],'user_stopped':[],'frozen':[],'containers':[],
+       'attempt':{'stamp':stamp,'name':name,'stage':stage.name,'root':str(BASE),
+                  'workflow':'vps-full-backup'}}
+save(STATE,state)  # Persist exact attempt identity BEFORE any work or quiescence.
 try:
  note('Started independent root full-persistent-file backup')
  mounts=json.loads(run(['findmnt','-J','-l','-o','TARGET,SOURCE,FSTYPE,OPTIONS']).stdout)['filesystems'];save(meta/'mounts.json',mounts)
@@ -598,8 +826,9 @@ try:
     if n and v:python_packages.append({'metadata':str(p),'name':n.group(1),'version':v.group(1)})
  save(meta/'python-package-versions.json',python_packages)
  for label,args in [('node-version',['node','--version']),('python-version',['python3','--version']),('openssl-version',['openssl','version']),('tar-version',['tar','--version']),('zstd-version',['zstd','--version'])]:inventory(label,args)
- save(meta/'space-check.json',{'occupied_disk_bytes':occupied,'free_bytes':free,'required_bytes':occupied,'basis':'allocated disk blocks of included paths; shared inodes counted once'})
- if free<occupied:raise RuntimeError('Insufficient free space for occupied backup data; previous backups preserved')
+ space=space_report(occupied,free,BASE/'metadata')
+ save(meta/'space-check.json',space)
+ if not space['sufficient']:raise RuntimeError('Insufficient free space for backup peak; previous backups preserved')
  save(meta/'exclusions.json',exclusions);save(meta/'expected-members.json',expected)
  # Validate existing authentication without showing credential values.
  code,_,_=request('https://srv2051088.hstgr.cloud/browser/',True)
@@ -779,25 +1008,17 @@ This is not a disk image and was not tested by a full restoration. Do not extrac
  # Only registered completed backups produced by this workflow are eligible for retention.
  records=BASE/'metadata';records.mkdir(exist_ok=True)
  save(records/(name+'.json'),result);(records/(name+'.sha256')).write_text(digest+'  '+name+'\n')
- registered=[]
- for p in records.glob('vps-full-*.tar.json'):
-  r=json.loads(p.read_text())
-  candidate_name=registered_backup(r,downloads)
-  if candidate_name and p.name==candidate_name+'.json':registered.append(candidate_name)
- registered.sort(reverse=True)
- for obsolete in registered[1:]:
-  (downloads/obsolete).unlink()
-  for p in [records/(obsolete+'.json'),records/(obsolete+'.sha256')]:p.unlink(missing_ok=True)
-  shutil.rmtree(records/(obsolete+'.logs'),ignore_errors=True);result['removed'].append(obsolete)
- result['retained']=registered[:1];save(records/(name+'.json'),result)
+ # Corrupt/invalid sidecars are skipped by the helper and their metadata is
+ # never deleted: keeping historical metadata is a hard limit.
+ prune_superseded_tars(records,downloads,result,published=name,notify=note)
+ save(records/(name+'.json'),result)
  logdest=records/(name+'.logs');shutil.copytree(meta,logdest)
- for obsolete_stage in BASE.glob('staging-*'):
-  marker=obsolete_stage/'workflow-marker.json'
-  if marker.is_file() and json.loads(marker.read_text()).get('workflow')=='vps-full-backup':shutil.rmtree(obsolete_stage)
- for record in records.glob('vps-full-*.tar.json'):
-  item=json.loads(record.read_text())
-  if item.get('status')=='invalid':
-   obsolete=item['filename'];record.unlink();(records/(obsolete+'.sha256')).unlink(missing_ok=True);shutil.rmtree(records/(obsolete+'.logs'),ignore_errors=True)
+ # Guarded success cleanup of THIS attempt only, under packaging exclusion.
+ held=globals().get('packaging_lock')
+ cleanup_lock=held if held is not None and not held.closed else acquire_packaging_lock(note)
+ try:cleanup_attempt_stage(BASE,WF,state['attempt'],log_cleanup_action,retain=False)
+ finally:
+  if cleanup_lock is not held:release_packaging_lock(cleanup_lock,note)
  save(WF/'latest-result.json',result)
 except BaseException as e:
  # A failed publication must never leave an apparently completed downloadable archive.
@@ -810,6 +1031,20 @@ except BaseException as e:
  save(WF/'latest-result.json',error)
  try:note('FAILED '+str(e))
  except Exception:pass
+ # Remove only our own stage after this process has ceased writing to it.
+ try:
+  active_log=globals().get('_backup_log')
+  if active_log is not None and not active_log.closed:active_log.flush();active_log.close()
+ except Exception:pass
+ try:
+  held=globals().get('packaging_lock')
+  cleanup_lock=held if held is not None and not held.closed else acquire_packaging_lock(note)
+  try:cleanup_attempt_stage(BASE,WF,state['attempt'],log_cleanup_action,retain=True)
+  finally:
+   if cleanup_lock is not held:release_packaging_lock(cleanup_lock,note)
+ except BaseException as cleanup_exc:
+  try:note('WARNING staging cleanup failed: '+str(cleanup_exc))
+  except Exception:pass
  sys.exit(1)
 
 finally:

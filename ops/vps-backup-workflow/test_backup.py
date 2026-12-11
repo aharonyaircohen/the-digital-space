@@ -1,6 +1,8 @@
 import ast
 import json
+import os
 import pathlib
+import re
 import tempfile
 import types
 import unittest
@@ -11,7 +13,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 def load_backup_functions():
     tree = ast.parse((HERE / 'backup.py').read_text())
     safe = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef))
-            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'REBUILDABLE_EXCLUSIONS' for t in n.targets))]
+            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name)
+                and t.id in ('REBUILDABLE_EXCLUSIONS', 'GIB') for t in n.targets))]
     ns = {}
     exec(compile(ast.Module(body=safe, type_ignores=[]), 'backup-functions', 'exec'), ns)
     return ns
@@ -227,7 +230,8 @@ class SpaceTests(unittest.TestCase):
             self.assertIn('sparse', members[td])
             self.assertLess(occupied, 64 * 1024 * 1024)
 
-    def test_free_space_gate_uses_occupied_bytes_without_multiplier(self):
+    def test_free_space_gate_uses_newest_sidecar_formula_and_occupied_fallback(self):
+        ns = load_backup_functions()
         tree = ast.parse((HERE / 'backup.py').read_text())
         body = next(n.body for n in tree.body if isinstance(n, ast.Try))
         save_node = next(n for n in body if isinstance(n, ast.Expr)
@@ -236,53 +240,76 @@ class SpaceTests(unittest.TestCase):
                          and n.value.func.id == 'save'
                          and 'space-check.json' in ast.unparse(n))
         guard = body[body.index(save_node) + 1]
+        self.assertIn('space[', ast.unparse(guard))
         code = compile(ast.Module(body=[save_node, guard], type_ignores=[]), 'space-gate', 'exec')
-        for free, should_pass in [(20000, True), (19999, False)]:
-            records = []
-            ns = {'meta': HERE, 'logical': 20000, 'occupied': 20000, 'free': free,
-                  'save': lambda p, obj: records.append(obj)}
-            if should_pass:
-                exec(code, ns)
-                self.assertEqual(records[0]['required_bytes'], 20000)
-            else:
-                with self.assertRaisesRegex(RuntimeError, 'Insufficient'):
-                    exec(code, ns)
-
-class RetentionTests(unittest.TestCase):
-    def test_retention_keeps_only_newest_verified_backup(self):
-        tree = ast.parse((HERE / 'backup.py').read_text())
-        body = next(n.body for n in tree.body if isinstance(n, ast.Try))
-        loop = next(n for n in body if isinstance(n, ast.For)
-                    and isinstance(n.target, ast.Name) and n.target.id == 'obsolete')
-        assignment = next(n for n in body if isinstance(n, ast.Assign)
-                          and any(isinstance(t, ast.Subscript) and ast.unparse(t) == "result['retained']"
-                                  for t in n.targets))
+        gib = 10 * 1024 ** 3
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
-            downloads = root / 'downloads'; downloads.mkdir()
-            records = root / 'metadata'; records.mkdir()
+            metadata = root / 'metadata'; metadata.mkdir()
+            tar_bytes = 37_014_016_000
+            required = 2 * tar_bytes + gib
+            (metadata / 'vps-full-20261208T161328Z.tar.json').write_text(json.dumps(
+                {'status': 'success', 'filename': 'vps-full-20261208T161328Z.tar', 'bytes': tar_bytes}))
+            for free, should_pass in [(required, True), (required - 1, False),
+                                      (90_000_000_000, True), (54_000_000_000, False)]:
+                written = []
+                scope = {'meta': root, 'space': ns['space_report'](20000, free, metadata),
+                         'save': lambda p, obj: written.append(obj)}
+                with self.subTest(free=free):
+                    if should_pass:
+                        exec(code, scope)
+                        self.assertEqual(written[0]['required_bytes'], required)
+                        self.assertEqual(written[0]['basis'], 'newest-sidecar')
+                        self.assertEqual(written[0]['estimated_peak'], 2 * tar_bytes)
+                        self.assertEqual(written[0]['headroom'], gib)
+                        self.assertTrue(written[0]['sufficient'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'Insufficient'):
+                            exec(code, scope)
+            empty = root / 'empty'; empty.mkdir()
+            fallback = ns['space_report'](20000, 19999, empty)
+            self.assertEqual(fallback['required_bytes'], 20000)
+            self.assertEqual(fallback['basis'], 'occupied-fallback')
+            written = []
+            with self.assertRaisesRegex(RuntimeError, 'Insufficient'):
+                exec(code, {'meta': root, 'space': fallback, 'save': lambda p, obj: written.append(obj)})
+
+class RetentionTests(unittest.TestCase):
+    def fixture(self, root, names):
+        import hashlib
+        downloads = root / 'downloads'; downloads.mkdir(exist_ok=True)
+        records = root / 'metadata'; records.mkdir(exist_ok=True)
+        for name in names:
+            payload = b'archive-' + name.encode()
+            (downloads / name).write_bytes(payload)
+            (records / (name + '.json')).write_text(json.dumps(
+                {'status': 'success', 'filename': name, 'bytes': len(payload),
+                 'sha256': hashlib.sha256(payload).hexdigest()}))
+            (records / (name + '.sha256')).write_text('checksum')
+            (records / (name + '.logs')).mkdir(exist_ok=True)
+        return downloads, records
+
+    def test_retention_keeps_only_newest_verified_backup_and_all_metadata(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
             names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar',
                      'vps-full-20261003T010000Z.tar']
-            for name in names:
-                (downloads / name).write_bytes(b'archive')
-                (records / (name + '.json')).write_text('{}')
-                (records / (name + '.sha256')).write_text('checksum')
-                (records / (name + '.logs')).mkdir()
+            downloads, records = self.fixture(root, names)
             unrelated = downloads / 'unregistered.tar'; unrelated.write_bytes(b'keep')
             result = {'removed': []}
-            ns = {'registered': names, 'downloads': downloads, 'records': records,
-                  'result': result, 'shutil': __import__('shutil'), 'save': lambda *a: None,
-                  'name': names[0]}
-            exec(compile(ast.Module(body=[loop, assignment], type_ignores=[]), 'retention', 'exec'), ns)
+            ns['note'] = lambda *a: None
+            ns['prune_superseded_tars'](records, downloads, result, published=names[0])
             self.assertEqual(result['retained'], names[:1])
             self.assertEqual(result['removed'], names[1:])
             self.assertTrue((downloads / names[0]).exists())
             self.assertTrue(unrelated.exists())
             for name in names[1:]:
                 self.assertFalse((downloads / name).exists())
-                self.assertFalse((records / (name + '.json')).exists())
-                self.assertFalse((records / (name + '.sha256')).exists())
-                self.assertFalse((records / (name + '.logs')).exists())
+                # Metadata is never deleted with an older tar (hard limit).
+                self.assertTrue((records / (name + '.json')).exists())
+                self.assertTrue((records / (name + '.sha256')).exists())
+                self.assertTrue((records / (name + '.logs')).exists())
 
     def test_registration_rejects_traversal_and_changed_payload(self):
         import hashlib
@@ -702,7 +729,9 @@ class SpacePreflightModeTests(unittest.TestCase):
                     with self.assertRaises(SystemExit) as stopped:
                         exec(mode_code,ns)
                 self.assertEqual(stopped.exception.code,code)
-                self.assertEqual(json.loads(output.getvalue()),{'free_bytes':free,'occupied_disk_bytes':occupied,'required_bytes':occupied,'sufficient':code==0})
+                expected = ns['space_report'](occupied, free, base / 'metadata')
+                self.assertEqual(json.loads(output.getvalue()), expected)
+                self.assertEqual(expected['basis'], 'occupied-fallback')
                 self.assertEqual(snapshot(),before)
                 self.assertFalse((base/'workflow').exists())
             overrides['run']=lambda *a,**kw:(_ for _ in ()).throw(RuntimeError('fixture failure'))
@@ -1028,3 +1057,439 @@ class RebuildableExclusionTests(unittest.TestCase):
             logs[0].write_text(logs[0].read_text().replace('unique local investigation note','changed unique note'))
             with self.assertRaisesRegex(RuntimeError,'metadata changed'):
                 ns['validate_rebuildable_clones'](exclusions)
+
+
+class SpaceRuleTests(unittest.TestCase):
+    NAMES = ['vps-full-20261208T161328Z.tar', 'vps-full-20261207T030000Z.tar']
+
+    def sidecar(self, metadata, name, size, status='success', filename=None, raw=None):
+        payload = raw if raw is not None else json.dumps(
+            {'status': status, 'filename': filename if filename is not None else name, 'bytes': size})
+        (metadata / (name + '.json')).write_text(payload)
+
+    def test_newest_valid_sidecar_is_selected_by_name_not_mtime(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            metadata = pathlib.Path(td) / 'metadata'; metadata.mkdir()
+            self.sidecar(metadata, self.NAMES[1], 90_000_000_000)
+            self.sidecar(metadata, self.NAMES[0], 37_014_016_000)
+            # Filesystem mtime deliberately contradicts the embedded timestamp.
+            (metadata / (self.NAMES[0] + '.json')).touch()
+            os.utime(metadata / (self.NAMES[0] + '.json'), (1, 1))
+            chosen = ns['space_requirement'](metadata)
+            self.assertEqual(chosen['basis'], 'newest-sidecar')
+            self.assertEqual(chosen['last_tar_name'], self.NAMES[0])
+            self.assertEqual(chosen['last_tar_bytes'], 37_014_016_000)
+            self.assertEqual(chosen['estimated_peak'], 2 * 37_014_016_000)
+            self.assertEqual(chosen['headroom'], 10 * 1024 ** 3)
+            report = ns['space_report'](1, 90_000_000_000, metadata)
+            self.assertEqual(report['required_bytes'], 2 * 37_014_016_000 + 10 * 1024 ** 3)
+            self.assertTrue(report['sufficient'])
+
+    def test_invalid_sidecars_are_skipped_and_fallback_is_strict(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td); metadata = root / 'metadata'; metadata.mkdir()
+            base = {'status': 'success', 'filename': self.NAMES[0], 'bytes': 37_014_016_000}
+            for suffix, payload in [
+                ('corrupt', '{not json'),
+                ('failure', json.dumps(dict(base, status='failed'))),
+                ('bool-bytes', json.dumps(dict(base, bytes=True))),
+                ('zero-bytes', json.dumps(dict(base, bytes=0))),
+                ('negative-bytes', json.dumps(dict(base, bytes=-5))),
+                ('mismatch', json.dumps(dict(base, filename=self.NAMES[1]))),
+            ]:
+                with self.subTest(suffix=suffix):
+                    (metadata / 'vps-full-20261206T010000Z.tar.json').write_text(payload)
+                    self.assertEqual(ns['space_requirement'](metadata)['basis'], 'occupied-fallback')
+            (metadata / 'vps-full-20261206T010000Z.tar.json').unlink()
+            link = metadata / 'vps-full-20261206T010000Z.tar.json'
+            link.symlink_to(metadata / 'real.json')
+            self.assertEqual(ns['space_requirement'](metadata)['basis'], 'occupied-fallback')
+            link.unlink()
+            (metadata / 'vps-full-20261206T010000Z.tar.json').mkdir()
+            self.assertEqual(ns['space_requirement'](metadata)['basis'], 'occupied-fallback')
+            self.assertEqual(ns['space_report'](123, 122, metadata),
+                             {'free_bytes': 122, 'occupied_disk_bytes': 123, 'required_bytes': 123,
+                              'sufficient': False, 'basis': 'occupied-fallback', 'last_tar_name': None,
+                              'last_tar_bytes': None, 'estimated_peak': None, 'headroom': None})
+            self.assertEqual(ns['space_requirement'](root / 'absent')['basis'], 'occupied-fallback')
+
+    def test_both_sites_report_the_same_shared_fields(self):
+        tree = ast.parse((HERE / 'backup.py').read_text())
+        preflight = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                         and n.name == 'space_preflight')
+        self.assertIn('space_report(', ast.unparse(preflight))
+        body = next(n.body for n in tree.body if isinstance(n, ast.Try))
+        save_node = next(n for n in body if isinstance(n, ast.Expr)
+                         and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                         and n.value.func.id == 'save' and 'space-check.json' in ast.unparse(n))
+        computed = body[body.index(save_node) - 1]
+        self.assertIn('space_report(', ast.unparse(computed))
+        guard = body[body.index(save_node) + 1]
+        self.assertIn('space[', ast.unparse(guard))
+        shared = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                      and n.name == 'space_report')
+        text = ast.unparse(shared)
+        for key in ('free_bytes', 'occupied_disk_bytes', 'required_bytes', 'sufficient',
+                    'basis', 'last_tar_bytes', 'estimated_peak', 'headroom'):
+            self.assertIn(key, text)
+
+
+class RetentionSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.ns = load_backup_functions()
+        self.ns['note'] = lambda *a: None
+
+    def test_corrupt_sidecar_is_skipped_and_kept(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar']
+            downloads, records = RetentionTests.fixture(self, root, names)
+            (records / (names[1] + '.json')).write_text('{corrupt')
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.assertEqual(result['retained'], names[:1])
+            self.assertEqual(result['removed'], [])
+            self.assertTrue((downloads / names[1]).exists())
+            self.assertTrue((records / (names[1] + '.json')).exists())
+
+    def test_mismatched_digest_or_size_is_never_deleted(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar']
+            downloads, records = RetentionTests.fixture(self, root, names)
+            record = json.loads((records / (names[1] + '.json')).read_text())
+            record['sha256'] = hashlib.sha256(b'other').hexdigest()
+            (records / (names[1] + '.json')).write_text(json.dumps(record))
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.assertEqual(result['removed'], [])
+            self.assertTrue((downloads / names[1]).exists())
+            record['sha256'] = hashlib.sha256(b'archive-' + names[1].encode()).hexdigest()
+            record['bytes'] = 1
+            (records / (names[1] + '.json')).write_text(json.dumps(record))
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.assertEqual(result['removed'], [])
+            self.assertTrue((downloads / names[1]).exists())
+
+    def test_unregistered_tar_and_failed_publication_are_never_deleted(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar']
+            downloads, records = RetentionTests.fixture(self, root, names)
+            unregistered = downloads / 'vps-full-20261003T010000Z.tar'
+            unregistered.write_bytes(b'no sidecar')
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.assertTrue(unregistered.exists())
+            self.assertEqual(result['removed'], names[1:])
+            # A failed publication (published tar not the newest verified) prunes nothing.
+            for name in names[1:]:
+                (downloads / name).write_bytes(b'archive-' + name.encode())
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result,
+                                             published='vps-full-20261001T010000Z.tar')
+            self.assertEqual(result['removed'], [])
+            for name in names[1:]:
+                self.assertTrue((downloads / name).exists())
+
+    def test_latest_verified_tar_is_always_kept(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            names = ['vps-full-20261005T010000Z.tar', 'vps-full-20261004T010000Z.tar']
+            downloads, records = RetentionTests.fixture(self, root, names)
+            result = {'removed': []}
+            self.ns['prune_superseded_tars'](records, downloads, result, published=names[0])
+            self.assertTrue((downloads / names[0]).exists())
+            self.assertEqual(result['retained'], [names[0]])
+
+
+class CleanupLogSchemaTests(unittest.TestCase):
+    def test_g_line_schema_and_dryrun_prefix(self):
+        ns = load_backup_functions()
+        line = ns['cleanup_log_line']('staging', '/fixture/stage', 12, 'stale attempt stage removed')
+        self.assertRegex(line, r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[23]:00 staging /fixture/stage size=12 stale attempt stage removed\n$')
+        self.assertEqual(ns['cleanup_log_line']('staging', '/fixture/stage', -1, 'unknown'),
+                         line.split(' size=')[0] + ' size=unknown unknown\n')
+        self.assertIn('DRYRUN staging /fixture/stage size=12',
+                      ns['cleanup_log_line']('staging', '/fixture/stage', 12, 'reason', dry_run=True))
+        with tempfile.TemporaryDirectory() as td:
+            target = pathlib.Path(td) / 'disk-cleanup.log'
+            ns['log_cleanup_action']('staging', '/fixture/stage', 12, 'reason', log_path=str(target))
+            ns['log_cleanup_action']('staging', '/fixture/partial', 3, 'leftover', log_path=str(target))
+            lines = target.read_text().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(all(' staging ' in line and ' size=' in line for line in lines))
+
+
+class StagingCleanupTests(unittest.TestCase):
+    STAMP = '20261211T100000Z'
+
+    def recorder(self, ns, lines):
+        return lambda rule, path, size, reason, **kw: lines.append(
+            ns['cleanup_log_line'](rule, path, size, reason, kw.get('dry_run', False)))
+
+    def fixture(self, root, stamp=None):
+        stamp = stamp or self.STAMP
+        downloads = root / 'downloads'; downloads.mkdir(parents=True, exist_ok=True)
+        records = root / 'metadata'; records.mkdir(parents=True, exist_ok=True)
+        wf = root / 'workflow'; wf.mkdir(parents=True, exist_ok=True)
+        stage = root / ('staging-' + stamp); stage.mkdir()
+        (stage / 'workflow-marker.json').write_text(
+            json.dumps({'workflow': 'vps-full-backup', 'stamp': stamp}))
+        (stage / 'documentation').mkdir()
+        (stage / 'documentation' / 'backup.log').write_text('failure diagnostics')
+        (stage / 'root.tar.zst').write_bytes(b'payload')
+        name = 'vps-full-' + stamp + '.tar'
+        for suffix in ('.partial', '.failed'):
+            (downloads / (name + suffix)).write_bytes(suffix.encode())
+        (downloads / name).write_bytes(b'verified tar')
+        (records / (name + '.json')).write_text('{}')
+        identity = {'stamp': stamp, 'name': name, 'root': str(root), 'workflow': 'vps-full-backup'}
+        return stage, name, wf, downloads, records, identity
+
+    def test_cleanup_removes_only_matching_identity_and_logs_g_lines(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            other_stage, other_name, _, _, _, _ = self.fixture(root, '20261210T100000Z')
+            unrelated = root / 'unrelated-data'; unrelated.mkdir(); (unrelated / 'keep').write_text('keep')
+            lines = []
+            removed = ns['cleanup_attempt_stage'](root, wf, identity, log_action=self.recorder(ns, lines),
+                                                  retain=True, owner_uid=os.getuid())
+            self.assertFalse(stage.exists())
+            self.assertFalse((downloads / (name + '.partial')).exists())
+            self.assertFalse((downloads / (name + '.failed')).exists())
+            self.assertTrue((downloads / name).exists())
+            self.assertTrue((records / (name + '.json')).exists())
+            self.assertTrue((other_stage).exists())
+            self.assertTrue((downloads / (other_name + '.partial')).exists())
+            self.assertTrue((unrelated / 'keep').exists())
+            self.assertTrue((wf / ('attempt-' + self.STAMP + '-diagnostics') / 'backup.log').exists())
+            self.assertTrue(lines)
+            self.assertTrue(all(re.match(r'^\d{4}-\d{2}-\d{2}T.*DRYRUN', line) is None for line in lines))
+            self.assertTrue(all(' staging ' in line and ' size=' in line for line in lines))
+            self.assertTrue(any('stale attempt stage removed' in line for line in lines))
+            self.assertTrue(any('leftover attempt artifact removed' in line for line in lines))
+            self.assertEqual(len(removed), len(lines))
+
+    def test_wrong_stamp_marker_symlink_and_nonroot_are_refused(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            lines = []
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, dict(identity, stamp='20261209T100000Z'),
+                                                         owner_uid=os.getuid()), [])
+            self.assertTrue(stage.exists())
+            marker = stage / 'workflow-marker.json'
+            marker.write_text(json.dumps({'workflow': 'other', 'stamp': self.STAMP}))
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid()), [])
+            self.assertTrue(stage.exists())
+            marker.write_text(json.dumps({'workflow': 'vps-full-backup', 'stamp': '19990101T000000Z'}))
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid()), [])
+            self.assertTrue(stage.exists())
+            marker.unlink(); marker.symlink_to(stage / 'root.tar.zst')
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid()), [])
+            self.assertTrue(stage.exists())
+            self.assertTrue((stage / 'root.tar.zst').exists())
+            marker.unlink()
+            marker.write_text(json.dumps({'workflow': 'vps-full-backup', 'stamp': self.STAMP}))
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=0), [])
+            self.assertTrue(stage.exists())
+
+    def test_symlink_inside_stage_is_unlinked_without_following(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            outside = root / 'outside-secret'; outside.write_bytes(b'do not touch')
+            (stage / 'escape').symlink_to(outside)
+            ns['cleanup_attempt_stage'](root, wf, identity, owner_uid=os.getuid())
+            self.assertFalse(stage.exists())
+            self.assertEqual(outside.read_bytes(), b'do not touch')
+
+    def test_missing_marker_is_refused(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            (stage / 'workflow-marker.json').unlink()
+            self.assertEqual(ns['cleanup_attempt_stage'](root, wf, identity,
+                                                         owner_uid=os.getuid()), [])
+            self.assertTrue(stage.exists())
+            self.assertTrue((downloads / (name + '.partial')).exists())
+
+    def test_timeout_recovery_cleans_only_the_persisted_identity(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            other_stage, other_name, _, other_downloads, _, _ = self.fixture(root, '20261210T100000Z')
+            state = wf / 'recovery.json'
+            state.write_text(json.dumps({'attempt': identity, 'recovery_complete': True}))
+            events = []
+            real_cleanup = ns['cleanup_attempt_stage']
+            ns.update(STATE=state, BASE=root, WF=wf,
+                      acquire_packaging_lock=lambda notify: events.append('acquire') or 'lock',
+                      release_packaging_lock=lambda lock, notify: events.append('release'),
+                      log_cleanup_action=lambda *a, **kw: events.append(a[1]))
+            ns['cleanup_attempt_stage'] = lambda *a, **kw: real_cleanup(
+                *a, **dict(kw, owner_uid=os.getuid()))
+            ns['cleanup_stale_attempt'](lambda *a: None)
+            self.assertEqual(events[0], 'acquire')
+            self.assertIn('release', events)
+            self.assertFalse(stage.exists())
+            self.assertFalse((downloads / (name + '.partial')).exists())
+            self.assertTrue((wf / ('attempt-' + self.STAMP + '-diagnostics')).exists())
+            self.assertTrue(other_stage.exists())
+            self.assertTrue((other_downloads / (other_name + '.partial')).exists())
+
+    def test_mount_crossing_inspection_error_fails_closed(self):
+        ns = load_backup_functions()
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            stage, name, wf, downloads, records, identity = self.fixture(root)
+            lines = []
+            original = ns['_stage_entries']
+            ns['_stage_entries'] = lambda *a: (_ for _ in ()).throw(RuntimeError('mount crossing'))
+            try:
+                ns['cleanup_attempt_stage'](root, wf, identity, log_action=self.recorder(ns, lines),
+                                            owner_uid=os.getuid())
+            finally:
+                ns['_stage_entries'] = original
+            self.assertTrue(stage.exists())
+            self.assertTrue(any('refused' in line and 'mount crossing' in line for line in lines))
+
+    def test_recovery_cli_uses_guarded_cleanup_and_identity_is_persisted_before_work(self):
+        tree = ast.parse((HERE / 'backup.py').read_text())
+        recover = next(n for n in tree.body if isinstance(n, ast.If)
+                       and "'recover'" in ast.unparse(n.test))
+        source = ast.unparse(recover)
+        self.assertIn('LOCK_NB', source)
+        self.assertIn('recover()', source)
+        self.assertLess(source.index('LOCK_NB'), source.index('cleanup_stale_attempt('))
+        ns = load_backup_functions()
+        for name in ('cleanup_attempt_stage', 'cleanup_stale_attempt', 'load_attempt_identity',
+                     'retain_failure_diagnostics', 'remove_stage_tree', 'log_cleanup_action'):
+            self.assertTrue(callable(ns.get(name)), name + ' missing')
+        with tempfile.TemporaryDirectory() as td:
+            state = pathlib.Path(td) / 'recovery.json'
+            identity = {'stamp': self.STAMP, 'name': 'vps-full-' + self.STAMP + '.tar', 'root': td}
+            state.write_text(json.dumps({'attempt': identity}))
+            ns['STATE'] = state
+            self.assertEqual(ns['load_attempt_identity'](), identity)
+            state.write_text('{broken')
+            self.assertIsNone(ns['load_attempt_identity']())
+        body = next(n.body for n in tree.body if isinstance(n, ast.Try))
+        initial = next(n for n in tree.body if isinstance(n, ast.Assign)
+                       and "'stopped'" in ast.unparse(n) and "'containers'" in ast.unparse(n))
+        self.assertIn("'attempt'", ast.unparse(initial))
+        self.assertLess(tree.body.index(initial), tree.body.index(next(
+            n for n in tree.body if isinstance(n, ast.Try))))
+
+
+class VpsGateContractTests(unittest.TestCase):
+    """Isolated fixture copy of the unchanged gate script (never real /srv paths)."""
+
+    def fixture(self, root):
+        import shlex
+        downloads = root / 'downloads'; downloads.mkdir(parents=True, exist_ok=True)
+        metadata = root / 'metadata'; metadata.mkdir(parents=True, exist_ok=True)
+        gate_dir = root / 'gate'; gate_dir.mkdir(parents=True, exist_ok=True)
+        text = (HERE / 'backup-pull-gate.sh').read_text()
+        text = text.replace('DOWNLOADS=/srv/vps-backups/downloads', 'DOWNLOADS=' + shlex.quote(str(downloads)))
+        text = text.replace('METADATA=/srv/vps-backups/metadata', 'METADATA=' + shlex.quote(str(metadata)))
+        text = text.replace('local log=/srv/ops/logs/backup-pull-gate.log', 'local log=' + shlex.quote(str(root / 'gate.log')))
+        text = text.replace('[[ -d /srv/ops/logs ]] || mkdir -m 0700 /srv/ops/logs || return 0',
+                            '[[ -d ' + shlex.quote(str(gate_dir)) + ' ]] || mkdir -m 0700 ' + shlex.quote(str(gate_dir)) + ' || return 0')
+        # Fixture runs unprivileged; keep the best-effort log writable.
+        text = text.replace('chown root:root "$log" || return 0', 'chown root:root "$log" 2>/dev/null || :')
+        # Force the window check; wall-clock time must not decide a fixture test.
+        text = text.replace('hm=$(TZ=Asia/Jerusalem date +%H%M)', 'hm=${FIXTURE_HM:-1000}')
+        gate = root / 'gate.sh'; gate.write_text(text); gate.chmod(0o700)
+        return gate, downloads, metadata, root / 'gate.log'
+
+    def call(self, gate, command, **env):
+        import subprocess
+        scope = os.environ.copy(); scope['SSH_ORIGINAL_COMMAND'] = command
+        scope.update({key: str(value) for key, value in env.items()})
+        return subprocess.run(['bash', str(gate)], capture_output=True, env=scope, timeout=10)
+
+    def test_list_only_reports_valid_regular_tars(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
+            names = ['vps-full-20261208T161328Z.tar', 'vps-full-20261207T030000Z.tar']
+            for name in names:
+                (downloads / name).write_bytes(b'tar-' + name.encode())
+            (downloads / 'vps-full-bad.tar').write_bytes(b'skip')
+            (downloads / 'vps-full-20261206T010000Z.tar').symlink_to(downloads / names[0])
+            result = self.call(gate, 'list')
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            lines = result.stdout.decode().splitlines()
+            self.assertEqual(len(lines), 2)
+            for line in lines:
+                self.assertTrue(any(line.startswith(name + ' ') for name in names), line)
+
+    def test_sha256_requires_a_matching_sidecar(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as td:
+            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
+            name = 'vps-full-20261208T161328Z.tar'
+            digest = hashlib.sha256(b'payload').hexdigest()
+            (metadata / (name + '.sha256')).write_text(digest + '  ' + name + '\n')
+            good = self.call(gate, 'sha256 ' + name)
+            self.assertEqual(good.returncode, 0, good.stderr.decode())
+            self.assertEqual(good.stdout.decode(), digest + '  ' + name + '\n')
+            (metadata / (name + '.sha256')).write_text(digest + '  other.tar\n')
+            self.assertNotEqual(self.call(gate, 'sha256 ' + name).returncode, 0)
+
+    def test_send_streams_exact_offset_bytes_and_refuses_traversal(self):
+        with tempfile.TemporaryDirectory() as td:
+            gate, downloads, metadata, _ = self.fixture(pathlib.Path(td))
+            name = 'vps-full-20261208T161328Z.tar'
+            payload = b'0123456789'; (downloads / name).write_bytes(payload)
+            self.assertEqual(self.call(gate, 'send ' + name + ' 4').stdout, payload[4:])
+            self.assertEqual(self.call(gate, 'send ' + name).stdout, payload)
+            for command in ('send ../escape.tar', 'send vps-full-bad.tar', 'send ' + name + ' 99'):
+                self.assertNotEqual(self.call(gate, command).returncode, 0, command)
+            link = downloads / 'vps-full-20261206T010000Z.tar'
+            link.symlink_to(downloads / name)
+            self.assertNotEqual(self.call(gate, 'send ' + link.name).returncode, 0)
+
+    def test_delete_confirms_only_verified_path_and_preserves_on_refusal(self):
+        with tempfile.TemporaryDirectory() as td:
+            gate, downloads, metadata, log = self.fixture(pathlib.Path(td))
+            first = 'vps-full-20261208T161328Z.tar'
+            second = 'vps-full-20261207T030000Z.tar'
+            for name in (first, second):
+                (downloads / name).write_bytes(b'tar-' + name.encode())
+            ok = self.call(gate, 'delete ' + first, FIXTURE_HM='1000')
+            self.assertEqual(ok.returncode, 0, ok.stderr.decode())
+            self.assertIn('deleted', ok.stderr.decode())
+            self.assertFalse((downloads / first).exists())
+            self.assertTrue((downloads / second).exists())
+            absent = self.call(gate, 'delete vps-full-20000101T000000Z.tar', FIXTURE_HM='1000')
+            self.assertEqual(absent.returncode, 0, absent.stderr.decode())
+            self.assertIn('already-absent', absent.stderr.decode())
+            refused = self.call(gate, 'delete ' + second, FIXTURE_HM='0400')
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn('backup window', refused.stderr.decode())
+            self.assertTrue((downloads / second).exists(), 'refused delete must preserve the tar')
+            for command in ('delete ../escape.tar', 'delete vps-full-bad.tar',
+                            'rm -rf /', 'delete ' + second + ' extra'):
+                self.assertNotEqual(self.call(gate, command, FIXTURE_HM='1000').returncode, 0, command)
+            self.assertTrue((downloads / second).exists())
+            self.assertIn('deleted', log.read_text())
+
+    def test_gate_never_attests_a_remote_checksum_itself(self):
+        text = (HERE / 'backup-pull-gate.sh').read_text()
+        delete_branch = text.split('  delete)', 1)[1].split('  *)', 1)[0]
+        self.assertNotIn('sha256', delete_branch.lower())
+        self.assertNotIn('sidecar', delete_branch.lower())
+        self.assertIn('rm -f --', delete_branch)

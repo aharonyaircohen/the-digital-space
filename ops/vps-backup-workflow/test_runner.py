@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
+import runner
 
 class RunnerTests(unittest.TestCase):
     def test_default_attempt_timeout_is_one_hour(self):
@@ -334,6 +336,86 @@ class PreflightRobustnessTests(unittest.TestCase):
                                  [('fixture', 3600), ('recovery', 180)] * len(attempts))
                 result = json.loads((root / 'runner-result.json').read_text())
                 self.assertEqual([a['returncode'] for a in result['attempts']], attempts)
+
+class SpaceFormulaValidationTests(unittest.TestCase):
+    GIB = 10 * 1024 ** 3
+
+    def run_preflight(self, payload, returncode):
+        code = 'import json,sys;print(json.dumps(' + repr(payload) + '));sys.exit(' + str(returncode) + ')'
+        root = pathlib.Path(tempfile.mkdtemp())
+        events = root / 'events'
+        fixture = root / 'fake_backup.py'
+        fixture.write_text(
+            'import pathlib,sys\n'
+            'p=pathlib.Path(sys.argv[2])\n'
+            'mode=sys.argv[3] if len(sys.argv)>3 else ""\n'
+            'if mode=="recover":\n'
+            ' with p.open("a") as f:f.write("recover\\n")\n'
+            ' sys.exit(0)\n'
+            'with p.open("a") as f:f.write("backup\\n")\n'
+            'pathlib.Path(sys.argv[1]).write_text("staged")\n'
+        )
+        cmd = [sys.executable, str(fixture), str(root / 'stage-created'), str(events)]
+        code_runner = runner.work(root, cmd, cmd + ['recover'], timeout=2,
+                                  preflight=[sys.executable, '-c', code])
+        result = json.loads((root / 'runner-result.json').read_text())
+        saved = json.loads((root / 'space-preflight.json').read_text()) if (root / 'space-preflight.json').exists() else {}
+        return code_runner, result, saved
+
+    def test_newest_sidecar_formula_is_accepted_and_extra_fields_preserved(self):
+        last = 37_014_016_000
+        payload = {'free_bytes': 90_000_000_000, 'occupied_disk_bytes': 5_000_000_000,
+                   'required_bytes': 2 * last + self.GIB, 'sufficient': True,
+                   'basis': 'newest-sidecar', 'last_tar_name': 'vps-full-20261208T161328Z.tar',
+                   'last_tar_bytes': last, 'estimated_peak': 2 * last, 'headroom': self.GIB,
+                   'extra_fixture_field': 'preserved'}
+        code, result, saved = self.run_preflight(payload, 0)
+        self.assertEqual(code, 0)
+        self.assertEqual(result['status'], 'success')
+        self.assertEqual(saved['extra_fixture_field'], 'preserved')
+        self.assertEqual(saved['basis'], 'newest-sidecar')
+
+    def test_insufficient_formula_keeps_rc10_semantics(self):
+        last = 37_014_016_000
+        payload = {'free_bytes': 54_000_000_000, 'occupied_disk_bytes': 5_000_000_000,
+                   'required_bytes': 2 * last + self.GIB, 'sufficient': False,
+                   'basis': 'newest-sidecar', 'last_tar_bytes': last,
+                   'estimated_peak': 2 * last, 'headroom': self.GIB}
+        code, result, saved = self.run_preflight(payload, 10)
+        self.assertEqual(code, 1)
+        self.assertEqual(result['status'], 'skipped_insufficient_space')
+        self.assertEqual(saved['returncode'], 10)
+        self.assertIn('insufficient', saved['alert'])
+
+    def test_inconsistent_formula_and_fallback_are_rejected(self):
+        last = 37_014_016_000
+        good = {'free_bytes': 90_000_000_000, 'occupied_disk_bytes': 5_000_000_000,
+                'required_bytes': 2 * last + self.GIB, 'sufficient': True,
+                'basis': 'newest-sidecar', 'last_tar_bytes': last,
+                'estimated_peak': 2 * last, 'headroom': self.GIB}
+        for mutation in [
+            dict(good, required_bytes=good['occupied_disk_bytes']),
+            dict(good, estimated_peak=last),
+            dict(good, headroom=1),
+            dict(good, last_tar_bytes=True),
+            dict(good, basis='unknown'),
+            dict(good, basis='occupied-fallback'),
+            dict(good, sufficient=False),
+        ]:
+            with self.subTest(mutation=mutation):
+                code, result, _ = self.run_preflight(mutation, 0)
+                self.assertEqual(code, 1)
+                self.assertEqual(result['status'], 'preflight_error')
+
+    def test_validate_space_payload_rejects_noninteger_and_bool_counts(self):
+        for key in ('free_bytes', 'occupied_disk_bytes', 'required_bytes'):
+            payload = {'free_bytes': 200, 'occupied_disk_bytes': 100, 'required_bytes': 100,
+                       'sufficient': True}
+            payload[key] = True if key != 'free_bytes' else '200'
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    runner.validate_space_payload(payload, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

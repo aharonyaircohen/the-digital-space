@@ -25,6 +25,47 @@ class Terminated(BaseException):
     pass
 
 
+GIB = 10 * 1024 ** 3
+
+
+def validate_space_payload(payload, returncode):
+    """Validate the shared space rule without dropping any extra JSON fields.
+
+    A newest-sidecar report must satisfy required = 2 * last_tar_bytes + 10 GiB
+    with matching peak/headroom fields. The strict occupied fallback must keep
+    required = occupied_disk_bytes. Missing basis means the fallback (older
+    installed backup.py), and rc10 still means insufficient space.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError('preflight output must be an object')
+    for key in ('free_bytes', 'occupied_disk_bytes', 'required_bytes'):
+        if type(payload.get(key)) is not int or payload[key] < 0:
+            raise ValueError('invalid preflight byte counts')
+    if type(payload.get('sufficient')) is not bool:
+        raise ValueError('invalid preflight sufficient flag')
+    basis = payload.get('basis', 'occupied-fallback')
+    if basis not in ('newest-sidecar', 'occupied-fallback'):
+        raise ValueError('invalid preflight basis')
+    if basis == 'newest-sidecar':
+        last = payload.get('last_tar_bytes')
+        if type(last) is not int or last < 0:
+            raise ValueError('invalid preflight last tar bytes')
+        if (payload.get('estimated_peak') != 2 * last or
+                payload.get('headroom') != GIB):
+            raise ValueError('inconsistent preflight formula')
+        expected = 2 * last + GIB
+    else:
+        if payload.get('last_tar_bytes') is not None:
+            raise ValueError('fallback must not report last tar bytes')
+        expected = payload['occupied_disk_bytes']
+    if payload['required_bytes'] != expected:
+        raise ValueError('inconsistent preflight result')
+    if (payload['sufficient'] != (payload['free_bytes'] >= payload['required_bytes']) or
+            payload['sufficient'] != (returncode == 0)):
+        raise ValueError('inconsistent preflight result')
+    return payload
+
+
 def work(directory, command, recovery, timeout=3600, recovery_timeout=180, preflight=None, preflight_timeout=600):
     os.umask(0o077)
     def terminate(signum, frame):
@@ -72,14 +113,7 @@ def work(directory, command, recovery, timeout=3600, recovery_timeout=180, prefl
                         raise ValueError('preflight output must be an object')
                     payload['returncode'] = proc.returncode
                     if proc.returncode in (0, 10):
-                        for key in ('free_bytes', 'occupied_disk_bytes', 'required_bytes'):
-                            if type(payload.get(key)) is not int or payload[key] < 0:
-                                raise ValueError('invalid preflight byte counts')
-                        sufficient = payload['free_bytes'] >= payload['required_bytes']
-                        if (payload.get('sufficient') is not sufficient or
-                                payload['required_bytes'] != payload['occupied_disk_bytes'] or
-                                sufficient != (proc.returncode == 0)):
-                            raise ValueError('inconsistent preflight result')
+                        validate_space_payload(payload, proc.returncode)
                 except (OSError, ValueError, subprocess.TimeoutExpired, Terminated) as exc:
                     if proc is not None and proc.poll() is None:
                         try:
