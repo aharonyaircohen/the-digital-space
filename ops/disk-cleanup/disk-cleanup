@@ -354,6 +354,8 @@ def delete_tree(cfg, entries):
                     raise Unsafe('directory changed before deletion')
                 descriptors[name] = fd
         for name, kind, size, mtime, dev, ino in reversed(entries):
+            if in_window(jerusalem_now()):
+                raise Unsafe('backup window began during deletion')
             path = Path(name)
             parent = descriptors[str(path.parent)]
             info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
@@ -869,6 +871,8 @@ def perform(cfg, decision, dry_run):
                 raise Unsafe('backup window or service became active')
             log_decision(cfg, decision, False, 'BEGIN ' + reason)
             revalidate(cfg, decision)
+            if in_window(jerusalem_now()) or not service_inactive(cfg):
+                raise Unsafe('backup window or service became active during revalidation')
             if decision.kind == 'command':
                 proc = cfg.runner.run(decision.argv, check=False, timeout=600)
                 if proc.returncode:

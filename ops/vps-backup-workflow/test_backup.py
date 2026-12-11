@@ -353,11 +353,21 @@ class EnvironmentTests(unittest.TestCase):
             if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='ENV' for t in n.targets):nodes.append(n)
             elif isinstance(n,ast.Expr) and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Attribute) and isinstance(n.value.func.value,ast.Name) and n.value.func.value.id=='ENV':nodes.append(n)
             elif isinstance(n,ast.Assign) and any(isinstance(t,ast.Subscript) and isinstance(t.value,ast.Name) and t.value.id=='ENV' for t in n.targets):nodes.append(n)
-        with patch.dict(os.environ,{'PATH':'/usr/bin:/bin'},clear=True):
-            ns={'os':os};exec(compile(ast.Module(body=nodes,type_ignores=[]),'backup-env','exec'),ns)
-        result=subprocess.run(['npm','--version'],env=ns['ENV'],capture_output=True,timeout=5)
-        self.assertEqual(result.returncode,0)
-        self.assertRegex(result.stdout.decode().strip(),r'^\d+\.\d+\.\d+$')
+        # Test PATH assembly without depending on a VPS-only Node installation.
+        with tempfile.TemporaryDirectory() as td:
+            binary=pathlib.Path(td)/'kod96-path-probe'
+            binary.write_text('#!/bin/sh\nprintf "fixture-ok\\n"\n');binary.chmod(0o700)
+            inherited=td+':/usr/bin:/bin'
+            with patch.dict(os.environ,{'PATH':inherited},clear=True):
+                ns={'os':os};exec(compile(ast.Module(body=nodes,type_ignores=[]),'backup-env','exec'),ns)
+            paths=ns['ENV']['PATH'].split(':')
+            self.assertEqual(paths[:3],['/root/.local/bin',
+                '/root/.hermes/tools/npm-12.0.2-linux-x64/bin',
+                '/root/.hermes/tools/node-26.7.0-linux-x64/bin'])
+            self.assertTrue(ns['ENV']['PATH'].endswith(inherited))
+            result=subprocess.run(['kod96-path-probe'],env=ns['ENV'],capture_output=True,timeout=5)
+            self.assertEqual(result.returncode,0)
+            self.assertEqual(result.stdout,b'fixture-ok\n')
 
 class TarTests(unittest.TestCase):
     def test_excluded_filename_with_glob_is_literal(self):

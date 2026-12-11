@@ -868,5 +868,29 @@ class AdversarialTests(CleanupFixture):
         self.assertTrue(entry.exists())
 
 
+    def test_window_entered_during_revalidation_preserves_candidate(self):
+        entry = self.tmpdir / 'kod-late-window'
+        entry.mkdir()
+        self.set_age(entry, 13 * 3600)
+        with mock.patch.object(M, 'jerusalem_now', side_effect=[NOW, WINDOW_NOW]):
+            with self.assertRaises(M.Unsafe):
+                M.run_cleanup(self.config(apply=True))
+        self.assertTrue(entry.exists())
+
+    def test_long_tree_deletion_stops_when_window_begins(self):
+        entry = self.tmpdir / 'kod-window-mid-tree'
+        entry.mkdir()
+        for name in ('first', 'second'):
+            (entry / name).write_text('fixture')
+        self.set_age(entry, 13 * 3600)
+        cfg = self.config(apply=True)
+        snapshot = M.stat_tree(entry, cfg)
+        with mock.patch.object(M, 'jerusalem_now', side_effect=[NOW, WINDOW_NOW]):
+            with self.assertRaises(M.Unsafe):
+                M.delete_tree(cfg, snapshot)
+        self.assertTrue((entry / 'first').exists())
+        self.assertFalse((entry / 'second').exists())
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
