@@ -143,10 +143,14 @@ test('paint sequences: good, missing frames, pre-root, body-visible wrong, hydra
     .problems.includes('paint-missing-domcontentloaded'))
 
   const preRoot = { phase: 'first-frame', hasRoot: false, hasBody: false, dark: false, light: false, cs: '' }
-  assert.equal(q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded')], 'light', true).ok, true)
+  assert.equal(q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded'), good('hydrated')], 'light', true).ok, true)
+  // First-frame + DOMContentLoaded alone never prove the run reached its
+  // confirmed endpoint: the hydrated checkpoint is required by default.
+  assert.ok(q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded')], 'light', true)
+    .problems.includes('paint-missing-hydrated'))
 
   const visibleWrong = { phase: 'first-frame', hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' }
-  assert.ok(q2t.Q2T_evaluatePaint([visibleWrong, good('domcontentloaded')], 'light', true)
+  assert.ok(q2t.Q2T_evaluatePaint([visibleWrong, good('domcontentloaded'), good('hydrated')], 'light', true)
     .problems.includes('paint-first-frame-wrong'))
 
   assert.ok(q2t.Q2T_evaluatePaint(
@@ -176,7 +180,7 @@ test('paint sequences: any wrong intermediate, duplicate or late frame fails', (
 
   // A second sample reusing an already-seen phase is still a frame.
   const duplicate = q2t.Q2T_evaluatePaint(
-    [good('first-frame'), wrongDark('first-frame'), good('domcontentloaded')], 'light', true)
+    [good('first-frame'), wrongDark('first-frame'), good('domcontentloaded'), good('hydrated')], 'light', true)
   assert.equal(duplicate.ok, false)
   assert.ok(duplicate.problems.includes('paint-first-frame-wrong'))
 
@@ -190,6 +194,53 @@ test('paint sequences: any wrong intermediate, duplicate or late frame fails', (
   assert.equal(q2t.Q2T_evaluatePaint(
     [good('first-frame'), good('frame'), good('frame'), good('domcontentloaded'), good('hydrated')],
     'light', true).ok, true)
+})
+
+test('paint evaluator: appropriate final endpoint required; truncated capture fails even when final is correct', () => {
+  const good = (phase, eff = 'light') => ({
+    phase, hasRoot: true, hasBody: true, dark: eff === 'dark', light: eff === 'light', cs: eff,
+  })
+  const hydratedRun = [good('first-frame'), good('frame'), good('domcontentloaded'), good('hydrated')]
+  const finalRun = [good('first-frame'), good('frame'), good('domcontentloaded'), good('final')]
+
+  // Default and explicit hydrated endpoint.
+  assert.equal(q2t.Q2T_evaluatePaint(hydratedRun, 'light', true).ok, true)
+  assert.equal(q2t.Q2T_evaluatePaint(hydratedRun, 'light', true,
+    { finalPhase: 'hydrated', truncated: false }).ok, true)
+  // The blocked-JS 'final' endpoint is not a substitute for 'hydrated', nor vice versa.
+  assert.ok(q2t.Q2T_evaluatePaint(finalRun, 'light', true)
+    .problems.includes('paint-missing-hydrated'))
+  assert.ok(q2t.Q2T_evaluatePaint(hydratedRun, 'light', true, { finalPhase: 'final' })
+    .problems.includes('paint-missing-final'))
+  assert.equal(q2t.Q2T_evaluatePaint(finalRun, 'light', true, { finalPhase: 'final' }).ok, true)
+
+  // Truncation reported by the probe fails closed even though every frame,
+  // including the hydrated endpoint, is in the right theme.
+  const truncatedMeta = q2t.Q2T_evaluatePaint(hydratedRun, 'light', true,
+    { finalPhase: 'hydrated', truncated: true })
+  assert.equal(truncatedMeta.ok, false)
+  assert.equal(truncatedMeta.reasonCode, 'paint-capture-truncated')
+  assert.equal(truncatedMeta.truncated, true)
+
+  // Truncation stamped on the final sample (as the actual init script writes
+  // it at the cap) fails a bare evaluation without probe metadata.
+  const stamped = [...hydratedRun.slice(0, -1), { ...good('hydrated'), truncated: true }]
+  const stampedEval = q2t.Q2T_evaluatePaint(stamped, 'light', true)
+  assert.equal(stampedEval.ok, false)
+  assert.ok(stampedEval.problems.includes('paint-capture-truncated'), JSON.stringify(stampedEval.problems))
+
+  // At the cap the final endpoint is still recorded and checked: a wrong
+  // hydrated theme is reported alongside truncation, for both endpoints.
+  const wrongHydrated = [...hydratedRun.slice(0, -1), { ...good('hydrated', 'dark'), truncated: true }]
+  const wrongEval = q2t.Q2T_evaluatePaint(wrongHydrated, 'light', true, { truncated: true })
+  assert.equal(wrongEval.ok, false)
+  assert.ok(wrongEval.problems.includes('paint-capture-truncated'), JSON.stringify(wrongEval.problems))
+  assert.ok(wrongEval.problems.includes('paint-hydrated-wrong'), JSON.stringify(wrongEval.problems))
+
+  const wrongFinal = [...finalRun.slice(0, -1), { ...good('final', 'dark'), truncated: true }]
+  const wrongFinalEval = q2t.Q2T_evaluatePaint(wrongFinal, 'light', true,
+    { finalPhase: 'final', truncated: true })
+  assert.ok(wrongFinalEval.problems.includes('paint-final-wrong'), JSON.stringify(wrongFinalEval.problems))
 })
 
 test('focus evaluator: good ring passes; lost focus, bad tabstop, thin/invisible/low-contrast ring fail', () => {

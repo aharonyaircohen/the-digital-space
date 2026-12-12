@@ -23,6 +23,7 @@ test('QA runner uses theme radiogroup contract (not removed native select)', () 
 
 test('theme-toggle case is exported with the scoped runner surface', () => {
   assert.equal(q2t.Q2T_MODE, 'theme-toggle')
+  assert.equal(q2t.Q2T_PAINT_MAX_SAMPLES, 1200)
   assert.equal(q2t.Q2T_STAGING_ORIGIN, 'https://course-hub-private-preview.onrender.com')
   for (const name of [
     'Q2T_allowedOrigin', 'Q2T_isAllowedRequest', 'Q2T_isForbiddenPath',
@@ -90,6 +91,9 @@ test('theme-toggle helper enforces staging/loopback origin, read-only routes and
     "require('./visual-baseline-masking.cjs')",
     'Q2T_probeFrameEvidence',
     'Q2T_stopPaintCapture',
+    'paint-capture-truncated',
+    "finalPhase: 'hydrated'",
+    "finalPhase: 'final'",
     'writeFileSync',
   ]) {
     assert.ok(helperSource.includes(snippet), `helper contract missing: ${snippet}`)

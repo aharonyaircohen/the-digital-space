@@ -29,6 +29,10 @@ const Q2T_WIDTHS = [
 const Q2T_NAV_TIMEOUT_MS = 60000
 const Q2T_SHOT_TIMEOUT_MS = 20000
 const Q2T_PAINT_WAIT_MS = 15000
+// Continuous paint samples are capped at this many frames (bounded memory);
+// the final checkpoint sample is reserved beyond the cap (see the init
+// script, which spells the same literal because it is serialised in-page).
+const Q2T_PAINT_MAX_SAMPLES = 1200
 const Q2T_FORBIDDEN_LEARN = /^\/learn\/(?:17530|17532|2)(?:\/|$)/
 
 function Q2T_isLoopbackOrigin(origin) {
@@ -212,25 +216,44 @@ function Q2T_evaluateFocus(focus) {
 // frame is evaluated, not one sample per phase: a transient wrong-theme frame
 // between checkpoints must fail. A sample with no root and no visible body is
 // not a wrong-theme frame; any other sample in the wrong theme fails.
-function Q2T_evaluatePaint(samples, expectedEffective, headBeforeBody) {
+// options.finalPhase is the required endpoint ('hydrated' for the normal
+// run, 'final' for the blocked-JS run; default 'hydrated'): first-frame and
+// DOMContentLoaded samples alone never pass, and the two endpoints are not
+// interchangeable. Truncated capture (continuous cap exhausted, reported by
+// the probe via options.truncated or stamped on the final sample) fails
+// closed even when every recorded frame — including the final endpoint,
+// which is still recorded at the cap and checked below — is correct.
+function Q2T_evaluatePaint(samples, expectedEffective, headBeforeBody, options) {
+  const opts = options || {}
+  const finalPhase = typeof opts.finalPhase === 'string' && opts.finalPhase ? opts.finalPhase : 'hydrated'
   const problems = []
   const seen = new Set()
   const pushProblem = (problem) => {
     if (!seen.has(problem)) { seen.add(problem); problems.push(problem) }
   }
   const list = Array.isArray(samples) ? samples : []
+  const truncated = opts.truncated === true || list.some((s) => s && s.truncated === true)
+  if (truncated) pushProblem('paint-capture-truncated')
   const isWrong = (s) => {
     const attr = s.dark && s.light ? 'conflict' : s.dark ? 'dark' : s.light ? 'light' : 'none'
     return attr !== expectedEffective || s.cs !== expectedEffective
   }
   if (!list.some((s) => s && s.phase === 'first-frame')) pushProblem('paint-missing-first-frame')
   if (!list.some((s) => s && s.phase === 'domcontentloaded')) pushProblem('paint-missing-domcontentloaded')
+  if (!list.some((s) => s && s.phase === finalPhase)) pushProblem(`paint-missing-${finalPhase}`)
   for (const sample of list) {
     if (!sample || (!sample.hasRoot && !sample.hasBody)) continue
     if (isWrong(sample)) pushProblem(`paint-${sample.phase || 'unknown'}-wrong`)
   }
   if (headBeforeBody !== true) pushProblem('paint-head-order')
-  return { ok: problems.length === 0, problems, sampleCount: list.length, reasonCode: problems[0] || null }
+  return {
+    ok: problems.length === 0,
+    problems,
+    sampleCount: list.length,
+    truncated,
+    requiredFinalPhase: finalPhase,
+    reasonCode: problems[0] || null,
+  }
 }
 
 // ---- In-page probes (serialised by Playwright; must stay self-contained) ----
@@ -290,19 +313,23 @@ function Q2T_probePaint() {
     samples: store && Array.isArray(store.samples) ? store.samples : [],
     headBeforeBody: store ? store.headBeforeBody : null,
     stopped: store ? !!store.stopped : null,
+    truncated: store ? store.truncated === true : null,
+    finalPhase: store && store.finalPhase ? store.finalPhase : null,
   }
 }
 
 // Wait predicate (serialised by Playwright): a meaningful animation frame,
 // the DOMContentLoaded sample and the head-order verdict have all landed.
 // DOMContentLoaded alone does not prove its animation frame has run.
+// Capture exhaustion also resolves the wait: the evaluator then fails closed
+// with the truncated reason instead of a generic wait timeout.
 function Q2T_probeFrameEvidence() {
   const store = window.__q2tPaint || null
   if (!store || !Array.isArray(store.samples)) return false
   const hasFrame = store.samples.some((s) => s && (s.phase === 'first-frame' || s.phase === 'frame')
     && (s.hasRoot || s.hasBody))
   const hasDcl = store.samples.some((s) => s && s.phase === 'domcontentloaded')
-  return hasFrame && hasDcl && store.headBeforeBody !== null
+  return (hasFrame && hasDcl && store.headBeforeBody !== null) || store.truncated === true
 }
 
 function Q2T_stopPaintCapture(phase) {
@@ -319,36 +346,54 @@ const Q2T_captureHydrated = Q2T_stopPaintCapture
 // Paint-proof init script: samples root paint on every animation frame from
 // the first frame until Q2T_stopPaintCapture stops it, plus DOMContentLoaded,
 // and records whether the inline theme prepaint script sits in <head> before
-// <body>. Sampling is capped so a page that never stops cannot grow forever.
+// <body>. Continuous sampling is capped so a page that never stops cannot
+// grow forever; hitting the cap sets store.truncated (stamped on the final
+// sample) instead of silently dropping frames, and the evaluator fails
+// closed on it. The final checkpoint is always recorded — one reserved
+// sample beyond the continuous cap — so the endpoint theme is still checked
+// even when the cap was reached.
 function Q2T_paintInitScript() {
-  const store = { samples: [], headBeforeBody: null, stopped: false }
+  // Must match Q2T_PAINT_MAX_SAMPLES in the host module: this function is
+  // serialised into the page and cannot read that constant. The offline
+  // actual-script test drives the exported cap and fails if they drift.
+  const MAX_CONTINUOUS_SAMPLES = 1200
+  const store = { samples: [], headBeforeBody: null, stopped: false, truncated: false, finalPhase: null }
   window.__q2tPaint = store
-  const capture = (phase) => {
-    if (store.samples.length >= 1200) return
+  const sampleNow = (phase) => {
     const root = document.documentElement
-    store.samples.push({
+    return {
       phase,
       hasRoot: !!root,
       hasBody: !!document.body,
       dark: !!(root && root.hasAttribute('data-dark')),
       light: !!(root && root.hasAttribute('data-light')),
       cs: root && root.style ? (root.style.colorScheme || '') : '',
-    })
+      truncated: store.truncated,
+    }
+  }
+  const capture = (phase) => {
+    if (store.stopped) return
+    if (store.samples.length >= MAX_CONTINUOUS_SAMPLES) {
+      store.truncated = true
+      return
+    }
+    store.samples.push(sampleNow(phase))
   }
   window.__q2tCapturePaint = capture
   window.__q2tStopPaint = (phase) => {
     if (store.stopped) return store.samples
     store.stopped = true
-    capture(phase || 'hydrated')
+    store.finalPhase = phase || 'hydrated'
+    store.samples.push(sampleNow(store.finalPhase))
     return store.samples
   }
   const raf = window.requestAnimationFrame || ((cb) => setTimeout(cb, 0))
   let firstFrame = true
   const tick = () => {
-    if (store.stopped || store.samples.length >= 1200) return
+    if (store.stopped || store.truncated) return
     capture(firstFrame ? 'first-frame' : 'frame')
     firstFrame = false
-    raf(tick)
+    if (!store.stopped && !store.truncated) raf(tick)
   }
   raf(tick)
   document.addEventListener('DOMContentLoaded', () => {
@@ -629,7 +674,8 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       await waitForPaintFrames(page)
       await page.evaluate(Q2T_stopPaintCapture, 'hydrated')
       const paint = await page.evaluate(Q2T_probePaint)
-      const paintEval = Q2T_evaluatePaint(paint.samples, osScheme, paint.headBeforeBody)
+      const paintEval = Q2T_evaluatePaint(paint.samples, osScheme, paint.headBeforeBody,
+        { finalPhase: 'hydrated', truncated: paint.truncated === true })
       if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
 
       recordOk('theme-toggle paint',
@@ -712,7 +758,8 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       await waitForPaintFrames(page)
       await page.evaluate(Q2T_stopPaintCapture, 'final')
       const paint = await page.evaluate(Q2T_probePaint)
-      const paintEval = Q2T_evaluatePaint(paint.samples, inverse, paint.headBeforeBody)
+      const paintEval = Q2T_evaluatePaint(paint.samples, inverse, paint.headBeforeBody,
+        { finalPhase: 'final', truncated: paint.truncated === true })
       if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
       if (blockedJs === 0) throw Q2T_fail('paint-js-not-blocked')
       const blockedShot = await shot(page, Q2T_shotName(widthCtx.width, `${inverse}-paint-blocked`))
@@ -789,6 +836,7 @@ module.exports = {
   Q2T_parseRgba,
   Q2T_contrastRatio,
   Q2T_PAINT_WAIT_MS,
+  Q2T_PAINT_MAX_SAMPLES,
   Q2T_expectedAfterKey,
   Q2T_evaluateSnapshot,
   Q2T_evaluateStored,

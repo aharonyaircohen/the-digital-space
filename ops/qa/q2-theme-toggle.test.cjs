@@ -4,6 +4,7 @@
 // exported evaluators (no second implementation of the expected logic).
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const vm = require('node:vm')
 const q2t = require('./q2-theme-toggle.cjs')
 const helper = require('./theme-icon-only.cjs')
 
@@ -77,14 +78,14 @@ test('contrast ratio composites alpha over the backdrop instead of discarding it
 
 test('paint evaluator distinguishes missing frame, pre-root frame and wrong frame', () => {
   const good = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' })
-  assert.equal(q2t.Q2T_evaluatePaint([good('first-frame'), good('domcontentloaded')], 'dark', true).ok, true)
+  assert.equal(q2t.Q2T_evaluatePaint([good('first-frame'), good('domcontentloaded'), good('hydrated')], 'dark', true).ok, true)
 
   const missing = q2t.Q2T_evaluatePaint([good('domcontentloaded')], 'dark', true)
   assert.equal(missing.ok, false)
   assert.ok(missing.problems.includes('paint-missing-first-frame'))
 
   const preRoot = { phase: 'first-frame', hasRoot: false, hasBody: false, dark: false, light: false, cs: '' }
-  const withPreRoot = q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded')], 'dark', true)
+  const withPreRoot = q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded'), good('hydrated')], 'dark', true)
   assert.equal(withPreRoot.ok, true, 'root-not-yet-created with no visible body is not a wrong-theme frame')
 
   const bodyWrong = { phase: 'first-frame', hasRoot: false, hasBody: true, dark: false, light: false, cs: '' }
@@ -118,6 +119,175 @@ test('paint evaluator fails on any wrong intermediate or duplicate frame, not on
   const allGood = q2t.Q2T_evaluatePaint(
     [good('first-frame'), good('frame'), good('frame'), good('domcontentloaded'), good('hydrated')], 'dark', true)
   assert.equal(allGood.ok, true, JSON.stringify(allGood.problems))
+})
+
+// ---------- actual paint init script (synthetic rAF/document in a vm) ----------
+//
+// The real Q2T_paintInitScript / stop / probe functions are serialised into a
+// vm context with a controlled requestAnimationFrame queue and document, the
+// same way Playwright serialises them into a page. Driving the exported cap
+// here (rather than a copy of the literal) also fails if the in-page cap and
+// Q2T_PAINT_MAX_SAMPLES ever drift apart.
+function runActualPaintScript(initialTheme) {
+  let theme = initialTheme
+  const root = {
+    style: { colorScheme: initialTheme },
+    hasAttribute(name) { return name === `data-${theme}` },
+  }
+  const listeners = {}
+  const rafQueue = []
+  const themeScript = {
+    textContent: 'window.__tdspaceThemeRuntime = true',
+    compareDocumentPosition() { return 4 },
+  }
+  const sandbox = {
+    window: {
+      requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length },
+    },
+    document: {
+      documentElement: root,
+      head: { querySelectorAll: () => [themeScript] },
+      body: {},
+      addEventListener(type, cb) { listeners[type] = cb },
+    },
+    Node: { DOCUMENT_POSITION_FOLLOWING: 4 },
+    setTimeout,
+    clearTimeout,
+  }
+  vm.createContext(sandbox)
+  const runInPage = (fn, arg) => vm.runInContext(
+    arg === undefined ? `(${fn.toString()})()` : `(${fn.toString()})(${JSON.stringify(arg)})`,
+    sandbox)
+  runInPage(q2t.Q2T_paintInitScript)
+  return {
+    store: () => sandbox.window.__q2tPaint,
+    setTheme(next) { theme = next; root.style.colorScheme = next },
+    driveFrame() {
+      const cb = rafQueue.shift()
+      if (cb) cb()
+      return !!cb
+    },
+    pendingFrames: () => rafQueue.length,
+    fireDomContentLoaded() { if (listeners.DOMContentLoaded) listeners.DOMContentLoaded() },
+    stop(phase) { return runInPage(q2t.Q2T_stopPaintCapture, phase) },
+    probe() { return runInPage(q2t.Q2T_probePaint) },
+    frameEvidence() { return runInPage(q2t.Q2T_probeFrameEvidence) },
+  }
+}
+
+function driveActualPaintToCap(paint) {
+  const cap = q2t.Q2T_PAINT_MAX_SAMPLES
+  let guard = cap + 10
+  while (paint.store().samples.length < cap && guard-- > 0) {
+    assert.equal(paint.driveFrame(), true, 'a frame callback is pending while filling to the cap')
+  }
+  assert.equal(paint.store().samples.length, cap, 'continuous capture fills exactly to the exported cap')
+  // The pending tick now attempts one frame beyond the cap.
+  paint.driveFrame()
+  assert.equal(paint.store().truncated, true, 'attempting a frame past the cap marks capture truncated')
+  assert.equal(paint.pendingFrames(), 0, 'the frame loop stops at exhaustion')
+}
+
+test('actual paint script: normal run requires the hydrated endpoint, blocked run requires final', () => {
+  const normal = runActualPaintScript('light')
+  normal.driveFrame()
+  normal.driveFrame()
+  normal.fireDomContentLoaded()
+  const beforeStop = normal.probe()
+  assert.equal(beforeStop.truncated, false)
+  assert.equal(beforeStop.headBeforeBody, true)
+  const premature = q2t.Q2T_evaluatePaint(beforeStop.samples, 'light', beforeStop.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: beforeStop.truncated === true })
+  assert.equal(premature.ok, false)
+  assert.ok(premature.problems.includes('paint-missing-hydrated'), JSON.stringify(premature.problems))
+
+  normal.stop('hydrated')
+  const hydratedPaint = normal.probe()
+  assert.equal(hydratedPaint.stopped, true)
+  assert.equal(hydratedPaint.finalPhase, 'hydrated')
+  assert.equal(hydratedPaint.samples[hydratedPaint.samples.length - 1].phase, 'hydrated')
+  assert.equal(q2t.Q2T_evaluatePaint(hydratedPaint.samples, 'light', hydratedPaint.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: hydratedPaint.truncated === true }).ok, true)
+  const wrongEndpoint = q2t.Q2T_evaluatePaint(hydratedPaint.samples, 'light', hydratedPaint.headBeforeBody,
+    { finalPhase: 'final', truncated: hydratedPaint.truncated === true })
+  assert.equal(wrongEndpoint.ok, false)
+  assert.ok(wrongEndpoint.problems.includes('paint-missing-final'), JSON.stringify(wrongEndpoint.problems))
+
+  const blocked = runActualPaintScript('light')
+  blocked.driveFrame()
+  blocked.fireDomContentLoaded()
+  blocked.stop('final')
+  const finalPaint = blocked.probe()
+  assert.equal(finalPaint.finalPhase, 'final')
+  assert.equal(q2t.Q2T_evaluatePaint(finalPaint.samples, 'light', finalPaint.headBeforeBody,
+    { finalPhase: 'final', truncated: finalPaint.truncated === true }).ok, true)
+  const missingHydrated = q2t.Q2T_evaluatePaint(finalPaint.samples, 'light', finalPaint.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: finalPaint.truncated === true })
+  assert.equal(missingHydrated.ok, false)
+  assert.ok(missingHydrated.problems.includes('paint-missing-hydrated'), JSON.stringify(missingHydrated.problems))
+})
+
+test('actual paint script: cap exhaustion cannot pass, and the final endpoint is still checked at the cap', () => {
+  const cap = q2t.Q2T_PAINT_MAX_SAMPLES
+
+  // Wrong theme only after the cap: the final sample must still be recorded
+  // (one reserved slot past the continuous cap) and reported wrong, and the
+  // truncated capture must fail regardless.
+  const wrongFinal = runActualPaintScript('light')
+  wrongFinal.driveFrame()
+  wrongFinal.fireDomContentLoaded()
+  driveActualPaintToCap(wrongFinal)
+  assert.equal(wrongFinal.store().samples.length, cap)
+  wrongFinal.setTheme('dark')
+  wrongFinal.stop('hydrated')
+  const wrongPaint = wrongFinal.probe()
+  assert.equal(wrongPaint.truncated, true)
+  assert.equal(wrongPaint.samples.length, cap + 1, 'bounded: continuous cap plus the reserved final sample')
+  const wrongLast = wrongPaint.samples[wrongPaint.samples.length - 1]
+  assert.equal(wrongLast.phase, 'hydrated')
+  assert.equal(wrongLast.dark, true)
+  assert.equal(wrongLast.truncated, true, 'final sample carries the truncation stamp')
+  const wrongEval = q2t.Q2T_evaluatePaint(wrongPaint.samples, 'light', wrongPaint.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: wrongPaint.truncated === true })
+  assert.equal(wrongEval.ok, false)
+  assert.ok(wrongEval.problems.includes('paint-capture-truncated'), JSON.stringify(wrongEval.problems))
+  assert.ok(wrongEval.problems.includes('paint-hydrated-wrong'),
+    `final endpoint checked even at the cap: ${JSON.stringify(wrongEval.problems)}`)
+  // The evidence is self-describing: even a bare 3-argument evaluation of the
+  // actual samples fails closed on the stamped final sample.
+  const bareEval = q2t.Q2T_evaluatePaint(wrongPaint.samples, 'light', wrongPaint.headBeforeBody)
+  assert.equal(bareEval.ok, false)
+  assert.ok(bareEval.problems.includes('paint-capture-truncated'), JSON.stringify(bareEval.problems))
+
+  // Correct theme through exhaustion and at the final endpoint: still fails,
+  // solely because continuous capture was truncated.
+  const correctFinal = runActualPaintScript('dark')
+  correctFinal.driveFrame()
+  correctFinal.fireDomContentLoaded()
+  driveActualPaintToCap(correctFinal)
+  correctFinal.stop('hydrated')
+  const correctPaint = correctFinal.probe()
+  assert.equal(correctPaint.samples.length, cap + 1)
+  const correctEval = q2t.Q2T_evaluatePaint(correctPaint.samples, 'dark', correctPaint.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: correctPaint.truncated === true })
+  assert.equal(correctEval.ok, false)
+  assert.ok(correctEval.problems.includes('paint-capture-truncated'), JSON.stringify(correctEval.problems))
+  assert.equal(correctEval.problems.includes('paint-hydrated-wrong'), false,
+    'final theme itself was correct; exhaustion alone fails the run')
+})
+
+test('actual paint script: exhaustion before DOMContentLoaded resolves the frame wait and fails closed', () => {
+  const paint = runActualPaintScript('light')
+  driveActualPaintToCap(paint)
+  assert.equal(paint.store().headBeforeBody, null)
+  assert.equal(paint.frameEvidence(), true, 'truncation resolves the wait so the evaluator can fail with its reason')
+  paint.stop('hydrated')
+  const probed = paint.probe()
+  const evaluation = q2t.Q2T_evaluatePaint(probed.samples, 'light', probed.headBeforeBody,
+    { finalPhase: 'hydrated', truncated: probed.truncated === true })
+  assert.equal(evaluation.ok, false)
+  assert.ok(evaluation.problems.includes('paint-capture-truncated'), JSON.stringify(evaluation.problems))
+  assert.ok(evaluation.problems.includes('paint-missing-domcontentloaded'), JSON.stringify(evaluation.problems))
 })
 
 // ---------- fake browser ----------
@@ -166,6 +336,7 @@ class FakePage {
     this.mediaLog = []
     this.closed = false
     this.paintGenerated = false
+    this.paintTruncated = false
     this.framePending = false
     this.screenshotCalls = []
   }
@@ -210,6 +381,11 @@ class FakePage {
       this.samples = [this.sample('first-frame', opposite), this.sample('domcontentloaded', eff)]
     } else if (this.scenario.paintMode === 'wrong-dcl') {
       this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', opposite)]
+    } else if (this.scenario.paintMode === 'exhausted') {
+      // Every recorded frame (and the stop-added final) is in the right
+      // theme, but continuous capture hit its cap: must still fail closed.
+      this.paintTruncated = true
+      this.samples = [this.sample('first-frame', eff), this.sample('frame', eff), this.sample('domcontentloaded', eff)]
     } else if (this.scenario.paintMode === 'wrong-intermediate') {
       this.samples = [
         this.sample('first-frame', eff),
@@ -322,7 +498,13 @@ class FakePage {
       case 'Q2T_probeFocus':
         return this.focusState()
       case 'Q2T_probePaint':
-        return { samples: this.samples, headBeforeBody: this.scenario.headBeforeBody ?? true }
+        return {
+          samples: this.samples,
+          headBeforeBody: this.scenario.headBeforeBody ?? true,
+          stopped: true,
+          truncated: !!this.paintTruncated,
+          finalPhase: this.samples.length ? this.samples[this.samples.length - 1].phase : null,
+        }
       case 'Q2T_captureHydrated':
       case 'Q2T_stopPaintCapture':
         this.samples.push(this.sample(arg || 'hydrated', this.effective()))
@@ -499,6 +681,7 @@ const failureCases = [
   ['wrong intermediate frame', { paintMode: 'wrong-intermediate' }, 'paint-frame-wrong'],
   ['missing first frame', { paintMode: 'missing-first' }, 'paint-missing-first-frame'],
   ['frame never arrives', { paintMode: 'frame-never' }, 'paint-missing-first-frame'],
+  ['paint capture exhausted (correct frames)', { paintMode: 'exhausted' }, 'paint-capture-truncated'],
   ['masking unresolved', { invalidMaskRegion: true }, 'screenshot-masking'],
   ['persisted store mismatch', { snapshotStored: 'dark' }, 'snapshot-mismatch'],
   ['bad aria name', { ariaLabelOverride: { light: 'wrong name' } }, 'snapshot-mismatch'],
