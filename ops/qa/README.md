@@ -45,7 +45,7 @@ These commands update the existing installation; they do not bootstrap a new one
 
 ### Install and rollback records
 
-QA installations do not retain `/srv/ops/qa.backup-*` copies or directory snapshots. Before each manual rollout, record the **previous deployed Git SHA** and the SHA-256 hashes of the installed files being replaced in the job evidence. Confirm that the versioned files at that previous SHA match the recorded installed hashes before replacing them; if they do not, stop and resolve their source provenance. The new reviewed target SHA is not the rollback SHA.
+No copy of the installed QA tree is kept, including directory snapshots. Before each manual rollout, record the **previous deployed Git SHA** and the SHA-256 hashes of the installed files being replaced in the job evidence. Confirm that the versioned files at that previous SHA match the recorded installed hashes before replacing them; if they do not, stop and resolve their source provenance. The new reviewed target SHA is not the rollback SHA.
 
 For rollback, retrieve the affected versioned files from the recorded previous SHA, copy only those files into the existing `/srv/ops/qa` installation, and verify them against the recorded hashes. Preserve installed package/lock metadata, dependencies, browsers, fixtures and historical baselines. Apply the prescribed rollout locks and hash verification to installation and rollback alike. These are manual operator steps, not an automated installer.
 
