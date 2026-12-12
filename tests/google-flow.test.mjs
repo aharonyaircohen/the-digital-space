@@ -8,7 +8,7 @@ import { mediaDisposition } from '../auth/media-disposition.ts'
 const origin = 'https://courses.example.com'
 const config = {origin, clientID: 'client-fixture', clientSecret: 'secret-fixture'}
 
-function fixture({reason, wrongNonce = false} = {}) {
+function fixture({reason, wrongNonce = false, enrolled = true} = {}) {
   const attempts = new Map()
   const audit = []
   let signIns = 0
@@ -38,6 +38,7 @@ function fixture({reason, wrongNonce = false} = {}) {
           signIns++
           return reason ? {reason} : {id: 7, session: 'fixture-session'}
         },
+        async canReadAnyCourse() { return enrolled },
         async canReadCourse(id, course) { return id === 7 && course === 42 },
       }
     },
@@ -187,6 +188,7 @@ test('stale denied cookie is cleared when denying without usable email after a p
           return {next: attempt.next, previousHash: null}
         },
         async signIn() { return {reason: 'unverified'} },
+        async canReadAnyCourse() { return false },
         async canReadCourse(id, course) { return id === 7 && course === 42 },
       }
     },
@@ -234,4 +236,20 @@ test('stale denied cookie is cleared when denying without usable email after a p
 test('Hebrew media filename uses RFC 5987 and header-safe ASCII fallback', () => {
   assert.equal(mediaDisposition('שיעור 1.pdf'), "attachment; filename=\"_____ 1.pdf\"; filename*=UTF-8''%D7%A9%D7%99%D7%A2%D7%95%D7%A8%201.pdf")
   assert.doesNotMatch(mediaDisposition('a"\r\n.pdf'), /[\r\n]/)
+})
+
+
+test('default login preserves enrolled destinations and routes unenrolled learners only while open', async t => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => previous === undefined ? delete process.env.REGISTRATION_OPEN : process.env.REGISTRATION_OPEN = previous)
+  for (const [open, enrolled, destination] of [
+    ['true', true, '/learn'],
+    ['true', false, '/courses/masa-banishima/consent'],
+    ['false', false, '/learn'],
+  ]) {
+    process.env.REGISTRATION_OPEN = open
+    const proof = fixture({enrolled})
+    const {state, cookie} = await proof.start('/learn')
+    assert.equal((await proof.callback(state, cookie)).headers.get('location'), origin + destination)
+  }
 })
