@@ -29,7 +29,7 @@ test('theme-toggle case is exported with the scoped runner surface', () => {
     'Q2T_allowedOrigin', 'Q2T_isAllowedRequest', 'Q2T_isForbiddenPath',
     'Q2T_expectedAfterKey', 'Q2T_evaluateSnapshot', 'Q2T_evaluateStored',
     'Q2T_evaluateFocus', 'Q2T_evaluatePaint', 'Q2T_contrastRatio', 'Q2T_parseRgba',
-    'Q2T_probeFrameEvidence', 'Q2T_stopPaintCapture',
+    'Q2T_probeFrameEvidence', 'Q2T_probeThemeHydrated', 'Q2T_stopPaintCapture',
     'Q2T_runThemeToggleCase',
   ]) {
     assert.equal(typeof q2t[name], 'function', `${name} is a function`)
@@ -90,6 +90,8 @@ test('theme-toggle helper enforces staging/loopback origin, read-only routes and
     'captureMaskedScreenshot',
     "require('./visual-baseline-masking.cjs')",
     'Q2T_probeFrameEvidence',
+    'Q2T_probeThemeHydrated',
+    'assertPaintThroughHydration',
     'Q2T_stopPaintCapture',
     'paint-capture-truncated',
     "finalPhase: 'hydrated'",
@@ -98,6 +100,13 @@ test('theme-toggle helper enforces staging/loopback origin, read-only routes and
   ]) {
     assert.ok(helperSource.includes(snippet), `helper contract missing: ${snippet}`)
   }
+  // The confirmed-hydration paint helper is applied to every claimed normal
+  // document: fresh default, landing, login return, main reload, legacy
+  // initial and legacy reload (behavioural per-document proof lives in the
+  // mocked lifecycle suite; this count only guards against a dropped call).
+  assert.equal(helperSource.split('assertPaintThroughHydration(page,').length - 1, 6,
+    'paint-through-hydration helper used on all six claimed normal documents')
+
   assert.match(helperSource, /finally \{[\s\S]*for \(const ctx of contexts\) await ctx\.close\(\)/,
     'contexts close in finally')
   assert.match(helperSource, /if \(page\) await page\.close\(\)/, 'pages close per context')

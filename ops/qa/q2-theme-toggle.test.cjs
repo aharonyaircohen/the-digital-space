@@ -76,6 +76,29 @@ test('contrast ratio composites alpha over the backdrop instead of discarding it
   assert.equal(q2t.Q2T_contrastRatio('rgba(0, 0, 0, 51)', '#ffffff'), null)
 })
 
+test('hydration probe requires enabled radios in every group, visibility irrelevant', () => {
+  // Radios render disabled until hydration; a CSS-hidden control (landing
+  // mast at mobile widths) still hydrates and must satisfy the probe, while
+  // no group, SSR-disabled radios, or a short group never do.
+  const group = (flags) => ({ querySelectorAll: () => flags.map((disabled) => ({ disabled })) })
+  const original = globalThis.document
+  try {
+    globalThis.document = { querySelectorAll: () => [] }
+    assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'no radiogroup is not hydrated')
+    globalThis.document = { querySelectorAll: () => [group([true, true, true])] }
+    assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'SSR disabled radios are not hydrated')
+    globalThis.document = { querySelectorAll: () => [group([false, false, false])] }
+    assert.equal(q2t.Q2T_probeThemeHydrated(), true, 'enabled radios confirm hydration')
+    globalThis.document = { querySelectorAll: () => [group([false, false, false]), group([true, false, false])] }
+    assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'every group must be enabled')
+    globalThis.document = { querySelectorAll: () => [group([false, false])] }
+    assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'a short group is not ready')
+  } finally {
+    if (original === undefined) delete globalThis.document
+    else globalThis.document = original
+  }
+})
+
 test('paint evaluator distinguishes missing frame, pre-root frame and wrong frame', () => {
   const good = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' })
   assert.equal(q2t.Q2T_evaluatePaint([good('first-frame'), good('domcontentloaded'), good('hydrated')], 'dark', true).ok, true)
@@ -338,6 +361,7 @@ class FakePage {
     this.paintGenerated = false
     this.paintTruncated = false
     this.framePending = false
+    this.documentIndex = -1
     this.screenshotCalls = []
   }
 
@@ -372,21 +396,29 @@ class FakePage {
     this.paintGenerated = true
     const eff = this.effective()
     const opposite = eff === 'dark' ? 'light' : 'dark'
-    if (this.scenario.paintMode === 'missing-first' || this.scenario.paintMode === 'frame-never') {
+    // Per-document injection: a transient wrong frame only on the listed
+    // document indexes (0 = first load of the page, then each later
+    // navigation/reload). This proves a later document's own paint store is
+    // evaluated, not the already-stopped samples of an earlier document.
+    const paintMode = Array.isArray(this.scenario.wrongIntermediateDocuments)
+      && this.scenario.wrongIntermediateDocuments.includes(this.documentIndex)
+      ? 'wrong-intermediate'
+      : this.scenario.paintMode
+    if (paintMode === 'missing-first' || paintMode === 'frame-never') {
       this.samples = [this.sample('domcontentloaded', eff)]
-    } else if (this.scenario.paintMode === 'delayed-frame') {
+    } else if (paintMode === 'delayed-frame') {
       this.samples = [this.sample('domcontentloaded', eff)]
       this.framePending = true
-    } else if (this.scenario.paintMode === 'wrong-first') {
+    } else if (paintMode === 'wrong-first') {
       this.samples = [this.sample('first-frame', opposite), this.sample('domcontentloaded', eff)]
-    } else if (this.scenario.paintMode === 'wrong-dcl') {
+    } else if (paintMode === 'wrong-dcl') {
       this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', opposite)]
-    } else if (this.scenario.paintMode === 'exhausted') {
+    } else if (paintMode === 'exhausted') {
       // Every recorded frame (and the stop-added final) is in the right
       // theme, but continuous capture hit its cap: must still fail closed.
       this.paintTruncated = true
       this.samples = [this.sample('first-frame', eff), this.sample('frame', eff), this.sample('domcontentloaded', eff)]
-    } else if (this.scenario.paintMode === 'wrong-intermediate') {
+    } else if (paintMode === 'wrong-intermediate') {
       this.samples = [
         this.sample('first-frame', eff),
         this.sample('frame', opposite),
@@ -398,11 +430,23 @@ class FakePage {
     }
   }
 
+  // Each navigation/reload is a new document with its own paint store:
+  // samples (and truncation/pending-frame state) from the previous document
+  // are discarded, exactly as the in-page init script is re-run per document.
+  beginDocument() {
+    this.documentIndex += 1
+    this.samples = []
+    this.paintGenerated = false
+    this.paintTruncated = false
+    this.framePending = false
+    this.generatePaint()
+  }
+
   async goto(url) {
     if (this.scenario.gotoThrows) throw new Error('navigation exploded')
     this.url = url
     this.ensureState()
-    this.generatePaint()
+    this.beginDocument()
     // Paint-blocked contexts register a second route handler; drive it with a
     // synthetic Next JS request so its blocked counter/path is really exercised.
     if (this.ctx.routes.length > 1) {
@@ -419,7 +463,11 @@ class FakePage {
     return { status: () => statusCode }
   }
 
-  async reload() { return { status: () => 200 } }
+  async reload() {
+    this.ensureState()
+    this.beginDocument()
+    return { status: () => 200 }
+  }
   async waitForLoadState() {}
   async waitForTimeout() {}
   async emulateMedia({ colorScheme }) {
@@ -656,6 +704,52 @@ test('delayed frame evidence is waited for instead of failing at DOMContentLoade
   const { ok, records } = await runHarness(() => ({ paintMode: 'delayed-frame' }))
   assert.equal(ok, true, JSON.stringify(records.filter((r) => !r.ok)))
 })
+
+// Persisted-choice hydration paint: the fresh default document is good and
+// ONLY a later document (explicit opposite-OS choice) carries a transient
+// wrong-theme frame. Context order per width is main-light, main-dark,
+// blocked-light, blocked-dark, legacy-conflict, legacy-quoted, so main
+// contexts are created%6 in {0,1} and legacy contexts are {4,5}. Main
+// documents: 0 fresh login, 1 landing, 2 login return, 3 reload.
+for (const [label, documentIndex] of [['landing navigation', 1], ['login return', 2], ['reload', 3]]) {
+  test(`lifecycle failure: wrong intermediate frame only on explicit ${label} document fails at both widths/OS`, async () => {
+    const { ok, records } = await runHarness((created) =>
+      [0, 1].includes(created % 6) ? { wrongIntermediateDocuments: [documentIndex] } : {})
+    assert.equal(ok, false, `wrong frame on ${label} must fail closed`)
+    for (const width of [390, 1280]) {
+      for (const os of ['light', 'dark']) {
+        assert.ok(
+          records.some((r) => !r.ok && r.detail.includes('reason=paint-frame-wrong')
+            && r.detail.includes(`width=${width} os=${os}`)),
+          `${label}: expected paint-frame-wrong for width=${width} os=${os}, got ${JSON.stringify(records.filter((r) => !r.ok).map((r) => r.detail))}`)
+        // The fresh default document itself passed its paint proof, so the
+        // failure is attributable to the later persisted-choice document.
+        assert.ok(
+          records.some((r) => r.ok && r.name === 'theme-toggle paint'
+            && r.detail.includes(`width=${width} os=${os} expected=${os}`)),
+          `${label}: fresh paint for width=${width} os=${os} should have passed first`)
+      }
+    }
+  })
+}
+
+// Legacy documents: 0 initial login (conflict/quoted migration), 1 reload.
+for (const [label, documentIndex] of [['initial legacy load', 0], ['legacy reload', 1]]) {
+  test(`lifecycle failure: wrong intermediate frame only on ${label} document fails at both widths/kinds`, async () => {
+    const { ok, records } = await runHarness((created) =>
+      [4, 5].includes(created % 6) ? { wrongIntermediateDocuments: [documentIndex] } : {})
+    assert.equal(ok, false, `wrong frame on ${label} must fail closed`)
+    for (const width of [390, 1280]) {
+      for (const [kindName, os] of [['legacy conflict', 'light'], ['legacy quoted migration', 'dark']]) {
+        assert.ok(
+          records.some((r) => !r.ok && r.name.includes(kindName)
+            && r.detail.includes('reason=paint-frame-wrong')
+            && r.detail.includes(`width=${width} os=${os}`)),
+          `${label}: expected paint-frame-wrong for ${kindName} width=${width} os=${os}, got ${JSON.stringify(records.filter((r) => !r.ok).map((r) => `${r.name} ${r.detail}`))}`)
+      }
+    }
+  })
+}
 
 test('read-only route handler aborts writes, foreign origins and forbidden courses', async () => {
   const { browser } = await runHarness(goodFactory)

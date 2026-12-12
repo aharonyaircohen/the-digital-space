@@ -332,6 +332,22 @@ function Q2T_probeFrameEvidence() {
   return (hasFrame && hasDcl && store.headBeforeBody !== null) || store.truncated === true
 }
 
+// Hydration predicate (serialised by Playwright): every theme radiogroup on
+// the page has its three radios enabled. The shared control renders radios
+// disabled until hydration (`disabled={!hydrated}` in learner-theme.tsx), so
+// enabled radios confirm the component hydrated. Visibility is deliberately
+// not required here: the landing mast control is CSS-hidden at mobile widths
+// (and its mobile panel is closed) yet still hydrates and paints in theme,
+// while snapshot assertions on pages claiming a visible control enforce
+// visibility separately. No radiogroup at all never satisfies this.
+function Q2T_probeThemeHydrated() {
+  const groups = [...document.querySelectorAll('[role="radiogroup"][aria-label="ערכת צבעים"]')]
+  return groups.length > 0 && groups.every((g) => {
+    const radios = [...g.querySelectorAll('[role="radio"]')]
+    return radios.length === 3 && radios.every((r) => !r.disabled)
+  })
+}
+
 function Q2T_stopPaintCapture(phase) {
   if (typeof window.__q2tStopPaint === 'function') {
     return window.__q2tStopPaint(phase || 'hydrated')
@@ -530,6 +546,34 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
     }
   }
 
+  // Single owner for the confirmed-hydration paint proof on every normal
+  // document whose theme this case claims: fresh default, explicit-choice
+  // landing navigation, login return and reload, and both legacy migration
+  // documents. Confirms hydration (theme radios enabled, see
+  // Q2T_probeThemeHydrated), waits for frame + DOMContentLoaded evidence,
+  // stops capture with the 'hydrated' endpoint, and evaluates every
+  // continuous frame of THIS document against the expected effective theme
+  // before the caller moves on. Each navigation or reload is a new document
+  // with its own init paint store, so samples from an already-stopped
+  // earlier document are never reused here, and callers must not reseed a
+  // persisted choice before calling (reseeding would mask the very
+  // persistence under test). The blocked-JS context deliberately does not
+  // use this helper: it keeps its separate 'final' endpoint.
+  const assertPaintThroughHydration = async (page, expectedEffective) => {
+    try {
+      await page.waitForFunction(Q2T_probeThemeHydrated, null, { timeout: 30000 })
+    } catch {
+      throw Q2T_fail('control-timeout')
+    }
+    await waitForPaintFrames(page)
+    await page.evaluate(Q2T_stopPaintCapture, 'hydrated')
+    const paint = await page.evaluate(Q2T_probePaint)
+    const paintEval = Q2T_evaluatePaint(paint.samples, expectedEffective, paint.headBeforeBody,
+      { finalPhase: 'hydrated', truncated: paint.truncated === true })
+    if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
+    return { paint, paintEval }
+  }
+
   const gotoChecked = async (page, urlPath, waitUntil = 'load') => {
     let res
     try {
@@ -663,20 +707,9 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       await gotoChecked(page, Q2T_LOGIN_PATH)
       await page.waitForLoadState('networkidle').catch(() => {})
 
-      // Continuous paint sampling runs until hydration is confirmed, then
-      // stops: every frame up to that point (first frame, each animation
-      // frame, DOMContentLoaded, final hydrated frame) is evaluated.
-      try {
-        await waitForThemeReady(page)
-      } catch {
-        throw Q2T_fail('control-timeout')
-      }
-      await waitForPaintFrames(page)
-      await page.evaluate(Q2T_stopPaintCapture, 'hydrated')
-      const paint = await page.evaluate(Q2T_probePaint)
-      const paintEval = Q2T_evaluatePaint(paint.samples, osScheme, paint.headBeforeBody,
-        { finalPhase: 'hydrated', truncated: paint.truncated === true })
-      if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
+      // Fresh default document: continuous paint sampling runs until
+      // hydration is confirmed, then stops and every frame is evaluated.
+      const { paint, paintEval } = await assertPaintThroughHydration(page, osScheme)
 
       recordOk('theme-toggle paint',
         `width=${widthCtx.width} os=${osScheme} expected=${osScheme} samples=${paintEval.sampleCount} head-before-body=${paint.headBeforeBody === true}`)
@@ -699,15 +732,22 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       recordOk('theme-toggle keyboard focus/activation',
         `width=${widthCtx.width} os=${osScheme} ${keyboard.detail}`, keyboard.focusShot || keyboard.darkShot)
 
-      // Full same-origin navigation landing -> login keeps the explicit inverse.
+      // Full same-origin navigation landing -> login keeps the explicit
+      // inverse. Each of these is a new document with its own paint store:
+      // evaluate its continuous paint through confirmed hydration against
+      // the persisted inverse theme before asserting settled state. The
+      // choice is never reseeded; persistence alone must carry it.
       const inverse = Q2T_inverse(osScheme)
       await gotoChecked(page, Q2T_LANDING_PATH)
+      await assertPaintThroughHydration(page, inverse)
       const landingState = await page.evaluate(Q2T_probeStored)
       const landingEval = Q2T_evaluateStored(landingState, { mode: inverse, expectedEffective: inverse })
       if (!landingEval.ok) throw Q2T_fail('navigation-persistence')
       await gotoChecked(page, Q2T_LOGIN_PATH)
+      await assertPaintThroughHydration(page, inverse)
       await expectSnapshot(page, { mode: inverse, systemEffective: osScheme, explicit: true })
       await page.reload({ waitUntil: 'load', timeout: Q2T_NAV_TIMEOUT_MS })
+      await assertPaintThroughHydration(page, inverse)
       await expectSnapshot(page, { mode: inverse, systemEffective: osScheme, explicit: true })
       recordOk('theme-toggle navigation persistence',
         `width=${widthCtx.width} os=${osScheme} mode=${inverse} landing=true login=true reload=true`, keyboard.darkShot)
@@ -788,8 +828,13 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       page = await ctx.newPage()
       await gotoChecked(page, Q2T_LOGIN_PATH)
       const expectedMode = kind === 'conflict' ? 'dark' : 'light'
+      // Both the initial migration document and its reload are new
+      // documents: each one's continuous paint through hydration must be
+      // in the migrated effective theme, not only its settled snapshot.
+      await assertPaintThroughHydration(page, expectedMode)
       await expectSnapshot(page, { mode: expectedMode, systemEffective: osScheme, explicit: true })
       await page.reload({ waitUntil: 'load', timeout: Q2T_NAV_TIMEOUT_MS })
+      await assertPaintThroughHydration(page, expectedMode)
       await expectSnapshot(page, { mode: expectedMode, systemEffective: osScheme, explicit: true })
       recordOk(kind === 'conflict' ? 'theme-toggle legacy conflict' : 'theme-toggle legacy quoted migration',
         `width=${widthCtx.width} os=${osScheme} mode=${expectedMode} cookie=${expectedMode} stored=${expectedMode} reload=true`)
@@ -847,6 +892,7 @@ module.exports = {
   Q2T_probeFocus,
   Q2T_probePaint,
   Q2T_probeFrameEvidence,
+  Q2T_probeThemeHydrated,
   Q2T_stopPaintCapture,
   Q2T_captureHydrated,
   Q2T_paintInitScript,
