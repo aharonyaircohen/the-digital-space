@@ -371,3 +371,69 @@ test('gate runtime supplies the dedicated policy to the shared capture runner', 
   assert.equal(calls, 1)
   assert.equal(h.fakeProcess.exitCode, 0)
 })
+
+// --- capture identity binding (additive, validated, never a silent rebind) ---
+
+const verifiedBinding = () => baseline.buildCaptureIdentity({ expectedLearnerId: 6, identityVerified: true })
+const legacyAllowlist = (manifestSha) => ({
+  schemaVersion: 1, baselineManifestSha256: manifestSha, inheritedBaselineExplanations: [], entries: [],
+})
+
+test('gate accepts a legacy allow-list without a binding and a validated additive binding', () => {
+  const binding = verifiedBinding()
+  const sha256 = 'c'.repeat(64)
+  assert.equal(gate.validateAllowlist(legacyAllowlist(sha256), { expectedManifestSha256: sha256, manifestIdentity: binding }).ok, true)
+  const migrated = { ...legacyAllowlist(sha256), captureIdentity: binding }
+  const result = gate.validateAllowlist(migrated, { expectedManifestSha256: sha256, manifestIdentity: binding })
+  assert.equal(result.ok, true, JSON.stringify(result.errors))
+})
+
+test('gate refuses a binding that is invalid, unverified, unmatched or has no manifest evidence', () => {
+  const binding = verifiedBinding()
+  const sha256 = 'c'.repeat(64)
+  const base = legacyAllowlist(sha256)
+  for (const bad of [
+    { ...binding, expectedLearnerId: 2 },
+    { ...binding, learnerClass: 'other' },
+    { ...binding, identityVerified: false },
+    { ...binding, identityVerified: 'true' },
+    { ...binding, email: 'synthetic@example.invalid' },
+  ]) {
+    assert.equal(gate.validateAllowlist({ ...base, captureIdentity: bad }, { expectedManifestSha256: sha256, manifestIdentity: binding }).ok, false, JSON.stringify(bad))
+  }
+  assert.equal(gate.validateAllowlist({ ...base, captureIdentity: binding }, { expectedManifestSha256: sha256, manifestIdentity: null }).ok, false)
+  assert.equal(gate.validateAllowlist({ ...base, captureIdentity: binding }, { expectedManifestSha256: sha256, manifestIdentity: { invalid: true } }).ok, false)
+  assert.equal(gate.validateAllowlist({ ...base, captureIdentity: binding }, { expectedManifestSha256: 'd'.repeat(64), manifestIdentity: binding }).ok, false)
+})
+
+test('pair matching is unchanged: a binding never excuses hash drift or duplicate cells', () => {
+  const sha256 = 'c'.repeat(64)
+  const entry = { cell, reason: 'synthetic', evidenceRef: 'synthetic://pair', baselinePngSha256: 'a'.repeat(64), candidatePngSha256: 'b'.repeat(64) }
+  const withBinding = { ...legacyAllowlist(sha256), captureIdentity: verifiedBinding(), entries: [entry, entry] }
+  assert.equal(gate.validateAllowlist(withBinding, { expectedManifestSha256: sha256, manifestIdentity: verifiedBinding() }).ok, false)
+  const drifted = { ...withBinding, entries: [{ ...entry, baselinePngSha256: 'f'.repeat(64) }] }
+  assert.equal(gate.validateAllowlist(drifted, { expectedManifestSha256: sha256, manifestIdentity: verifiedBinding(), baselineFiles: new Map([[cell, { sha256: 'a'.repeat(64) }]]) }).ok, false)
+})
+
+test('input loading refuses a new manifest when the policy was not explicitly rebound', () => {
+  const f = fixture()
+  const manifestPath = path.join(f.dir, 'accepted', 'manifest.json')
+  const pointerPath = f.inputs.pointerPath
+  const next = structuredClone(f.manifest)
+  next.captureIdentity = verifiedBinding()
+  const raw = JSON.stringify(next)
+  fs.writeFileSync(manifestPath, raw)
+  const pointer = structuredClone(f.pointer)
+  pointer.manifestSha256 = sha(Buffer.from(raw, 'utf8'))
+  fs.writeFileSync(pointerPath, JSON.stringify(pointer))
+  // The allow-list still points at the previous manifest: no silent rebind.
+  const refused = gate.loadAndValidateInputs(f.inputs)
+  assert.equal(refused.ok, false)
+  assert.ok(refused.failures.some((failure) => String(failure.reason).includes('manifest-sha256-mismatch')))
+
+  // An explicit, validated rebind of the same policy is accepted.
+  const policy = { ...legacyAllowlist(pointer.manifestSha256), captureIdentity: verifiedBinding() }
+  fs.writeFileSync(f.inputs.allowlistPath, JSON.stringify(policy))
+  const accepted = gate.loadAndValidateInputs(f.inputs)
+  assert.equal(accepted.ok, true, JSON.stringify(accepted.failures))
+})

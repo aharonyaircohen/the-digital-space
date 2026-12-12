@@ -63,8 +63,15 @@ function makeCtx({ cookies = [{ name: 'payload-token', value: 'token' }] } = {})
   }
 }
 
-test('evaluateLoginIdentity: default legacy policy accepts staging learner id 2', () => {
+test('evaluateLoginIdentity: omitted expected learner id fails closed (no default)', () => {
   const result = baseline.evaluateLoginIdentity({ user: { id: 2, email: EMAIL, role: 'learner' } }, EMAIL, STAGING)
+  assert.equal(result.ok, false)
+  assert.equal(result.reasonCode, 'identity-id')
+  assert.equal(result.idMatch, null)
+})
+
+test('evaluateLoginIdentity: an explicitly supplied learner id 2 still validates', () => {
+  const result = baseline.evaluateLoginIdentity({ user: { id: 2, email: EMAIL, role: 'learner' } }, EMAIL, STAGING, 2)
   assert.equal(result.ok, true)
   assert.equal(result.idMatch, true)
   assert.equal(result.emailMatch, true)
@@ -91,10 +98,11 @@ test('evaluateLoginIdentity: explicit dedicated policy fails closed when respons
   assert.equal(result.reasonCode, 'identity-id')
 })
 
-test('evaluateLoginIdentity: legacy default keeps missing-id compatibility on staging', () => {
-  const result = baseline.evaluateLoginIdentity({ user: { email: EMAIL, role: 'learner' } }, EMAIL, STAGING)
-  assert.equal(result.ok, true)
-  assert.equal(result.idMatch, null)
+test('evaluateLoginIdentity: explicit policy never inherits a legacy missing-id default', () => {
+  const result = baseline.evaluateLoginIdentity({ user: { email: EMAIL, role: 'learner' } }, EMAIL, STAGING, 2)
+  assert.equal(result.ok, false)
+  assert.equal(result.idMatch, false)
+  assert.equal(result.reasonCode, 'identity-id')
 })
 
 test('evaluateLoginIdentity: wrong email and wrong role fail', () => {
@@ -107,8 +115,8 @@ test('evaluateLoginIdentity: wrong email and wrong role fail', () => {
 })
 
 test('evaluateLoginIdentity: malformed explicit policy fails closed', () => {
-  for (const bad of [null, '', '6', 0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, 1.2]) {
-    // id 2 would satisfy the legacy default, so this only fails when the explicit policy is validated.
+  for (const bad of [undefined, null, '', '6', 0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, 1.2]) {
+    // An omitted or malformed explicit policy fails closed; there is no default.
     const result = baseline.evaluateLoginIdentity({ user: { id: 2, email: EMAIL, role: 'learner' } }, EMAIL, STAGING, bad)
     assert.equal(result.ok, false, String(bad))
     assert.equal(result.reasonCode, 'identity-id', String(bad))
@@ -210,9 +218,20 @@ test('loginViaRealForm: explicit dedicated ID6 succeeds when POST JSON unavailab
   assert.equal(result.sessionCookiePresent, true)
 })
 
-test('loginViaRealForm: default legacy policy succeeds with /me id 2', async () => {
+test('loginViaRealForm: omitted expected learner id refuses before any navigation', async () => {
+  const h = makeLoginHarness({ postBody: { user: { id: 2, email: EMAIL, role: 'learner' } } })
+  const gotos = []
+  h.page.goto = async (url) => { gotos.push(url); return { status() { return 200 } } }
+  await assert.rejects(
+    () => baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState),
+    (err) => err && err.code === 'login-setup:identity-id' && err.diagnostics && err.diagnostics.stage === 'identity'
+  )
+  assert.deepEqual(gotos, [])
+})
+
+test('loginViaRealForm: explicitly supplied learner id 2 succeeds with /me id 2', async () => {
   const h = makeLoginHarness({ postJsonThrows: true, meBody: { user: { id: 2, email: EMAIL, role: 'learner' } } })
-  const result = await baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState)
+  const result = await baseline.loginViaRealForm(h.page, h.ctx, h.requestContext, STAGING, STAGING, EMAIL, 'pw', 'scope', h.note, h.guardState, 2)
   assert.equal(result.ok, true)
   assert.equal(result.identityIdMatch, true)
 })
@@ -323,6 +342,10 @@ test('shared runner threads dedicated policy into all four real login contexts',
       const diagnosticNotes = notes.filter(line => line.includes('identityOk='))
       assert.equal(diagnosticNotes.length, 4)
       assert.equal(diagnosticNotes.filter(line => line.includes(`identityOk=${id === 6}`)).length, 4)
+      assert.equal(manifest.captureIdentity.expectedLearnerId, 6)
+      assert.equal(manifest.captureIdentity.learnerClass, 'dedicated-id-6')
+      assert.equal(manifest.captureIdentity.identityVerified, id === 6)
+      assert.equal(manifest.screenshotKind, 'fullPage')
       if (id === 2) {
         const refusals = manifest.captures.filter(c => c.loginDiagnostics)
         assert.equal(refusals.length, 24)
@@ -333,4 +356,63 @@ test('shared runner threads dedicated policy into all four real login contexts',
     if (oldSha === undefined) delete process.env.STAGING_COMMIT_SHA
     else process.env.STAGING_COMMIT_SHA = oldSha
   }
+})
+
+test('shared runner refuses a missing expected learner id before opening any context (regression)', async () => {
+  const oldSha = process.env.STAGING_COMMIT_SHA
+  process.env.STAGING_COMMIT_SHA = 'b'.repeat(40)
+  try {
+    let contexts = 0
+    const records = []
+    const notes = []
+    const browser = {
+      async newContext() { contexts++; throw new Error('must not open a context') },
+      async close() {},
+    }
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chi9-identity-missing-id-'))
+    const ok = await baseline.runVisualBaselineCase({
+      browser, installNetworkGuard: async () => {}, record: (entry) => records.push(entry),
+      note: (line) => notes.push(line), redact: String, baseUrl: STAGING, outDir, target: 'staging',
+      email: EMAIL, password: 'synthetic-password', adminCredentialLoader: () => null,
+    })
+    assert.equal(ok, false)
+    assert.equal(contexts, 0)
+    assert.ok(records.some((entry) => entry.name === 'visual baseline expected learner id' && entry.ok === false))
+    const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'baseline/manifest.json'), 'utf8'))
+    assert.equal(manifest.captures.length, 0)
+    assert.equal(manifest.captureIdentity, null)
+  } finally {
+    if (oldSha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = oldSha
+  }
+})
+
+test('parseExpectedLearnerIdFromEnv: strict canonical positive integer only', () => {
+  assert.deepEqual(baseline.parseExpectedLearnerIdFromEnv('6'), { ok: true, value: 6 })
+  assert.deepEqual(baseline.parseExpectedLearnerIdFromEnv('1'), { ok: true, value: 1 })
+  for (const bad of [undefined, null, '', ' ', '06', '+6', '-6', '6.0', '6e0', '0x6', ' 6', '6 ', 'abc', [6], { value: 6 }, true, '9007199254740992']) {
+    assert.equal(baseline.parseExpectedLearnerIdFromEnv(bad).ok, false, String(bad))
+  }
+})
+
+test('capture identity binding is privacy-safe and derived from successful logins', () => {
+  const binding = baseline.buildCaptureIdentity({ expectedLearnerId: 6, identityVerified: true })
+  assert.deepEqual(binding, {
+    schemaVersion: baseline.CAPTURE_IDENTITY_SCHEMA,
+    expectedLearnerId: 6,
+    learnerClass: 'dedicated-id-6',
+    identityVerified: true,
+  })
+  assert.equal(JSON.stringify(binding).includes(EMAIL), false)
+  assert.equal(baseline.buildCaptureIdentity({ expectedLearnerId: undefined, identityVerified: true }), null)
+  assert.equal(baseline.buildCaptureIdentity({ expectedLearnerId: 6 }).identityVerified, false)
+  const validated = baseline.validateCaptureIdentity(binding, { expectedLearnerId: 6 })
+  assert.equal(validated.ok, true)
+  assert.equal(baseline.validateCaptureIdentity({ ...binding, identityVerified: 'true' }).ok, false)
+  assert.equal(baseline.validateCaptureIdentity({ ...binding, learnerClass: 'other' }).ok, false)
+  assert.equal(baseline.validateCaptureIdentity(binding, { expectedLearnerId: 2 }).ok, false)
+  assert.equal(baseline.validateCaptureIdentity(binding, { email: EMAIL }).ok, true)
+  assert.equal(baseline.extractCaptureIdentity({ captureIdentity: binding }).expectedLearnerId, 6)
+  assert.equal(baseline.extractCaptureIdentity({}), null)
+  assert.equal(baseline.extractCaptureIdentity({ captureIdentity: { ...binding, identityVerified: 'true' } }).invalid, true)
 })

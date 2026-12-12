@@ -923,6 +923,24 @@ async function main() {
     return caseResult
   }
 
+  // CHI-9 visual-baseline is the documented re-baseline entry point. The
+  // dedicated learner id is explicit and strictly parsed; no silent default.
+  // Refuse before the browser is launched (and therefore before any context,
+  // login or navigation) when it is absent or malformed.
+  const vbRequested = getEnv('MODE').trim().toLowerCase() === 'visual-baseline'
+    || getEnv('Q2_ONLY').trim().toLowerCase() === 'visual-baseline'
+  let vbExpectedLearnerId = null
+  if (vbRequested) {
+    const parsed = require('./visual-baseline.cjs').parseExpectedLearnerIdFromEnv(getEnv('EXPECTED_LEARNER_ID'))
+    if (!parsed.ok) {
+      record({ scope: 'visual-baseline', name: 'visual baseline expected learner id', ok: false, detail: `reason=${parsed.reason}` })
+      writeOutputs({ qaMode: 'visual-baseline', summary: { total: results.length, failed: results.filter(isFailure).length, problems: problems.length, blocked: blocked.length, passed: false } })
+      process.exitCode = 2
+      return
+    }
+    vbExpectedLearnerId = parsed.value
+  }
+
   let browser
   try {
     browser = await chromium.launch(chromiumLaunchOptions())
@@ -971,8 +989,6 @@ async function main() {
     // first case after the shared guard: no other case runs, and the default
     // run neither requires nor invokes the module.
     {
-      const vbRequested = getEnv('MODE').trim().toLowerCase() === 'visual-baseline'
-        || getEnv('Q2_ONLY').trim().toLowerCase() === 'visual-baseline'
       if (vbRequested) {
         const { runVisualBaselineCase } = require('./visual-baseline.cjs')
         // The module installs its own last-registered route guard and counts its
@@ -982,6 +998,7 @@ async function main() {
         const vbOk = await runVisualBaselineCase({
           browser, installNetworkGuard, record, note, redact,
           baseUrl, baseOrigin, outDir, target, email, password,
+          expectedLearnerId: vbExpectedLearnerId,
         })
         try { if (browser) await browser.close() } catch {}
         browser = null

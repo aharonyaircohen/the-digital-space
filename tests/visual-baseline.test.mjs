@@ -1136,6 +1136,7 @@ test('a setup failure still produces exactly one failure record per matrix captu
       redact: () => { throw new Error('raw-message redactor must not be used for errors') },
       baseUrl: 'http://localhost:8866', outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      expectedLearnerId: 2,
       adminCredentialLoader: () => ({ ok: false, reason: 'admin-credentials-missing' }),
     })
     assert.equal(ok, false)
@@ -1270,6 +1271,7 @@ test('a successful mocked staging run emits exactly 48 capture records with the 
       redact: () => { throw new Error('redact must not be called for records') },
       baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      expectedLearnerId: 2,
       adminCredentialLoader: () => ({ ok: true, email: TEST_EMAIL, password: 'synthetic-admin-password' }),
     })
     assert.equal(ok, true)
@@ -1399,6 +1401,7 @@ test('a second signed-out newPage failure after first capture keeps 48 unique ce
       redact: () => { throw new Error('redact must not be called for records') },
       baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      expectedLearnerId: 2,
       adminCredentialLoader: () => ({ ok: false, reason: 'admin-credentials-missing' }),
     })
     assert.equal(ok, false)
@@ -1454,6 +1457,7 @@ test('a staging run with no full SHA refuses before any browser context is opene
       redact: () => { throw new Error('unused') },
       baseUrl: STAGING, outDir: testOutDir, target: 'staging',
       email: TEST_EMAIL, password: 'synthetic-password',
+      expectedLearnerId: 2,
     })
     assert.equal(ok, false)
     assert.equal(contexts, 0)

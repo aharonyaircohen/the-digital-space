@@ -14,6 +14,10 @@ const { loadAdminCredentials, loginAdmin, inspectOverviewInPage } = require('./v
 
 const MODE = 'visual-baseline'
 const SCHEMA_VERSION = 1
+// Privacy-safe capture identity binding: an explicit expected learner id and a
+// boolean derived from actual successful learner login diagnostics. No email,
+// name, token or cookie value is ever stored in the binding.
+const CAPTURE_IDENTITY_SCHEMA = 1
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const STORAGE_KEY = 'tdspace-preview-theme'
 const COOKIE_NAME = 'tdspace-theme'
@@ -530,6 +534,7 @@ function buildManifest({
   captures = [],
   gaps = [],
   guard = null,
+  captureIdentity = null,
 } = {}) {
   const copy = (value) => value == null ? null : JSON.parse(JSON.stringify(value))
   return {
@@ -540,6 +545,7 @@ function buildManifest({
     commitShaRequired: commitShaRequired === true,
     commitShaOk: commitShaOk === true,
     screenshotKind: String(screenshotKind),
+    captureIdentity: captureIdentity == null ? null : copy(captureIdentity),
     pages: buildMatrix(),
     gaps: Array.isArray(gaps) ? gaps.map(copy) : [],
     exclusions: EXCLUDED_ROUTES.map((entry) => ({ routeTemplate: entry.routeTemplate, reason: entry.reason })),
@@ -1073,11 +1079,77 @@ function isStagingOrigin(baseOrigin) {
   return String(baseOrigin || '') === STAGING_ORIGIN
 }
 
+// Explicit-only policy: there is no silent default learner id. Every caller of
+// the shared capture/login helpers must name the dedicated learner it expects.
 function normalizeExpectedLearnerId(expectedLearnerId) {
-  if (expectedLearnerId === undefined) return { ok: true, value: 2, explicit: false }
   const value = typeof expectedLearnerId === 'number' ? expectedLearnerId : Number.NaN
   if (!Number.isSafeInteger(value) || value <= 0) return { ok: false, value: null, explicit: true }
   return { ok: true, value, explicit: true }
+}
+
+// Strict parsing for operator-supplied environment/CLI values. Only a canonical
+// positive decimal integer string is accepted (no spaces, signs, hex, exponent,
+// leading zeros, arrays or coerced objects).
+function parseExpectedLearnerIdFromEnv(raw) {
+  if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return { ok: false, reason: 'expected-learner-id-invalid' }
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value) || value <= 0) return { ok: false, reason: 'expected-learner-id-invalid' }
+  return { ok: true, value }
+}
+
+function dedicatedLearnerClass(expectedLearnerId) {
+  return `dedicated-id-${expectedLearnerId}`
+}
+
+function buildCaptureIdentity({ expectedLearnerId, identityVerified } = {}) {
+  const policy = normalizeExpectedLearnerId(expectedLearnerId)
+  if (!policy.ok) return null
+  return {
+    schemaVersion: CAPTURE_IDENTITY_SCHEMA,
+    expectedLearnerId: policy.value,
+    learnerClass: dedicatedLearnerClass(policy.value),
+    identityVerified: identityVerified === true,
+  }
+}
+
+function validateCaptureIdentity(binding, { expectedLearnerId } = {}) {
+  const errors = []
+  if (!binding || typeof binding !== 'object' || Array.isArray(binding)) {
+    return { ok: false, errors: ['capture-identity-missing'], value: null }
+  }
+  const allowed = new Set(['schemaVersion', 'expectedLearnerId', 'learnerClass', 'identityVerified'])
+  for (const key of Object.keys(binding)) if (!allowed.has(key)) errors.push(`capture-identity-unknown-key:${key}`)
+  if (binding.schemaVersion !== CAPTURE_IDENTITY_SCHEMA) errors.push('capture-identity-schema-version')
+  const policy = normalizeExpectedLearnerId(binding.expectedLearnerId)
+  if (!policy.ok) errors.push('capture-identity-expected-learner-id-invalid')
+  if (typeof binding.learnerClass !== 'string' || !binding.learnerClass) errors.push('capture-identity-learner-class-invalid')
+  else if (policy.ok && binding.learnerClass !== dedicatedLearnerClass(policy.value)) errors.push('capture-identity-learner-class-mismatch')
+  if (typeof binding.identityVerified !== 'boolean') errors.push('capture-identity-verified-invalid')
+  if (expectedLearnerId !== undefined) {
+    const expected = normalizeExpectedLearnerId(expectedLearnerId)
+    if (!expected.ok) errors.push('capture-identity-expected-policy-invalid')
+    else if (policy.ok && policy.value !== expected.value) errors.push('capture-identity-learner-id-mismatch')
+  }
+  return {
+    ok: errors.length === 0,
+    errors,
+    value: errors.length === 0 ? {
+      schemaVersion: CAPTURE_IDENTITY_SCHEMA,
+      expectedLearnerId: policy.value,
+      learnerClass: dedicatedLearnerClass(policy.value),
+      identityVerified: binding.identityVerified,
+    } : null,
+  }
+}
+
+// Read the binding from an already authenticated manifest (its raw SHA pins the
+// bytes). Returns null when the manifest predates the binding (legacy baseline).
+function extractCaptureIdentity(manifest) {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return null
+  const binding = manifest.captureIdentity
+  if (binding === undefined) return null
+  const result = validateCaptureIdentity(binding)
+  return result.ok ? result.value : { invalid: true, raw: binding }
 }
 
 function evaluateLoginIdentity(body, expectedEmail, baseOrigin, expectedLearnerId) {
@@ -1102,21 +1174,19 @@ function evaluateLoginIdentity(body, expectedEmail, baseOrigin, expectedLearnerI
       // never coercible arrays, booleans, hex/exponent strings or unsafe IDs.
       const validId = (typeof user.id === 'number' || (typeof user.id === 'string' && /^[1-9]\d*$/.test(user.id)))
         && Number.isSafeInteger(Number(user.id)) && Number(user.id) > 0
-      idMatch = (!policy.explicit || validId) && Number(user.id) === policy.value
+      idMatch = validId && Number(user.id) === policy.value
     }
-    else idMatch = true // localhost/disposable: no staging id constraint
+    else idMatch = true // localhost/disposable: presence only, no staging id constraint
   } else {
-    // Legacy default keeps missing-ID compatibility on staging; an explicit
-    // dedicated policy requires an actual matching response id.
-    idMatch = staging && policy.explicit ? false : null
+    // An explicit dedicated policy always requires an actual matching response
+    // id on staging; a missing id never silently inherits a legacy default.
+    idMatch = staging ? false : null
   }
   let reasonCode = null
   if (!emailMatch) reasonCode = 'identity-email'
   else if (!roleLearner) reasonCode = 'identity-role'
   else if (staging && idMatch === false) reasonCode = 'identity-id'
   const ok = emailMatch && roleLearner && !(staging && idMatch === false)
-  // On staging, a legacy (default) missing id is tolerated for compatibility;
-  // explicit dedicated policies and any present id must match.
   return { source: 'none', emailMatch, roleLearner, idMatch, ok, reasonCode: ok ? null : (reasonCode || 'identity-unverified') }
 }
 
@@ -1156,6 +1226,12 @@ function isKnownRedirectAbortTransient(err, guardState) {
 async function loginViaRealForm(page, ctx, requestContext, baseUrl, baseOrigin, email, password, scope, note, guardState = createGuardState(), expectedLearnerId = undefined) {
   const diagnostics = createLoginDiagnostics()
   try {
+    // Fail closed before any navigation/form interaction when the caller did not
+    // supply an explicit, valid expected learner id.
+    if (!normalizeExpectedLearnerId(expectedLearnerId).ok) {
+      diagnostics.stage = 'identity'
+      throw loginFailure('identity-id', 'identity')
+    }
     await navigateSafely(page, requestContext, baseUrl + '/login?next=/learn', baseOrigin, scope, note)
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
     // The login page renders the Google form before the password form when Google
@@ -1580,6 +1656,7 @@ async function buildCapture({ page, response, entry, expectedEmail, outDir, scre
         bytes: bytes.length,
         width: decoded.width,
         height: decoded.height,
+        fullPage: screenshotKind === 'fullPage',
         distinctColors: decoded.distinctColors,
         sampleCount: decoded.sampleCount,
         ok: decoded.ok,
@@ -1786,6 +1863,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
   let baseOrigin = null
   let screenshotKind = screenshotKindForEnv()
   let commit = { sha: null, source: 'unavailable', required: false, ok: false }
+  let captureIdentity = null
   let manifestWritten = false
 
   const guardTotals = () => {
@@ -1810,6 +1888,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
       captures,
       gaps,
       guard: guardTotals(),
+      captureIdentity,
     }))
     manifestWritten = true
   }
@@ -1834,6 +1913,16 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
   }
 
   try {
+    // No context, login or navigation is created unless the caller names an
+    // explicit, valid dedicated learner id. This is a hard precondition of the
+    // shared capture helper, not a fallback default.
+    const identityPolicy = normalizeExpectedLearnerId(expectedLearnerId)
+    if (!identityPolicy.ok) {
+      record({ scope, name: 'visual baseline expected learner id', ok: false, detail: 'reason=expected-learner-id-invalid' })
+      gaps.push({ pageKey: 'identity', fails: true, reason: 'expected-learner-id-invalid' })
+      writeManifest()
+      return false
+    }
     const check = checkRequest({ target, baseUrl })
     if (!check.ok) {
       record({ scope, name: 'visual baseline isolated request guard', ok: false, detail: `reason=${check.reason}` })
@@ -1999,6 +2088,16 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     const guard = guardTotals()
     captures = attachGuardCounts(withCommitInfo(captures, commit), Object.fromEntries(
       Array.from(guardStates.entries()).map(([owner, state]) => [owner, state.blocked])), ownerByCapture)
+    // Privacy-safe binding: only an explicit id/class plus a boolean derived from
+    // actual successful learner login diagnostics. No email, name, token or cookie.
+    // Only actual login diagnostics decide verification: a failed login writes
+    // identityOk=false and is never treated as verified. Captures that failed for
+    // unrelated reasons carry no login diagnostics and do not assert anything.
+    const loginDiagnostics = captures.map((capture) => capture.loginDiagnostics).filter(Boolean)
+    const identityVerified = loginDiagnostics.length > 0 && loginDiagnostics.every((d) =>
+      d.identityOk === true && d.identityIdMatch === true
+      && d.identityEmailMatch === true && d.identityRoleLearner === true)
+    captureIdentity = buildCaptureIdentity({ expectedLearnerId: identityPolicy.value, identityVerified })
     writeManifest()
     for (const capture of captures) {
       record({
@@ -2029,6 +2128,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
 module.exports = {
   MODE,
   SCHEMA_VERSION,
+  CAPTURE_IDENTITY_SCHEMA,
   STAGING_ORIGIN,
   STORAGE_KEY,
   COOKIE_NAME,
@@ -2082,6 +2182,11 @@ module.exports = {
   noteLoginDiagnostics,
   isStagingOrigin,
   normalizeExpectedLearnerId,
+  parseExpectedLearnerIdFromEnv,
+  dedicatedLearnerClass,
+  buildCaptureIdentity,
+  validateCaptureIdentity,
+  extractCaptureIdentity,
   evaluateLoginIdentity,
   readUsersMeIdentity,
   isKnownRedirectAbortTransient,
