@@ -214,6 +214,7 @@ test('actual Q3 report file, CHI9 file boundaries and manifest/PNG identity stay
     const manifestEnd = visual.indexOf('  const cellKey =', manifestStart)
     vm.runInNewContext(visual.slice(manifestStart, manifestEnd) + ';writeManifest()', {
       fs, path, sanitizer: s, outDir: dir, OUTPUT_DIRNAME: '.', buildManifest: () => manifest,
+      captureIdentity: { schemaVersion: 1, expectedLearnerId: 6, learnerClass: 'dedicated-id-6', identityVerified: true },
       commit: {}, screenshotKind: 'fullPage', captures: [], gaps: [], guardTotals: () => ({}), manifestWritten: false,
     })
     const parsed = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))

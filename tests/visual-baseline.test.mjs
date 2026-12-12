@@ -593,7 +593,7 @@ test('initThemedContext sets extraHTTPHeaders Origin and requestWithSafeRedirect
   // /api/users/me helper must also send matching Origin and pass authorized.
   const meSeen = []
   const meCtx = { get: async (url, options) => { meSeen.push({ url, options }); return fakeGet(url, options) } }
-  const identity = await vb.readUsersMeIdentity(meCtx, baseOrigin, TEST_EMAIL)
+  const identity = await vb.readUsersMeIdentity(meCtx, baseOrigin, TEST_EMAIL, 2)
   assert.equal(identity.ok, true)
   assert.equal(identity.source, 'users-me')
   assert.equal(meSeen.length, 1)
@@ -1068,7 +1068,7 @@ test('login waits for POST, validates cookie+identity, then explicitly navigates
   const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
   const diagnostics = await vb.loginViaRealForm(
     page, ctx, requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state, 2,
   )
   assert.deepEqual(gotoUrls, [STAGING + '/login?next=/learn', STAGING + '/learn'])
   assert.deepEqual(events, [
@@ -1105,7 +1105,7 @@ test('login waits for POST, validates cookie+identity, then explicitly navigates
   let err = null
   try {
     await vb.loginViaRealForm(page, ctx, requestContext, STAGING, STAGING,
-      TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state)
+      TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state, 2)
   } catch (error) { err = error }
   assert.ok(err)
   assert.equal(err.code, 'login-setup:unresolved-login-form')
@@ -1646,7 +1646,7 @@ test('login succeeds when POST 200 and explicit safe GET /learn is 200 even if a
   const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
   const diagnostics = await vb.loginViaRealForm(
     page, ctx, requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state, 2,
   )
   assert.equal(diagnostics.ok, true)
   assert.equal(diagnostics.finalStatus, 200)
@@ -1689,7 +1689,7 @@ test('login recovers once from exact navigation-abort transient after allowed re
   const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
   const diagnostics = await vb.loginViaRealForm(
     page, ctx, requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state,
+    TEST_EMAIL, 'synthetic-password', 'vb:test', (line) => notes.push(line), state, 2,
   )
   assert.equal(diagnostics.ok, true)
   assert.equal(diagnostics.finalStatus, 200)
@@ -1726,7 +1726,7 @@ test('login recovers once from exact navigation-abort transient after allowed re
     state2.redirectAborted = { status: 302, source: '/learn', destination: '/login', allowedDestination: true }
     const ctx2 = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
     const req2 = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
-    await assert.rejects(() => vb.loginViaRealForm(page2, ctx2, req2, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, state2))
+    await assert.rejects(() => vb.loginViaRealForm(page2, ctx2, req2, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, state2, 2))
     assert.equal(learnGotoCount2, 1, `must not retry for ${thrown.name}:${thrown.message}:${String(thrown.code || '')}`)
   }
 
@@ -1751,7 +1751,7 @@ test('login recovers once from exact navigation-abort transient after allowed re
     badState.loginStatus = 200
     const ctx3 = { cookies: async () => [{ name: 'payload-token', value: 'synthetic' }] }
     const req3 = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
-    await assert.rejects(() => vb.loginViaRealForm(page3, ctx3, req3, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, badState))
+    await assert.rejects(() => vb.loginViaRealForm(page3, ctx3, req3, STAGING, STAGING, TEST_EMAIL, 'pw', 'vb:test', () => {}, badState, 2))
     assert.equal(learnGotoCount3, 1, 'must not retry without valid allowed redirect record')
   }
 })
@@ -1779,7 +1779,7 @@ test('login fails when explicit /learn navigation returns non-200 or wrong route
   const requestContext = { get: async () => ({ status: () => 200, ok: () => true, headers: () => ({}) }) }
   await assert.rejects(() => vb.loginViaRealForm(
     makePage(STAGING + '/learn', 503), ctx, requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (line) => notes1.push(line), state1,
+    TEST_EMAIL, 'pw', 'vb:test', (line) => notes1.push(line), state1, 2,
   ), (err) => err.code === 'login-setup:authenticated-page-missing')
   assert.ok(notes1.some((line) => line.includes('stage=authenticated-page') && line.includes('finalStatus=503')))
 
@@ -1788,7 +1788,7 @@ test('login fails when explicit /learn navigation returns non-200 or wrong route
   const state2 = vb.createGuardState(); state2.loginPosts = 1; state2.loginStatus = 200
   await assert.rejects(() => vb.loginViaRealForm(
     makePage(STAGING + '/login', 200), ctx, requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (line) => notes2.push(line), state2,
+    TEST_EMAIL, 'pw', 'vb:test', (line) => notes2.push(line), state2, 2,
   ), (err) => err.code === 'login-setup:authenticated-final-path')
   assert.ok(notes2.some((line) => line.includes('stage=authenticated-page')))
 })
@@ -1815,7 +1815,7 @@ test('login refuses unknown/wrong identity before captures (staging requires kno
   // Wrong email.
   const wrongEmail = make({ user: { email: 'other@example.invalid', role: 'learner', id: 2 } })
   await assert.rejects(() => vb.loginViaRealForm(wrongEmail.page, wrongEmail.ctx, wrongEmail.requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongEmail.notes.push(l), wrongEmail.state),
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongEmail.notes.push(l), wrongEmail.state, 2),
     (err) => err.code === 'login-setup:identity-email')
   assert.ok(wrongEmail.notes.some((l) => l.includes('identityEmailMatch=false')))
   assert.ok(!wrongEmail.gotoUrls.includes(STAGING + '/learn'))
@@ -1823,21 +1823,21 @@ test('login refuses unknown/wrong identity before captures (staging requires kno
   // Wrong role.
   const wrongRole = make({ user: { email: TEST_EMAIL, role: 'admin', id: 2 } })
   await assert.rejects(() => vb.loginViaRealForm(wrongRole.page, wrongRole.ctx, wrongRole.requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongRole.notes.push(l), wrongRole.state),
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongRole.notes.push(l), wrongRole.state, 2),
     (err) => err.code === 'login-setup:identity-role')
   assert.ok(wrongRole.notes.some((l) => l.includes('identityRoleLearner=false')))
 
   // Wrong staging id.
   const wrongId = make({ user: { email: TEST_EMAIL, role: 'learner', id: 999 } })
   await assert.rejects(() => vb.loginViaRealForm(wrongId.page, wrongId.ctx, wrongId.requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongId.notes.push(l), wrongId.state),
+    TEST_EMAIL, 'pw', 'vb:test', (l) => wrongId.notes.push(l), wrongId.state, 2),
     (err) => err.code === 'login-setup:identity-id')
   assert.ok(wrongId.notes.some((l) => l.includes('identityIdMatch=false')))
 
   // Missing identity and /api/users/me unusable.
   const missing = make({ ok: true })
   await assert.rejects(() => vb.loginViaRealForm(missing.page, missing.ctx, missing.requestContext, STAGING, STAGING,
-    TEST_EMAIL, 'pw', 'vb:test', (l) => missing.notes.push(l), missing.state),
+    TEST_EMAIL, 'pw', 'vb:test', (l) => missing.notes.push(l), missing.state, 2),
     (err) => String(err.code).startsWith('login-setup:identity-'))
   assert.ok(missing.notes.some((l) => l.includes('identityOk=false')))
 })

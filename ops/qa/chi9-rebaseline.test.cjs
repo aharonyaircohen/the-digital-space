@@ -267,7 +267,6 @@ for (const [name, prepare] of [
     fs.symlinkSync(real, f.policyPath)
   }],
   ['nonregular target', (f) => { fs.mkdirSync(path.join(f.dir, 'policy-dir')) }],
-  ['non-writable target', (f) => { fs.chmodSync(f.policyPath, 0o400) }],
   ['audit path exists', (f) => { fs.writeFileSync(f.auditPath, 'prior evidence') }],
   ['audit directory missing', (f) => { /* preflight via a nonexistent dir below */ }],
 ]) test(`preflight refuses ${name} and leaves the original policy bytes unchanged`, (t) => {
@@ -291,17 +290,55 @@ for (const [name, prepare] of [
   t.diagnostic(`retained fixture: ${f.dir}`)
 })
 
-test('audit write failure leaves the original policy bytes unchanged', () => {
+test('preflight refuses non-writable target and leaves the original policy bytes unchanged', (t) => {
   const f = makeFixture()
-  const auditDir = path.join(f.dir, 'read-only-audit')
-  fs.mkdirSync(auditDir)
-  fs.chmodSync(auditDir, 0o500)
   const before = fs.readFileSync(f.policyPath, 'utf8')
-  const result = cli.rebaseline(validArgs(f, { audit: path.join(auditDir, 'audit.json') }))
+  // Injected EACCES on the production W_OK check: root-independent, unlike a
+  // chmod 0o400 fixture (root bypasses permission bits).
+  const originalAccessSync = fs.accessSync
+  const permissionError = Object.assign(new Error('permission denied'), { code: 'EACCES' })
+  t.mock.method(fs, 'accessSync', (target, mode) => {
+    if (path.resolve(String(target)) === path.resolve(f.policyPath) && mode === fs.constants.W_OK) throw permissionError
+    return originalAccessSync(target, mode)
+  })
+  let result
+  try {
+    result = cli.rebaseline(validArgs(f))
+  } finally {
+    t.mock.restoreAll()
+  }
   assert.equal(result.ok, false)
+  assert.ok(result.errors.includes('policy-not-writable'), JSON.stringify(result.errors))
   assert.equal(fs.readFileSync(f.policyPath, 'utf8'), before)
-  assert.equal(fs.existsSync(path.join(auditDir, 'audit.json')), false)
-  fs.chmodSync(auditDir, 0o700)
+  assert.equal(fs.existsSync(f.auditPath), false)
+  t.diagnostic(`retained fixture: ${f.dir}`)
+})
+
+test('audit write failure leaves the original policy bytes unchanged', (t) => {
+  const f = makeFixture()
+  const auditDir = path.join(f.dir, 'audit-output')
+  fs.mkdirSync(auditDir)
+  const auditPath = path.join(auditDir, 'audit.json')
+  const before = fs.readFileSync(f.policyPath, 'utf8')
+  // Injected EACCES on the production audit open: root-independent, unlike a
+  // chmod 0o500 directory fixture (root bypasses permission bits).
+  const originalOpenSync = fs.openSync
+  const permissionError = Object.assign(new Error('permission denied'), { code: 'EACCES' })
+  t.mock.method(fs, 'openSync', (target, flags, mode) => {
+    if (path.resolve(String(target)) === path.resolve(auditPath) && flags === 'wx') throw permissionError
+    return originalOpenSync(target, flags, mode)
+  })
+  let result
+  try {
+    result = cli.rebaseline(validArgs(f, { audit: auditPath }))
+  } finally {
+    t.mock.restoreAll()
+  }
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.errors, ['audit-write-failed:EACCES'])
+  assert.equal(fs.readFileSync(f.policyPath, 'utf8'), before)
+  assert.equal(fs.existsSync(auditPath), false)
+  t.diagnostic(`retained fixture: ${f.dir}`)
 })
 
 test('atomic write failure after temp creation retains the temporary file and leaves the target unchanged', () => {
