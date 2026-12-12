@@ -49,6 +49,8 @@ function hasFooterText(text) {
 
 // Q2-C / MODE=menu-focus: self-contained helper (no new packages, no app changes).
 const { Q2C_runMenuFocusCase } = require('./q2-menu-focus.cjs')
+// Q2 / MODE=theme-toggle: signed-out read-only theme radiogroup QA (no login/writes).
+const { Q2T_MODE, Q2T_runThemeToggleCase } = require('./q2-theme-toggle.cjs')
 function evaluateConsentCheck({ status, hasSafety, hasFooter, hasClosedNotice }) {
   // Closed registration replaces the safety notice with the closed notice.
   // A 200 GET and the footer are required in both states; non-200 always fails.
@@ -1014,6 +1016,44 @@ async function main() {
       }
     }
     // ----- end CHI-9 visual baseline registration -----
+
+    // ----- Q2 theme-toggle (MODE=theme-toggle) scoped registration -----
+    // Runs in the normal staging flow (and records a staging-only skip on prod);
+    // isolated MODE/Q2_ONLY=theme-toggle runs ONLY this case and exits with its
+    // result before lesson-names, signed-out health, signed-in or any other case.
+    {
+      const q2tOnly = getEnv('Q2_ONLY').trim().toLowerCase()
+      const q2tModeName = getEnv('MODE').trim().toLowerCase()
+      const q2tIsolated = q2tOnly === Q2T_MODE || q2tModeName === Q2T_MODE
+      if ((!q2tOnly && !q2tModeName) || q2tIsolated) {
+        let q2tOk = false
+        try {
+          // No screenshot callback: this case persists only masked bytes via
+          // captureMaskedScreenshot (visual-baseline-masking.cjs) itself.
+          q2tOk = await Q2T_runThemeToggleCase({
+            browser, installNetworkGuard, record, note, redact,
+            baseUrl, outDir, target, isolated: q2tIsolated,
+          })
+        } catch (err) {
+          record({ scope: 'theme-toggle', name: 'theme-toggle case', ok: false, detail: 'reason=case-exception' })
+        }
+        if (q2tIsolated) {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          const q2tFailed = results.filter(isFailure).length
+          const q2tPassed = q2tOk === true && q2tFailed === 0 && problems.length === 0
+          note(`SUMMARY Q2_ONLY=${Q2T_MODE}: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
+          writeOutputs({
+            q2Mode: Q2T_MODE,
+            q2Only: Q2T_MODE,
+            summary: { total: results.length, failed: q2tFailed, problems: problems.length, blocked: blocked.length, passed: q2tPassed },
+          })
+          process.exitCode = q2tPassed ? 0 : 2
+          return
+        }
+      }
+    }
+    // ----- end Q2 theme-toggle registration -----
 
     // ----- Q2 lesson names (delimited) -----
     {
