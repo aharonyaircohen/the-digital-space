@@ -51,3 +51,11 @@ Uses only the supplied loopback URL (default is `http://127.0.0.1:3100` if you p
 ## QA runner
 
 Repository source is `ops/qa/post-deploy-qa.cjs` + `ops/qa/README.md`. Installing the updated runner/README into the existing `/srv/ops/qa` after merge is required (see README); this repo task does not touch the installed VPS copy. The old runner `selectOption` on the removed native select is incompatible with the radiogroup UI.
+
+Installed-runner acceptance case (`ops/qa/q2-theme-toggle.cjs`, signed-out and read-only; no login, writes, or form submission):
+
+```bash
+MODE=theme-toggle Q2_ONLY=theme-toggle /srv/ops/qa/post-deploy-qa staging
+```
+
+Isolated mode runs only this case at 390x844 and 1280x800 and exits with its result before the other QA cases; a normal staging run also includes it, and prod records a staging-only skip. It covers OS defaults and live tracking, explicit opposite-OS persistence across landing→login navigation and reload, cookie-over-quoted-legacy migration, explicit-system tracking, first-paint samples (including a Next-JS-blocked context that keeps CSS/fonts), and real keyboard Tab/Shift+Tab, RTL arrows/Home/End and Enter/Space activation with focus-ring visibility/contrast. Only the exact staging origin or an HTTP loopback is allowed. Offline coverage: `tests/theme-toggle-polish.test.mjs` and `tests/theme-qa-runner-contract.test.mjs` (run by `npm run test:unit`; the latter also invokes `node --test ops/qa/q2-theme-toggle.test.cjs`).

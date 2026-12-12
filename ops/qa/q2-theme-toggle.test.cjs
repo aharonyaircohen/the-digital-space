@@ -1,0 +1,468 @@
+'use strict'
+// Offline mock tests for the theme-toggle QA case. Synthetic state only:
+// a fake browser/page drives the real module orchestration and the real
+// exported evaluators (no second implementation of the expected logic).
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const q2t = require('./q2-theme-toggle.cjs')
+const helper = require('./theme-icon-only.cjs')
+
+const STAGING = 'https://course-hub-private-preview.onrender.com'
+
+// ---------- pure evaluator contracts ----------
+
+test('origin guard accepts only exact staging or http loopback', () => {
+  assert.equal(q2t.Q2T_allowedOrigin(`${STAGING}/login`), STAGING)
+  assert.equal(q2t.Q2T_allowedOrigin('http://localhost:3000'), 'http://localhost:3000')
+  assert.equal(q2t.Q2T_allowedOrigin('http://127.0.0.1:3000'), 'http://127.0.0.1:3000')
+  for (const bad of [
+    'https://gameofcreation.tech',
+    'https://other.onrender.com',
+    'https://localhost:3000',
+    'http://user@localhost:3000',
+    'not-a-url',
+  ]) {
+    assert.throws(() => q2t.Q2T_allowedOrigin(bad), /origin/, `refused ${bad}`)
+  }
+})
+
+test('request guard is same-origin GET-only and blocks forbidden courses', () => {
+  assert.equal(q2t.Q2T_isAllowedRequest(`${STAGING}/login`, 'GET', STAGING), true)
+  assert.equal(q2t.Q2T_isAllowedRequest(`${STAGING}/login`, 'POST', STAGING), false)
+  assert.equal(q2t.Q2T_isAllowedRequest(`${STAGING}/login`, 'DELETE', STAGING), false)
+  assert.equal(q2t.Q2T_isAllowedRequest('https://evil.example/login', 'GET', STAGING), false)
+  assert.equal(q2t.Q2T_isForbiddenPath('/learn/17530'), true)
+  assert.equal(q2t.Q2T_isForbiddenPath('/learn/17532/4'), true)
+  assert.equal(q2t.Q2T_isForbiddenPath('/learn/2'), true)
+  assert.equal(q2t.Q2T_isForbiddenPath('/learn/20'), false)
+  assert.equal(q2t.Q2T_isAllowedRequest(`${STAGING}/learn/2`, 'GET', STAGING), false)
+})
+
+test('keyboard mapping wraps in RTL order', () => {
+  assert.equal(q2t.Q2T_expectedAfterKey('system', 'ArrowLeft'), 'light')
+  assert.equal(q2t.Q2T_expectedAfterKey('light', 'ArrowRight'), 'system')
+  assert.equal(q2t.Q2T_expectedAfterKey('system', 'ArrowDown'), 'light')
+  assert.equal(q2t.Q2T_expectedAfterKey('system', 'ArrowUp'), 'dark')
+  assert.equal(q2t.Q2T_expectedAfterKey('dark', 'ArrowLeft'), 'system')
+  assert.equal(q2t.Q2T_expectedAfterKey('dark', 'End'), 'dark')
+  assert.equal(q2t.Q2T_expectedAfterKey('dark', 'Home'), 'system')
+  assert.equal(q2t.Q2T_expectedAfterKey('dark', 'Enter'), null)
+})
+
+test('contrast ratio parses rgb/hex and rejects junk', () => {
+  assert.equal(q2t.Q2T_contrastRatio('#000000', '#ffffff'), 21)
+  assert.equal(q2t.Q2T_contrastRatio('rgb(10, 20, 30)', 'rgb(10,20,30)'), 1)
+  assert.equal(q2t.Q2T_contrastRatio('nope', '#ffffff'), null)
+})
+
+test('paint evaluator distinguishes missing frame, pre-root frame and wrong frame', () => {
+  const good = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' })
+  assert.equal(q2t.Q2T_evaluatePaint([good('first-frame'), good('domcontentloaded')], 'dark', true).ok, true)
+
+  const missing = q2t.Q2T_evaluatePaint([good('domcontentloaded')], 'dark', true)
+  assert.equal(missing.ok, false)
+  assert.ok(missing.problems.includes('paint-missing-first-frame'))
+
+  const preRoot = { phase: 'first-frame', hasRoot: false, hasBody: false, dark: false, light: false, cs: '' }
+  const withPreRoot = q2t.Q2T_evaluatePaint([preRoot, good('domcontentloaded')], 'dark', true)
+  assert.equal(withPreRoot.ok, true, 'root-not-yet-created with no visible body is not a wrong-theme frame')
+
+  const bodyWrong = { phase: 'first-frame', hasRoot: false, hasBody: true, dark: false, light: false, cs: '' }
+  const wrong = q2t.Q2T_evaluatePaint([bodyWrong, good('domcontentloaded')], 'dark', true)
+  assert.equal(wrong.ok, false)
+  assert.ok(wrong.problems.includes('paint-first-frame-wrong'))
+
+  const wrongDcl = { ...good('domcontentloaded'), dark: false, light: true, cs: 'light' }
+  assert.ok(q2t.Q2T_evaluatePaint([good('first-frame'), wrongDcl], 'dark', true).problems.includes('paint-domcontentloaded-wrong'))
+  assert.ok(q2t.Q2T_evaluatePaint([good('first-frame')], 'dark', false).problems.includes('paint-head-order'))
+})
+
+// ---------- fake browser ----------
+
+class FakeLocator {
+  constructor(page, selector) { this.page = page; this.selector = selector }
+  first() { return this }
+  modeFromSelector() {
+    const modeMatch = this.selector.match(/data-theme-mode="(\w+)"/)
+    if (modeMatch) return modeMatch[1]
+    if (this.selector.includes('aria-checked="true"')) return this.page.state.mode
+    return null
+  }
+  async waitFor() {
+    if (this.page.scenario.missingControl) throw new Error('locator timeout')
+  }
+  async focus() {
+    await this.focusMode(this.modeFromSelector())
+  }
+  async focusMode(mode) {
+    if (mode) this.page.state.focusMode = mode
+  }
+  async click() {
+    const mode = this.modeFromSelector()
+    if (mode && this.page.scenario.clickWorks !== false) {
+      const s = this.page.state
+      s.mode = mode; s.stored = mode; s.cookie = mode; s.focusMode = mode
+    }
+  }
+}
+
+class FakePage {
+  constructor(ctx) {
+    this.ctx = ctx
+    this.scenario = ctx.scenario
+    this.state = null
+    this.url = 'about:blank'
+    this.samples = []
+    this.keyboardLog = []
+    this.mediaLog = []
+    this.closed = false
+    this.paintGenerated = false
+  }
+
+  ensureState() {
+    if (this.state) return
+    const os = this.ctx.colorScheme
+    const cookieMode = this.ctx.cookies['tdspace-theme'] || null
+    let seedMode = null
+    if (this.ctx.seedInitArg) seedMode = this.ctx.seedInitArg.replace(/"/g, '')
+    const mode = cookieMode || seedMode || 'system'
+    const explicit = mode !== 'system'
+    this.state = {
+      os,
+      mode,
+      stored: explicit ? mode : null,
+      cookie: explicit ? mode : null,
+      focusMode: null,
+    }
+  }
+
+  effective() {
+    this.ensureState()
+    return this.state.mode === 'system' ? this.state.os : this.state.mode
+  }
+
+  sample(phase, eff) {
+    return { phase, hasRoot: true, hasBody: true, dark: eff === 'dark', light: eff === 'light', cs: eff }
+  }
+
+  generatePaint() {
+    if (this.paintGenerated) return
+    this.paintGenerated = true
+    const eff = this.effective()
+    const opposite = eff === 'dark' ? 'light' : 'dark'
+    if (this.scenario.paintMode === 'missing-first') {
+      this.samples = [this.sample('domcontentloaded', eff)]
+    } else if (this.scenario.paintMode === 'wrong-first') {
+      this.samples = [this.sample('first-frame', opposite), this.sample('domcontentloaded', eff)]
+    } else if (this.scenario.paintMode === 'wrong-dcl') {
+      this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', opposite)]
+    } else {
+      this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', eff)]
+    }
+  }
+
+  async goto(url) {
+    if (this.scenario.gotoThrows) throw new Error('navigation exploded')
+    this.url = url
+    this.ensureState()
+    this.generatePaint()
+    // Paint-blocked contexts register a second route handler; drive it with a
+    // synthetic Next JS request so its blocked counter/path is really exercised.
+    if (this.ctx.routes.length > 1) {
+      const handler = this.ctx.routes[this.ctx.routes.length - 1].handler
+      const origin = new URL(url).origin
+      await handler({
+        request: () => ({ url: () => `${origin}/_next/static/chunk.js`, method: () => 'GET' }),
+        abort: async () => {},
+        fallback: async () => {},
+        continue: async () => {},
+      })
+    }
+    const statusCode = this.scenario.status ?? 200
+    return { status: () => statusCode }
+  }
+
+  async reload() { return { status: () => 200 } }
+  async waitForLoadState() {}
+  async waitForTimeout() {}
+  async emulateMedia({ colorScheme }) {
+    this.ensureState()
+    this.state.os = colorScheme
+    this.mediaLog.push(colorScheme)
+  }
+  async waitForFunction() {
+    if (this.scenario.missingControl) throw new Error('wait timeout')
+  }
+
+  snapshot() {
+    this.ensureState()
+    const s = this.state
+    const eff = this.effective()
+    return {
+      attr: this.scenario.snapshotAttr ?? eff,
+      stored: this.scenario.snapshotStored !== undefined ? this.scenario.snapshotStored : s.stored,
+      cookie: this.scenario.snapshotCookie !== undefined ? this.scenario.snapshotCookie : s.cookie,
+      groups: [{
+        radios: helper.MODES.map((mode) => ({
+          mode,
+          checked: mode === s.mode,
+          ariaLabel: (this.scenario.ariaLabelOverride && this.scenario.ariaLabelOverride[mode])
+            ?? helper.expectedName(mode, s.mode),
+          title: helper.LABELS[mode],
+          text: '',
+          width: this.scenario.radioWidth ?? 52,
+          height: this.scenario.radioHeight ?? 52,
+          visible: true,
+          disabled: !!this.scenario.disabled,
+        })),
+      }],
+    }
+  }
+
+  focusState() {
+    this.ensureState()
+    const s = this.state
+    const inside = !!(s.focusMode && s.focusMode !== 'outside')
+    return {
+      insideGroup: inside,
+      activeMode: inside ? s.focusMode : null,
+      checkedMode: s.mode,
+      tabStops: helper.MODES.map((mode) => ({ mode, tabIndex: mode === s.mode ? 0 : -1 })),
+      focusVisible: this.scenario.focusVisible ?? inside,
+      outlineStyle: this.scenario.outlineStyle ?? 'solid',
+      outlineWidth: this.scenario.outlineWidth ?? 3,
+      outlineColor: this.scenario.outlineColor ?? (this.effective() === 'dark' ? 'rgb(241, 184, 117)' : 'rgb(140, 72, 43)'),
+      surfaceColor: this.scenario.surfaceColor ?? (this.effective() === 'dark' ? 'rgb(20, 35, 29)' : 'rgb(239, 233, 219)'),
+      groupCount: 1,
+    }
+  }
+
+  async evaluate(fn, arg) {
+    this.ensureState()
+    switch (fn && fn.name) {
+      case 'Q2T_probeNative': {
+        const eff = this.effective()
+        return { inline: eff, computed: eff, osDark: this.state.os === 'dark' }
+      }
+      case 'Q2T_probeStored': {
+        const eff = this.effective()
+        return { attr: eff, inline: eff, computed: eff, stored: this.state.stored, cookie: this.state.cookie }
+      }
+      case 'Q2T_probeFocus':
+        return this.focusState()
+      case 'Q2T_probePaint':
+        return { samples: this.samples, headBeforeBody: this.scenario.headBeforeBody ?? true }
+      case 'Q2T_captureHydrated':
+        this.samples.push(this.sample('hydrated', this.effective()))
+        return this.samples
+      default:
+        if (arg && arg.storageKey) return this.snapshot()
+        throw new Error(`unexpected evaluate ${fn && fn.name}`)
+    }
+  }
+
+  keyboard = {
+    press: async (key) => {
+      this.ensureState()
+      this.keyboardLog.push(key)
+      const s = this.state
+      const sc = this.scenario
+      if (key === 'Tab') {
+        if (s.focusMode && s.focusMode !== 'outside') s.focusMode = 'outside'
+        else if (sc.tabReentry !== false) s.focusMode = s.mode
+      } else if (key === 'Shift+Tab') {
+        if (s.focusMode && s.focusMode !== 'outside') s.focusMode = 'outside'
+      } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) {
+        const from = helper.MODES.includes(s.focusMode) ? s.focusMode : s.mode
+        const next = q2t.Q2T_expectedAfterKey(from, key)
+        if (next) {
+          s.focusMode = next
+          if (sc.arrowsSelect !== false) { s.mode = next; s.stored = next; s.cookie = next }
+        }
+      } else if (key === 'Enter') {
+        if (helper.MODES.includes(s.focusMode) && sc.enterWorks !== false) {
+          s.mode = s.focusMode; s.stored = s.mode; s.cookie = s.mode
+        }
+      } else if (key === 'Space') {
+        if (helper.MODES.includes(s.focusMode) && sc.spaceWorks !== false) {
+          s.mode = s.focusMode; s.stored = s.mode; s.cookie = s.mode
+        }
+      }
+    },
+  }
+
+  locator(selector) { return new FakeLocator(this, selector) }
+  async close() { this.closed = true }
+}
+
+class FakeContext {
+  constructor(browser, opts) {
+    this.browser = browser
+    this.opts = opts
+    this.colorScheme = opts.colorScheme
+    this.scenario = browser.scenarioFactory(browser.created)
+    this.cookies = {}
+    this.seedInitArg = null
+    this.routes = []
+    this.guardScope = null
+    this.pages = []
+    this.closeCalls = 0
+  }
+  async addInitScript(fn, arg) {
+    if (typeof arg === 'string') this.seedInitArg = arg
+  }
+  async addCookies(cookies) {
+    for (const c of cookies) this.cookies[c.name] = c.value
+  }
+  async route(pattern, handler) { this.routes.push({ pattern, handler }) }
+  async newPage() {
+    const page = new FakePage(this)
+    this.pages.push(page)
+    return page
+  }
+  async close() { this.closeCalls += 1 }
+}
+
+class FakeBrowser {
+  constructor(scenarioFactory) {
+    this.scenarioFactory = scenarioFactory
+    this.created = 0
+    this.contexts = []
+  }
+  async newContext(opts) {
+    const ctx = new FakeContext(this, opts)
+    this.created += 1
+    this.contexts.push(ctx)
+    return ctx
+  }
+}
+
+async function runHarness(scenarioFactory, overrides = {}) {
+  const records = []
+  const shots = []
+  const browser = new FakeBrowser(scenarioFactory)
+  const ok = await q2t.Q2T_runThemeToggleCase({
+    browser,
+    installNetworkGuard: async (ctx, scope) => { ctx.guardScope = scope },
+    record: (entry) => records.push(entry),
+    note: () => {},
+    screenshot: async (page, filePath) => { shots.push(filePath); return filePath },
+    redact: String,
+    baseUrl: overrides.baseUrl ?? STAGING,
+    outDir: '/unused-out',
+    target: overrides.target ?? 'staging',
+    isolated: overrides.isolated ?? true,
+  })
+  return { ok, records, shots, browser }
+}
+
+const goodFactory = () => ({})
+
+test('lifecycle: full good run passes, closes everything, uses real keys and screenshots', async () => {
+  const { ok, records, shots, browser } = await runHarness(goodFactory)
+  assert.equal(ok, true, JSON.stringify(records.filter((r) => !r.ok)))
+  assert.ok(records.length >= 12, `records=${records.length}`)
+  assert.ok(records.every((r) => r.ok))
+  assert.equal(browser.created, 12)
+  for (const ctx of browser.contexts) {
+    assert.ok(ctx.closeCalls >= 1, 'context closed in finally')
+    assert.equal(ctx.opts.serviceWorkers, 'block')
+    for (const page of ctx.pages) assert.equal(page.closed, true, 'page closed')
+  }
+  const widths = new Set(browser.contexts.map((c) => c.opts.viewport.width))
+  assert.deepEqual([...widths].sort((a, b) => a - b), [390, 1280])
+  assert.ok(shots.some((s) => s.includes('q2t-390-') && s.includes('focus')))
+  assert.ok(shots.some((s) => s.includes('q2t-1280-') && s.includes('dark')))
+  const firstMainPage = browser.contexts[0].pages[0]
+  for (const key of ['Tab', 'Shift+Tab', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', 'Space']) {
+    assert.ok(firstMainPage.keyboardLog.includes(key), `pressed ${key}`)
+  }
+  assert.ok(firstMainPage.mediaLog.includes('dark'), 'OS flip recorded')
+})
+
+test('read-only route handler aborts writes, foreign origins and forbidden courses', async () => {
+  const { browser } = await runHarness(goodFactory)
+  const handler = browser.contexts[0].routes[0].handler
+  const decide = async (url, method) => {
+    let action = null
+    await handler({
+      request: () => ({ url: () => url, method: () => method }),
+      abort: async () => { action = 'abort' },
+      fallback: async () => { action = 'fallback' },
+      continue: async () => { action = 'continue' },
+    })
+    return action
+  }
+  assert.equal(await decide(`${STAGING}/login`, 'GET'), 'fallback')
+  assert.equal(await decide(`${STAGING}/login`, 'POST'), 'abort')
+  assert.equal(await decide('https://evil.example/x', 'GET'), 'abort')
+  assert.equal(await decide(`${STAGING}/learn/17530`, 'GET'), 'abort')
+})
+
+const failureCases = [
+  ['wrong first-frame paint', { paintMode: 'wrong-first' }, 'paint-first-frame-wrong'],
+  ['missing first frame', { paintMode: 'missing-first' }, 'paint-missing-first-frame'],
+  ['persisted store mismatch', { snapshotStored: 'dark' }, 'snapshot-mismatch'],
+  ['bad aria name', { ariaLabelOverride: { light: 'wrong name' } }, 'snapshot-mismatch'],
+  ['target too small', { radioWidth: 40, radioHeight: 40 }, 'snapshot-mismatch'],
+  ['invisible focus outline', { outlineStyle: 'none', outlineWidth: 0 }, 'focus-outline'],
+  ['focus not visible', { focusVisible: false, outlineStyle: 'none' }, 'focus-visible'],
+  ['Enter does not select', { enterWorks: false }, 'activation-enter'],
+  ['Space does not select', { spaceWorks: false }, 'activation-space'],
+  ['missing control', { missingControl: true }, 'control-timeout'],
+]
+
+for (const [label, mutation, reason] of failureCases) {
+  test(`lifecycle failure: ${label} fails closed with ${reason} and cleanup`, async () => {
+    const { ok, records, browser } = await runHarness(() => ({ ...mutation }))
+    assert.equal(ok, false)
+    assert.ok(records.some((r) => !r.ok && r.detail.includes(`reason=${reason}`)),
+      `${label}: expected reason=${reason}, got ${JSON.stringify(records.filter((r) => !r.ok).map((r) => r.detail))}`)
+    for (const ctx of browser.contexts) assert.ok(ctx.closeCalls >= 1, 'context closed after failure')
+  })
+}
+
+test('prod and bad origins are refused before any context in isolated mode', async () => {
+  const prod = await runHarness(goodFactory, { target: 'prod' })
+  assert.equal(prod.ok, false)
+  assert.equal(prod.browser.created, 0)
+  assert.ok(prod.records[0].detail.includes('target-not-staging'))
+
+  const badOrigin = await runHarness(goodFactory, { baseUrl: 'https://gameofcreation.tech' })
+  assert.equal(badOrigin.ok, false)
+  assert.equal(badOrigin.browser.created, 0)
+  assert.ok(badOrigin.records[0].detail.includes('origin-denied'))
+
+  const normalProd = await runHarness(goodFactory, { target: 'prod', isolated: false })
+  assert.equal(normalProd.ok, true)
+  assert.equal(normalProd.browser.created, 0)
+  assert.ok(normalProd.records[0].detail.includes('staging only'))
+})
+
+test('snapshot evaluator rejects wrong native scheme and implicit persistence', () => {
+  const radios = (mode) => helper.MODES.map((m) => ({
+    mode: m, checked: m === mode, ariaLabel: helper.expectedName(m, mode),
+    title: helper.LABELS[m], text: '', width: 52, height: 52, visible: true, disabled: false,
+  }))
+  const base = { attr: 'light', stored: null, cookie: null, groups: [{ radios: radios('system') }], native: { inline: 'light', computed: 'light' } }
+  const okImplicit = q2t.Q2T_evaluateSnapshot(base, { mode: 'system', systemEffective: 'light', explicit: false })
+  assert.equal(okImplicit.ok, true, JSON.stringify(okImplicit.problems))
+  const persisted = q2t.Q2T_evaluateSnapshot({ ...base, stored: 'light' }, { mode: 'system', systemEffective: 'light', explicit: false })
+  assert.equal(persisted.ok, false)
+  const badNative = q2t.Q2T_evaluateSnapshot({ ...base, native: { inline: 'dark', computed: 'dark' } }, { mode: 'system', systemEffective: 'light', explicit: false })
+  assert.equal(badNative.ok, false)
+  assert.equal(badNative.reasonCode, 'native-scheme-mismatch')
+})
+
+test('focus evaluator rejects lost focus and low ring contrast', () => {
+  const good = {
+    insideGroup: true, activeMode: 'system', checkedMode: 'system',
+    tabStops: [{ mode: 'system', tabIndex: 0 }, { mode: 'light', tabIndex: -1 }, { mode: 'dark', tabIndex: -1 }],
+    focusVisible: true, outlineStyle: 'solid', outlineWidth: 3,
+    outlineColor: 'rgb(140, 72, 43)', surfaceColor: 'rgb(239, 233, 219)',
+  }
+  assert.equal(q2t.Q2T_evaluateFocus(good).ok, true)
+  assert.ok(q2t.Q2T_evaluateFocus({ ...good, insideGroup: false, activeMode: null }).problems.includes('focus-lost'))
+  const low = q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(239, 233, 219)' })
+  assert.ok(low.problems.includes('focus-contrast'), JSON.stringify(low))
+})
