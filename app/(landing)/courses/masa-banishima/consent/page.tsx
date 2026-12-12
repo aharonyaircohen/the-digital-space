@@ -1,4 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
+import {headers} from 'next/headers'
+import {redirect} from 'next/navigation'
+import {getPayload} from 'payload'
+import config from '../../../../../payload.config'
+import {googleConfig, googleRegistrationPath} from '../../../../../auth/google-config'
 import type {Metadata} from 'next'
 import {marketingOptInWording} from '../../../../../landing/marketing-opt-in'
 import {consentSubmitPath, isRegistrationOpen, landingAsset, landingPath, landingPriceLabel, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
@@ -41,6 +46,15 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
       </div></footer>
     </>
   }
+  let learnerEmail: string | undefined
+  if (googleConfig()) {
+    const payload = await getPayload({config})
+    const {user} = await payload.auth({headers: await headers()})
+    if (!user || user.role !== 'learner' || user.disabled) {
+      redirect('/login?' + new URLSearchParams({next: googleRegistrationPath}))
+    }
+    learnerEmail = user.email
+  }
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <link rel="stylesheet" href={landingAsset('consent.css')} />
@@ -77,7 +91,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
             <input type="text" name="lastName" autoComplete="family-name" required maxLength={80} />
           </label>
           <label>אימייל
-            <input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160} />
+            <input type="email" name="email" defaultValue={learnerEmail} autoComplete="email" dir="ltr" required maxLength={160} />
           </label>
           <label>טלפון <span className="consent-optional">(רשות)</span>
             <input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30} />

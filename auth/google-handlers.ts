@@ -1,5 +1,5 @@
 import type { JWTPayload } from 'jose'
-import { googleCallbackPath, learnerReturn, type GoogleConfig } from './google-config.ts'
+import { googleCallbackPath, googleRegistrationPath, learnerReturn, type GoogleConfig } from './google-config.ts'
 import {
   attemptLifetime,
   deniedLifetime,
@@ -15,6 +15,7 @@ import {
   sessionLifetime,
   signDeniedValue,
 } from './google-tokens.ts'
+import { isRegistrationOpen } from '../landing/site.ts'
 import type { Identity } from './learner-identity.ts'
 import { maskEmail } from '../app/(learner)/_components/auth-notices.ts'
 
@@ -23,6 +24,7 @@ type Store = {
   consumeAttempt(browser: string, state: string): Promise<{ next: string; previousHash: string | null } | null>
   signIn(identity: Identity, previousHash: string | null): Promise<{ reason: string } | { id: number; session: string }>
   revoke(session: string | null): Promise<void>
+  canReadAnyCourse(id: number): Promise<boolean>
   canReadCourse(id: number, course: number): Promise<boolean>
 }
 type Dependencies = {
@@ -105,8 +107,11 @@ export function buildGoogleHandlers(deps: Dependencies) {
         const maskedEmail = email ? maskEmail(email) : null
         const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash)
         if ('reason' in learner) return fail(learner.reason, 'google_denied', maskedEmail)
-        const next = learnerReturn(attempt.next)
-        const canAccess = next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
+        let next = learnerReturn(attempt.next)
+        if (next === '/learn' && isRegistrationOpen() && !await db.canReadAnyCourse(learner.id)) {
+          next = googleRegistrationPath
+        }
+        const canAccess = next === googleRegistrationPath || next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
         deps.audit(canAccess ? 'login_ok' : 'login_no_access', req)
         return redirect(cfg.origin + (canAccess ? next : '/learn?notice=no_access'), [
           expiredAttempt, secureCookie(googleSessionCookie, learner.session, sessionLifetime),
