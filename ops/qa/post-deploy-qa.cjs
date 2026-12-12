@@ -1028,8 +1028,10 @@ async function main() {
       if ((!q2tOnly && !q2tModeName) || q2tIsolated) {
         let q2tOk = false
         try {
+          // No screenshot callback: this case persists only masked bytes via
+          // captureMaskedScreenshot (visual-baseline-masking.cjs) itself.
           q2tOk = await Q2T_runThemeToggleCase({
-            browser, installNetworkGuard, record, note, redact, screenshot,
+            browser, installNetworkGuard, record, note, redact,
             baseUrl, outDir, target, isolated: q2tIsolated,
           })
         } catch (err) {

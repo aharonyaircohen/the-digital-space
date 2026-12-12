@@ -160,6 +160,38 @@ test('paint sequences: good, missing frames, pre-root, body-visible wrong, hydra
     .problems.includes('paint-head-order'))
 })
 
+test('paint sequences: any wrong intermediate, duplicate or late frame fails', () => {
+  const good = (phase, eff = 'light') => ({
+    phase, hasRoot: true, hasBody: true, dark: eff === 'dark', light: eff === 'light', cs: eff,
+  })
+  const wrongDark = (phase) => ({
+    phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark',
+  })
+  // Transient wrong-theme frame between two correct checkpoints.
+  const transient = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), wrongDark('frame'), good('frame'), good('domcontentloaded'), good('hydrated')],
+    'light', true)
+  assert.equal(transient.ok, false)
+  assert.ok(transient.problems.includes('paint-frame-wrong'), JSON.stringify(transient))
+
+  // A second sample reusing an already-seen phase is still a frame.
+  const duplicate = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), wrongDark('first-frame'), good('domcontentloaded')], 'light', true)
+  assert.equal(duplicate.ok, false)
+  assert.ok(duplicate.problems.includes('paint-first-frame-wrong'))
+
+  // Wrong frame after the hydrated checkpoint is still observed.
+  const late = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), good('domcontentloaded'), good('hydrated'), wrongDark('frame')], 'light', true)
+  assert.equal(late.ok, false)
+  assert.ok(late.problems.includes('paint-frame-wrong'))
+
+  // Continuous correct frames pass.
+  assert.equal(q2t.Q2T_evaluatePaint(
+    [good('first-frame'), good('frame'), good('frame'), good('domcontentloaded'), good('hydrated')],
+    'light', true).ok, true)
+})
+
 test('focus evaluator: good ring passes; lost focus, bad tabstop, thin/invisible/low-contrast ring fail', () => {
   const good = {
     insideGroup: true, activeMode: 'dark', checkedMode: 'dark',
@@ -184,6 +216,21 @@ test('focus evaluator: good ring passes; lost focus, bad tabstop, thin/invisible
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineStyle: 'none' }).problems.includes('focus-outline'))
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(20, 35, 29)' }).problems.includes('focus-contrast'))
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'currentColor' }).problems.includes('focus-contrast'))
+  // Transparent and faint-alpha outlines composite over the surface; they
+  // must not be measured as opaque black (contrast 21 against white).
+  const transparent = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.equal(transparent.contrast, 1)
+  assert.ok(transparent.problems.includes('focus-contrast'))
+  const faint = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0.1)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.ok(faint.problems.includes('focus-contrast'), JSON.stringify(faint))
+  const half = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0.5)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.equal(half.ok, true, JSON.stringify(half))
 })
 
 test('stored-state evaluator for the landing segment requires store/paint agreement', () => {
@@ -200,5 +247,21 @@ test('contrast helper matches known WCAG pairs', () => {
   assert.equal(q2t.Q2T_contrastRatio('#ffffff', '#ffffff'), 1)
   assert.ok(q2t.Q2T_contrastRatio('rgb(241, 184, 117)', 'rgb(20, 35, 29)') >= 3)
   assert.ok(q2t.Q2T_contrastRatio('rgb(140, 72, 43)', 'rgb(239, 233, 219)') >= 3)
-  assert.equal(q2t.Q2T_contrastRatio('transparent', '#ffffff'), null)
+  // Alpha is composited over the backdrop, never discarded: transparent
+  // paints the backdrop itself, so its contrast is 1 (not 21, not null).
+  assert.equal(q2t.Q2T_contrastRatio('transparent', '#ffffff'), 1)
+  assert.equal(q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0)', '#ffffff'), 1)
+  assert.equal(q2t.Q2T_contrastRatio('#00000000', '#ffffff'), 1)
+  const faint = q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0.1)', '#ffffff')
+  assert.ok(faint !== null && faint < 2, `faint alpha contrast=${faint}`)
+  const half = q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0.5)', '#ffffff')
+  assert.ok(half !== null && half >= 3 && half < 5, `half alpha contrast=${half}`)
+  assert.equal(q2t.Q2T_contrastRatio('rgb(0 0 0 / 50%)', '#ffffff'), half)
+  const hexHalf = q2t.Q2T_contrastRatio('#00000080', '#ffffff')
+  assert.ok(hexHalf !== null && hexHalf >= 3.9 && hexHalf <= 4.1, `hex alpha contrast=${hexHalf}`)
+  // A translucent backdrop is unknown behind-colour here: fail closed.
+  assert.equal(q2t.Q2T_contrastRatio('#ffffff', 'rgba(0, 0, 0, 0.5)'), null)
+  assert.equal(q2t.Q2T_parseRgb('rgba(0, 0, 0, 0.5)'), null)
+  assert.deepEqual(q2t.Q2T_parseRgba('rgba(255, 255, 255, 0.25)'), { r: 255, g: 255, b: 255, a: 0.25 })
+  assert.equal(q2t.Q2T_contrastRatio('rgba(0, 0, 0, 51)', '#ffffff'), null)
 })

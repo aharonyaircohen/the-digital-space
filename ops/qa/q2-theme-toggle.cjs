@@ -4,7 +4,9 @@
 // Canonical labels/tokens and snapshot logic stay in theme-icon-only.cjs.
 'use strict'
 
+const fs = require('node:fs')
 const path = require('node:path')
+const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 const {
   GROUP,
   MODES,
@@ -26,6 +28,7 @@ const Q2T_WIDTHS = [
 ]
 const Q2T_NAV_TIMEOUT_MS = 60000
 const Q2T_SHOT_TIMEOUT_MS = 20000
+const Q2T_PAINT_WAIT_MS = 15000
 const Q2T_FORBIDDEN_LEARN = /^\/learn\/(?:17530|17532|2)(?:\/|$)/
 
 function Q2T_isLoopbackOrigin(origin) {
@@ -70,17 +73,40 @@ function Q2T_isAllowedRequest(rawUrl, method, origin) {
   return ['GET', 'HEAD', 'OPTIONS'].includes(String(method || 'GET').toUpperCase())
 }
 
-function Q2T_parseRgb(color) {
-  const text = String(color || '').trim()
-  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+function Q2T_parseAlpha(token) {
+  if (token === undefined || token === null || token === '') return 1
+  const text = String(token).trim()
+  const percent = text.endsWith('%')
+  const value = Number(percent ? text.slice(0, -1) : text)
+  if (!Number.isFinite(value)) return null
+  const alpha = percent ? value / 100 : value
+  return alpha >= 0 && alpha <= 1 ? alpha : null
+}
+
+// Alpha is preserved, never discarded: a translucent colour has no single
+// opaque RGB value until it is composited over a backdrop.
+function Q2T_parseRgba(color) {
+  const text = String(color || '').trim().toLowerCase()
+  if (text === 'transparent') return { r: 0, g: 0, b: 0, a: 0 }
+  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/)
   if (hex) {
-    const raw = hex[1].length === 3 ? hex[1].split('').map((c) => c + c).join('') : hex[1]
-    return [0, 2, 4].map((i) => parseInt(raw.slice(i, i + 2), 16))
+    const raw = hex[1].length <= 4 ? hex[1].split('').map((c) => c + c).join('') : hex[1]
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(raw.slice(i, i + 2), 16))
+    const a = raw.length === 8 ? parseInt(raw.slice(6, 8), 16) / 255 : 1
+    return { r, g, b, a }
   }
-  const rgb = text.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i)
+  const rgb = text.match(
+    /^rgba?\(\s*(\d{1,3})\s*(?:,\s*|\s+)(\d{1,3})\s*(?:,\s*|\s+)(\d{1,3})\s*(?:(?:,\s*|\/\s*)([\d.]+%?)\s*)?\)$/)
   if (!rgb) return null
-  const values = rgb.slice(1, 4).map(Number)
-  return values.every((v) => Number.isInteger(v) && v >= 0 && v <= 255) ? values : null
+  const [r, g, b] = rgb.slice(1, 4).map(Number)
+  if (![r, g, b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) return null
+  const a = Q2T_parseAlpha(rgb[4])
+  return a === null ? null : { r, g, b, a }
+}
+
+function Q2T_parseRgb(color) {
+  const parsed = Q2T_parseRgba(color)
+  return parsed && parsed.a === 1 ? [parsed.r, parsed.g, parsed.b] : null
 }
 
 function Q2T_luminance(rgb) {
@@ -91,11 +117,19 @@ function Q2T_luminance(rgb) {
   return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
 }
 
-function Q2T_contrastRatio(a, b) {
-  const left = Q2T_parseRgb(a)
-  const right = Q2T_parseRgb(b)
-  if (!left || !right) return null
-  const [lo, hi] = [Q2T_luminance(left), Q2T_luminance(right)].sort((x, y) => x - y)
+// First colour is the foreground (e.g. outline), second the opaque backdrop
+// it is painted over (e.g. surface): the foreground is alpha-composited over
+// the backdrop before measuring. A translucent backdrop has no known
+// page-behind colour here, so it fails closed (null) instead of guessing.
+function Q2T_contrastRatio(foreground, background) {
+  const fg = Q2T_parseRgba(foreground)
+  const bg = Q2T_parseRgba(background)
+  if (!fg || !bg || bg.a !== 1) return null
+  const bgRgb = [bg.r, bg.g, bg.b]
+  const fgRgb = fg.a === 1
+    ? [fg.r, fg.g, fg.b]
+    : [fg.r, fg.g, fg.b].map((v, i) => Math.round(v * fg.a + bgRgb[i] * (1 - fg.a)))
+  const [lo, hi] = [Q2T_luminance(fgRgb), Q2T_luminance(bgRgb)].sort((x, y) => x - y)
   return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100
 }
 
@@ -174,29 +208,28 @@ function Q2T_evaluateFocus(focus) {
   return { ok: problems.length === 0, problems, contrast, reasonCode: problems[0] || null }
 }
 
-// Paint samples: {phase, hasRoot, hasBody, dark, light, cs}. A sample with no
-// root and no visible body is not a wrong-theme frame; a frame with a visible
-// body (or a root carrying the wrong paint) in the wrong theme fails.
+// Paint samples: {phase, hasRoot, hasBody, dark, light, cs}. Every meaningful
+// frame is evaluated, not one sample per phase: a transient wrong-theme frame
+// between checkpoints must fail. A sample with no root and no visible body is
+// not a wrong-theme frame; any other sample in the wrong theme fails.
 function Q2T_evaluatePaint(samples, expectedEffective, headBeforeBody) {
   const problems = []
+  const seen = new Set()
+  const pushProblem = (problem) => {
+    if (!seen.has(problem)) { seen.add(problem); problems.push(problem) }
+  }
   const list = Array.isArray(samples) ? samples : []
   const isWrong = (s) => {
     const attr = s.dark && s.light ? 'conflict' : s.dark ? 'dark' : s.light ? 'light' : 'none'
     return attr !== expectedEffective || s.cs !== expectedEffective
   }
-  const checkPhase = (phase, required) => {
-    const sample = list.find((s) => s && s.phase === phase)
-    if (!sample) {
-      if (required) problems.push(`paint-missing-${phase}`)
-      return
-    }
-    if (!sample.hasRoot && !sample.hasBody) return
-    if (isWrong(sample)) problems.push(`paint-${phase}-wrong`)
+  if (!list.some((s) => s && s.phase === 'first-frame')) pushProblem('paint-missing-first-frame')
+  if (!list.some((s) => s && s.phase === 'domcontentloaded')) pushProblem('paint-missing-domcontentloaded')
+  for (const sample of list) {
+    if (!sample || (!sample.hasRoot && !sample.hasBody)) continue
+    if (isWrong(sample)) pushProblem(`paint-${sample.phase || 'unknown'}-wrong`)
   }
-  checkPhase('first-frame', true)
-  checkPhase('domcontentloaded', true)
-  checkPhase('hydrated', false)
-  if (headBeforeBody !== true) problems.push('paint-head-order')
+  if (headBeforeBody !== true) pushProblem('paint-head-order')
   return { ok: problems.length === 0, problems, sampleCount: list.length, reasonCode: problems[0] || null }
 }
 
@@ -256,20 +289,42 @@ function Q2T_probePaint() {
   return {
     samples: store && Array.isArray(store.samples) ? store.samples : [],
     headBeforeBody: store ? store.headBeforeBody : null,
+    stopped: store ? !!store.stopped : null,
   }
 }
 
-function Q2T_captureHydrated() {
-  if (typeof window.__q2tCapturePaint === 'function') window.__q2tCapturePaint('hydrated')
+// Wait predicate (serialised by Playwright): a meaningful animation frame,
+// the DOMContentLoaded sample and the head-order verdict have all landed.
+// DOMContentLoaded alone does not prove its animation frame has run.
+function Q2T_probeFrameEvidence() {
+  const store = window.__q2tPaint || null
+  if (!store || !Array.isArray(store.samples)) return false
+  const hasFrame = store.samples.some((s) => s && (s.phase === 'first-frame' || s.phase === 'frame')
+    && (s.hasRoot || s.hasBody))
+  const hasDcl = store.samples.some((s) => s && s.phase === 'domcontentloaded')
+  return hasFrame && hasDcl && store.headBeforeBody !== null
+}
+
+function Q2T_stopPaintCapture(phase) {
+  if (typeof window.__q2tStopPaint === 'function') {
+    return window.__q2tStopPaint(phase || 'hydrated')
+  }
+  if (typeof window.__q2tCapturePaint === 'function') window.__q2tCapturePaint(phase || 'hydrated')
   return window.__q2tPaint && Array.isArray(window.__q2tPaint.samples) ? window.__q2tPaint.samples : []
 }
 
-// Paint-proof init script: records root paint at first frame / DOMContentLoaded
-// and whether the inline theme prepaint script sits in <head> before <body>.
+// Backwards-compatible alias: stopping now captures the final sample too.
+const Q2T_captureHydrated = Q2T_stopPaintCapture
+
+// Paint-proof init script: samples root paint on every animation frame from
+// the first frame until Q2T_stopPaintCapture stops it, plus DOMContentLoaded,
+// and records whether the inline theme prepaint script sits in <head> before
+// <body>. Sampling is capped so a page that never stops cannot grow forever.
 function Q2T_paintInitScript() {
-  const store = { samples: [], headBeforeBody: null }
+  const store = { samples: [], headBeforeBody: null, stopped: false }
   window.__q2tPaint = store
   const capture = (phase) => {
+    if (store.samples.length >= 1200) return
     const root = document.documentElement
     store.samples.push({
       phase,
@@ -281,8 +336,21 @@ function Q2T_paintInitScript() {
     })
   }
   window.__q2tCapturePaint = capture
+  window.__q2tStopPaint = (phase) => {
+    if (store.stopped) return store.samples
+    store.stopped = true
+    capture(phase || 'hydrated')
+    return store.samples
+  }
   const raf = window.requestAnimationFrame || ((cb) => setTimeout(cb, 0))
-  raf(() => capture('first-frame'))
+  let firstFrame = true
+  const tick = () => {
+    if (store.stopped || store.samples.length >= 1200) return
+    capture(firstFrame ? 'first-frame' : 'frame')
+    firstFrame = false
+    raf(tick)
+  }
+  raf(tick)
   document.addEventListener('DOMContentLoaded', () => {
     capture('domcontentloaded')
     const head = document.head
@@ -319,7 +387,9 @@ function Q2T_shotName(width, state) {
   return `q2t-${width}-${state}.png`
 }
 
-async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, note, screenshot, baseUrl, outDir, target, isolated }) {
+// writeScreenshotBytes is a persistence seam for offline mocks only; the
+// runner passes nothing and validated masked bytes are written with fs.
+async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, note, baseUrl, outDir, target, isolated, writeScreenshotBytes }) {
   const scope = Q2T_SCOPE
   let allOk = true
   const contexts = []
@@ -348,20 +418,39 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
     return false
   }
 
+  const persistShotBytes = typeof writeScreenshotBytes === 'function'
+    ? writeScreenshotBytes
+    : (filePath, bytes) => fs.writeFileSync(filePath, bytes)
+
+  // Screenshots go through the shared masking policy only: captureMaskedScreenshot
+  // returns in-memory masked bytes (never a file path), and only validated
+  // bytes are persisted. Any masking failure fails closed, nothing is written.
   const shot = async (page, fileName) => {
     const filePath = path.join(outDir, fileName)
     let timer
+    let capture
     try {
-      const saved = await Promise.race([
-        screenshot(page, filePath),
+      capture = await Promise.race([
+        captureMaskedScreenshot(page, { fullPage: true }),
         new Promise((_, reject) => { timer = setTimeout(() => reject(Q2T_fail('screenshot-timeout')), Q2T_SHOT_TIMEOUT_MS) }),
       ])
-      return saved || filePath
     } catch (err) {
-      throw err && err.q2tCode ? err : Q2T_fail('screenshot-timeout')
+      throw err && err.q2tCode === 'screenshot-timeout' ? err : Q2T_fail('screenshot-masking')
     } finally {
       clearTimeout(timer)
     }
+    const bytes = capture && capture.bytes
+    const maskingStatus = capture && capture.masking && capture.masking.status
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0
+        || (maskingStatus !== 'masked' && maskingStatus !== 'not-needed')) {
+      throw Q2T_fail('screenshot-masking')
+    }
+    try {
+      await persistShotBytes(filePath, bytes)
+    } catch {
+      throw Q2T_fail('screenshot-masking')
+    }
+    return filePath
   }
 
   const installReadOnlyRoute = async (ctx) => {
@@ -384,6 +473,16 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
     await installReadOnlyRoute(ctx)
     await ctx.addInitScript(Q2T_paintInitScript)
     return ctx
+  }
+
+  // Explicitly wait for animation-frame evidence (plus the DOMContentLoaded
+  // sample) instead of assuming it ran by the time navigation resolved.
+  const waitForPaintFrames = async (page) => {
+    try {
+      await page.waitForFunction(Q2T_probeFrameEvidence, null, { timeout: Q2T_PAINT_WAIT_MS })
+    } catch {
+      throw Q2T_fail('paint-missing-first-frame')
+    }
   }
 
   const gotoChecked = async (page, urlPath, waitUntil = 'load') => {
@@ -448,8 +547,8 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
     let focusShot
     try {
       focusShot = await shot(page, Q2T_shotName(widthCtx.width, `${osScheme}-focus`))
-    } catch {
-      throw Q2T_fail('screenshot-timeout')
+    } catch (err) {
+      throw err && err.q2tCode ? err : Q2T_fail('screenshot-timeout')
     }
 
     const arrowSteps = [
@@ -519,8 +618,16 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       await gotoChecked(page, Q2T_LOGIN_PATH)
       await page.waitForLoadState('networkidle').catch(() => {})
 
-      // Captured paint (first frame, DOMContentLoaded) plus a hydrated sample.
-      await page.evaluate(Q2T_captureHydrated)
+      // Continuous paint sampling runs until hydration is confirmed, then
+      // stops: every frame up to that point (first frame, each animation
+      // frame, DOMContentLoaded, final hydrated frame) is evaluated.
+      try {
+        await waitForThemeReady(page)
+      } catch {
+        throw Q2T_fail('control-timeout')
+      }
+      await waitForPaintFrames(page)
+      await page.evaluate(Q2T_stopPaintCapture, 'hydrated')
       const paint = await page.evaluate(Q2T_probePaint)
       const paintEval = Q2T_evaluatePaint(paint.samples, osScheme, paint.headBeforeBody)
       if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
@@ -600,6 +707,10 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
       })
       page = await ctx.newPage()
       await gotoChecked(page, Q2T_LOGIN_PATH, 'domcontentloaded')
+      // DOMContentLoaded does not guarantee the animation frame ran: wait
+      // explicitly for frame evidence, then stop and evaluate every frame.
+      await waitForPaintFrames(page)
+      await page.evaluate(Q2T_stopPaintCapture, 'final')
       const paint = await page.evaluate(Q2T_probePaint)
       const paintEval = Q2T_evaluatePaint(paint.samples, inverse, paint.headBeforeBody)
       if (!paintEval.ok) throw Q2T_fail(paintEval.reasonCode)
@@ -675,7 +786,9 @@ module.exports = {
   Q2T_isForbiddenPath,
   Q2T_isAllowedRequest,
   Q2T_parseRgb,
+  Q2T_parseRgba,
   Q2T_contrastRatio,
+  Q2T_PAINT_WAIT_MS,
   Q2T_expectedAfterKey,
   Q2T_evaluateSnapshot,
   Q2T_evaluateStored,
@@ -685,6 +798,8 @@ module.exports = {
   Q2T_probeStored,
   Q2T_probeFocus,
   Q2T_probePaint,
+  Q2T_probeFrameEvidence,
+  Q2T_stopPaintCapture,
   Q2T_captureHydrated,
   Q2T_paintInitScript,
   Q2T_seedInitScript,

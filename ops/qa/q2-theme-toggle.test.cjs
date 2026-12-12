@@ -55,6 +55,26 @@ test('contrast ratio parses rgb/hex and rejects junk', () => {
   assert.equal(q2t.Q2T_contrastRatio('nope', '#ffffff'), null)
 })
 
+test('contrast ratio composites alpha over the backdrop instead of discarding it', () => {
+  // Fully transparent black over white paints white: contrast 1, never 21.
+  assert.equal(q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0)', '#ffffff'), 1)
+  assert.equal(q2t.Q2T_contrastRatio('transparent', '#ffffff'), 1)
+  assert.equal(q2t.Q2T_contrastRatio('#00000000', '#ffffff'), 1)
+  // Faint alpha is measured as composited, not as opaque black.
+  const faint = q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0.1)', '#ffffff')
+  assert.ok(faint !== null && faint < 2, `faint alpha contrast=${faint}`)
+  const half = q2t.Q2T_contrastRatio('rgba(0, 0, 0, 0.5)', '#ffffff')
+  assert.ok(half !== null && half >= 3 && half < 5, `half alpha contrast=${half}`)
+  assert.equal(q2t.Q2T_contrastRatio('rgb(0 0 0 / 50%)', '#ffffff'), half)
+  const hexHalf = q2t.Q2T_contrastRatio('#00000080', '#ffffff')
+  assert.ok(hexHalf !== null && hexHalf >= 3.9 && hexHalf <= 4.1, `hex alpha contrast=${hexHalf}`)
+  // A translucent backdrop has no known behind-colour here: fail closed.
+  assert.equal(q2t.Q2T_contrastRatio('#ffffff', 'rgba(0, 0, 0, 0.5)'), null)
+  assert.equal(q2t.Q2T_parseRgb('rgba(0, 0, 0, 0.5)'), null)
+  assert.deepEqual(q2t.Q2T_parseRgba('rgb(0 0 0 / 50%)'), { r: 0, g: 0, b: 0, a: 0.5 })
+  assert.equal(q2t.Q2T_contrastRatio('rgba(0, 0, 0, 51)', '#ffffff'), null)
+})
+
 test('paint evaluator distinguishes missing frame, pre-root frame and wrong frame', () => {
   const good = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' })
   assert.equal(q2t.Q2T_evaluatePaint([good('first-frame'), good('domcontentloaded')], 'dark', true).ok, true)
@@ -77,11 +97,40 @@ test('paint evaluator distinguishes missing frame, pre-root frame and wrong fram
   assert.ok(q2t.Q2T_evaluatePaint([good('first-frame')], 'dark', false).problems.includes('paint-head-order'))
 })
 
+test('paint evaluator fails on any wrong intermediate or duplicate frame, not only checkpoints', () => {
+  const good = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: true, light: false, cs: 'dark' })
+  const wrong = (phase) => ({ phase, hasRoot: true, hasBody: true, dark: false, light: true, cs: 'light' })
+  const transient = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), wrong('frame'), good('frame'), good('domcontentloaded'), good('hydrated')], 'dark', true)
+  assert.equal(transient.ok, false)
+  assert.ok(transient.problems.includes('paint-frame-wrong'), JSON.stringify(transient))
+
+  const duplicate = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), wrong('first-frame'), good('domcontentloaded')], 'dark', true)
+  assert.equal(duplicate.ok, false)
+  assert.ok(duplicate.problems.includes('paint-first-frame-wrong'))
+
+  const afterHydrated = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), good('domcontentloaded'), good('hydrated'), wrong('frame')], 'dark', true)
+  assert.equal(afterHydrated.ok, false)
+  assert.ok(afterHydrated.problems.includes('paint-frame-wrong'))
+
+  const allGood = q2t.Q2T_evaluatePaint(
+    [good('first-frame'), good('frame'), good('frame'), good('domcontentloaded'), good('hydrated')], 'dark', true)
+  assert.equal(allGood.ok, true, JSON.stringify(allGood.problems))
+})
+
 // ---------- fake browser ----------
 
 class FakeLocator {
   constructor(page, selector) { this.page = page; this.selector = selector }
   first() { return this }
+  filter() { return this }
+  locator() { return new FakeLocator(this.page, 'nested') }
+  async evaluateAll() {
+    // Real captureMaskedScreenshot inspect: an invalid region must fail it.
+    return this.page.scenario.invalidMaskRegion ? [{ x: 0, y: 0, width: 0, height: 0 }] : []
+  }
   modeFromSelector() {
     const modeMatch = this.selector.match(/data-theme-mode="(\w+)"/)
     if (modeMatch) return modeMatch[1]
@@ -117,6 +166,8 @@ class FakePage {
     this.mediaLog = []
     this.closed = false
     this.paintGenerated = false
+    this.framePending = false
+    this.screenshotCalls = []
   }
 
   ensureState() {
@@ -150,14 +201,24 @@ class FakePage {
     this.paintGenerated = true
     const eff = this.effective()
     const opposite = eff === 'dark' ? 'light' : 'dark'
-    if (this.scenario.paintMode === 'missing-first') {
+    if (this.scenario.paintMode === 'missing-first' || this.scenario.paintMode === 'frame-never') {
       this.samples = [this.sample('domcontentloaded', eff)]
+    } else if (this.scenario.paintMode === 'delayed-frame') {
+      this.samples = [this.sample('domcontentloaded', eff)]
+      this.framePending = true
     } else if (this.scenario.paintMode === 'wrong-first') {
       this.samples = [this.sample('first-frame', opposite), this.sample('domcontentloaded', eff)]
     } else if (this.scenario.paintMode === 'wrong-dcl') {
       this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', opposite)]
+    } else if (this.scenario.paintMode === 'wrong-intermediate') {
+      this.samples = [
+        this.sample('first-frame', eff),
+        this.sample('frame', opposite),
+        this.sample('frame', eff),
+        this.sample('domcontentloaded', eff),
+      ]
     } else {
-      this.samples = [this.sample('first-frame', eff), this.sample('domcontentloaded', eff)]
+      this.samples = [this.sample('first-frame', eff), this.sample('frame', eff), this.sample('domcontentloaded', eff)]
     }
   }
 
@@ -190,8 +251,18 @@ class FakePage {
     this.state.os = colorScheme
     this.mediaLog.push(colorScheme)
   }
-  async waitForFunction() {
+  async waitForFunction(fn) {
     if (this.scenario.missingControl) throw new Error('wait timeout')
+    if (fn && fn.name === 'Q2T_probeFrameEvidence') {
+      if (this.scenario.paintMode === 'delayed-frame' && this.framePending) {
+        this.framePending = false
+        const eff = this.effective()
+        this.samples.push(this.sample('first-frame', eff), this.sample('frame', eff))
+      }
+      const hasDcl = this.samples.some((s) => s.phase === 'domcontentloaded')
+      const hasFrame = this.samples.some((s) => (s.phase === 'first-frame' || s.phase === 'frame') && (s.hasRoot || s.hasBody))
+      if (!(hasDcl && hasFrame)) throw new Error('frame wait timeout')
+    }
   }
 
   snapshot() {
@@ -253,7 +324,8 @@ class FakePage {
       case 'Q2T_probePaint':
         return { samples: this.samples, headBeforeBody: this.scenario.headBeforeBody ?? true }
       case 'Q2T_captureHydrated':
-        this.samples.push(this.sample('hydrated', this.effective()))
+      case 'Q2T_stopPaintCapture':
+        this.samples.push(this.sample(arg || 'hydrated', this.effective()))
         return this.samples
       default:
         if (arg && arg.storageKey) return this.snapshot()
@@ -292,6 +364,11 @@ class FakePage {
   }
 
   locator(selector) { return new FakeLocator(this, selector) }
+  async screenshot(options) {
+    this.screenshotCalls.push(options || {})
+    if (this.scenario.screenshotThrows) throw new Error('synthetic screenshot explosion')
+    return Buffer.from('synthetic-masked-png-bytes')
+  }
   async close() { this.closed = true }
 }
 
@@ -340,26 +417,29 @@ class FakeBrowser {
 async function runHarness(scenarioFactory, overrides = {}) {
   const records = []
   const shots = []
+  const writes = []
   const browser = new FakeBrowser(scenarioFactory)
   const ok = await q2t.Q2T_runThemeToggleCase({
     browser,
     installNetworkGuard: async (ctx, scope) => { ctx.guardScope = scope },
     record: (entry) => records.push(entry),
     note: () => {},
-    screenshot: async (page, filePath) => { shots.push(filePath); return filePath },
+    // Persistence seam only: bytes come from the real captureMaskedScreenshot
+    // over the fake page, and are recorded instead of written to disk.
+    writeScreenshotBytes: async (filePath, bytes) => { writes.push({ filePath, bytes }); shots.push(filePath) },
     redact: String,
     baseUrl: overrides.baseUrl ?? STAGING,
     outDir: '/unused-out',
     target: overrides.target ?? 'staging',
     isolated: overrides.isolated ?? true,
   })
-  return { ok, records, shots, browser }
+  return { ok, records, shots, writes, browser }
 }
 
 const goodFactory = () => ({})
 
 test('lifecycle: full good run passes, closes everything, uses real keys and screenshots', async () => {
-  const { ok, records, shots, browser } = await runHarness(goodFactory)
+  const { ok, records, shots, writes, browser } = await runHarness(goodFactory)
   assert.equal(ok, true, JSON.stringify(records.filter((r) => !r.ok)))
   assert.ok(records.length >= 12, `records=${records.length}`)
   assert.ok(records.every((r) => r.ok))
@@ -378,6 +458,21 @@ test('lifecycle: full good run passes, closes everything, uses real keys and scr
     assert.ok(firstMainPage.keyboardLog.includes(key), `pressed ${key}`)
   }
   assert.ok(firstMainPage.mediaLog.includes('dark'), 'OS flip recorded')
+  // Every persisted screenshot is validated masked bytes from
+  // captureMaskedScreenshot: no direct page.screenshot({path}) write anywhere.
+  assert.ok(writes.length > 0 && writes.every((w) => Buffer.isBuffer(w.bytes) && w.bytes.length > 0))
+  const shotCalls = browser.contexts.flatMap((c) => c.pages.flatMap((p) => p.screenshotCalls || []))
+  assert.ok(shotCalls.length > 0, 'masked screenshot capture was used')
+  for (const call of shotCalls) {
+    assert.equal('path' in call, false, 'masked capture never receives a file path')
+    assert.equal(call.maskColor, '#000000')
+    assert.ok(Array.isArray(call.mask) && call.mask.length > 0, 'mask locators passed')
+  }
+})
+
+test('delayed frame evidence is waited for instead of failing at DOMContentLoaded', async () => {
+  const { ok, records } = await runHarness(() => ({ paintMode: 'delayed-frame' }))
+  assert.equal(ok, true, JSON.stringify(records.filter((r) => !r.ok)))
 })
 
 test('read-only route handler aborts writes, foreign origins and forbidden courses', async () => {
@@ -401,7 +496,10 @@ test('read-only route handler aborts writes, foreign origins and forbidden cours
 
 const failureCases = [
   ['wrong first-frame paint', { paintMode: 'wrong-first' }, 'paint-first-frame-wrong'],
+  ['wrong intermediate frame', { paintMode: 'wrong-intermediate' }, 'paint-frame-wrong'],
   ['missing first frame', { paintMode: 'missing-first' }, 'paint-missing-first-frame'],
+  ['frame never arrives', { paintMode: 'frame-never' }, 'paint-missing-first-frame'],
+  ['masking unresolved', { invalidMaskRegion: true }, 'screenshot-masking'],
   ['persisted store mismatch', { snapshotStored: 'dark' }, 'snapshot-mismatch'],
   ['bad aria name', { ariaLabelOverride: { light: 'wrong name' } }, 'snapshot-mismatch'],
   ['target too small', { radioWidth: 40, radioHeight: 40 }, 'snapshot-mismatch'],
@@ -465,4 +563,19 @@ test('focus evaluator rejects lost focus and low ring contrast', () => {
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, insideGroup: false, activeMode: null }).problems.includes('focus-lost'))
   const low = q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(239, 233, 219)' })
   assert.ok(low.problems.includes('focus-contrast'), JSON.stringify(low))
+  // Transparent / faint-alpha outlines must not pass as opaque black.
+  const transparent = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.equal(transparent.contrast, 1)
+  assert.ok(transparent.problems.includes('focus-contrast'), JSON.stringify(transparent))
+  const faint = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0.1)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.ok(faint.problems.includes('focus-contrast'), JSON.stringify(faint))
+  // Half-alpha black over white composites to a genuinely visible ring.
+  const half = q2t.Q2T_evaluateFocus({
+    ...good, outlineColor: 'rgba(0, 0, 0, 0.5)', surfaceColor: 'rgb(255, 255, 255)',
+  })
+  assert.equal(half.ok, true, JSON.stringify(half))
 })

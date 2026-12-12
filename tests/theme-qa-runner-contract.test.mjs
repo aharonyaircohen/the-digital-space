@@ -27,7 +27,8 @@ test('theme-toggle case is exported with the scoped runner surface', () => {
   for (const name of [
     'Q2T_allowedOrigin', 'Q2T_isAllowedRequest', 'Q2T_isForbiddenPath',
     'Q2T_expectedAfterKey', 'Q2T_evaluateSnapshot', 'Q2T_evaluateStored',
-    'Q2T_evaluateFocus', 'Q2T_evaluatePaint', 'Q2T_contrastRatio',
+    'Q2T_evaluateFocus', 'Q2T_evaluatePaint', 'Q2T_contrastRatio', 'Q2T_parseRgba',
+    'Q2T_probeFrameEvidence', 'Q2T_stopPaintCapture',
     'Q2T_runThemeToggleCase',
   ]) {
     assert.equal(typeof q2t[name], 'function', `${name} is a function`)
@@ -54,6 +55,8 @@ test('runner registration is scoped, runs before unrelated cases, and isolated m
   assert.match(block, /q2tOnly === Q2T_MODE \|\| q2tModeName === Q2T_MODE/, 'MODE or Q2_ONLY requests isolated mode')
   assert.match(block, /\(\!q2tOnly && \!q2tModeName\) \|\| q2tIsolated/, 'normal flow runs it, other isolated modes skip')
   assert.match(block, /Q2T_runThemeToggleCase\(\{[\s\S]*isolated: q2tIsolated/)
+  assert.doesNotMatch(block, /Q2T_runThemeToggleCase\(\{[^}]*\bscreenshot\b/,
+    'theme-toggle case receives no unmasked screenshot callback')
   assert.match(block, /await browser\.close\(\)/)
   assert.match(block, /writeOutputs\(\{[\s\S]*q2Only: Q2T_MODE/)
   assert.match(block, /process\.exitCode = q2tPassed \? 0 : 2/)
@@ -83,6 +86,11 @@ test('theme-toggle helper enforces staging/loopback origin, read-only routes and
     'readThemeSnapshot',
     'assertSnapshot',
     'clickMode',
+    'captureMaskedScreenshot',
+    "require('./visual-baseline-masking.cjs')",
+    'Q2T_probeFrameEvidence',
+    'Q2T_stopPaintCapture',
+    'writeFileSync',
   ]) {
     assert.ok(helperSource.includes(snippet), `helper contract missing: ${snippet}`)
   }
@@ -97,6 +105,14 @@ test('theme-toggle helper enforces staging/loopback origin, read-only routes and
   assert.doesNotMatch(helperSource, /9222|9223/, 'never uses shared debug ports')
   assert.doesNotMatch(helperSource, /carrier|fetch\(|https?\.request/,
     'no direct network calls from the case module')
+
+  // Screenshots: masked bytes only, via the shared masking helper. No direct
+  // page screenshot with a path, and no runner screenshot callback invocation.
+  assert.doesNotMatch(helperSource, /\.screenshot\(/, 'never screenshots directly')
+  assert.doesNotMatch(helperSource, /screenshot\(page,\s*filePath\)/,
+    'never persists through the unmasked runner callback')
+  assert.ok(helperSource.includes("Q2T_fail('screenshot-masking')"),
+    'masking failures fail closed with a typed reason')
 })
 
 test('README and theme docs document the isolated mode and install list', () => {
@@ -104,11 +120,13 @@ test('README and theme docs document the isolated mode and install list', () => 
   assert.ok(readme.includes('MODE=theme-toggle'))
   assert.ok(readme.includes('Q2_ONLY=theme-toggle'))
   assert.ok(readme.includes('q2-theme-toggle.cjs'))
+  assert.ok(readme.includes('captureMaskedScreenshot'), 'README documents masked screenshots')
 
   const docs = source('docs/theme.md')
   assert.ok(docs.includes('MODE=theme-toggle'))
   assert.ok(docs.includes('Q2_ONLY=theme-toggle'))
   assert.ok(docs.includes('q2-theme-toggle.cjs'))
+  assert.ok(docs.includes('captureMaskedScreenshot'), 'theme docs document masked screenshots')
 })
 
 test('mocked QA suite in ops/qa passes when invoked by this CI-discovered test', () => {
