@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {resolveLearnerIdentity} from '../auth/learner-identity.ts'
 import {learnerReturn} from '../auth/google-config.ts'
 import {buildGoogleHandlers} from '../auth/google-handlers.ts'
+import {store} from '../auth/google-store.ts'
 
 const consent = '/courses/masa-banishima/consent'
 const identity = {sub: 'fresh-sub', email: 'fresh@example.invalid', email_verified: true}
@@ -92,6 +93,70 @@ for (const [entry, next] of [['login-first', '/learn'], ['course-first', consent
     assert.ok(callback.headers.getSetCookie().some(c => c.startsWith('__Host-tds-google-session=synthetic-session;')))
   })
 }
+
+test('canReadAnyCourse through the real store counts only active published enrollments', async () => {
+  // Synthetic pool that evaluates the SQL the real store generates against
+  // synthetic rows, so the test checks behavior + bindings, not source text.
+  const users = [
+    {id: 11, role: 'learner', disabled: false, can_preview_drafts: false},
+    {id: 12, role: 'learner', disabled: false, can_preview_drafts: true},
+    {id: 13, role: 'learner', disabled: false, can_preview_drafts: false},
+    {id: 14, role: 'learner', disabled: false, can_preview_drafts: false},
+  ]
+  const courses = [{id: 101, state: 'published'}, {id: 102, state: 'draft'}]
+  const enrollments = [
+    {user_id: 11, course_id: 101, revoked_at: null},
+    {user_id: 12, course_id: 102, revoked_at: null},
+    {user_id: 13, course_id: 101, revoked_at: '2026-12-01T00:00:00Z'},
+  ]
+  const calls = []
+  const pool = {
+    async query(sql, params = []) {
+      calls.push({sql, params: params.map(value => Array.isArray(value) ? [...value] : value)})
+      if (/FROM\s+users\s+u\b/.test(sql)) {
+        const user = users.find(row => row.id === params[0])
+        if (!user || user.role !== 'learner' || user.disabled || !user.can_preview_drafts) return {rows: []}
+        return {rows: enrollments.filter(row => row.user_id === user.id && row.revoked_at === null)
+          .filter(row => courses.find(course => course.id === row.course_id)?.state === 'draft')
+          .map(row => ({course_id: row.course_id}))}
+      }
+      if (!/FROM\s+enrollments\s+e\s+JOIN\s+courses\s+c\b/.test(sql)) throw new Error('Unexpected synthetic SQL')
+      let joined = enrollments.map(row => ({enrollment: row, course: courses.find(course => course.id === row.course_id)}))
+        .filter(row => row.course)
+      if (/e\.revoked_at\s+IS\s+NULL/.test(sql)) joined = joined.filter(row => row.enrollment.revoked_at === null)
+      if (/e\.user_id\s*=\s*\$1\b/.test(sql)) joined = joined.filter(row => row.enrollment.user_id === params[0])
+      if (/c\.id\s*=\s*\$2\b/.test(sql)) joined = joined.filter(row => row.course.id === params[1])
+      const preview = sql.match(/c\.state\s*=\s*'draft'\s+AND\s+c\.id\s*=\s*ANY\(\$(\d+)::int\[\]\)/)
+      const previewIds = preview && Array.isArray(params[Number(preview[1]) - 1]) ? params[Number(preview[1]) - 1] : []
+      const published = /c\.state\s*=\s*'published'/.test(sql)
+      joined = joined.filter(row => preview
+        ? row.course.state === 'published' || (row.course.state === 'draft' && previewIds.includes(row.course.id))
+        : published ? row.course.state === 'published' : true)
+      if (/LIMIT\s+1\b/.test(sql)) joined = joined.slice(0, 1)
+      return {rows: joined.map(() => ({}))}
+    },
+  }
+  const sessions = store({db: {pool}})
+  assert.equal(await sessions.canReadAnyCourse(11), true, 'active published enrollment is accepted')
+  assert.equal(await sessions.canReadAnyCourse(12), false, 'draft enrollment does not count even with preview capability')
+  assert.equal(await sessions.canReadCourse(12, 102), true, 'fixture preview capability is real for the specific draft course')
+  assert.equal(await sessions.canReadAnyCourse(13), false, 'revoked published enrollment is rejected')
+  assert.equal(await sessions.canReadAnyCourse(14), false, 'a different user without that enrollment is rejected')
+
+  // The one learner-preview resolution above belongs to canReadCourse only:
+  // canReadAnyCourse must stay on the baseline viewer, so it never resolves
+  // preview scope and its generated query binds only the user id.
+  assert.equal(calls.filter(call => /FROM\s+users\s+u\b/.test(call.sql)).length, 1,
+    'canReadAnyCourse must not resolve learner preview scope')
+  const anyCourseCalls = calls.filter(call => /FROM\s+enrollments\s+e\s+JOIN\s+courses\s+c\b/.test(call.sql)
+    && !/c\.id\s*=\s*\$2\b/.test(call.sql))
+  assert.equal(anyCourseCalls.length, 4, 'canReadAnyCourse issues exactly one query per call')
+  for (const [index, call] of anyCourseCalls.entries()) {
+    assert.deepEqual(call.params, [[11, 12, 13, 14][index]],
+      'only the bound user id is passed; baseline visibility appends no preview scope')
+    assert.doesNotMatch(call.sql, /ANY\(\$/, 'baseline visibility must not add a draft-preview scope')
+  }
+})
 
 test('course registration wiring preserves closed guard and prefills authenticated email', () => {
   const page = readFileSync(new URL('../app/(landing)/courses/masa-banishima/consent/page.tsx', import.meta.url), 'utf8')

@@ -91,6 +91,27 @@ try {
   if (failures.length) throw new AggregateError(failures, 'Fresh Google entry-point regressions failed')
   assert.equal((await db.query('SELECT uses FROM coupons WHERE course_id=$1 AND code=$2', [course.id, 'REGOPENQA'])).rows[0].uses, 2)
 
+  // canReadAnyCourse decides login-first routing to consent, so only an active
+  // published enrollment may count: draft-preview access to a specific course
+  // must not count as having a readable published course.
+  const draftCourse = await payload.create({collection: 'courses', data: {
+    title: 'Synthetic draft for published-only routing', slug: 'regopen-draft-' + stamp, format: 'video', state: 'draft',
+  }})
+  const publishedId = (await enrollStudent(db, {email: `regopen-published-${stamp}@example.invalid`, name: 'Synthetic published learner', source: 'other', courseIds: [course.id]})).studentId
+  const draftId = (await enrollStudent(db, {email: `regopen-draft-${stamp}@example.invalid`, name: 'Synthetic draft learner', source: 'other', courseIds: [draftCourse.id]})).studentId
+  const otherId = (await enrollStudent(db, {email: `regopen-other-${stamp}@example.invalid`, name: 'Synthetic other learner', source: 'other', courseIds: []})).studentId
+  assert.ok(publishedId)
+  assert.ok(draftId)
+  assert.ok(otherId)
+  assert.equal(await sessions.canReadAnyCourse(publishedId), true, 'active published enrollment counts for routing')
+  assert.equal(await sessions.canReadAnyCourse(otherId), false, 'different user without the published enrollment does not count')
+  await db.query('UPDATE users SET can_preview_drafts=true WHERE id=$1', [draftId])
+  assert.equal(await sessions.canReadCourse(draftId, draftCourse.id), true, 'draft preview capability grants the specific draft course')
+  assert.equal(await sessions.canReadAnyCourse(draftId), false, 'draft preview enrollment does not count as a published course for routing')
+  await db.query('UPDATE enrollments SET revoked_at=now() WHERE user_id=$1 AND course_id=$2', [publishedId, course.id])
+  assert.equal(await sessions.canReadAnyCourse(publishedId), false, 'revoked published enrollment does not count')
+  console.log('PASS canReadAnyCourse is published-only: draft preview, revoked and different-user enrollments rejected')
+
   const concurrent = identity('concurrent')
   const simultaneous = await Promise.all(Array.from({length: 4}, () => sessions.signIn(concurrent, null)))
   assert.ok(simultaneous.every(result => 'session' in result))
