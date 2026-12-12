@@ -437,3 +437,73 @@ test('input loading refuses a new manifest when the policy was not explicitly re
   const accepted = gate.loadAndValidateInputs(f.inputs)
   assert.equal(accepted.ok, true, JSON.stringify(accepted.failures))
 })
+
+
+test('incorporated reviewed candidates require a matching verified binding; legacy and drift remain strict', () => {
+  const entry = { cell, reason: 'reviewed', evidenceRef: 'synthetic://reviewed',
+    baselinePngSha256: sha(png()), candidatePngSha256: sha(png(true)) }
+  const legacy = { ...legacyAllowlist('c'.repeat(64)), entries: [entry] }
+  const files = new Map([[cell, { sha256: entry.candidatePngSha256 }]])
+  const options = { expectedManifestSha256: legacy.baselineManifestSha256,
+    baselineFiles: files, manifestIdentity: verifiedBinding() }
+  assert.equal(gate.validateAllowlist(legacy, options).ok, false)
+  const bound = { ...legacy, captureIdentity: verifiedBinding() }
+  assert.equal(gate.validateAllowlist(bound, options).ok, true)
+  assert.equal(gate.validateAllowlist(bound, { ...options, manifestIdentity: null }).ok, false)
+  assert.equal(gate.validateAllowlist({ ...bound, captureIdentity: { ...verifiedBinding(), identityVerified: false } }, options).ok, false)
+  assert.equal(gate.validateAllowlist(bound, { ...options, expectedManifestSha256: 'd'.repeat(64) }).ok, false)
+  assert.equal(gate.validateAllowlist(bound, { ...options, baselineFiles: new Map([[cell, { sha256: 'f'.repeat(64) }]]) }).ok, false)
+  const originalOptions = { ...options, baselineFiles: new Map([[cell, { sha256: entry.baselinePngSha256 }]]) }
+  assert.equal(gate.validateAllowlist(legacy, originalOptions).ok, true)
+})
+
+test('rebind and gate loading incorporate an exact approved PNG pair without excusing reverse or novel changes', () => {
+  const f = fixture()
+  const original = png(), incorporated = png(true)
+  const novel = baseline.encodePngForTest({ width: 2, height: 2, colorType: 6, colorAt: () => [90, 80, 70, 255] })
+  assert.notEqual(sha(original), sha(incorporated))
+  assert.equal(gate.comparePngBuffers(original, incorporated).ok, false)
+  const binding = verifiedBinding()
+  const manifest = structuredClone(f.manifest)
+  Object.assign(manifest, { screenshotKind: 'fullPage', stagingCommitSha: 'b'.repeat(40),
+    commitShaRequired: true, commitShaOk: true, commitShaSource: 'env', captureIdentity: binding })
+  const matrix = baseline.buildMatrix()
+  for (const capture of manifest.captures) {
+    const entry = matrix.find(entry => gate.cellKey(entry.pageKey, entry.width, entry.theme) === gate.captureCellKey(capture))
+    Object.assign(capture, { auth: entry.auth, stagingCommitSha: manifest.stagingCommitSha, commitShaSource: 'env' })
+    capture.png.fullPage = true
+    if (entry.auth === 'signed-in') capture.loginDiagnostics = {
+      identityOk: true, identityIdMatch: true, identityEmailMatch: true,
+      identityRoleLearner: true, sessionCookiePresent: true, identitySource: 'users-me',
+    }
+  }
+  const changed = manifest.captures.find(capture => gate.captureCellKey(capture) === cell)
+  fs.writeFileSync(path.join(f.dir, 'accepted', changed.screenshot), incorporated)
+  changed.png.sha256 = sha(incorporated)
+  const manifestPath = path.join(f.dir, 'accepted', 'manifest.json')
+  const raw = JSON.stringify(manifest)
+  fs.writeFileSync(manifestPath, raw)
+  const reviewedPair = { cell, reason: 'reviewed exact pair', evidenceRef: 'synthetic://reviewed',
+    baselinePngSha256: sha(original), candidatePngSha256: sha(incorporated) }
+  const oldPolicy = { ...legacyAllowlist(f.pointer.manifestSha256), entries: [reviewedPair] }
+  fs.writeFileSync(f.inputs.allowlistPath, JSON.stringify(oldPolicy))
+  const parity = gate.evaluateVisualDiff({ cell, baselineBuf: original, candidateBuf: incorporated, allowlistEntries: oldPolicy.entries })
+  assert.equal(parity.status, 'pass')
+  assert.equal(parity.allowed, true)
+  const result = require('./chi9-rebaseline.cjs').rebaseline({
+    'rebind-allowlist-to': manifestPath, expectedLearnerId: 6,
+    allowlist: f.inputs.allowlistPath, audit: path.join(f.dir, 'rebind-audit.json'), reason: 'synthetic-rebind',
+  })
+  assert.equal(result.ok, true, JSON.stringify(result.errors))
+  const policyAfter = JSON.parse(fs.readFileSync(f.inputs.allowlistPath, 'utf8'))
+  assert.deepEqual(policyAfter.entries, oldPolicy.entries)
+  assert.deepEqual(policyAfter.inheritedBaselineExplanations, oldPolicy.inheritedBaselineExplanations)
+  fs.writeFileSync(f.inputs.pointerPath, JSON.stringify({ ...f.pointer, manifestSha256: sha(Buffer.from(raw)) }))
+  const loaded = gate.loadAndValidateInputs(f.inputs)
+  assert.equal(loaded.ok, true, JSON.stringify(loaded.failures))
+  const compare = candidateBuf => gate.evaluateVisualDiff({ cell, baselineBuf: loaded.baselineFiles.get(cell).buffer,
+    candidateBuf, allowlistEntries: loaded.allowlist.entries })
+  assert.equal(compare(incorporated).status, 'pass')
+  assert.equal(compare(original).status, 'fail')
+  assert.equal(compare(novel).status, 'fail')
+})

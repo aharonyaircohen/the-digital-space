@@ -223,6 +223,7 @@ function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles, m
   else if (expectedManifestSha256 && allowlist.baselineManifestSha256 !== expectedManifestSha256) {
     errors.push('allowlist-baseline-manifest-sha256-mismatch')
   }
+  let identityBound = false
   if (Object.prototype.hasOwnProperty.call(allowlist, 'captureIdentity')) {
     const binding = baseline.validateCaptureIdentity(allowlist.captureIdentity, { expectedLearnerId: EXPECTED_LEARNER_ID })
     if (!binding.ok) errors.push(...binding.errors.map((error) => `allowlist-capture-identity:${error}`))
@@ -234,7 +235,7 @@ function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles, m
       || manifestIdentity.learnerClass !== binding.value.learnerClass
       || manifestIdentity.identityVerified !== binding.value.identityVerified) {
       errors.push('allowlist-capture-identity-mismatch')
-    }
+    } else identityBound = true
   }
   const inherited = allowlist.inheritedBaselineExplanations
   if (!Array.isArray(inherited)) errors.push('allowlist-inherited-not-array')
@@ -279,7 +280,11 @@ function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles, m
       seen.add(cell)
       seen.add(pairKey)
       const baselineFile = baselineFiles && baselineFiles.get(cell)
-      if (baselineFile && isSha256Hex(baseSha) && baselineFile.sha256 !== baseSha) {
+      // An explicitly rebound manifest may incorporate the exact approved
+      // candidate image. Retain the historical pair unchanged; runtime matching
+      // remains directional, so it cannot excuse reverse or future differences.
+      const incorporated = identityBound && isSha256Hex(candSha) && baselineFile && baselineFile.sha256 === candSha
+      if (baselineFile && isSha256Hex(baseSha) && baselineFile.sha256 !== baseSha && !incorporated) {
         errors.push(`allowlist-baseline-sha-does-not-match-baseline:${cell}`)
       }
       normalized.push({ cell, reason, evidenceRef, baselinePngSha256: baseSha, candidatePngSha256: candSha })

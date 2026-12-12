@@ -821,7 +821,11 @@ reason, commit, timestamp and source manifest without PII.
 The gate accepts a legacy allow-list without a binding (old baseline stays
 readable pending explicit migration). A new binding is accepted only when it
 matches the identity in the hash-authenticated manifest and is verified; there is
-no silent auto-rebind and no acceptance on manifest mismatch.
+no silent auto-rebind and no acceptance on manifest mismatch. For a verified,
+explicitly rebound manifest, an unchanged reviewed pair may remain as history
+when its exact candidate PNG is now the baseline. This does not widen runtime
+pair matching: reverse differences and new candidate hashes still fail. Legacy
+policies keep their original baseline-hash requirement.
 
 Incomplete axe results are counted as **rule observations/entries**, not axe
 node/target counts. The human summary says "incomplete rule observations"; the
