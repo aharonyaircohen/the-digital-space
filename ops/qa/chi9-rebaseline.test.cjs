@@ -376,3 +376,61 @@ test('CLI main publishes a valid rebind with a zero exit', () => {
   assert.match(result.stdout, /"status":"pass"/)
   assert.equal(JSON.parse(fs.readFileSync(f.policyPath, 'utf8')).baselineManifestSha256, f.manifestSha)
 })
+
+
+for (const [label, failureAt, changed] of [
+  ['initial audit', 1, false], ['policy', 2, true], ['final audit', 3, true],
+]) test(`rebaseline reports ${label} directory fsync failure honestly`, (t) => {
+  const f = makeFixture()
+  const before = fs.readFileSync(f.policyPath, 'utf8')
+  const originalSync = fs.fsyncSync
+  let directories = 0
+  t.mock.method(fs, 'fsyncSync', (fd) => {
+    if (fs.fstatSync(fd).isDirectory() && ++directories === failureAt) {
+      throw Object.assign(new Error('synthetic directory sync failure'), { code: 'EIO' })
+    }
+    return originalSync(fd)
+  })
+  let result
+  try { result = cli.rebaseline(validArgs(f)) } finally { t.mock.restoreAll() }
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.errors, [failureAt === 1 ? 'audit-directory-sync-failed'
+    : failureAt === 2 ? 'atomic-write-directory-sync-failed'
+      : 'audit-finalize:atomic-write-directory-sync-failed'])
+  const after = fs.readFileSync(f.policyPath, 'utf8')
+  const audit = JSON.parse(fs.readFileSync(f.auditPath, 'utf8'))
+  if (changed) {
+    assert.equal(result.policyPublished, true)
+    assert.equal(JSON.parse(after).baselineManifestSha256, f.manifestSha)
+  } else {
+    assert.equal(result.policyPublished, undefined)
+    assert.equal(after, before)
+  }
+  assert.equal(audit.status, failureAt === 3 ? 'published' : 'pending')
+})
+
+for (const phase of ['policy', 'final audit']) test(`rebaseline retains honest pending audit on ${phase} rename failure`, (t) => {
+  const f = makeFixture()
+  const before = fs.readFileSync(f.policyPath, 'utf8')
+  const destination = phase === 'policy' ? f.policyPath : f.auditPath
+  const originalRename = fs.renameSync
+  t.mock.method(fs, 'renameSync', (source, target) => {
+    if (path.resolve(target) === path.resolve(destination)) {
+      throw Object.assign(new Error('synthetic rename failure'), { code: 'EIO' })
+    }
+    return originalRename(source, target)
+  })
+  let result
+  try { result = cli.rebaseline(validArgs(f)) } finally { t.mock.restoreAll() }
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.errors, [phase === 'policy' ? 'atomic-write-failed:EIO' : 'audit-finalize:atomic-write-failed:EIO'])
+  assert.equal(JSON.parse(fs.readFileSync(f.auditPath, 'utf8')).status, 'pending')
+  const after = fs.readFileSync(f.policyPath, 'utf8')
+  if (phase === 'policy') {
+    assert.equal(after, before)
+    assert.equal(result.policyPublished, false)
+  } else {
+    assert.equal(result.policyPublished, true)
+    assert.equal(JSON.parse(after).baselineManifestSha256, f.manifestSha)
+  }
+})

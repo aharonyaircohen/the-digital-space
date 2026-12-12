@@ -7,8 +7,8 @@
 // installed-policy write happens implicitly: this file only runs when an
 // operator invokes it explicitly with all required flags.
 //
-// Synthetic/offline fixtures only for tests. All refusals happen before any
-// write; failed temporary files are retained as evidence (never unlinked).
+// Synthetic/offline fixtures only for tests. Validation precedes all writes;
+// I/O failures retain evidence and report whether replacement already happened.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -192,7 +192,7 @@ function buildAuditRecord({ reason, manifestValidation, oldPolicyRawBytes, newPo
   return {
     schemaVersion: 1,
     kind: 'chi9-rebaseline',
-    status: 'published',
+    status: 'pending',
     timestamp: String(timestamp),
     reason,
     expectedLearnerId: manifestValidation.captureIdentity.expectedLearnerId,
@@ -281,7 +281,10 @@ function atomicWritePolicy({ policyPath, bytes, mode }) {
     fs.closeSync(fd)
     fd = null
     fs.renameSync(tmp, abs)
-    return { ok: true, tempPath: tmp, directoryFsynced: fsyncDirectory(dir) }
+    if (!fsyncDirectory(dir)) return {
+      ok: false, errors: ['atomic-write-directory-sync-failed'], tempPath: tmp, replaced: true,
+    }
+    return { ok: true, tempPath: tmp, directoryFsynced: true, replaced: true }
   } catch (err) {
     if (fd != null) { try { fs.closeSync(fd) } catch {} }
     return { ok: false, errors: [`atomic-write-failed:${err && err.code ? err.code : 'error'}`], tempPath: tmp }
@@ -297,7 +300,8 @@ function writeAudit({ auditPath, bytes }) {
     fs.fsyncSync(fd)
     fs.closeSync(fd)
     fd = null
-    return { ok: true, path: abs, directoryFsynced: fsyncDirectory(path.dirname(abs)) }
+    if (!fsyncDirectory(path.dirname(abs))) return { ok: false, errors: ['audit-directory-sync-failed'], path: abs }
+    return { ok: true, path: abs, directoryFsynced: true }
   } catch (err) {
     if (fd != null) { try { fs.closeSync(fd) } catch {} }
     return { ok: false, errors: [`audit-write-failed:${err && err.code ? err.code : 'error'}`] }
@@ -325,13 +329,27 @@ function rebaseline({ 'rebind-allowlist-to': manifestPath, allowlist, audit, rea
     reason, manifestValidation, oldPolicyRawBytes: oldPolicyBytes, newPolicyBytes,
     policyPath: policyPreflight.path, manifestPath,
   })
-  // Audit is written first so an audit failure leaves the original policy bytes
-  // untouched. On a later policy-write failure the audit is retained as evidence.
+  // Persist a pending attempt before replacement. A pending record is never
+  // proof of publication: after a crash, inspect the recorded policy hashes.
+  // Only a durable policy replacement permits a published audit outcome.
   const auditResult = writeAudit({ auditPath: auditPreflight.path, bytes: canonicalBytes(auditRecord) })
   if (!auditResult.ok) return { ok: false, errors: auditResult.errors }
 
   const published = atomicWritePolicy({ policyPath: policyPreflight.path, bytes: newPolicyBytes, mode: policyPreflight.mode })
-  if (!published.ok) return { ok: false, errors: published.errors, auditPath: auditResult.path }
+  if (!published.ok) return {
+    ok: false, errors: published.errors, auditPath: auditResult.path,
+    policyPublished: published.replaced === true,
+  }
+  const completedAudit = { ...auditRecord, status: 'published' }
+  const finalized = atomicWritePolicy({
+    policyPath: auditResult.path, bytes: canonicalBytes(completedAudit), mode: 0o600,
+  })
+  // A final audit failure cannot undo an already published policy. Report that
+  // explicitly so operators inspect hashes instead of retrying blindly.
+  if (!finalized.ok) return {
+    ok: false, errors: finalized.errors.map((error) => `audit-finalize:${error}`),
+    auditPath: auditResult.path, policyPublished: true,
+  }
   return {
     ok: true,
     reason,
@@ -354,7 +372,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   const result = rebaseline(parsed.value)
   const summary = {
-    status: result.ok ? 'pass' : 'refused',
+    status: result.ok ? 'pass' : (result.policyPublished ? 'publication-uncertain' : 'refused'),
     reason: result.ok ? 'rebind-published' : (result.errors || []).join(','),
     exitCode: result.ok ? 0 : 1,
     entryCount: result.entryCount == null ? null : result.entryCount,

@@ -808,8 +808,13 @@ before any write. It changes **only** `baselineManifestSha256` and the optional
 deeply identical and pair matching is never widened. Publication uses an
 exclusive same-directory temporary regular file, preserved permissions, fsync
 before rename and a directory fsync after; symlink, nonregular, non-writable
-targets and audit failures are refused with the original policy bytes unchanged,
-and refused temporary evidence is retained. The audit file is separate from the
+targets and initial audit failures (including directory fsync) are refused with
+original policy bytes unchanged. The audit starts as `pending`; after durable
+policy replacement it is atomically finalized as `published`. A pending audit
+requires checking its old/new hashes; it never confirms publication. Policy
+directory-sync or final audit failures can occur after replacement: the CLI
+returns nonzero with `publication-uncertain`, and operators must inspect the
+policy hashes before taking further action. Failed temporary evidence is retained. The audit file is separate from the
 policy and records old/new manifest and policy SHA256, old/new identity binding,
 reason, commit, timestamp and source manifest without PII.
 
