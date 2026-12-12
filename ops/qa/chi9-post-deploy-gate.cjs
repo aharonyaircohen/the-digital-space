@@ -209,15 +209,33 @@ function validateBaselineIntegrity({ baselineDir, manifest, manifestRawSha256, e
   return { ok: errors.length === 0, errors, files }
 }
 
-function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles }) {
+function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles, manifestIdentity } = {}) {
   const errors = []
   if (!allowlist || typeof allowlist !== 'object' || Array.isArray(allowlist)) return { ok: false, errors: ['allowlist-not-object'], entries: [] }
-  const allowedKeys = new Set(['schemaVersion', 'baselineManifestSha256', 'inheritedBaselineExplanations', 'entries'])
+  // captureIdentity is an optional additive binding. A legacy policy without it
+  // stays readable; a new binding is only accepted when it matches the identity
+  // recorded in the hash-authenticated baseline manifest. Pair matching below is
+  // unchanged and is never weakened by the binding.
+  const allowedKeys = new Set(['schemaVersion', 'baselineManifestSha256', 'captureIdentity', 'inheritedBaselineExplanations', 'entries'])
   for (const key of Object.keys(allowlist)) if (!allowedKeys.has(key)) errors.push(`allowlist-unknown-key:${key}`)
   if (allowlist.schemaVersion !== ALLOWLIST_SCHEMA) errors.push('allowlist-schema-version')
   if (!isSha256Hex(allowlist.baselineManifestSha256)) errors.push('allowlist-baseline-manifest-sha256-invalid')
   else if (expectedManifestSha256 && allowlist.baselineManifestSha256 !== expectedManifestSha256) {
     errors.push('allowlist-baseline-manifest-sha256-mismatch')
+  }
+  let identityBound = false
+  if (Object.prototype.hasOwnProperty.call(allowlist, 'captureIdentity')) {
+    const binding = baseline.validateCaptureIdentity(allowlist.captureIdentity, { expectedLearnerId: EXPECTED_LEARNER_ID })
+    if (!binding.ok) errors.push(...binding.errors.map((error) => `allowlist-capture-identity:${error}`))
+    else if (binding.value.identityVerified !== true) {
+      errors.push('allowlist-capture-identity-unverified')
+    } else if (!manifestIdentity || manifestIdentity.invalid === true) {
+      errors.push('allowlist-capture-identity-no-manifest-binding')
+    } else if (!binding.value || manifestIdentity.expectedLearnerId !== binding.value.expectedLearnerId
+      || manifestIdentity.learnerClass !== binding.value.learnerClass
+      || manifestIdentity.identityVerified !== binding.value.identityVerified) {
+      errors.push('allowlist-capture-identity-mismatch')
+    } else identityBound = true
   }
   const inherited = allowlist.inheritedBaselineExplanations
   if (!Array.isArray(inherited)) errors.push('allowlist-inherited-not-array')
@@ -262,7 +280,11 @@ function validateAllowlist(allowlist, { expectedManifestSha256, baselineFiles })
       seen.add(cell)
       seen.add(pairKey)
       const baselineFile = baselineFiles && baselineFiles.get(cell)
-      if (baselineFile && isSha256Hex(baseSha) && baselineFile.sha256 !== baseSha) {
+      // An explicitly rebound manifest may incorporate the exact approved
+      // candidate image. Retain the historical pair unchanged; runtime matching
+      // remains directional, so it cannot excuse reverse or future differences.
+      const incorporated = identityBound && isSha256Hex(candSha) && baselineFile && baselineFile.sha256 === candSha
+      if (baselineFile && isSha256Hex(baseSha) && baselineFile.sha256 !== baseSha && !incorporated) {
         errors.push(`allowlist-baseline-sha-does-not-match-baseline:${cell}`)
       }
       normalized.push({ cell, reason, evidenceRef, baselinePngSha256: baseSha, candidatePngSha256: candSha })
@@ -495,7 +517,11 @@ function loadAndValidateInputs({ pointerPath, allowlistPath, knownDebtPath, outD
 
   const allowlistRead = safeJsonRead(allowlistPath, 'allowlist')
   if (!allowlistRead.ok) return { ok: false, reason: allowlistRead.reason, failures: [allowlistRead] }
-  const allowlistValidation = validateAllowlist(allowlistRead.value, { expectedManifestSha256: manifestSha256, baselineFiles: baselineIntegrity.files })
+  const allowlistValidation = validateAllowlist(allowlistRead.value, {
+    expectedManifestSha256: manifestSha256,
+    baselineFiles: baselineIntegrity.files,
+    manifestIdentity: baseline.extractCaptureIdentity(manifestRead.value),
+  })
   if (!allowlistValidation.ok) return { ok: false, reason: 'allowlist-invalid', failures: allowlistValidation.errors.map((e) => ({ reason: e })) }
 
   const debtRead = safeJsonRead(knownDebtPath, 'known-debt')
@@ -879,6 +905,7 @@ module.exports = {
   sha256Buffer,
   sha256File,
   isSha256Hex,
+  isFullSha,
   cellKey,
   captureCellKey,
   safeJsonRead,

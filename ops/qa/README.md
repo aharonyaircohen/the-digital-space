@@ -114,17 +114,18 @@ Full invocation on the VPS (the wrapper supplies the secrets from its env file):
 # The orchestrator obtains the staging commit via Render GET and passes the
 # full 40-hex SHA. The QA module itself never queries Render or any health endpoint.
 STAGING_COMMIT_SHA=d7ebe15a2b5d00ddaa25149117e9d9cc6232f402 \
-MODE=visual-baseline Q2_ONLY=visual-baseline /srv/ops/qa/post-deploy-qa staging
+EXPECTED_LEARNER_ID=6 MODE=visual-baseline Q2_ONLY=visual-baseline \
+/srv/ops/qa/post-deploy-qa staging
 ```
 
-Either `MODE=visual-baseline` or `Q2_ONLY=visual-baseline` requests isolated mode. On the exact staging origin, a valid `STAGING_COMMIT_SHA` (full 40 hex) is required **before any browser context or navigation**; a missing or short value stops the case with `commitShaSource=missing-required` or `invalid`. An HTTP `localhost`/`127.0.0.1`/`[::1]` origin may remain unknown (`commitShaSource=local-unknown`). The known SHA is written at the manifest root and on every capture; `commitShaRequired` and `commitShaOk` state the gate result. There is no health fallback (`/api/health` publishes only `status`, never a SHA).
+Either `MODE=visual-baseline` or `Q2_ONLY=visual-baseline` requests isolated mode. `EXPECTED_LEARNER_ID=6` is mandatory for this re-baseline entry point and is strictly parsed as a canonical positive decimal integer; an absent or malformed value refuses before the browser is launched, so no context, login or navigation occurs. On the exact staging origin, a valid `STAGING_COMMIT_SHA` (full 40 hex) is required **before any browser context or navigation**; a missing or short value stops the case with `commitShaSource=missing-required` or `invalid`. An HTTP `localhost`/`127.0.0.1`/`[::1]` origin may remain unknown (`commitShaSource=local-unknown`). The known SHA is written at the manifest root and on every capture; `commitShaRequired` and `commitShaOk` state the gate result. There is no health fallback (`/api/health` publishes only `status`, never a SHA).
 
 When running from a fresh clone instead of the installed wrapper, use the installed QA root and Playwright assets (no new dependencies; Playwright is supplied by `/srv/ops/qa`):
 
 ```bash
 QA_ROOT=/srv/ops/qa NODE_PATH=/srv/ops/qa/node_modules \
 PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
-MODE=visual-baseline Q2_ONLY=visual-baseline \
+MODE=visual-baseline Q2_ONLY=visual-baseline EXPECTED_LEARNER_ID=6 \
 STAGING_COMMIT_SHA=<full-40-hex-sha> \
 TARGET=staging BASE_URL=https://course-hub-private-preview.onrender.com \
 OUT_DIR=/srv/ops/qa/runs/<timestamp> \
@@ -742,30 +743,89 @@ Moderate/minor findings are retained as rule/impact/node counts; incomplete resu
 includes passing and seeded failing PNGs at both390 and1280; set
 `GATE_BROWSER_OUT_DIR` to retain it at an explicit location.
 
-### CHI-9 stage 5 — learner identity policy and incomplete-observation units (append)
+### CHI-9 stage 5 — explicit learner identity, re-baseline and allow-list rebind (append)
 
-Two identity policies coexist in the shared login identity check, threaded as
+There is **one** identity policy in the shared login identity check, threaded as
 `expectedLearnerId` through `runVisualBaselineCase` -> `loginViaRealForm` ->
-`readUsersMeIdentity` -> `evaluateLoginIdentity` in `visual-baseline.cjs`:
-
-- **Legacy default:** when `expectedLearnerId` is `undefined`, callers keep the
-  historical policy of expected staging learner id 2, and a missing response id
-  stays compatible (tolerated) on staging.
-- **Dedicated policy:** the post-deploy gate explicitly supplies the dedicated
-  synthetic learner id 6 via `expectedLearnerId`. An explicit policy requires an
-  actual valid matching response id (positive safe integer or canonical decimal
-  string); missing, unsafe and coercible malformed IDs fail.
-
-An explicit expected learner id is strictly validated: it must be a positive safe
-integer. An explicit `null`, blank, malformed, unsafe (non-safe-integer) zero or
-negative value fails closed with reason code `identity-id` before any comparison.
-On HTTP loopback/disposable origins there is no staging id constraint.
+`readUsersMeIdentity` -> `evaluateLoginIdentity` in `visual-baseline.cjs`. It is
+always explicit: the dedicated re-baseline learner id is `6`. There is no legacy
+default id 2 and no tolerated missing response id. An omitted, `null`, blank,
+malformed or non-safe-integer expected id fails closed with reason code
+`identity-id` **before any browser context, login or navigation**. An actual
+staging response id must be a positive safe integer or a canonical decimal string
+and must equal the expected id; missing, unsafe and coercible malformed IDs fail.
+On HTTP loopback/disposable origins there is no staging id constraint, but the
+explicit expected id is still mandatory.
 
 When the login POST JSON is unavailable, the approved same-origin GET
 `/api/users/me` fallback still runs through the safe GET resolver, and its failed
 reasons/booleans are preserved in the login diagnostics. A meaningful POST
 mismatch (email, role or id) is preferred over a missing `/me` fallback, so a real
 mismatch is never masked by the fallback.
+
+The re-baseline manifest records a privacy-safe `captureIdentity`:
+`{ schemaVersion: 1, expectedLearnerId: 6, learnerClass: "dedicated-id-6",
+identityVerified }`. `identityVerified` is derived only from actual successful
+learner login diagnostics (email/role/id match and session cookie); a failed login
+never asserts verification. The binding contains no email, name, token, cookie or
+raw login response. Every capture also records `png.fullPage` and the full staging
+commit SHA, and the root commit metadata must agree with every cell.
+
+The documented re-baseline entry point is the isolated runner:
+
+```sh
+STAGING_COMMIT_SHA=<full-40-hex> EXPECTED_LEARNER_ID=6 \
+MODE=visual-baseline Q2_ONLY=visual-baseline \
+/srv/ops/qa/post-deploy-qa staging
+```
+
+Caller-held staging/packaging locks (`heavy.sh`, `staging-lock.sh`) stay with the
+operator. Dedicated learner credentials are supplied only by operator memory or
+the established environment; the writer runs no live capture, gate or deploy in
+this phase. Before any rebind, back up the old pointer and policy and record their
+SHA256 values; rollback is an explicit atomic restoration of those exact bytes and
+hashes, never an implicit fallback. The previous baseline is immutable: keep its
+manifest, PNGs and pointer. `acceptedExplainedThumbnailCells` never carries over;
+inherited explanations are metadata only and grant no future diff exemption.
+
+Offline rebind (explicit operator action, no browser/network/installed-policy
+write by the writer):
+
+```sh
+node ops/qa/chi9-rebaseline.cjs \
+  --rebind-allowlist-to /path/to/new/manifest.json \
+  --expected-learner-id 6 \
+  --allowlist /path/to/chi9-visual-allowlist.json \
+  --reason <job-id-or-review-reason> \
+  --audit /path/to/new/rebaseline-audit.json
+```
+
+The CLI validates the full 48-cell matrix, successful captures, fullPage PNGs,
+root/per-cell full commit SHA agreement, contained regular PNG files and hashes,
+the explicit capture identity and the actual successful learner login evidence
+before any write. It changes **only** `baselineManifestSha256` and the optional
+`captureIdentity` binding; `entries` and `inheritedBaselineExplanations` remain
+deeply identical and pair matching is never widened. Publication uses an
+exclusive same-directory temporary regular file, preserved permissions, fsync
+before rename and a directory fsync after; symlink, nonregular, non-writable
+targets and initial audit failures (including directory fsync) are refused with
+original policy bytes unchanged. The audit starts as `pending`; after durable
+policy replacement it is atomically finalized as `published`. A pending audit
+requires checking its old/new hashes; it never confirms publication. Policy
+directory-sync or final audit failures can occur after replacement: the CLI
+returns nonzero with `publication-uncertain`, and operators must inspect the
+policy hashes before taking further action. Failed temporary evidence is retained. The audit file is separate from the
+policy and records old/new manifest and policy SHA256, old/new identity binding,
+reason, commit, timestamp and source manifest without PII.
+
+The gate accepts a legacy allow-list without a binding (old baseline stays
+readable pending explicit migration). A new binding is accepted only when it
+matches the identity in the hash-authenticated manifest and is verified; there is
+no silent auto-rebind and no acceptance on manifest mismatch. For a verified,
+explicitly rebound manifest, an unchanged reviewed pair may remain as history
+when its exact candidate PNG is now the baseline. This does not widen runtime
+pair matching: reverse differences and new candidate hashes still fail. Legacy
+policies keep their original baseline-hash requirement.
 
 Incomplete axe results are counted as **rule observations/entries**, not axe
 node/target counts. The human summary says "incomplete rule observations"; the
@@ -778,11 +838,13 @@ Offline tests (no browser, network or credentials):
 ```sh
 node --test ops/qa/visual-baseline-identity.test.cjs
 node --test ops/qa/chi9-post-deploy-gate.test.cjs
+node --test ops/qa/chi9-rebaseline.test.cjs
 ```
 
 Partial-install contract for this change: after merge, back up `/srv/ops/qa` and
 copy **only the changed `ops/qa` files** (`visual-baseline.cjs`,
-`chi9-post-deploy-gate.cjs`, their test files and this README) into `/srv/ops/qa`,
-keeping the installed `package.json`, `node_modules`, browsers, baselines and
-fixtures intact. No new packages; no dependency installation. This section
-documents behavior only and contains no secrets or PII.
+`post-deploy-qa.cjs`, `chi9-post-deploy-gate.cjs`, `chi9-rebaseline.cjs`, their
+test files and this README) into `/srv/ops/qa`, keeping the installed
+`package.json`, `node_modules`, browsers, baselines and fixtures intact. No new
+packages; no dependency installation. This section documents behavior only and
+contains no secrets or PII.
