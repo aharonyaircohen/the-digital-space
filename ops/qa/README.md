@@ -35,13 +35,19 @@ This repo's `ops/qa` directory is a partial source, not a complete standalone pa
 
 **After merge, installing this updated runner + README into the existing `/srv/ops/qa` is REQUIRED (Kody). This task does not touch the installed VPS copy.** The old runner used `selectOption` on the removed native `<select aria-label="ערכת צבעים">`; it is not compatible with the current accessible 3-button radiogroup UI and must be replaced by this runner.
 
-Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. Copy only the updated runner, its Q2 helper modules and the README into it; never copy the whole installed QA tree. Roll back any of these files from the reviewed Git commit (`git checkout <commit> -- ops/qa/<file>`) instead of keeping directory snapshots. With this repository available on the VPS, run from the repository root:
+Update the existing VPS package at `/srv/ops/qa`, which already contains `package.json`, the wrapper, `node_modules`, and browsers. Copy only the updated runner, its Q2 helper modules and the README into it; never copy the whole installed QA tree. Follow the install and rollback records policy below for every rollout. With this repository available on the VPS, run from the repository root:
 
 ```bash
 cp ops/qa/post-deploy-qa.cjs ops/qa/q2-*.cjs ops/qa/README.md /srv/ops/qa/
 ```
 
 These commands update the existing installation; they do not bootstrap a new one. Keep its package metadata and installed dependencies/browsers; replace the wrapper with the repository-owned canonical equivalent as part of the complete rollout below. Dependency versions are managed by the installed VPS package; this repo path supplies no dependency pin or installable package manifest. The Q2 helper modules are plain CommonJS files (no new packages); `q2-menu-focus.cjs` implements the `MODE=menu-focus` case and is required by the runner at startup.
+
+### Install and rollback records
+
+No copy of the installed QA tree is kept, including directory snapshots. Before each manual rollout, record the **previous deployed Git SHA** and the SHA-256 hashes of the installed files being replaced in the job evidence. Confirm that the versioned files at that previous SHA match the recorded installed hashes before replacing them; if they do not, stop and resolve their source provenance. The new reviewed target SHA is not the rollback SHA.
+
+For rollback, retrieve the affected versioned files from the recorded previous SHA, copy only those files into the existing `/srv/ops/qa` installation, and verify them against the recorded hashes. Preserve installed package/lock metadata, dependencies, browsers, fixtures and historical baselines. Apply the prescribed rollout locks and hash verification to installation and rollback alike. These are manual operator steps, not an automated installer.
 
 Playwright is isolated under `/srv/ops/qa` (`node_modules` + `browsers`). `PLAYWRIGHT_BROWSERS_PATH` defaults to `/srv/ops/qa/browsers` but can be overridden.
 
@@ -150,7 +156,7 @@ Historical step-1 references under `baselines/chi-9/` are immutable. After indep
 
 Outputs: `OUT_DIR/baseline/<page>-<width>-<theme>.png` plus `OUT_DIR/baseline/manifest.json` (`schemaVersion`, `timestamp`, `stagingCommitSha`, `commitShaSource`, `commitShaRequired`, `commitShaOk`, `screenshotKind`, `pages`, `gaps`, `exclusions`, `guard`, `captures`). Each capture includes `stagingCommitSha`/`commitShaSource`, `themeMechanism`, `guardOwner`/`guardBlocked`, `loginDiagnostics`, `designColors`, `bodyBackground`/`bodyTextColor`, `png`, safe `masking` status/count/color metadata, `luminance` and `luminanceDirection`. The runner's redacted `qa-report.json` and `qa-log.txt` carry one result per capture with `guardOwn=` and `commit=` in the detail; its summary `blocked` is the shared runner counter only. Isolated mode closes all contexts and the browser, writes outputs, and exits `0` on all-pass or `2` on any failure; it runs before every other case. A default run does not require the module, add records or change existing counts.
 
-Install (after merge, by Kody): copy **only** the runner, this module, its masking and admin helpers and this README; never snapshot the installed QA tree. Roll back from the reviewed Git commit if needed. The earlier per-file install command in this README is unchanged; this separate command is only for the visual-baseline rollout:
+Install (after merge, by Kody): copy **only** the runner, this module, its masking and admin helpers and this README, following the install and rollback records policy above. The earlier per-file install command in this README is unchanged; this separate command is only for the visual-baseline rollout:
 
 ```bash
 for file in post-deploy-qa.cjs visual-baseline.cjs visual-baseline-masking.cjs visual-baseline-admin.cjs README.md; do cp "ops/qa/$file" /srv/ops/qa/; done
@@ -491,9 +497,11 @@ redirection. Node must already be on PATH to bootstrap capture; env files and
 node-env scripts remain trusted executable shell configuration. Do not enable
 shell tracing, which runs outside these output boundaries.
 
-Parent/operator rollout after independent review and merge: back up and inventory
-the entire installed QA tree under the prescribed locks. Install this complete
-runtime closure together, preserving installed package/lock metadata, dependencies,
+Parent/operator rollout after independent review and merge: record the previous
+deployed Git SHA and installed file hashes under the prescribed locks, following
+the install and rollback records policy above; inventory historical baselines.
+Install this complete runtime closure together, preserving installed
+package/lock metadata, dependencies,
 browsers and historical baselines. No dependency installation is needed. The
 canonical wrapper is not invoked during source verification.
 
@@ -564,8 +572,9 @@ wrap it in another lock. It requires the repository dependencies for esbuild,
 React and Payload CSS, plus **only** `/srv/ops/qa` Playwright/browser installs.
 
 Install the shell entrypoint, comparator and fixture together with existing
-`log-sanitizer.cjs` and `browser-launch.cjs` dependencies using the normal parent
-backup/hash-verification process. No installation is performed by the writer.
+`log-sanitizer.cjs` and `browser-launch.cjs` dependencies using the install and
+rollback records policy above, including hash verification. No installation is
+performed by the writer.
 The installed shell delegates to the versioned comparator in `<repo>`.
 
 This fixture mounts actual admin components with synthetic Payload hooks and
@@ -603,8 +612,9 @@ fail, including POSTs and external requests. No links or forms are activated.
 
 Parent integration: install the reviewed `chi9-email-colors.sh` and
 `chi9-email-colors.cjs` with existing `log-sanitizer.cjs` and `browser-launch.cjs`
-through the normal backup/hash verification process. The installed shell selects
-the comparator in the explicit repository; retain its frozen test fixtures and
+through the install and rollback records policy above, including hash
+verification. The installed shell selects the comparator in the explicit
+repository; retain its frozen test fixtures and
 `tests/b2-base.mjs` as dependencies. This additive offline fixture leaves all
 existing CHI-9 entrypoints runnable. The parent's required installed live visual
 matrix remains separate; offline parity is not deployment or live E2E proof.
@@ -841,8 +851,10 @@ node --test ops/qa/chi9-post-deploy-gate.test.cjs
 node --test ops/qa/chi9-rebaseline.test.cjs
 ```
 
-Partial-install contract for this change: after merge, back up `/srv/ops/qa` and
-copy **only the changed `ops/qa` files** (`visual-baseline.cjs`,
+Partial-install contract for this change: after merge, follow the install and
+rollback records policy above to record the previous deployed Git SHA and
+installed file hashes before replacement, then copy **only the changed `ops/qa`
+files** (`visual-baseline.cjs`,
 `post-deploy-qa.cjs`, `chi9-post-deploy-gate.cjs`, `chi9-rebaseline.cjs`, their
 test files and this README) into `/srv/ops/qa`, keeping the installed
 `package.json`, `node_modules`, browsers, baselines and fixtures intact. No new
