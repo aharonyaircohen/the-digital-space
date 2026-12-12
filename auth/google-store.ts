@@ -4,6 +4,10 @@ import { googleConfig } from './google-config.ts'
 import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
 import { resolveLearnerIdentity, type Identity } from './learner-identity.ts'
 
+import { isRegistrationOpen } from '../landing/site.ts'
+import { createEnrollStudent } from '../students/enroll.ts'
+import { studentRepository } from '../students/postgres.ts'
+
 const generation = 'google-oauth-v1'
 const sessionIdle = 30 * 60
 
@@ -35,13 +39,22 @@ export function store(payload: Payload) {
             return rows[0]
           },
           async byEmail(email) {
+            // Share the student service lock before deciding whether creation is safe.
+            await connection.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['student-email:' + email])
             const {rows} = await connection.query('SELECT id, role, disabled, google_subject FROM users WHERE lower(btrim(email))=$1 ORDER BY id LIMIT 2 FOR UPDATE', [email])
             return rows
+          },
+          async create(email) {
+            const result = await createEnrollStudent(studentRepository(connection, true))({
+              email, name: email.split('@')[0].slice(0, 120), courseIds: [], source: 'other', marketingConsent: false,
+            })
+            if (result.studentId == null) throw new Error('Missing Google learner ID')
+            return result.studentId
           },
           async bind(id, sub) {
             await connection.query('UPDATE users SET google_subject=$1, google_bound_at=now(), updated_at=now() WHERE id=$2', [sub, id])
           },
-        })
+        }, isRegistrationOpen())
         if ('reason' in result) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}
@@ -59,6 +72,11 @@ export function store(payload: Payload) {
       } finally {
         connection.release()
       }
+    },
+    async canReadAnyCourse(id: number) {
+      const {rows} = await pool.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
+        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' LIMIT 1`, [id])
+      return rows.length > 0
     },
     async canReadCourse(id: number, course: number) {
       const viewer = await learnerViewer(pool, id)

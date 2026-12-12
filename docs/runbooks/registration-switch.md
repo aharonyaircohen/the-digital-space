@@ -46,3 +46,22 @@ curl -sS -o /dev/null -D - -X POST "$SERVER_URL/courses/masa-banishima/consent/s
 - [Render: Restarting a service (does not apply saved env changes)](https://render.com/docs/deploys#restarting-a-service)
 - [Render API: Update env var](https://api-docs.render.com/reference/update-env-var)
 - [Next.js: Incremental Static Regeneration](https://nextjs.org/docs/app/guides/incremental-static-regeneration)
+
+
+## Google registration
+
+When registration is open, a fresh verified Google identity creates an ordinary
+learner account with no enrollments, password or marketing opt-in. Creation,
+subject binding and session creation share one transaction and the student email
+lock. Existing subject bindings and disabled/admin/ambiguous-email checks remain
+authoritative. Closing registration prevents unknown-account creation; invited
+or pre-created learners can still sign in.
+
+Default Google login sends learners without active published-course access to
+`/courses/masa-banishima/consent`; enrolled learners retain `/learn`. Protected
+course links still require enrollment. The exact consent path is the only new
+return destination. With Google configured, the open consent page sends signed-out
+visitors through `/login` with that return target and prefills the authenticated
+learner email afterward. Local/QA operation without Google keeps its existing form.
+Screening, consent submission, Grow payment and coupon redemption keep their
+existing authorization; login alone never grants course access or sends email.

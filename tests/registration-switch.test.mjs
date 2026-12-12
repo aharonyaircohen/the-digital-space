@@ -204,7 +204,7 @@ test('open POST still reaches the original parsing path', async (t) => {
 // react/jsx-runtime and react-dom/server, and stub only the browser client components.
 // All module URLs are base64 data URLs so quotes inside the generated source cannot
 // break the import specifier.
-async function renderPages() {
+async function renderPages({googleConfigured = false, user = null} = {}) {
   const ts = await import('typescript')
   const require = createRequire(import.meta.url)
   const reactUrl = pathToFileURL(require.resolve('react')).href
@@ -250,6 +250,11 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     ['../../../../landing/site', siteUrl],
   ])
   const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [
+    ['next/headers', moduleUrl('export const headers = async () => new Headers()')],
+    ['next/navigation', moduleUrl('export function redirect(url) { throw new Error("redirect:" + url) }')],
+    ['payload', moduleUrl(`export async function getPayload() { return {auth: async () => ({user: ${JSON.stringify(user)}})} }`)],
+    ['../../../../../payload.config', moduleUrl('export default {}')],
+    ['../../../../../auth/google-config', moduleUrl(`export const googleConfig = () => ${googleConfigured ? '({})' : 'null'}; export const googleRegistrationPath = "/courses/masa-banishima/consent"`)],
     ['../../../../../landing/marketing-opt-in', marketingOptInUrl],
     ['../../../../../landing/site', siteUrl],
     ['../../../../(learner)/_components/learner-theme', stubUrl('LearnerThemeControl')],
@@ -321,4 +326,20 @@ test('ops docs and env example describe the runtime switch without secrets', () 
   // The production service is identified by ID only; tdspace is not assumed to be production.
   assert.doesNotMatch(runbook, /\btdspace\b/)
   assert.doesNotMatch(runbook, /Bearer\s+\S+|api-key|token=/i)
+})
+
+
+test('real consent page routes signed-out Google visitors and prefills only an enabled learner', async t => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => previous === undefined ? delete process.env.REGISTRATION_OPEN : process.env.REGISTRATION_OPEN = previous)
+  process.env.REGISTRATION_OPEN = 'true'
+  for (const user of [null, {role: 'admin'}, {role: 'learner', disabled: true}]) {
+    const pages = await renderPages({googleConfigured: true, user})
+    await assert.rejects(pages.consent(), error => error.message === 'redirect:/login?next=%2Fcourses%2Fmasa-banishima%2Fconsent')
+  }
+  const pages = await renderPages({googleConfigured: true, user: {role: 'learner', disabled: false, email: 'synthetic@example.invalid'}})
+  assert.match(await pages.consent(), /value="synthetic@example.invalid"/)
+  process.env.REGISTRATION_OPEN = 'false'
+  const closed = await renderPages({googleConfigured: true})
+  assert.match(await closed.consent(), /ההרשמה למחזור הבא תיפתח בקרוב/)
 })
