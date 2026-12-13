@@ -403,7 +403,7 @@ class RuleETests(CleanupFixture):
         self.assertEqual([d.rule for d in self.rule_decisions(decisions, 'E')], ['E'])
         self.assertFalse(folder.exists())
         self.assertTrue(bare.exists(), 'the remote copy must remain untouched')
-        self.assertIn('every local branch reachable', self.log.read_text())
+        self.assertIn('every local branch matches a fetched remote branch', self.log.read_text())
         self.assertNotIn('DRYRUN', self.log.read_text())
 
     def test_default_dry_run_prints_line_and_never_deletes(self):
@@ -437,19 +437,77 @@ class RuleETests(CleanupFixture):
         self.run_main(cfg)
         self.assertTrue(folder.exists())
 
-    def test_ignored_recent_file_does_not_disqualify(self):
+    def test_ignored_file_blocks_cleanup_and_reason_is_logged(self):
         folder, bare = self.make_work()
         repo = folder
         (repo / '.gitignore').write_text('scratch.txt\n')
         self.git(repo, 'add', '.gitignore')
         self.git(repo, 'commit', '-q', '-m', 'ignore rule')
         self.git(repo, 'push', '-q', str(bare), 'main')
+        (repo / 'scratch.txt').write_text('old ignored data\n')
+        # Age everything: the ignored data must be blocked by policy, not by
+        # its recent mtime.
         self.set_age(folder, 4 * 24 * 3600)
-        (repo / 'scratch.txt').write_text('recent ignored data\n')
         cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
-        self.assertIsNotNone(self.decision_for(folder, cfg))
-        self.run_main(cfg)
-        self.assertFalse(folder.exists())
+        decisions, _out = self.run_main(cfg)
+        self.assertEqual(self.rule_decisions(decisions, 'E'), [])
+        self.assertTrue(folder.exists())
+        self.assertTrue((repo / 'scratch.txt').exists())
+        self.assertIn('ignored', self.log.read_text())
+
+    def test_ignored_directory_blocks_cleanup(self):
+        folder, bare = self.make_work()
+        (folder / '.gitignore').write_text('cache-dir/\n')
+        self.git(folder, 'add', '.gitignore')
+        self.git(folder, 'commit', '-q', '-m', 'ignore directory')
+        self.git(folder, 'push', '-q', str(bare), 'main')
+        ignored = folder / 'cache-dir'
+        ignored.mkdir()
+        (ignored / 'blob').write_text('ignored')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        decisions, _out = self.run_main(cfg)
+        self.assertEqual(self.rule_decisions(decisions, 'E'), [])
+        self.assertTrue((ignored / 'blob').exists())
+
+    def test_ignored_content_in_nested_repo_blocks(self):
+        folder, bare = self.make_work(nested=True)
+        repo = folder / 'inner'
+        (repo / '.gitignore').write_text('scratch/\n')
+        self.git(repo, 'add', '.gitignore')
+        self.git(repo, 'commit', '-q', '-m', 'nested ignore')
+        self.git(repo, 'push', '-q', str(bare), 'main')
+        (repo / 'scratch').mkdir()
+        (repo / 'scratch' / 'blob').write_text('ignored nested')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        decisions, _out = self.run_main(cfg)
+        self.assertEqual(self.rule_decisions(decisions, 'E'), [])
+        self.assertTrue((repo / 'scratch' / 'blob').exists())
+
+    def test_ignored_content_introduced_before_deletion_is_refused(self):
+        folder, bare = self.make_work()
+        (folder / '.gitignore').write_text('late.txt\n')
+        self.git(folder, 'add', '.gitignore')
+        self.git(folder, 'commit', '-q', '-m', 'ignore late')
+        self.git(folder, 'push', '-q', str(bare), 'main')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        decision = self.decision_for(folder, cfg)
+        self.assertIsNotNone(decision)
+        (folder / 'late.txt').write_text('appeared late')
+        with self.assertRaises(M.Unsafe):
+            M.revalidate(cfg, decision)
+        self.assertTrue((folder / 'late.txt').exists())
+
+    def test_untracked_file_blocks_cleanup(self):
+        folder, bare = self.make_work()
+        (folder / 'untracked.txt').write_text('not ignored')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        decisions, _out = self.run_main(cfg)
+        self.assertEqual(self.rule_decisions(decisions, 'E'), [])
+        self.assertTrue((folder / 'untracked.txt').exists())
 
     def test_recent_activity_blocks_at_two_days(self):
         folder, bare = self.make_work()
@@ -462,6 +520,70 @@ class RuleETests(CleanupFixture):
         cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
         self.assertIsNone(self.decision_for(folder, cfg))
         self.assertTrue(folder.exists())
+
+    def test_local_branch_at_remote_main_tip_is_not_pushed(self):
+        folder, bare = self.make_work()
+        # Same commit as remote main, but this branch name exists nowhere.
+        self.git(folder, 'checkout', '-q', '-b', 'local-only')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNone(self.decision_for(folder, cfg))
+        self.run_main(cfg)
+        self.assertTrue(folder.exists())
+
+    def test_same_name_branch_behind_remote_is_not_pushed(self):
+        folder, bare = self.make_work()
+        (folder / 'README.md').write_text('ahead\n')
+        self.git(folder, 'commit', '-q', '-am', 'ahead')
+        self.git(folder, 'push', '-q', str(bare), 'main')
+        self.git(folder, 'reset', '-q', '--hard', 'HEAD~1')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNone(self.decision_for(folder, cfg))
+        self.run_main(cfg)
+        self.assertTrue(folder.exists())
+
+    def test_same_sha_under_different_remote_branch_name_is_not_pushed(self):
+        folder, bare = self.make_work()
+        self.git(folder, 'checkout', '-q', '-b', 'topic')
+        (folder / 'topic.txt').write_text('topic\n')
+        self.git(folder, 'add', 'topic.txt')
+        self.git(folder, 'commit', '-q', '-m', 'topic')
+        self.git(folder, 'push', '-q', str(bare), 'topic:other')
+        self.git(folder, 'checkout', '-q', 'main')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNone(self.decision_for(folder, cfg))
+
+    def test_slash_named_branch_exact_match_is_pushed(self):
+        folder, bare = self.make_work()
+        self.git(folder, 'checkout', '-q', '-b', 'feature/topic')
+        (folder / 'feature.txt').write_text('feature\n')
+        self.git(folder, 'add', 'feature.txt')
+        self.git(folder, 'commit', '-q', '-m', 'feature')
+        self.git(folder, 'push', '-q', str(bare), 'feature/topic')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNotNone(self.decision_for(folder, cfg))
+
+    def test_detached_unpublished_head_blocks_even_when_branches_match(self):
+        folder, bare = self.make_work()
+        self.git(folder, 'checkout', '-q', '-b', 'scratch')
+        (folder / 'README.md').write_text('unpublished detached\n')
+        self.git(folder, 'commit', '-q', '-am', 'detached local only')
+        detached = self.git(folder, 'rev-parse', 'HEAD').stdout.decode().strip()
+        self.git(folder, 'checkout', '-q', '--detach', detached)
+        self.git(folder, 'branch', '-q', '-D', 'scratch')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNone(self.decision_for(folder, cfg))
+
+    def test_detached_published_head_is_allowed(self):
+        folder, bare = self.make_work()
+        self.git(folder, 'checkout', '-q', '--detach', 'main')
+        self.set_age(folder, 4 * 24 * 3600)
+        cfg = self.config(apply=True, runner=FakeRunner(remote=bare))
+        self.assertIsNotNone(self.decision_for(folder, cfg))
 
     def test_failed_fetch_fails_closed(self):
         folder, bare = self.make_work()
@@ -902,6 +1024,45 @@ class AdversarialTests(CleanupFixture):
             M.inspect_work(self.config(runner=runner), folder, M.read_protect(self.protect))
         self.assertTrue((folder / 'new-work').exists())
 
+    def test_malformed_fetched_ref_namespace_is_refused(self):
+        folder, bare = self.make_work()
+        cfg = self.config(runner=FakeRunner(remote=bare))
+        real = M.call_git
+
+        def tampered(cfg_arg, *args, **kwargs):
+            proc = real(cfg_arg, *args, **kwargs)
+            if args and args[0] == 'for-each-ref' and 'refs/verify' in args:
+                sha = proc.stdout.decode().splitlines()[0].split()[1]
+                return result(0, out=proc.stdout +
+                              ('refs/verify/9/main ' + sha + '\n').encode())
+            return proc
+
+        with mock.patch.object(M, 'call_git', side_effect=tampered):
+            with self.assertRaises(M.Unsafe):
+                M.inspect_work(cfg, folder, M.read_protect(self.protect))
+
+    def test_malformed_local_ref_is_refused(self):
+        folder, bare = self.make_work()
+        cfg = self.config(runner=FakeRunner(remote=bare))
+        real = M.call_git
+
+        def tampered(cfg_arg, *args, **kwargs):
+            proc = real(cfg_arg, *args, **kwargs)
+            if args and args[0] == 'for-each-ref' and 'refs/heads' in args:
+                return result(0, out=proc.stdout + b'refs/heads/main ' + b'0' * 40 + b'\n')
+            return proc
+
+        with mock.patch.object(M, 'call_git', side_effect=tampered):
+            with self.assertRaises(M.Unsafe):
+                M.inspect_work(cfg, folder, M.read_protect(self.protect))
+
+    def test_empty_fetch_fails_closed(self):
+        folder, _bare = self.make_work()
+        empty = self.bare_repo('empty')
+        cfg = self.config(apply=True, runner=FakeRunner(remote=empty))
+        with self.assertRaises(M.Unsafe):
+            M.inspect_work(cfg, folder, M.read_protect(self.protect))
+
     def test_apt_cache_holder_refuses_clean(self):
         (self.apt / 'old.deb').write_text('deb')
         self.set_age(self.apt, 13 * 3600)
@@ -1030,6 +1191,115 @@ class AdversarialTests(CleanupFixture):
                 with self.assertRaises(M.Unsafe):
                     M.revalidate(cfg, decision)
                 self.assertEqual((folder / 'README.md').read_text(), 'only late unpublished copy')
+
+
+class AccountingTests(CleanupFixture):
+    def log_lines(self, marker):
+        return [line for line in self.log.read_text().splitlines() if marker in line]
+
+    def test_tree_success_logs_actual_files_and_bytes_without_children(self):
+        entry = self.tmpdir / 'kod-accounting'
+        (entry / 'nested' / 'empty').mkdir(parents=True)
+        (entry / 'a').write_bytes(b'12345')
+        (entry / 'nested' / 'b').write_bytes(b'1234567')
+        (entry / 'link').symlink_to('a')
+        self.set_age(entry, 13 * 3600)
+        self.run_main(self.config(apply=True))
+        self.assertFalse(entry.exists())
+        lines = self.log_lines('F ' + str(entry) + ' ')
+        success = [line for line in lines if ' BEGIN ' not in line]
+        self.assertEqual(len(success), 1)
+        self.assertIn('removed files=3 bytes=13', success[0])
+        self.assertNotIn(str(entry / 'nested'), success[0])
+        begin = [line for line in lines if ' BEGIN ' in line]
+        self.assertEqual(len(begin), 1)
+        self.assertIn('planned files=3 bytes=13', begin[0])
+
+    def test_dry_run_labels_counts_as_planned_only(self):
+        entry = self.tmpdir / 'kod-planned'
+        entry.mkdir()
+        (entry / 'blob').write_bytes(b'1234')
+        self.set_age(entry, 13 * 3600)
+        _decisions, out = self.run_main(self.config())
+        line = [item for item in out.splitlines() if 'F ' + str(entry) in item][0]
+        self.assertIn('planned files=1 bytes=4', line)
+        self.assertNotIn('removed files=', line)
+        self.assertTrue(entry.exists())
+
+    def test_partial_deletion_reports_planned_and_actual_counts(self):
+        entry = self.tmpdir / 'kod-partial'
+        entry.mkdir()
+        (entry / 'a').write_bytes(b'aa')
+        (entry / 'b').write_bytes(b'bbbb')
+        self.set_age(entry, 13 * 3600)
+        cfg = self.config(apply=True)
+        decision = M.inspect_entry(cfg, entry)
+        self.assertIsNotNone(decision)
+        real_unlink = os.unlink
+
+        def flaky(name, *args, **kwargs):
+            if name == 'b':
+                return real_unlink(name, *args, **kwargs)
+            raise OSError('injected unlink failure')
+
+        with mock.patch.object(M.os, 'unlink', side_effect=flaky):
+            with self.assertRaises(M.Unsafe):
+                M.perform(cfg, decision, dry_run=False)
+        # Reverse deletion order removes 'b' first, then 'a' fails.
+        self.assertIn('planned files=2 bytes=6, removed files=1 bytes=4',
+                      self.log.read_text())
+        self.assertTrue((entry / 'a').exists())
+        self.assertFalse((entry / 'b').exists())
+
+    def test_hardlinks_and_symlink_payload_are_counted_per_entry(self):
+        entry = self.tmpdir / 'kod-links'
+        entry.mkdir()
+        (entry / 'hard-a').write_bytes(b'12345')
+        os.link(entry / 'hard-a', entry / 'hard-b')
+        (entry / 'soft').symlink_to('relative-target')
+        self.set_age(entry, 13 * 3600)
+        self.run_main(self.config(apply=True))
+        line = [item for item in self.log_lines('F ' + str(entry) + ' ')
+                if ' BEGIN ' not in item][0]
+        self.assertIn('removed files=3 bytes=25', line)   # 5 + 5 + len('relative-target')
+        self.assertIn('size=25', line)
+
+    def test_empty_directory_counts_zero_files_and_bytes(self):
+        entry = self.tmpdir / 'kod-empty'
+        (entry / 'sub').mkdir(parents=True)
+        self.set_age(entry, 13 * 3600)
+        self.run_main(self.config(apply=True))
+        line = [item for item in self.log_lines('F ' + str(entry) + ' ')
+                if ' BEGIN ' not in item][0]
+        self.assertIn('removed files=0 bytes=0', line)
+
+    def test_single_file_target_counts_one_file(self):
+        entry = self.tmpdir / 'kod-single-file'
+        entry.write_bytes(b'123456')
+        self.set_age(entry, 13 * 3600)
+        self.run_main(self.config(apply=True))
+        line = [item for item in self.log_lines('F ' + str(entry) + ' ')
+                if ' BEGIN ' not in item][0]
+        self.assertIn('removed files=1 bytes=6', line)
+
+    def test_work_target_logs_removed_counts(self):
+        folder, bare = self.make_work()
+        self.run_main(self.config(apply=True, runner=FakeRunner(remote=bare)))
+        self.assertFalse(folder.exists())
+        line = [item for item in self.log_lines('E ' + str(folder) + ' ')
+                if ' BEGIN ' not in item][0]
+        self.assertIn('removed files=', line)
+        self.assertIn('bytes=', line)
+
+    def test_command_targets_log_unknown_counts_not_zero(self):
+        (self.apt / 'old.deb').write_bytes(b'deb')
+        self.set_age(self.apt, 13 * 3600)
+        _decisions, out = self.run_main(self.config())
+        docker = [line for line in out.splitlines() if 'docker builder prune' in line][0]
+        self.assertIn('files=unknown bytes=unknown', docker)
+        self.assertNotIn('files=0', docker)
+        apt = [line for line in out.splitlines() if 'apt-get clean' in line][0]
+        self.assertIn('files=unknown bytes=unknown', apt)
 
 
 class BoundedDescriptorTests(CleanupFixture):

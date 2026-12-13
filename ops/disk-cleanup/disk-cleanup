@@ -57,6 +57,7 @@ WORK_SUFFIX = '-work'
 WORK_PREFIX = 'kod-'
 TMP_PATTERNS = ('kod-*', 'tmp.*', 'node-compile-cache', 'u2-*', 'q2c-*', 'kod113*')
 GITHUB_URL = re.compile(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?\Z')
+OBJECT_ID = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
 
 def jerusalem_now():
@@ -354,13 +355,15 @@ def open_expected_parent(path, identities):
     return open_directory(Path(path).absolute().parent, identities)
 
 
-def delete_tree(cfg, entries):
+def delete_tree(cfg, entries, removed=None):
     """Use anchored descriptors so a swapped symlink can never redirect unlink.
 
     The complete snapshot is validated before the first deletion.  Each entry
     then reopens only its parent chain, checking every snapshot ancestor's
     identity, so descriptor ownership stays bounded while mounts, parent swaps
-    and changed entries remain fail-closed.
+    and changed entries remain fail-closed.  When ``removed`` is a dict it is
+    updated after every completed removal (files/bytes), so a partial failure
+    can report actual removals instead of claiming the full plan.
     """
     mounts = mount_paths()
     identities = {name: (dev, ino) for name, kind, _s, _m, dev, ino in entries
@@ -403,12 +406,28 @@ def delete_tree(cfg, entries):
                 os.rmdir(path.name, dir_fd=parent)
             else:
                 os.unlink(path.name, dir_fd=parent)
+                if removed is not None:
+                    removed['files'] += 1
+                    removed['bytes'] += size
         finally:
             os.close(parent)
 
 
+def entry_counts(entries):
+    """(files, bytes) for the non-directory entries a tree removal deletes.
+
+    ``files`` counts regular files and symlinks, including a target that is
+    itself a file or link; directories contribute zero.  ``bytes`` sums their
+    lstat st_size: a hardlinked name is counted once per directory entry and a
+    symlink contributes its payload length, never its target.  This is logical
+    size, not reclaimed disk blocks.
+    """
+    sizes = [size for _p, kind, size, _m, _d, _i in entries if kind in ('file', 'link')]
+    return len(sizes), sum(sizes)
+
+
 def tree_size(entries):
-    return sum(size for _p, kind, size, _m, _d, _i in entries if kind in ('file', 'link'))
+    return entry_counts(entries)[1]
 
 
 def newest_mtime(entries):
@@ -504,6 +523,64 @@ def call_git(cfg, *args, cwd=None, gitdir=None, check=False):
     return proc
 
 
+def valid_branch_name(name):
+    """True when name is a valid refs/heads/<name> suffix (git ref rules)."""
+    if not name or name == '@' or name.startswith('/') or name.endswith(('/', '.')):
+        return False
+    if '..' in name or '@{' in name or '//' in name:
+        return False
+    if any(ord(ch) < 32 or ch == '\x7f' or ch in ' ~^:?*[\\' for ch in name):
+        return False
+    return all(part and not part.startswith('.') and not part.lower().endswith('.lock')
+               for part in name.split('/'))
+
+
+def parse_local_branches(output):
+    """Fail-closed refs/heads/<name> <sha> parser returning {name: sha}."""
+    branches = {}
+    for line in output.decode().splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            raise Unsafe('malformed local ref')
+        refname, sha = parts
+        prefix = 'refs/heads/'
+        if not refname.startswith(prefix):
+            raise Unsafe('malformed local ref namespace')
+        name = refname[len(prefix):]
+        if not valid_branch_name(name) or not OBJECT_ID.fullmatch(sha):
+            raise Unsafe('malformed local ref')
+        if branches.get(name, sha) != sha:
+            raise Unsafe('conflicting local refs')
+        branches[name] = sha
+    if not branches:
+        raise Unsafe('no local branches')
+    return branches
+
+
+def parse_fetched_refs(output, remote_count):
+    """Fail-closed refs/verify/<index>/<name> <sha> parser returning {name: sha}
+    per validated remote index."""
+    fetched = [{} for _ in range(remote_count)]
+    for line in output.decode().splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            raise Unsafe('malformed fetched ref')
+        refname, sha = parts
+        if not refname.startswith('refs/verify/') or not OBJECT_ID.fullmatch(sha):
+            raise Unsafe('malformed fetched ref')
+        index_text, sep, name = refname[len('refs/verify/'):].partition('/')
+        if (not sep or not index_text.isdigit() or str(int(index_text)) != index_text
+                or int(index_text) >= remote_count or not valid_branch_name(name)):
+            raise Unsafe('malformed fetched ref namespace')
+        index = int(index_text)
+        if fetched[index].get(name, sha) != sha:
+            raise Unsafe('conflicting fetched refs')
+        fetched[index][name] = sha
+    if not any(fetched):
+        raise Unsafe('fetch produced no branch refs')
+    return fetched
+
+
 def find_repos(cfg, root):
     """Every nested standalone repository, discovering no symlinked paths."""
     repos = []
@@ -585,7 +662,7 @@ def validate_index_flags(cfg, repo):
 
 
 def validate_repo_state(cfg, repo, candidate):
-    """Return (one validated GitHub URL, [(refname, sha), ...]) or raise Unsafe."""
+    """Return (validated GitHub URLs, {branch: sha}, HEAD sha) or raise Unsafe."""
     gitdir = repo / '.git'
     info = cfg.lstat(gitdir)
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
@@ -611,8 +688,8 @@ def validate_repo_state(cfg, repo, candidate):
         raise Unsafe('git root differs')
     validate_index_flags(cfg, repo)
     if call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
-                cwd=repo, check=True).stdout.strip():
-        raise Unsafe('dirty work tree')     # ignored files are not reported here
+                '--ignored=matching', cwd=repo, check=True).stdout.strip():
+        raise Unsafe('dirty, untracked or ignored work tree data')
     if call_git(cfg, 'submodule', 'status', cwd=repo, check=True).stdout.strip():
         raise Unsafe('submodule present')
     staged = call_git(cfg, 'ls-files', '--stage', cwd=repo, check=True).stdout
@@ -648,15 +725,23 @@ def validate_repo_state(cfg, repo, candidate):
         urls.append(url)
     branches = call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
                         'refs/heads', cwd=repo, check=True)
-    if not branches.stdout.strip():
-        raise Unsafe('no local branches')
+    local = parse_local_branches(branches.stdout)
     head = call_git(cfg, 'rev-parse', 'HEAD', cwd=repo, check=True).stdout.decode().strip()
-    tips = branches.stdout.decode().splitlines() + ['HEAD ' + head]
-    return sorted(set(urls)), tips
+    if not OBJECT_ID.fullmatch(head):
+        raise Unsafe('malformed local HEAD')
+    return sorted(set(urls)), local, head
 
 
-def verify_fetched(cfg, repo, url, tips):
-    """Fetch into a throwaway bare repo; only these refs count as evidence."""
+def verify_fetched(cfg, repo, url, branches, head):
+    """Fetch into a throwaway bare repo; only these refs count as evidence.
+
+    A local branch counts as published only when a freshly fetched remote
+    branch has the same name and exactly the same commit.  Ancestry is never
+    enough: being reachable from some remote branch does not prove that this
+    branch was pushed.  HEAD is not a branch; it is separately required to be
+    reachable from fetched remote history so a detached unpublished commit
+    still blocks cleanup.
+    """
     folder = Path(tempfile.mkdtemp(prefix='disk-cleanup-verify-', dir=str(cfg.scratch)))
     try:
         bare = folder / 'verify.git'
@@ -667,7 +752,8 @@ def verify_fetched(cfg, repo, url, tips):
         # Only the approved root gh helper can supply private-GitHub auth.
         # Repository/global transport config cannot influence this bare fetch.
         env = git_environment()
-        for index, remote_url in enumerate([url] if isinstance(url, str) else url):
+        urls = [url] if isinstance(url, str) else url
+        for index, remote_url in enumerate(urls):
             fetch = cfg.runner.run(
                 ['git', '--no-optional-locks', '-c', 'protocol.allow=never',
                  '-c', 'protocol.https.allow=always', '-c', 'http.followRedirects=false',
@@ -679,25 +765,19 @@ def verify_fetched(cfg, repo, url, tips):
                 raise Unsafe('fresh GitHub fetch failed')
         refs = call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
                         'refs/verify', gitdir=bare, check=True)
-        fetched = [line.split()[1] for line in refs.stdout.decode().splitlines()]
-        if not fetched:
-            raise Unsafe('fetch produced no branch refs')
-        for line in tips:
-            parts = line.split()
-            if len(parts) != 2:
-                raise Unsafe('malformed local ref')
-            reachable = False
-            for sha in fetched:
-                result = call_git(cfg, 'merge-base', '--is-ancestor', parts[1], sha,
-                                  gitdir=bare, check=False)
-                if result.returncode == 0:
-                    reachable = True
-                    break
-                if result.returncode != 1:
-                    raise Unsafe('ancestry verification failed')
-            if not reachable:
+        fetched = parse_fetched_refs(refs.stdout, len(urls))
+        for name, sha in branches.items():
+            if not any(remote.get(name) == sha for remote in fetched):
                 return False
-        return True
+        published = {sha for remote in fetched for sha in remote.values()}
+        for sha in published:
+            result = call_git(cfg, 'merge-base', '--is-ancestor', head, sha,
+                              gitdir=bare, check=False)
+            if result.returncode == 0:
+                return True
+            if result.returncode != 1:
+                raise Unsafe('HEAD publication verification failed')
+        return False
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -711,7 +791,7 @@ def work_fingerprint(cfg, candidate, repos, newest):
         states.append((
             str(repo),
             call_git(cfg, 'status', '--porcelain=v1', '--untracked-files=all',
-                     cwd=repo, check=True).stdout,
+                     '--ignored=matching', cwd=repo, check=True).stdout,
             call_git(cfg, 'for-each-ref', '--format=%(refname) %(objectname)',
                      'refs/heads', cwd=repo, check=True).stdout,
             call_git(cfg, 'rev-parse', 'HEAD', cwd=repo, check=True).stdout,
@@ -750,15 +830,16 @@ def inspect_work(cfg, candidate, protect):
     expected = work_fingerprint(cfg, candidate, repos, newest)
     if expected[3]:
         return None
-    for repo, url, tips in validations:
-        if not verify_fetched(cfg, repo, url, tips):
-            return None                    # any unpushed tip => never delete
+    for repo, urls, branches, head in validations:
+        if not verify_fetched(cfg, repo, urls, branches, head):
+            return None                    # unpublished branch or HEAD => never delete
     if work_activity(cfg, repos) != newest:
         raise Unsafe('work activity changed during fetch')
     if work_fingerprint(cfg, candidate, repos, newest) != expected:
         raise Unsafe('work folder changed during fetch')
     return Decision('E', str(candidate), tree_size(expected[0]),
-                    'idle work folder; every local branch reachable from a ref fetched this run',
+                    'idle work folder; every local branch matches a fetched remote branch '
+                    'at the same name and commit',
                     'tree', expected, target=candidate)
 
 
@@ -772,8 +853,13 @@ def collect_e(cfg):
     for child in children:
         try:
             decision = inspect_work(cfg, child, protect)
-        except (Unsafe, OSError, ValueError):
-            continue                       # fail closed for this candidate only
+        except (Unsafe, OSError, ValueError) as exc:
+            # Fail closed for this candidate only, but record the policy
+            # refusal through the existing rule-G schema (no per-file data).
+            # A logging failure propagates and stops the whole run.
+            log_decision(cfg, Decision('E', str(child), None, 'kept: ' + str(exc),
+                                       'tree', ()), dry_run=not cfg.apply)
+            continue
         if decision is not None:
             decisions.append(decision)
     return decisions
@@ -912,13 +998,40 @@ def revalidate(cfg, decision):
             raise Unsafe('docker prune scope changed')
 
 
+def planned_counts(decision):
+    """Planned (files, bytes) for a tree target; None when unmeasurable."""
+    if decision.kind == 'tree':
+        return entry_counts(decision.expected[0])
+    return None
+
+
+def planned_text(planned):
+    if planned is None:
+        return '; files=unknown bytes=unknown (command target: not measurable)'
+    return f'; planned files={planned[0]} bytes={planned[1]}'
+
+
+def removed_text(removed):
+    return f'; removed files={removed["files"]} bytes={removed["bytes"]}'
+
+
+def refusal_text(planned, removed):
+    if planned is None:
+        return '; files=unknown bytes=unknown (command target: not measurable)'
+    return (f'; planned files={planned[0]} bytes={planned[1]}, '
+            f'removed files={removed["files"]} bytes={removed["bytes"]}')
+
+
 def perform(cfg, decision, dry_run):
     reason = decision.reason
+    planned = planned_counts(decision)
+    removed = {'files': 0, 'bytes': 0}
     try:
         if not dry_run:
             if in_window(jerusalem_now()) or not service_inactive(cfg):
                 raise Unsafe('backup window or service became active')
-            log_decision(cfg, decision, False, 'BEGIN ' + reason)
+            log_decision(cfg, decision, False,
+                         'BEGIN ' + reason + planned_text(planned))
             revalidate(cfg, decision)
             if in_window(jerusalem_now()) or not service_inactive(cfg):
                 raise Unsafe('backup window or service became active during revalidation')
@@ -927,11 +1040,17 @@ def perform(cfg, decision, dry_run):
                 if proc.returncode:
                     reason += ' (command failed, rc=' + str(proc.returncode) + ')'
             else:
-                delete_tree(cfg, decision.expected[0])
+                delete_tree(cfg, decision.expected[0], removed)
     except (Unsafe, OSError, ValueError) as exc:
-        log_decision(cfg, decision, dry_run, reason + '; refused: ' + str(exc))
+        log_decision(cfg, decision, dry_run,
+                     reason + refusal_text(planned, removed) + '; refused: ' + str(exc))
         raise Unsafe('cleanup refused: ' + str(exc)) from exc
-    log_decision(cfg, decision, dry_run, reason)
+    if dry_run:
+        log_decision(cfg, decision, True, reason + planned_text(planned))
+    elif decision.kind == 'command':
+        log_decision(cfg, decision, False, reason + planned_text(planned))
+    else:
+        log_decision(cfg, decision, False, reason + removed_text(removed))
 
 
 def parse_args(argv):

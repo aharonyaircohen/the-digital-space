@@ -4,6 +4,38 @@ Versioned addition (source: `ops/disk-cleanup/CHANGELOG.md`). Installed by
 prepending, never by replacing the existing runtime changelog; a `cp -p` backup
 of `/srv/ops/CHANGELOG.md` is taken first in phase w2.
 
+## 2026-12-13 — KOD-140 stricter clean/pushed policy and per-target accounting
+
+- **What:** rule E now treats a local branch as published only when a freshly
+  fetched remote branch has the **same name and exactly the same commit**;
+  being an ancestor of some remote branch is no longer accepted, and a branch
+  that only exists under a different remote name never proves publication.
+  HEAD is handled separately (never as a branch named HEAD): it must be
+  reachable from fetched remote history, so a detached unpublished commit
+  still blocks cleanup. Git-ignored untracked content now blocks rule E too:
+  status and the revalidation fingerprint use `--ignored=matching`, and
+  policy refusals are recorded as candidate-level `kept:` lines through the
+  existing rule-G log schema (no per-file list). Every target log record now
+  appends files/bytes accounting: `files` is the number of non-directory
+  entries removed (regular files and symlinks, including a target that is
+  itself a file/link; directories contribute zero) and `bytes` is the sum of
+  their logical `lstat` sizes (a hardlinked name per directory entry, a
+  symlink's payload length and never its target) — not reclaimed disk blocks.
+  DRYRUN and BEGIN lines label the counts as planned; a successful tree
+  removal reports actual removals; refusals/partial failures report planned
+  and actual separately and never claim the whole plan was deleted.
+- **Why:** reachability allowed a local-only branch at a remote tip, or a
+  local branch behind its remote, to be treated as pushed and the folder
+  deleted; ignored untracked data could also be silently deleted. The log
+  previously had no per-target volume, so deletions could not be audited.
+- **Accounting limit:** command targets (`apt-get clean`, `docker builder
+  prune`) have no file snapshot. Their records log `files=unknown
+  bytes=unknown (command target: not measurable)` instead of a fabricated
+  zero; this remains an open installation-gate limitation to resolve before
+  the files+bytes requirement can be considered satisfied for them.
+- **Written by:** SubQ Savant 1.4 Free (opencode writer). **Reviewed by:**
+  pending independent Codex review; not CLEAN until that review is recorded.
+
 ## 2026-12-13 — KOD-138 bounded descriptor ownership in tree snapshot/deletion
 
 - **What:** `stat_tree` now reads a directory's sorted names, closes its
