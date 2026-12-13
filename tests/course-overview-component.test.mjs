@@ -16,6 +16,15 @@ test('real overview components preserve group/table semantics across data, empty
       assert.equal(field.querySelectorAll('thead th[scope=col]').length, scenario.columns, scenario.key)
       if (scenario.key.includes('error')) assert.ok(field.querySelector('[role=alert]'), scenario.key)
       if (scenario.key.endsWith('loading')) assert.equal(field.getAttribute('aria-busy'), 'true')
+      if (scenario.key === 'warnings') {
+        const notes = field.querySelectorAll('[role=note]')
+        assert.equal(notes.length, 1, 'exactly one warning for the unlinked day-N template')
+        assert.match(notes[0].textContent, /day-3/)
+        assert.match(notes[0].textContent, /מייל זה מוחזק כי לא מקושר אליו שיעור הקלטה/)
+        assert.match(notes[0].textContent, /לשחרור המייל: יש לפרסם את שיעור ההקלטה באותו קורס ולקשר אותו בשדה requiresLesson/)
+      } else {
+        assert.equal(field.querySelectorAll('[role=note]').length, 0, scenario.key)
+      }
       for (const anchor of field.querySelectorAll('a')) assert.ok(anchor.getAttribute('href').startsWith('/admin/collections/'))
     }
     for (const user of [null, {role: 'learner', disabled: false}, {role: 'admin', disabled: true}]) {

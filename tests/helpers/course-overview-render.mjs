@@ -31,13 +31,16 @@ export function loadCourseOverview(sourceUrl = new URL('../../app/(payload)/admi
 export function overviewScenarios() {
   const course = emptyCourse(42, 'Synthetic course')
   const long = {...course, title: 'SyntheticUnbrokenTitle'.repeat(12)}
-  const template = {id: 7, key: 'synthetic', title: long.title, sent: 0, pending: 0, failed: 0, dead: 0, unknown: 0, expired: 0}
+  const template = {id: 7, key: 'synthetic', title: long.title, sent: 0, pending: 0, failed: 0, dead: 0, unknown: 0, expired: 0,
+    missingRecordingLink: false}
+  const warning = {...template, id: 8, key: 'day-3', title: 'Day 3', missingRecordingLink: true}
   return [
     {key: 'compact', component: 'CompactCourseOverviewList', props: {courses: [course]}, columns: 10},
     {key: 'long', component: 'CompactCourseOverviewList', props: {courses: [long]}, columns: 10},
     {key: 'empty', component: 'CompactCourseOverviewList', props: {courses: []}, columns: 0},
     {key: 'error', component: 'CompactCourseOverviewList', props: {courses: [], error: true}, columns: 0},
     {key: 'full', component: 'CourseOverviewCard', props: {course: {...long, templates: [template]}}, columns: 7},
+    {key: 'warnings', component: 'CourseOverviewCard', props: {course: {...course, templates: [warning, template]}}, columns: 7},
     {key: 'full-error', component: 'CourseOverviewCard', props: {course, error: true}, columns: 7},
     {key: 'dashboard-loading', component: 'DashboardCourseOverview', props: {}, columns: 0},
     {key: 'field-loading', component: 'CourseOverviewField', props: {}, columns: 0},

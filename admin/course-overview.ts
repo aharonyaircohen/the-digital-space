@@ -1,5 +1,6 @@
 import type {Pool} from 'pg'
 import {learnerRecordId} from '../app/(learner)/_components/learner-record-id.ts'
+import {missingRecordingLink} from '../emails/held.ts'
 import {surveyReportCountsCte} from '../surveys/report-sql.ts'
 
 export type EmailBucket = 'sent' | 'pending' | 'failed' | 'dead' | 'unknown' | 'expired'
@@ -18,7 +19,7 @@ export type CourseFunnel = {
   unsubscribed: number
 }
 
-export type CourseEmailTemplate = EmailCounts & {id: number; key: string; title: string}
+export type CourseEmailTemplate = EmailCounts & {id: number; key: string; title: string; missingRecordingLink: boolean}
 
 export type CourseOverview = {
   id: number
@@ -148,7 +149,7 @@ WHERE ($1::integer IS NULL OR c.id = $1)
 ORDER BY c.id`
 
 export const emailTemplatesQuery = `
-SELECT t.course_id, t.id AS template_id, t.key, t.title,
+SELECT t.course_id, t.id AS template_id, t.key, t.title, t.requires_lesson_id,
   coalesce(s.sent, 0) AS sent, coalesce(s.pending, 0) AS pending,
   coalesce(s.failed, 0) AS failed, coalesce(s.dead, 0) AS dead,
   coalesce(s.unknown, 0) AS unknown, coalesce(s.expired, 0) AS expired
@@ -187,7 +188,7 @@ type FunnelRow = {
   eligible: number; unsubscribed: number
 }
 type TemplateRow = {
-  course_id: number; template_id: number; key: string; title: string
+  course_id: number; template_id: number; key: string; title: string; requires_lesson_id: number | null
   sent: number; pending: number; failed: number; dead: number; unknown: number; expired: number
 }
 type SentTotalRow = {course_id: number; sent: number}
@@ -238,6 +239,7 @@ export async function loadCourseOverview(pool: Pool, courseId?: number): Promise
       if (!course) continue
       course.templates.push({
         id: row.template_id, key: row.key, title: row.title,
+        missingRecordingLink: missingRecordingLink({key: row.key, requiresLessonId: row.requires_lesson_id}),
         sent: row.sent, pending: row.pending, failed: row.failed,
         dead: row.dead, unknown: row.unknown, expired: row.expired,
       })

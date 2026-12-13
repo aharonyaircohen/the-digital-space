@@ -7,6 +7,7 @@ import { defaultWindowHours, isOpen, qualifies, windowEnd, type Timing, type Tri
 import { tryLockSuppressionAddressSql } from './normalize-address.ts'
 import { emailProviderTimeoutMs } from './provider.ts'
 import { activeSuppressionSql } from './suppression.ts'
+import { closingSurveyHeld, isDailyEmailKey } from './held.ts'
 import { contentIsVisible, courseContent, lessonContent, systemViewer, visibilitySql } from '../content/visibility.ts'
 
 export const sendBatch = 200
@@ -28,7 +29,8 @@ export function retryDelaySeconds(attempts: number) {
 }
 
 type Template = {id: number; course_id: number; key: string; trigger: Trigger; send_at: Date | null; send_until: Date | null;
-  not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; requires_lesson_id?: number | null}
+  not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string;
+  requires_lesson_id?: number | null; survey_closing_enabled?: boolean | null}
 type Candidate = {user_id: number; created_at: Date; email: string; name: string | null; send_id: number | null}
 // Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
 type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
@@ -77,7 +79,8 @@ const eligible = `
         AND l.course_id = t.course_id
         AND (${lessonReleasedAtClaim})
     ))
-    AND NOT (t.key ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)`
+    AND NOT (t.key ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)
+    AND (t.key <> 'closing-survey' OR c.survey_closing_enabled IS TRUE)`
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
@@ -181,7 +184,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
   if (!provider.dryRun) summary.heldAsUnknown = await holdInterruptedSends(pool)
   const {rows: templates} = await pool.query<Template>(`
     SELECT t.id, t.course_id, t.key, t.trigger, t.send_at, t.send_until, t.not_before, t.subject, t.body,
-      t.cta_label, t.cta_url, c.title AS course_title, t.requires_lesson_id
+      t.cta_label, t.cta_url, c.title AS course_title, t.requires_lesson_id, c.survey_closing_enabled
     FROM course_emails t JOIN courses c ON c.id=t.course_id
     WHERE t.status='approved' AND ${coursePublished}
     ORDER BY t.send_at NULLS FIRST, t.id`)
@@ -190,6 +193,11 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
     if (remaining <= 0) break
     const when = timing(template)
     if (!isOpen(when, now)) continue
+
+    // The closing survey email must never lead a learner to a closed survey:
+    // hold it until the course's closing survey toggle is explicitly active.
+    // The claim statement rechecks the same condition atomically.
+    if (closingSurveyHeld(template, template.survey_closing_enabled)) continue
 
     // --- lesson-release gate for all templates with requires_lesson_id ---
     // Templates whose key matches /^day-[1-9]\d*$/ need a released lesson
@@ -208,7 +216,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         // Lesson not released yet (draft, future publish_at, or missing); HOLD.
         continue
       }
-    } else if (/^day-[1-9]\d*$/.test(template.key)) {
+    } else if (isDailyEmailKey(template.key)) {
       // No requires_lesson_id set + day-N key → treat recording as missing → HOLD
       continue
     }
