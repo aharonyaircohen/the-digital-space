@@ -284,16 +284,23 @@ def mount_paths():
         raise Unsafe('cannot inspect mounts') from exc
 
 
-def open_directory(path):
-    """Open every ancestor without following symlinks, including policy roots."""
+def open_directory(path, identities=None):
+    """Open ancestors without symlinks, checking recorded identities if supplied."""
     path = Path(path).absolute()
     fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
+        current = Path('/')
         for part in path.parts[1:]:
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
                             os.O_CLOEXEC, dir_fd=fd)
             os.close(fd)
             fd = child
+            current = current / part
+            expected = identities.get(str(current)) if identities is not None else None
+            if expected is not None:
+                observed = os.fstat(fd)
+                if (observed.st_dev, observed.st_ino) != expected:
+                    raise Unsafe('directory ancestor changed: ' + str(current))
         return fd
     except BaseException:
         os.close(fd)
@@ -344,25 +351,7 @@ def open_expected_parent(path, identities):
     have its recorded device/inode; a swapped, moved or bind-mounted ancestor is
     refused instead of redirecting an anchored operation elsewhere.
     """
-    parts = Path(path).absolute().parts
-    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-    try:
-        current = Path('/')
-        for part in parts[1:-1]:
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
-                            os.O_CLOEXEC, dir_fd=fd)
-            os.close(fd)
-            fd = child
-            current = current / part
-            expected = identities.get(str(current))
-            if expected is not None:
-                observed = os.fstat(fd)
-                if (observed.st_dev, observed.st_ino) != expected:
-                    raise Unsafe('directory ancestor changed: ' + str(current))
-        return fd
-    except BaseException:
-        os.close(fd)
-        raise
+    return open_directory(Path(path).absolute().parent, identities)
 
 
 def delete_tree(cfg, entries):
@@ -374,7 +363,6 @@ def delete_tree(cfg, entries):
     and changed entries remain fail-closed.
     """
     mounts = mount_paths()
-    root = Path(entries[0][0])
     identities = {name: (dev, ino) for name, kind, _s, _m, dev, ino in entries
                   if kind == 'dir'}
     # Verify the complete snapshot, including every directory's identity,
