@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {notFound} from 'next/navigation'
+import {cache} from 'react'
 import {getPayload} from 'payload'
 import config from '@payload-config'
 import {interestCopy} from '../../../../../landing/interest-copy'
@@ -12,8 +13,18 @@ import {LearnerThemeControl} from '../../../../(learner)/_components/learner-the
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  robots: {index: false, follow: false},
+// generateMetadata and the page render share one course lookup per request.
+const loadInterestCourse = cache(async (slug: string) => {
+  const payload = await getPayload({config})
+  return findInterestCourse(payload, slug)
+})
+
+export async function generateMetadata({params}: {params: Promise<{slug: string}>}): Promise<Metadata> {
+  const {slug} = await params
+  const course = await loadInterestCourse(slug)
+  const robots = {index: false, follow: false}
+  // The title is the course's own title; the flag-off and missing cases still 404 in the page.
+  return course ? {title: course.title, robots} : {robots}
 }
 
 export default async function InterestPage({params, searchParams}: {
@@ -22,8 +33,7 @@ export default async function InterestPage({params, searchParams}: {
 }) {
   const {slug} = await params
   const {sent, error} = await searchParams
-  const payload = await getPayload({config})
-  const course = await findInterestCourse(payload, slug)
+  const course = await loadInterestCourse(slug)
   if (!course) notFound()
 
   const submitted = sent === '1'
