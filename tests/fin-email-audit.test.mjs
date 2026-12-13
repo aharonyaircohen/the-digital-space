@@ -151,6 +151,33 @@ test('bare noreply suffixes are ignored after quotes and non-local delimiters', 
   assert.ok(!fs.readFileSync(output, 'utf8').includes('users.noreply.github.com'))
 })
 
+test('encoded delimiters before bare noreply suffixes are ignored once', () => {
+  const job = jobDir()
+  const domain = '@users.noreply.github.com'
+  const delimiters = ['\\u0022', '\\u0027', '\\u003a', '\\u003c', '\\u0020', '\\u003a\'\'']
+  const lines = delimiters.flatMap(delimiter => [delimiter + domain, delimiter + domain.replace('@', '%40')])
+  const input = write(path.join(job, 'encoded-bare.log'), lines.join('\n') + '\n')
+  const { status, output, json } = audit(job, [input])
+  assert.equal(status, 0)
+  assert.equal(json.ignoredNonAddress, lines.length)
+  assert.equal(json.blockingNonTestDomain, 0)
+  assert.equal(json.unmaskedEmailOccurrences, 0)
+  assert.deepEqual(json.findings, [])
+  assert.ok(!fs.readFileSync(output, 'utf8').includes('users.noreply.github.com'))
+})
+
+test('encoded quote delimiters preserve real noreply local parts', () => {
+  const job = jobDir()
+  const domain = '@users.noreply.github.com'
+  const lines = ['person\\u0022' + domain, 'person\\u0027' + domain, '\\u0022person' + domain, '\\u003aperson' + domain]
+  const input = write(path.join(job, 'encoded-real.log'), lines.join('\n') + '\n')
+  const { status, json } = audit(job, [input])
+  assert.equal(status, 1)
+  assert.equal(json.ignoredNonAddress, 0)
+  assert.equal(json.blockingNonTestDomain, lines.length)
+  assertMasked(JSON.stringify(json), lines)
+})
+
 test('real local parts at the noreply domain still block', () => {
   const job = jobDir()
   const real = [

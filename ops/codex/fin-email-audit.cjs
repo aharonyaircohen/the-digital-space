@@ -112,8 +112,22 @@ function discoverOccurrences(text) {
   const decoded = projection(text)
   const candidates = [...emailMatches(text), ...bareNoreplyMatches(text)]
   for (const match of [...emailMatches(decoded.text), ...bareNoreplyMatches(decoded.text)]) {
+    let start = decoded.spans[match.start][0]
+    if (match.address.startsWith('@')) {
+      // Include encoded delimiters in a decoded bare suffix's source span.
+      // Otherwise their escape digits look like an earlier raw local part and
+      // win overlap deduplication (for example a Unicode-escaped colon).
+      let index = match.start - 1
+      while (index >= 0 && (decoded.text[index] === "'" || decoded.text[index] === '"')) {
+        start = decoded.spans[index][0]
+        index--
+      }
+      if (index >= 0 && decoded.spans[index][1] - decoded.spans[index][0] > 1) {
+        start = decoded.spans[index][0]
+      }
+    }
     candidates.push({
-      start: decoded.spans[match.start][0],
+      start,
       end: decoded.spans[match.end - 1][1],
       address: match.address,
     })
