@@ -534,6 +534,51 @@ const validStatuses = ['unknown', 'expired', 'failed']
 assert.ok(!recheckLog.rows.length || validStatuses.includes(recheckLog.rows[0].status), 'claim recheck must respect lesson unpublished state: ' + (recheckLog.rows[0]?.status || 'no rows'))
 // End of requiresLesson gate DB tests replacement block
 
+// Closing-survey hold: the course toggle gates the preflight and both atomic claims.
+const closingSurveyTemplate = await make({key: 'closing-survey', title: 'Closing survey', trigger: 'scheduled', status: 'approved',
+  sendAt: new Date(now - hour).toISOString(), sendUntil: new Date(now + hour).toISOString()})
+const closingCount = async () => (await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1', [closingSurveyTemplate.id])).rows[0].n
+const closingHeld = fakeProvider()
+await workEmails(db, settings, closingHeld.provider)
+assert.deepEqual(closingHeld.sent.filter(item => item.endsWith(':closing-survey')), [], 'closing survey disabled must hold')
+assert.equal(await closingCount(), 0, 'a held closing survey writes no send row')
+await payload.update({collection: 'courses', id: course.id, data: {surveyClosingEnabled: true}})
+const closingReleased = fakeProvider()
+await workEmails(db, settings, closingReleased.provider)
+assert.ok(closingReleased.sent.some(item => item.endsWith(':closing-survey')), 'an active closing survey sends')
+const releasedCount = await closingCount()
+assert.ok(releasedCount > 0)
+const closingAgain = fakeProvider()
+await workEmails(db, settings, closingAgain.provider)
+assert.deepEqual(closingAgain.sent.filter(item => item.endsWith(':closing-survey')), [], 'closing survey sends once per learner')
+assert.equal(await closingCount(), releasedCount)
+
+// The initial claim rechecks the toggle atomically: it can turn off after the batch read.
+const closingRaceLearner = await learner('closing-race')
+const closingClaimRace = fakeProvider()
+await workEmails(racing(() => db.query('UPDATE courses SET survey_closing_enabled=false WHERE id=$1', [course.id])), settings, closingClaimRace.provider)
+assert.ok(!closingClaimRace.sent.includes('email-closing-race@example.invalid:closing-survey'), 'claim must reject a disabled closing survey')
+assert.equal((await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1 AND user_id=$2', [closingSurveyTemplate.id, closingRaceLearner])).rows[0].n, 0)
+await payload.update({collection: 'courses', id: course.id, data: {surveyClosingEnabled: true}})
+
+// The retry claim rechecks it too.
+const closingRetryLearner = await learner('closing-retry')
+await db.query(`INSERT INTO email_sends (course_email_id, user_id, course_id, status, attempts, next_attempt_at, first_attempted_at)
+  VALUES ($1, $2, $3, 'failed', 1, now() - interval '1 minute', now())`, [closingSurveyTemplate.id, closingRetryLearner, course.id])
+const closingRetryRace = fakeProvider()
+await workEmails(racing(() => db.query('UPDATE courses SET survey_closing_enabled=false WHERE id=$1', [course.id])), settings, closingRetryRace.provider)
+assert.ok(!closingRetryRace.sent.includes('email-closing-retry@example.invalid:closing-survey'), 'retry claim must reject a disabled closing survey')
+assert.equal((await db.query('SELECT status FROM email_sends WHERE course_email_id=$1 AND user_id=$2', [closingSurveyTemplate.id, closingRetryLearner])).rows[0].status, 'failed')
+await payload.update({collection: 'courses', id: course.id, data: {surveyClosingEnabled: true}})
+
+// A closed window stays closed even after the toggle is enabled.
+await db.query("UPDATE course_emails SET send_until=now()-interval '1 minute' WHERE id=$1", [closingSurveyTemplate.id])
+const closingExpiredLearner = await learner('closing-expired')
+const closingExpired = fakeProvider()
+await workEmails(db, settings, closingExpired.provider, new Date(Date.now() + 2 * hour))
+assert.ok(!closingExpired.sent.includes('email-closing-expired@example.invalid:closing-survey'), 'a closed window is not revived')
+assert.equal((await db.query('SELECT count(*)::int AS n FROM email_sends WHERE course_email_id=$1 AND user_id=$2', [closingSurveyTemplate.id, closingExpiredLearner])).rows[0].n, 0)
+
 // Rolling the migration back refuses while send history or unsubscribes exist, and changes nothing.
   const drizzle = payload.db.drizzle as unknown as {transaction: (run: (tx: unknown) => Promise<void>) => Promise<void>}
   const rollBack = (before?: (tx: {execute: (query: unknown) => Promise<unknown>}) => Promise<unknown>) =>

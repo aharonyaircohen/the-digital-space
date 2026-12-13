@@ -3,6 +3,7 @@
 // intentionally imports neither provider.ts nor the database. Sending flags are ignored.
 // The central contentIsVisible predicate is pure (no DB client) and is allowed.
 import {senderSettings} from './config.ts'
+import {closingSurveyHeld} from './held.ts'
 import {courseUrl} from './links.ts'
 import {masaCourseSlug, masaCycle2Emails} from './masa-cycle2.ts'
 import {fill, renderEmail, safeUrl, sampleVars} from './render.ts'
@@ -60,6 +61,9 @@ export type CourseEmailPreviewInput = {
   // Lessons for the course, loaded by the endpoint. Each lesson has id, course, state, publishAt.
   // Used by the preview gate to determine if day-N / requiresLesson emails are ready.
   lessons?: readonly LessonInfo[] | null
+  // The owning course's closing-survey toggle. Missing/unknown fails closed: the
+  // closing-survey preview is held, matching the worker.
+  surveyClosingEnabled?: boolean | null
 }
 
 // An explicit origin lets staging render production links without writing to production.
@@ -153,13 +157,18 @@ export function prepareCourseEmailPreviews(input: CourseEmailPreviewInput = {},
     // If requiresLesson is set: only that lesson, and only if it belongs to the same course
     // and is visible/released (central contentIsVisible). Draft or future publish_at does not count.
     // If the key is day-N and requiresLesson is unset: HOLD.
-    // Welcome, reminder, opening-survey, closing-survey stay ungated unless requiresLesson is set.
+    // Welcome, reminder, opening-survey stay ungated unless requiresLesson is set.
+    // closing-survey is also held while the course's closing survey toggle is off.
     const isDaily = /^day-[1-9]\d*$/.test(String(entry.key))
     const hasRequiresLesson = entry.requiresLesson != null
     let delivery: 'ready' | 'held'
     let heldReason: string | null
 
-    if (isDaily || hasRequiresLesson) {
+    if (closingSurveyHeld(entry, input.surveyClosingEnabled)) {
+      // Same hold as the worker: never lead a learner to a closed survey.
+      delivery = 'held'
+      heldReason = 'שאלון הסיום אינו פעיל; המייל מוחזק עד להפעלתו.'
+    } else if (isDaily || hasRequiresLesson) {
       // Find the linked lesson
       const linkedLessonId = hasRequiresLesson ? entry.requiresLesson! : null
       let lessonInfo: {course: number; state: string | null; publishAt: string | null} | undefined
