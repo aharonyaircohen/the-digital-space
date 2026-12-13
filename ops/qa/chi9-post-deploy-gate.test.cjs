@@ -313,7 +313,12 @@ function offlineGate(f, onRunner = () => {}) {
   const realRequire = createRequire(modulePath)
   const output = []
   const fakeProcess = {
-    env: { ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only' },
+    env: {
+      ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only',
+      // Bounded synthetic registration prerequisites; the case itself is doubled below.
+      APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
+      RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'e'.repeat(32), BASE_URL: gate.STAGING_ORIGIN,
+    },
     cwd: () => process.cwd(), stdout: { write: text => output.push(text) }, exitCode: 0,
   }
   const compiled = { exports: {} }
@@ -333,6 +338,11 @@ function offlineGate(f, onRunner = () => {}) {
     // The pinned audit is not invoked by this capture double. Keep its file
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
+    // Offline double for the bounded registration case: no browser, counts only.
+    if (name === './google-registration.cjs') return {
+      SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', isRunID: () => true,
+      async runGoogleRegistrationCase() { return { ok: true, counts: { entries: 2 } } },
+    }
     if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
     return realRequire(name)
   }
@@ -506,4 +516,56 @@ test('rebind and gate loading incorporate an exact approved PNG pair without exc
   assert.equal(compare(incorporated).status, 'pass')
   assert.equal(compare(original).status, 'fail')
   assert.equal(compare(novel).status, 'fail')
+})
+
+test('google registration gate check fails closed without runtime prerequisites', async () => {
+  const address = ['learner', 'example.invalid'].join('@')
+  assert.equal(gate.googleQaPrerequisites({}).includes('mock-flag'), true)
+  const result = await gate.runGoogleRegistrationCheck({
+    outDir, env: {BASE_URL: gate.STAGING_ORIGIN}, browserFactory: async () => null,
+    caseRunner: async () => { throw new Error('case must not run without prerequisites: ' + address) },
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'google-qa-prerequisites-missing')
+  assert.ok(result.missing.includes('run-id'))
+})
+
+test('google registration check rejects a non-staging origin before browser work', async () => {
+  const result = await gate.runGoogleRegistrationCheck({
+    outDir, env: {BASE_URL: 'https://example.invalid'}, browserFactory: async () => null,
+    caseRunner: async () => { throw new Error('must not run') },
+  })
+  assert.deepEqual(result, {ok: false, reason: 'google-origin-not-staging'})
+})
+
+test('google registration check propagates pass and failure into the gate verdict', async () => {
+  const env = {
+    BASE_URL: 'https://course-hub-private-preview.onrender.com/', APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
+    EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
+    RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'c'.repeat(32),
+  }
+  assert.deepEqual(gate.googleQaPrerequisites(env), [])
+  const fail = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => ({ok: false, reason: 'synthetic-failure'})})
+  assert.deepEqual(fail, {ok: false, reason: 'synthetic-failure', counts: null})
+  const pass = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => ({ok: true, counts: {entries: 2}})})
+  assert.deepEqual(pass, {ok: true, reason: null, counts: {entries: 2}})
+  const exception = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => { throw new Error('boom') }})
+  assert.deepEqual(exception, {ok: false, reason: 'google-registration-exception'})
+})
+
+test('google registration helpers reject production, lookalike and loopback origins and mask identity', () => {
+  const registration = require('./google-registration.cjs')
+  for (const origin of ['https://gameofcreation.tech', 'https://course-hub-private-preview.onrender.com.evil.invalid',
+    'https://evil-course-hub-private-preview.onrender.com', 'http://127.0.0.1:8866', 'http://localhost:3000']) {
+    assert.equal(registration.checkQaOrigin(origin).ok, false, origin)
+  }
+  assert.equal(registration.checkQaOrigin(registration.QA_ORIGIN).ok, true)
+  const runID = 'd'.repeat(32)
+  const state = 'A'.repeat(43)
+  assert.equal(registration.mockCode(runID, 'login', state), 'kod134-qa-code.login.' + runID + '.' + state)
+  assert.throws(() => registration.mockCode(runID, 'admin', state))
+  assert.throws(() => registration.mockCode('short', 'login', state))
+  const address = ['abcd', 'example.invalid'].join('@')
+  assert.equal(registration.maskEmail(address), 'ab***@example.invalid')
+  assert.equal(registration.maskEmail('').includes('@'), false)
 })

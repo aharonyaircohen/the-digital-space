@@ -7,6 +7,12 @@ import {googleSessionCookie} from '../auth/google-tokens'
 import {parseConsentForm} from '../landing/consent-parse'
 import {redeemFullDiscountCoupon} from '../landing/redeem'
 import {enrollStudent} from '../students/postgres'
+import {mkdtemp, readdir, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+import {captureProvider} from '../emails/capture'
+import {renderEmail} from '../emails/render'
+import {derivedQaIdentity, newQaRunID, qaSignInGuard} from '../auth/google-qa'
 
 // Runs only against the disposable migrated proof database, with synthetic fixtures.
 const payload = await getPayload({config})
@@ -149,6 +155,39 @@ try {
   }}}} as unknown as typeof payload
   await assert.rejects(store(faultyPayload).signIn(rollback, null), /Synthetic session failure/)
   assert.equal((await db.query('SELECT count(*)::int AS n FROM users WHERE email=$1', [rollback.email])).rows[0].n, 0)
+  // QA seam: real identity/session creation on the disposable database, exact
+  // run-owned repeat, link refusal, and the capture transport writing once.
+  // The canonical welcome template itself is rendered by the staging fixture;
+  // this disposable test proves the identity/session/capture plumbing only.
+  const qaRun = newQaRunID()
+  const qaLogin = derivedQaIdentity(qaRun, 'login')
+  const qaFirst = await sessions.signIn(qaLogin, null)
+  if (!('session' in qaFirst)) throw new Error('QA seam did not create a session')
+  const qaLearnerId = qaFirst.id
+  const qaAgain = await sessions.signIn(qaLogin, null)
+  assert.ok('session' in qaAgain)
+  if ('session' in qaAgain) assert.equal(qaAgain.id, qaLearnerId)
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM users WHERE email=$1', [qaLogin.email])).rows[0].n, 1)
+  const qaRows = async (email: string) => (await db.query('SELECT id, role, disabled, google_subject FROM users WHERE lower(btrim(email))=$1 ORDER BY id LIMIT 2', [email])).rows
+  assert.equal(await qaSignInGuard(qaLogin, qaRows), null, 'exact run-owned binding may sign in again')
+  assert.deepEqual(await qaSignInGuard(qaLogin, async () => [{id: qaLearnerId, role: 'learner', disabled: false, google_subject: 'rival-subject'}]), {reason: 'already_bound'})
+  assert.deepEqual(await qaSignInGuard({...qaLogin, sub: 'chosen-subject'}, qaRows), {reason: 'unverified'})
+  const captureDir = await mkdtemp(path.join(process.env.TMPDIR || tmpdir(), 'kod134-qa-capture-'))
+  try {
+    const provider = captureProvider({directory: captureDir})
+    const courseURL = origin + '/learn/' + course.id
+    const rendered = renderEmail({subject: 'QA welcome check', body: 'Synthetic QA welcome body.', ctaLabel: 'Continue', ctaUrl: courseURL}, {
+      firstName: 'QA', courseTitle: 'Synthetic QA course', courseUrl: courseURL, unsubscribeUrl: origin + '/emails/unsubscribe',
+    })
+    const result = await provider.send({to: {email: String(qaLogin.email), name: 'QA Learner'}, subject: rendered.subject, html: rendered.html, text: rendered.text, unsubscribeUrl: origin + '/emails/unsubscribe', idempotencyKey: 'kod134-qa-welcome-' + qaRun, tags: []})
+    assert.equal(result.ok, true)
+    assert.equal((await readdir(captureDir)).length, 1)
+  } finally {
+    // Rule-17 exemption: only the job-owned temporary directory created above.
+    await rm(captureDir, {recursive: true, force: true})
+  }
+  console.log('PASS QA seam: one real learner/session, exact repeat, link refusal, capture count=1')
+
   // Retain every fixture; free the canonical slug for the later existing proof.
   await db.query('UPDATE courses SET slug=$1 WHERE id=$2', ['regopen-proof-' + stamp, course.id])
   console.log('PASS registration concurrency, pre-created learner with registration closed, no partial account on session failure')

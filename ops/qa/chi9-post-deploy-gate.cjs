@@ -13,6 +13,7 @@ const baseline = require('./visual-baseline.cjs')
 const { audit, AXE_VERSION, AXE_SOURCE } = require('./chi9-admin-accessibility.cjs')
 const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
+const googleRegistration = require('./google-registration.cjs')
 
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const POINTER_SCHEMA = 1
@@ -663,6 +664,42 @@ function formatGateSummaryLines({ status, reason, visualPass, visualFail, cells,
   ]
 }
 
+function googleQaPrerequisites(env) {
+  const missing = []
+  if (env.APP_ENV !== 'staging') missing.push('app-env')
+  if (env.QA_GOOGLE_MOCK_ENABLED !== 'true') missing.push('mock-flag')
+  if (env.EMAIL_TRANSPORT !== 'capture') missing.push('capture-transport')
+  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR)) missing.push('capture-dir')
+  if (env.RENDER_SERVICE_ID !== googleRegistration.SERVICE_ID) missing.push('service-id')
+  if (!googleRegistration.isRunID(env.QA_GOOGLE_RUN_ID || '')) missing.push('run-id')
+  return missing
+}
+
+// Bounded synthetic registration case. Missing runtime prerequisites are a
+// failure, never a silent skip. It runs its own guarded browser contexts and
+// returns counts only (no identity, address, DOM or page text).
+async function runGoogleRegistrationCheck({ outDir, env = process.env, caseRunner = googleRegistration.runGoogleRegistrationCase, browserFactory } = {}) {
+  const origin = checkLiveOrigin({ target: 'staging', baseUrl: env.BASE_URL || STAGING_ORIGIN })
+  if (!origin.ok) return { ok: false, reason: 'google-origin-not-staging' }
+  const missing = googleQaPrerequisites(env)
+  if (missing.length) return { ok: false, reason: 'google-qa-prerequisites-missing', missing }
+  let browser
+  try {
+    if (browserFactory) browser = await browserFactory()
+    else {
+      const { chromium } = require(path.join(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules', 'playwright'))
+      const { chromiumLaunchOptions } = require('./browser-launch.cjs')
+      browser = await chromium.launch(chromiumLaunchOptions())
+    }
+    const result = await caseRunner({ browser, origin: origin.origin, runID: env.QA_GOOGLE_RUN_ID, outDir, target: 'staging' })
+    return { ok: result && result.ok === true, reason: result && result.reason ? String(result.reason) : null, counts: result && result.counts ? result.counts : null }
+  } catch {
+    return { ok: false, reason: 'google-registration-exception' }
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+  }
+}
+
 async function runGate(opts) {
   const started = new Date().toISOString()
   const args = opts || {}
@@ -846,9 +883,15 @@ async function runGate(opts) {
     report.checks.push(resultRecord(true, 'visual-baseline-captures', `${rec.results.length} captures ok`))
   }
 
-  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0
+  const googleResult = await runGoogleRegistrationCheck({ outDir, env: { ...process.env, BASE_URL: baseUrl } })
+  report.googleRegistration = googleResult
+  report.checks.push(resultRecord(googleResult.ok, 'google-registration',
+    googleResult.ok ? 'ok' : (googleResult.reason || 'failed'),
+    googleResult.missing ? { missing: googleResult.missing } : {}))
+
+  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && googleResult.ok
   const exitCode = gatePass ? EXIT_PASS : EXIT_REGRESSION
-  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : 'regression-detected'))
+  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : googleResult.ok ? 'regression-detected' : 'google-registration-failed'))
   if (gatePass) out.status = 'pass'
 
   try { writeJson(path.join(outDir, 'gate-result.json'), out) } catch (err) {
@@ -930,6 +973,8 @@ module.exports = {
   loadAndValidateInputs,
   runAxeObserver,
   formatGateSummaryLines,
+  googleQaPrerequisites,
+  runGoogleRegistrationCheck,
   runGate,
   main,
 }

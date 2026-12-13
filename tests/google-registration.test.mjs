@@ -5,6 +5,8 @@ import {resolveLearnerIdentity} from '../auth/learner-identity.ts'
 import {learnerReturn} from '../auth/google-config.ts'
 import {buildGoogleHandlers} from '../auth/google-handlers.ts'
 import {store} from '../auth/google-store.ts'
+import {oauthProof} from '../auth/google-tokens.ts'
+import {newQaRunID, qaClientConfig, qaExchange, qaMockAuthCode, qaSignInGuard, qaStagingOrigin, qaStagingServiceID, qaVerify} from '../auth/google-qa.ts'
 
 const consent = '/courses/masa-banishima/consent'
 const identity = {sub: 'fresh-sub', email: 'fresh@example.invalid', email_verified: true}
@@ -164,4 +166,77 @@ test('course registration wiring preserves closed guard and prefills authenticat
   assert.match(page, /next: googleRegistrationPath/)
   assert.match(page, /user.role !== 'learner'/)
   assert.match(page, /defaultValue=\{learnerEmail\}/)
+})
+
+test('QA seam runs the real attempt/callback/nonce/session path without network and is idempotent', async t => {
+  const keys = ['APP_ENV', 'QA_GOOGLE_MOCK_ENABLED', 'EMAIL_TRANSPORT', 'EMAIL_CAPTURE_DIR', 'RENDER_SERVICE_ID',
+    'RENDER_EXTERNAL_HOSTNAME', 'SERVER_URL', 'PAYLOAD_SECRET']
+  const prior = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+  Object.assign(process.env, {
+    APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture',
+    EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture', RENDER_SERVICE_ID: qaStagingServiceID,
+    RENDER_EXTERNAL_HOSTNAME: 'course-hub-private-preview.onrender.com', PAYLOAD_SECRET: 'synthetic-qa-secret',
+  })
+  delete process.env.SERVER_URL
+  t.after(() => {
+    for (const key of keys) {
+      if (prior[key] === undefined) delete process.env[key]
+      else process.env[key] = prior[key]
+    }
+  })
+  const origin = qaStagingOrigin
+  const cfg = qaClientConfig()
+  assert.equal(cfg.origin, origin)
+  const runID = newQaRunID()
+  const db = records()
+  let pending, realExchange = 0, realVerify = 0, sent = 0
+  const priorFetch = globalThis.fetch
+  globalThis.fetch = async () => { sent++; throw new Error('network forbidden') }
+  t.after(() => { globalThis.fetch = priorFetch })
+  const handlers = buildGoogleHandlers({
+    config: () => cfg,
+    audit() {},
+    exchange: (code, verifier, config) => qaExchange(code, verifier, config, async () => { realExchange++; return 'real-token' }),
+    verify: (credential, aud) => qaVerify(credential, aud, async () => { realVerify++; return {sub: 'real'} }),
+    store: async () => ({
+      createAttempt: async (browser, state, next) => { pending = {browser, state, next} },
+      consumeAttempt: async (browser, state) => {
+        if (pending?.browser !== browser || pending.state !== state) return null
+        const result = pending; pending = null; return {...result, previousHash: null}
+      },
+      signIn: async identity => {
+        const refusal = await qaSignInGuard(identity, async email =>
+          db.rows.filter(row => row.email === email).map(({id, role, disabled, google_subject}) => ({id, role, disabled, google_subject})))
+        if (refusal) return refusal
+        const result = await resolveLearnerIdentity(identity, db, true)
+        return 'reason' in result ? result : {...result, session: 'synthetic-session'}
+      },
+      canReadAnyCourse: async () => false,
+      canReadCourse: async () => { assert.fail('registration must never be treated as a protected course') },
+    }),
+  })
+  const start = await handlers.attempt(new Request(origin + '/auth/google/attempt?' + new URLSearchParams({next: consent}), {method: 'POST', headers: {origin}}))
+  const oauth = new URL(start.headers.get('location'))
+  const state = oauth.searchParams.get('state')
+  const cookie = start.headers.getSetCookie()[0].split(';')[0]
+  const callback = () => handlers.callback(new Request(origin + '/auth/google/callback?' + new URLSearchParams({
+    state, code: qaMockAuthCode(runID, 'login', state),
+  }), {headers: {cookie}}))
+  const first = await callback()
+  assert.equal(first.headers.get('location'), origin + consent)
+  assert.equal(db.creates(), 1)
+  assert.equal(realExchange, 0)
+  assert.equal(realVerify, 0)
+  assert.equal(sent, 0)
+  // The attempt was consumed: replaying the same state cannot create or link again.
+  assert.match((await callback()).headers.get('location'), /notice=google_retry$/)
+  assert.equal(db.creates(), 1)
+
+  // Disabled seam: a mock-prefixed value is rejected, never sent to the real dependency.
+  delete process.env.QA_GOOGLE_MOCK_ENABLED
+  const {verifier} = oauthProof(state, cfg.clientSecret)
+  await assert.rejects(qaExchange(qaMockAuthCode(runID, 'course', state), verifier, cfg, async () => { realExchange++; return 'real-token' }))
+  await assert.rejects(qaVerify('kod134-qa-token.login.' + runID + '.' + 'N'.repeat(43), cfg.clientID, async () => { realVerify++; return {sub: 'real'} }))
+  assert.equal(realExchange, 0)
+  assert.equal(realVerify, 0)
 })
