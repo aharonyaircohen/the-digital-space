@@ -8,6 +8,7 @@ const os = require('node:os')
 const path = require('node:path')
 const baseline = require('./visual-baseline.cjs')
 const gate = require(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
+const httpRegistration = require('./google-registration-http.cjs')
 
 const sha = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex')
 const outDir = path.join(os.tmpdir(), 'chi9-gate-offline')
@@ -315,9 +316,10 @@ function offlineGate(f, onRunner = () => {}) {
   const fakeProcess = {
     env: {
       ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only',
-      // Bounded synthetic registration prerequisites; the case itself is doubled below.
-      APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
-      RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'e'.repeat(32), QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge', BASE_URL: gate.STAGING_ORIGIN,
+      // Bounded synthetic registration prerequisites; the HTTP lifecycle is doubled below.
+      APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
+      RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'e'.repeat(32),
+      QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid', BASE_URL: gate.STAGING_ORIGIN,
     },
     cwd: () => process.cwd(), stdout: { write: text => output.push(text) }, exitCode: 0,
   }
@@ -338,11 +340,12 @@ function offlineGate(f, onRunner = () => {}) {
     // The pinned audit is not invoked by this capture double. Keep its file
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
-    // Offline double for the bounded registration case: no browser, counts only.
-    if (name === 'node:child_process') return { execFile(_file, args, _opts, done) { done(null, JSON.stringify(bridgeResult(args[0]))) } }
-    if (name === './google-registration.cjs') return {
-      SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', isRunID: () => true,
-      async runGoogleRegistrationCase() { return { ok: true, counts: browserCounts() } },
+    // Offline double for the bounded HTTP registration lifecycle: no network.
+    if (name === './google-registration-http.cjs') return {
+      prerequisites: () => [],
+      async runRegistrationHttp() {
+        return {ok: true, entries: 2, counts: qaCounts(0, 2), identities: [], repeat: {sameId: true, additionalUsers: 0}, deny: {enrollments: 403}}
+      },
     }
     if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
     return realRequire(name)
@@ -520,21 +523,24 @@ test('rebind and gate loading incorporate an exact approved PNG pair without exc
 })
 
 test('google registration gate check fails closed without runtime prerequisites', async () => {
-  const address = ['learner', 'example.invalid'].join('@')
   assert.equal(gate.googleQaPrerequisites({}).includes('mock-flag'), true)
   const result = await gate.runGoogleRegistrationCheck({
-    outDir, env: {BASE_URL: gate.STAGING_ORIGIN}, browserFactory: async () => null,
-    caseRunner: async () => { throw new Error('case must not run without prerequisites: ' + address) },
+    env: {BASE_URL: gate.STAGING_ORIGIN},
+    lifecycle: async () => { throw new Error('lifecycle must not run without prerequisites') },
   })
   assert.equal(result.ok, false)
   assert.equal(result.reason, 'google-qa-prerequisites-missing')
-  assert.ok(result.missing.includes('run-id'))
+  for (const marker of ['run-id', 'db-host-proof', 'admin-credentials']) assert.ok(result.missing.includes(marker), marker)
+  // Course, capture-file and Render bridge prerequisites are gone.
+  for (const legacy of ['course-id', 'capture-dir', 'capture-transport', 'fixture-bridge']) {
+    assert.equal(result.missing.includes(legacy), false, legacy)
+  }
 })
 
-test('google registration check rejects a non-staging origin before browser work', async () => {
+test('google registration check rejects a non-staging origin before lifecycle work', async () => {
   const result = await gate.runGoogleRegistrationCheck({
-    outDir, env: {BASE_URL: 'https://example.invalid'}, browserFactory: async () => null,
-    caseRunner: async () => { throw new Error('must not run') },
+    env: {BASE_URL: 'https://example.invalid'},
+    lifecycle: async () => { throw new Error('must not run') },
   })
   assert.deepEqual(result, {ok: false, reason: 'google-origin-not-staging'})
 })
@@ -542,20 +548,57 @@ test('google registration check rejects a non-staging origin before browser work
 test('google registration check propagates pass and failure into the gate verdict', async () => {
   const env = {
     BASE_URL: 'https://course-hub-private-preview.onrender.com/', APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
-    EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
     RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'c'.repeat(32),
-    QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge',
+    QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid',
+    TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only',
   }
   assert.deepEqual(gate.googleQaPrerequisites(env), [])
-  const fail = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => ({ok: false, reason: 'synthetic-failure'})})
-  assert.deepEqual(fail, {ok: false, reason: 'google-browser-case-failed'})
-  const pass = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => ({ok: true, counts: browserCounts()})})
+  const fail = await gate.runGoogleRegistrationCheck({env, lifecycle: async () => ({ok: false, reason: 'state-nonzero'})})
+  assert.deepEqual(fail, {ok: false, reason: 'state-nonzero'})
+  const pass = await gate.runGoogleRegistrationCheck({env, lifecycle: async () => ({
+    ok: true, entries: 2, counts: qaCounts(0, 2), identities: [], repeat: {sameId: true, additionalUsers: 0}, deny: {enrollments: 403},
+  })})
   assert.equal(pass.ok, true)
-  assert.deepEqual(pass.countsAfter, qaCounts(2))
-  assert.equal(pass.recipientMatches, true)
-  const exception = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => { throw new Error('boom') }})
+  assert.deepEqual(pass.counts, qaCounts(0, 2))
+  assert.deepEqual(pass.deny, {enrollments: 403})
+  const exception = await gate.runGoogleRegistrationCheck({env, lifecycle: async () => { throw new Error('boom') }})
   assert.deepEqual(exception, {ok: false, reason: 'google-registration-exception'})
 })
+
+test('google registration HTTP allowlist rejects course, consent, coupon, payment, mail and Render requests', () => {
+  const origin = httpRegistration.STAGING_ORIGIN
+  const allowed = [
+    ['POST', '/auth/google/attempt?next=%2Flearn'],
+    ['GET', '/auth/google/callback?state=' + 'A'.repeat(43) + '&code=' + encodeURIComponent('kod134-qa-code.login.' + 'a'.repeat(32) + '.' + 'A'.repeat(43))],
+    ['GET', '/api/users/me?depth=0'],
+    ['GET', '/api/users?where[id][equals]=7&depth=0&limit=2&select[id]=true'],
+    ['GET', '/api/enrollments?where[user][equals]=7&depth=0&limit=2&select[id]=true'],
+    ['GET', '/api/course-consents?where[email][equals]=' + encodeURIComponent('ab@example.invalid') + '&depth=0&limit=2&select[id]=true'],
+    ['GET', '/api/coupon-redemptions?where[user][equals]=7&depth=0&limit=2'],
+    ['GET', '/api/payments?where[user][equals]=7&depth=0&limit=2'],
+    ['GET', '/api/email-sends?where[user][equals]=7&depth=0&limit=2'],
+    ['POST', '/api/users/login'],
+  ]
+  for (const [method, path] of allowed) assert.equal(httpRegistration.requestAllowed(method, new URL(origin + path)), true, method + ' ' + path)
+  const refused = [
+    ['GET', '/api/courses'], ['GET', '/api/courses?where[id][equals]=1'], ['GET', '/learn/1'],
+    ['POST', '/courses/masa-banishima/consent/submit'], ['GET', '/api/coupons'], ['GET', '/api/payments?where[course][equals]=1'],
+    ['POST', '/api/enrollments'], ['DELETE', '/api/users/7'], ['PATCH', '/api/users/7'],
+    ['GET', '/api/users'], ['GET', '/api/enrollments'], ['GET', '/api/users?where[email][equals]=x&where[course][equals]=1'],
+    ['GET', '/api/course-consents?where[user][equals]=7'], ['POST', '/admin/login'],
+    ['GET', 'https://api.render.com/v1/services'], ['POST', 'https://api.render.com/v1/services/srv/jobs'],
+  ]
+  for (const [method, path] of refused) {
+    const url = path.startsWith('https://') ? new URL(path) : new URL(origin + path)
+    assert.equal(httpRegistration.requestAllowed(method, url), false, method + ' ' + path)
+  }
+  assert.equal(httpRegistration.requestAllowed('GET', new URL('https://gameofcreation.tech/api/users?where[id][equals]=7')), false)
+  assert.equal(httpRegistration.checkOrigin(origin).ok, true)
+  for (const origin of ['https://gameofcreation.tech', 'https://course-hub-private-preview.onrender.com.evil.invalid', 'http://127.0.0.1:8866']) {
+    assert.equal(httpRegistration.checkOrigin(origin).ok, false, origin)
+  }
+})
+
 
 test('google registration helpers reject production, lookalike and loopback origins and mask identity', () => {
   const registration = require('./google-registration.cjs')
@@ -574,39 +617,5 @@ test('google registration helpers reject production, lookalike and loopback orig
   assert.equal(registration.maskEmail('').includes('@'), false)
 })
 
-function qaCounts(n) { return {users: n, enrollments: n, consents: n, redemptions: n, payments: n, sends: 0} }
-function browserCounts() { return {entries: 2, callbacks: 3, consentSubmissions: 2, repeatSignIns: 1, protectedDenied: 3, screenshots: 4} }
-function bridgeResult(action) {
-  return action === 'prepare'
-    ? {ok: true, action, courseId: 101, databaseVerified: true, couponCreated: true, countsBefore: qaCounts(0)}
-    : {ok: true, action, courseId: 101, databaseVerified: true, template: 'welcome', total: 2,
-      captured: {login: 1, course: 1}, realNetworkSends: 0, recipientMatches: true, countsAfter: qaCounts(2)}
-}
+function qaCounts(state, users) { return {users, enrollments: state, consents: state, redemptions: state, payments: state, sends: 0} }
 
-test('fixture preflight precedes browser, and capture/row proof is required for pass', async () => {
-  const env = {BASE_URL: gate.STAGING_ORIGIN, APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture',
-    EMAIL_CAPTURE_DIR: '/synthetic/capture', RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'a'.repeat(32),
-    QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge'}
-  for (const defect of ['db', 'before', 'recipient', 'duplicate', 'send', 'missing']) {
-    const order = []
-    const result = await gate.runGoogleRegistrationCheck({outDir, env,
-      bridge: async action => {
-        order.push(action)
-        const r = bridgeResult(action)
-        if (action === 'prepare' && defect === 'db') r.databaseVerified = false
-        if (action === 'prepare' && defect === 'before') r.countsBefore.users = 1
-        if (action === 'verify-capture' && defect === 'recipient') r.recipientMatches = false
-        if (action === 'verify-capture' && defect === 'duplicate') r.countsAfter.users = 3
-        if (action === 'verify-capture' && defect === 'send') r.realNetworkSends = 1
-        if (action === 'verify-capture' && defect === 'missing') r.captured.login = 0
-        return r
-      },
-      browserFactory: async () => {order.push('browser'); return null},
-      caseRunner: async () => ({ok: true, counts: browserCounts()}),
-    })
-    assert.equal(result.ok, false, defect)
-    assert.equal(order[0], 'prepare')
-    if (['db', 'before'].includes(defect)) assert.deepEqual(order, ['prepare'])
-    else assert.deepEqual(order, ['prepare', 'browser', 'verify-capture'])
-  }
-})
