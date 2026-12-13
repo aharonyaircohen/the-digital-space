@@ -4,6 +4,47 @@ Versioned addition (source: `ops/disk-cleanup/CHANGELOG.md`). Installed by
 prepending, never by replacing the existing runtime changelog; a `cp -p` backup
 of `/srv/ops/CHANGELOG.md` is taken first in phase w2.
 
+## 2026-12-13 — KOD-140 stricter clean/pushed policy and per-target accounting
+
+- **What:** rule E now treats a local branch as published only when a freshly
+  fetched remote branch has the **same name and exactly the same commit**;
+  being an ancestor of some remote branch is no longer accepted, and a branch
+  that only exists under a different remote name never proves publication.
+  HEAD is handled separately (never as a branch named HEAD): it must be
+  reachable from fetched remote history, so a detached unpublished commit
+  still blocks cleanup. Git-ignored untracked content now blocks rule E too:
+  status and the revalidation fingerprint use `--ignored=matching`, and
+  policy refusals are recorded as candidate-level `kept:` lines through the
+  existing rule-G log schema (no per-file list). Every target log record now
+  appends files/bytes accounting: `files` is the number of non-directory
+  entries removed (regular files and symlinks, including a target that is
+  itself a file/link; directories contribute zero) and `bytes` is the sum of
+  their logical `lstat` sizes (a hardlinked name per directory entry, a
+  symlink's payload length and never its target) — not reclaimed disk blocks.
+  DRYRUN and BEGIN lines label the counts as planned; a successful tree
+  removal reports actual removals; refusals/partial failures report planned
+  and actual separately and never claim the whole plan was deleted.
+- **Why:** reachability allowed a local-only branch at a remote tip, or a
+  local branch behind its remote, to be treated as pushed and the folder
+  deleted; ignored untracked data could also be silently deleted. The log
+  previously had no per-target volume, so deletions could not be audited.
+- **Command accounting (Kody decision 13.12 11:08):** apt/docker have no
+  file list, so records use `files=not-measurable`. Actual outcomes use
+  `bytes=<signed available-byte difference> measured-by=df-delta`, from
+  `df --block-size=1 --output=source,avail` before/after on the same filesystem:
+  the apt-cache root or Docker's reported DockerRootDir. Root device/inode and
+  df source must match. This measures filesystem free-space change, including
+  concurrent activity and allocation effects, rather than exact logical bytes.
+  BEGIN/DRYRUN explicitly report zero removals so far with command not run;
+  dry-run executes no cleanup or measurement command. Nonzero exit/timeout
+  records the after-sample and refuses. A failed before-sample prevents action;
+  a failed after-sample records bytes=not-measurable and refuses, never inventing
+  a delta for a command that may have partially cleaned.
+- **Written by:** SubQ Savant 1.4 Free (original OpenCode writer); Codex wrote
+  command-accounting/timeout fixes after two failed phase-r OpenCode rounds
+  (provider 429). **Reviewed by:** fresh independent Codex sessions, recorded
+  separately on the exact head; no CLEAN claim until review completes.
+
 ## 2026-12-13 — KOD-138 bounded descriptor ownership in tree snapshot/deletion
 
 - **What:** `stat_tree` now reads a directory's sorted names, closes its
