@@ -205,6 +205,41 @@ test('output collisions are refused and inputs stay byte-identical', () => {
   assert.equal(fs.statSync(input).mtimeMs, before.stat.mtimeMs)
 })
 
+test('hardlinked reports cannot overwrite directory artifacts, including on scan errors', () => {
+  for (const reportInside of [true, false]) {
+    const job = jobDir()
+    const config = write(path.join(job, 'config.txt'), fs.readFileSync(shippedConfig))
+    const delivery = path.join(job, 'delivery')
+    const input = write(path.join(delivery, 'artifact.txt'), `${BLOCK_ADDRESS}\n`)
+    const output = path.join(reportInside ? delivery : job, 'report.json')
+    fs.linkSync(input, output)
+    const before = { hash: sha256(input), stat: fs.statSync(input) }
+    for (const addUnsupported of [false, true]) {
+      if (addUnsupported) fs.symlinkSync(input, path.join(delivery, '0-unsupported.txt'))
+      const result = run(['--config', config, '--output', output, delivery])
+      assert.equal(result.status, 2)
+      assert.match(result.stderr, /OUTPUT_COLLISION/)
+      assert.equal(sha256(input), before.hash)
+      assert.equal(sha256(output), before.hash)
+      const after = fs.statSync(input)
+      for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs']) assert.equal(after[key], before.stat[key])
+    }
+  }
+})
+
+test('README policy example is valid and matches the shipped policy', () => {
+  const job = jobDir()
+  const readme = fs.readFileSync(path.join(root, 'ops/codex/README.md'), 'utf8')
+  const example = readme.match(/```\n([\s\S]*?)```/)[1]
+  const entries = example.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
+  const shipped = fs.readFileSync(shippedConfig, 'utf8').split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))
+  assert.deepEqual(entries, shipped)
+  const config = write(path.join(job, 'readme-policy.txt'), example)
+  const { status, json } = audit(job, [write(path.join(job, 'input.txt'), PASS_ADDRESSES.join('\n'))], config)
+  assert.equal(status, 0)
+  assert.equal(json.ignoredTestDomain, PASS_ADDRESSES.length)
+})
+
 test('unsupported, missing, binary and invalid UTF-8 inputs fail closed', async t => {
   const job = jobDir()
   await t.test('missing input', () => {

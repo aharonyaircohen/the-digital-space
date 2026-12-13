@@ -7,6 +7,7 @@ blocks only on unmasked addresses outside the configured test-domain policy.
 - Standard library only, Node CommonJS (`node >= 24`), no network, no secrets,
   no cron or service dependency.
 - Inputs are strictly read-only: nothing is rewritten, moved or deleted.
+- An existing output with hardlink aliases is refused before scanning or writing.
 - Already masked tokens (`xx***@domain`) are not counted as unmasked.
 - A missing, unreadable or invalid config, or any incomplete scan, fails closed.
 
@@ -16,8 +17,12 @@ blocks only on unmasked addresses outside the configured test-domain policy.
 
 ```
 # comments and blank lines are ignored
-example.com     # exact: matches only example.com
-*.test          # wildcard: matches test and any nested subdomain (a.test, a.b.test)
+# exact entries match only the named domain
+example.com
+example.org
+example.net
+# wildcards match nested subdomains (a.test, a.b.test)
+*.test
 *.invalid
 ```
 

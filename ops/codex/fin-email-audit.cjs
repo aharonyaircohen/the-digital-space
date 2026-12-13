@@ -202,6 +202,9 @@ function resolveThroughExisting(file) {
 function assertOutputSeparate(outputPath, configPath, inputs) {
   const outputResolved = resolveThroughExisting(outputPath)
   const outputStat = statIfExists(outputPath)
+  // Writing a hardlinked report also changes every alias, which may be an
+  // artifact not yet discovered (or hidden behind an earlier scan error).
+  if (outputStat && outputStat.nlink > 1) throw new AuditError('OUTPUT_COLLISION', outputPath)
   for (const candidate of [configPath, ...inputs]) {
     if (resolveThroughExisting(candidate) === outputResolved) throw new AuditError('OUTPUT_COLLISION', outputPath)
     if (!outputStat) continue
