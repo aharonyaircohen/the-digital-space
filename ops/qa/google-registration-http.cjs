@@ -161,7 +161,9 @@ function collectionResult(response, {expectDocs}) {
   if (!Number.isSafeInteger(total) || total !== data.docs.length || !Number.isSafeInteger(data.limit) || total > data.limit) {
     return {ok: false, reason: 'response-malformed'}
   }
-  if (data.page !== 1 || data.nextPage != null || data.hasNextPage === true || (Number.isInteger(data.totalPages) && data.totalPages > 1)) {
+  if (data.page !== 1 || data.totalPages !== 1 || data.pagingCounter !== 1
+    || data.hasNextPage !== false || data.nextPage !== null
+    || data.hasPrevPage !== false || data.prevPage !== null) {
     return {ok: false, reason: 'response-paginated'}
   }
   if (total !== expectDocs) return {ok: false, reason: expectDocs === 0 ? 'state-nonzero' : 'identity-count-invalid'}

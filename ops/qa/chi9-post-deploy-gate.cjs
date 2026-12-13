@@ -670,7 +670,7 @@ function googleQaPrerequisites(env) {
 
 // Registration and DB state only, over the shared existing-HTTP lifecycle. No
 // browser, capture file, course id or Render one-off is involved.
-async function runGoogleRegistrationCheck({ env = process.env, transport, lifecycle = httpRegistration.runRegistrationHttp } = {}) {
+async function runGoogleRegistrationCheck({ env = process.env, transport = httpRegistration.createTransport(), lifecycle = httpRegistration.runRegistrationHttp } = {}) {
   const origin = checkLiveOrigin({ target: 'staging', baseUrl: env.BASE_URL || STAGING_ORIGIN })
   if (!origin.ok) return { ok: false, reason: 'google-origin-not-staging' }
   const missing = googleQaPrerequisites(env)

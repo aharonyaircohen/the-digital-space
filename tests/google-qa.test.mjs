@@ -361,6 +361,59 @@ test('HTTP lifecycle provisions two identities, repeats one with the same ID and
     ['/api/users/login', '/auth/google/attempt'])
 })
 
+test('public registration gate uses its default HTTP transport with mocked fetch', async () => {
+  const fake = fakeStaging()
+  const prior = globalThis.fetch
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.redirect, 'manual')
+    assert.ok(options.signal instanceof AbortSignal)
+    const raw = await fake.transport({url: String(url), ...options})
+    const headers = new Headers(raw.headers)
+    for (const cookie of raw.setCookies) headers.append('set-cookie', cookie)
+    return new Response(raw.body, {status: raw.status, headers})
+  }
+  try {
+    const result = await gate.runGoogleRegistrationCheck({env: httpEnv()})
+    assert.equal(result.ok, true, JSON.stringify(result))
+    assert.deepEqual(result.counts, {users: 2, enrollments: 0, consents: 0, redemptions: 0, payments: 0, sends: 0})
+    assert.deepEqual(result.repeat, {sameId: true, additionalUsers: 0})
+    assert.ok(fake.requests.length > 0)
+  } finally { globalThis.fetch = prior }
+})
+
+test('HTTP lifecycle refuses missing or malformed collection pagination metadata', async () => {
+  const invalid = {
+    page: [undefined, null, '1', 0, 2],
+    totalPages: [undefined, null, '1', 0, 2, 1.5],
+    hasNextPage: [undefined, null, 'false', 0, true],
+    nextPage: [undefined, false, 0, 2, '2'],
+    hasPrevPage: [undefined, null, 'false', 0, true],
+    prevPage: [undefined, false, 0, 1, '1'],
+    pagingCounter: [undefined, null, '1', 0, 2],
+  }
+  for (const [field, values] of Object.entries(invalid)) {
+    for (const value of values) {
+      const fake = fakeStaging()
+      const transport = async request => {
+        const response = await fake.transport(request)
+        if (new URL(request.url).pathname === '/api/users') {
+          const data = JSON.parse(response.body)
+          if (value === undefined) delete data[field]
+          else data[field] = value
+          response.body = JSON.stringify(data)
+        }
+        return response
+      }
+      const env = httpEnv()
+      const result = await httpRegistration.runRegistrationHttp({env, origin: httpRegistration.STAGING_ORIGIN,
+        runID: env.QA_GOOGLE_RUN_ID, transport})
+      assert.equal(result.ok, false, field + ': ' + String(value))
+      assert.equal(result.reason, 'response-paginated', field + ': ' + String(value))
+      assert.equal(fake.requests.some(request => new URL(request.url).pathname.startsWith('/auth/google/')), false)
+    }
+  }
+})
+
 test('HTTP lifecycle refuses before writes on an existing identity collision', async () => {
   const runID = 'f'.repeat(32)
   const {result, fake} = await runFake({seedUsers: {[`kod134-qa-login-${runID}@example.invalid`]: {id: 30}}})

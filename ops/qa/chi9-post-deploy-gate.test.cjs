@@ -343,6 +343,7 @@ function offlineGate(f, onRunner = () => {}) {
     // Offline double for the bounded HTTP registration lifecycle: no network.
     if (name === './google-registration-http.cjs') return {
       prerequisites: () => [],
+      createTransport: () => async () => { throw new Error('offline lifecycle must not use transport') },
       async runRegistrationHttp() {
         return {ok: true, entries: 2, counts: qaCounts(0, 2), identities: [], repeat: {sameId: true, additionalUsers: 0}, deny: {enrollments: 403}}
       },
