@@ -17,7 +17,9 @@ import pathlib
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import textwrap
 import types
 import unittest
 from unittest import mock
@@ -38,6 +40,111 @@ GIT_IDENTITY = dict(GIT_AUTHOR_NAME='KOD96 Fixture',
                     GIT_COMMITTER_NAME='KOD96 Fixture',
                     GIT_COMMITTER_EMAIL='fixture@example.test',
                     GIT_TERMINAL_PROMPT='0')
+
+# Runs in a child process so a soft RLIMIT_NOFILE of 64 applies only there.
+# It loads the module under test, uses a fixture Config (never production) and
+# reports descriptor ownership measured around os.open/os.close.
+CHILD_SCRIPT = textwrap.dedent(r'''
+    import datetime
+    import importlib.machinery
+    import importlib.util
+    import os
+    import resource
+    import sys
+    import zoneinfo
+
+    script, root, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+    loader = importlib.machinery.SourceFileLoader('disk_cleanup_child', script)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    M = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(M)
+
+    NOW = datetime.datetime(2026, 12, 11, 5, 0, tzinfo=zoneinfo.ZoneInfo('Asia/Jerusalem'))
+    M.jerusalem_now = lambda: NOW
+
+    _soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(64, hard), hard))
+
+    class NoRunner:
+        def run(self, *args, **kwargs):
+            raise AssertionError('child fixture must not run commands')
+
+    cfg = M.Config(
+        projects_root=root, protect_file=root + '/protect', tmp_root=root,
+        npm_cache=root, pip_cache=root, uv_cache=root, apt_cache=root, apt_locks=(),
+        packaging_lock=root + '/packaging.lock', overlap_lock=root + '/overlap.lock',
+        log_path=root + '/log', backup_service='fixture.service', scratch=root,
+        proc_root=root + '/proc', runner=NoRunner(), now=NOW, apply=True)
+
+    opened = 0
+    peak = 0
+    real_open = os.open
+    real_close = os.close
+
+    def track_open(*args, **kwargs):
+        global opened, peak
+        fd = real_open(*args, **kwargs)
+        opened += 1
+        peak = max(peak, opened)
+        return fd
+
+    def track_close(fd):
+        global opened
+        real_close(fd)
+        opened -= 1
+
+    os.open = track_open
+    os.close = track_close
+    baseline = len(os.listdir('/proc/self/fd'))
+
+    def report(**values):
+        values.update(baseline=baseline, after=len(os.listdir('/proc/self/fd')),
+                      opened=opened, peak=peak)
+        print(' '.join(key + '=' + str(value) for key, value in sorted(values.items())))
+
+    entry = root + '/entry'
+    if mode == 'wide':
+        entries = M.stat_tree(entry, cfg)
+        M.delete_tree(cfg, entries)
+        assert not os.path.exists(entry), 'fixture tree survived deletion'
+        assert os.path.exists(root + '/outside-sentinel'), 'outside sentinel was touched'
+        report(count=len(entries))
+    elif mode == 'deep':
+        first = M.stat_tree(entry, cfg)
+        second = M.stat_tree(entry, cfg)
+        assert first == second, 'snapshot changed between reads'
+        assert os.path.isdir(entry), 'deep fixture was modified'
+        report(count=len(first))
+    elif mode == 'fstat-error':
+        entries = M.stat_tree(entry, cfg)
+        real_fstat = os.fstat
+        calls = [0]
+
+        def failing_fstat(fd):
+            calls[0] += 1
+            if calls[0] == 6:
+                raise OSError('injected fstat failure')
+            return real_fstat(fd)
+
+        os.fstat = failing_fstat
+        try:
+            M.delete_tree(cfg, entries)
+        except OSError:
+            pass
+        else:
+            raise AssertionError('injected failure was not raised')
+        finally:
+            os.fstat = real_fstat
+        assert os.path.exists(entry), 'failed validation still deleted data'
+        error_after, error_opened, error_peak = len(os.listdir('/proc/self/fd')), opened, peak
+        # A following success path must start and end at the same baseline.
+        entries = M.stat_tree(entry, cfg)
+        M.delete_tree(cfg, entries)
+        report(count=len(entries), error_after=error_after,
+               error_opened=error_opened, error_peak=error_peak)
+    else:
+        raise AssertionError('unknown child mode: ' + mode)
+''')
 
 
 def result(rc, out=b'', err=b''):
@@ -923,6 +1030,113 @@ class AdversarialTests(CleanupFixture):
                 with self.assertRaises(M.Unsafe):
                     M.revalidate(cfg, decision)
                 self.assertEqual((folder / 'README.md').read_text(), 'only late unpublished copy')
+
+
+class BoundedDescriptorTests(CleanupFixture):
+    """Descriptor ownership must stay bounded as tree size grows."""
+
+    def make_wide(self, packages):
+        entry = self.tmp / 'entry'
+        if entry.exists():
+            shutil.rmtree(entry)
+        for index in range(packages):
+            dist = entry / ('package-%03d' % index) / 'dist'
+            dist.mkdir(parents=True)
+            (dist / 'blob').write_text('x' * (index + 1))
+        (self.tmp / 'outside-sentinel').write_text('keep')
+        self.assertTrue(str(entry.resolve()).startswith(
+            str(pathlib.Path(self.tmp).resolve()) + os.sep))
+        return entry
+
+    def make_deep(self, depth):
+        entry = self.tmp / 'entry'
+        if entry.exists():
+            shutil.rmtree(entry)
+        current = entry
+        for _ in range(depth):
+            current = current / 'dist'
+            current.mkdir(parents=True)
+        (current / 'leaf').write_text('x')
+        return entry
+
+    def run_child(self, mode, timeout=180):
+        proc = subprocess.run(
+            [sys.executable, '-c', CHILD_SCRIPT, str(SCRIPT), str(self.tmp), mode],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(HERE),
+            timeout=timeout)
+        self.assertEqual(proc.returncode, 0,
+                         proc.stderr.decode(errors='replace')[-4000:])
+        values = {}
+        for token in proc.stdout.decode().split():
+            key, _, value = token.partition('=')
+            values[key] = int(value)
+        return values
+
+    def test_wide_tree_snapshots_and_deletes_under_low_nofile(self):
+        self.make_wide(70)             # more directories than the soft limit
+        values = self.run_child('wide')
+        self.assertEqual(values['count'], 1 + 3 * 70)
+        self.assertLessEqual(values['peak'], 4)
+        self.assertEqual(values['opened'], 0)
+        self.assertEqual(values['after'], values['baseline'])
+        self.assertTrue((self.tmp / 'outside-sentinel').exists())
+
+    def test_deep_tree_snapshots_under_low_nofile(self):
+        self.make_deep(70)             # deeper than the soft limit
+        values = self.run_child('deep')
+        self.assertEqual(values['count'], 70 + 2)
+        self.assertLessEqual(values['peak'], 4)
+        self.assertEqual(values['opened'], 0)
+        self.assertEqual(values['after'], values['baseline'])
+
+    def test_peak_descriptor_use_is_independent_of_tree_size(self):
+        peaks = []
+        for packages in (5, 70):
+            self.make_wide(packages)
+            values = self.run_child('wide')
+            peaks.append(values['peak'])
+            self.assertLessEqual(values['peak'], 4)
+        self.assertEqual(peaks[0], peaks[1])
+
+    def test_injected_fstat_failure_releases_every_descriptor(self):
+        self.make_wide(20)
+        values = self.run_child('fstat-error')
+        self.assertEqual(values['error_opened'], 0)
+        self.assertEqual(values['error_after'], values['baseline'])
+        self.assertLessEqual(values['error_peak'], 4)
+        self.assertEqual(values['opened'], 0)
+        self.assertEqual(values['after'], values['baseline'])
+
+    def test_late_prevalidation_mismatch_prevents_any_deletion(self):
+        entry = self.tmpdir / 'kod-late-mismatch'
+        (entry / 'sub').mkdir(parents=True)
+        for name in ('a', 'b', 'c'):
+            (entry / 'sub' / name).write_text('same')
+        cfg = self.config()
+        snapshot = M.stat_tree(entry, cfg)
+        victim = pathlib.Path(snapshot[-1][0])
+        victim.write_text('changed-size')
+        with self.assertRaises(M.Unsafe):
+            M.delete_tree(cfg, snapshot)
+        for name in ('a', 'b', 'c'):
+            self.assertTrue((entry / 'sub' / name).exists(), name)
+
+    def test_ancestor_replacement_cannot_redirect_deletion(self):
+        entry = self.tmpdir / 'kod-ancestor'
+        sub = entry / 'sub'
+        sub.mkdir(parents=True)
+        (sub / 'keep').write_text('inside')
+        outside = self.tmp / 'outside-ancestor'
+        outside.mkdir()
+        (outside / 'keep').write_text('protected')
+        cfg = self.config()
+        snapshot = M.stat_tree(entry, cfg)
+        sub.rename(entry / 'sub-real')
+        sub.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises((M.Unsafe, OSError)):
+            M.delete_tree(cfg, snapshot)
+        self.assertEqual((outside / 'keep').read_text(), 'protected')
+        self.assertTrue((entry / 'sub-real' / 'keep').exists())
 
 
 if __name__ == '__main__':
