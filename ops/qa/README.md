@@ -909,8 +909,11 @@ The lifecycle: admin login; exact synthetic-email collision read for both fixed
 identities (an existing row refuses before any auth write); real
 `POST /auth/google/attempt` then `GET /auth/google/callback` with the actual
 state, attempt cookie and synthetic code. The callback must be `303` with the
-exact `/learn` location and a learner session cookie; redirects are never
-followed and no Google/Render request is made. A session-authenticated
+exact `/courses/masa-banishima/consent` location and a learner session cookie.
+The attempt uses that existing return target so the real callback skips course
+access lookups even when registration is open. The location is only validated:
+redirects are never followed, no course/consent page is fetched, and no
+Google/Render request is made. A session-authenticated
 `/api/users/me` read establishes each identity (ordinary enabled learner, IDs
 distinct, never user 4). The second identity is signed in again with a fresh
 attempt and the same mock subject: same ID, no duplicate user. Existing QA-admin

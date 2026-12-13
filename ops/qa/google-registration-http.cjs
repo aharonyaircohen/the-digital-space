@@ -22,6 +22,9 @@ const AUTHORIZE_PATH = '/o/oauth2/v2/auth'
 const OPAQUE = /^[\w-]{43}$/
 const MAX_BODY_BYTES = 65536
 const DEFAULT_TIMEOUT_MS = 15000
+// This existing return target short-circuits course-access lookups in the real
+// callback. It is checked as a Location only and is never fetched by this gate.
+const REGISTRATION_RETURN = '/courses/masa-banishima/consent'
 
 // Fixed route/method allowlist. Every URL the lifecycle can build is checked
 // here before transport; course, coupon, consent-submit, payment, mail, admin
@@ -45,7 +48,7 @@ function requestAllowed(method, url) {
   }
   if (method === 'POST') {
     if (url.pathname === '/auth/google/attempt') {
-      return [...url.searchParams.keys()].every(k => k === 'next') && (url.searchParams.get('next') || '') === '/learn'
+      return [...url.searchParams.keys()].every(k => k === 'next') && url.searchParams.get('next') === REGISTRATION_RETURN
     }
     return url.pathname === '/api/users/login'
   }
@@ -172,7 +175,7 @@ function collectionResult(response, {expectDocs}) {
 
 async function signIn(transport, {origin, runID, entry, cookie}) {
   const attempt = await call(transport, {
-    method: 'POST', url: origin + '/auth/google/attempt?next=%2Flearn',
+    method: 'POST', url: origin + '/auth/google/attempt?' + new URLSearchParams({next: REGISTRATION_RETURN}),
     headers: {Origin: origin, ...(cookie ? {Cookie: cookie} : {})},
   })
   if (!attempt.ok) return attempt
@@ -196,7 +199,7 @@ async function signIn(transport, {origin, runID, entry, cookie}) {
   if (!callback.ok) return callback
   // Never follow the redirect; only the exact allowed return path is accepted.
   if (callback.response.status !== 303) return {ok: false, reason: 'callback-failed'}
-  if (header(callback.response, 'location') !== origin + '/learn') return {ok: false, reason: 'callback-failed'}
+  if (header(callback.response, 'location') !== origin + REGISTRATION_RETURN) return {ok: false, reason: 'callback-failed'}
   const session = cookieValue(callback.response.setCookies, SESSION_COOKIE)
   if (!session || !OPAQUE.test(session)) return {ok: false, reason: 'callback-failed'}
   return {ok: true, session}

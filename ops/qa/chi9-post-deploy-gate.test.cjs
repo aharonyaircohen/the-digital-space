@@ -569,7 +569,7 @@ test('google registration check propagates pass and failure into the gate verdic
 test('google registration HTTP allowlist rejects course, consent, coupon, payment, mail and Render requests', () => {
   const origin = httpRegistration.STAGING_ORIGIN
   const allowed = [
-    ['POST', '/auth/google/attempt?next=%2Flearn'],
+    ['POST', '/auth/google/attempt?next=%2Fcourses%2Fmasa-banishima%2Fconsent'],
     ['GET', '/auth/google/callback?state=' + 'A'.repeat(43) + '&code=' + encodeURIComponent('kod134-qa-code.login.' + 'a'.repeat(32) + '.' + 'A'.repeat(43))],
     ['GET', '/api/users/me?depth=0'],
     ['GET', '/api/users?where[id][equals]=7&depth=0&limit=2&select[id]=true'],

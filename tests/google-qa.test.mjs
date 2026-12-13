@@ -7,6 +7,7 @@ import {createRequire} from 'node:module'
 import {httpRegistration, verifiedDatabaseHosts} from '../ops/qa/google-registration-fixture.ts'
 import {oauthProof} from '../auth/google-tokens.ts'
 import {googleConfig} from '../auth/google-config.ts'
+import {buildGoogleHandlers} from '../auth/google-handlers.ts'
 import {
   derivedQaIdentity, isQaMockCode, isQaMockToken, maskQaEmail, newQaRunID,
   qaExchange, qaVerify, qaEntries, qaExchangeMockCode, qaGoogleSeam, qaMockAuthCode, qaSignInGuard,
@@ -277,6 +278,36 @@ function fakeStaging(options = {}) {
   let nextId = config.startId
   let seq = 0
   const requests = []
+  const attempts = new Map()
+  const lookups = {courses: 0}
+  let returnPath = '/learn'
+  const signIn = email => {
+    if (!users.has(email)) users.set(email, {id: nextId++})
+    else if (config.repeatNewId) users.get(email).id = nextId++
+    const session = String(users.get(email).id).padStart(3, '0') + 'B'.repeat(40)
+    sessions.set(session, email)
+    return {id: users.get(email).id, session}
+  }
+  const refuseCourseLookup = async () => { lookups.courses++; throw new Error('course lookup forbidden') }
+  const handlers = config.realHandlers ? buildGoogleHandlers({
+    config: () => ({origin: qaStagingOrigin, clientID: 'kod134-qa-client', clientSecret: secret}),
+    store: async () => ({
+      async createAttempt(browser, state, next) { attempts.set(browser + ':' + state, {next, previousHash: null}) },
+      async consumeAttempt(browser, state) {
+        const key = browser + ':' + state
+        const attempt = attempts.get(key)
+        attempts.delete(key)
+        return attempt || null
+      },
+      async signIn(identity) { return signIn(identity.email) },
+      async revoke() {},
+      canReadAnyCourse: refuseCourseLookup,
+      canReadCourse: refuseCourseLookup,
+    }),
+    audit() {},
+    exchange: async (code, verifier, cfg) => qaExchangeMockCode(code, verifier, cfg),
+    verify: async (token, aud) => qaVerifyMockCredential(token, aud),
+  }) : null
   const response = (status, value) => ({status, body: value === undefined ? '' : JSON.stringify(value), headers: {}, setCookies: []})
   const collection = (docs, limit = 2) => ({
     docs, totalDocs: docs.length, limit, totalPages: config.paginate ? 2 : 1, page: 1, pagingCounter: 1,
@@ -286,8 +317,14 @@ function fakeStaging(options = {}) {
     requests.push({url, method, headers, body})
     const target = new URL(url)
     const p = target.pathname
+    if (handlers && (p === '/auth/google/attempt' || p === '/auth/google/callback')) {
+      const handler = p.endsWith('/attempt') ? handlers.attempt : handlers.callback
+      const result = await handler(new Request(url, {method, headers, body}))
+      return {status: result.status, body: await result.text(), headers: result.headers, setCookies: result.headers.getSetCookie()}
+    }
     if (method === 'POST' && p === '/api/users/login') return response(200, {token: 'synthetic-token', user: {role: config.adminRole, disabled: false}})
     if (method === 'POST' && p === '/auth/google/attempt') {
+      returnPath = target.searchParams.get('next')
       const state = String(++seq).padStart(3, '0') + 'S'.repeat(40)
       return {status: 303, body: '', headers: {location: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({state, redirect_uri: target.origin + '/auth/google/callback'})},
         setCookies: ['__Host-tds-google-attempt=' + 'A'.repeat(43) + '; Path=/; Secure; HttpOnly']}
@@ -295,11 +332,8 @@ function fakeStaging(options = {}) {
     if (method === 'GET' && p === '/auth/google/callback') {
       const [, entry, runID] = String(target.searchParams.get('code') || '').split('.')
       const email = `kod134-qa-${entry}-${runID}@example.invalid`
-      if (!users.has(email)) users.set(email, {id: nextId++})
-      else if (config.repeatNewId) users.get(email).id = nextId++
-      const session = String(users.get(email).id).padStart(3, '0') + 'B'.repeat(40)
-      sessions.set(session, email)
-      return {status: 303, body: '', headers: {location: target.origin + '/learn'},
+      const {session} = signIn(email)
+      return {status: 303, body: '', headers: {location: target.origin + returnPath},
         setCookies: ['__Host-tds-google-session=' + session + '; Path=/; Secure; HttpOnly']}
     }
     if (method === 'GET' && p === '/api/users/me') {
@@ -319,7 +353,7 @@ function fakeStaging(options = {}) {
     if (p.startsWith('/api/')) return response(200, collection(config.nonzero && p === '/api/' + config.nonzero ? [{id: 99}] : []))
     throw new Error('unexpected request ' + method + ' ' + url)
   }
-  return {transport, users, requests}
+  return {transport, users, requests, lookups}
 }
 
 function httpEnv() {
@@ -379,6 +413,27 @@ test('public registration gate uses its default HTTP transport with mocked fetch
     assert.deepEqual(result.repeat, {sameId: true, additionalUsers: 0})
     assert.ok(fake.requests.length > 0)
   } finally { globalThis.fetch = prior }
+})
+
+test('real Google handlers register and repeat without course lookup when registration is open or unset', async () => {
+  const previous = process.env.REGISTRATION_OPEN
+  try {
+    for (const setting of ['true', undefined]) {
+      if (setting === undefined) delete process.env.REGISTRATION_OPEN
+      else process.env.REGISTRATION_OPEN = setting
+      const {result, fake} = await runFake({realHandlers: true})
+      assert.equal(fake.lookups.courses, 0, 'auth callback must not query any course')
+      assert.equal(result.ok, true, JSON.stringify(result))
+      assert.deepEqual(result.repeat, {sameId: true, additionalUsers: 0})
+      assert.equal(result.counts.users, 2)
+      assert.equal(fake.requests.filter(request => new URL(request.url).pathname === '/auth/google/callback').length, 3)
+      assert.equal(fake.requests.some(request => new URL(request.url).pathname.startsWith('/courses/')), false,
+        'callback Location is validated without following it')
+    }
+  } finally {
+    if (previous === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previous
+  }
 })
 
 test('HTTP lifecycle refuses missing or malformed collection pagination metadata', async () => {
