@@ -1,0 +1,10 @@
+# Test-domain policy for fin-email-audit.
+# One entry per line; matching is case-insensitive.
+#   name.tld   matches exactly that domain
+#   *.suffix   matches suffix and every nested subdomain
+# Blank lines and comments are ignored. Any other domain blocks the audit.
+example.com
+example.org
+example.net
+*.test
+*.invalid
