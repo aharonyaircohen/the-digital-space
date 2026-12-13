@@ -7,7 +7,7 @@ blocks only on unmasked addresses outside the configured test-domain policy.
 - Standard library only, Node CommonJS (`node >= 24`), no network, no secrets,
   no cron or service dependency.
 - Inputs are strictly read-only: nothing is rewritten, moved or deleted.
-- An existing output with hardlink aliases is refused before scanning or writing.
+- An output symlink or an existing output with hardlink aliases is refused before scanning or writing.
 - Already masked tokens (`xx***@domain`) are not counted as unmasked.
 - A missing, unreadable or invalid config, or any incomplete scan, fails closed.
 

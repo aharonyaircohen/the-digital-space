@@ -170,9 +170,9 @@ function isTestDomain(domain, rules) {
 // Inputs
 // ---------------------------------------------------------------------------
 
-function statIfExists(file) {
+function statIfExists(file, followSymlinks = true) {
   try {
-    return fs.statSync(file)
+    return followSymlinks ? fs.statSync(file) : fs.lstatSync(file)
   } catch {
     return null
   }
@@ -201,7 +201,10 @@ function resolveThroughExisting(file) {
 
 function assertOutputSeparate(outputPath, configPath, inputs) {
   const outputResolved = resolveThroughExisting(outputPath)
-  const outputStat = statIfExists(outputPath)
+  const outputStat = statIfExists(outputPath, false)
+  // Refuse even dangling output symlinks before scanning: following one can
+  // overwrite an artifact discovered inside a directory, or create its target.
+  if (outputStat && outputStat.isSymbolicLink()) throw new AuditError('OUTPUT_COLLISION', outputPath)
   // Writing a hardlinked report also changes every alias, which may be an
   // artifact not yet discovered (or hidden behind an earlier scan error).
   if (outputStat && outputStat.nlink > 1) throw new AuditError('OUTPUT_COLLISION', outputPath)

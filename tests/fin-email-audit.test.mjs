@@ -227,6 +227,37 @@ test('hardlinked reports cannot overwrite directory artifacts, including on scan
   }
 })
 
+test('output symlinks are refused before scanning and never create or change targets', () => {
+  for (const targetExists of [true, false]) {
+    for (const reportInside of [true, false]) {
+      const job = jobDir()
+      const config = write(path.join(job, 'config.txt'), fs.readFileSync(shippedConfig))
+      const delivery = path.join(job, 'delivery')
+      fs.mkdirSync(delivery)
+      const target = path.join(delivery, 'artifact.txt')
+      if (targetExists) write(target, `${BLOCK_ADDRESS}\n`)
+      const output = path.join(reportInside ? delivery : job, 'report.json')
+      fs.symlinkSync(target, output)
+      const before = targetExists ? { hash: sha256(target), stat: fs.statSync(target) } : null
+      const linkBefore = fs.lstatSync(output)
+      for (const addUnsupported of [false, true]) {
+        if (addUnsupported) fs.symlinkSync(target, path.join(delivery, '0-unsupported.txt'))
+        const result = run(['--config', config, '--output', output, delivery])
+        assert.equal(result.status, 2)
+        assert.match(result.stderr, /OUTPUT_COLLISION/)
+        assert.equal(fs.readlinkSync(output), target)
+        assert.equal(fs.lstatSync(output).ino, linkBefore.ino)
+        assert.equal(fs.existsSync(target), targetExists)
+        if (before) {
+          assert.equal(sha256(target), before.hash)
+          const after = fs.statSync(target)
+          for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs']) assert.equal(after[key], before.stat[key])
+        }
+      }
+    }
+  }
+})
+
 test('README policy example is valid and matches the shipped policy', () => {
   const job = jobDir()
   const readme = fs.readFileSync(path.join(root, 'ops/codex/README.md'), 'utf8')
