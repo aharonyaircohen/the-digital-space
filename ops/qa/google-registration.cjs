@@ -120,15 +120,32 @@ async function screenshot(page, outDir, name) {
   }
 }
 
-async function signIn(page, { origin, entry, runID }) {
-  let authorize = null
+// Per-sign-in interception holder. The network guard records the intercepted
+// authorize URL here; signIn takes (and clears) it, so a URL captured for one
+// sign-in can never be reused by the next.
+function authorizeCapture() {
+  let url = null
+  return {
+    set(value) { url = value },
+    take() { const value = url; url = null; return value },
+  }
+}
+
+async function signIn(page, { origin, entry, runID, capture }) {
+  if (!capture) throw new Error('authorization capture is required')
+  // Start clean: never reuse an interception from an earlier sign-in.
+  capture.take()
   await page.goto(origin + (entry === 'login' ? '/login' : '/courses/masa-banishima'), { waitUntil: 'domcontentloaded', timeout: 30000 })
   if (entry === 'course') {
     await page.locator('a.save-spot').first().click({ timeout: 15000 })
     await page.waitForURL(url => url.pathname === '/login', { timeout: 15000 })
   }
   await page.locator('form[action^="/auth/google/attempt"] button').click({ timeout: 15000, noWaitAfter: true })
-  for (let attempt = 0; attempt < 100 && !authorize; attempt++) await new Promise(resolve => setTimeout(resolve, 100))
+  let authorize = null
+  for (let attempt = 0; attempt < 100 && !authorize; attempt++) {
+    authorize = capture.take()
+    if (!authorize) await new Promise(resolve => setTimeout(resolve, 100))
+  }
   if (!authorize) throw new Error('Google authorization was not intercepted')
   if (authorize.searchParams.get('redirect_uri') !== origin + '/auth/google/callback') throw new Error('unexpected callback origin')
   const state = authorize.searchParams.get('state')
@@ -183,13 +200,13 @@ async function runGoogleRegistrationCase(options) {
     for (const entry of ENTRIES) {
       const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })
       try {
-        let captured = null
-        await installNetworkGuard(context, origin, url => { captured = url })
+        const capture = authorizeCapture()
+        await installNetworkGuard(context, origin, url => capture.set(url))
         const page = await context.newPage()
         // Absent before login: no learner session cookie is present yet.
         const cookies = await context.cookies(origin)
         if (cookies.some(cookie => cookie.name.includes('google-session'))) throw new Error('unexpected pre-existing session')
-        await signIn(page, { origin, entry, runID })
+        await signIn(page, { origin, entry, runID, capture })
         counts.callbacks++
         const email = syntheticEmail(runID, entry)
         await submitConsent(page, { origin, runID, email })
@@ -205,9 +222,10 @@ async function runGoogleRegistrationCase(options) {
     // Repeat the first, now-existing learner: same account, no new capture.
     const repeat = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })
     try {
-      await installNetworkGuard(repeat, origin, () => {})
+      const capture = authorizeCapture()
+      await installNetworkGuard(repeat, origin, url => capture.set(url))
       const page = await repeat.newPage()
-      await signIn(page, { origin, entry: 'login', runID })
+      await signIn(page, { origin, entry: 'login', runID, capture })
       counts.callbacks++
       await page.waitForURL(url => url.pathname.startsWith('/learn'), { timeout: 30000 })
       counts.repeatSignIns++

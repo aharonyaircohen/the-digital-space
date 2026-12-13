@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {createRequire} from 'node:module'
 import {oauthProof} from '../auth/google-tokens.ts'
 import {googleConfig} from '../auth/google-config.ts'
@@ -126,4 +129,97 @@ test('offline gate contract exports the QA integration point it is tested throug
   assert.equal(typeof gate.checkLiveOrigin, 'function')
   assert.equal(gate.checkLiveOrigin({target: 'staging', baseUrl: qaStagingOrigin}).ok, true)
   assert.equal(gate.checkLiveOrigin({target: 'staging', baseUrl: 'https://example.invalid'}).ok, false)
+})
+
+// In-memory browser double for the shared registration case: no browser,
+// network or database. Each interception gets a unique state so the callback
+// must use the URL captured for that sign-in, never a stale earlier one.
+function offlineRegistrationBrowser(origin, runID) {
+  const log = {authorizeStates: [], callbackStates: [], screenshots: 0}
+  let callbackCount = 0
+  let currentEntry = 'login'
+  const browser = {
+    async newContext() {
+      let routeHandler = async () => {}
+      const waiters = []
+      let current = new URL(origin + '/')
+      const settle = () => {
+        for (const waiter of [...waiters]) {
+          if (!waiter.predicate(current)) continue
+          waiters.splice(waiters.indexOf(waiter), 1)
+          waiter.resolve()
+        }
+      }
+      const navigate = value => { current = new URL(value); settle() }
+      const waitForURL = async predicate => {
+        if (predicate(current)) return
+        await new Promise(resolve => waiters.push({predicate, resolve}))
+      }
+      const locator = selector => {
+        const element = {
+          first() { return element },
+          async click() {
+            if (selector === 'a.save-spot') return navigate(origin + '/login')
+            if (selector.startsWith('form[action^="/auth/google/attempt"]')) {
+              const state = String(log.authorizeStates.length + 1).padStart(3, '0') + 'S'.repeat(40)
+              log.authorizeStates.push(state)
+              const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+              authorize.searchParams.set('redirect_uri', origin + '/auth/google/callback')
+              authorize.searchParams.set('state', state)
+              return routeHandler({request: () => ({url: () => authorize.toString()}), abort() {}})
+            }
+            if (selector.includes('button[type="submit"]')) return navigate(origin + '/learn/101')
+          },
+          async inputValue() { return `kod134-qa-${currentEntry}-${runID}@example.invalid` },
+          async check() {}, async fill() {}, async isChecked() { return false }, async uncheck() {},
+        }
+        return element
+      }
+      const page = {
+        url: () => current.toString(),
+        waitForURL,
+        locator,
+        async goto(value) {
+          const target = new URL(value)
+          if (target.pathname === '/auth/google/callback') {
+            const params = new URLSearchParams(target.search)
+            log.callbackStates.push(params.get('state'))
+            currentEntry = String(params.get('code')).split('.')[1]
+            callbackCount++
+            navigate(callbackCount <= 2 ? origin + '/courses/masa-banishima/consent' : origin + '/learn/101')
+            return {status: () => 200}
+          }
+          navigate(target)
+          return {status: () => target.pathname.startsWith('/learn/') ? 403 : 200}
+        },
+        async setViewportSize() {},
+        async screenshot() { log.screenshots++ },
+        async evaluate() {},
+      }
+      return {
+        async route(_pattern, handler) { routeHandler = handler },
+        async newPage() { return page },
+        async cookies() { return [] },
+        async close() {},
+      }
+    },
+  }
+  return {browser, log}
+}
+
+test('offline registration case drives each intercepted authorize URL into its own callback', async () => {
+  const registration = require('../ops/qa/google-registration.cjs')
+  const runID = 'e'.repeat(32)
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kod134-registration-offline-'))
+  const {browser, log} = offlineRegistrationBrowser(registration.QA_ORIGIN, runID)
+  const result = await registration.runGoogleRegistrationCase({
+    browser, origin: registration.QA_ORIGIN, runID, outDir, target: 'staging',
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.counts.callbacks, 3)
+  assert.equal(result.counts.repeatSignIns, 1)
+  assert.equal(result.counts.protectedDenied, registration.PROTECTED_COURSES.length)
+  assert.equal(log.authorizeStates.length, 3)
+  // Every callback used the state from its own interception: no stale reuse.
+  assert.deepEqual(log.callbackStates, log.authorizeStates)
 })

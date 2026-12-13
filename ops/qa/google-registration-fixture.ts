@@ -13,6 +13,7 @@ import {readdir} from 'node:fs/promises'
 import {courseUrl, unsubscribeUrl} from '../../emails/links.ts'
 import {renderEmail} from '../../emails/render.ts'
 import {captureProvider} from '../../emails/capture.ts'
+import {courseContent, contentIsVisible, systemViewer} from '../../content/visibility.ts'
 import {derivedQaIdentity, qaGoogleSeam, type QaEntry} from '../../auth/google-qa.ts'
 
 type Counts = {users: number; enrollments: number; consents: number; redemptions: number; sends: number}
@@ -48,6 +49,15 @@ function verifiedDatabaseURL(env = process.env) {
   return {url, stagingMatch: true, productionMatch: false}
 }
 
+// Central publication policy only: the canonical staging course must be visible
+// to a baseline viewer and keep its canonical slug.
+function requireCanonicalCourse(course: Array<Record<string, unknown>>) {
+  if (course.length !== 1 || course[0].slug !== 'masa-banishima'
+    || !contentIsVisible(courseContent, course[0], new Date(), systemViewer)) {
+    throw new Error('course must be the published canonical staging course')
+  }
+}
+
 async function counts(pool: Pool, runID: string, courseID: number): Promise<Counts> {
   const emails = entries.map(entry => String(derivedQaIdentity(runID, entry).email))
   const result = await pool.query(
@@ -63,9 +73,7 @@ async function counts(pool: Pool, runID: string, courseID: number): Promise<Coun
 
 async function prepare(pool: Pool, runID: string, courseID: number) {
   const course = (await pool.query('SELECT id, slug, state FROM courses WHERE id=$1', [courseID])).rows
-  if (course.length !== 1 || course[0].state !== 'published' || course[0].slug !== 'masa-banishima') {
-    throw new Error('course must be the published canonical staging course')
-  }
+  requireCanonicalCourse(course)
   const coupon = couponFor(runID)
   if (coupon.length > 40) throw new Error('coupon exceeds 40 characters')
   // Unique fixture ownership: an existing code is a refusal, never an update.
@@ -76,9 +84,7 @@ async function prepare(pool: Pool, runID: string, courseID: number) {
 
 async function verifyCapture(pool: Pool, runID: string, courseID: number, seam: NonNullable<ReturnType<typeof qaGoogleSeam>>) {
   const course = (await pool.query('SELECT id, title, slug, state FROM courses WHERE id=$1', [courseID])).rows
-  if (course.length !== 1 || course[0].state !== 'published' || course[0].slug !== 'masa-banishima') {
-    throw new Error('course must be the published canonical staging course')
-  }
+  requireCanonicalCourse(course)
   const template = (await pool.query(
     `SELECT id, status, subject, body, cta_label, cta_url FROM course_emails WHERE course_id=$1 AND key='welcome'`, [courseID])).rows
   if (template.length !== 1 || template[0].status !== 'approved') throw new Error('welcome template is missing or not approved')
