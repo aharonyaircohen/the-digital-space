@@ -275,7 +275,10 @@ try {
   const warnCourse = await payload.create({collection: 'courses', data: {title: 'S2 warnings ' + stamp, format: 'document', state: 'draft'}})
   const warnCourseId = warnCourse.id as number
   const warnLesson = await payload.create({collection: 'lessons', data: {course: warnCourseId, title: 'Synthetic recording', position: 1,
-    state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+    state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    body: {root: {type: 'root', direction: 'rtl', format: '', indent: 0, version: 1, children: [
+      {type: 'paragraph', version: 1, children: [{type: 'text', version: 1, text: 'Synthetic lesson body'}]},
+    ]}}}})
   const warningEmail = (key: string, extra: Record<string, unknown> = {}) => payload.create({
     collection: 'course-emails', overrideAccess: true,
     data: {course: warnCourseId, key, title: key + ' (סינתטי)', trigger: 'scheduled', status: 'draft',
