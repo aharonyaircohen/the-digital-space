@@ -284,16 +284,23 @@ def mount_paths():
         raise Unsafe('cannot inspect mounts') from exc
 
 
-def open_directory(path):
-    """Open every ancestor without following symlinks, including policy roots."""
+def open_directory(path, identities=None):
+    """Open ancestors without symlinks, checking recorded identities if supplied."""
     path = Path(path).absolute()
     fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
+        current = Path('/')
         for part in path.parts[1:]:
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
                             os.O_CLOEXEC, dir_fd=fd)
             os.close(fd)
             fd = child
+            current = current / part
+            expected = identities.get(str(current)) if identities is not None else None
+            if expected is not None:
+                observed = os.fstat(fd)
+                if (observed.st_dev, observed.st_ino) != expected:
+                    raise Unsafe('directory ancestor changed: ' + str(current))
         return fd
     except BaseException:
         os.close(fd)
@@ -301,7 +308,12 @@ def open_directory(path):
 
 
 def stat_tree(path, cfg):
-    """Snapshot without symlink traversal; reject every nested mount."""
+    """Snapshot without symlink traversal; reject every nested mount.
+
+    A directory descriptor is held only while its names are read: the sorted
+    snapshot is materialized, the descriptor is closed, and only then does
+    recursion descend.  Descriptor use is therefore bounded by one, not depth.
+    """
     path = Path(path).absolute()
     mounts = mount_paths()
     root = cfg.lstat(path)
@@ -323,24 +335,42 @@ def stat_tree(path, cfg):
                 observed = os.fstat(descriptor)
                 if (observed.st_dev, observed.st_ino) != (info.st_dev, info.st_ino):
                     raise Unsafe('directory changed during inspection')
-                for name in sorted(os.listdir(descriptor)):
-                    visit(current / name)
+                names = sorted(os.listdir(descriptor))
             finally:
                 os.close(descriptor)
+            for name in names:
+                visit(current / name)
     visit(path)
     return tuple(entries)
 
 
+def open_expected_parent(path, identities):
+    """Open path.parent without following symlinks, one descriptor at a time.
+
+    Every directory named in ``identities`` (the validated snapshot) must still
+    have its recorded device/inode; a swapped, moved or bind-mounted ancestor is
+    refused instead of redirecting an anchored operation elsewhere.
+    """
+    return open_directory(Path(path).absolute().parent, identities)
+
+
 def delete_tree(cfg, entries):
-    """Use anchored descriptors so a swapped symlink can never redirect unlink."""
+    """Use anchored descriptors so a swapped symlink can never redirect unlink.
+
+    The complete snapshot is validated before the first deletion.  Each entry
+    then reopens only its parent chain, checking every snapshot ancestor's
+    identity, so descriptor ownership stays bounded while mounts, parent swaps
+    and changed entries remain fail-closed.
+    """
     mounts = mount_paths()
-    root = Path(entries[0][0])
-    descriptors = {str(root.parent): open_directory(root.parent)}
-    try:
-        # Open all directory handles and verify the complete snapshot first.
-        for name, kind, size, mtime, dev, ino in entries:
-            path = Path(name)
-            parent = descriptors[str(path.parent)]
+    identities = {name: (dev, ino) for name, kind, _s, _m, dev, ino in entries
+                  if kind == 'dir'}
+    # Verify the complete snapshot, including every directory's identity,
+    # before anything is removed.
+    for name, kind, size, mtime, dev, ino in entries:
+        path = Path(name)
+        parent = open_expected_parent(path, identities)
+        try:
             info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
             if (path in mounts or _kind(info.st_mode) != kind or
                     (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) !=
@@ -349,16 +379,23 @@ def delete_tree(cfg, entries):
             if kind == 'dir':
                 fd = os.open(path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
                              os.O_CLOEXEC, dir_fd=parent)
-                if os.fstat(fd).st_ino != ino:
+                try:
+                    observed = os.fstat(fd)
+                    if (observed.st_dev, observed.st_ino) != (dev, ino):
+                        raise Unsafe('directory changed before deletion')
+                finally:
                     os.close(fd)
-                    raise Unsafe('directory changed before deletion')
-                descriptors[name] = fd
-        for name, kind, size, mtime, dev, ino in reversed(entries):
-            if in_window(jerusalem_now()):
-                raise Unsafe('backup window began during deletion')
-            path = Path(name)
-            parent = descriptors[str(path.parent)]
+        finally:
+            os.close(parent)
+    for name, kind, size, mtime, dev, ino in reversed(entries):
+        if in_window(jerusalem_now()):
+            raise Unsafe('backup window began during deletion')
+        path = Path(name)
+        parent = open_expected_parent(path, identities)
+        try:
             info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            # Child removal changes a directory's size/mtime, so directories
+            # are checked by identity only in the deletion phase.
             if (_kind(info.st_mode) != kind or (info.st_dev, info.st_ino) != (dev, ino)
                     or (kind != 'dir' and (info.st_size, info.st_mtime_ns) != (size, mtime))):
                 raise Unsafe('entry changed during deletion: ' + name)
@@ -366,9 +403,8 @@ def delete_tree(cfg, entries):
                 os.rmdir(path.name, dir_fd=parent)
             else:
                 os.unlink(path.name, dir_fd=parent)
-    finally:
-        for fd in descriptors.values():
-            os.close(fd)
+        finally:
+            os.close(parent)
 
 
 def tree_size(entries):
