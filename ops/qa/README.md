@@ -864,3 +864,128 @@ test files and this README) into `/srv/ops/qa`, keeping the installed
 `package.json`, `node_modules`, browsers, baselines and fixtures intact. No new
 packages; no dependency installation. This section documents behavior only and
 contains no secrets or PII.
+
+## KOD-134 — staging-only synthetic Google registration (append)
+
+The CHI-9 gate keeps its existing read-only visual/axe comparison and adds one
+bounded, authorized synthetic registration case after the origin/SHA/input
+preflight. The case runs only when the staging seam is explicitly enabled; a
+missing prerequisite is a gate failure, never a silent skip. The case does not
+enter the broad post-deploy survey/progress/playback actions.
+
+Seam (`auth/google-qa.ts`, wired in `auth/google-config.ts` and
+`auth/google-live.ts`): enablement requires ALL of `APP_ENV=staging`,
+`QA_GOOGLE_MOCK_ENABLED=true`, `EMAIL_TRANSPORT=capture` with an absolute
+`EMAIL_CAPTURE_DIR`, Render service id `srv-dc3hk5gu01pc73emb7n0`, and the exact
+public origin `https://course-hub-private-preview.onrender.com`. `NODE_ENV` is
+not a switch: the staging start script intentionally runs production Node mode.
+Production service ids/hosts (including `gameofcreation.tech` and subdomains),
+missing/unknown markers and contradictory public URLs disable the seam. A
+present but invalid real Google credential is refused, never downgraded to the
+mock.
+
+Identity is never caller-supplied. Email and subject are derived from a random
+32-hex run id plus fixed entry labels (`login`, `course`), with local/subject
+namespace `kod134-qa-` on `example.invalid`. The mock code is PKCE-bound to the
+real attempt state and the returned nonce must match the attempt nonce; normal
+state expiry, one-time consumption, cookies, identity resolution and session
+creation still run. Before sign-in, an existing email row is refused unless it is
+the exact run-owned, already-bound learner subject; admin, disabled, ambiguous
+and protected user 4 are refused.
+
+Run id, origin and evidence directory are passed to the browser case without
+shell interpolation:
+
+```sh
+QA_ORIGIN=https://course-hub-private-preview.onrender.com \
+QA_GOOGLE_RUN_ID=<32-hex> QA_SCREENSHOT_DIR=/absolute/job/evidence \
+  node tests/qa_google_registration_runner.mjs
+```
+
+The single browser case (`ops/qa/google-registration.cjs`) is shared by that
+runner and the gate. It blocks service workers and every external request,
+intercepts Google authorization before any Google request, and allows only the
+real same-origin attempt/consent submissions. Payment, mail, admin writes and
+other remote origins are aborted. Screenshots at 390 and 1280 mask every form
+control and email-looking text run; no raw DOM, HAR, response body or address is
+logged. Two fresh entries run once each, then the first existing learner signs in
+again; protected courses `2`, `17530`, `17532` must stay denied.
+
+Staging one-off fixture (`ops/qa/google-registration-fixture.ts`, run inside the
+app checkout on staging with the same seam):
+
+```sh
+tsx ops/qa/google-registration-fixture.ts prepare <32-hex-run-id> <canonical-course-id>
+tsx ops/qa/google-registration-fixture.ts verify-capture <32-hex-run-id> <canonical-course-id>
+```
+
+It requires an exact verified staging DB host (`QA_VERIFIED_STAGING_DB_HOST`,
+`QA_PRODUCTION_DB_HOST` is also mandatory for refusal) and refuses unknown inventory.
+`prepare` inserts only the run-owned coupon `QA-STG-KOD134-<suffix>` (maximum 40
+characters, `max_uses=2`) on the published canonical staging course after
+protected-course checks; an existing code is a refusal, never an update.
+`verify-capture` re-reads only the two run-owned learners and their
+enrollment/consent/redemption, requires the approved `welcome` course template,
+renders it with the existing `emails/render.ts`/`emails/links.ts`, and uses the
+existing capture transport once per learner. It reads the capture directory back
+in the same process/filesystem and returns counts/booleans only: template key,
+one capture per learner, zero real network sends, recipient match and count
+deltas. It never constructs a real provider, runs the mail worker or a cron, and
+never deletes the resulting captures. Reruns use a new run id; QA rows are
+retained.
+
+Captured welcome mail proves the real renderer/capture transport after verified
+enrollment; it does not prove automatic scheduler dispatch. Scheduler/cron
+behavior remains out of scope.
+
+Local tests (no staging, network or credentials):
+
+```sh
+node --test tests/google-qa.test.mjs
+node --test tests/google-registration.test.mjs
+node --test ops/qa/chi9-post-deploy-gate.test.cjs
+```
+
+`tests/google-registration-db.ts` extends the existing disposable migrated
+PostgreSQL proof path (CI `tests/google-db-proof.mjs`) with the QA identity,
+repeat sign-in, link refusal and capture-count assertions. It cannot run on a box
+without PostgreSQL.
+
+Install/rollback follows the records policy above: record the previous deployed
+SHA and installed file hashes, verify them against the previous versioned
+sources, stop on mismatch, copy only changed QA files plus this README, retain
+the installed package/dependencies/browsers/baseline metadata, and verify
+post-copy hashes. No installed-tree backup copies. Rollback requires approval.
+This section documents behavior only and contains no secrets or PII.
+
+KOD-134 gate bridge contract: the operator supplies `QA_GOOGLE_FIXTURE_BRIDGE`
+as an absolute executable path in the job directory and `QA_GOOGLE_COURSE_ID`
+as the verified canonical non-protected staging course id. This host-side bridge
+uses the staging lock and Render one-offs, checks authoritative DB inventory,
+and invokes the fixture from the deployed reviewed checkout. It accepts exactly
+three argv values (action, 32-hex run id, course id), never shell interpolation.
+It must return ONLY the fixture JSON on stdout and fail nonzero on any one-off
+failure. Timeout is 120 seconds and stdout is capped at 64 KiB. No credentials
+are passed into the browser. The bridge is operational job tooling, not an HTTP
+endpoint or installed app service. Both inventory hosts are supplied to the
+one-off in memory; no persistent new service env keys are required.
+
+Both entrypoints now require prepare -> browser -> verify-capture. Prepare proves
+DB separation and zero owned rows before inserting the one coupon. Final proof
+requires exactly two learners/enrollments/consents/redemptions/zero-price coupon
+payments and zero email-send rows, after the existing-learner sign-in. Browser
+success also requires exactly 3 callbacks, 2 consent submissions, 1 repeat and
+4 masked screenshots. Missing bridge, DB proof, capture or count mismatch fails
+the gate. A prepare collision refuses before browser activity; reruns use fresh
+ids and retain all rows. Authentication-row cleanup remains normal approved app
+behavior. The browser allows only a fixed set of GET/static routes and one
+attempt/owned coupon consent per new context; repeat context cannot submit
+consent. Other same-origin mutations are aborted.
+
+Captures live in a run-specific subdirectory. Verification parses actual JSON,
+checks recipient/template/rendered content, reuses an existing exact single
+capture and rejects duplicates/mismatches. An advisory DB lock serializes the
+same run's one-off calls; it is released when the connection ends. No capture is
+deleted. The capture-only renderer proof remains separate from cron dispatch.
+CI's normal unit entry imports all offline gate contracts plus the exact prod
+service/host marker matrix through the live exchange/verify selectors.
