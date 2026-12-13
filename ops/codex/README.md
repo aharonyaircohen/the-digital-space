@@ -9,6 +9,11 @@ blocks only on unmasked addresses outside the configured test-domain policy.
 - Inputs are strictly read-only: nothing is rewritten, moved or deleted.
 - An output symlink or an existing output with hardlink aliases is refused before scanning or writing.
 - Already masked tokens (`xx***@domain`) are not counted as unmasked.
+- Two discovered patterns are not addresses: a package version token whose
+  entire domain is numeric dotted labels (`name@1.2.3`) and a bare
+  `@users.noreply.github.com` suffix with no local part (only quote delimiters
+  may precede the at sign). They are counted in `ignoredNonAddress` and never
+  block. A local part at that domain is still an address and still blocks.
 - A missing, unreadable or invalid config, or any incomplete scan, fails closed.
 
 ## Config
@@ -68,6 +73,7 @@ inputs are errors, not silently skipped.
 | `unmaskedEmailOccurrences` | `ignoredTestDomain + blockingNonTestDomain` |
 | `ignoredTestDomain` | unmasked occurrences inside the test-domain policy |
 | `blockingNonTestDomain` | unmasked occurrences outside it |
+| `ignoredNonAddress` | discovered tokens that are not addresses (numeric package versions, bare noreply suffix); never blocking and not part of `unmaskedEmailOccurrences` |
 | `alreadyMasked` | tokens already in `xx***@domain` form |
 | `findings[]` | masked `path`, 1-based `line`, `maskedAddress`, `classification` |
 | `errors[]` | fixed `code`, optionally a masked `path`; never raw exception text |
