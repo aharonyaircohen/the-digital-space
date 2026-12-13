@@ -28,13 +28,22 @@ of `/srv/ops/CHANGELOG.md` is taken first in phase w2.
   local branch behind its remote, to be treated as pushed and the folder
   deleted; ignored untracked data could also be silently deleted. The log
   previously had no per-target volume, so deletions could not be audited.
-- **Accounting limit:** command targets (`apt-get clean`, `docker builder
-  prune`) have no file snapshot. Their records log `files=unknown
-  bytes=unknown (command target: not measurable)` instead of a fabricated
-  zero; this remains an open installation-gate limitation to resolve before
-  the files+bytes requirement can be considered satisfied for them.
-- **Written by:** SubQ Savant 1.4 Free (opencode writer). **Reviewed by:**
-  pending independent Codex review; not CLEAN until that review is recorded.
+- **Command accounting (Kody decision 13.12 11:08):** apt/docker have no
+  file list, so records use `files=not-measurable`. Actual outcomes use
+  `bytes=<signed available-byte difference> measured-by=df-delta`, from
+  `df --block-size=1 --output=source,avail` before/after on the same filesystem:
+  the apt-cache root or Docker's reported DockerRootDir. Root device/inode and
+  df source must match. This measures filesystem free-space change, including
+  concurrent activity and allocation effects, rather than exact logical bytes.
+  BEGIN/DRYRUN explicitly report zero removals so far with command not run;
+  dry-run executes no cleanup or measurement command. Nonzero exit/timeout
+  records the after-sample and refuses. A failed before-sample prevents action;
+  a failed after-sample records bytes=not-measurable and refuses, never inventing
+  a delta for a command that may have partially cleaned.
+- **Written by:** SubQ Savant 1.4 Free (original OpenCode writer); Codex wrote
+  command-accounting/timeout fixes after two failed phase-r OpenCode rounds
+  (provider 429). **Reviewed by:** fresh independent Codex sessions, recorded
+  separately on the exact head; no CLEAN claim until review completes.
 
 ## 2026-12-13 — KOD-138 bounded descriptor ownership in tree snapshot/deletion
 

@@ -164,6 +164,7 @@ class FakeRunner:
         self.docker_rc = docker_rc
         self.apt_rc = apt_rc
         self.calls = []
+        self.docker_root = None
 
     def run(self, argv, *, check=False, env=None, timeout=60):
         args = [str(a) for a in argv]
@@ -174,6 +175,10 @@ class FakeRunner:
             return result(self.lsof_rc)
         if args[0] == 'fuser':
             return result(self.fuser_rc)
+        if args[0] == 'df':
+            return result(0, out=b'Filesystem Avail\nfixture-fs 1000\n')
+        if args[:2] == ['docker', 'info']:
+            return result(0, out=str(self.docker_root).encode() + b'\n')
         if args[0] == 'apt-get':
             return result(self.apt_rc)
         if args[0] == 'docker' and 'prune' in args:
@@ -243,13 +248,16 @@ class CleanupFixture(unittest.TestCase):
 
     def config(self, apply=False, runner=None, now=NOW, proc_root=None,
                lstat=None, lock_uid=None):
+        runner = runner or FakeRunner()
+        if isinstance(runner, FakeRunner) and runner.docker_root is None:
+            runner.docker_root = self.tmp
         return M.Config(projects_root=self.projects, protect_file=self.protect,
                         tmp_root=self.tmpdir, npm_cache=self.npm, pip_cache=self.pip,
                         uv_cache=self.uv, apt_cache=self.apt, apt_locks=self.apt_locks,
                         packaging_lock=self.packaging_lock, overlap_lock=self.overlap_lock,
                         log_path=self.log, backup_service='vps-full-backup.service',
                         scratch=self.scratch, proc_root=proc_root or self.proc,
-                        runner=runner or FakeRunner(), now=now, apply=apply,
+                        runner=runner, now=now, apply=apply,
                         lock_uid=os.geteuid() if lock_uid is None else lock_uid,
                         lstat=lstat or os.lstat)
 
@@ -813,7 +821,9 @@ class RuleFTests(CleanupFixture):
         self.run_main(self.config(apply=True, runner=apply_runner))
         self.assertEqual(apply_runner.count('prune'), 1)
         for call in apply_runner.calls:
-            if call[0] == 'docker':
+            if call[:2] == ['docker', 'info']:
+                self.assertEqual(call, ['docker', 'info', '--format', '{{.DockerRootDir}}'])
+            elif call[0] == 'docker':
                 self.assertEqual(call, list(M.DOCKER_PRUNE))
                 self.assertNotIn('system', call)
                 self.assertNotIn('volume', call)
@@ -1291,15 +1301,173 @@ class AccountingTests(CleanupFixture):
         self.assertIn('removed files=', line)
         self.assertIn('bytes=', line)
 
-    def test_command_targets_log_unknown_counts_not_zero(self):
+    def test_command_targets_dry_run_reports_no_removals(self):
         (self.apt / 'old.deb').write_bytes(b'deb')
         self.set_age(self.apt, 13 * 3600)
         _decisions, out = self.run_main(self.config())
         docker = [line for line in out.splitlines() if 'docker builder prune' in line][0]
-        self.assertIn('files=unknown bytes=unknown', docker)
-        self.assertNotIn('files=0', docker)
+        self.assertIn('files=not-measurable bytes=0 measured-by=df-delta', docker)
+        self.assertIn('command not run', docker)
         apt = [line for line in out.splitlines() if 'apt-get clean' in line][0]
-        self.assertIn('files=unknown bytes=unknown', apt)
+        self.assertIn('files=not-measurable bytes=0 measured-by=df-delta', apt)
+
+    def command_decision(self, cfg, kind):
+        if kind == 'apt':
+            (self.apt / 'old.deb').write_bytes(b'deb')
+            self.set_age(self.apt, 13 * 3600)
+            return M.inspect_apt(cfg)
+        return M.inspect_docker(cfg)
+
+    def measured_runner(self, outcome=0, after=1421, source='fixture-fs'):
+        runner = FakeRunner()
+        original = runner.run
+        samples = []
+
+        def run(argv, **kwargs):
+            if argv[0] == 'df':
+                runner.calls.append(list(argv))
+                samples.append(True)
+                if len(samples) == 2 and isinstance(after, Exception):
+                    raise after
+                value = 1000 if len(samples) == 1 else after
+                device = 'fixture-fs' if len(samples) == 1 else source
+                return result(0, out=f'Filesystem Avail\n{device} {value}\n'.encode())
+            if tuple(argv) in (M.APT_CLEAN, M.DOCKER_PRUNE):
+                # BEGIN must be durable before either action is attempted.
+                self.assertIn(' BEGIN ', self.log.read_text())
+                runner.calls.append(list(argv))
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return result(outcome)
+            return original(argv, **kwargs)
+
+        runner.run = run
+        return runner
+
+    def test_command_success_measures_each_target_filesystem_delta(self):
+        for kind in ('apt', 'docker'):
+            with self.subTest(kind=kind):
+                runner = self.measured_runner()
+                cfg = self.config(apply=True, runner=runner)
+                decision = self.command_decision(cfg, kind)
+                M.perform(cfg, decision, False)
+                lines = self.log_lines('F ' + str(decision.path) + ' ')
+                self.assertIn('files=not-measurable bytes=421 measured-by=df-delta', lines[-1])
+                samples = [call for call in runner.calls if call[0] == 'df']
+                expected = str(self.apt if kind == 'apt' else self.tmp)
+                self.assertEqual([call[-1] for call in samples], [expected, expected])
+
+    def test_command_nonzero_exit_records_partial_delta_and_refuses(self):
+        for kind in ('apt', 'docker'):
+            with self.subTest(kind=kind):
+                runner = self.measured_runner(outcome=7)
+                cfg = self.config(apply=True, runner=runner)
+                decision = self.command_decision(cfg, kind)
+                with self.assertRaises(M.Unsafe):
+                    M.perform(cfg, decision, False)
+                line = self.log.read_text().splitlines()[-1]
+                self.assertIn('files=not-measurable bytes=421 measured-by=df-delta', line)
+                self.assertIn('refused: command failed, rc=7', line)
+
+    def test_command_timeout_records_partial_delta_and_refuses(self):
+        for kind in ('apt', 'docker'):
+            with self.subTest(kind=kind):
+                runner = self.measured_runner(outcome=subprocess.TimeoutExpired('fixture', 600))
+                cfg = self.config(apply=True, runner=runner)
+                decision = self.command_decision(cfg, kind)
+                with self.assertRaises(Exception) as caught:
+                    M.perform(cfg, decision, False)
+                self.assertIsInstance(caught.exception, M.Unsafe)
+                line = self.log.read_text().splitlines()[-1]
+                self.assertIn('files=not-measurable bytes=421 measured-by=df-delta', line)
+                self.assertIn('refused: command timed out', line)
+
+    def test_command_delta_preserves_negative_filesystem_observation(self):
+        runner = self.measured_runner(after=900)
+        cfg = self.config(apply=True, runner=runner)
+        M.perform(cfg, self.command_decision(cfg, 'docker'), False)
+        self.assertIn('files=not-measurable bytes=-100 measured-by=df-delta', self.log.read_text())
+
+    def test_command_after_measurement_failure_does_not_fabricate_delta(self):
+        for after, source in ((OSError('injected df failure'), 'fixture-fs'),
+                              (1421, 'changed-filesystem')):
+            with self.subTest(after=after, source=source):
+                runner = self.measured_runner(after=after, source=source)
+                cfg = self.config(apply=True, runner=runner)
+                with self.assertRaises(M.Unsafe):
+                    M.perform(cfg, self.command_decision(cfg, 'docker'), False)
+                self.assertIn('files=not-measurable bytes=not-measurable measured-by=df-delta',
+                              self.log.read_text().splitlines()[-1])
+
+    def test_command_before_measurement_failure_prevents_action(self):
+        for kind in ('apt', 'docker'):
+            with self.subTest(kind=kind):
+                runner = FakeRunner()
+                cfg = self.config(apply=True, runner=runner)
+                decision = self.command_decision(cfg, kind)
+                with mock.patch.object(M, 'filesystem_available', side_effect=M.Unsafe('df failed')):
+                    with self.assertRaises(M.Unsafe):
+                        M.perform(cfg, decision, False)
+                self.assertFalse(any(tuple(c) == decision.argv for c in runner.calls))
+                self.assertIn('bytes=0 measured-by=df-delta', self.log.read_text().splitlines()[-1])
+
+    def test_command_measurement_identity_change_prevents_action(self):
+        runner = self.measured_runner()
+        cfg = self.config(apply=True, runner=runner)
+        decision = self.command_decision(cfg, 'docker')
+        real = cfg.lstat
+        calls = []
+
+        def changed(path):
+            info = real(path)
+            if path == self.tmp:
+                calls.append(True)
+                if len(calls) == 2:
+                    return types.SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev,
+                                                 st_ino=info.st_ino + 1)
+            return info
+
+        cfg = self.config(apply=True, runner=runner, lstat=changed)
+        with self.assertRaises(M.Unsafe):
+            M.perform(cfg, decision, False)
+        self.assertFalse(any(tuple(c) == decision.argv for c in runner.calls))
+
+    def test_command_invalid_df_before_sample_prevents_action(self):
+        for output in (b'', b'Filesystem Avail\nfixture-fs nope\n'):
+            with self.subTest(output=output):
+                runner = FakeRunner()
+                original = runner.run
+
+                def run(argv, **kwargs):
+                    if argv[0] == 'df':
+                        return result(0, out=output)
+                    return original(argv, **kwargs)
+
+                runner.run = run
+                cfg = self.config(apply=True, runner=runner)
+                decision = self.command_decision(cfg, 'apt')
+                with self.assertRaises(M.Unsafe):
+                    M.perform(cfg, decision, False)
+                self.assertEqual(runner.count('apt-get'), 0)
+
+    def test_command_measurement_backup_race_prevents_action(self):
+        runner = self.measured_runner()
+        cfg = self.config(apply=True, runner=runner)
+        decision = self.command_decision(cfg, 'docker')
+        with mock.patch.object(M, 'service_inactive', side_effect=[True, True, False]):
+            with self.assertRaises(M.Unsafe):
+                M.perform(cfg, decision, False)
+        self.assertFalse(any(tuple(c) == decision.argv for c in runner.calls))
+
+    def test_command_log_failure_prevents_action_and_measurement(self):
+        runner = self.measured_runner()
+        cfg = self.config(apply=True, runner=runner)
+        decision = self.command_decision(cfg, 'docker')
+        with mock.patch.object(M, 'log_decision', side_effect=OSError('log refused')):
+            with self.assertRaises(OSError):
+                M.perform(cfg, decision, False)
+        self.assertFalse(any(c[0] == 'df' or tuple(c) == decision.argv for c in runner.calls))
+
 
 
 class BoundedDescriptorTests(CleanupFixture):

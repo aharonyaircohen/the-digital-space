@@ -1007,7 +1007,7 @@ def planned_counts(decision):
 
 def planned_text(planned):
     if planned is None:
-        return '; files=unknown bytes=unknown (command target: not measurable)'
+        return '; files=not-measurable bytes=0 measured-by=df-delta (command not run; no removals yet)'
     return f'; planned files={planned[0]} bytes={planned[1]}'
 
 
@@ -1015,11 +1015,76 @@ def removed_text(removed):
     return f'; removed files={removed["files"]} bytes={removed["bytes"]}'
 
 
+def command_text(removed):
+    value = removed['bytes'] if removed['bytes'] is not None else 'not-measurable'
+    return f'; files=not-measurable bytes={value} measured-by=df-delta'
+
+
 def refusal_text(planned, removed):
     if planned is None:
-        return '; files=unknown bytes=unknown (command target: not measurable)'
+        return command_text(removed)
     return (f'; planned files={planned[0]} bytes={planned[1]}, '
             f'removed files={removed["files"]} bytes={removed["bytes"]}')
+
+
+def command_filesystem(cfg, decision):
+    """Select the command's data filesystem without changing cleanup scope."""
+    if decision.argv == APT_CLEAN:
+        return cfg.apt_cache
+    if decision.argv != DOCKER_PRUNE:
+        raise Unsafe('unknown cleanup command')
+    proc = cfg.runner.run(['docker', 'info', '--format', '{{.DockerRootDir}}'],
+                          check=False, timeout=60)
+    if proc.returncode:
+        raise Unsafe('cannot determine Docker data filesystem')
+    root = proc.stdout.decode().strip()
+    if not root or not Path(root).is_absolute() or '\n' in root or '\x00' in root:
+        raise Unsafe('invalid Docker data root')
+    return Path(root)
+
+
+def filesystem_available(cfg, path):
+    """One df sample: root identity, filesystem source and available bytes.
+
+    Compare identities and the source at both samples. A signed available-byte
+    delta is a filesystem observation, not exact logical bytes attributable to
+    apt/docker: concurrent writes, allocation and delayed freeing affect it.
+    """
+    before = cfg.lstat(path)
+    if not stat.S_ISDIR(before.st_mode):
+        raise Unsafe('measurement root is not a directory')
+    proc = cfg.runner.run(['df', '--block-size=1', '--output=source,avail', '--', str(path)],
+                          check=False, env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'}, timeout=60)
+    if proc.returncode:
+        raise Unsafe('df measurement failed')
+    lines = proc.stdout.decode().splitlines()
+    fields = lines[1].split() if len(lines) == 2 else []
+    if len(fields) != 2 or not re.fullmatch(r'-?[0-9]+', fields[1]):
+        raise Unsafe('malformed df measurement')
+    after = cfg.lstat(path)
+    identity = (before.st_dev, before.st_ino)
+    if identity != (after.st_dev, after.st_ino):
+        raise Unsafe('measurement filesystem changed')
+    return identity, fields[0], int(fields[1])
+
+
+def run_measured_command(cfg, decision, removed):
+    """Keep the after-sample even for a failed or partially timed-out command."""
+    path = command_filesystem(cfg, decision)
+    before = filesystem_available(cfg, path)
+    if in_window(jerusalem_now()) or not service_inactive(cfg):
+        raise Unsafe('backup window or service became active during measurement')
+    # Once the command starts, zero cannot stand in for an unavailable result.
+    removed['bytes'] = None
+    try:
+        proc = cfg.runner.run(decision.argv, check=False, timeout=600)
+        if proc.returncode:
+            raise Unsafe('command failed, rc=' + str(proc.returncode))
+    finally:
+        after = filesystem_available(cfg, path)
+        if before[:2] != after[:2]:
+            raise Unsafe('measurement filesystem changed between samples')
+        removed['bytes'] = after[2] - before[2]
 
 
 def perform(cfg, decision, dry_run):
@@ -1036,19 +1101,20 @@ def perform(cfg, decision, dry_run):
             if in_window(jerusalem_now()) or not service_inactive(cfg):
                 raise Unsafe('backup window or service became active during revalidation')
             if decision.kind == 'command':
-                proc = cfg.runner.run(decision.argv, check=False, timeout=600)
-                if proc.returncode:
-                    reason += ' (command failed, rc=' + str(proc.returncode) + ')'
+                run_measured_command(cfg, decision, removed)
             else:
                 delete_tree(cfg, decision.expected[0], removed)
-    except (Unsafe, OSError, ValueError) as exc:
+    except (Unsafe, OSError, ValueError, subprocess.SubprocessError) as exc:
+        # Do not log subprocess output/argv: timeout diagnostics can contain
+        # operational details. The fixed command name is already in the target.
+        detail = 'command timed out' if isinstance(exc, subprocess.TimeoutExpired) else str(exc)
         log_decision(cfg, decision, dry_run,
-                     reason + refusal_text(planned, removed) + '; refused: ' + str(exc))
-        raise Unsafe('cleanup refused: ' + str(exc)) from exc
+                     reason + refusal_text(planned, removed) + '; refused: ' + detail)
+        raise Unsafe('cleanup refused: ' + detail) from exc
     if dry_run:
         log_decision(cfg, decision, True, reason + planned_text(planned))
     elif decision.kind == 'command':
-        log_decision(cfg, decision, False, reason + planned_text(planned))
+        log_decision(cfg, decision, False, reason + command_text(removed))
     else:
         log_decision(cfg, decision, False, reason + removed_text(removed))
 
