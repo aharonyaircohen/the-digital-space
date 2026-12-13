@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {createRequire} from 'node:module'
-import {ensureWelcomeCapture, verifiedDatabaseURL} from '../ops/qa/google-registration-fixture.ts'
+import {httpRegistration, verifiedDatabaseHosts} from '../ops/qa/google-registration-fixture.ts'
 import {oauthProof} from '../auth/google-tokens.ts'
 import {googleConfig} from '../auth/google-config.ts'
 import {
@@ -258,31 +258,163 @@ test('exact production markers reject mock exchange and verification with flag p
   }
 })
 
-test('database inventory requires both exact known hosts before connection', () => {
-  const env = {DATABASE_URL: 'postgres://fixture:fixture@staging.invalid/fixture', QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid'}
-  assert.equal(verifiedDatabaseURL(env).stagingMatch, true)
+test('database host proof requires both exact known hosts and refuses equal values', () => {
+  const env = {QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid'}
+  assert.equal(verifiedDatabaseHosts(env), true)
   for (const change of [{QA_PRODUCTION_DB_HOST: undefined}, {QA_VERIFIED_STAGING_DB_HOST: undefined},
-    {QA_PRODUCTION_DB_HOST: 'staging.invalid'}, {QA_VERIFIED_STAGING_DB_HOST: 'other.invalid'}]) {
-    assert.throws(() => verifiedDatabaseURL({...env, ...change}))
+    {QA_PRODUCTION_DB_HOST: 'staging.invalid'}, {QA_VERIFIED_STAGING_DB_HOST: ''}]) {
+    assert.equal(verifiedDatabaseHosts({...env, ...change}), false, JSON.stringify(change))
   }
 })
 
-test('welcome evidence reads recipient/content and reuses a single capture', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kod134-capture-readback-'))
-  const expected = {email: ['qa', 'example.invalid'].join('@'), key: 'synthetic-key', subject: 'welcome', html: '<p>welcome</p>', text: 'welcome'}
-  let calls = 0
-  const file = path.join(dir, 'capture.json')
-  const record = {idempotencyKey: expected.key, templateKey: 'welcome', to: {email: expected.email}, subject: expected.subject, html: expected.html, text: expected.text}
-  const send = async () => {calls++; fs.writeFileSync(file, JSON.stringify(record))}
-  await ensureWelcomeCapture(dir, expected, send)
-  await ensureWelcomeCapture(dir, expected, send)
-  assert.equal(calls, 1)
-  fs.writeFileSync(file, JSON.stringify({...record, to: {email: ['other', 'example.invalid'].join('@')}}))
-  await assert.rejects(ensureWelcomeCapture(dir, expected, send), /content mismatch/)
-  assert.equal(calls, 1)
-  fs.writeFileSync(file, JSON.stringify(record))
-  fs.writeFileSync(path.join(dir, 'duplicate.json'), JSON.stringify(record))
-  await assert.rejects(ensureWelcomeCapture(dir, expected, send), /content mismatch/)
+// In-memory staging transport for the shared HTTP lifecycle: no browser,
+// network or database. It models only the fixed allowlisted routes.
+function fakeStaging(options = {}) {
+  const config = {role: 'learner', exactRole: null, disabled: false, denyStatus: 403, repeatNewId: false,
+    nonzero: null, paginate: false, adminRole: 'admin', meEmail: null, malformedUsers: false, startId: 20, ...options}
+  const users = new Map(Object.entries(config.seedUsers || {}))
+  const sessions = new Map()
+  let nextId = config.startId
+  let seq = 0
+  const requests = []
+  const response = (status, value) => ({status, body: value === undefined ? '' : JSON.stringify(value), headers: {}, setCookies: []})
+  const collection = (docs, limit = 2) => ({
+    docs, totalDocs: docs.length, limit, totalPages: config.paginate ? 2 : 1, page: 1, pagingCounter: 1,
+    hasPrevPage: false, hasNextPage: config.paginate, prevPage: null, nextPage: config.paginate ? 2 : null,
+  })
+  const transport = async ({url, method, headers = {}, body}) => {
+    requests.push({url, method, headers, body})
+    const target = new URL(url)
+    const p = target.pathname
+    if (method === 'POST' && p === '/api/users/login') return response(200, {token: 'synthetic-token', user: {role: config.adminRole, disabled: false}})
+    if (method === 'POST' && p === '/auth/google/attempt') {
+      const state = String(++seq).padStart(3, '0') + 'S'.repeat(40)
+      return {status: 303, body: '', headers: {location: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({state, redirect_uri: target.origin + '/auth/google/callback'})},
+        setCookies: ['__Host-tds-google-attempt=' + 'A'.repeat(43) + '; Path=/; Secure; HttpOnly']}
+    }
+    if (method === 'GET' && p === '/auth/google/callback') {
+      const [, entry, runID] = String(target.searchParams.get('code') || '').split('.')
+      const email = `kod134-qa-${entry}-${runID}@example.invalid`
+      if (!users.has(email)) users.set(email, {id: nextId++})
+      else if (config.repeatNewId) users.get(email).id = nextId++
+      const session = String(users.get(email).id).padStart(3, '0') + 'B'.repeat(40)
+      sessions.set(session, email)
+      return {status: 303, body: '', headers: {location: target.origin + '/learn'},
+        setCookies: ['__Host-tds-google-session=' + session + '; Path=/; Secure; HttpOnly']}
+    }
+    if (method === 'GET' && p === '/api/users/me') {
+      const email = sessions.get((headers.Cookie || '').split('=')[1])
+      if (!email) return response(401)
+      return response(200, {user: {id: users.get(email).id, email: config.meEmail || email, role: config.role, disabled: config.disabled}})
+    }
+    if (method === 'GET' && p === '/api/users') {
+      if (config.malformedUsers) return response(200, {docs: 'not-an-array', totalDocs: 1, limit: 2, page: 1})
+      const email = target.searchParams.get('where[email][equals]')
+      const id = Number(target.searchParams.get('where[id][equals]'))
+      const rows = [...users].map(([value, row]) => ({id: row.id, email: value, role: config.exactRole || config.role, disabled: config.disabled}))
+      const docs = email ? rows.filter(row => row.email === email) : rows.filter(row => row.id === id)
+      return response(200, collection(docs))
+    }
+    if (p === '/api/enrollments' && headers.Cookie) return {status: config.denyStatus, body: '', headers: {}, setCookies: []}
+    if (p.startsWith('/api/')) return response(200, collection(config.nonzero && p === '/api/' + config.nonzero ? [{id: 99}] : []))
+    throw new Error('unexpected request ' + method + ' ' + url)
+  }
+  return {transport, users, requests}
+}
+
+function httpEnv() {
+  return {
+    APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', RENDER_SERVICE_ID: qaStagingServiceID,
+    QA_GOOGLE_RUN_ID: 'f'.repeat(32), QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid',
+    TEST_USER_EMAIL: 'synthetic-admin@example.invalid', TEST_USER_PASSWORD: 'synthetic-only',
+  }
+}
+
+async function runFake(options, env = {}) {
+  const configured = {...httpEnv(), ...env}
+  const fake = fakeStaging(options)
+  const result = await httpRegistration.runRegistrationHttp({
+    env: configured, origin: httpRegistration.STAGING_ORIGIN, runID: configured.QA_GOOGLE_RUN_ID, transport: fake.transport,
+  })
+  return {result, fake}
+}
+
+test('HTTP lifecycle provisions two identities, repeats one with the same ID and reads zero owned rows', async () => {
+  const {result, fake} = await runFake()
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.deepEqual(result.counts, {users: 2, enrollments: 0, consents: 0, redemptions: 0, payments: 0, sends: 0})
+  assert.deepEqual(result.repeat, {sameId: true, additionalUsers: 0})
+  assert.deepEqual(result.deny, {enrollments: 403})
+  assert.equal(result.identities.length, 2)
+  assert.equal(new Set(result.identities.map(i => i.id)).size, 2)
+  for (const identity of result.identities) {
+    assert.notEqual(identity.id, 4)
+    assert.match(identity.email, /^\w\w\*\*\*@example\.invalid$/)
+  }
+  // Every request stays on the fixed allowlist; only auth attempt and admin
+  // login are POSTs, and no course/coupon/consent/payment/mail write occurs.
+  for (const request of fake.requests) {
+    assert.equal(new URL(request.url).origin, httpRegistration.STAGING_ORIGIN)
+    assert.equal(httpRegistration.requestAllowed(request.method, new URL(request.url)), true, request.url)
+  }
+  assert.deepEqual([...new Set(fake.requests.filter(r => r.method === 'POST').map(r => new URL(r.url).pathname))].sort(),
+    ['/api/users/login', '/auth/google/attempt'])
+})
+
+test('HTTP lifecycle refuses before writes on an existing identity collision', async () => {
+  const runID = 'f'.repeat(32)
+  const {result, fake} = await runFake({seedUsers: {[`kod134-qa-login-${runID}@example.invalid`]: {id: 30}}})
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'identity-collision')
+  assert.equal(fake.requests.some(request => new URL(request.url).pathname.startsWith('/auth/google/')), false)
+})
+
+test('HTTP lifecycle refusals are fixed reasons: identity, role, duplicate, rows, pagination, deny and auth', async () => {
+  for (const [options, reason] of [
+    [{role: 'admin'}, 'identity-mismatch'],
+    [{exactRole: 'admin'}, 'role-invalid'],
+    [{disabled: true}, 'identity-mismatch'],
+    [{startId: 4}, 'protected-user'],
+    [{repeatNewId: true}, 'duplicate-user'],
+    [{nonzero: 'enrollments'}, 'state-nonzero'],
+    [{nonzero: 'course-consents'}, 'state-nonzero'],
+    [{nonzero: 'coupon-redemptions'}, 'state-nonzero'],
+    [{nonzero: 'payments'}, 'state-nonzero'],
+    [{nonzero: 'email-sends'}, 'state-nonzero'],
+    [{paginate: true}, 'response-paginated'],
+    [{denyStatus: 200}, 'deny-not-403'],
+    [{denyStatus: 401}, 'deny-not-403'],
+    [{adminRole: 'learner'}, 'admin-auth-failed'],
+    [{meEmail: 'other@example.invalid'}, 'identity-mismatch'],
+    [{malformedUsers: true}, 'response-malformed'],
+  ]) {
+    const {result} = await runFake(options)
+    assert.equal(result.ok, false, JSON.stringify(options))
+    assert.equal(result.reason, reason, JSON.stringify(options))
+  }
+})
+
+test('HTTP lifecycle refuses missing staging markers, host proof and credentials before transport', async () => {
+  let called = 0
+  const transport = async () => { called++; throw new Error('must not run') }
+  for (const [change, marker] of [
+    [{APP_ENV: 'production'}, 'app-env'],
+    [{QA_GOOGLE_MOCK_ENABLED: 'false'}, 'mock-flag'],
+    [{RENDER_SERVICE_ID: 'srv-dc5t55s9v7es73btkb3g'}, 'service-id'],
+    [{QA_GOOGLE_RUN_ID: 'short'}, 'run-id'],
+    [{QA_PRODUCTION_DB_HOST: 'staging.invalid'}, 'db-host-proof'],
+    [{TEST_USER_PASSWORD: ''}, 'admin-credentials'],
+  ]) {
+    const env = {...httpEnv(), ...change}
+    const result = await httpRegistration.runRegistrationHttp({env, origin: httpRegistration.STAGING_ORIGIN, runID: env.QA_GOOGLE_RUN_ID, transport})
+    assert.equal(result.ok, false, marker)
+    assert.equal(result.reason, 'qa-prerequisites-missing')
+    assert.ok(result.missing.includes(marker), marker)
+  }
+  assert.equal(called, 0)
+  const wrongOrigin = await httpRegistration.runRegistrationHttp({env: httpEnv(), origin: 'https://example.invalid', runID: 'f'.repeat(32), transport})
+  assert.equal(wrongOrigin.reason, 'origin-not-staging')
+  assert.equal(called, 0)
 })
 
 test('browser guard rejects unlisted/protected writes and bounds owned submissions', () => {
