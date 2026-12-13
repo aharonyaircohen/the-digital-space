@@ -84,7 +84,7 @@ const testSend: Endpoint['handler'] = async req => {
   }
 }
 
-type PreviewCourse = {id: number; title: string; slug: string | null}
+type PreviewCourse = {id: number; title: string; slug: string | null; surveyClosingEnabled: boolean | null}
 
 // Read-only course lookup. A missing course is not an error in itself: staging has no
 // masa course yet. The caller decides whether that missing course may use masa seed.
@@ -92,7 +92,8 @@ async function previewCourse(req: PayloadRequest, id: number | null, slug: strin
   if (id !== null) {
     try {
       const course = await req.payload.findByID({collection: 'courses', id, depth: 0, overrideAccess: true, req})
-      return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null}
+      return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null,
+        surveyClosingEnabled: course.surveyClosingEnabled === true}
     } catch {
       return null
     }
@@ -100,11 +101,12 @@ async function previewCourse(req: PayloadRequest, id: number | null, slug: strin
   if (slug) {
     const {docs} = await req.payload.find({
       req, collection: 'courses', where: {slug: {equals: slug}},
-      limit: 1, depth: 0, overrideAccess: true, select: {id: true, title: true, slug: true},
+      limit: 1, depth: 0, overrideAccess: true, select: {id: true, title: true, slug: true, surveyClosingEnabled: true},
     })
     const course = docs[0]
     if (!course) return null
-    return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null}
+    return {id: Number(course.id), title: String(course.title ?? ''), slug: typeof course.slug === 'string' ? course.slug : null,
+      surveyClosingEnabled: course.surveyClosingEnabled === true}
   }
   return null
 }
@@ -167,6 +169,7 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
     courseSlug: slug ?? course?.slug ?? lookupSlug,
     templates: templatesWithRequires,
     lessons,
+    surveyClosingEnabled: course?.surveyClosingEnabled ?? null,
   }, process.env)
   return Response.json(result, {status: result.status, headers})
 }

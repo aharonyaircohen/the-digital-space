@@ -447,6 +447,56 @@ test('welcome without requiresLesson still ready', () => {
   assert.equal(welcome.heldReason, null)
 })
 
+const closingTemplate = {key: 'closing-survey', title: 'סיום', trigger: 'scheduled', subject: 'סיום', body: 'תודה',
+  ctaLabel: 'לשאלון', ctaUrl: '{{courseUrl}}/survey', status: 'approved'}
+const closingInput = {origin: 'https://gameofcreation.tech', courseId: 1, courseTitle: 'מסע בנשימה', templates: [closingTemplate]}
+
+test('closing-survey preview is held until the course closing survey is explicitly active', () => {
+  for (const surveyClosingEnabled of [false, null, undefined]) {
+    const result = prepareCourseEmailPreviews({...closingInput, surveyClosingEnabled}, {})
+    assert.equal(result.status, 200)
+    const closing = result.previews.find(p => p.key === 'closing-survey')
+    assert.equal(closing.delivery, 'held', String(surveyClosingEnabled))
+    assert.equal(closing.heldReason, 'שאלון הסיום אינו פעיל; המייל מוחזק עד להפעלתו.')
+  }
+  const enabled = prepareCourseEmailPreviews({...closingInput, surveyClosingEnabled: true}, {})
+  const closing = enabled.previews.find(p => p.key === 'closing-survey')
+  assert.equal(closing.delivery, 'ready')
+  assert.equal(closing.heldReason, null)
+})
+
+test('closing-survey keeps the existing lesson hold when the toggle is active', () => {
+  const result = prepareCourseEmailPreviews({...closingInput, surveyClosingEnabled: true,
+    templates: [{...closingTemplate, requiresLesson: 999}], lessons: []}, {})
+  const closing = result.previews.find(p => p.key === 'closing-survey')
+  assert.equal(closing.delivery, 'held')
+  assert.equal(closing.heldReason, 'linked lesson not found')
+})
+
+test('seed previews fail closed for the closing survey when no course toggle is known', () => {
+  const result = prepareCourseEmailPreviews(masa, {})
+  assert.equal(result.previews.find(p => p.key === 'closing-survey').delivery, 'held')
+  assert.equal(result.previews.find(p => p.key === 'closing-survey').heldReason, 'שאלון הסיום אינו פעיל; המייל מוחזק עד להפעלתו.')
+  assert.equal(result.previews.find(p => p.key === 'welcome').delivery, 'ready')
+  assert.equal(result.previews.find(p => p.key === 'opening-survey').delivery, 'ready')
+})
+
+test('preview endpoint passes the actual closing-survey toggle from id and slug lookups', async () => {
+  const course = {id: 1, title: 'מסע בנשימה', slug: masaCourseSlug, surveyClosingEnabled: true}
+  const drafts = [closingTemplate]
+  const query = `origin=${encodeURIComponent(origin)}`
+  const byId = request({course, docs: drafts, query: `?courseId=1&${query}`})
+  const idBody = await (await handler(byId.req)).json()
+  assert.equal(idBody.previews[0].delivery, 'ready')
+  const bySlug = request({course, docs: drafts, query: `?course=${masaCourseSlug}&${query}`})
+  const slugBody = await (await handler(bySlug.req)).json()
+  assert.equal(slugBody.previews[0].delivery, 'ready')
+  const disabled = request({course: {...course, surveyClosingEnabled: false}, docs: drafts, query: `?courseId=1&${query}`})
+  const disabledBody = await (await handler(disabled.req)).json()
+  assert.equal(disabledBody.previews[0].delivery, 'held')
+  assert.equal(disabledBody.previews[0].heldReason, 'שאלון הסיום אינו פעיל; המייל מוחזק עד להפעלתו.')
+})
+
 test('requiresLesson gate: day-N held when unlinked (no requiresLesson)', () => {
   const templates = [
     {key: 'day-1', title: 'Day 1', trigger: 'scheduled', subject: 'Subject', body: 'Body', ctaLabel: null, ctaUrl: null, status: 'approved'},
