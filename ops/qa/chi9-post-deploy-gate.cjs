@@ -1,9 +1,9 @@
 'use strict'
 
-// CHI-9 stage 5 post-deploy gate. Staging-only, read-only.
+// CHI-9 stage 5 post-deploy gate. Staging-only visual checks plus bounded QA registration.
 // Compares a fresh visual-baseline capture against the accepted baseline and
 // collects axe audits for the SAME live pages via the shared observer hook.
-// No app changes, no baseline writes, no progress/playback/submit actions.
+// No baseline writes or broad progress/playback actions; synthetic consent is explicitly bounded.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -672,27 +672,68 @@ function googleQaPrerequisites(env) {
   if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR)) missing.push('capture-dir')
   if (env.RENDER_SERVICE_ID !== googleRegistration.SERVICE_ID) missing.push('service-id')
   if (!googleRegistration.isRunID(env.QA_GOOGLE_RUN_ID || '')) missing.push('run-id')
+  const id = Number(env.QA_GOOGLE_COURSE_ID)
+  if (!Number.isSafeInteger(id) || id < 1 || [2, 17530, 17532].includes(id)) missing.push('course-id')
+  if (!env.QA_GOOGLE_FIXTURE_BRIDGE || !path.isAbsolute(env.QA_GOOGLE_FIXTURE_BRIDGE)) missing.push('fixture-bridge')
   return missing
 }
 
-// Bounded synthetic registration case. Missing runtime prerequisites are a
-// failure, never a silent skip. It runs its own guarded browser contexts and
-// returns counts only (no identity, address, DOM or page text).
-async function runGoogleRegistrationCheck({ outDir, env = process.env, caseRunner = googleRegistration.runGoogleRegistrationCase, browserFactory } = {}) {
+// The trusted operator supplies a job-local bridge to Render one-offs. Never a
+// shell command or browser credential. Its stdout is parsed privately, then only
+// validated counts/booleans are copied into gate evidence.
+async function fixtureBridge(action, runID, courseID, env) {
+  if (!['prepare', 'verify-capture'].includes(action) || !googleRegistration.isRunID(runID)) throw new Error('invalid bridge request')
+  const {execFile} = require('node:child_process')
+  return new Promise((resolve, reject) => {
+    execFile(env.QA_GOOGLE_FIXTURE_BRIDGE, [action, runID, String(courseID)],
+      {env, timeout: 120000, maxBuffer: 65536, encoding: 'utf8'}, (error, stdout) => {
+        if (error) return reject(new Error('fixture bridge failed'))
+        try { resolve(JSON.parse(stdout)) } catch { reject(new Error('fixture bridge invalid result')) }
+      })
+  })
+}
+
+function exactQaCounts(counts, n) {
+  return counts && ['users', 'enrollments', 'consents', 'redemptions', 'payments'].every(k => counts[k] === n) && counts.sends === 0
+}
+
+async function runGoogleRegistrationCheck({ outDir, env = process.env, caseRunner = googleRegistration.runGoogleRegistrationCase, browserFactory, bridge = fixtureBridge } = {}) {
   const origin = checkLiveOrigin({ target: 'staging', baseUrl: env.BASE_URL || STAGING_ORIGIN })
   if (!origin.ok) return { ok: false, reason: 'google-origin-not-staging' }
   const missing = googleQaPrerequisites(env)
   if (missing.length) return { ok: false, reason: 'google-qa-prerequisites-missing', missing }
+  const courseID = Number(env.QA_GOOGLE_COURSE_ID)
   let browser
   try {
+    // DB separation and zero starting rows MUST be proved before auth cleanup.
+    const before = await bridge('prepare', env.QA_GOOGLE_RUN_ID, courseID, env)
+    if (!before || before.ok !== true || before.action !== 'prepare' || before.courseId !== courseID
+      || before.databaseVerified !== true || before.couponCreated !== true || !exactQaCounts(before.countsBefore, 0)) {
+      return {ok: false, reason: 'google-fixture-preflight-failed'}
+    }
     if (browserFactory) browser = await browserFactory()
     else {
       const { chromium } = require(path.join(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules', 'playwright'))
       const { chromiumLaunchOptions } = require('./browser-launch.cjs')
       browser = await chromium.launch(chromiumLaunchOptions())
     }
-    const result = await caseRunner({ browser, origin: origin.origin, runID: env.QA_GOOGLE_RUN_ID, outDir, target: 'staging' })
-    return { ok: result && result.ok === true, reason: result && result.reason ? String(result.reason) : null, counts: result && result.counts ? result.counts : null }
+    const result = await caseRunner({ browser, origin: origin.origin, runID: env.QA_GOOGLE_RUN_ID, courseID, outDir, target: 'staging' })
+    const c = result && result.counts
+    if (!result || result.ok !== true) return {ok: false, reason: 'google-browser-case-failed'}
+    if (!c || c.entries !== 2 || c.callbacks !== 3 || c.consentSubmissions !== 2 || c.repeatSignIns !== 1 || c.protectedDenied !== 3 || c.screenshots !== 4) {
+      return {ok: false, reason: 'google-browser-counts-invalid'}
+    }
+    const after = await bridge('verify-capture', env.QA_GOOGLE_RUN_ID, courseID, env)
+    if (!after || after.ok !== true || after.action !== 'verify-capture' || after.databaseVerified !== true
+      || after.courseId !== courseID || after.template !== 'welcome' || after.total !== 2
+      || !after.captured || after.captured.login !== 1 || after.captured.course !== 1
+      || after.realNetworkSends !== 0 || after.recipientMatches !== true || !exactQaCounts(after.countsAfter, 2)) {
+      return {ok: false, reason: 'google-fixture-verification-failed'}
+    }
+    return {ok: true, reason: null, counts: {entries: 2, callbacks: 3, consentSubmissions: 2, repeatSignIns: 1, protectedDenied: 3, screenshots: 4},
+      databaseVerified: true, countsBefore: {users: 0, enrollments: 0, consents: 0, redemptions: 0, payments: 0, sends: 0},
+      countsAfter: {users: 2, enrollments: 2, consents: 2, redemptions: 2, payments: 2, sends: 0},
+      captured: {login: 1, course: 1}, realNetworkSends: 0, recipientMatches: true}
   } catch {
     return { ok: false, reason: 'google-registration-exception' }
   } finally {
@@ -973,7 +1014,7 @@ module.exports = {
   loadAndValidateInputs,
   runAxeObserver,
   formatGateSummaryLines,
-  googleQaPrerequisites,
+  exactQaCounts, fixtureBridge, googleQaPrerequisites,
   runGoogleRegistrationCheck,
   runGate,
   main,

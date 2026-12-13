@@ -64,16 +64,54 @@ function couponFor(runID) {
   return ('QA-STG-KOD134-' + runID.slice(0, 12)).toUpperCase()
 }
 
-async function installNetworkGuard(context, origin, onAuthorize) {
+// A context owns one identity and exactly one attempt/consent submission.
+// GETs are also bounded: application API, admin, mail and payment paths never pass.
+function requestAllowed(request, origin, {runID, entry, courseID, budget}) {
+  const url = new URL(request.url())
+  if (url.origin !== origin || url.username || url.password) return false
+  const method = request.method()
+  const p = url.pathname
+  if (method === 'GET') {
+    if (p === '/auth/google/callback') {
+      const state = url.searchParams.get('state')
+      return /^[\w-]{43}$/.test(state || '') && url.searchParams.get('code') === mockCode(runID, entry, state)
+    }
+    return ['/login', '/learn', '/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/welcome',
+      ...[courseID, ...PROTECTED_COURSES].map(id => '/learn/' + id)].includes(p)
+      || /^\/_next\/static\/[A-Za-z0-9_./%~-]+$/.test(p)
+      || /^\/(?:assets|fonts)\/[A-Za-z0-9_./%~-]+$/.test(p)
+      || /^\/courses\/masa-banishima\/[A-Za-z0-9_-]+\.(?:css|svg|png|jpg|webp|woff2)$/.test(p)
+      || p === '/favicon.ico'
+  }
+  if (method !== 'POST') return false
+  const raw = request.postData() || ''
+  if (raw.length > 2048) return false
+  if (p === '/auth/google/attempt') {
+    if (raw !== '' || budget.attempts !== 0 || [...url.searchParams.keys()].some(k => k !== 'next')) return false
+    const next = url.searchParams.get('next')
+    if (next && !['/learn', '/courses/masa-banishima/consent'].includes(next)) return false
+    budget.attempts++
+    return true
+  }
+  if (p !== '/courses/masa-banishima/consent/submit' || url.search || budget.consents !== 0 || !budget.allowConsent) return false
+  const data = new URLSearchParams(raw)
+  const expected = {email: syntheticEmail(runID, entry), firstName: 'QA', lastName: 'Learner', safety: 'on', scholarshipCode: couponFor(runID)}
+  if ([...data.keys()].some(k => ![...Object.keys(expected), 'phone'].includes(k))) return false
+  if (Object.entries(expected).some(([k,v]) => data.getAll(k).length !== 1 || data.get(k) !== v)) return false
+  if (data.getAll('phone').length > 1 || (data.get('phone') || '') !== '') return false
+  budget.consents++
+  return true
+}
+
+async function installNetworkGuard(context, origin, onAuthorize, policy) {
   await context.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
-    if (url.origin === origin) return route.continue()
-    if (url.hostname === 'accounts.google.com' && url.pathname === '/o/oauth2/v2/auth') {
+    if (url.origin === origin && requestAllowed(request, origin, policy)) return route.continue()
+    if (url.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth') {
       onAuthorize(url)
       return route.abort()
     }
-    // Payments, mail, Google and every other remote origin are blocked.
     return route.abort()
   })
 }
@@ -193,6 +231,8 @@ async function runGoogleRegistrationCase(options) {
   if (!isRunID(runID)) return { ok: false, reason: 'run-id-invalid' }
   const outDir = options.outDir
   if (!outDir || !path.isAbsolute(String(outDir))) return { ok: false, reason: 'out-dir-must-be-absolute' }
+  const courseID = Number(options.courseID)
+  if (!Number.isSafeInteger(courseID) || courseID < 1 || PROTECTED_COURSES.includes(courseID)) return { ok: false, reason: 'course-id-invalid' }
   const browser = options.browser
   if (!browser) return { ok: false, reason: 'browser-required' }
   const counts = { entries: 0, callbacks: 0, consentSubmissions: 0, repeatSignIns: 0, screenshots: 0, protectedDenied: 0 }
@@ -201,7 +241,7 @@ async function runGoogleRegistrationCase(options) {
       const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })
       try {
         const capture = authorizeCapture()
-        await installNetworkGuard(context, origin, url => capture.set(url))
+        await installNetworkGuard(context, origin, url => capture.set(url), {runID, entry, courseID, budget: {attempts: 0, consents: 0, allowConsent: true}})
         const page = await context.newPage()
         // Absent before login: no learner session cookie is present yet.
         const cookies = await context.cookies(origin)
@@ -223,7 +263,7 @@ async function runGoogleRegistrationCase(options) {
     const repeat = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } })
     try {
       const capture = authorizeCapture()
-      await installNetworkGuard(repeat, origin, url => capture.set(url))
+      await installNetworkGuard(repeat, origin, url => capture.set(url), {runID, entry: 'login', courseID, budget: {attempts: 0, consents: 0, allowConsent: false}})
       const page = await repeat.newPage()
       await signIn(page, { origin, entry: 'login', runID, capture })
       counts.callbacks++
@@ -240,6 +280,6 @@ async function runGoogleRegistrationCase(options) {
 
 module.exports = {
   QA_ORIGIN, SERVICE_ID, ENTRIES, PROTECTED_COURSES, PROTECTED_USER,
-  checkQaOrigin, isRunID, newRunID, mockCode, maskEmail, syntheticEmail, couponFor,
+  requestAllowed, checkQaOrigin, isRunID, newRunID, mockCode, maskEmail, syntheticEmail, couponFor,
   runGoogleRegistrationCase,
 }

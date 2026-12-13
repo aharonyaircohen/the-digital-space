@@ -9,14 +9,16 @@
 // counts/booleans only: never an address, subject, body, link or credential.
 // It never calls the real email provider, the mail worker or a cron.
 import {Pool} from 'pg'
-import {readdir} from 'node:fs/promises'
+import {readdir, readFile, mkdir} from 'node:fs/promises'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {courseUrl, unsubscribeUrl} from '../../emails/links.ts'
 import {renderEmail} from '../../emails/render.ts'
 import {captureProvider} from '../../emails/capture.ts'
 import {courseContent, contentIsVisible, systemViewer} from '../../content/visibility.ts'
 import {derivedQaIdentity, qaGoogleSeam, type QaEntry} from '../../auth/google-qa.ts'
 
-type Counts = {users: number; enrollments: number; consents: number; redemptions: number; sends: number}
+type Counts = {users: number; enrollments: number; consents: number; redemptions: number; payments: number; sends: number}
 const entries: QaEntry[] = ['login', 'course']
 const protectedCourses = new Set([2, 17530, 17532])
 const protectedUser = 4
@@ -36,7 +38,7 @@ function couponFor(runID: string) {
   return ('QA-STG-KOD134-' + runID.slice(0, 12)).toUpperCase()
 }
 
-function verifiedDatabaseURL(env = process.env) {
+export function verifiedDatabaseURL(env = process.env) {
   const url = env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL is required')
   const parsed = new URL(url)
@@ -45,7 +47,7 @@ function verifiedDatabaseURL(env = process.env) {
   const knownProduction = (env.QA_PRODUCTION_DB_HOST || '').toLowerCase()
   // A positive exact staging match is required; the word "staging" is never guessed.
   if (!knownStaging || host !== knownStaging) throw new Error('database host is not the verified staging host')
-  if (knownProduction && host === knownProduction) throw new Error('database host is production')
+  if (!knownProduction || knownProduction === knownStaging || host === knownProduction) throw new Error('production database inventory is missing or unsafe')
   return {url, stagingMatch: true, productionMatch: false}
 }
 
@@ -66,6 +68,7 @@ async function counts(pool: Pool, runID: string, courseID: number): Promise<Coun
       (SELECT count(*)::int FROM enrollments WHERE course_id=$2 AND user_id IN (SELECT id FROM users WHERE lower(btrim(email)) = ANY($1))) AS enrollments,
       (SELECT count(*)::int FROM course_consents WHERE course_id=$2 AND lower(btrim(email)) = ANY($1)) AS consents,
       (SELECT count(*)::int FROM coupon_redemptions WHERE course_id=$2 AND lower(btrim(email)) = ANY($1)) AS redemptions,
+      (SELECT count(*)::int FROM payments WHERE course_id=$2 AND lower(btrim(login_email)) = ANY($1)) AS payments,
       (SELECT count(*)::int FROM email_sends WHERE course_id=$2 AND user_id IN (SELECT id FROM users WHERE lower(btrim(email)) = ANY($1))) AS sends`,
     [emails, courseID])
   return result.rows[0]
@@ -78,8 +81,10 @@ async function prepare(pool: Pool, runID: string, courseID: number) {
   if (coupon.length > 40) throw new Error('coupon exceeds 40 characters')
   // Unique fixture ownership: an existing code is a refusal, never an update.
   if ((await pool.query('SELECT 1 FROM coupons WHERE code=$1', [coupon])).rowCount) throw new Error('coupon already owned')
+  const before = await counts(pool, runID, courseID)
+  if (Object.values(before).some(n => n !== 0)) throw new Error('run must start with no owned rows')
   await pool.query('INSERT INTO coupons(code,course_id,max_uses,uses,active) VALUES ($1,$2,2,0,true)', [coupon, courseID])
-  return {ok: true, action: 'prepare', couponCreated: true, courseId: courseID, countsBefore: await counts(pool, runID, courseID)}
+  return {ok: true, action: 'prepare', couponCreated: true, courseId: courseID, databaseVerified: true, countsBefore: before}
 }
 
 async function verifyCapture(pool: Pool, runID: string, courseID: number, seam: NonNullable<ReturnType<typeof qaGoogleSeam>>) {
@@ -112,9 +117,24 @@ async function verifyCapture(pool: Pool, runID: string, courseID: number, seam: 
     learners.push({entry, id: row.id, name: row.name})
   }
 
-  const provider = captureProvider({directory: seam.captureDirectory})
-  const before = (await readdir(seam.captureDirectory).catch(() => [])).length
-  const captured: Record<string, number> = {}
+  const finalCounts = await counts(pool, runID, courseID)
+  if (['users', 'enrollments', 'consents', 'redemptions', 'payments'].some(k => finalCounts[k as keyof Counts] !== 2) || finalCounts.sends !== 0) {
+    throw new Error('run row bounds failed')
+  }
+  const coupon = (await pool.query('SELECT id, course_id, max_uses, uses FROM coupons WHERE code=$1', [couponFor(runID)])).rows
+  if (coupon.length !== 1 || coupon[0].course_id !== courseID || coupon[0].max_uses !== 2 || coupon[0].uses !== 2) throw new Error('owned coupon bounds failed')
+  const redemptions = (await pool.query(
+    `SELECT count(*)::int AS n FROM coupon_redemptions r JOIN payments p ON p.id=r.payment_id
+     WHERE r.coupon_id=$1 AND r.course_id=$2 AND lower(btrim(r.email)) = ANY($3)
+       AND p.provider='coupon' AND p.sum=0 AND p.outcome='enrolled' AND p.user_id=r.user_id`,
+    [coupon[0].id, courseID, entries.map(entry => String(derivedQaIdentity(runID, entry).email))])).rows
+  if (redemptions[0]?.n !== 2) throw new Error('owned zero-price redemptions failed')
+
+  // Isolate this run's files; read back actual capture payloads, never inferred
+  // recipient booleans or directory deltas. Existing valid captures are reused.
+  const directory = join(seam.captureDirectory, 'kod134-' + runID)
+  await mkdir(directory, {recursive: true, mode: 0o700})
+  const provider = captureProvider({directory})
   for (const learner of learners) {
     const vars = {
       firstName: String(learner.name || '').split(/\s+/)[0] || 'QA',
@@ -123,23 +143,42 @@ async function verifyCapture(pool: Pool, runID: string, courseID: number, seam: 
       unsubscribeUrl: unsubscribeUrl(seam.origin, process.env.PAYLOAD_SECRET || '', learner.id, courseID),
     }
     const rendered = renderEmail({subject: template[0].subject, body: template[0].body, ctaLabel: template[0].cta_label, ctaUrl: template[0].cta_url}, vars)
-    const result = await provider.send({
-      to: {email: String(derivedQaIdentity(runID, learner.entry).email), name: 'QA Learner'},
-      subject: rendered.subject, html: rendered.html, text: rendered.text,
-      unsubscribeUrl: vars.unsubscribeUrl, tags: ['kod134-qa'],
-      idempotencyKey: `kod134-qa-welcome-${learner.entry}-${runID}`,
-      templateKey: 'welcome',
+    const email = String(derivedQaIdentity(runID, learner.entry).email)
+    const key = `kod134-qa-welcome-${learner.entry}-${runID}`
+    await ensureWelcomeCapture(directory, {email, key, ...rendered}, async () => {
+      const result = await provider.send({
+        to: {email, name: 'QA Learner'}, ...rendered,
+        unsubscribeUrl: vars.unsubscribeUrl, tags: ['kod134-qa'], idempotencyKey: key, templateKey: 'welcome',
+      })
+      if (!result.ok) throw new Error('capture transport failed')
     })
-    if (!result.ok) throw new Error('capture transport failed')
-    captured[learner.entry] = 1
   }
-  const after = (await readdir(seam.captureDirectory)).length
-  const total = after - before
-  if (total !== learners.length) throw new Error('capture file count is not one per learner')
+  if ((await readdir(directory)).length !== 2) throw new Error('capture file bounds failed')
   return {
-    ok: true, action: 'verify-capture', template: 'welcome', captured, total,
-    realNetworkSends: 0, recipientMatches: true, filesBefore: before, filesAfter: after,
-    countsAfter: await counts(pool, runID, courseID),
+    ok: true, action: 'verify-capture', courseId: courseID, databaseVerified: true,
+    template: 'welcome', captured: {login: 1, course: 1}, total: 2,
+    realNetworkSends: 0, recipientMatches: true, countsAfter: finalCounts,
+  }
+}
+
+// Exported for offline content/idempotency tests; no DB or service side effects.
+export async function ensureWelcomeCapture(directory: string, expected: {email: string; key: string; subject: string; html: string; text: string}, send: () => Promise<void>) {
+  const read = async () => {
+    const records: Record<string, unknown>[] = []
+    for (const file of await readdir(directory)) {
+      if (!/^[A-Za-z0-9_-]+\.json$/.test(file)) throw new Error('unexpected capture file')
+      const record = JSON.parse(await readFile(join(directory, file), 'utf8'))
+      if (record.idempotencyKey === expected.key) records.push(record)
+    }
+    return records
+  }
+  let records = await read()
+  if (records.length === 0) { await send(); records = await read() }
+  const record = records[0]
+  if (records.length !== 1 || !record || record.templateKey !== 'welcome'
+    || (record.to as {email?: unknown})?.email !== expected.email
+    || record.subject !== expected.subject || record.html !== expected.html || record.text !== expected.text) {
+    throw new Error('welcome capture content mismatch')
   }
 }
 
@@ -151,8 +190,10 @@ async function main(argv = process.argv.slice(2)) {
   const runID = requireRunID(rawRunID)
   const courseID = requireCourseID(rawCourseID)
   const {url} = verifiedDatabaseURL()
-  const pool = new Pool({connectionString: url, max: 1})
+  const pool = new Pool({connectionString: url, max: 1, statement_timeout: 10000, connectionTimeoutMillis: 10000})
   try {
+    // Serialize only this run; protects capture reuse across concurrent invocations.
+    await pool.query('SELECT pg_advisory_lock(hashtext($1))', ['kod134-' + runID])
     const result = action === 'prepare' ? await prepare(pool, runID, courseID)
       : action === 'verify-capture' ? await verifyCapture(pool, runID, courseID, seam)
         : (() => { throw new Error('action must be prepare or verify-capture') })()
@@ -162,9 +203,8 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-main().catch(error => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch(() => {
   // Fixed text only: never interpolate SQL, addresses or environment values.
-  const reason = error instanceof Error && /^[ -~]{1,120}$/.test(error.message) ? error.message : 'fixture failed'
-  process.stdout.write(JSON.stringify({ok: false, reason}) + '\n')
+  process.stdout.write(JSON.stringify({ok: false, reason: 'fixture failed'}) + '\n')
   process.exitCode = 1
 })

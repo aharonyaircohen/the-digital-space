@@ -4,11 +4,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {createRequire} from 'node:module'
+import {ensureWelcomeCapture, verifiedDatabaseURL} from '../ops/qa/google-registration-fixture.ts'
 import {oauthProof} from '../auth/google-tokens.ts'
 import {googleConfig} from '../auth/google-config.ts'
 import {
   derivedQaIdentity, isQaMockCode, isQaMockToken, maskQaEmail, newQaRunID,
-  qaEntries, qaExchangeMockCode, qaGoogleSeam, qaMockAuthCode, qaSignInGuard,
+  qaExchange, qaVerify, qaEntries, qaExchangeMockCode, qaGoogleSeam, qaMockAuthCode, qaSignInGuard,
   qaStagingOrigin, qaStagingServiceID, qaVerifyMockCredential,
 } from '../auth/google-qa.ts'
 
@@ -38,7 +39,7 @@ test('enablement matrix fails closed on every marker and never uses NODE_ENV', (
     ['flag-not-exact', {QA_GOOGLE_MOCK_ENABLED: 'TRUE'}],
     ['service-missing', {RENDER_SERVICE_ID: undefined}],
     ['service-unknown', {RENDER_SERVICE_ID: 'srv-unknown'}],
-    ['service-production', {RENDER_SERVICE_ID: 'srv-production'}],
+    ['service-production', {RENDER_SERVICE_ID: 'srv-dc5t55s9v7es73btkb3g'}],
     ['host-missing', {RENDER_EXTERNAL_HOSTNAME: undefined}],
     ['host-production', {RENDER_EXTERNAL_HOSTNAME: 'gameofcreation.tech'}],
     ['host-production-subdomain', {RENDER_EXTERNAL_HOSTNAME: 'app.gameofcreation.tech'}],
@@ -213,7 +214,7 @@ test('offline registration case drives each intercepted authorize URL into its o
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kod134-registration-offline-'))
   const {browser, log} = offlineRegistrationBrowser(registration.QA_ORIGIN, runID)
   const result = await registration.runGoogleRegistrationCase({
-    browser, origin: registration.QA_ORIGIN, runID, outDir, target: 'staging',
+    browser, origin: registration.QA_ORIGIN, runID, courseID: 101, outDir, target: 'staging',
   })
   assert.equal(result.ok, true)
   assert.equal(result.counts.callbacks, 3)
@@ -222,4 +223,81 @@ test('offline registration case drives each intercepted authorize URL into its o
   assert.equal(log.authorizeStates.length, 3)
   // Every callback used the state from its own interception: no stale reuse.
   assert.deepEqual(log.callbackStates, log.authorizeStates)
+})
+
+// The normal tests/*.test.mjs CI command must include gate contracts.
+require('../ops/qa/chi9-post-deploy-gate.test.cjs')
+
+test('exact production markers reject mock exchange and verification with flag present or absent', async () => {
+  const run = 'a'.repeat(32), state = 'S'.repeat(43)
+  const {verifier} = oauthProof(state, secret)
+  const code = qaMockAuthCode(run, 'login', state)
+  const token = qaExchangeMockCode(code, verifier, {clientSecret: secret})
+  const saved = {...process.env}
+  try {
+    const variants = [
+      {RENDER_SERVICE_ID: 'srv-dc5t55s9v7es73btkb3g'},
+      {RENDER_EXTERNAL_HOSTNAME: 'gameofcreation.tech'},
+      {SERVER_URL: 'https://gameofcreation.tech'},
+    ].flatMap(marker => ['true', undefined].map(flag => ({...marker, QA_GOOGLE_MOCK_ENABLED: flag})))
+    variants.push({QA_GOOGLE_MOCK_ENABLED: undefined}, {APP_ENV: undefined})
+    for (const variant of variants) {
+      for (const k of Object.keys(process.env)) delete process.env[k]
+      for (const [k,v] of Object.entries({...staging, ...variant})) if (v !== undefined) process.env[k] = v
+      let real = 0
+      assert.equal(qaGoogleSeam(), null)
+      await assert.rejects(qaExchange(code, verifier, {clientSecret: secret}, async () => {real++; return 'real'}))
+      await assert.rejects(qaVerify(token, 'kod134-qa-client', async () => {real++; return {}}))
+      assert.equal(real, 0, 'mock-prefixed credentials never reach the provider')
+      assert.equal(await qaExchange('real-code', verifier, {clientSecret: secret}, async () => 'real'), 'real')
+      assert.deepEqual(await qaVerify('real-credential', 'aud', async () => ({real: true})), {real: true})
+    }
+  } finally {
+    for (const k of Object.keys(process.env)) delete process.env[k]
+    Object.assign(process.env, saved)
+  }
+})
+
+test('database inventory requires both exact known hosts before connection', () => {
+  const env = {DATABASE_URL: 'postgres://fixture:fixture@staging.invalid/fixture', QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid'}
+  assert.equal(verifiedDatabaseURL(env).stagingMatch, true)
+  for (const change of [{QA_PRODUCTION_DB_HOST: undefined}, {QA_VERIFIED_STAGING_DB_HOST: undefined},
+    {QA_PRODUCTION_DB_HOST: 'staging.invalid'}, {QA_VERIFIED_STAGING_DB_HOST: 'other.invalid'}]) {
+    assert.throws(() => verifiedDatabaseURL({...env, ...change}))
+  }
+})
+
+test('welcome evidence reads recipient/content and reuses a single capture', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kod134-capture-readback-'))
+  const expected = {email: ['qa', 'example.invalid'].join('@'), key: 'synthetic-key', subject: 'welcome', html: '<p>welcome</p>', text: 'welcome'}
+  let calls = 0
+  const file = path.join(dir, 'capture.json')
+  const record = {idempotencyKey: expected.key, templateKey: 'welcome', to: {email: expected.email}, subject: expected.subject, html: expected.html, text: expected.text}
+  const send = async () => {calls++; fs.writeFileSync(file, JSON.stringify(record))}
+  await ensureWelcomeCapture(dir, expected, send)
+  await ensureWelcomeCapture(dir, expected, send)
+  assert.equal(calls, 1)
+  fs.writeFileSync(file, JSON.stringify({...record, to: {email: ['other', 'example.invalid'].join('@')}}))
+  await assert.rejects(ensureWelcomeCapture(dir, expected, send), /content mismatch/)
+  assert.equal(calls, 1)
+  fs.writeFileSync(file, JSON.stringify(record))
+  fs.writeFileSync(path.join(dir, 'duplicate.json'), JSON.stringify(record))
+  await assert.rejects(ensureWelcomeCapture(dir, expected, send), /content mismatch/)
+})
+
+test('browser guard rejects unlisted/protected writes and bounds owned submissions', () => {
+  const r = require('../ops/qa/google-registration.cjs')
+  const runID = 'a'.repeat(32)
+  const policy = {runID, entry: 'login', courseID: 101, budget: {attempts: 0, consents: 0, allowConsent: true}}
+  const req = (url, method = 'POST', body = '') => ({url: () => r.QA_ORIGIN + url, method: () => method, postData: () => body})
+  for (const p of ['/api/users/4', '/api/courses/2', '/api/payments', '/auth/test-login', '/api/email', '/admin']) {
+    assert.equal(r.requestAllowed(req(p), r.QA_ORIGIN, policy), false)
+    assert.equal(r.requestAllowed(req(p, 'GET'), r.QA_ORIGIN, policy), false)
+  }
+  assert.equal(r.requestAllowed(req('/auth/google/attempt?next=%2Flearn'), r.QA_ORIGIN, policy), true)
+  assert.equal(r.requestAllowed(req('/auth/google/attempt?next=%2Flearn'), r.QA_ORIGIN, policy), false)
+  const form = new URLSearchParams({email: r.syntheticEmail(runID, 'login'), firstName: 'QA', lastName: 'Learner', safety: 'on', scholarshipCode: r.couponFor(runID), phone: ''})
+  assert.equal(r.requestAllowed(req('/courses/masa-banishima/consent/submit', 'POST', new URLSearchParams({...Object.fromEntries(form), scholarshipCode: 'REAL'}).toString()), r.QA_ORIGIN, policy), false)
+  assert.equal(r.requestAllowed(req('/courses/masa-banishima/consent/submit', 'POST', form.toString()), r.QA_ORIGIN, policy), true)
+  assert.equal(r.requestAllowed(req('/courses/masa-banishima/consent/submit', 'POST', form.toString()), r.QA_ORIGIN, policy), false)
 })

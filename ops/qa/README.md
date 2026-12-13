@@ -920,7 +920,7 @@ tsx ops/qa/google-registration-fixture.ts verify-capture <32-hex-run-id> <canoni
 ```
 
 It requires an exact verified staging DB host (`QA_VERIFIED_STAGING_DB_HOST`,
-optionally `QA_PRODUCTION_DB_HOST` for refusal) and refuses unknown inventory.
+`QA_PRODUCTION_DB_HOST` is also mandatory for refusal) and refuses unknown inventory.
 `prepare` inserts only the run-owned coupon `QA-STG-KOD134-<suffix>` (maximum 40
 characters, `max_uses=2`) on the published canonical staging course after
 protected-course checks; an existing code is a refusal, never an update.
@@ -957,3 +957,35 @@ sources, stop on mismatch, copy only changed QA files plus this README, retain
 the installed package/dependencies/browsers/baseline metadata, and verify
 post-copy hashes. No installed-tree backup copies. Rollback requires approval.
 This section documents behavior only and contains no secrets or PII.
+
+KOD-134 gate bridge contract: the operator supplies `QA_GOOGLE_FIXTURE_BRIDGE`
+as an absolute executable path in the job directory and `QA_GOOGLE_COURSE_ID`
+as the verified canonical non-protected staging course id. This host-side bridge
+uses the staging lock and Render one-offs, checks authoritative DB inventory,
+and invokes the fixture from the deployed reviewed checkout. It accepts exactly
+three argv values (action, 32-hex run id, course id), never shell interpolation.
+It must return ONLY the fixture JSON on stdout and fail nonzero on any one-off
+failure. Timeout is 120 seconds and stdout is capped at 64 KiB. No credentials
+are passed into the browser. The bridge is operational job tooling, not an HTTP
+endpoint or installed app service. Both inventory hosts are supplied to the
+one-off in memory; no persistent new service env keys are required.
+
+Both entrypoints now require prepare -> browser -> verify-capture. Prepare proves
+DB separation and zero owned rows before inserting the one coupon. Final proof
+requires exactly two learners/enrollments/consents/redemptions/zero-price coupon
+payments and zero email-send rows, after the existing-learner sign-in. Browser
+success also requires exactly 3 callbacks, 2 consent submissions, 1 repeat and
+4 masked screenshots. Missing bridge, DB proof, capture or count mismatch fails
+the gate. A prepare collision refuses before browser activity; reruns use fresh
+ids and retain all rows. Authentication-row cleanup remains normal approved app
+behavior. The browser allows only a fixed set of GET/static routes and one
+attempt/owned coupon consent per new context; repeat context cannot submit
+consent. Other same-origin mutations are aborted.
+
+Captures live in a run-specific subdirectory. Verification parses actual JSON,
+checks recipient/template/rendered content, reuses an existing exact single
+capture and rejects duplicates/mismatches. An advisory DB lock serializes the
+same run's one-off calls; it is released when the connection ends. No capture is
+deleted. The capture-only renderer proof remains separate from cron dispatch.
+CI's normal unit entry imports all offline gate contracts plus the exact prod
+service/host marker matrix through the live exchange/verify selectors.

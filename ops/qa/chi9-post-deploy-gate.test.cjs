@@ -317,7 +317,7 @@ function offlineGate(f, onRunner = () => {}) {
       ...process.env, STAGING_COMMIT_SHA: 'b'.repeat(40), TEST_USER_EMAIL: 'synthetic@example.invalid', TEST_USER_PASSWORD: 'synthetic-only',
       // Bounded synthetic registration prerequisites; the case itself is doubled below.
       APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
-      RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'e'.repeat(32), BASE_URL: gate.STAGING_ORIGIN,
+      RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'e'.repeat(32), QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge', BASE_URL: gate.STAGING_ORIGIN,
     },
     cwd: () => process.cwd(), stdout: { write: text => output.push(text) }, exitCode: 0,
   }
@@ -339,9 +339,10 @@ function offlineGate(f, onRunner = () => {}) {
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
     // Offline double for the bounded registration case: no browser, counts only.
+    if (name === 'node:child_process') return { execFile(_file, args, _opts, done) { done(null, JSON.stringify(bridgeResult(args[0]))) } }
     if (name === './google-registration.cjs') return {
       SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', isRunID: () => true,
-      async runGoogleRegistrationCase() { return { ok: true, counts: { entries: 2 } } },
+      async runGoogleRegistrationCase() { return { ok: true, counts: browserCounts() } },
     }
     if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
     return realRequire(name)
@@ -543,13 +544,16 @@ test('google registration check propagates pass and failure into the gate verdic
     BASE_URL: 'https://course-hub-private-preview.onrender.com/', APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
     EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/tmp/kod134-qa-capture',
     RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'c'.repeat(32),
+    QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge',
   }
   assert.deepEqual(gate.googleQaPrerequisites(env), [])
-  const fail = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => ({ok: false, reason: 'synthetic-failure'})})
-  assert.deepEqual(fail, {ok: false, reason: 'synthetic-failure', counts: null})
-  const pass = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => ({ok: true, counts: {entries: 2}})})
-  assert.deepEqual(pass, {ok: true, reason: null, counts: {entries: 2}})
-  const exception = await gate.runGoogleRegistrationCheck({outDir, env, browserFactory: async () => null, caseRunner: async () => { throw new Error('boom') }})
+  const fail = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => ({ok: false, reason: 'synthetic-failure'})})
+  assert.deepEqual(fail, {ok: false, reason: 'google-browser-case-failed'})
+  const pass = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => ({ok: true, counts: browserCounts()})})
+  assert.equal(pass.ok, true)
+  assert.deepEqual(pass.countsAfter, qaCounts(2))
+  assert.equal(pass.recipientMatches, true)
+  const exception = await gate.runGoogleRegistrationCheck({outDir, env, bridge: async action => bridgeResult(action), browserFactory: async () => null, caseRunner: async () => { throw new Error('boom') }})
   assert.deepEqual(exception, {ok: false, reason: 'google-registration-exception'})
 })
 
@@ -568,4 +572,41 @@ test('google registration helpers reject production, lookalike and loopback orig
   const address = ['abcd', 'example.invalid'].join('@')
   assert.equal(registration.maskEmail(address), 'ab***@example.invalid')
   assert.equal(registration.maskEmail('').includes('@'), false)
+})
+
+function qaCounts(n) { return {users: n, enrollments: n, consents: n, redemptions: n, payments: n, sends: 0} }
+function browserCounts() { return {entries: 2, callbacks: 3, consentSubmissions: 2, repeatSignIns: 1, protectedDenied: 3, screenshots: 4} }
+function bridgeResult(action) {
+  return action === 'prepare'
+    ? {ok: true, action, courseId: 101, databaseVerified: true, couponCreated: true, countsBefore: qaCounts(0)}
+    : {ok: true, action, courseId: 101, databaseVerified: true, template: 'welcome', total: 2,
+      captured: {login: 1, course: 1}, realNetworkSends: 0, recipientMatches: true, countsAfter: qaCounts(2)}
+}
+
+test('fixture preflight precedes browser, and capture/row proof is required for pass', async () => {
+  const env = {BASE_URL: gate.STAGING_ORIGIN, APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true', EMAIL_TRANSPORT: 'capture',
+    EMAIL_CAPTURE_DIR: '/synthetic/capture', RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', QA_GOOGLE_RUN_ID: 'a'.repeat(32),
+    QA_GOOGLE_COURSE_ID: '101', QA_GOOGLE_FIXTURE_BRIDGE: '/synthetic/bridge'}
+  for (const defect of ['db', 'before', 'recipient', 'duplicate', 'send', 'missing']) {
+    const order = []
+    const result = await gate.runGoogleRegistrationCheck({outDir, env,
+      bridge: async action => {
+        order.push(action)
+        const r = bridgeResult(action)
+        if (action === 'prepare' && defect === 'db') r.databaseVerified = false
+        if (action === 'prepare' && defect === 'before') r.countsBefore.users = 1
+        if (action === 'verify-capture' && defect === 'recipient') r.recipientMatches = false
+        if (action === 'verify-capture' && defect === 'duplicate') r.countsAfter.users = 3
+        if (action === 'verify-capture' && defect === 'send') r.realNetworkSends = 1
+        if (action === 'verify-capture' && defect === 'missing') r.captured.login = 0
+        return r
+      },
+      browserFactory: async () => {order.push('browser'); return null},
+      caseRunner: async () => ({ok: true, counts: browserCounts()}),
+    })
+    assert.equal(result.ok, false, defect)
+    assert.equal(order[0], 'prepare')
+    if (['db', 'before'].includes(defect)) assert.deepEqual(order, ['prepare'])
+    else assert.deepEqual(order, ['prepare', 'browser', 'verify-capture'])
+  }
 })
