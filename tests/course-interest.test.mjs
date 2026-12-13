@@ -144,6 +144,7 @@ export const LearnerThemeControl = () => React.createElement('div', {'data-stub'
   let source = read('../app/(landing)/courses/[slug]/interest/page.tsx')
   for (const [specifier, url] of [
     ['next/navigation', moduleUrl('export function notFound() { throw new Error("NEXT_NOT_FOUND") }')],
+    ['react', reactUrl],
     ['payload', payloadUrl],
     ['@payload-config', moduleUrl('export default {}')],
     ['../../../../../landing/interest-copy', new URL('../landing/interest-copy.ts', import.meta.url).href],
@@ -475,9 +476,22 @@ test('the real interest page calls notFound for a missing course or when the fla
   await assert.rejects(() => page.default(props), /NEXT_NOT_FOUND/)
 })
 
-test('the interest page metadata is noindex and nofollow', async () => {
-  const {page} = await loadInterestPage()
-  assert.deepEqual(page.metadata.robots, {index: false, follow: false})
+test('the interest page metadata is noindex and nofollow when the flag is off', async () => {
+  const {page, payload} = await loadInterestPage()
+  payload.state.docs = [{id: 3, interestFormOpen: false, slug: 'water', title: 'Water'}]
+  const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
+  assert.deepEqual(metadata.robots, {index: false, follow: false})
+  assert.equal(metadata.title, undefined)
+})
+
+test('the interest page metadata title is exactly the course title and stays noindex and nofollow', async () => {
+  const {page, payload} = await loadInterestPage()
+  const course = {id: 3, interestFormOpen: true, slug: 'water', title: 'Water'}
+  payload.state.docs = [course]
+  const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
+  assert.ok(typeof metadata.title === 'string' && metadata.title.length > 0)
+  assert.equal(metadata.title, course.title)
+  assert.deepEqual(metadata.robots, {index: false, follow: false})
 })
 
 test('the real interest page renders the form when the flag is on', async () => {
