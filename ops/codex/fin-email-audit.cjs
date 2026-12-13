@@ -63,11 +63,19 @@ function projection(text) {
   return { text: chars.join(''), spans }
 }
 
+// Local-part and domain grammar shared by address discovery and the
+// bare-suffix / non-address checks.
+const LOCAL_SOURCE = "[a-z0-9.!#$%&'*+/=?^_`{|}~-]"
+const DOMAIN_SOURCE = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+'
+const LOCAL_PART_CHAR = new RegExp(LOCAL_SOURCE, 'i')
+const NUMERIC_VERSION_DOMAIN = /^\d+(?:\.\d+)+$/
+const BARE_NOREPLY_DOMAIN = 'users.noreply.github.com'
+
 // Conservative bounded matching, following the QA sanitizer style: consume
 // each maximal local-part run once and anchor the domain only after an @.
 function* emailMatches(text) {
-  const local = /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+/gi
-  const domain = /[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+/iy
+  const local = new RegExp(LOCAL_SOURCE + '+', 'gi')
+  const domain = new RegExp(DOMAIN_SOURCE, 'iy')
   let match
   while ((match = local.exec(text))) {
     if (text[local.lastIndex] !== '@') continue
@@ -79,12 +87,31 @@ function* emailMatches(text) {
   }
 }
 
-// One occurrence per address, from the raw and the encoded view. Overlapping
-// matches merge, so a suffix of an address is never counted as a new one.
+// A bare noreply suffix has no substantive local part: at most a run of quote
+// delimiters sits before the at sign. The full domain must match, so neither a
+// suffix of a longer domain nor a local part hidden behind a quote qualifies.
+function* bareNoreplyMatches(text) {
+  const domain = new RegExp(DOMAIN_SOURCE, 'iy')
+  const at = /@/g
+  let match
+  while ((match = at.exec(text))) {
+    domain.lastIndex = match.index + 1
+    const tail = domain.exec(text)
+    if (!tail || tail[0].toLowerCase() !== BARE_NOREPLY_DOMAIN) continue
+    let index = match.index - 1
+    while (index >= 0 && (text[index] === "'" || text[index] === '"')) index--
+    if (index >= 0 && LOCAL_PART_CHAR.test(text[index])) continue
+    yield { start: match.index, end: domain.lastIndex, address: '@' + tail[0] }
+  }
+}
+
+// One occurrence per discovered token, from the raw and the encoded view.
+// Overlapping matches merge, so a suffix of an address is never counted as a
+// new one.
 function discoverOccurrences(text) {
   const decoded = projection(text)
-  const candidates = [...emailMatches(text)]
-  for (const match of emailMatches(decoded.text)) {
+  const candidates = [...emailMatches(text), ...bareNoreplyMatches(text)]
+  for (const match of [...emailMatches(decoded.text), ...bareNoreplyMatches(decoded.text)]) {
     candidates.push({
       start: decoded.spans[match.start][0],
       end: decoded.spans[match.end - 1][1],
@@ -110,6 +137,14 @@ function splitAddress(address) {
 // A trailing *** before @ is an existing mask (xx***@domain), not an address.
 function isMasked(address) {
   return /\*{3,}$/.test(splitAddress(address).local)
+}
+
+// A discovered token that is not an address: a package@numeric-version token,
+// or a bare noreply suffix whose local part is only quote delimiters (or none).
+function isNonAddress(address) {
+  const { local, domain } = splitAddress(address)
+  if (NUMERIC_VERSION_DOMAIN.test(domain)) return true
+  return domain.toLowerCase() === BARE_NOREPLY_DOMAIN && /^'*$/.test(local)
 }
 
 // First two local characters (or fewer when the local part is shorter) + ***.
@@ -297,6 +332,7 @@ function scanFile(file, rules) {
   const maskedPath = maskPath(file)
   const findings = []
   let alreadyMasked = 0
+  let ignoredNonAddress = 0
   let line = 1
   let cursor = 0
   for (const occurrence of discoverOccurrences(text)) {
@@ -306,10 +342,14 @@ function scanFile(file, rules) {
       alreadyMasked++
       continue
     }
+    if (isNonAddress(occurrence.address)) {
+      ignoredNonAddress++
+      continue
+    }
     const classification = isTestDomain(splitAddress(occurrence.address).domain, rules) ? 'ignoredTestDomain' : 'blockingNonTestDomain'
     findings.push({ path: maskedPath, line, maskedAddress: maskAddress(occurrence.address), classification })
   }
-  return { findings, alreadyMasked }
+  return { findings, alreadyMasked, ignoredNonAddress }
 }
 
 function errorEntry(error) {
@@ -342,6 +382,7 @@ function execute(options) {
     unmaskedEmailOccurrences: 0,
     ignoredTestDomain: 0,
     blockingNonTestDomain: 0,
+    ignoredNonAddress: 0,
     alreadyMasked: 0,
     findings: [],
     errors: [],
@@ -355,6 +396,7 @@ function execute(options) {
       const result = scanFile(file, rules)
       report.scannedFiles++
       report.alreadyMasked += result.alreadyMasked
+      report.ignoredNonAddress += result.ignoredNonAddress
       for (const finding of result.findings) {
         report.findings.push(finding)
         if (finding.classification === 'ignoredTestDomain') report.ignoredTestDomain++

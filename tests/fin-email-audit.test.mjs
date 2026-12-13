@@ -103,6 +103,95 @@ test('non-test domains block, including the team test domain', async t => {
   })
 })
 
+test('numeric package versions are ignored and counted once', async t => {
+  const job = jobDir()
+  await t.test('digits and dots only', () => {
+    const input = write(path.join(job, 'versions.log'), 'eslint@0.18.20\nleft-pad@1.2.3 react@18.2.0\n')
+    const { status, json } = audit(job, [input])
+    assert.equal(status, 0)
+    assert.equal(json.passed, true)
+    assert.equal(json.ignoredNonAddress, 3)
+    assert.equal(json.ignoredTestDomain, 0)
+    assert.equal(json.blockingNonTestDomain, 0)
+    assert.equal(json.unmaskedEmailOccurrences, 0)
+    assert.deepEqual(json.findings, [])
+  })
+  await t.test('multiple files and encoded views count once', () => {
+    const first = write(path.join(job, 'a.log'), 'eslint@0.18.20\n')
+    const second = write(path.join(job, 'b.log'), '\\u0070kg@1.2.3\nalpha@example.com\n')
+    const { status, json } = audit(job, [first, second])
+    assert.equal(status, 0)
+    assert.equal(json.ignoredNonAddress, 2)
+    assert.equal(json.ignoredTestDomain, 1)
+    assert.equal(json.unmaskedEmailOccurrences, 1)
+  })
+})
+
+test('bare noreply suffixes are ignored after quotes and non-local delimiters', () => {
+  const job = jobDir()
+  const lines = [
+    '@users.noreply.github.com',
+    "'@users.noreply.github.com",
+    "''@users.noreply.github.com",
+    '"@users.noreply.github.com',
+    ':@users.noreply.github.com',
+    '<@users.noreply.github.com',
+    'prefix @users.noreply.github.com',
+    '%40users.noreply.github.com',
+  ]
+  const input = write(path.join(job, 'noreply.log'), lines.join('\n') + '\n')
+  const { status, output, json } = audit(job, [input])
+  assert.equal(status, 0)
+  assert.equal(json.passed, true)
+  assert.equal(json.ignoredNonAddress, lines.length)
+  assert.equal(json.ignoredTestDomain, 0)
+  assert.equal(json.blockingNonTestDomain, 0)
+  assert.equal(json.unmaskedEmailOccurrences, 0)
+  assert.deepEqual(json.findings, [])
+  assert.ok(!fs.readFileSync(output, 'utf8').includes('users.noreply.github.com'))
+})
+
+test('real local parts at the noreply domain still block', () => {
+  const job = jobDir()
+  const real = [
+    'person@users.noreply.github.com',
+    "'person@users.noreply.github.com",
+    "person'@users.noreply.github.com",
+    "'person'@users.noreply.github.com",
+  ]
+  const input = write(path.join(job, 'real-noreply.log'), real.join('\n') + '\n')
+  const { status, json } = audit(job, [input])
+  assert.equal(status, 1)
+  assert.equal(json.passed, false)
+  assert.equal(json.blockingNonTestDomain, real.length)
+  assert.equal(json.ignoredNonAddress, 0)
+  assert.equal(json.unmaskedEmailOccurrences, real.length)
+  assertMasked(JSON.stringify(json), real)
+  const mixed = write(path.join(job, 'mixed-noreply.log'), "'@users.noreply.github.com\nperson@users.noreply.github.com\n")
+  const mixedResult = audit(job, [mixed])
+  assert.equal(mixedResult.status, 1)
+  assert.equal(mixedResult.json.ignoredNonAddress, 1)
+  assert.equal(mixedResult.json.blockingNonTestDomain, 1)
+})
+
+test('numeric-looking domain prefixes and noreply suffix domains still block', () => {
+  const job = jobDir()
+  const lines = [
+    'pkg@0.18.20.corp.internal',
+    'pkg@0.18.20-beta.1',
+    'pkg@1.2.3-rc.1',
+    'person@sub.users.noreply.github.com',
+    "'@users.noreply.github.com.evil.internal",
+    "'@users.noreply.github.comx",
+  ]
+  const input = write(path.join(job, 'not-exceptions.log'), lines.join('\n') + '\n')
+  const { status, json } = audit(job, [input])
+  assert.equal(status, 1)
+  assert.equal(json.ignoredNonAddress, 0)
+  assert.equal(json.ignoredTestDomain, 0)
+  assert.equal(json.blockingNonTestDomain, lines.length)
+})
+
 test('exact rules match only the domain and wildcards respect label boundaries', () => {
   const job = jobDir()
   const lines = [
