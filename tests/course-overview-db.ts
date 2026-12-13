@@ -271,6 +271,35 @@ try {
   assert.deepEqual(qaReport.rows.map(row => row.email), [emailOf('qa-normal')])
   assertNoPii(qaOverview, [emailOf('qa-normal'), emailOf('qa-test'), emailOf('qa-pay')])
 
+  // Missing recording-link warnings: every unlinked day-N template, and only it.
+  const warnCourse = await payload.create({collection: 'courses', data: {title: 'S2 warnings ' + stamp, format: 'document', state: 'draft'}})
+  const warnCourseId = warnCourse.id as number
+  const warnLesson = await payload.create({collection: 'lessons', data: {course: warnCourseId, title: 'Synthetic recording', position: 1,
+    state: 'published', youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
+  const warningEmail = (key: string, extra: Record<string, unknown> = {}) => payload.create({
+    collection: 'course-emails', overrideAccess: true,
+    data: {course: warnCourseId, key, title: key + ' (סינתטי)', trigger: 'scheduled', status: 'draft',
+      sendAt: new Date().toISOString(), subject: 'נושא', body: 'שלום', ...extra},
+  })
+  await warningEmail('day-1')
+  await warningEmail('day-2', {requiresLesson: warnLesson.id})
+  await warningEmail('day-3')
+  await warningEmail('welcome')
+  const warnOverview = await loadCourseOverview(db, warnCourseId)
+  const warnCard = warnOverview.courses[0]
+  const warnByKey = Object.fromEntries(warnCard.templates.map(template => [template.key, template]))
+  assert.equal(warnByKey['day-1'].missingRecordingLink, true, 'an unlinked day-N template warns')
+  assert.equal(warnByKey['day-2'].missingRecordingLink, false, 'a linked day-N template does not warn')
+  assert.equal(warnByKey['day-3'].missingRecordingLink, true, 'draft/future day-N templates still warn')
+  assert.equal(warnByKey.welcome.missingRecordingLink, false)
+  assert.deepEqual(
+    {sent: warnByKey['day-1'].sent, pending: warnByKey['day-1'].pending, failed: warnByKey['day-1'].failed,
+      dead: warnByKey['day-1'].dead, unknown: warnByKey['day-1'].unknown, expired: warnByKey['day-1'].expired},
+    {sent: 0, pending: 0, failed: 0, dead: 0, unknown: 0, expired: 0},
+    'the warning adds no count bucket',
+  )
+  assertNoPii(warnOverview, [emailOf('qa-normal')])
+
   console.log('PASS course overview funnel, email buckets, zero-data card, timing and no PII.')
 } finally {
   await payload.destroy()

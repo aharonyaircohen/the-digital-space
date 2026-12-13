@@ -12,6 +12,8 @@ import {
 const fieldStyle = {marginBlock: '1rem', padding: '1rem', minInlineSize: 0, maxInlineSize: '100%', overflowX: 'auto'} as const
 const tableStyle = {width: '100%', textAlign: 'start', borderSpacing: '0.75rem'} as const
 const startStyle = {textAlign: 'start'} as const
+const warningStyle = {marginBlockStart: '0.5rem', fontWeight: 'normal'} as const
+const warningTextStyle = {margin: '0.25rem 0'} as const
 const funnelLabels = [
   'הסכמות', 'תשלומים (Grow)', 'תשלומים (קופון)', 'הרשמות פעילות',
   'התחברו או קישור ל-Google', 'סקר פתיחה', 'סקר סיום',
@@ -46,7 +48,13 @@ function CountLink({href, value}: {href: string; value: number}) {
 
 function TemplateRow({template}: {template: CourseEmailTemplate}) {
   return <tr>
-    <th scope="row" style={startStyle}><a href={'/admin/collections/course-emails/' + template.id}>{template.title}</a></th>
+    <th scope="row" style={startStyle}>
+      <a href={'/admin/collections/course-emails/' + template.id}>{template.title}</a>
+      {template.missingRecordingLink && <div role="note" style={warningStyle}>
+        <p style={warningTextStyle}><bdi>{template.key}</bdi>: מייל זה מוחזק כי לא מקושר אליו שיעור הקלטה.</p>
+        <p style={warningTextStyle}>לשחרור המייל: יש לפרסם את שיעור ההקלטה באותו קורס ולקשר אותו בשדה requiresLesson בתבנית המייל, לפני סגירת חלון השליחה.</p>
+      </div>}
+    </th>
     {emailBuckets.map(bucket => <td key={bucket}>
       <CountLink href={emailSendListUrl(template.id, bucket)} value={template[bucket]} />
     </td>)}
