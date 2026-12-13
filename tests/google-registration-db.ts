@@ -7,11 +7,12 @@ import {googleSessionCookie} from '../auth/google-tokens'
 import {parseConsentForm} from '../landing/consent-parse'
 import {redeemFullDiscountCoupon} from '../landing/redeem'
 import {enrollStudent} from '../students/postgres'
-import {mkdtemp, readdir, rm} from 'node:fs/promises'
+import {mkdtemp, readdir, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {captureProvider} from '../emails/capture'
-import {renderEmail} from '../emails/render'
+import {captureProvider, readCaptureConfig} from '../emails/capture'
+import {readEmailConfig, type EmailConfig} from '../emails/config'
+import {workEmails} from '../emails/worker'
 import {derivedQaIdentity, newQaRunID, qaSignInGuard} from '../auth/google-qa'
 
 // Runs only against the disposable migrated proof database, with synthetic fixtures.
@@ -35,6 +36,13 @@ try {
   }})
   await payload.update({collection: 'courses', id: course.id, data: {state: 'published'}})
   await db.query(`INSERT INTO coupons(code,course_id,max_uses,uses,active) VALUES ('REGOPENQA',$1,10,0,true)`, [course.id])
+  const welcomeFlows: Array<{label: string; claims: ReturnType<typeof identity>; learnerId: number}> = []
+  // Approved before the learners enroll below, so the first worker run is a real
+  // new-enrollment welcome rather than a manual send.
+  const welcomeTemplate = await payload.create({collection: 'course-emails', overrideAccess: true, data: {
+    course: course.id, key: 'welcome', title: 'Synthetic welcome', trigger: 'enrollment', status: 'approved',
+    subject: 'Welcome to {{courseTitle}}', body: 'Synthetic welcome body for {{courseTitle}}.', ctaLabel: 'Continue', ctaUrl: '{{courseUrl}}',
+  }})
   const failures: Error[] = []
   for (const [label, next] of [['login-first', '/learn'], ['course-first', consent]]) {
     try {
@@ -82,6 +90,7 @@ try {
       assert.equal((await redeemFullDiscountCoupon(fields, new Headers(), db)).ok, true)
       assert.equal((await auth(session)).user?.id, learner.id)
       assert.equal(await sessions.canReadCourse(learner.id, course.id), true)
+      welcomeFlows.push({label, claims, learnerId: learner.id})
       const counts = await db.query(`SELECT
         (SELECT count(*)::int FROM users WHERE email=$1) AS users,
         (SELECT count(*)::int FROM enrollments WHERE user_id=$2 AND course_id=$3) AS enrollments,
@@ -96,6 +105,74 @@ try {
   }
   if (failures.length) throw new AggregateError(failures, 'Fresh Google entry-point regressions failed')
   assert.equal((await db.query('SELECT uses FROM coupons WHERE course_id=$1 AND code=$2', [course.id, 'REGOPENQA'])).rows[0].uses, 2)
+
+  // Welcome regression: the real registration/course-linking flows above must
+  // produce exactly one welcome through the real worker and capture transport,
+  // and signing the same learner in again must not produce another. The process
+  // environment stays on EMAIL_SENDING_ENABLED=false; the enabled config below is
+  // a test-only driver for the scoped allowlist, never an operational setting.
+  type CaptureRecord = {to?: {email?: string}; subject?: string; html?: string; text?: string; templateKey?: string; tags?: string[]; unsubscribeUrl?: string}
+  const welcomeEnv = ['APP_ENV', 'EMAIL_TRANSPORT', 'EMAIL_CAPTURE_DIR', 'EMAIL_SENDING_ENABLED', 'EMAIL_PROVIDER', 'BREVO_API_KEY'] as const
+  const savedWelcomeEnv = Object.fromEntries(welcomeEnv.map(name => [name, process.env[name]]))
+  const captureDir = await mkdtemp(path.join(process.env.TMPDIR || tmpdir(), 'kod134-welcome-capture-'))
+  try {
+    process.env.APP_ENV = 'local'
+    process.env.EMAIL_TRANSPORT = 'capture'
+    process.env.EMAIL_CAPTURE_DIR = captureDir
+    process.env.EMAIL_SENDING_ENABLED = 'false'
+    delete process.env.EMAIL_PROVIDER
+    delete process.env.BREVO_API_KEY
+    // The production marker keeps refusing capture; the local marker is scoped to this block.
+    assert.throws(() => readCaptureConfig({...process.env, APP_ENV: 'production'}), /not allowed in production/)
+    const capture = readCaptureConfig()
+    assert.ok(capture)
+    assert.equal(capture.directory, captureDir)
+    const linkSecret = 'synthetic-welcome-link-secret-0123456789'
+    const captured = async () => (await readdir(captureDir)).filter(name => name.endsWith('.json'))
+    const records = async (): Promise<CaptureRecord[]> => Promise.all((await captured()).map(async name =>
+      JSON.parse(await readFile(path.join(captureDir, name), 'utf8')) as CaptureRecord))
+    for (const flow of welcomeFlows) {
+      const scoped: EmailConfig = {enabled: true, provider: 'log', allowlist: [flow.claims.email], linkSecret, serverURL: origin}
+      const before = (await captured()).length
+      // Disabled first: the real capture provider is never reached.
+      const disabled = readEmailConfig()
+      assert.equal(disabled.enabled, false)
+      assert.equal(disabled.transport, 'capture')
+      assert.equal((await workEmails(db, disabled, captureProvider(capture))).disabled, true, flow.label + ': disabled worker')
+      assert.equal((await captured()).length, before, flow.label + ': disabled config must not capture')
+      // Only the explicit test-local enabled config drives the scoped worker.
+      await workEmails(db, scoped, captureProvider(capture))
+      const mine = (await records()).filter(record => record.to?.email === flow.claims.email)
+      assert.equal(mine.length, 1, flow.label + ': one welcome')
+      const [record] = mine
+      assert.equal(record.subject, 'Welcome to ' + course.title)
+      assert.equal(record.templateKey, 'welcome')
+      assert.deepEqual(record.tags, ['course-' + course.id, 'welcome'])
+      assert.ok(record.text?.includes('Synthetic welcome body for ' + course.title))
+      assert.ok(record.text?.includes(origin + '/learn/' + course.id))
+      assert.match(record.html ?? '', /dir="rtl"/)
+      assert.ok(record.unsubscribeUrl?.startsWith(origin + '/emails/unsubscribe?u='))
+      const again = await sessions.signIn(flow.claims, null)
+      assert.ok('session' in again, flow.label + ': repeated sign-in')
+      if ('session' in again) assert.equal(again.id, flow.learnerId, flow.label + ': same learner ID')
+      await workEmails(db, scoped, captureProvider(capture))
+      assert.equal((await records()).filter(item => item.to?.email === flow.claims.email).length, 1, flow.label + ': no duplicate welcome')
+      assert.deepEqual((await db.query(`SELECT count(*)::int AS n, min(status) AS status FROM email_sends
+        WHERE user_id=$1 AND course_email_id=$2`, [flow.learnerId, welcomeTemplate.id])).rows[0], {n: 1, status: 'sent'})
+    }
+    console.log('PASS welcome: real registration/course-link dispatches one captured welcome; disabled config captures none; repeat sign-in keeps the same ID and no duplicate')
+  } finally {
+    for (const [name, value] of Object.entries(savedWelcomeEnv)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+    // Later proofs share this DB and run an unscoped worker. Retain our fixture
+    // as a draft so subsequent learners cannot receive this test's welcome.
+    await payload.update({collection: 'course-emails', id: welcomeTemplate.id, overrideAccess: true, data: {status: 'draft'}})
+    assert.deepEqual((await db.query('SELECT status FROM course_emails WHERE id=$1', [welcomeTemplate.id])).rows, [{status: 'draft'}])
+    // Rule-17 exemption: only the job-owned temporary directory created above.
+    await rm(captureDir, {recursive: true, force: true})
+  }
 
   // canReadAnyCourse decides login-first routing to consent, so only an active
   // published enrollment may count: draft-preview access to a specific course
@@ -156,9 +233,8 @@ try {
   await assert.rejects(store(faultyPayload).signIn(rollback, null), /Synthetic session failure/)
   assert.equal((await db.query('SELECT count(*)::int AS n FROM users WHERE email=$1', [rollback.email])).rows[0].n, 0)
   // QA seam: real identity/session creation on the disposable database, exact
-  // run-owned repeat, link refusal, and the capture transport writing once.
-  // The canonical welcome template itself is rendered by the staging fixture;
-  // this disposable test proves the identity/session/capture plumbing only.
+  // run-owned repeat and link refusal. Welcome dispatch through the real worker
+  // and capture transport is proven above, not by a manual provider.send here.
   const qaRun = newQaRunID()
   const qaLogin = derivedQaIdentity(qaRun, 'login')
   const qaFirst = await sessions.signIn(qaLogin, null)
@@ -172,21 +248,7 @@ try {
   assert.equal(await qaSignInGuard(qaLogin, qaRows), null, 'exact run-owned binding may sign in again')
   assert.deepEqual(await qaSignInGuard(qaLogin, async () => [{id: qaLearnerId, role: 'learner', disabled: false, google_subject: 'rival-subject'}]), {reason: 'already_bound'})
   assert.deepEqual(await qaSignInGuard({...qaLogin, sub: 'chosen-subject'}, qaRows), {reason: 'unverified'})
-  const captureDir = await mkdtemp(path.join(process.env.TMPDIR || tmpdir(), 'kod134-qa-capture-'))
-  try {
-    const provider = captureProvider({directory: captureDir})
-    const courseURL = origin + '/learn/' + course.id
-    const rendered = renderEmail({subject: 'QA welcome check', body: 'Synthetic QA welcome body.', ctaLabel: 'Continue', ctaUrl: courseURL}, {
-      firstName: 'QA', courseTitle: 'Synthetic QA course', courseUrl: courseURL, unsubscribeUrl: origin + '/emails/unsubscribe',
-    })
-    const result = await provider.send({to: {email: String(qaLogin.email), name: 'QA Learner'}, subject: rendered.subject, html: rendered.html, text: rendered.text, unsubscribeUrl: origin + '/emails/unsubscribe', idempotencyKey: 'kod134-qa-welcome-' + qaRun, tags: []})
-    assert.equal(result.ok, true)
-    assert.equal((await readdir(captureDir)).length, 1)
-  } finally {
-    // Rule-17 exemption: only the job-owned temporary directory created above.
-    await rm(captureDir, {recursive: true, force: true})
-  }
-  console.log('PASS QA seam: one real learner/session, exact repeat, link refusal, capture count=1')
+  console.log('PASS QA seam: one real learner/session, exact repeat, link refusal')
 
   // Retain every fixture; free the canonical slug for the later existing proof.
   await db.query('UPDATE courses SET slug=$1 WHERE id=$2', ['regopen-proof-' + stamp, course.id])
