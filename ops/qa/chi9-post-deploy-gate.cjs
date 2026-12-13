@@ -1,9 +1,9 @@
 'use strict'
 
-// CHI-9 stage 5 post-deploy gate. Staging-only, read-only.
+// CHI-9 stage 5 post-deploy gate. Staging-only visual checks plus bounded QA registration.
 // Compares a fresh visual-baseline capture against the accepted baseline and
 // collects axe audits for the SAME live pages via the shared observer hook.
-// No app changes, no baseline writes, no progress/playback/submit actions.
+// No baseline writes or broad progress/playback actions; synthetic consent is explicitly bounded.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,6 +13,7 @@ const baseline = require('./visual-baseline.cjs')
 const { audit, AXE_VERSION, AXE_SOURCE } = require('./chi9-admin-accessibility.cjs')
 const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
+const googleRegistration = require('./google-registration.cjs')
 
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const POINTER_SCHEMA = 1
@@ -663,6 +664,83 @@ function formatGateSummaryLines({ status, reason, visualPass, visualFail, cells,
   ]
 }
 
+function googleQaPrerequisites(env) {
+  const missing = []
+  if (env.APP_ENV !== 'staging') missing.push('app-env')
+  if (env.QA_GOOGLE_MOCK_ENABLED !== 'true') missing.push('mock-flag')
+  if (env.EMAIL_TRANSPORT !== 'capture') missing.push('capture-transport')
+  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR)) missing.push('capture-dir')
+  if (env.RENDER_SERVICE_ID !== googleRegistration.SERVICE_ID) missing.push('service-id')
+  if (!googleRegistration.isRunID(env.QA_GOOGLE_RUN_ID || '')) missing.push('run-id')
+  const id = Number(env.QA_GOOGLE_COURSE_ID)
+  if (!Number.isSafeInteger(id) || id < 1 || [2, 17530, 17532].includes(id)) missing.push('course-id')
+  if (!env.QA_GOOGLE_FIXTURE_BRIDGE || !path.isAbsolute(env.QA_GOOGLE_FIXTURE_BRIDGE)) missing.push('fixture-bridge')
+  return missing
+}
+
+// The trusted operator supplies a job-local bridge to Render one-offs. Never a
+// shell command or browser credential. Its stdout is parsed privately, then only
+// validated counts/booleans are copied into gate evidence.
+async function fixtureBridge(action, runID, courseID, env) {
+  if (!['prepare', 'verify-capture'].includes(action) || !googleRegistration.isRunID(runID)) throw new Error('invalid bridge request')
+  const {execFile} = require('node:child_process')
+  return new Promise((resolve, reject) => {
+    execFile(env.QA_GOOGLE_FIXTURE_BRIDGE, [action, runID, String(courseID)],
+      {env, timeout: 120000, maxBuffer: 65536, encoding: 'utf8'}, (error, stdout) => {
+        if (error) return reject(new Error('fixture bridge failed'))
+        try { resolve(JSON.parse(stdout)) } catch { reject(new Error('fixture bridge invalid result')) }
+      })
+  })
+}
+
+function exactQaCounts(counts, n) {
+  return counts && ['users', 'enrollments', 'consents', 'redemptions', 'payments'].every(k => counts[k] === n) && counts.sends === 0
+}
+
+async function runGoogleRegistrationCheck({ outDir, env = process.env, caseRunner = googleRegistration.runGoogleRegistrationCase, browserFactory, bridge = fixtureBridge } = {}) {
+  const origin = checkLiveOrigin({ target: 'staging', baseUrl: env.BASE_URL || STAGING_ORIGIN })
+  if (!origin.ok) return { ok: false, reason: 'google-origin-not-staging' }
+  const missing = googleQaPrerequisites(env)
+  if (missing.length) return { ok: false, reason: 'google-qa-prerequisites-missing', missing }
+  const courseID = Number(env.QA_GOOGLE_COURSE_ID)
+  let browser
+  try {
+    // DB separation and zero starting rows MUST be proved before auth cleanup.
+    const before = await bridge('prepare', env.QA_GOOGLE_RUN_ID, courseID, env)
+    if (!before || before.ok !== true || before.action !== 'prepare' || before.courseId !== courseID
+      || before.databaseVerified !== true || before.couponCreated !== true || !exactQaCounts(before.countsBefore, 0)) {
+      return {ok: false, reason: 'google-fixture-preflight-failed'}
+    }
+    if (browserFactory) browser = await browserFactory()
+    else {
+      const { chromium } = require(path.join(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules', 'playwright'))
+      const { chromiumLaunchOptions } = require('./browser-launch.cjs')
+      browser = await chromium.launch(chromiumLaunchOptions())
+    }
+    const result = await caseRunner({ browser, origin: origin.origin, runID: env.QA_GOOGLE_RUN_ID, courseID, outDir, target: 'staging' })
+    const c = result && result.counts
+    if (!result || result.ok !== true) return {ok: false, reason: 'google-browser-case-failed'}
+    if (!c || c.entries !== 2 || c.callbacks !== 3 || c.consentSubmissions !== 2 || c.repeatSignIns !== 1 || c.protectedDenied !== 3 || c.screenshots !== 4) {
+      return {ok: false, reason: 'google-browser-counts-invalid'}
+    }
+    const after = await bridge('verify-capture', env.QA_GOOGLE_RUN_ID, courseID, env)
+    if (!after || after.ok !== true || after.action !== 'verify-capture' || after.databaseVerified !== true
+      || after.courseId !== courseID || after.template !== 'welcome' || after.total !== 2
+      || !after.captured || after.captured.login !== 1 || after.captured.course !== 1
+      || after.realNetworkSends !== 0 || after.recipientMatches !== true || !exactQaCounts(after.countsAfter, 2)) {
+      return {ok: false, reason: 'google-fixture-verification-failed'}
+    }
+    return {ok: true, reason: null, counts: {entries: 2, callbacks: 3, consentSubmissions: 2, repeatSignIns: 1, protectedDenied: 3, screenshots: 4},
+      databaseVerified: true, countsBefore: {users: 0, enrollments: 0, consents: 0, redemptions: 0, payments: 0, sends: 0},
+      countsAfter: {users: 2, enrollments: 2, consents: 2, redemptions: 2, payments: 2, sends: 0},
+      captured: {login: 1, course: 1}, realNetworkSends: 0, recipientMatches: true}
+  } catch {
+    return { ok: false, reason: 'google-registration-exception' }
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+  }
+}
+
 async function runGate(opts) {
   const started = new Date().toISOString()
   const args = opts || {}
@@ -846,9 +924,15 @@ async function runGate(opts) {
     report.checks.push(resultRecord(true, 'visual-baseline-captures', `${rec.results.length} captures ok`))
   }
 
-  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0
+  const googleResult = await runGoogleRegistrationCheck({ outDir, env: { ...process.env, BASE_URL: baseUrl } })
+  report.googleRegistration = googleResult
+  report.checks.push(resultRecord(googleResult.ok, 'google-registration',
+    googleResult.ok ? 'ok' : (googleResult.reason || 'failed'),
+    googleResult.missing ? { missing: googleResult.missing } : {}))
+
+  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && googleResult.ok
   const exitCode = gatePass ? EXIT_PASS : EXIT_REGRESSION
-  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : 'regression-detected'))
+  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : googleResult.ok ? 'regression-detected' : 'google-registration-failed'))
   if (gatePass) out.status = 'pass'
 
   try { writeJson(path.join(outDir, 'gate-result.json'), out) } catch (err) {
@@ -930,6 +1014,8 @@ module.exports = {
   loadAndValidateInputs,
   runAxeObserver,
   formatGateSummaryLines,
+  exactQaCounts, fixtureBridge, googleQaPrerequisites,
+  runGoogleRegistrationCheck,
   runGate,
   main,
 }
