@@ -618,4 +618,3 @@ test('google registration helpers reject production, lookalike and loopback orig
 })
 
 function qaCounts(state, users) { return {users, enrollments: state, consents: state, redemptions: state, payments: state, sends: 0} }
-

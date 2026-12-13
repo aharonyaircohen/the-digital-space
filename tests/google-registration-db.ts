@@ -166,6 +166,10 @@ try {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
+    // Later proofs share this DB and run an unscoped worker. Retain our fixture
+    // as a draft so subsequent learners cannot receive this test's welcome.
+    await payload.update({collection: 'course-emails', id: welcomeTemplate.id, overrideAccess: true, data: {status: 'draft'}})
+    assert.deepEqual((await db.query('SELECT status FROM course_emails WHERE id=$1', [welcomeTemplate.id])).rows, [{status: 'draft'}])
     // Rule-17 exemption: only the job-owned temporary directory created above.
     await rm(captureDir, {recursive: true, force: true})
   }
