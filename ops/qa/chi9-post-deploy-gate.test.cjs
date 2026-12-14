@@ -307,7 +307,7 @@ test('human summary counts incomplete rule observations (not targets) and preser
 
 // CommonJS dependency doubles only, following the offline vm tests elsewhere in
 // this package. Source text is executed unchanged; no live browser/network.
-function offlineGate(f, onRunner = () => {}) {
+function offlineGate(f, onRunner = () => {}, contentResult = 'OK') {
   const vm = require('node:vm')
   const { createRequire } = require('node:module')
   const modulePath = require.resolve(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
@@ -325,6 +325,13 @@ function offlineGate(f, onRunner = () => {}) {
   }
   const compiled = { exports: {} }
   const customRequire = name => {
+    if (name === './content-theme.cjs') return {
+      async runContentTheme(options) {
+        assert.equal(options.baseUrl, gate.STAGING_ORIGIN)
+        assert.equal(options.email, 'synthetic@example.invalid')
+        return {result: contentResult, cells: Array(20).fill({}), failures: contentResult === 'OK' ? [] : ['unchanged']}
+      },
+    }
     if (name === './visual-baseline.cjs') return {
       ...baseline,
       async runVisualBaselineCase(options) {
@@ -619,3 +626,15 @@ test('google registration helpers reject production, lookalike and loopback orig
 })
 
 function qaCounts(state, users) { return {users, enrollments: state, consents: state, redemptions: state, payments: state, sends: 0} }
+
+test('content theme regression blocks the gate before baseline and registration', async () => {
+  const f = fixture()
+  let baselineCalls = 0
+  const h = offlineGate(f, () => baselineCalls++, 'FAIL')
+  await h.gate.main(h.args)
+  assert.equal(h.fakeProcess.exitCode, 2)
+  assert.equal(baselineCalls, 0)
+  const saved = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+  assert.equal(saved.reason, 'content-theme-regression')
+  assert.equal(saved.checks.find(c => c.name === 'content-theme').ok, false)
+})

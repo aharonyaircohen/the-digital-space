@@ -51,6 +51,16 @@ function LessonContent({
             maxWidth: 'var(--reading)', mx: 'auto',
             '& p:first-of-type': { mt: 0 },
             '& p, & li': { lineHeight: 'var(--lh-body)' },
+            '& .payload-richtext': {
+              color: 'var(--ink)',
+              '& h1, & h2, & h3, & h4, & h5, & h6, & p, & li, & strong, & em': { color: 'inherit' },
+              '& a': { color: 'var(--link-accent)', textDecoration: 'underline' },
+              '& hr': { border: 0, borderTop: '1px solid var(--line-paper-ui)' },
+              '& blockquote': {
+                color: 'var(--ink-muted)', borderInlineStart: '3px solid var(--line-paper-ui)',
+                marginInline: 0, paddingInlineStart: 'var(--s-4)',
+              },
+            },
             '& pre': { whiteSpace: 'pre-wrap' },
             '& img': { maxWidth: '100%' },
           }}>

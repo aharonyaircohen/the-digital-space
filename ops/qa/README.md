@@ -979,3 +979,18 @@ no Render job or one-off is used. Reruns use a fresh run id and retain the
 synthetic QA rows; normal app authentication-row cleanup is unchanged.
 CI's normal unit entry imports all offline gate contracts plus the exact prod
 service/host marker matrix through the live exchange/verify selectors.
+
+### Content theme gate
+
+`CONTENT_THEME_OUTPUT=/absolute/output timeout 540 node /srv/ops/qa/content-theme.cjs`
+checks the text lesson `/learn/4/10`, course4, library, signed-out login and account
+at1280 and390 in both modes (20 PNGs + `content-theme.json`). The mandatory
+CHI-9 post-deploy gate runs the same check before its visual baseline. Only the
+configured staging origin and verified synthetic learner6 are allowed. The only
+page write permitted is the lesson4/10 view-on-mount. Login fields receive
+synthetic local values for axe measurement; no form is submitted.
+Every visible content card must change both effective background and foreground.
+Transient status/alert notices are excluded from paired content samples; axe
+still audits the full dark document, with unresolved contrast treated as failure.
+Screenshots reuse the shared identity masking helper. Run regression checks with
+`node --test ops/qa/content-theme.test.cjs`.
