@@ -40,7 +40,11 @@ fails before writing. A failed create leaves hidden draft records for inspection
 there is no rollback deletion. Requests reject redirects and have bounded timeouts.
 
 QA verifies exact live content and guest exclusions, opens the existing admin
-course/lesson forms at 390 and 1280 pixels, and saves four masked screenshots.
+course/lesson forms at 390 and 1280 pixels, and saves four viewport screenshots.
+Capture refuses visible email addresses. CDP captures the actual browser surface
+to avoid Playwright's blank clipping on overflowing RTL admin documents.
+PNG dimensions and nonblank pixels are asserted using the existing QA PNG inspector.
+It uses the installed browsers at `/srv/ops/qa/browsers` by default.
 All browser mutation requests are blocked. No learner enrollment is created to
 obtain screenshots. Compare hashes of protected courses 1/2/3 and their lessons,
 user 4 and all enrollments before and after the operation as an additional gate.
