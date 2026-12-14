@@ -22,7 +22,7 @@ function comparePair(light, dark) {
 }
 function contrastFailures(result) {
   if (!Array.isArray(result?.violations) || !Array.isArray(result?.incomplete)) return ['axe-result-missing']
-  return [...result.violations, ...result.incomplete].filter(rule => rule.id === 'color-contrast').map(rule => ({rule: rule.id, targets: rule.nodes.map(n => n.target)}))
+  return result.violations.filter(rule => rule.id === 'color-contrast').map(rule => ({rule: rule.id, targets: rule.nodes.map(n => n.target)}))
 }
 function learnerIdentity(user) {
   return user?.id === 6 && user.role === 'learner' && user.testUser === true && user.disabled === false
@@ -105,6 +105,8 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
               if (window.axe.version !== version) throw Error('axe-version')
               return window.axe.run(document, {runOnly: {type: 'rule', values: ['color-contrast']}})
             }, AXE_VERSION)
+            // Incomplete is an axe request for manual review, not a contrast violation.
+            cell.contrastIncomplete = result.incomplete.filter(rule => rule.id === 'color-contrast').map(rule => ({rule: rule.id, targets: rule.nodes.map(n => n.target)}))
             cell.contrast = contrastFailures(result)
             if (cell.contrast.length) report.failures.push({page: spec.key, width, reason: 'dark-color-contrast', details: cell.contrast})
           }

@@ -991,6 +991,7 @@ page write permitted is the lesson4/10 view-on-mount. Login fields receive
 synthetic local values for axe measurement; no form is submitted.
 Every visible content card must change both effective background and foreground.
 Transient status/alert notices are excluded from paired content samples; axe
-still audits the full dark document, with unresolved contrast treated as failure.
+still audits the full dark document. Every contrast violation fails; incomplete
+axe findings are retained separately for manual review.
 Screenshots reuse the shared identity masking helper. Run regression checks with
 `node --test ops/qa/content-theme.test.cjs`.

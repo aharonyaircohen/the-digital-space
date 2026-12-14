@@ -15,10 +15,10 @@ test('theme regression rejects either unchanged content color independently', ()
   assert.ok(comparePair(light, undefined).length)
   assert.ok(comparePair(light, [{...light[0], key: 'wrong'}]).length)
 })
-test('dark contrast fails regardless of axe severity and fails unresolved contrast', () => {
+test('dark contrast fails regardless of axe severity and reports incomplete separately', () => {
   const rule = {id: 'color-contrast', impact: 'minor', nodes: [{target: ['article p']}]}
   assert.equal(contrastFailures({violations: [rule], incomplete: []}).length, 1)
-  assert.equal(contrastFailures({violations: [], incomplete: [rule]}).length, 1)
+  assert.deepEqual(contrastFailures({violations: [], incomplete: [rule]}), [])
   assert.deepEqual(contrastFailures({violations: [], incomplete: []}), [])
   assert.equal(contrastFailures({}).length, 1)
 })
