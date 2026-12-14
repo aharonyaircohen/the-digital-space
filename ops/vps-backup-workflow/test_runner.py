@@ -229,14 +229,14 @@ class SpacePreflightTests(unittest.TestCase):
             self.assertTrue(preflight['sufficient'])
 
 class PreflightRobustnessTests(unittest.TestCase):
-    def run_case(self,preflight,**kw):
+    def run_case(self,preflight,expected_status='preflight_error',**kw):
         import json,runner
         root=pathlib.Path(tempfile.mkdtemp())
         code=runner.work(root,[sys.executable,'-c','raise AssertionError("backup must not run")'],
                          [sys.executable,'-c','pass'],preflight=preflight,**kw)
         self.assertEqual(code,1)
         result=json.loads((root/'runner-result.json').read_text())
-        self.assertEqual(result['status'],'preflight_error')
+        self.assertEqual(result['status'],expected_status)
         self.assertEqual(result['attempts'],[])
         self.assertIn('error',json.loads((root/'space-preflight.json').read_text())['alert'])
         return result
@@ -255,7 +255,7 @@ class PreflightRobustnessTests(unittest.TestCase):
         root=pathlib.Path(tempfile.mkdtemp());marker=root/'orphan'
         child='import time,pathlib;time.sleep(.4);pathlib.Path('+repr(str(marker))+').write_text("bad")'
         parent='import subprocess,sys,time;subprocess.Popen([sys.executable,"-c",'+repr(child)+']);time.sleep(60)'
-        self.run_case([sys.executable,'-c',parent],preflight_timeout=.1)
+        self.run_case([sys.executable,'-c',parent],expected_status='preflight_timeout',preflight_timeout=.1)
         time.sleep(.5)
         self.assertFalse(marker.exists())
 
