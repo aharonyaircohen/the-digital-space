@@ -723,3 +723,29 @@ test('theme radios are icon-only with Hebrew state names, titles, and persistenc
     window.close()
   }
 })
+
+
+test('selected lesson text and focus remain readable on light and dark surfaces', async () => {
+  for (const mode of ['light', 'dark']) {
+    const { window, document, unmount } = await setup({ cookie: `tdspace-theme=${mode}`, storage: mode })
+    try {
+      const row = document.querySelector('[data-testid="selected-lesson"]')
+      const styles = window.getComputedStyle(row)
+      const surface = computedColor(styles, 'backgroundColor', `${mode} selected surface`)
+      const hover = computedColor(window.getComputedStyle(document.querySelector('[data-testid="selected-hover-surface"]')), 'backgroundColor', `${mode} selected hover`)
+      for (const part of ['title', 'duration']) {
+        const el = document.querySelector(`[data-testid="selected-lesson-${part}"]`)
+        const text = computedColor(window.getComputedStyle(el), 'color', `${mode} selected ${part}`, styles)
+        assert.ok(contrast(text, surface) >= 4.5, `${mode} selected ${part} on ${surface}: ${contrast(text, surface).toFixed(2)}:1`)
+        assert.ok(contrast(text, hover) >= 4.5, `${mode} selected hover ${part}: ${contrast(text, hover).toFixed(2)}:1`)
+      }
+      row.classList.add('Mui-focusVisible')
+      const focus = computedColor(window.getComputedStyle(row), 'outlineColor', `${mode} selected focus`)
+      assert.ok(contrast(focus, surface) >= 3, `${mode} selected focus: ${contrast(focus, surface).toFixed(2)}:1`)
+      row.classList.remove('Mui-focusVisible')
+    } finally {
+      unmount?.()
+      window.close()
+    }
+  }
+})
