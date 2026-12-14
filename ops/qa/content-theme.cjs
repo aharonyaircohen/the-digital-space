@@ -97,7 +97,9 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
             await page.locator('input[type="password"]').fill('Contrast-fixture-only')
           }
           pair[theme] = await snapshot(page, spec.content)
-          const cell = {page: spec.key, width, theme, samples: pair[theme], contrast: []}
+          const {inspectHeader, headerPixelFailures} = require('./header-theme.cjs')
+          const header = await inspectHeader(page, {signedIn: spec.key !== 'login', width})
+          const cell = {header: header.state, page: spec.key, width, theme, samples: pair[theme], contrast: []}
           if (theme === 'dark') {
             const {AXE_SOURCE, AXE_VERSION} = require('./chi9-admin-accessibility.cjs')
             await page.addScriptTag({path: AXE_SOURCE})
@@ -111,7 +113,9 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
             if (cell.contrast.length) report.failures.push({page: spec.key, width, reason: 'dark-color-contrast', details: cell.contrast})
           }
           const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
-          const capture = await captureMaskedScreenshot(page, {fullPage: true})
+          const capture = await captureMaskedScreenshot(page, {fullPage: true, anonymizeAvatars: true})
+          cell.headerFailures = [...header.failures, ...headerPixelFailures(capture.bytes, header.state)]
+          if (cell.headerFailures.length) report.failures.push({page: spec.key, width, theme, reason: 'header-theme', details: cell.headerFailures})
           fs.writeFileSync(path.join(outDir, `${spec.key}-${width}-${theme}.png`), capture.bytes)
           report.cells.push(cell)
         } catch (error) {
