@@ -43,6 +43,8 @@ const paperSurfaceStyles = {
     '--focus-on-paper': 'var(--focus-on-shell)',
     '--terra': 'var(--learner-mui-error)',
     '--learner-lesson-badge-fallback': 'var(--night-3)',
+    '--learner-lesson-selected-fallback': 'var(--night-3)',
+    '--learner-lesson-selected-hover-fallback': 'var(--night)',
     colorScheme: 'dark',
   },
   // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.

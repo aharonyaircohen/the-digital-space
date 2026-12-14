@@ -1008,3 +1008,7 @@ is rebound by this change. Local browser regression exercises Latin/Hebrew
 initials and a photo at390/1280 in light/dark, requiring identical anonymous PNGs
 and restored DOM. Run with the installed Playwright environment:
 `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/header-theme.browser.test.cjs`.
+
+### Selected video lesson contrast regression
+
+The full48 gate observer runs `selected-lesson-theme.cjs` after saving each masked video screenshot. On the synthetic QA learner video course it inspects the visible selected lesson row, hovers that row, then hovers the watch button without activating playback. It checks every visible leaf text span (including duration and status chips) against its rendered background at 4.5:1 and restores the pointer. The existing axe audit still runs for every matrix cell. Run the normal staging full48 gate with its established dedicated learner6 credentials; do not activate playback or change enrollment/progress. Both desktop and mobile, light and dark captures remain in the matrix. The rendered MUI regression fixture additionally checks selected-row focus contrast at 3:1.
