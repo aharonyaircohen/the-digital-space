@@ -299,6 +299,8 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     const paperBg = computed(courseCard).backgroundColor
     assert.ok(description && courseType && courseCard)
     assert.ok(sameColor(paperBg, resolveColor(computed(courseCard), cssVar(computed(courseCard), '--night-2'))), 'dark card uses shell surface')
+    const markStyles = computed(document.querySelector('[data-testid="completion-mark"]').firstElementChild)
+    assert.ok(contrast(computedColor(markStyles, 'color', 'completion mark'), computedColor(markStyles, 'backgroundColor', 'completion mark')) >= 3, 'completion check remains visible on its green fill')
     const descriptionColor = isInkFamily(computed(description).color, computed(courseCard))
     const typeColor = isInkFamily(computed(courseType).color, computed(courseCard))
     assert.ok(contrast(descriptionColor, paperBg) >= 4.5, `description ${descriptionColor} on ${paperBg} is ${contrast(descriptionColor, paperBg).toFixed(2)}`)
