@@ -995,3 +995,16 @@ still audits the full dark document. Every contrast violation fails; incomplete
 axe findings are retained separately for manual review.
 Screenshots reuse the shared identity masking helper. Run regression checks with
 `node --test ops/qa/content-theme.test.cjs`.
+
+Header evidence in the content-theme gate now checks the loaded logo, responsive
+navigation, enabled theme choices and desktop avatar geometry/contrast in all20
+cells. It checks the resulting PNG for blank/black-masked header components too.
+The black avatar squares in prior evidence were privacy masks, not live UI.
+Content-theme captures opt into screenshot-only anonymous avatar silhouettes:
+initials and photos are hidden, circular surface and color are retained. The live
+DOM is unchanged. Other identity fields retain their existing black masks; the
+immutable48-cell baseline keeps its original masking policy. No baseline/policy
+is rebound by this change. Local browser regression exercises Latin/Hebrew
+initials and a photo at390/1280 in light/dark, requiring identical anonymous PNGs
+and restored DOM. Run with the installed Playwright environment:
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/header-theme.browser.test.cjs`.

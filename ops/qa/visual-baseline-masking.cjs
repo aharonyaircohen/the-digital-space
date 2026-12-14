@@ -33,13 +33,13 @@ function renderedRegions(elements) {
   })
 }
 
-function nameLocators(page, sensitiveValues = []) {
+function nameLocators(page, sensitiveValues = [], anonymizeAvatars = false) {
   return {
     publicName: page.locator(PUBLIC_NAME_MARKERS.join(', ')),
     accountName: page.locator(ACCOUNT_NAME_MARKERS.join(', ')),
     // Preserve the original semantic account-name guard even without test IDs.
     semanticAccountName: page.locator('h2, p, span').filter({ hasText: /^שם$/ }).locator('xpath=following-sibling::*[1]'),
-    accountShell: page.locator('#learner-mobile-nav-name, [role="menuitem"][aria-disabled="true"], .MuiAvatar-root'),
+    accountShell: page.locator('#learner-mobile-nav-name, [role="menuitem"][aria-disabled="true"]' + (anonymizeAvatars ? '' : ', .MuiAvatar-root')),
     // Semantic identity fields across learner and Payload screens. No route bypass.
     identityFields: page.locator('[data-field="name"], [data-field="email"], .account__name, .dashboard__label, .greeting'),
     emailText: page.locator('text=/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/'),
@@ -51,12 +51,23 @@ function nameLocators(page, sensitiveValues = []) {
   }
 }
 
+// Screenshot-only CSS hides identity without replacing the circular avatar surface.
+// Keep the default black-mask policy for the immutable 48-cell pixel baseline.
+const ANONYMOUS_AVATAR_STYLE = `
+.MuiAvatar-root { font-size: 0 !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; background-image: none !important; }
+.MuiAvatar-root * { visibility: hidden !important; }
+.MuiAvatar-root::before, .MuiAvatar-root::after { content: '' !important; position: absolute !important; display: block !important; background: currentColor !important; border: 0 !important; }
+.MuiAvatar-root::before { width: 20% !important; height: 20% !important; left: 40% !important; top: 20% !important; border-radius: 50% !important; }
+.MuiAvatar-root::after { width: 50% !important; height: 35% !important; left: 25% !important; top: 45% !important; border-radius: 50% 50% 30% 30% !important; }
+`
+
 async function captureMaskedScreenshot(page, options = {}) {
   try {
     if (!options || Object.hasOwn(options, 'path')) throw maskingFailure()
-    const { fullPage = true, publicNameRequired = false, accountNameRequired = false, screenshotBytes = null, emailRequired = false, sensitiveValues = [] } = options
-    const locators = nameLocators(page, sensitiveValues)
+    const { fullPage = true, publicNameRequired = false, accountNameRequired = false, screenshotBytes = null, emailRequired = false, sensitiveValues = [], anonymizeAvatars = false } = options
+    const locators = nameLocators(page, sensitiveValues, anonymizeAvatars)
     const masks = Object.values(locators)
+    if (anonymizeAvatars && screenshotBytes !== null) throw maskingFailure()
     const inspect = async () => {
       const groups = Object.fromEntries(await Promise.all(Object.entries(locators).map(async ([name, locator]) =>
         [name, await locator.evaluateAll(renderedRegions)])))
@@ -70,7 +81,7 @@ async function captureMaskedScreenshot(page, options = {}) {
     // Test buffers are trusted only in fixtures with no detected/required names.
     if (screenshotBytes !== null && (count || publicNameRequired || accountNameRequired || emailRequired)) throw maskingFailure()
     const bytes = screenshotBytes === null
-      ? await page.screenshot({ fullPage, mask: masks, maskColor: MASK_COLOR, animations: 'disabled', timeout: 30000 })
+      ? await page.screenshot({ fullPage, mask: masks, maskColor: MASK_COLOR, animations: 'disabled', timeout: 30000, ...(anonymizeAvatars ? {style: ANONYMOUS_AVATAR_STYLE} : {}) })
       : screenshotBytes
     if (!Buffer.isBuffer(bytes) || await inspect() !== count) throw maskingFailure()
     // Live locators mask the current layout at screenshot time, not stale boxes.
