@@ -736,8 +736,8 @@ def space_requirement(metadata):
  return {'basis':'newest-sidecar','last_tar_name':name,'last_tar_bytes':size,
          'estimated_peak':2*size,'headroom':GIB}
 
-def space_report(occupied,free,metadata):
- requirement=space_requirement(metadata)
+def space_report(occupied,free,metadata,requirement=None):
+ if requirement is None:requirement=space_requirement(metadata)
  if requirement['basis']=='newest-sidecar':required=requirement['estimated_peak']+requirement['headroom']
  else:required=occupied
  return {'free_bytes':free,'occupied_disk_bytes':occupied,'required_bytes':required,
@@ -747,15 +747,33 @@ def space_report(occupied,free,metadata):
          'estimated_peak':requirement['estimated_peak'],'headroom':requirement['headroom']}
 
 def space_preflight():
- mounts=json.loads(run(['findmnt','-J','-l','-o','TARGET,SOURCE,FSTYPE,OPTIONS']).stdout)['filesystems']
- ids=run(['docker','ps','-aq','--no-trunc']).stdout.decode().split()
- containers=json.loads(run(['docker','inspect']+ids).stdout) if ids else []
- vols=run(['docker','volume','ls','-q']).stdout.decode().split()
- volumes=json.loads(run(['docker','volume','inspect']+vols).stdout) if vols else []
- docker_info=json.loads(run(['docker','info','--format','{{json .}}']).stdout)
- mount_plan=classify_mounts(mounts,containers,volumes,docker_info,running_containerd_root(),str(BASE))
- _,_,_,occupied,free=measure_space(mount_plan)
- return space_report(occupied,free,BASE/'metadata')
+ # Admission needs a size estimate, not the coverage manifest. Keep the full
+ # mount classification/manifest checks in the backup flow before quiescence.
+ started=time.monotonic()
+ requirement=space_requirement(BASE/'metadata')
+ selected=time.monotonic()
+ if requirement['basis']=='occupied-fallback':
+  # With no usable estimate, retain the established strict coverage measure.
+  # Never relax the space rule or treat missing metadata as a zero-byte tar.
+  mounts=json.loads(run(['findmnt','-J','-l','-o','TARGET,SOURCE,FSTYPE,OPTIONS']).stdout)['filesystems']
+  ids=run(['docker','ps','-aq','--no-trunc']).stdout.decode().split()
+  containers=json.loads(run(['docker','inspect']+ids).stdout) if ids else []
+  vols=run(['docker','volume','ls','-q']).stdout.decode().split()
+  volumes=json.loads(run(['docker','volume','inspect']+vols).stdout) if vols else []
+  docker_info=json.loads(run(['docker','info','--format','{{json .}}']).stdout)
+  mount_plan=classify_mounts(mounts,containers,volumes,docker_info,running_containerd_root(),str(BASE))
+  _,_,_,occupied,free=measure_space(mount_plan)
+  occupied_basis='manifest-blocks'
+ else:
+  usage=shutil.disk_usage(BASE)
+  occupied,free=usage.used,usage.free
+  occupied_basis='filesystem-used'
+ measured=time.monotonic()
+ result=space_report(occupied,free,BASE/'metadata',requirement)
+ result['occupied_basis']=occupied_basis
+ result['timings_seconds']={'metadata':selected-started,'measurement':measured-selected,
+                            'total':measured-started}
+ return result
 
 if len(sys.argv)>1 and sys.argv[1]=='recover':
  with open(WF/'lock','a') as recovery_lock:

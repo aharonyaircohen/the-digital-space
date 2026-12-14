@@ -14,6 +14,7 @@ is not a Git repo, so install with the same-name mapping below.
 | `runner.py` | `/srv/vps-backups/workflow/runner.py` | 0700 |
 | `test_backup.py` | `/srv/vps-backups/workflow/test_backup.py` | 0600 |
 | `test_runner.py` | `/srv/vps-backups/workflow/test_runner.py` | 0600 |
+| `test_preflight_status.py` | `/srv/vps-backups/workflow/test_preflight_status.py` | 0600 |
 | `test_path_overrides.py` | `/srv/vps-backups/workflow/test_path_overrides.py` | 0600 |
 | `test_systemd_runner.py` | `/srv/vps-backups/workflow/test_systemd_runner.py` | 0600 |
 | `test_clone_hostname.py` | `/srv/vps-backups/workflow/test_clone_hostname.py` | 0600 |
@@ -65,6 +66,50 @@ Both `space-preflight.json` and `meta/space-check.json` report `basis`,
 the same formula/fallback (rejecting inconsistent JSON, bool/non-integer byte
 counts and unknown bases) while preserving every extra field and the rc10
 `skipped_insufficient_space` semantics.
+
+### Fast admission and completion monitoring (KOD-150)
+
+The read-only `space-preflight` first selects a valid successful sidecar. When
+one exists, it uses `shutil.disk_usage(BASE)` and the existing formula without
+Docker, containerd, findmnt or a filesystem walk. `occupied_disk_bytes` is then
+diagnostic filesystem-used space (`occupied_basis=filesystem-used`); it does
+not determine the sidecar threshold. If no valid sidecar exists, the established
+mount classification and allocated-block scan remain the strict fallback
+(`occupied_basis=manifest-blocks`). That fallback can still time out under I/O
+pressure. `timings_seconds` records metadata, measurement and total durations.
+The in-flow mount/manifest validation and space guard remain unchanged, before
+quiescence. No space threshold, cleanup or retention policy changes here.
+
+Hermes' submission status does not represent completion. Each runner invocation
+has a UUID and a private record at `runner-results/<invocation>.json`, retained
+across subsequent runs, plus the compatible `runner-result.json` latest record.
+Running records are updated atomically; terminal records include `finished_at`
+and `exit_code`. Each terminal path also prints one JSON completion event to
+stdout, captured by the service's systemd journal. It distinguishes `success`,
+`skipped_insufficient_space`, `preflight_timeout`, `preflight_error`, `timeout`
+(last backup attempt exceeded its limit), `recovery_failed`, `failed`,
+`terminated`, and `runner_error`. Retry/recovery limits remain unchanged. A
+successful retry reports final success and retains the earlier attempt details.
+
+Operators and monitoring consumers can read the outcome without launching work:
+
+```
+python3 /srv/vps-backups/workflow/runner.py status
+python3 /srv/vps-backups/workflow/runner.py status --invocation <runner-UUID>
+```
+
+Use the runner UUID from the completion event to correlate an exact run. Exit
+codes are 0 for fresh completed success (including successful final attempt and
+recovery), 1 for a completed failure/skip/timeout, 2 for running, and 3 for missing,
+invalid or stale evidence. The default freshness limit is 26 hours;
+`--max-age <positive-seconds>` also applies to historical queries. Old installed
+records without a completion timestamp/exit code fail validation rather than
+claiming success. This command only reads files; it never invokes systemd,
+recovery, backup, a timer, Hermes, a packaging lock or an outbound notifier.
+No new scheduled job or notification recipient is installed. Existing Hermes
+submission `last_status` is unchanged; consume the journal event or this status
+command for the actual outcome. History is small JSON only; retention is outside
+this change and no existing records are removed.
 
 ## D — failed/killed attempts clean only their own stage
 
