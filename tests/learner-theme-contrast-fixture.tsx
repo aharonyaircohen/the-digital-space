@@ -10,6 +10,7 @@ import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { createRoot, type Root } from 'react-dom/client'
+import { CheckMark } from '../app/(learner)/_components/lesson-card'
 import { LearnerTheme, LearnerThemeControl } from '../app/(learner)/_components/learner-theme'
 
 const user = { name: 'מילגה לדוגמה', email: 'learner@example.com' }
@@ -26,6 +27,7 @@ function Fixture() {
       <Box data-testid="theme-control-shell" sx={{ display: 'inline-flex', my: 1 }}><LearnerThemeControl testIdPrefix="shell" /></Box>
       <Card variant="outlined" data-testid="course-card">
         <CardContent>
+          <span data-testid="completion-mark"><CheckMark /></span>
           <Typography data-testid="course-type" component="p" color="text.secondary">קורס טקסט ומסמכים</Typography>
           <Typography data-testid="course-title" component="h2" variant="h6">קורס ראשון לדוגמה</Typography>
           <Typography data-testid="course-description" color="text.secondary">תיאור סינתטי של הקורס לצילום המסך.</Typography>

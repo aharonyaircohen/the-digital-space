@@ -27,13 +27,24 @@ const focusVisibleRing = {
   '&.Mui-focusVisible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
 } as const
 
-/** Colors and focus for warm paper surfaces sitting on the night frame. */
+/** Paper in light mode; remap the same semantic roles to the dark shell. */
 const paperSurfaceStyles = {
   backgroundColor: 'var(--paper)',
   color: 'var(--ink)',
   backgroundImage: 'none',
   colorScheme: 'light',
   borderColor: 'var(--line-paper)',
+  '[data-dark] &': {
+    '--paper': 'var(--night-2)',
+    '--ink': 'var(--on-night)',
+    '--ink-muted': 'var(--on-night-muted)',
+    '--line-paper': 'var(--line)',
+    '--line-paper-ui': 'var(--on-night-muted)',
+    '--focus-on-paper': 'var(--focus-on-shell)',
+    '--terra': 'var(--learner-mui-error)',
+    '--learner-lesson-badge-fallback': 'var(--night-3)',
+    colorScheme: 'dark',
+  },
   // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.
   '--focus': 'var(--focus-on-paper)',
   '--tds-focus-ring': 'var(--focus-on-paper)',

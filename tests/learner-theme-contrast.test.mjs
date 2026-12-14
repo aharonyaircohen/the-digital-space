@@ -80,7 +80,6 @@ function isInkFamily(color, styles) {
   const { ink, muted } = inkColors(styles)
   const value = resolveColor(styles, color)
   assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--gold') || '#f1b875').toLowerCase(), `${color} should not be gold`)
-  assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--on-night-muted') || '#b9c7b9').toLowerCase(), `${color} should not be night muted`)
   const againstInk = contrast(value, ink)
   const againstMuted = contrast(value, muted)
   assert.ok(againstInk < 1.05 || againstMuted < 1.05, `${value} should be ink or ink-muted (ink ${ink}, muted ${muted})`)
@@ -288,7 +287,7 @@ function outline(el) {
   return el.querySelector('.MuiOutlinedInput-notchedOutline') || el
 }
 
-test('paper surfaces render ink text and AA / 3:1 control states', async () => {
+test('dark surfaces render themed text and AA / 3:1 control states', async () => {
   // These historical night-frame focus assertions need an explicit dark choice:
   // with no choice the shell follows the OS and the night ring becomes terra.
   const { window, document, unmount } = await setup({ cookie: 'tdspace-theme=dark', storage: 'dark' })
@@ -299,6 +298,9 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
     const courseType = document.querySelector('[data-testid="course-type"]')
     const paperBg = computed(courseCard).backgroundColor
     assert.ok(description && courseType && courseCard)
+    assert.ok(sameColor(paperBg, resolveColor(computed(courseCard), cssVar(computed(courseCard), '--night-2'))), 'dark card uses shell surface')
+    const markStyles = computed(document.querySelector('[data-testid="completion-mark"]').firstElementChild)
+    assert.ok(contrast(computedColor(markStyles, 'color', 'completion mark'), computedColor(markStyles, 'backgroundColor', 'completion mark')) >= 3, 'completion check remains visible on its green fill')
     const descriptionColor = isInkFamily(computed(description).color, computed(courseCard))
     const typeColor = isInkFamily(computed(courseType).color, computed(courseCard))
     assert.ok(contrast(descriptionColor, paperBg) >= 4.5, `description ${descriptionColor} on ${paperBg} is ${contrast(descriptionColor, paperBg).toFixed(2)}`)
@@ -336,7 +338,7 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
     const inheritedFocus = resolveColor(paperStyles, cssVar(paperStyles, '--focus'))
     const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f1b875')
     assert.equal(inheritedFocus.toLowerCase(), focusOnPaper.toLowerCase())
-    assert.notEqual(inheritedFocus.toLowerCase(), gold.toLowerCase())
+    assert.equal(inheritedFocus.toLowerCase(), gold.toLowerCase())
 
     const defaultOutline = outline(field(document, 'input-default'))
     const defaultBorder = computed(defaultOutline).borderColor || computed(defaultOutline).borderTopColor
@@ -359,7 +361,7 @@ test('paper surfaces render ink text and AA / 3:1 control states', async () => {
     const focusBorder = computed(outline(focusRoot)).borderColor || computed(outline(focusRoot)).borderTopColor
     assert.ok(contrast(focusBorder, computed(paper).backgroundColor) >= 3, `focus border ${focusBorder} on paper is ${contrast(focusBorder, computed(paper).backgroundColor).toFixed(2)}`)
     const focusResolved = resolveColor(paperStyles, focusBorder)
-    assert.notEqual(focusResolved.toLowerCase(), gold.toLowerCase(), 'focused input must not use the gold night ring')
+    assert.equal(focusResolved.toLowerCase(), gold.toLowerCase(), 'dark focused input uses the shell ring')
 
     const errorRoot = field(document, 'input-error')
     const errorBorder = computed(outline(errorRoot)).borderColor || computed(outline(errorRoot)).borderTopColor

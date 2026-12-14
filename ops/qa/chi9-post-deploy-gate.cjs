@@ -787,6 +787,12 @@ async function runGate(opts) {
 
   let visualOk = false
   try {
+    const contentTheme = await require('./content-theme.cjs').runContentTheme({
+      browser, outDir: path.join(outDir, 'content-theme'), email, password, baseUrl,
+    })
+    report.checks.push(resultRecord(contentTheme.result === 'OK', 'content-theme',
+      `${contentTheme.cells.length}/20 captures; ${contentTheme.failures.length} failures`))
+    if (contentTheme.result !== 'OK') return fail(EXIT_REGRESSION, 'content-theme-regression')
     visualOk = await baseline.runVisualBaselineCase({
       browser,
       installNetworkGuard,
