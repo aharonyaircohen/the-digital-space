@@ -1,3 +1,5 @@
+import {richLessonBody, richBodyText, cleanSourceText} from './chronic-dehydration-rich-text.mjs'
+import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
 export const SOURCE_SHA256 = '9816b9020ed3cb02b8266041816b26354ab7c785813c430a03eb8f1c79fdb108'
@@ -41,10 +43,10 @@ export function makePlan(source) {
   const plan = {
     course: {title: 'קורס 1: התייבשות כרונית', slug: 'chronic-dehydration-1',
       description: '[ממתין לתבנית מעו"ד]', format: 'document', state: 'draft', interestFormOpen: false},
-    lesson: {title: 'מהי התייבשות כרונית', state: 'draft', position: 10, body: textBody(lessonText)},
+    lesson: {title: 'מהי התייבשות כרונית', state: 'draft', position: 10, body: richLessonBody(lessonText)},
     lessonText, lessonSha256: sha256(lessonText), sourceSha256: SOURCE_SHA256,
   }
-  if (bodyText(plan.lesson.body) !== lessonText) throw new Error('SOURCE_ROUNDTRIP')
+  if (richBodyText(plan.lesson.body) !== cleanSourceText(lessonText)) throw new Error('SOURCE_ROUNDTRIP')
   return plan
 }
 
@@ -60,7 +62,7 @@ export function verifyLesson(lesson, courseId, plan) {
   const relation = typeof lesson.course === 'object' ? lesson.course?.id : lesson.course
   if (relation !== courseId || lesson.title !== plan.lesson.title || lesson.state !== 'draft' ||
       lesson.position !== 10 || lesson.youtubeUrl || lesson.attachment || lesson.publishAt ||
-      bodyText(lesson.body) !== plan.lessonText) throw new Error('LESSON_MISMATCH')
+      ![plan.lesson.body, textBody(plan.lessonText)].some(body => isDeepStrictEqual(body, lesson.body))) throw new Error('LESSON_MISMATCH')
 }
 
 function listDocs(result) {
