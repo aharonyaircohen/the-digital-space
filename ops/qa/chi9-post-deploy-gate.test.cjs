@@ -638,3 +638,15 @@ test('content theme regression blocks the gate before baseline and registration'
   assert.equal(saved.reason, 'content-theme-regression')
   assert.equal(saved.checks.find(c => c.name === 'content-theme').ok, false)
 })
+
+test('selected lesson supplemental failure keeps visual and axe evidence intact', () => {
+  const f = fixture()
+  const capture = f.candidateManifest.captures.find(c => c.pageKey === 'signed-in-video-course')
+  capture.observed.selectedLesson = {ok: false, failures: [{state: 'selected-hover', reason: 'color-contrast'}]}
+  const result = f.evaluate()
+  const key = gate.captureCellKey(capture)
+  assert.ok(result.errors.includes(`candidate-selected-lesson-contrast:${key}`))
+  assert.equal(result.axeResults.find(c => c.cell === key).status, 'pass')
+  assert.equal(result.visualResults.find(c => c.cell === key).status, 'pass')
+  assert.equal(result.ok, false)
+})

@@ -483,9 +483,14 @@ function makeRecorder() {
   }
 }
 
-async function runAxeObserver({ page }) {
+async function runAxeObserver({ page, entry }) {
   const result = await audit(page)
-  return { axeVersion: AXE_VERSION, ...result }
+  let selectedLesson = null
+  if (entry?.pageKey?.startsWith('signed-in-video-')) {
+    try { selectedLesson = await require('./selected-lesson-theme.cjs').inspectSelectedLesson(page) }
+    catch { selectedLesson = {ok: false, failures: [{reason: 'selected-lesson-inspection-failed'}]} }
+  }
+  return { axeVersion: AXE_VERSION, ...result, ...(selectedLesson ? { selectedLesson } : {}) }
 }
 
 function loadAndValidateInputs({ pointerPath, allowlistPath, knownDebtPath, outDir }) {
@@ -600,6 +605,8 @@ function evaluateCandidate({ candidateDir, candidateManifest, baselineFiles, all
         }
       }
     }
+
+    if (capture.observed?.selectedLesson?.ok === false) errors.push(`candidate-selected-lesson-contrast:${key}`)
 
     // Axe result is attached by the observer as capture.observed
     const pageKey = capture.pageKey
