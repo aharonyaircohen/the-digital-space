@@ -48,3 +48,26 @@ It uses the installed browsers at `/srv/ops/qa/browsers` by default.
 All browser mutation requests are blocked. No learner enrollment is created to
 obtain screenshots. Compare hashes of protected courses 1/2/3 and their lessons,
 user 4 and all enrollments before and after the operation as an additional gate.
+
+## Lesson formatting repair
+
+The approved Markdown source stays immutable. `chronic-dehydration-rich-text.mjs`
+converts its supported syntax to existing Lexical nodes; normalized plain text is
+checked against the source, including the repeated lesson heading. The original
+import creates formatted content and accepts an exact legacy body when verifying
+the previous sample. No global renderer changes are needed.
+
+`node staging/chronic-dehydration-format.mjs --verify` reads only; `--apply` uses
+the staging lock and permits only a body PATCH of lesson10 in hidden course4,
+after exact course, source and single-lesson checks. A formatted rerun is a no-op.
+Hosting must remain the pinned staging/develop service with mail disabled.
+Run `node --test tests/chronic-dehydration*.test.mjs` for regression coverage.
+
+Install reviewed `ops/qa/chronic-dehydration-learner.cjs` in `/srv/ops/qa`.
+Run with absolute `KOD_CD1_REPO` and `KOD_CD1_OUTPUT` paths. It authenticates existing
+QA learner6, checks source equality and semantic markup at1280/390, permits only
+view/complete progress requests for course4/lesson10, checks completion after
+reload, and captures both screenshots. It leaves the QA lesson completed, blocks
+other writes and does not enroll or send mail. Earlier enrollment-only captures
+blocked progress requests and therefore showed a saving error; this scoped runner
+tests real persistence.

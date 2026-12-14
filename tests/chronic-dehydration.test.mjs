@@ -1,3 +1,4 @@
+import {richBodyText, cleanSourceText} from '../staging/chronic-dehydration-rich-text.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -28,12 +29,12 @@ test('lesson is the exact original lesson 1 slice, with no introduction or unit 
   const unit1 = text.split('# יחידה 1: מהי התייבשות כרונית\n')[1].split('<!--UNITS-ADDED-->')[0]
   const expected = unit1.slice(unit1.indexOf('## שיעור 1:'))
   assert.equal(plan.lessonText, expected)
-  assert.equal(bodyText(plan.lesson.body), expected)
+  assert.equal(richBodyText(plan.lesson.body), cleanSourceText(expected))
   assert.ok(expected.startsWith('## שיעור 1: מהי התייבשות כרונית\n'))
   assert.ok(!expected.includes('יחידה 2'))
   assert.ok(!expected.includes('הקדמה'))
   assert.equal(plan.course.description, '[ממתין לתבנית מעו"ד]')
-  assert.equal(sha256(bodyText(plan.lesson.body)), plan.lessonSha256)
+  assert.equal(sha256(plan.lessonText), plan.lessonSha256)
 })
 test('source tampering fails before import; exact Unicode and whitespace roundtrip', () => {
   assert.throws(() => makePlan(Buffer.concat([source, Buffer.from(' ')])), /SOURCE_HASH/)
