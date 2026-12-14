@@ -45,16 +45,30 @@ _ocw_tmp_signal() {
 }
 
 ocw_job_tmp_init() {
-  local name=${1-} created identity previous
+  local name=${1-} created identity previous parent canonical suffix
   [[ "$name" =~ ^[A-Za-z0-9_-]{1,80}$ && -z ${_OCW_TMP_PATH+x} ]] || {
     echo 'ocw_job_tmp: invalid name or already initialized' >&2
     return 2
   }
-  created=$(mktemp -d "/tmp/${name}-XXXXXX") || return 1
+  # Respect an incoming TMPDIR (default /tmp); never assume a historical path.
+  # Resolve it to an existing canonical parent before allocation so the guard
+  # prefix is a literal path, even when TMPDIR contains symlinks or spaces.
+  parent=${TMPDIR:-/tmp}
+  [[ -n "$parent" && -d "$parent" ]] || {
+    echo 'ocw_job_tmp: missing or unsafe TMPDIR parent' >&2
+    return 2
+  }
+  canonical=$(cd -- "$parent" 2>/dev/null && pwd -P) || return 1
+  [[ -n "$canonical" && -d "$canonical" && ! -L "$canonical" ]] || return 1
+  [[ "$canonical" == / ]] && canonical=  # avoid a doubled slash in the prefix
+  created=$(mktemp -d "$canonical/${name}-XXXXXX") || return 1
   # Never remove an unexpected allocator result, even on initialization failure.
-  [[ "$created" =~ ^/tmp/"$name"-[A-Za-z0-9]{6}$ && -d "$created" && ! -L "$created" ]] || return 1
+  suffix=${created##*/}
+  [[ "$created" == "$canonical/"* && "$created" == "$canonical/${name}-"* &&
+     "$suffix" =~ ^"$name"-[A-Za-z0-9]{6}$ && -d "$created" &&
+     ! -L "$created" ]] || return 1
   identity=$(stat -c '%d:%i' -- "$created") || return 1
-  readonly _OCW_TMP_PATH="$created" _OCW_TMP_PREFIX="/tmp/${name}-" _OCW_TMP_ID="$identity"
+  readonly _OCW_TMP_PATH="$created" _OCW_TMP_PREFIX="$canonical/${name}-" _OCW_TMP_ID="$identity"
   export JOB_TMP="$created" TMPDIR="$created"
   previous=$(trap -p EXIT)
   previous=${previous% EXIT}

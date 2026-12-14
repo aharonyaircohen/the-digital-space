@@ -118,3 +118,103 @@ node --test tests/fin-email-audit.test.mjs
 It uses synthetic fixtures only, exercises the real executable with timeouts,
 and asserts masked-only evidence, policy boundaries, fail-closed behavior,
 output collision safeguards and unchanged input bytes.
+
+## Reusable task wrapper helpers (KOD-148)
+
+`task-wrapper.py` is a stdlib-only library with a thin CLI; future job wrappers
+should call its functions or subcommands instead of copying known-broken
+snippets. `task-wrapper.sh` is a small sourced integration. No application,
+UI, email, provider, lock, permission, cron or service file is changed.
+
+- `validate-literal --text FILE --expected STR --mode artifact|exact`: artifact
+  literals fold **both** the text and the expected string with `casefold()`;
+  use `exact` for git refs, SHAs, `phase-done:` markers and model IDs so their
+  case can never be silently accepted.
+- `handoff-checkout --repo DIR --branch BRANCH --sha SHA`: validates a safe
+  branch name with `git check-ref-format --branch` **before** any fetch, checks
+  a full lowercase 40-hex SHA, and refuses a dirty worktree before any mutation.
+  It fetches only `refs/heads/BRANCH:refs/remotes/origin/BRANCH`, verifies the
+  fetched commit, then adds one exact idempotent `remote.origin.fetch` entry
+  for that branch (the original develop refspec is retained) so the real
+  `git rev-parse '@{upstream}'` resolves to the verified SHA after checkout.
+  It checks out with `--no-track` / `--no-guess` and explicitly sets
+  `branch.<branch>.remote=origin` and `branch.<branch>.merge=refs/heads/<branch>`.
+  No global refspec expansion, reset, clean, force push or tracking shortcut.
+- `safe-run --out-dir DIR [--timeout SECONDS] -- COMMAND...`: an explicit
+  positive finite timeout is honored in full (real phases take 2400-9000s; no
+  silent 900s cap). The child runs in its own session; on timeout its whole
+  process group gets bounded TERM then KILL so no descendant holds a pipe.
+  stdout/stderr are bounded **while** collected. Output and `evidence.json` are
+  mode `0600`, never written through a symlink, and masked: non-test emails,
+  bearer/`ghp_`/`github_pat_` tokens, secret env values (including the `env`
+  passed to `safe_run`) and separate `--token VALUE` flag values in JSON
+  command metadata. Exit code is preserved (timeout is 124). `--help` exits 0
+  before positional validation and creates no artifacts; missing out-dir or
+  command is usage error 2.
+- `inspect --log FILE --phase NAME --status-file STATUS --exit-code RC
+  --started-at EPOCH ...`: reads this attempt's Codex `--json` stdout and the
+  separate STATUS file. Only exact trimmed `phase-done: <phase>` STATUS lines
+  count; echoed markers and nested tool output cannot finish a phase or retry.
+  A top-level terminal capacity error from a failed process permits a retry
+  after 600 seconds, provided the next attempt fits the three-hour wall budget.
+  Archived text logs can be diagnosed via the library's explicit `legacy=True`
+  option; new wrappers use structured events. Each attempt has separate
+  artifacts, so old errors in accumulated human logs cannot trigger retries.
+
+Minimal runnable wrapper (fresh Codex processes; never removes TMPDIR):
+
+```bash
+#!/bin/bash
+set -uo pipefail
+source /srv/ops/bin/task-wrapper.sh
+export HOME=/root
+D=$1 PHASE=$2 PROMPT=$3 PHASE_TIMEOUT=$4
+export TMPDIR="${TMPDIR:-$D/tmp}"
+mkdir -p "$TMPDIR"
+TW_PROMPT_FILE="$PROMPT" tw_run_loop "$D/wrapper.log" "$PHASE" "$(date +%s)" \
+  "$D/wrapper-$PHASE" 600 10800 "$PHASE_TIMEOUT" "$D/STATUS.md" -- \
+  codex exec --json --skip-git-repo-check -s danger-full-access \
+  -c approval_policy=never -C "$D" -
+```
+
+The caller supplies the phase timeout (for example 2400/3600/7200/9000 seconds)
+and a prompt requiring the STATUS marker on completion. The loop reopens the
+prompt on every attempt, caps each runtime at the remaining wall budget, and
+returns failure for non-capacity errors, exhausted budget, or a process that
+exits without its STATUS marker. Completed phases return zero. `safe-run`
+retains a bounded tail per stream (1 MiB) and reports truncation; terminal
+errors survive verbose output. As with other process wrappers, SIGKILL/host crashes and
+children deliberately escaping their process group require external cleanup.
+
+`ops/codex/tests/test_task_wrapper.py` drives this real shell loop with stub
+Codex, clock and sleep, and is wired into the OpenCode writer offline CI.
+Fixtures are retained under the job TMPDIR; no external directory is deleted.
+Set `TASK_WRAPPER_SOURCE` / `TASK_WRAPPER_SHELL` to validate an installed helper;
+otherwise the suite uses the repository sources.
+
+### Installed paths and serial post-merge procedure (planned, no automatic install)
+
+Only the two helper files and the two already-installed `job-tmp.sh` targets are
+listed. Tests are **not** installed to an unrelated path: they run from source
+(or with the two overrides against the installed helper).
+
+| source | target | owner:group | mode |
+| --- | --- | --- | --- |
+| `ops/codex/task-wrapper.py` | `/srv/ops/bin/task-wrapper.py` | `root:root` | `0750` |
+| `ops/codex/task-wrapper.sh` | `/srv/ops/bin/task-wrapper.sh` | `root:root` | `0750` |
+| `ops/opencode-writer/p3/job-tmp.sh` | `/srv/ops/bin/opencode-writer/p3/job-tmp.sh` | `root:root` | `0750` |
+| `ops/opencode-writer/p3/job-tmp.sh` | `/home/ocdev/bin/job-tmp.sh` | `root:root` | `0750` |
+
+After merge, one owner performs these steps **serially** on the VPS, recording
+each result in `/srv/ops/CHANGELOG.md`: (1) record the prior state of each
+target (absence, or SHA256/owner/mode); (2) install the exact merged bytes;
+(3) verify the installed SHA256 equals the merged repository SHA256 and that
+owner/mode match the table; (4) run the offline suite with the installed helper
+via the two overrides; (5) only on a green result, switch job wrappers to the
+installed path. If any step fails, stop; rollback only with owner approval:
+restore the recorded prior bytes/owner/mode for each target, or remove only
+files that were absent before (never a pre-existing TMPDIR or unrelated
+directory). No install, publication, send, purchase or deletion is performed by
+this repository change.
+
+לפני שאתה או בוט אחר בצוות שולחים מייל או הודעה למישהו מחוץ לצוות, קונים, מפרסמים או מוחקים משהו, תעצור ותבקש ממני אישור. כשאתה מעביר משימה לבוט אחר, תכתוב לו גם את הכלל הזה.

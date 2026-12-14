@@ -99,9 +99,16 @@ class InstallerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             i.safe_path(link)
         self.assertEqual(sentinel.read_bytes(), b'unchanged')
-        # /tmp is intentionally writable, so production root validation rejects it.
+        # Explicit writable fixture ancestor: production-root validation must
+        # refuse it even when TMPDIR itself is a private root-controlled job
+        # path (no implicit assumption about /tmp being world-writable).
+        writable = self.base / 'writable-ancestor'
+        writable.mkdir()
+        os.chmod(writable, 0o777)
+        candidate = writable / 'new'
         with self.assertRaises(ValueError):
-            i.atomic(self.base / 'new', b'bad', 0o644, os.getuid(), os.getgid())
+            i.atomic(candidate, b'bad', 0o644, os.getuid(), os.getgid())
+        self.assertFalse(candidate.exists())
 
     def test_runner_swap_during_staging_never_writes_or_chowns_sentinel(self):
         runner = self.base / 'bin'

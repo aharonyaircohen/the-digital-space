@@ -13,13 +13,17 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -67,6 +71,22 @@ def _load_module(name: str, path: Path):
 mod = _load_module('provision_ripgrep_active', MODULE_PATH)
 prod_mod = mod if KOD_REAL else _load_module(
     'provision_ripgrep_production', PRODUCTION_MODULE_PATH)
+
+
+def unprivileged_identity():
+    """An identity that is never root: nobody when root, else the runner.
+
+    CI may have no ocdev account; a non-root runner is already unprivileged and
+    cannot setuid, so its own uid/gid are used without demotion.
+    """
+    import pwd
+    if os.geteuid() == 0:
+        try:
+            account = pwd.getpwnam('nobody')
+            return account.pw_uid, account.pw_gid
+        except KeyError:
+            return 65534, 65534
+    return os.geteuid(), os.getegid()
 
 
 def pinned_binary() -> bytes:
@@ -538,9 +558,14 @@ class Interleavings(Fixture):
 
     @unittest.skipUnless(os.geteuid() == 0, 'requires root for real uid boundary')
     def test_root_private_stage_resists_cache_owner(self):
+        import grp
         import pwd
-        uid = pwd.getpwnam('ocdev').pw_uid
-        gid = pwd.getpwnam('ocdev').pw_gid
+        uid, gid = unprivileged_identity()
+        # Provision's default owner is 'ocdev', which need not exist on CI.
+        # Pass the fixture owner explicitly so the published target is owned
+        # by the hostile cache owner, while staging stays root-owned/private.
+        account = pwd.getpwuid(uid)
+        group = grp.getgrgid(gid).gr_name
         self.root.chmod(0o755)
         os.chown(self.cache, uid, gid)
         stage = mod._stage_binary
@@ -570,32 +595,126 @@ else: raise AssertionError('trusted staging parent accessible')
                            preexec_fn=demote, check=True)
             return fd, name
         kwargs = self.base_kwargs()
-        kwargs['do_chown'] = True
+        kwargs.update(do_chown=True, owner=account.pw_name, group=group)
         with mock.patch.object(mod, '_stage_binary', attack):
             mod.provision(**kwargs)
         self.assertEqual(sha256(self.target.read_bytes()), PINNED_BINARY_SHA)
         self.assertEqual((self.target.stat().st_uid, self.target.stat().st_gid), (uid, gid))
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o755)
 
-    @unittest.skipUnless(os.geteuid() == 0, 'requires root to launch unprivileged scratch')
     def test_real_unprivileged_scratch(self):
-        import pwd
-        account = pwd.getpwnam('ocdev')
-        self.root.chmod(0o755)
-        self.archive.chmod(0o644)
-        os.chown(self.cache, account.pw_uid, account.pw_gid)
-        os.chown(self.backups, account.pw_uid, account.pw_gid)
-        def demote():
-            os.setgroups([])
-            os.setgid(account.pw_gid)
-            os.setuid(account.pw_uid)
-        scratch_module = self.root / 'provision-ripgrep.py'
-        shutil.copyfile(MODULE_PATH, scratch_module)
-        subprocess.run([sys.executable, str(scratch_module), '--archive', str(self.archive),
-                        '--target', str(self.target), '--backup-dir', str(self.backups)],
-                       preexec_fn=demote, capture_output=True, check=True)
-        self.assertEqual(self.target.stat().st_uid, account.pw_uid)
-        self.assertEqual(sha256(self.target.read_bytes()), PINNED_BINARY_SHA)
+        """Run the unmodified provisioner guard as a real non-root identity.
+
+        Root builds a chroot fixture while still root, calls the already
+        imported module from the demoted child, and reports the result through
+        a pipe with a bounded wait. Non-root runners are already unprivileged
+        and use a normal subprocess with relative paths inside the fixture.
+        No production guard is patched and no pre-existing parent is chmodded.
+        """
+        uid, gid = unprivileged_identity()
+        runner_is_root = os.geteuid() == 0
+        private = self.root / 'private'           # mode 0700, runner-owned
+        private.mkdir(mode=0o700)
+        fixture = private / 'chroot'              # becomes '/' in the child
+        fixture.mkdir(mode=0o755)
+        archive = fixture / 'ripgrep.tar.gz'
+        shutil.copyfile(ACTIVE_ARCHIVE, archive)
+        cache = fixture / 'cache-bin'
+        cache.mkdir(mode=0o755)
+        backups = fixture / 'backups'
+        backups.mkdir(mode=0o700)
+        target = cache / 'rg'
+        module = fixture / 'provision.py'
+        shutil.copyfile(MODULE_PATH, module)
+        module.chmod(0o755)
+        # Negative control: a mode-000 file is unreadable even by its owner.
+        secret = fixture / 'unreadable'
+        secret.write_bytes(b'never-read')
+        secret.chmod(0o000)
+        for path in (fixture, archive, cache, backups, module, secret):
+            os.chown(path, uid, gid)
+
+        if not runner_is_root:
+            with self.assertRaises(PermissionError):
+                secret.read_bytes()
+            result = subprocess.run(
+                [sys.executable, module.name, '--archive', archive.name,
+                 '--target', str(Path(cache.name) / target.name),
+                 '--backup-dir', backups.name, '--no-chown'],
+                cwd=fixture, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(target.stat().st_uid, uid)
+            self.assertEqual(sha256(target.read_bytes()), PINNED_BINARY_SHA)
+            return
+
+        read_fd, write_fd = os.pipe()
+        pid = os.fork()
+        if pid == 0:                             # child: root until demotion
+            os.close(read_fd)
+            try:
+                os.chroot(fixture)
+                os.chdir('/')
+                os.setgroups([])
+                os.setgid(gid)
+                os.setuid(uid)
+                if os.geteuid() != uid or os.geteuid() == 0:
+                    raise AssertionError('child is not unprivileged')
+                try:
+                    with open('/unreadable', 'rb'):
+                        pass
+                except PermissionError:
+                    pass
+                else:
+                    raise AssertionError('mode-000 fixture was readable')
+                outcome = mod.provision(archive=Path('/ripgrep.tar.gz'),
+                                        target=Path('/cache-bin/rg'),
+                                        backup_dir=Path('/backups'),
+                                        do_chown=False)
+                info = os.stat('/cache-bin/rg')
+                payload = dict(action=outcome.action, uid=info.st_uid,
+                               gid=info.st_gid,
+                               sha=sha256(Path('/cache-bin/rg').read_bytes()))
+                os.write(write_fd, json.dumps(payload).encode('utf-8'))
+                os.close(write_fd)
+                os._exit(0)
+            except BaseException as exc:         # report through the pipe
+                try:
+                    os.write(write_fd, json.dumps({'error': repr(exc)}).encode())
+                except OSError:
+                    pass
+                os.close(write_fd)
+                os._exit(1)
+
+        os.close(write_fd)
+        data = b''
+        deadline = time.monotonic() + 20
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                    self.fail('unprivileged child exceeded bounded wait')
+                ready, _, _ = select.select([read_fd], [], [], min(remaining, 0.5))
+                if not ready:
+                    continue
+                chunk = os.read(read_fd, 4096)
+                if not chunk:
+                    break
+                data += chunk
+        finally:
+            os.close(read_fd)
+        _, status = os.waitpid(pid, 0)
+        payload = json.loads(data)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0, payload)
+        self.assertNotIn('error', payload, payload)
+        self.assertEqual(payload['action'], 'installed')
+        self.assertEqual(payload['uid'], uid)
+        self.assertEqual(payload['gid'], gid)
+        self.assertNotEqual(payload['uid'], 0)
+        self.assertEqual(payload['sha'], PINNED_BINARY_SHA)
+        self.assertEqual(target.stat().st_uid, uid)
+        self.assertEqual(sha256(target.read_bytes()), PINNED_BINARY_SHA)
 
 
 if __name__ == '__main__':
