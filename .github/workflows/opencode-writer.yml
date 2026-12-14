@@ -20,16 +20,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Shell syntax
-        run: bash -n ops/opencode-writer/install.sh ops/opencode-writer/ocdev-writer ops/opencode-writer/p3/root-probe.sh
+        run: bash -n ops/opencode-writer/install.sh ops/opencode-writer/ocdev-writer ops/opencode-writer/p3/root-probe.sh ops/codex/task-wrapper.sh
       - name: Maintained offline suites (stdlib, local Bash stubs)
         run: |
           python3 ops/opencode-writer/tests/test_job_tmp.py
           python3 ops/opencode-writer/tests/test_patch_preservation.py
           python3 ops/opencode-writer/tests/test_ripgrep.py
           python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
+          python3 ops/codex/tests/test_task_wrapper.py
       - name: P3 offline suites as root
         run: |
-          sudo env PYTHONDONTWRITEBYTECODE=1 python3 ops/opencode-writer/tests/test_job_tmp.py
+          sudo env PYTHONDONTWRITEBYTECODE=1 TMPDIR="${TMPDIR:-/tmp}" python3 ops/opencode-writer/tests/test_job_tmp.py
+          sudo env PYTHONDONTWRITEBYTECODE=1 TMPDIR="${TMPDIR:-/tmp}" python3 ops/opencode-writer/tests/test_ripgrep.py
           sudo env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/opencode-writer/tests -p 'test_p3_*.py' -v
       - name: Existing VPS packaging harness against source
         run: |

@@ -18,7 +18,10 @@ HELPER = SOURCE / 'p3/job-tmp.sh'
 
 class JobTmpTests(unittest.TestCase):
     def setUp(self):
-        self.ws = Path(tempfile.mkdtemp(prefix='job-tmp-test-'))
+        # Keep fixtures on the same filesystem as the incoming TMPDIR: a
+        # cross-device mv would copy and change the captured device/inode.
+        parent = os.environ.get('TMPDIR') or tempfile.gettempdir()
+        self.ws = Path(tempfile.mkdtemp(prefix='job-tmp-test-', dir=parent))
 
     def shell(self, body, before=''):
         return subprocess.run(['bash', '-euc', before + '\nsource "$HELPER"\n' + body],
@@ -78,9 +81,12 @@ JOB_TMP=$owned
         self.assertEqual((self.ws / 'other/sentinel').read_text(), 'keep')
 
     def test_symlink_and_replaced_directory_refused(self):
+        # WS and JOB_TMP share a filesystem (see setUp), so mv preserves the
+        # captured inode; this is not a /tmp vs /root cross-device copy.
         result = self.shell('''
 ocw_job_tmp_init jobtmp-replace
 owned=$JOB_TMP
+before=$(stat -c '%d:%i' -- "$owned")
 mv "$owned" "$WS/original"
 mkdir "$owned"
 printf keep > "$owned/sentinel"
@@ -90,12 +96,59 @@ ln -s "$WS/replacement" "$owned"
 if _ocw_tmp_remove "$owned"; then exit 91; fi
 mv "$owned" "$WS/link"
 mv "$WS/original" "$owned"
+test "$(stat -c '%d:%i' -- "$owned")" = "$before"
 printf '%s' "$owned" > "$WS/path"
 ''')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.ws / 'replacement/sentinel').read_text(), 'keep')
         self.assertTrue((self.ws / 'link').is_symlink())
         self.assertFalse(Path((self.ws / 'path').read_text()).exists())
+
+    def test_incoming_tmpdir_with_spaces_and_nested_wrapper(self):
+        result = self.shell('''
+mkdir -p "$WS/with space/inner"
+export TMPDIR="$WS/with space/inner"
+ocw_job_tmp_init jobtmp-space
+printf '%s' "$JOB_TMP" > "$WS/path"
+case "$JOB_TMP" in
+  "$WS/with space/inner/jobtmp-space-"??????) ;;
+  *) exit 90;;
+esac
+python3 -c 'import tempfile,os; assert tempfile.mkdtemp().startswith(os.environ["TMPDIR"]+"/")'
+bash -euc 'source "$HELPER"; ocw_job_tmp_init jobtmp-child; printf "%s" "$JOB_TMP" > "$WS/child"'
+test -d "$WS/with space/inner"
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(Path((self.ws / 'path').read_text()).exists())
+        self.assertFalse(Path((self.ws / 'child').read_text()).exists())
+        self.assertTrue((self.ws / 'with space/inner').is_dir())
+
+    def test_canonical_existing_parent_from_symlink_tmpdir(self):
+        result = self.shell('''
+mkdir -p "$WS/real-parent"
+ln -s "$WS/real-parent" "$WS/link-parent"
+export TMPDIR="$WS/link-parent"
+ocw_job_tmp_init jobtmp-canon
+printf '%s' "$JOB_TMP" > "$WS/path"
+case "$JOB_TMP" in
+  "$WS/real-parent/jobtmp-canon-"??????) ;;
+  *) exit 90;;
+esac
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(Path((self.ws / 'path').read_text()).exists())
+
+    def test_missing_or_invalid_parent_refused_before_allocation(self):
+        printf_file = self.ws / 'not-a-dir'
+        printf_file.write_text('x')
+        result = self.shell('''
+ln -s "$WS/missing" "$WS/dangling"
+for parent in "$WS/missing" "$WS/not-a-dir" "$WS/dangling"; do
+  if TMPDIR="$parent" ocw_job_tmp_init jobtmp-parent; then exit 90; fi
+done
+test ! -e "$WS/missing"
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_failed_or_unexpected_allocator_never_deletes(self):
         for allocator in ('return 1', 'printf "%s" "$WS/other"'):
