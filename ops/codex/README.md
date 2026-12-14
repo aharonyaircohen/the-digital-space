@@ -202,17 +202,21 @@ listed. Tests are **not** installed to an unrelated path: they run from source
 | --- | --- | --- | --- |
 | `ops/codex/task-wrapper.py` | `/srv/ops/bin/task-wrapper.py` | `root:root` | `0750` |
 | `ops/codex/task-wrapper.sh` | `/srv/ops/bin/task-wrapper.sh` | `root:root` | `0750` |
-| `ops/opencode-writer/p3/job-tmp.sh` | `/srv/ops/bin/opencode-writer/p3/job-tmp.sh` | `root:root` | `0750` |
-| `ops/opencode-writer/p3/job-tmp.sh` | `/home/ocdev/bin/job-tmp.sh` | `root:root` | `0750` |
+| `ops/opencode-writer/p3/job-tmp.sh` | `/srv/ops/bin/opencode-writer/p3/job-tmp.sh` | `root:root` | `0755` |
+| `ops/opencode-writer/p3/job-tmp.sh` | `/home/ocdev/bin/job-tmp.sh` | `ocdev:ocdev` | `0755` |
 
 After merge, one owner performs these steps **serially** on the VPS, recording
 each result in `/srv/ops/CHANGELOG.md`: (1) record the prior state of each
-target (absence, or SHA256/owner/mode); (2) install the exact merged bytes;
-(3) verify the installed SHA256 equals the merged repository SHA256 and that
+target (absence, or SHA256/owner/mode), save its prior bytes for rollback and
+verify the target still matches that snapshot immediately before changing it;
+(2) stage the exact merged bytes in the job directory and verify their diff/hash
+against the reviewed source, then install one target; (3) verify its installed
+SHA256 equals the merged repository SHA256 and that
 owner/mode match the table; (4) run the offline suite with the installed helper
-via the two overrides; (5) only on a green result, switch job wrappers to the
-installed path. If any step fails, stop; rollback only with owner approval:
-restore the recorded prior bytes/owner/mode for each target, or remove only
+via the two overrides, and smoke-test each job-tmp target by sourcing that
+exact file; stop on failure before installing the next target; (5) only on green
+results, switch future job wrappers to the installed path. If any step fails, stop; rollback only with owner approval:
+restore the saved prior bytes after verifying their recorded hash/owner/mode, or remove only
 files that were absent before (never a pre-existing TMPDIR or unrelated
 directory). No install, publication, send, purchase or deletion is performed by
 this repository change.

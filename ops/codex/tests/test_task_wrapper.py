@@ -555,6 +555,17 @@ esac
         with self.assertRaises(ProcessLookupError):
             os.kill(child, 0)
 
+    def test_install_contract_keeps_ocdev_tmp_helper_readable(self):
+        rows = {}
+        for line in (SOURCES / 'README.md').read_text().splitlines():
+            columns = [part.strip().strip('`') for part in line.split('|')]
+            if len(columns) == 6 and columns[2].startswith('/'):
+                rows[columns[2]] = tuple(columns[3:5])
+        self.assertEqual(rows['/srv/ops/bin/opencode-writer/p3/job-tmp.sh'],
+                         ('root:root', '0755'))
+        self.assertEqual(rows['/home/ocdev/bin/job-tmp.sh'],
+                         ('ocdev:ocdev', '0755'))
+
     def test_decision_field_prints_json_booleans(self):
         result = subprocess.run(
             ['bash', '-euc', 'source "$SHELL"; '
