@@ -234,12 +234,21 @@ const faviconBytes = new Uint8Array(await favicon.arrayBuffer())
 assert.ok(faviconBytes.length > 0, 'favicon body is not empty')
 assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.microsoft\.icon|png)/)
 
-// Guest GET / with manual redirect following (same pattern as other smoke redirect checks)
-const guestResponse = await fetch(root + '/', { redirect: 'manual' })
-assert.ok(guestResponse.status >= 300 && guestResponse.status < 400, 'guest home redirects: expected 3xx, got ' + guestResponse.status)
-const location = guestResponse.headers.get('location')
-const guestLoc = new URL(location ?? 'http://local.invalid', 'http://local.invalid')
-assert.equal(guestLoc.pathname, '/courses/masa-banishima', 'guest redirect to course')
+// The portal home now serves public navigation instead of redirecting guests.
+for (const [path, title] of [
+  ['/', 'המרחב הדיגיטלי'], ['/water', 'מים'], ['/systems', 'מערכות'],
+  ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
+]) {
+  const response = await fetch(root + path, { redirect: 'manual' })
+  assert.equal(response.status, 200, path + ' serves a public page')
+  const html = await response.text()
+  assert.ok(html.includes(title), path + ' page title')
+  for (const href of ['/courses/masa-banishima', '/water', '/systems']) {
+    assert.ok(html.includes('href="' + href + '"'), path + ' site navigation ' + href)
+  }
+  if (path === '/water') assert.ok(html.includes('בקרוב'))
+  if (path === '/systems') assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
+}
 
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)
