@@ -197,3 +197,31 @@ Interrupted diagnostic retention is retryable: recovery creates an exclusive
 `attempt-<stamp>-diagnostics-retryN` directory when a prior root-owned regular
 diagnostic directory exists. Existing evidence is retained. Symlinked,
 non-owned or mounted destinations refuse cleanup.
+
+During backup quiescence, reporting-channel uses the existing sender's
+`--backup-ping` mode. It loads only the reporting ping configuration and reuses
+`ping_healthchecks`; normal runs retain the Codex and deep-health checks.
+A synchronous success ping must succeed before its timer is stopped. The
+workflow then drains any already-running sender and sends another success ping
+to supersede an in-flight failure before other services stop.
+
+An in-process thread repeats the ping every 600 seconds, retrying failed
+deliveries every 60 seconds. Each invocation is bounded to 25 seconds, closes
+inherited file descriptors (including the packaging lock), and discards output.
+It takes no locks and writes no per-ping state or logs. Early service recovery
+defers reporting-channel restoration and keeps crash recovery pending. The
+helper therefore continues through final archive packaging and failure cleanup.
+The worker's `finally` performs full recovery, joining the helper before
+restoring reporting-channel; nested cleanup joins it even if recovery raises.
+On forced termination, the existing service `KillMode=control-group`
+and `ExecStopPost` recovery kill the worker's threads/children and restore timers.
+No additional timer, unit, Healthchecks setting, or backup-pull check is changed.
+
+Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/vps-backup-workflow
+-p test_reporting_channel.py`. The tests simulate 70 minutes, including 20-second
+deliveries and one transport failure: maximum successful-ping gap is 700 seconds
+against 900-second grace (620 seconds with healthy delivery). Real shortened
+worker fixtures exercise success, failure, runner timeout, and recovery failure
+without starting a backup or accessing secrets/network. Sustained network failure,
+live Healthchecks status, and a complete live backup/service timeout remain
+operational verification items. Fixture evidence is retained under `TMPDIR`.

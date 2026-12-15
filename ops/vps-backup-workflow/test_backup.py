@@ -944,7 +944,7 @@ class PackagingLockTests(unittest.TestCase):
                 exec(compile(ast.Module(body.finalbody,[]),'finally','exec'),ns);self.assertTrue(handle.closed)
         release=next(i for i,n in enumerate(body.body) if 'release_packaging_lock(' in ast.unparse(n))
         archive_loop=next(i for i,n in enumerate(body.body) if isinstance(n,ast.For) and ast.unparse(n.target)=='root' and 'archive=stage' in ast.unparse(n).replace(' ',''))
-        recovery=next(i for i,n in enumerate(body.body) if 'recovery = recover()' in ast.unparse(n))
+        recovery=next(i for i,n in enumerate(body.body) if 'recovery = recover(' in ast.unparse(n))
         self.assertLess(archive_loop,release);self.assertLess(release,recovery)
 
 class RebuildableExclusionTests(unittest.TestCase):

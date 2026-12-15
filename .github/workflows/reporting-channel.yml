@@ -1,0 +1,25 @@
+name: Reporting channel regression
+on:
+  pull_request:
+    paths:
+      - 'ops/vps-backup-workflow/**'
+      - '.github/workflows/reporting-channel.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'ops/vps-backup-workflow/**'
+      - '.github/workflows/reporting-channel.yml'
+permissions:
+  contents: read
+jobs:
+  reporting-channel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Simulate reporting pings and worker lifecycle
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m unittest discover -s ops/vps-backup-workflow -p test_reporting_channel.py
