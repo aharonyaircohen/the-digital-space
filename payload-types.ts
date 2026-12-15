@@ -248,6 +248,7 @@ export interface SiteSystem {
   title: string;
   slug: string;
   description?: string | null;
+  article?: string | null;
   image?: string | null;
   imageAlt?: string | null;
   href?: string | null;
@@ -1135,6 +1136,7 @@ export interface SiteSystemsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   description?: T;
+  article?: T;
   image?: T;
   imageAlt?: T;
   href?: T;

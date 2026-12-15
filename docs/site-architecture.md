@@ -23,3 +23,12 @@ Explicit existing application routes take precedence over a DB content catch-all
 ## Delivery and safety
 
 First PR: content models, additive migrations, admin lifecycle and validation. Review CLEAN, pass CI/gate, merge to develop and deploy staging before the next PR. Second PR: renderer, DB menu, single staging-only seed, home/water content and route/visual QA. Add meaningful lifecycle/access/route tests and QA-runner steps. Migrations never update course, user or enrollment rows. Seed only newly owned content documents, never overwrite editor changes. Production/main, email delivery, protected courses/users and existing enrollments are outside this work.
+
+The manual system article is stored in `SiteSystems.article` and uses the same
+native versioned draft/publish lifecycle. Its narrow Markdown parser renders
+headings, paragraphs, ordered/unordered lists and validated HTTPS links through
+React; editor HTML is never executed. The single site seed imports the original
+source only for initial content and fills a missing published manual body while
+preserving nonempty edits and pending drafts. The public route reads published
+System data and metadata; it has no file-content fallback. The existing journey
+body stays frozen until the legacy restricted-copy conflict is resolved.

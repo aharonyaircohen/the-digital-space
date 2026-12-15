@@ -1,4 +1,5 @@
 import {APIError, type Access, type CollectionConfig, type Field, type TextField, type TextareaField} from 'payload'
+import {validManualArticle} from '../content/manual-system.ts'
 import {hasForbiddenCopy, sectionTypes, validPagePath, validPublicImage, validSiteLink} from './validation.ts'
 
 export const siteAdmin: Access = ({req}) => req.user?.role === 'admin' && !req.user.disabled
@@ -59,7 +60,7 @@ export const SiteSystems: CollectionConfig = {
   admin: {useAsTitle: 'title'}, versions: {drafts: true, maxPerDoc: 30}, access, hooks: copyHook,
   fields: [text('title', true), {name: 'slug', type: 'text', required: true, unique: true,
     validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : 'Use a Latin slug.'},
-    {name: 'description', type: 'textarea'}, image, text('imageAlt'), link('href'), seo,
+    {name: 'description', type: 'textarea'}, {name: 'article', type: 'textarea', validate: validManualArticle}, image, text('imageAlt'), link('href'), seo,
   ],
 }
 

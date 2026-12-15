@@ -1035,3 +1035,13 @@ loopback fixtures only, `CATALOG_PROOF_TOKEN` can point to a synthetic learner J
 file to verify catalog→הקורסים שלי→catalog. It never prints that token.
 Catalog display is independent of Course publication; hidden/unset entries are
 excluded. See `docs/course-catalog.md`. Never run the local Course fixture against staging.
+
+### CMS System article
+
+`system-article.cjs` compares the manual body and its nine source URLs verbatim
+at375/1280 and checks overflow. Set `SITE_BASE_URL`, `SITE_SOURCE`, `SITE_SHOTS`,
+`PLAYWRIGHT_CORE` and the established browser path. Staging permits reads only.
+On an owned loopback proof only, `SYSTEM_ARTICLE_CREDENTIALS` may point to a
+synthetic `@example.invalid` admin login JSON. That mode edits the native article
+textarea, saves a draft and proves public isolation, publishes and proves the
+visible revision, then restores the owned fixture. It never writes to staging.
