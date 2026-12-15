@@ -1045,3 +1045,17 @@ On an owned loopback proof only, `SYSTEM_ARTICLE_CREDENTIALS` may point to a
 synthetic `@example.invalid` admin login JSON. That mode edits the native article
 textarea, saves a draft and proves public isolation, publishes and proves the
 visible revision, then restores the owned fixture. It never writes to staging.
+
+### Verbatim CMS journey
+
+`journey-cms.cjs` checks `/courses/masa-banishima` at 375/390/1280 in both
+ themes: exact raw DOM text, links and accessible labels against a retained
+legacy live baseline, zero serious/critical axe issues, overflow, FAQ keyboard
+activation and the details anchor. It never writes to staging. Set
+`SITE_BASE_URL`, `SITE_SHOTS`, absolute `JOURNEY_BASELINE`, `PLAYWRIGHT_CORE`,
+`PLAYWRIGHT_BROWSERS_PATH` and `AXE_PATH`. Capture the legacy baseline before
+deployment with `--baseline`; subsequent runs require that file and compare
+without whitespace/Unicode normalization. Public guide names are masked in
+screenshots. Unit tests independently compare complete rendered legacy/CMS HTML
+in all 16 flag branches; the CI-owned DB proof checks native draft/publish and
+permissions. No email, registration or protected Course mutations are needed.

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const pages = [
-  '../app/(landing)/courses/masa-banishima/page.tsx',
+  '../app/(landing)/courses/masa-banishima/body.tsx',
   '../app/(landing)/courses/masa-banishima/consent/page.tsx',
   '../app/(landing)/courses/masa-banishima/welcome/page.tsx',
 ]

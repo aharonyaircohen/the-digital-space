@@ -35,3 +35,9 @@ export const loadSiteSystem = cache(async (slug: string) => {
   return (await payload.find({collection: 'site-systems', overrideAccess: false, draft: false, depth: 0,
     limit: 1, where: {slug: {equals: slug}}})).docs[0] ?? null
 })
+
+export const loadSiteJourney = cache(async (slug: string) => {
+  const payload = await sitePayload()
+  return (await payload.find({collection: 'site-journeys', overrideAccess: false, draft: false,
+    depth: 0, limit: 1, where: {slug: {equals: slug}}})).docs[0] ?? null
+})

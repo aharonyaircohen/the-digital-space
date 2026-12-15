@@ -1,10 +1,11 @@
+import {journeySource} from './journey-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
+const page = journeySource()
 const landingNav = read('../app/(landing)/courses/masa-banishima/_components/LandingNav.tsx')
 const designCss = read('../public/courses/masa-banishima/design.css')
 

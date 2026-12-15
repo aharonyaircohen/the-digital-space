@@ -1,3 +1,4 @@
+import {proveJourneyCMS} from './journey-cms-db'
 import {getPayload} from 'payload'
 import config from '../payload.config'
 import {seedSite} from '../site/seed'
@@ -19,6 +20,8 @@ try {
  for(let id=1;id<=4;id++)await payload.create({collection:'courses',data:{title:'Protected draft fixture '+id,state:'draft',format:'document'}})
  const snapshot=async()=>JSON.stringify((await payload.db.pool.query('SELECT id,to_jsonb(c) AS data FROM courses c WHERE id <= 4 ORDER BY id')).rows)
  const original=await snapshot()
+ const admin=await payload.create({collection:'users',data:{email:'catalog-admin@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'admin',disabled:false,testUser:true}})
+ await proveJourneyCMS(payload,admin)
  await seedSite(payload,true)
  const seeded=JSON.stringify((await payload.find({collection:'courses',pagination:false})).docs)
  await seedSite(payload,true)
@@ -51,7 +54,6 @@ try {
  assert.equal((await payload.findByID({collection:'site-systems',id:system.id,draft:true})).article,'Pending body')
  assert.equal((await payload.findByID({collection:'site-systems',id:system.id,draft:false})).article,'Editor-owned body')
  await payload.update({collection:'site-systems',id:system.id,data:{article,_status:'published'}})
- await payload.create({collection:'users',data:{email:'catalog-admin@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'admin',disabled:false,testUser:true}})
  await payload.create({collection:'users',data:{email:'catalog-learner@example.invalid',name:'Catalog fixture learner',phone:'0501234567',notes:'CATALOG_PRIVATE_NAV_SENTINEL',password:process.env.PROOF_ADMIN_PASSWORD,role:'learner',disabled:false,testUser:true}})
  const login=await payload.login({collection:'users',data:{email:'catalog-learner@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD!}})
  if(process.env.CATALOG_PROOF_TOKEN)writeFileSync(process.env.CATALOG_PROOF_TOKEN,login.token!,{mode:0o600})

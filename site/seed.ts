@@ -1,3 +1,4 @@
+import {seedJourney} from './journey.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
 import {parseManual} from '../content/manual-system.ts'
 import manualSource from '../content/manual-ro-vortex.json' with {type: 'json'}
@@ -106,6 +107,7 @@ export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
 export async function seedSite(payload: Payload, localProof = false) {
   if (appEnvironment() !== 'staging' && !(localProof && appEnvironment() === 'local'
     && new URL(process.env.DATABASE_URL || '').hostname === '127.0.0.1')) throw new Error('Site seed is staging-only')
+  await seedJourney(payload)
   // Chief-approved catalog-only offerings: create once under stable new slugs.
   // Existing courses, including hidden draft course4, are never updated.
   for (const [index, catalog] of catalogMetadataSeed.entries()) {
