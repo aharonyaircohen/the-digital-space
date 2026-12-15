@@ -51,3 +51,10 @@ test('catalog schema migration adds optional columns and never mutates course ro
  const seed=readFileSync(new URL('../site/seed.ts',import.meta.url),'utf8')
  assert.doesNotMatch(seed,/collection:\s*['"]courses['"]/, 'Seed never writes Course rows')
 })
+
+
+test('public shell passes only projected navigation identity to client header',()=>{
+ const renderer=readFileSync(new URL('../site/renderer.tsx',import.meta.url),'utf8')
+ assert.ok(renderer.includes('user={signedIn ? {name: user.name ?? null, email: user.email} : undefined}'))
+ assert.doesNotMatch(renderer,/user=\{signedIn \? user : undefined\}/)
+})

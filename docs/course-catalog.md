@@ -36,7 +36,9 @@ No Course state/readiness rule is bypassed and no fixture lesson is deployed.
   metadata, empty results without fallback, forbidden-copy enforcement, additive
   migration and absence of Course writes in the site seed.
 - `tests/catalog-preview-fixture.ts` is guarded to explicit `APP_ENV=local` and a
-  loopback database. On a disposable empty DB it proves the migration down/up,
+  loopback database, an explicit `CATALOG_PROOF_DISPOSABLE=kod-courses-owned-empty-db`
+  acknowledgement and empty courses/users/enrollments before any seed or down
+  migration. On that owned disposable DB it proves the migration down/up,
   seed idempotency/no Course writes, and visibility of two owned published
   fixtures while draft Course 4 stays absent. Synthetic lessons only exist in
   this isolated proof to meet the unchanged readiness rule.

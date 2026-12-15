@@ -6,9 +6,11 @@ import {readCatalogEntries} from '../site/catalog'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {up, down} from '../migrations/20261215_200000_course_catalog'
-if(new URL(process.env.DATABASE_URL || '').hostname!=='127.0.0.1' || process.env.APP_ENV!=='local')throw new Error('Loopback proof only')
+if(new URL(process.env.DATABASE_URL || '').hostname!=='127.0.0.1' || process.env.APP_ENV!=='local' || process.env.CATALOG_PROOF_DISPOSABLE!=='kod-courses-owned-empty-db')throw new Error('Loopback proof only')
 const payload=await getPayload({config})
 try {
+ const existing=await payload.db.pool.query('SELECT (SELECT count(*) FROM courses)+(SELECT count(*) FROM users)+(SELECT count(*) FROM enrollments) AS n')
+ assert.equal(Number(existing.rows[0].n),0,'Proof requires empty owned disposable DB before any seed or down migration')
  const snapshot=async()=>JSON.stringify((await payload.db.pool.query('SELECT id,to_jsonb(c) AS data FROM courses c ORDER BY id')).rows)
  const original=await snapshot()
  await seedSite(payload,true)
@@ -19,7 +21,7 @@ try {
  await down({db:payload.db.drizzle} as Parameters<typeof down>[0])
  await up({db:payload.db.drizzle} as Parameters<typeof up>[0])
  await payload.create({collection:'users',data:{email:'catalog-admin@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'admin',disabled:false,testUser:true}})
- await payload.create({collection:'users',data:{email:'catalog-learner@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'learner',disabled:false,testUser:true}})
+ await payload.create({collection:'users',data:{email:'catalog-learner@example.invalid',name:'Catalog fixture learner',phone:'0501234567',notes:'CATALOG_PRIVATE_NAV_SENTINEL',password:process.env.PROOF_ADMIN_PASSWORD,role:'learner',disabled:false,testUser:true}})
  const login=await payload.login({collection:'users',data:{email:'catalog-learner@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD!}})
  if(process.env.CATALOG_PROOF_TOKEN)writeFileSync(process.env.CATALOG_PROOF_TOKEN,login.token!,{mode:0o600})
  const body: Lesson['body']={root:{type:'root',version:1,direction:null,format:'',indent:0,children:[{type:'paragraph',version:1,children:[{type:'text',version:1,text:'Owned local catalog fixture',detail:0,format:0,mode:'normal',style:''}],direction:null,format:'',indent:0}]}}

@@ -119,7 +119,7 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
   const {user} = await readLearnerAuth()
   const signedIn = !!user && !user.disabled
   return <div className="site-content">
-    <SiteHeader wide publicPreview signedIn={signedIn} user={signedIn ? user : undefined}/>
+    <SiteHeader wide publicPreview signedIn={signedIn} user={signedIn ? {name: user.name ?? null, email: user.email} : undefined}/>
     <div className="site-wrap"><ContentMenu menu={menu}/></div>
     <main id="learner-main" tabIndex={-1}>
       {sections.map((section, i) => path === '/courses' && section.type === 'cards' ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
