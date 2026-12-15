@@ -139,7 +139,7 @@ export async function seedSite(payload: Payload, localProof = false) {
       if (menu._status === 'published' && !menu.links.some(link => link.href === '/courses')) {
         const catalogLink = data.links.find(link => link.href === '/courses')!
         await payload.update({collection: 'site-menus', id: menu.id, overrideAccess: true,
-          data: {links: [...menu.links, catalogLink]}})
+          data: {links: [catalogLink, ...menu.links]}})
       }
     }
   }

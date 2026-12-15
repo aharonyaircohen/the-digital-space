@@ -55,7 +55,7 @@ const baselineMode = process.argv.includes('--baseline')
         assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
         assert.equal(await page.locator('html').getAttribute('data-' + theme), '')
         assert.equal(await page.locator('main nav a').count(), 4)
-        assert.deepEqual(await page.locator('main nav a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href'))), ['/courses/masa-banishima', '/water', '/systems', '/courses'])
+        assert.deepEqual(await page.locator('main nav a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href'))), ['/courses', '/courses/masa-banishima', '/water', '/systems'])
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'horizontal overflow')
         if (slug.includes('manual-')) {
           const expected = doc.markdown.trim().split(/\n+/).map(line => textOf(line.replace(/^#{1,2} |^- |^\d+\. /g, '')))
