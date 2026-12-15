@@ -86,6 +86,7 @@ export const SiteJourneys: CollectionConfig = {
   fields: [
     {name: 'slug', type: 'select', required: true, unique: true, options: ['masa-banishima']},
     {name: 'copy', type: 'json', required: true, validate: validJourneyCopy,
-      hooks: {beforeValidate: [({value}) => decodeJourneyCopy(value)]}},
+      // beforeChange also runs for Save draft, which skips validation hooks.
+      hooks: {beforeChange: [({value}) => decodeJourneyCopy(value)]}},
   ],
 }

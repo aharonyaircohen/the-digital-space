@@ -17,7 +17,7 @@ export async function proveJourneyCMS(payload: Payload, admin: User) {
   assert.equal((await publicRead()).totalDocs, 1)
   const edited = {...journeySeedCopy, skipLink: 'Owned editorial draft'}
   await payload.update({collection: 'site-journeys', id: journey.id, user: admin, overrideAccess: false,
-    draft: true, data: {copy: edited, _status: 'draft'}})
+    draft: true, data: {copy: JSON.stringify(edited), _status: 'draft'}})
   await seedJourney(payload)
   assert.deepEqual((await publicRead()).docs[0].copy, journeySeedCopy)
   assert.deepEqual((await payload.findByID({collection: 'site-journeys', id: journey.id, draft: true})).copy, edited)
