@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import time, math
+import time, math, threading
 import os, sys, subprocess as sp, json, pathlib, datetime, fcntl, stat, hashlib, sqlite3, tarfile, shutil, traceback, urllib.request, urllib.error, base64, re, signal, zoneinfo
 BASE=pathlib.Path(os.environ.get('VPS_BACKUP_BASE','/srv/vps-backups')); WF=pathlib.Path(os.environ.get('VPS_BACKUP_WORKFLOW',str(BASE/'workflow'))); STATE=WF/'recovery.json'
 os.umask(0o077)
@@ -10,12 +10,67 @@ def run(args,check=True,**kw):
  if check and r.returncode: raise RuntimeError(f'{args[:3]} exited {r.returncode}: {r.stderr.decode(errors="replace")}')
  return r
 def ctl(args,user=False,check=True): return run(['systemctl']+(['--user'] if user else [])+args,check=check)
+
+REPORTING_TIMER='hc-reporting-channel.timer'
+REPORTING_SCRIPT='/srv/ops/bin/hc-reporting-channel.sh'
+REPORTING_PING_INTERVAL=600
+REPORTING_PING_RETRY=60
+REPORTING_PING_TIMEOUT=25
+_reporting_pinger=None
+
+def _run_ping(script=None,timeout=None):
+    # The sender owns HC env loading; this helper only delivers one bounded ping.
+    script=script or globals().get('REPORTING_SCRIPT','/srv/ops/bin/hc-reporting-channel.sh')
+    timeout=globals().get('REPORTING_PING_TIMEOUT',25) if timeout is None else timeout
+    try:
+        result=sp.run([script,'--backup-ping'],timeout=timeout,close_fds=True,
+                      stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        return result.returncode==0
+    except (sp.TimeoutExpired,OSError):
+        return False
+
+def _ping_loop(stop,interval=None,retry=None,tick=None):
+    interval=globals().get('REPORTING_PING_INTERVAL',600) if interval is None else interval
+    retry=globals().get('REPORTING_PING_RETRY',60) if retry is None else retry
+    tick=tick or globals().get('_run_ping')
+    delay=interval
+    while not stop.wait(delay):
+        # Keep retrying briefly after transport failures; a later success
+        # restores the normal cadence without any disk or journal writes.
+        delay=interval if tick() else retry
+
+def start_reporting_pinger(script=None,interval=None,retry=None,timeout=None,ping=None):
+    stop_reporting_pinger()
+    script=script or globals().get('REPORTING_SCRIPT','/srv/ops/bin/hc-reporting-channel.sh')
+    timeout=globals().get('REPORTING_PING_TIMEOUT',25) if timeout is None else timeout
+    ping=ping or globals().get('_run_ping')
+    def tick():return ping(script,timeout)
+    # Synchronous initial delivery: never stop the reporting timer on failure.
+    if not tick():raise RuntimeError('Initial healthchecks ping failed; backup aborted before timer stop')
+    stop=threading.Event()
+    thread=threading.Thread(target=_ping_loop,args=(stop,interval,retry,tick),
+                            name='hc-reporting-pinger',daemon=False)
+    thread.start()
+    globals()['_reporting_pinger']=(stop,thread)
+    return globals().get('_reporting_pinger')
+
+def stop_reporting_pinger():
+    pinger=globals().get('_reporting_pinger')
+    globals()['_reporting_pinger']=None
+    if pinger is None:return
+    stop,thread=pinger
+    stop.set()
+    if thread is not None and thread is not threading.current_thread():thread.join()
+
 def save(p,obj):
  t=pathlib.Path(str(p)+'.tmp'); t.write_text(json.dumps(obj,indent=2)); t.replace(p)
 def recover():
- if not STATE.exists():return {}
+ if not STATE.exists():
+  stop_reporting_pinger();return {}
  s=json.loads(STATE.read_text()); errors=[]
- if s.get('recovery_complete'):return s
+ if s.get('recovery_complete'):
+  stop_reporting_pinger();return s
+ reporting_timer=globals().get('REPORTING_TIMER','hc-reporting-channel.timer')
  resume_unmanaged_hermes(s,errors)
  for u in reversed(s.get('frozen',[])):
   r=ctl(['thaw',u],check=False)
@@ -28,6 +83,7 @@ def recover():
    observed=ctl(['show',u,'--property=FreezerState','--value'],user=user,check=False)
    if observed.returncode or observed.stdout.decode().strip()!='running':errors.append(('user ' if user else '')+'still frozen '+u)
  for u in reversed(s.get('stopped',[])):
+  if u==reporting_timer:stop_reporting_pinger()
   r=ctl(['start',u],check=False)
   if r.returncode:errors.append('start '+u)
  for u in reversed(s.get('user_stopped',[])):
@@ -40,6 +96,7 @@ def recover():
  for key,user in [('sockets',False),('system',False),('user_sockets',True),('user',True),('timers',False)]:
   for u in s.get('original',{}).get(key,[]):
    if ctl(['is-active','--quiet',u],user=user,check=False).returncode:
+    if u==reporting_timer:stop_reporting_pinger()
     r=ctl(['start',u],user=user,check=False)
     if r.returncode:errors.append(('user ' if user else '')+'original start '+u)
  for user,keys in [(False,('stopped','system','sockets','timers')),(True,('user_stopped','user','user_sockets'))]:
@@ -899,7 +956,15 @@ try:
  # Freeze the controlling service rather than killing the scheduled agent.
  # Stop other writers normally. Record intent before each action for crash recovery.
  for u in active(kind='timer'):
-  state['stopped'].append(u);save(STATE,state);ctl(['stop',u])
+  state['stopped'].append(u);save(STATE,state)
+  if u==globals().get('REPORTING_TIMER','hc-reporting-channel.timer'):
+   start_reporting_pinger()
+  ctl(['stop',u])
+  if u==globals().get('REPORTING_TIMER','hc-reporting-channel.timer'):
+   # A timer stop alone does not drain an already-running deep-health sender.
+   # Stop it before services quiesce, then supersede any in-flight failure ping.
+   ctl(['stop','hc-reporting-channel.service'])
+   if not _run_ping():raise RuntimeError('Post-drain reporting ping failed')
  for u in ['hermes-gateway.service','dconf.service']:
   if u in active(True):
    state.setdefault('user_frozen',[]).append(u);save(STATE,state);ctl(['freeze',u],user=True)
@@ -1111,4 +1176,5 @@ except BaseException as e:
  sys.exit(1)
 
 finally:
- release_packaging_lock(packaging_lock,note)
+ try:stop_reporting_pinger()
+ finally:release_packaging_lock(packaging_lock,note)
