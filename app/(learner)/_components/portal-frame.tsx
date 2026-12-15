@@ -8,6 +8,7 @@ import { learnerPrivatePreviewEnabled } from './preview-config'
 import { loadLearnerNav } from './learner-data'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
+import { SiteNav } from './site-nav'
 
 export { BackTo } from './back-to'
 
@@ -26,6 +27,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       } : {}),
     }}>
+      {publicPreview && <SiteNav />}
       {children}
     </Container>
     <SiteFooter wide={wide} />

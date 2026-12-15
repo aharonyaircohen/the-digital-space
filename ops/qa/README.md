@@ -1012,3 +1012,13 @@ and restored DOM. Run with the installed Playwright environment:
 ### Selected video lesson contrast regression
 
 The full48 gate observer runs `selected-lesson-theme.cjs` after saving each masked video screenshot. On the synthetic QA learner video course it inspects the visible selected lesson row, hovers that row, then hovers the watch button without activating playback. It checks every visible leaf text span (including duration and status chips) against its rendered background at 4.5:1 and restores the pointer. The existing axe audit still runs for every matrix cell. Run the normal staging full48 gate with its established dedicated learner6 credentials; do not activate playback or change enrollment/progress. Both desktop and mobile, light and dark captures remain in the matrix. The rendered MUI regression fixture additionally checks selected-row focus contrast at 3:1.
+
+Portal navigation: `portal-navigation.cjs` is a standalone read-only check for the
+public home, water, systems and manual system pages. It records/comparatively
+checks eight existing public routes, clicks menu links, checks exact manual text
+and all source URLs, RTL and overflow, and runs axe at 375/390/1280px in both themes.
+Set `PORTAL_SOURCE` to the checked-out source root when running the installed copy,
+plus `PORTAL_BASE_URL`, `PORTAL_BASELINE`, `PORTAL_SHOTS`, `PORTAL_RESULT`,
+`AXE_PATH` and `PLAYWRIGHT_CORE`. Use `--baseline` before deploying. Only set
+`PORTAL_NEW_ONLY=1` for local checks without a disposable learner database;
+staging verification must compare all existing routes against the baseline.

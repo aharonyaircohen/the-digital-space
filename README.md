@@ -46,3 +46,15 @@ Preview position, duration and completion writes are supported, but draft course
 Public shells that render authenticated navigation must pass `systemViewer` through `PortalFrame.visibilityViewer` (public previews do this automatically). The public global 404 does so explicitly, keeping preview course titles out of public HTML and navigation.
 
 Preview survey responses retain server-only provenance: they resolve the preview learner’s survey gate but never emit events, enter reports/CSV or funnel answer counts, or freeze admin survey configuration, including after course publication. Existing non-preview responses retain their behavior.
+
+Public portal navigation lives in `app/(learner)/_components/site-nav.tsx` and is
+shared by the home, water, systems and manual system pages through `PortalFrame`.
+The manual content is a verbatim snapshot of the-waters main branch README,
+stored in `content/manual-ro-vortex.json`; its small renderer preserves the
+source's headings, lists, paragraphs and links. Existing landing routes are unchanged.
+
+Read-only browser regression: run `ops/qa/portal-navigation.cjs --baseline` before
+deployment and without `--baseline` afterward, with `PORTAL_BASE_URL`,
+`PORTAL_BASELINE`, `PORTAL_SHOTS`, `PORTAL_RESULT`, `AXE_PATH`, and
+`PLAYWRIGHT_CORE` set. It checks existing public route content, menu clicks,
+verbatim source text/links, RTL, overflow, both themes, and axe at 375/390/1280px.
