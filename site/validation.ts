@@ -1,7 +1,7 @@
 // Public content is plain text. React escapes it; never render editor HTML.
 export const sectionTypes = ['hero', 'cards', 'steps', 'stats', 'faq', 'cta', 'richText'] as const
 export const forbiddenWords = ['הרפיה', 'צריך', 'מבחינתי', 'לפי מה שמצאתי']
-const reserved = /^(?:\/+(?:admin|api|auth|login|learn|account|purchase|emails|surveys|healthz|robots\.txt|sitemap\.xml|_next))(?:\/|$)/
+const reserved = /^(?:\/+(?:admin|api|auth|login|learn|account|purchase|emails|surveys|site|healthz|robots\.txt|sitemap\.xml|_next))(?:\/|$)/
 
 export function validPagePath(value: unknown): true | string {
   return typeof value === 'string' && (value === '/' || /^\/[a-z0-9]+(?:[/-][a-z0-9]+)*$/.test(value)) && !reserved.test(value)

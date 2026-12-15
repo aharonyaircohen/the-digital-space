@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 'use client'
 
 /* eslint-disable @next/next/no-img-element */

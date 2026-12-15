@@ -20,7 +20,7 @@ test('public CMS access only exposes published documents; disabled admins cannot
 
 test('permanent paths reject reserved routes and malformed URLs', () => {
   for (const path of ['/', '/water', '/courses', '/systems/manual-ro-vortex']) assert.equal(validPagePath(path), true)
-  for (const path of ['/admin', '/admin/users', '/learn/1', '/account', '/api/health', '//evil.test', '/Water', '/a?b=1', '/auth/google']) assert.notEqual(validPagePath(path), true)
+  for (const path of ['/site/updates', '/admin', '/admin/users', '/learn/1', '/account', '/api/health', '//evil.test', '/Water', '/a?b=1', '/auth/google']) assert.notEqual(validPagePath(path), true)
   for (const path of ['/courses/masa-banishima', '#explore', '/login?next=%2Flearn']) assert.equal(validSiteLink(path), true)
   for (const path of ['javascript:alert(1)', '//evil.test', 'https://evil.test', '/a\\b', '<script>']) assert.notEqual(validSiteLink(path), true)
 })

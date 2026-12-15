@@ -1,8 +1,7 @@
-import Typography from '@mui/material/Typography'
-import { PageHeading, PortalFrame } from '../_components/portal-frame'
-
-export const metadata = { title: 'מים' }
-
-export default function Page() {
-  return <PortalFrame publicPreview><PageHeading title="מים" /><Typography>בקרוב</Typography></PortalFrame>
+import {ContentPage} from '../../../site/renderer'
+import {pageMetadata} from '../../../site/seo'
+export const dynamic = 'force-dynamic'
+export const generateMetadata = () => pageMetadata('/water')
+export default async function Water({searchParams}: {searchParams: Promise<{sent?: string; error?: string}>}) {
+  return <ContentPage path="/water" search={await searchParams}/>
 }

@@ -5,12 +5,13 @@ import { inlineParts, manualBlocks } from '../content/manual-system.ts'
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 
-test('home is a public portal using the shared frame and navigation', () => {
+test('home renders CMS content and navigation comes from the DB', () => {
   const page = source('app/(learner)/page.tsx')
-  assert.match(page, /<PortalFrame publicPreview/)
+  assert.match(page, /<ContentPage path="\/"/)
   assert.doesNotMatch(page, /readLearnerAuth|redirect\(/)
   const nav = source('app/(learner)/_components/site-nav.tsx')
-  for (const href of ['/courses/masa-banishima', '/water', '/systems']) assert.ok(nav.includes(href))
+  assert.match(nav, /loadSiteMenu\('primary'\)/)
+  assert.doesNotMatch(nav, /label:|href: '/)
 })
 
 test('manual parser preserves all source text and product URLs', () => {

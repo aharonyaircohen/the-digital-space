@@ -1,0 +1,114 @@
+/* eslint-disable @next/next/no-img-element */
+import type {CSSProperties} from 'react'
+import type {SitePage, SiteMenu} from '../payload-types'
+import {SiteHeader} from '../app/(learner)/_components/site-header'
+import {loadCatalogEntries, loadSiteMenu, loadSitePage} from './data'
+import {SiteMotion} from './motion'
+import {notFound} from 'next/navigation'
+import './site.css'
+
+type Section = SitePage['sections'][number]
+function Paragraphs({text}: {text?: string | null}) {
+  return text?.split('\n').filter(Boolean).map((text, i) => <p key={i}>{text}</p>)
+}
+function Actions({section: s}: {section: Section}) {
+  return <div className="site-actions">
+    {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref}>{s.primaryLabel}<span aria-hidden="true">↗</span></a>}
+    {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref}>{s.secondaryLabel}<span aria-hidden="true">↙</span></a>}
+  </div>
+}
+function Icon({kind}: {kind?: string | null}) {
+  return <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    {kind === 'water' ? <path d="M24 5C20 12 10 23 10 30a14 14 0 0 0 28 0C38 23 28 12 24 5Z M17 30c0 5 3 8 7 8" />
+      : kind === 'system' ? <><circle cx="24" cy="24" r="17"/><ellipse cx="24" cy="24" rx="8" ry="17"/><path d="M7 24h34M11 14h26M11 34h26"/></>
+      : kind === 'register' ? <><rect x="12" y="7" width="26" height="34" rx="4"/><path d="M18 16h14M18 23h10M18 31l4 4 9-10"/></>
+      : kind === 'evenings' ? <><rect x="7" y="11" width="34" height="30" rx="4"/><path d="M7 21h34M16 6v10M32 6v10M16 28h3M24 28h3M32 28h2M16 34h3M24 34h3M32 34h2"/></>
+      : kind === 'continue' ? <><path d="M40 24H8m12-12L8 24l12 12"/><circle cx="34" cy="24" r="8"/></>
+      : <><path d="M6 17c10-15 17 15 27 0s15 0 9 2M6 30c10-15 17 15 27 0s15 0 9 2"/></>}
+  </svg>
+}
+function SectionHeading({section: s, first = false}: {section: Section; first?: boolean}) {
+  const Heading = first ? 'h1' : 'h2'
+  return <div className="site-section-heading">
+    {s.eyebrow && <p className="site-eyebrow">{s.eyebrow}</p>}
+    <Heading>{s.title}</Heading><Paragraphs text={s.body}/>
+  </div>
+}
+function Signup({section: s, path, notice}: {section: Section; path: string; notice?: 'sent' | 'error'}) {
+  const form = s.signup
+  if (!form?.enabled || !form.nameLabel || !form.emailLabel || !form.consentLabel || !form.submitLabel) return null
+  const id = s.id || s.anchor || 'form'
+  return <div id={'updates-' + id} className="site-signup">
+    {notice && <p className="site-form-notice" role="status">{notice === 'sent' ? form.successMessage : form.errorMessage}</p>}
+    <form action="/site/updates" method="post">
+      <input type="hidden" name="path" value={path}/><input type="hidden" name="section" value={s.id || ''}/>
+      <div className="site-form-fields">
+        <label htmlFor={id + '-name'}>{form.nameLabel}<input id={id + '-name'} name="name" autoComplete="name" required maxLength={120}/></label>
+        <label htmlFor={id + '-email'}>{form.emailLabel}<input id={id + '-email'} name="email" type="email" dir="ltr" autoComplete="email" required maxLength={160}/></label>
+      </div>
+      <div className="site-honeypot" aria-hidden="true"><input tabIndex={-1} autoComplete="off" name="website" aria-label="website"/></div>
+      <label className="site-consent"><input type="checkbox" name="marketing" required/>{form.consentLabel}</label>
+      <button className="site-button" type="submit">{form.submitLabel}<span aria-hidden="true">↗</span></button>
+    </form>
+  </div>
+}
+export function SectionRenderer({section: s, path, notice, first = false}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean}) {
+  if (s.type === 'hero') return <section id={s.anchor || undefined} className="site-hero" aria-labelledby={'title-' + s.id}>
+    {s.image && <img className="site-hero-image" src={s.image} alt={s.imageAlt || ''} fetchPriority="high" width="1800" height="1100"/>}
+    <div className="site-hero-shade"/><div className="site-hero-orbit" aria-hidden="true"/>
+    <div className="site-wrap site-hero-copy">
+      {s.eyebrow && <p className="site-eyebrow">{s.eyebrow}</p>}
+      <h1 id={'title-' + s.id}>{s.title}</h1><Paragraphs text={s.body}/><Actions section={s}/>
+      {s.note && <p className="site-hero-note">{s.note}</p>}
+    </div>
+    {s.imageCredit && <small className="site-image-credit">{s.imageCredit}</small>}
+  </section>
+  return <section id={s.anchor || undefined} className={'site-section site-' + s.type} data-site-reveal>
+    <div className="site-wrap">
+      <SectionHeading section={s} first={first}/>
+      {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className="site-card" key={e.id || i}>
+        {e.image && <div className="site-card-photo"><img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
+        <div className="site-card-content"><div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>
+          <h3>{e.title}</h3><Paragraphs text={e.body}/>{e.href && <a href={e.href}>{e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
+        </div></article>)}</div>}
+      {s.type === 'steps' && <ol className="site-step-grid">{s.entries?.map((e, i) => <li key={e.id || i}>
+        <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3>{e.title}</h3><Paragraphs text={e.body}/>
+      </li>)}</ol>}
+      {s.type === 'stats' && <><div className="site-stat-grid">{s.entries?.map((e, i) => <article className="site-stat" key={e.id || i}>
+        <h3>{e.title}</h3><div className="site-stat-values"><div><small>{s.primaryLabel}</small><span>{e.before}</span></div><span className="site-stat-arrow" aria-hidden="true">←</span><div><small>{s.secondaryLabel}</small><strong>{e.after}</strong></div></div>
+        <div className="site-stat-track" aria-hidden="true"><span style={{'--value': `${Math.max(0, Math.min(10, e.after ?? 0)) * 10}%`} as CSSProperties}/><i style={{'--value': `${Math.max(0, Math.min(10, e.before ?? 0)) * 10}%`} as CSSProperties}/></div>
+      </article>)}</div>{s.note && <p className="site-source-note">{s.note}</p>}</>}
+      {s.type === 'faq' && <div className="site-faq-list">{s.entries?.map((e, i) => <details key={e.id || i}><summary>{e.title}<span aria-hidden="true">+</span></summary><div><Paragraphs text={e.body}/></div></details>)}</div>}
+      {s.type === 'richText' && <>
+        {s.imageAlt && <figure className="site-portrait">{s.image ? <img src={s.image} alt={s.imageAlt} width="500" height="600" loading="lazy"/> : <div className="site-portrait-art" aria-hidden="true"><div/><span/></div>}<figcaption>{s.imageAlt}</figcaption></figure>}
+        {s.note && <p className="site-pullquote">{s.note}</p>}<Actions section={s}/>
+      </>}
+      {s.type === 'cta' && <Signup section={s} path={path} notice={notice}/>}
+      {s.type !== 'richText' && s.type !== 'stats' && <Actions section={s}/>}
+    </div>
+  </section>
+}
+export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; footer?: boolean}) {
+  if (!menu) return null
+  return <nav className={footer ? 'site-footer-links' : 'site-public-menu'} aria-label={menu.title}>
+    {menu.links.map((link, i) => <a key={link.id || i} href={link.href}>{link.label}</a>)}
+  </nav>
+}
+export async function ContentPage({path, search = {}}: {path: string; search?: {sent?: string; error?: string}}) {
+  const [page, menu, footer] = await Promise.all([loadSitePage(path), loadSiteMenu('primary'), loadSiteMenu('footer')])
+  if (!page) notFound()
+  const catalog = path === '/courses' ? await loadCatalogEntries() : []
+  const sections = page.sections.map(s => s.type === 'cards' && catalog.length ? {...s, entries: [
+    ...(s.entries || []).filter(e => !catalog.some(c => c.href === e.href)), ...catalog,
+  ]} : s)
+  return <div className="site-content">
+    <SiteHeader wide publicPreview/>
+    <div className="site-wrap"><ContentMenu menu={menu}/></div>
+    <main id="learner-main" tabIndex={-1}>
+      {sections.map((section, i) => <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
+        notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
+    </main>
+    {footer && <footer className="site-footer"><div className="site-wrap"><div><p className="site-eyebrow">{footer.footerTitle}</p><Paragraphs text={footer.footerText}/></div><ContentMenu menu={footer} footer/><small>{footer.copyright}</small></div></footer>}
+    <SiteMotion home={path === '/'}/>
+  </div>
+}
