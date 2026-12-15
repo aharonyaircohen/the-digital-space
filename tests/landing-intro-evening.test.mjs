@@ -1,5 +1,5 @@
+import {journeySource} from './journey-source.mjs'
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {
   courseDatesAnnounced,
@@ -35,11 +35,11 @@ test('intro evening follows a mocked clock across the cut-off', (t) => {
   assert.equal(isIntroEveningVisible(), false)
 })
 
-test('the landing page revalidates every five minutes so the cut-off appears without a deploy', async () => {
+test('request-time CMS rendering keeps the intro cut-off effective without a deploy', async () => {
   assert.equal(landingRevalidateSeconds, 300)
-  const page = await readFile(new URL('../app/(landing)/courses/masa-banishima/page.tsx', import.meta.url), 'utf8')
+  const page = journeySource()
   assert.match(page, /export const revalidate = 300\b/)
-  assert.match(page, /export const dynamic = 'force-static'/)
+  assert.match(page, /export const dynamic = 'force-dynamic'/)
   assert.doesNotMatch(page, /export const revalidate = landingRevalidateSeconds/)
 })
 
@@ -53,14 +53,14 @@ test('courseDatesAnnounced defaults to false while cycle-2 dates are postponed',
 })
 
 test('the landing page gates the intro evening on the flag and the cut-off', async () => {
-  const page = await readFile(new URL('../app/(landing)/courses/masa-banishima/page.tsx', import.meta.url), 'utf8')
+  const page = journeySource()
   assert.match(page, /const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible\(\)/)
   assert.match(page, /\{showIntroEvening \? <a className="hero-intro-link"/)
   assert.match(page, /\{showIntroEvening \? \(\s*<section className="guide" id="intro-evening"/)
 })
 
 test('with the flag false, dated copy stays behind the flag-gated branches', async () => {
-  const page = await readFile(new URL('../app/(landing)/courses/masa-banishima/page.tsx', import.meta.url), 'utf8')
+  const page = journeySource()
   assert.equal(courseDatesAnnounced, false)
 
   const introStart = page.indexOf('{showIntroEvening ? (')

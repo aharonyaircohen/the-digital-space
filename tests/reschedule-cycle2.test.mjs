@@ -649,7 +649,7 @@ test('landing copy is reported for later wording approval and never edited', asy
   const report = planCodeChanges({sources, input: FUTURE_INPUT})
   const page = report.files.find(file => file.path === 'app/(landing)/courses/masa-banishima/page.tsx')
   assert.equal(page.replacements.length, 0)
-  assert.ok(page.deferred.some(entry => entry.reason === 'copy to update when courseDatesAnnounced is turned on'))
+  assert.equal(page.deferred.length, 0, 'Journey body is now CMS copy, outside code date replacements')
   const copyTest = report.files.find(file => file.path === 'tests/landing-page-copy.test.mjs')
   assert.equal(copyTest.replacements.length, 0)
   assert.ok(copyTest.deferred.some(entry => entry.reason === 'copy to update when courseDatesAnnounced is turned on'))

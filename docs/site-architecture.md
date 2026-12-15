@@ -30,5 +30,13 @@ headings, paragraphs, ordered/unordered lists and validated HTTPS links through
 React; editor HTML is never executed. The single site seed imports the original
 source only for initial content and fills a missing published manual body while
 preserving nonempty edits and pending drafts. The public route reads published
-System data and metadata; it has no file-content fallback. The existing journey
-body stays frozen until the legacy restricted-copy conflict is resolved.
+System data and metadata; it has no file-content fallback. The journey body uses the dedicated `SiteJourneys.copy` JSON text dictionary,
+with native admin editing and versioned draft/publish. Its fixed React layout
+owns markup and registration conditions; public requests read only published
+CMS copy, with no legacy-file fallback. The single staging seed creates it once
+and preserves subsequent edits and drafts. `landing/legacy/masa-banishima.tsx.txt`
+keeps the original source unchanged for character-for-character regression tests.
+The Chief's 15 December exception allows only exact approved legacy text in its
+original field; changed fields still pass the normal restricted-copy validator.
+Shared payment/configuration and frozen email copy in `landing/site.ts` retain
+their existing consumers; the journey's displayed price is seeded into CMS.

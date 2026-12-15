@@ -1,3 +1,4 @@
+import {proveJourneyCMS} from './journey-cms-db'
 import assert from 'node:assert/strict'
 import {getPayload, type User} from 'payload'
 import config from '../payload.config'
@@ -20,6 +21,7 @@ try {
   await articleUp(args)
   const admin = (await payload.find({collection: 'users', overrideAccess: true, limit: 1, where: {role: {equals: 'admin'}}})).docs[0]
   assert.ok(admin)
+  await proveJourneyCMS(payload, admin)
   const stamp = Date.now().toString(36)
   const page = await payload.create({collection: 'site-pages', overrideAccess: false, user: admin,
     draft: true, data: {title: 'CMS proof', path: `/proof-${stamp}`, sections: [{type: 'hero', title: 'First draft'}]}})

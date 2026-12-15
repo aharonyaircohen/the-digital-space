@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {createRequire} from 'node:module'
+import ts from 'typescript'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {createElement} from 'react'
+import {journeySeedCopy, validJourneyCopy} from '../site/journey.ts'
+import {forbiddenWords} from '../site/validation.ts'
+import * as landingSite from '../landing/site.ts'
+import {SiteJourneys} from '../site/collections.ts'
+
+const require = createRequire(import.meta.url)
+const legacy = readFileSync(new URL('../landing/legacy/masa-banishima.tsx.txt', import.meta.url), 'utf8')
+const body = readFileSync(new URL('../app/(landing)/courses/masa-banishima/body.tsx', import.meta.url), 'utf8')
+export function journeyComponent(source, flags, name) {
+  const output = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
+  const evaluated = {exports: {}}
+  const load = path => path.includes('landing/site') ? {...landingSite,
+    courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
+    isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
+    : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : require(path)
+  new Function('require', 'module', 'exports', output)(load, evaluated, evaluated.exports)
+  return evaluated.exports[name]
+}
+
+test('approved journey CMS seed renders character-for-character identically to retained legacy in all branches', () => {
+  assert.equal(createHash('sha256').update(legacy).digest('hex'), '4993df1744fa36045bd59636a23a052d00bef07af712f2de4f1e1cdc04411563')
+  for (const dates of [false,true]) for (const intro of [false,true]) for (const open of [false,true]) for (const screening of [false,true]) {
+    const flags={dates,intro,open,screening}
+    const expected=renderToStaticMarkup(createElement(journeyComponent(legacy,flags,'default')))
+    const actual=renderToStaticMarkup(createElement(journeyComponent(body,flags,'JourneyBody'),{copy:journeySeedCopy}))
+    // Strict string equality includes every text character, space, accessible
+    // label, link and element; there is no trimming or Unicode normalization.
+    assert.equal(actual,expected,JSON.stringify(flags))
+  }
+})
+
+test('legacy exception is exact and field-scoped; changed/new restricted copy is refused', () => {
+  assert.equal(validJourneyCopy(journeySeedCopy),true)
+  for(const word of forbiddenWords) assert.notEqual(validJourneyCopy({...journeySeedCopy,skipLink:word}),true)
+  const restricted=Object.entries(journeySeedCopy).find(([,v])=>forbiddenWords.some(word=>v.includes(word)))
+  assert.ok(restricted)
+  assert.notEqual(validJourneyCopy({...journeySeedCopy,[restricted[0]]:restricted[1]+' '}),true)
+  assert.notEqual(validJourneyCopy({...journeySeedCopy,skipLink:restricted[1]}),true)
+  assert.notEqual(validJourneyCopy({...journeySeedCopy,unknown:'extra'}),true)
+  assert.notEqual(validJourneyCopy({...journeySeedCopy,skipLink:''}),true)
+  assert.notEqual(validJourneyCopy(null),true)
+  assert.equal(validJourneyCopy({...journeySeedCopy,skipLink:'Editorial revision'}),true)
+})
+
+test('journey uses shared admin-only writing and published-only public access; no file fallback', () => {
+  assert.equal(SiteJourneys.access.create({req:{user:null}}),false)
+  assert.equal(SiteJourneys.access.update({req:{user:{role:'learner'}}}),false)
+  assert.equal(SiteJourneys.access.update({req:{user:{role:'admin',disabled:true}}}),false)
+  assert.equal(SiteJourneys.access.update({req:{user:{role:'admin',disabled:false}}}),true)
+  assert.deepEqual(SiteJourneys.access.read({req:{user:null}}),{_status:{equals:'published'}})
+  assert.equal(SiteJourneys.access.delete(),false)
+  const route=readFileSync(new URL('../app/(landing)/courses/masa-banishima/page.tsx',import.meta.url),'utf8')
+  assert.match(route,/loadSiteJourney\('masa-banishima'\)/)
+  assert.match(route,/if \(!journey\) notFound\(\)/)
+  assert.doesNotMatch(route+body,/legacy\/|journey-copy\.json|journeySeedCopy/)
+})

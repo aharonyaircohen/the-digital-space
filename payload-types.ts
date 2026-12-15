@@ -70,6 +70,7 @@ export interface Config {
     'site-pages': SitePage;
     'site-menus': SiteMenu;
     'site-systems': SiteSystem;
+    'site-journeys': SiteJourney;
     users: User;
     courses: Course;
     lessons: Lesson;
@@ -101,6 +102,7 @@ export interface Config {
     'site-pages': SitePagesSelect<false> | SitePagesSelect<true>;
     'site-menus': SiteMenusSelect<false> | SiteMenusSelect<true>;
     'site-systems': SiteSystemsSelect<false> | SiteSystemsSelect<true>;
+    'site-journeys': SiteJourneysSelect<false> | SiteJourneysSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     courses: CoursesSelect<false> | CoursesSelect<true>;
     lessons: LessonsSelect<false> | LessonsSelect<true>;
@@ -257,6 +259,26 @@ export interface SiteSystem {
     description?: string | null;
     image?: string | null;
   };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys".
+ */
+export interface SiteJourney {
+  id: number;
+  slug: 'masa-banishima';
+  copy:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -919,6 +941,10 @@ export interface PayloadLockedDocument {
         value: number | SiteSystem;
       } | null)
     | ({
+        relationTo: 'site-journeys';
+        value: number | SiteJourney;
+      } | null)
+    | ({
         relationTo: 'users';
         value: number | User;
       } | null)
@@ -1147,6 +1173,17 @@ export interface SiteSystemsSelect<T extends boolean = true> {
         description?: T;
         image?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys_select".
+ */
+export interface SiteJourneysSelect<T extends boolean = true> {
+  slug?: T;
+  copy?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;

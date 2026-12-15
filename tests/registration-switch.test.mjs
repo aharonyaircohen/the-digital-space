@@ -1,3 +1,5 @@
+import {journeySeedCopy} from '../site/journey.ts'
+import {journeySource} from './journey-source.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -6,7 +8,7 @@ import {pathToFileURL} from 'node:url'
 import {consentPath, isRegistrationOpen, landingPriceLabel} from '../landing/site.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const page = read('../app/(landing)/courses/masa-banishima/page.tsx')
+const page = journeySource()
 const consentPage = read('../app/(landing)/courses/masa-banishima/consent/page.tsx')
 const submitRoute = read('../app/(landing)/courses/masa-banishima/consent/submit/route.ts')
 const envExample = read('../.env.example')
@@ -45,14 +47,14 @@ test('registration parser closes only for trimmed case-insensitive false-like va
   }
 })
 
-test('landing page reads the switch at render and keeps force-static with literal revalidate', () => {
+test('landing body reads the switch at render with request-time CMS and literal revalidation ceiling', () => {
   assert.ok(page.includes('isRegistrationOpen') && page.includes("from '../../../../landing/site'"))
-  const componentStart = page.indexOf('export default function MasaBanishimaLanding()')
+  const componentStart = page.indexOf('export function JourneyBody(')
   assert.ok(componentStart !== -1)
   const callIndex = page.indexOf('const registrationOpen = isRegistrationOpen()')
   assert.ok(callIndex > componentStart, 'the switch must be read inside the render function')
   assert.equal(page.split('isRegistrationOpen()').length - 1, 1, 'no module-level env read')
-  assert.ok(page.includes("export const dynamic = 'force-static'"))
+  assert.ok(page.includes("export const dynamic = 'force-dynamic'"))
   assert.ok(page.includes('export const revalidate = 300'))
   assert.doesNotMatch(page, /revalidate = landingRevalidateSeconds/)
 })
@@ -244,7 +246,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     return import(moduleUrl(withRuntime))
   }
 
-  const landing = await load('../app/(landing)/courses/masa-banishima/page.tsx', [
+  const landing = await load('../app/(landing)/courses/masa-banishima/body.tsx', [
     ['./_components/experience', stubUrl('LandingExperience')],
     ['./_components/LandingNav', stubUrl('LandingNav')],
     ['../../../../landing/site', siteUrl],
@@ -261,7 +263,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   ])
 
   return {
-    landing: () => renderToStaticMarkup(landing.default()),
+    landing: () => renderToStaticMarkup(landing.JourneyBody({copy:journeySeedCopy})),
     consent: async () => renderToStaticMarkup(await consent.default({searchParams: Promise.resolve({})})),
   }
 }
