@@ -10,7 +10,7 @@ The site is a Payload-managed system. Public page copy lives in the database; Re
 
 Pages have a unique permanent path, SEO title/description/social image, and ordered fixed section types: hero, cards, steps, stats, faq, cta, richText. Each section owns its heading, text, links and optional image; statistics carry explicit before/after values and a source note. Payload supplies authenticated admin editing, section ordering and versioned draft/publish. Only published documents are publicly readable; draft saves never replace live content.
 
-Reuse `courses`, its existing publication state and media relationship: add optional public catalog fields without changing existing rows or enrollment semantics. Systems are separately editable resources, optionally linked to a Page. Menu documents own ordered links and draft/publish independently. Existing Media stays available for protected course assets; public marketing images initially use credited, allowlisted image URLs. A public Media library can follow later without exposing protected uploads.
+Reuse `courses`, its existing publication state and media relationship: add optional public catalog fields without changing existing rows or enrollment semantics. Catalog display (`hidden`, `open`, `comingSoon`) is an explicit marketing publication control independent of Course/lesson release; only its public metadata projection is exposed. Systems are separately editable resources, optionally linked to a Page. Menu documents own ordered links and draft/publish independently. Existing Media stays available for protected course assets; public marketing images initially use credited, allowlisted image URLs. A public Media library can follow later without exposing protected uploads.
 
 ## Rendering and design
 

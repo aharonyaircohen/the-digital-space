@@ -4,6 +4,7 @@ import type {SitePage, SiteMenu} from '../payload-types'
 import {SiteHeader} from '../app/(learner)/_components/site-header'
 import {loadCatalogEntries, loadSiteMenu, loadSitePage} from './data'
 import {SiteMotion} from './motion'
+import {readLearnerAuth} from '../app/(learner)/_components/learner-data'
 import {notFound} from 'next/navigation'
 import './site.css'
 
@@ -88,6 +89,22 @@ export function SectionRenderer({section: s, path, notice, first = false}: {sect
     </div>
   </section>
 }
+function CatalogSection({section, entries, first}: {section: Section; entries: Awaited<ReturnType<typeof loadCatalogEntries>>; first: boolean}) {
+  return <section id={section.anchor || undefined} className="site-section site-catalog">
+    <div className="site-wrap">
+      <SectionHeading section={section} first={first}/>
+      <div className="site-catalog-grid">{entries.map(entry => <article className="site-card site-course-card" key={entry.href}>
+        {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
+        <div className="site-card-content">
+          <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
+          <h2>{entry.title}</h2><Paragraphs text={entry.body}/>
+          {entry.linkLabel && <a className="site-button" href={entry.href}>{entry.linkLabel}<span aria-hidden="true">↗</span></a>}
+        </div>
+      </article>)}</div>
+      <Actions section={section}/>
+    </div>
+  </section>
+}
 export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; footer?: boolean}) {
   if (!menu) return null
   return <nav className={footer ? 'site-footer-links' : 'site-public-menu'} aria-label={menu.title}>
@@ -98,14 +115,14 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
   const [page, menu, footer] = await Promise.all([loadSitePage(path), loadSiteMenu('primary'), loadSiteMenu('footer')])
   if (!page) notFound()
   const catalog = path === '/courses' ? await loadCatalogEntries() : []
-  const sections = page.sections.map(s => s.type === 'cards' && catalog.length ? {...s, entries: [
-    ...(s.entries || []).filter(e => !catalog.some(c => c.href === e.href)), ...catalog,
-  ]} : s)
+  const sections = page.sections
+  const {user} = await readLearnerAuth()
+  const signedIn = !!user && !user.disabled
   return <div className="site-content">
-    <SiteHeader wide publicPreview/>
+    <SiteHeader wide publicPreview signedIn={signedIn} user={signedIn ? {name: user.name ?? null, email: user.email} : undefined}/>
     <div className="site-wrap"><ContentMenu menu={menu}/></div>
     <main id="learner-main" tabIndex={-1}>
-      {sections.map((section, i) => <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
+      {sections.map((section, i) => path === '/courses' && section.type === 'cards' ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
         notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
     </main>
     {footer && <footer className="site-footer"><div className="site-wrap"><div><p className="site-eyebrow">{footer.footerTitle}</p><Paragraphs text={footer.footerText}/></div><ContentMenu menu={footer} footer/><small>{footer.copyright}</small></div></footer>}

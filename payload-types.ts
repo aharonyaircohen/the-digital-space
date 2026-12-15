@@ -322,6 +322,7 @@ export interface User {
 export interface Course {
   id: number;
   catalog?: {
+    display?: ('hidden' | 'open' | 'comingSoon') | null;
     listed?: boolean | null;
     status?: ('open' | 'upcoming' | 'closed') | null;
     title?: string | null;
@@ -329,6 +330,10 @@ export interface Course {
     image?: string | null;
     imageAlt?: string | null;
     href?: string | null;
+    formatLabel?: string | null;
+    statusLabel?: string | null;
+    buttonLabel?: string | null;
+    imageCredit?: string | null;
   };
   title: string;
   slug?: string | null;
@@ -1197,6 +1202,7 @@ export interface CoursesSelect<T extends boolean = true> {
   catalog?:
     | T
     | {
+        display?: T;
         listed?: T;
         status?: T;
         title?: T;
@@ -1204,6 +1210,10 @@ export interface CoursesSelect<T extends boolean = true> {
         image?: T;
         imageAlt?: T;
         href?: T;
+        formatLabel?: T;
+        statusLabel?: T;
+        buttonLabel?: T;
+        imageCredit?: T;
       };
   title?: T;
   slug?: T;

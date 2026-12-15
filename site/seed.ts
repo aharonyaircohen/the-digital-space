@@ -23,7 +23,7 @@ export const homeSeed: PageData = {
       image: mountain, imageAlt: 'רכסי הרים נפתחים מעל שכבות של עננים באור ראשון', imageCredit: 'Sam Ferrara / Unsplash',
       primaryLabel: 'למסע בנשימה', primaryHref: '/courses/masa-banishima', secondaryLabel: 'לגלות את המרחב', secondaryHref: '#explore', note: 'עם אהרון כהן · נשימה, מים ומערכות'},
     {type: 'cards', anchor: 'explore', eyebrow: 'שלוש דרכים להיכנס', title: 'מה יש במרחב',
-      body: 'אני אוהב להתחיל משאלה, לפגוש אותה בהתנסות, ולגלות מה נפתח בדרך. כאן נמצאים הדברים שאני בונה ומשתף.', entries: [
+      body: 'אני אוהב להתחיל משאלה, לפגוש אותה בהתנסות, ולגלות מה נפתח בדרך. כאן נמצאים הדברים שאני בונה ומשתף.', primaryLabel: 'לכל הקורסים במרחב', primaryHref: '/courses', entries: [
         {title: 'נשימה', body: 'מסע בנשימה — שבעה ערבים רצופים של עבודת נשימה עמוקה ואינטנסיבית בשיטת «דממה חיה». מפגשים חיים, ערב אחרי ערב.', href: '/courses/masa-banishima', linkLabel: 'להכיר את המסע', image: forest, imageAlt: 'אור חודר דרך צמרות יער אל שביל פתוח', imageCredit: 'Lukasz Szmigiel / Unsplash', icon: 'breath'},
         {title: 'מים', body: '«מים מרווים» הוא קורס שאני מכין על התייבשות כרונית ועל המקום של מים בחיי היום־יום. אפשר להשאיר בקשה לעדכון כשהפרטים ייפתחו.', href: '/water', linkLabel: 'להציץ למה שנבנה', image: sea, imageAlt: 'מים צלולים פוגשים רצועת חוף בהירה', imageCredit: 'Shifaaz shamoon / Unsplash', icon: 'water'},
         {title: 'מערכות', body: 'אני משתף גם את הצד המעשי: מדריכים, חיבורים ומערכות שאפשר להבין ולבנות. נקודת הכניסה היא מדריך למערכת אוסמוזה הפוכה עם וורטקס.', href: '/systems/manual-ro-vortex', linkLabel: 'לפתוח את המדריך', image: mountain, imageAlt: 'קווי רכסים ושכבות נוף הנפגשים במרחב', imageCredit: 'Sam Ferrara / Unsplash', icon: 'system'},
@@ -71,7 +71,7 @@ export const waterSeed: PageData = {
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
   {key: 'primary', title: 'ניווט ראשי', _status: 'published', links: [
-    {label: 'נשימה', href: '/courses/masa-banishima'}, {label: 'מים', href: '/water'}, {label: 'מערכות', href: '/systems'},
+    {label: 'כל הקורסים', href: '/courses'}, {label: 'נשימה', href: '/courses/masa-banishima'}, {label: 'מים', href: '/water'}, {label: 'מערכות', href: '/systems'},
   ]},
   {key: 'footer', title: 'להמשיך לגלות', _status: 'published', footerTitle: 'משחק היצירה',
     footerText: 'מרחב של חקירה, תרגול והתנסות עם אהרון כהן.\nעבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.', copyright: '© אהרון כהן · משחק היצירה', links: [
@@ -80,9 +80,22 @@ export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
       {label: 'מערכות ומדריכים', href: '/systems'}, {label: 'הקורסים שלי', href: '/learn'}, {label: 'החשבון שלי', href: '/account'},
     ]},
 ]
+// Authored metadata for the public Course projection. Exported separately so
+// seed creates two new draft offerings without touching existing Course rows.
+export const catalogMetadataSeed = [
+  {display: 'open' as const, title: 'מסע בנשימה',
+    description: 'אני מזמין לשבעה ערבים חיים של עבודת נשימה עמוקה ואינטנסיבית בשיטת «דממה חיה». נפגשים אונליין, ערב אחרי ערב, לחקירה ולתרגול משותף.',
+    formatLabel: '7 ערבים חיים · אונליין', statusLabel: 'פתוח להרשמה', buttonLabel: 'לפרטים ולהרשמה',
+    href: '/courses/masa-banishima', image: forest, imageAlt: 'אור נפתח בין צמרות יער', imageCredit: 'Lukasz Szmigiel / Unsplash'},
+  {display: 'comingSoon' as const, title: 'התייבשות כרונית · «מים מרווים»',
+    description: 'אני מכין קורס דיגיטלי על התייבשות כרונית ועל המקום של מים בחיי היום־יום. אפשר להשאיר בקשה לעדכון כשהפרטים ייפתחו.',
+    formatLabel: 'קורס דיגיטלי', statusLabel: 'בקרוב', buttonLabel: 'לעדכון כשהקורס ייפתח',
+    href: '/water#water-updates', image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},
+]
+
 export const catalogSeed: PageData = {title: 'הקורסים במרחב', path: '/courses', _status: 'published',
   seo: {title: 'הקורסים במרחב | משחק היצירה', description: 'מסע בנשימה ומים מרווים — הקורסים והתהליכים שאני בונה במרחב.'},
-  sections: [{type: 'cards', anchor: 'catalog', eyebrow: 'ללמוד מתוך התנסות', title: 'הקורסים במרחב', body: 'כאן אפשר לפגוש את התהליכים שאני בונה. פרטי ההשתתפות וההרשמה מופיעים בעמוד של כל קורס.', entries: homeSeed.sections[1].entries?.slice(0, 2).map(entry => ({...entry}))}]}
+  sections: [{type: 'cards', anchor: 'catalog', eyebrow: 'ללמוד מתוך התנסות', title: 'הקורסים במרחב', body: 'כאן אפשר לפגוש את התהליכים שאני בונה. פרטי ההשתתפות וההרשמה מופיעים בעמוד של כל קורס.'}]}
 
 
 export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
@@ -92,9 +105,27 @@ export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
 export async function seedSite(payload: Payload, localProof = false) {
   if (appEnvironment() !== 'staging' && !(localProof && appEnvironment() === 'local'
     && new URL(process.env.DATABASE_URL || '').hostname === '127.0.0.1')) throw new Error('Site seed is staging-only')
+  // Chief-approved catalog-only offerings: create once under stable new slugs.
+  // Existing courses, including hidden draft course4, are never updated.
+  for (const [index, catalog] of catalogMetadataSeed.entries()) {
+    const slug = ['site-catalog-masa', 'site-catalog-water'][index]
+    const existing = await payload.find({collection: 'courses', overrideAccess: true, limit: 1, where: {slug: {equals: slug}}})
+    if (!existing.totalDocs) await payload.create({collection: 'courses', overrideAccess: true,
+      data: {title: catalog.title, slug, state: 'draft', format: 'document', catalog}})
+  }
   for (const data of [homeSeed, waterSeed, catalogSeed]) {
     const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
+    else if (data.path === '/') {
+      const page = await payload.findByID({collection: 'site-pages', id: existing.docs[0].id, draft: true, overrideAccess: true})
+      const explore = page.sections.find(section => section.anchor === 'explore')
+      // Add only the missing catalog CTA; preserve editor copy and pending drafts.
+      if (page._status === 'published' && explore && !explore.primaryHref && !explore.primaryLabel) {
+        await payload.update({collection: 'site-pages', id: page.id, overrideAccess: true,
+          data: {sections: page.sections.map(section => section.id === explore.id
+            ? {...section, primaryHref: '/courses', primaryLabel: homeSeed.sections[1].primaryLabel} : section)}})
+      }
+    }
   }
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
@@ -103,5 +134,13 @@ export async function seedSite(payload: Payload, localProof = false) {
   for (const data of menuSeeds) {
     const existing = await payload.find({collection: 'site-menus', overrideAccess: true, limit: 1, where: {key: {equals: data.key}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-menus', overrideAccess: true, data})
+    else {
+      const menu = await payload.findByID({collection: 'site-menus', id: existing.docs[0].id, draft: true, overrideAccess: true})
+      if (menu._status === 'published' && !menu.links.some(link => link.href === '/courses')) {
+        const catalogLink = data.links.find(link => link.href === '/courses')!
+        await payload.update({collection: 'site-menus', id: menu.id, overrideAccess: true,
+          data: {links: [catalogLink, ...menu.links]}})
+      }
+    }
   }
 }
