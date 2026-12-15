@@ -1,3 +1,4 @@
+import * as siteFoundation from './20261215_190000_site_foundation';
 import * as migration_20261208_160000_preview_drafts_permission from './20261208_160000_preview_drafts_permission';
 import * as migration_20261125_145835_initial_course_schema from './20261125_145835_initial_course_schema';
 import * as migration_20261125_175132_add_video_course from './20261125_175132_add_video_course';
@@ -32,6 +33,8 @@ import * as migration_20261202_090000_course_interest from './20261202_090000_co
 import * as migration_20261206_090000_course_screenings from './20261206_090000_course_screenings';
 
 export const migrations = [
+  // New site tables are additive; existing course rows remain untouched.
+
   {
     up: migration_20261125_145835_initial_course_schema.up,
     down: migration_20261125_145835_initial_course_schema.down,
@@ -192,4 +195,5 @@ export const migrations = [
     down: migration_20261208_160000_preview_drafts_permission.down,
     name: '20261208_160000_preview_drafts_permission',
   },
+  {up: siteFoundation.up, down: siteFoundation.down, name: '20261215_190000_site_foundation'},
 ];

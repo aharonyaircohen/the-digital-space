@@ -137,6 +137,13 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
+  {
+    file: 'site/collections.ts',
+    kind: 'payload-state-equals-published',
+    lineIncludes: "export const publishedSiteRead:",
+    lineIncludesAlso: "_status: {equals: 'published'}",
+    reason: 'Public CMS publication owner; independent of learner courses and scheduled lessons.',
+  },
   // content/visibility.ts — OWNER module (canonical decision forms only).
   {
     file: 'content/visibility.ts',

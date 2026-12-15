@@ -1,3 +1,4 @@
+import { catalogFields } from '../site/collections'
 import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
 import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
@@ -180,6 +181,7 @@ export const Courses: CollectionConfig = {
   admin: {useAsTitle: 'title'},
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
+    ...catalogFields,
     {name: 'courseOverview', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
