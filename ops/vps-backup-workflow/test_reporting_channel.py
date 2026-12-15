@@ -343,6 +343,26 @@ finally:
                         self.assertFalse(state['recovery_complete'])
                         self.assertEqual(events, ['other.service'])
                         self.assertIsNotNone(ns.get('_reporting_pinger'))
+                        # Exercise the separate original-state restoration and
+                        # verification block too: it must neither restart the
+                        # sender nor reject the intentionally inactive timer.
+                        body = self.main_try().body
+                        start = next(i for i,n in enumerate(body) if isinstance(n,ast.Assign)
+                                     and any(isinstance(t,ast.Name) and t.id=='orig' for t in n.targets))
+                        end = next(i for i,n in enumerate(body[start:],start)
+                                   if isinstance(n,ast.Expr) and isinstance(n.value,ast.Call)
+                                   and isinstance(n.value.func,ast.Name) and n.value.func.id=='note')
+                        original = {'system':['hc-reporting-channel.service','other.service'],
+                                    'user':[],'timers':[timer]}
+                        class Meta:
+                            def __truediv__(self,key):
+                                return types.SimpleNamespace(read_text=lambda:json.dumps(original))
+                        ns.update(meta=Meta(),active=lambda *a,**kw:list(active),running=[],
+                                  run=lambda *a,**kw:types.SimpleNamespace(stdout=b''),note=lambda _:None)
+                        exec(compile(ast.Module(body=body[start:end+1],type_ignores=[]),
+                                     'original-state-verification','exec'),ns)
+                        self.assertEqual(events, ['other.service'])
+                        self.assertEqual(original['timers'],[timer])
                     delivered.append(clock.now)
                     return True
                 # Another 40 minutes elapse after service restoration. This is

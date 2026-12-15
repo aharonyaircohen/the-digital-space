@@ -18,6 +18,10 @@ REPORTING_PING_RETRY=60
 REPORTING_PING_TIMEOUT=25
 _reporting_pinger=None
 
+def reporting_units():
+    return (globals().get('REPORTING_TIMER','hc-reporting-channel.timer'),
+            'hc-reporting-channel.service')
+
 def _run_ping(script=None,timeout=None):
     # The sender owns HC env loading; this helper only delivers one bounded ping.
     script=script or globals().get('REPORTING_SCRIPT','/srv/ops/bin/hc-reporting-channel.sh')
@@ -70,8 +74,7 @@ def recover(defer_reporting=False):
  s=json.loads(STATE.read_text()); errors=[]
  if s.get('recovery_complete'):
   stop_reporting_pinger();return s
- reporting_units=(globals().get('REPORTING_TIMER','hc-reporting-channel.timer'),
-                  'hc-reporting-channel.service')
+ reporting=reporting_units()
  resume_unmanaged_hermes(s,errors)
  for u in reversed(s.get('frozen',[])):
   r=ctl(['thaw',u],check=False)
@@ -84,7 +87,7 @@ def recover(defer_reporting=False):
    observed=ctl(['show',u,'--property=FreezerState','--value'],user=user,check=False)
    if observed.returncode or observed.stdout.decode().strip()!='running':errors.append(('user ' if user else '')+'still frozen '+u)
  for u in reversed(s.get('stopped',[])):
-  if u in reporting_units:
+  if u in reporting:
    if defer_reporting:continue
    stop_reporting_pinger()
   r=ctl(['start',u],check=False)
@@ -98,16 +101,16 @@ def recover(defer_reporting=False):
  # Recover indirectly stopped services on failure/timeout as well as success.
  for key,user in [('sockets',False),('system',False),('user_sockets',True),('user',True),('timers',False)]:
   for u in s.get('original',{}).get(key,[]):
-   if defer_reporting and u in reporting_units:continue
+   if defer_reporting and u in reporting:continue
    if ctl(['is-active','--quiet',u],user=user,check=False).returncode:
-    if u in reporting_units:stop_reporting_pinger()
+    if u in reporting:stop_reporting_pinger()
     r=ctl(['start',u],user=user,check=False)
     if r.returncode:errors.append(('user ' if user else '')+'original start '+u)
  for user,keys in [(False,('stopped','system','sockets','timers')),(True,('user_stopped','user','user_sockets'))]:
   units=set(s.get(keys[0],[]))
   for key in keys[1:]:units.update(s.get('original',{}).get(key,[]))
   for u in sorted(units):
-   if defer_reporting and u in reporting_units:continue
+   if defer_reporting and u in reporting:continue
    if ctl(['is-active','--quiet',u],user=user,check=False).returncode:errors.append(('user ' if user else '')+'inactive '+u)
  if s.get('containers'):
   observed=run(['docker','ps','-q','--no-trunc'],check=False)
@@ -1069,6 +1072,11 @@ try:
  recovery=recover(defer_reporting=globals().get('_reporting_pinger') is not None);save(meta/'service-recovery.json',recovery)
  if recovery.get('recovery_errors'):raise RuntimeError('Service recovery failure: '+repr(recovery['recovery_errors']))
  orig=json.loads((meta/'original-running-state.json').read_text())
+ if globals().get('_reporting_pinger') is not None:
+  # Reporting is intentionally deferred through final packaging. Preserve the
+  # persisted original state for final/timeout recovery; filter this view only.
+  for key in ('system','timers'):
+   orig[key]=[u for u in orig[key] if u not in reporting_units()]
  # Socket/D-Bus activation and natural idle exits can change services indirectly.
  # Restore these original services too, then check the observed state again.
  for u in sorted(set(orig['system'])-set(active())):ctl(['start',u])
