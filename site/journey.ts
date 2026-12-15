@@ -9,7 +9,15 @@ export type JourneyCopy = Record<keyof typeof journeySeedCopy, string>
 // The Chief's 15 December exception is field-specific and verbatim only.
 // A changed field must pass the normal copy policy; copying restricted legacy
 // wording into another field does not inherit the exception.
+// Native Payload forms submit JSON fields as serialized JSON, while Local API
+// and DB reads use objects. Normalize both paths before validating or storing.
+export function decodeJourneyCopy(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try { return JSON.parse(value) } catch { return value }
+}
+
 export function validJourneyCopy(value: unknown): true | string {
+  value = decodeJourneyCopy(value)
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'Journey copy must be an object.'
   const copy = value as Record<string, unknown>
   const keys = Object.keys(journeySeedCopy)
@@ -23,7 +31,7 @@ export function validJourneyCopy(value: unknown): true | string {
 export function journeyCopy(value: unknown): JourneyCopy {
   const valid = validJourneyCopy(value)
   if (valid !== true) throw new Error(valid)
-  return value as JourneyCopy
+  return decodeJourneyCopy(value) as JourneyCopy
 }
 
 // Called only by the staging/owned-loopback guarded single site seed.

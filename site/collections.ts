@@ -1,5 +1,5 @@
 import {APIError, type Access, type CollectionConfig, type Field, type TextField, type TextareaField} from 'payload'
-import {validJourneyCopy} from './journey.ts'
+import {decodeJourneyCopy, validJourneyCopy} from './journey.ts'
 import {validManualArticle} from '../content/manual-system.ts'
 import {hasForbiddenCopy, sectionTypes, validPagePath, validPublicImage, validSiteLink} from './validation.ts'
 
@@ -85,6 +85,7 @@ export const SiteJourneys: CollectionConfig = {
   versions: {drafts: true, maxPerDoc: 30}, access,
   fields: [
     {name: 'slug', type: 'select', required: true, unique: true, options: ['masa-banishima']},
-    {name: 'copy', type: 'json', required: true, validate: validJourneyCopy},
+    {name: 'copy', type: 'json', required: true, validate: validJourneyCopy,
+      hooks: {beforeValidate: [({value}) => decodeJourneyCopy(value)]}},
   ],
 }

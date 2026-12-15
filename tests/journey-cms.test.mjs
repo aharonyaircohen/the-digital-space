@@ -39,6 +39,9 @@ test('approved journey CMS seed renders character-for-character identically to r
 
 test('legacy exception is exact and field-scoped; changed/new restricted copy is refused', () => {
   assert.equal(validJourneyCopy(journeySeedCopy),true)
+  assert.equal(validJourneyCopy(JSON.stringify(journeySeedCopy)),true)
+  assert.notEqual(validJourneyCopy('{invalid'),true)
+  assert.notEqual(validJourneyCopy(JSON.stringify({...journeySeedCopy,skipLink:forbiddenWords[0]})),true)
   for(const word of forbiddenWords) assert.notEqual(validJourneyCopy({...journeySeedCopy,skipLink:word}),true)
   const restricted=Object.entries(journeySeedCopy).find(([,v])=>forbiddenWords.some(word=>v.includes(word)))
   assert.ok(restricted)

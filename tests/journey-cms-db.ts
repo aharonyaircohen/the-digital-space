@@ -22,7 +22,7 @@ export async function proveJourneyCMS(payload: Payload, admin: User) {
   assert.deepEqual((await publicRead()).docs[0].copy, journeySeedCopy)
   assert.deepEqual((await payload.findByID({collection: 'site-journeys', id: journey.id, draft: true})).copy, edited)
   await payload.update({collection: 'site-journeys', id: journey.id, user: admin, overrideAccess: false,
-    data: {copy: edited, _status: 'published'}})
+    data: {copy: JSON.stringify(edited), _status: 'published'}})
   await seedJourney(payload)
   assert.deepEqual((await publicRead()).docs[0].copy, edited)
   for (const user of [undefined, {...admin, role: 'learner'}, {...admin, disabled: true}]) {
