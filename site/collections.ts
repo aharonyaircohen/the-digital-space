@@ -18,7 +18,10 @@ const copyHook: NonNullable<CollectionConfig['hooks']> = {
 export const SitePages: CollectionConfig = {
   slug: 'site-pages', labels: {singular: 'עמוד אתר', plural: 'עמודי האתר'},
   admin: {useAsTitle: 'title', defaultColumns: ['title', 'path', '_status', 'updatedAt']},
-  versions: {drafts: true, maxPerDoc: 30}, access, hooks: copyHook,
+  versions: {drafts: true, maxPerDoc: 30}, access, hooks: {...copyHook, beforeChange: [({data, originalDoc}) => {
+    if (originalDoc?.path && data.path && data.path !== originalDoc.path) throw new APIError('Permanent paths cannot be changed; add an explicit redirect first.', 400)
+    return data
+  }]},
   fields: [
     text('title', true), {name: 'path', type: 'text', required: true, unique: true, validate: validPagePath}, seo,
     {name: 'sections', type: 'array', required: true, minRows: 1, maxRows: 30, fields: [

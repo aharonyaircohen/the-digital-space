@@ -17,6 +17,7 @@ test('staging and local robots disallow every agent', () => {
 test('production robots disallows private and learner areas', () => {
   const policy = robotsPolicy(production)
   assert.deepEqual(policy, {
+    sitemap: 'https://gameofcreation.tech/sitemap.xml',
     rules: [{
       userAgent: '*',
       disallow: ['/admin', '/api', '/learn', '/login', '/emails'],
@@ -31,6 +32,7 @@ test('the Next.js robots route uses the shared policy', () => {
     assert.deepEqual(robots(), disallowAll)
     process.env.APP_ENV = 'production'
     assert.deepEqual(robots(), {
+      sitemap: 'https://gameofcreation.tech/sitemap.xml',
       rules: [{
         userAgent: '*',
         disallow: ['/admin', '/api', '/learn', '/login', '/emails'],

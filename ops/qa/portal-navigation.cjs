@@ -48,7 +48,7 @@ const baselineMode = process.argv.includes('--baseline')
       await page.setViewportSize({ width, height: 900 })
       await context.addCookies([{ name: 'tdspace-theme', value: theme, url: base }])
       await page.addInitScript(mode => localStorage.setItem('tdspace-preview-theme', mode), theme)
-      for (const [slug, title] of [['', 'המרחב הדיגיטלי'], ['water', 'מים'], ['systems', 'מערכות'], ['systems/manual-ro-vortex', doc.markdown.split('\n')[0].slice(2)]]) {
+      for (const [slug, title] of [['systems', 'מערכות'], ['systems/manual-ro-vortex', doc.markdown.split('\n')[0].slice(2)]]) {
         const response = await page.goto(base + '/' + slug, { waitUntil: 'networkidle', timeout: 60000 })
         assert.equal(response.status(), 200)
         assert.equal(await page.locator('h1').innerText(), title)

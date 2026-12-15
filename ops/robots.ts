@@ -6,6 +6,7 @@ import { appEnvironment } from '../staging/environment.ts'
 export function robotsPolicy(env = process.env): MetadataRoute.Robots {
   if (appEnvironment(env) === 'production') {
     return {
+      sitemap: new URL('/sitemap.xml', env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech').href,
       rules: [{
         userAgent: '*',
         disallow: ['/admin', '/api', '/learn', '/login', '/emails'],
