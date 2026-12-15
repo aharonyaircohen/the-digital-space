@@ -17,6 +17,8 @@ type Preview = {
   unsubscribeUrl: string
   html: string
   text: string
+  delivery?: 'ready' | 'held'
+  heldReason?: string | null
 }
 
 type PreviewResponse = {
@@ -108,6 +110,9 @@ export function CourseEmailPreviewView() {
       {result.previews.map(preview => (
         <details key={preview.key} style={{border: '1px solid var(--admin-border)', borderRadius: 8, padding: 12, margin: '0 0 12px'}}>
           <summary style={{cursor: 'pointer'}}>{preview.title} · <span dir="ltr">{preview.key}</span> · {preview.subject}</summary>
+          {preview.delivery === 'held' && preview.heldReason?.trim() && <p role="note" style={{
+            borderInlineStart: '3px solid', padding: 12, fontWeight: 600, overflowWrap: 'anywhere',
+          }}>{preview.heldReason}</p>}
           <dl dir="rtl" style={{display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', margin: '12px 0'}}>
             <dt>נושא</dt><dd style={{margin: 0}}>{preview.subject}</dd>
             <dt>שולח</dt><dd style={{margin: 0}} dir="ltr">{preview.from.name} &lt;{preview.from.email}&gt;</dd>
