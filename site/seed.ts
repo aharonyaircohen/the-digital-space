@@ -1,5 +1,6 @@
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
-import {manualTitle} from '../content/manual-system.ts'
+import {parseManual} from '../content/manual-system.ts'
+import manualSource from '../content/manual-ro-vortex.json' with {type: 'json'}
 import {appEnvironment} from '../staging/environment.ts'
 
 // Temporary authored copy. This is the single source used to seed owned site
@@ -99,7 +100,7 @@ export const catalogSeed: PageData = {title: 'הקורסים במרחב', path: 
 
 
 export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
-  {title: manualTitle, slug: 'manual-ro-vortex', href: '/systems/manual-ro-vortex', _status: 'published'},
+  {title: parseManual(manualSource.markdown)[0].items[0], article: manualSource.markdown, slug: 'manual-ro-vortex', href: '/systems/manual-ro-vortex', _status: 'published'},
 ]
 
 export async function seedSite(payload: Payload, localProof = false) {
@@ -130,6 +131,12 @@ export async function seedSite(payload: Payload, localProof = false) {
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-systems', overrideAccess: true, data})
+    else {
+      const system = await payload.findByID({collection: 'site-systems', id: existing.docs[0].id, draft: true, overrideAccess: true})
+      // Fill only the missing legacy body; preserve edits and pending drafts.
+      if (system._status === 'published' && !system.article) await payload.update({collection: 'site-systems', id: system.id,
+        overrideAccess: true, data: {article: data.article}})
+    }
   }
   for (const data of menuSeeds) {
     const existing = await payload.find({collection: 'site-menus', overrideAccess: true, limit: 1, where: {key: {equals: data.key}}})

@@ -1,3 +1,4 @@
+import * as systemArticle from './20261215_210000_system_article'
 import * as courseCatalog from './20261215_200000_course_catalog'
 import * as siteFoundation from './20261215_190000_site_foundation';
 import * as migration_20261208_160000_preview_drafts_permission from './20261208_160000_preview_drafts_permission';
@@ -198,4 +199,5 @@ export const migrations = [
   },
   {up: siteFoundation.up, down: siteFoundation.down, name: '20261215_190000_site_foundation'},
   {up: courseCatalog.up, down: courseCatalog.down, name: '20261215_200000_course_catalog'},
+  {up: systemArticle.up, down: systemArticle.down, name: '20261215_210000_system_article'},
 ];

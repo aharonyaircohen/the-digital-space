@@ -1,10 +1,16 @@
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
-import { inlineParts, manualBlocks, manualTitle } from '../../../../content/manual-system'
+import { inlineParts, parseManual } from '../../../../content/manual-system'
 import { PageHeading, PortalFrame } from '../../_components/portal-frame'
 
-export const metadata = { title: manualTitle }
+import {notFound} from 'next/navigation'
+import {loadSiteSystem} from '../../../../site/data'
+
+export async function generateMetadata() {
+  const system = await loadSiteSystem('manual-ro-vortex')
+  return {title: system?.seo?.title || system?.title, description: system?.seo?.description || system?.description}
+}
 
 function Inline({ text }: { text: string }) {
   return inlineParts(text).map((part, index) => part.href
@@ -12,7 +18,10 @@ function Inline({ text }: { text: string }) {
     : part.text)
 }
 
-export default function ManualSystem() {
+export default async function ManualSystem() {
+  const system = await loadSiteSystem('manual-ro-vortex')
+  if (!system?.article) notFound()
+  const manualBlocks = parseManual(system.article)
   return <PortalFrame publicPreview>
     <Box component="article" sx={{ maxWidth: '70ch', color: 'var(--on-night)', '& li': { mb: 1.5 }, '& ol, & ul': { paddingInlineStart: 3 } }}>
       {manualBlocks.map((block, index) => {

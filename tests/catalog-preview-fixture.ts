@@ -5,12 +5,15 @@ import {readCatalogEntries} from '../site/catalog'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {up, down} from '../migrations/20261215_200000_course_catalog'
+import {up as articleUp, down as articleDown} from '../migrations/20261215_210000_system_article'
 if(new URL(process.env.DATABASE_URL || '').hostname!=='127.0.0.1' || process.env.APP_ENV!=='local' || process.env.CATALOG_PROOF_DISPOSABLE!=='kod-courses-owned-empty-db')throw new Error('Loopback proof only')
 const payload=await getPayload({config})
 try {
  const existing=await payload.db.pool.query('SELECT (SELECT count(*) FROM courses)+(SELECT count(*) FROM users)+(SELECT count(*) FROM enrollments) AS n')
  assert.equal(Number(existing.rows[0].n),0,'Proof requires empty owned disposable DB before any seed or down migration')
  // Migration reversal is tested only on this empty owned disposable database.
+ await articleDown({db:payload.db.drizzle} as Parameters<typeof articleDown>[0])
+ await articleUp({db:payload.db.drizzle} as Parameters<typeof articleUp>[0])
  await down({db:payload.db.drizzle} as Parameters<typeof down>[0])
  await up({db:payload.db.drizzle} as Parameters<typeof up>[0])
  for(let id=1;id<=4;id++)await payload.create({collection:'courses',data:{title:'Protected draft fixture '+id,state:'draft',format:'document'}})
@@ -34,6 +37,20 @@ try {
  assert.equal((await payload.findByID({collection:'site-pages',id:home.id,draft:true})).title,'Pending editorial draft')
  assert.equal((await payload.findByID({collection:'site-pages',id:home.id,draft:false})).title,home.title)
  assert.equal((await payload.findByID({collection:'site-menus',id:menu.id,draft:true})).title,'Pending menu draft')
+ const system=(await payload.find({collection:'site-systems',where:{slug:{equals:'manual-ro-vortex'}}})).docs[0]
+ const article=system.article
+ assert.ok(article)
+ await payload.update({collection:'site-systems',id:system.id,data:{article:null}})
+ await seedSite(payload,true)
+ assert.equal((await payload.findByID({collection:'site-systems',id:system.id})).article,article)
+ await payload.update({collection:'site-systems',id:system.id,data:{article:'Editor-owned body'}})
+ await seedSite(payload,true)
+ assert.equal((await payload.findByID({collection:'site-systems',id:system.id})).article,'Editor-owned body')
+ await payload.update({collection:'site-systems',id:system.id,draft:true,data:{article:'Pending body',_status:'draft'}})
+ await seedSite(payload,true)
+ assert.equal((await payload.findByID({collection:'site-systems',id:system.id,draft:true})).article,'Pending body')
+ assert.equal((await payload.findByID({collection:'site-systems',id:system.id,draft:false})).article,'Editor-owned body')
+ await payload.update({collection:'site-systems',id:system.id,data:{article,_status:'published'}})
  await payload.create({collection:'users',data:{email:'catalog-admin@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'admin',disabled:false,testUser:true}})
  await payload.create({collection:'users',data:{email:'catalog-learner@example.invalid',name:'Catalog fixture learner',phone:'0501234567',notes:'CATALOG_PRIVATE_NAV_SENTINEL',password:process.env.PROOF_ADMIN_PASSWORD,role:'learner',disabled:false,testUser:true}})
  const login=await payload.login({collection:'users',data:{email:'catalog-learner@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD!}})

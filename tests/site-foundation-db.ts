@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {getPayload, type User} from 'payload'
 import config from '../payload.config'
 import {up, down} from '../migrations/20261215_190000_site_foundation'
+import {up as articleUp} from '../migrations/20261215_210000_system_article'
 
 if (process.env.APP_ENV && process.env.APP_ENV !== 'local') throw new Error('Local proof only')
 if (new URL(process.env.DATABASE_URL || '').hostname !== '127.0.0.1') throw new Error('Loopback proof only')
@@ -16,6 +17,7 @@ try {
   const args = {db: payload.db.drizzle, payload} as Parameters<typeof up>[0]
   await down(args)
   await up(args)
+  await articleUp(args)
   const admin = (await payload.find({collection: 'users', overrideAccess: true, limit: 1, where: {role: {equals: 'admin'}}})).docs[0]
   assert.ok(admin)
   const stamp = Date.now().toString(36)
@@ -36,5 +38,18 @@ try {
   const menu = await payload.create({collection: 'site-menus', overrideAccess: false, user: admin, draft: true,
     data: {title: 'Menu proof', key: `proof-${stamp}`, links: [{label: 'Home', href: '/'}]}})
   assert.equal((await payload.find({collection: 'site-menus', overrideAccess: false, where: {id: {equals: menu.id}}})).totalDocs, 0)
+  const system = await payload.create({collection:'site-systems',overrideAccess:false,user:admin,draft:true,
+    data:{title:'System draft proof',slug:`system-proof-${stamp}`,article:'# Draft body'}})
+  const readSystem=()=>payload.find({collection:'site-systems',overrideAccess:false,draft:false,where:{id:{equals:system.id}}})
+  assert.equal((await readSystem()).totalDocs,0)
+  await payload.update({collection:'site-systems',id:system.id,overrideAccess:false,user:admin,data:{_status:'published',article:'# Published body'}})
+  assert.equal((await readSystem()).docs[0].article,'# Published body')
+  await payload.update({collection:'site-systems',id:system.id,overrideAccess:false,user:admin,draft:true,data:{article:'# Pending body'}})
+  assert.equal((await readSystem()).docs[0].article,'# Published body')
+  await payload.update({collection:'site-systems',id:system.id,overrideAccess:false,user:admin,data:{_status:'published',article:'# Published revision'}})
+  assert.equal((await readSystem()).docs[0].article,'# Published revision')
+  await assert.rejects(payload.update({collection:'site-systems',id:system.id,overrideAccess:false,data:{article:'# Denied'}}))
+  await assert.rejects(payload.update({collection:'site-systems',id:system.id,overrideAccess:false,user:{...admin,disabled:true} as User,data:{article:'# Denied'}}))
+  await assert.rejects(payload.update({collection:'site-systems',id:system.id,overrideAccess:false,user:admin,data:{article:'[unsafe](javascript:alert(1))'}}))
   console.log('PASS site-foundation-db: additive migration down/up, page draft/publish/edit isolation, anonymous and disabled-admin denial, menu draft isolation')
 } finally { await payload.destroy() }
