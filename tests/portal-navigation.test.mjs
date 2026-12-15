@@ -23,3 +23,13 @@ test('manual parser preserves all source text and product URLs', () => {
   assert.deepEqual(links.map(part => part.href), [...doc.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1]))
   assert.deepEqual(inlineParts('מים ללא קישור'), [{ text: 'מים ללא קישור', href: undefined }])
 })
+
+// The rich CMS menu is a sibling of main; the original portal menu remains inside it.
+test('browser navigation gate follows the CMS menu outside main', () => {
+  const runner = source('ops/qa/portal-navigation.cjs')
+  for (const href of ['/water', '/systems']) {
+    assert.ok(runner.includes(`page.locator('.site-public-menu a[href="${href}"]').click()`))
+    assert.ok(!runner.includes(`page.locator('main nav a[href="${href}"]').click()`))
+  }
+  assert.ok(runner.includes(`page.locator('main nav a[href="/courses/masa-banishima"]').click()`))
+})
