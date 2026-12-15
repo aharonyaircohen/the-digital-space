@@ -208,9 +208,12 @@ to supersede an in-flight failure before other services stop.
 An in-process thread repeats the ping every 600 seconds, retrying failed
 deliveries every 60 seconds. Each invocation is bounded to 25 seconds, closes
 inherited file descriptors (including the packaging lock), and discards output.
-It takes no locks and writes no per-ping state or logs. Recovery joins the helper
-before restarting the reporting timer; the worker's `finally` also joins it if
-recovery raises. On forced termination, the existing service `KillMode=control-group`
+It takes no locks and writes no per-ping state or logs. Early service recovery
+defers reporting-channel restoration and keeps crash recovery pending. The
+helper therefore continues through final archive packaging and failure cleanup.
+The worker's `finally` performs full recovery, joining the helper before
+restoring reporting-channel; nested cleanup joins it even if recovery raises.
+On forced termination, the existing service `KillMode=control-group`
 and `ExecStopPost` recovery kill the worker's threads/children and restore timers.
 No additional timer, unit, Healthchecks setting, or backup-pull check is changed.
 

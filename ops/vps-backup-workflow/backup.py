@@ -64,13 +64,14 @@ def stop_reporting_pinger():
 
 def save(p,obj):
  t=pathlib.Path(str(p)+'.tmp'); t.write_text(json.dumps(obj,indent=2)); t.replace(p)
-def recover():
+def recover(defer_reporting=False):
  if not STATE.exists():
   stop_reporting_pinger();return {}
  s=json.loads(STATE.read_text()); errors=[]
  if s.get('recovery_complete'):
   stop_reporting_pinger();return s
- reporting_timer=globals().get('REPORTING_TIMER','hc-reporting-channel.timer')
+ reporting_units=(globals().get('REPORTING_TIMER','hc-reporting-channel.timer'),
+                  'hc-reporting-channel.service')
  resume_unmanaged_hermes(s,errors)
  for u in reversed(s.get('frozen',[])):
   r=ctl(['thaw',u],check=False)
@@ -83,7 +84,9 @@ def recover():
    observed=ctl(['show',u,'--property=FreezerState','--value'],user=user,check=False)
    if observed.returncode or observed.stdout.decode().strip()!='running':errors.append(('user ' if user else '')+'still frozen '+u)
  for u in reversed(s.get('stopped',[])):
-  if u==reporting_timer:stop_reporting_pinger()
+  if u in reporting_units:
+   if defer_reporting:continue
+   stop_reporting_pinger()
   r=ctl(['start',u],check=False)
   if r.returncode:errors.append('start '+u)
  for u in reversed(s.get('user_stopped',[])):
@@ -95,21 +98,25 @@ def recover():
  # Recover indirectly stopped services on failure/timeout as well as success.
  for key,user in [('sockets',False),('system',False),('user_sockets',True),('user',True),('timers',False)]:
   for u in s.get('original',{}).get(key,[]):
+   if defer_reporting and u in reporting_units:continue
    if ctl(['is-active','--quiet',u],user=user,check=False).returncode:
-    if u==reporting_timer:stop_reporting_pinger()
+    if u in reporting_units:stop_reporting_pinger()
     r=ctl(['start',u],user=user,check=False)
     if r.returncode:errors.append(('user ' if user else '')+'original start '+u)
  for user,keys in [(False,('stopped','system','sockets','timers')),(True,('user_stopped','user','user_sockets'))]:
   units=set(s.get(keys[0],[]))
   for key in keys[1:]:units.update(s.get('original',{}).get(key,[]))
   for u in sorted(units):
+   if defer_reporting and u in reporting_units:continue
    if ctl(['is-active','--quiet',u],user=user,check=False).returncode:errors.append(('user ' if user else '')+'inactive '+u)
  if s.get('containers'):
   observed=run(['docker','ps','-q','--no-trunc'],check=False)
   live=observed.stdout.decode().split()
   for c in s['containers']:
    if observed.returncode or not any(x.startswith(c) for x in live):errors.append('container inactive '+c)
- s['recovery_complete']=not errors
+ # Packaging and failure cleanup continue after early service recovery. Keep
+ # crash recovery pending until the worker finally restores reporting too.
+ s['recovery_complete']=not errors and not defer_reporting
  s['recovery_errors']=errors;s['recovered_at']=datetime.datetime.now(datetime.timezone.utc).isoformat();save(STATE,s)
  return s
 def process_snapshot(pid,proc=pathlib.Path('/proc')):
@@ -1059,7 +1066,7 @@ try:
  if prior_removed.exists():shutil.copy2(prior_removed,meta/'earlier-attempt-shutdown-removed-paths.json')
  attempts=meta/'attempts';attempts.mkdir(exist_ok=True)
  for p in WF.glob('attempt-*-failure.json'):shutil.copy2(p,attempts/p.name)
- recovery=recover();save(meta/'service-recovery.json',recovery)
+ recovery=recover(defer_reporting=globals().get('_reporting_pinger') is not None);save(meta/'service-recovery.json',recovery)
  if recovery.get('recovery_errors'):raise RuntimeError('Service recovery failure: '+repr(recovery['recovery_errors']))
  orig=json.loads((meta/'original-running-state.json').read_text())
  # Socket/D-Bus activation and natural idle exits can change services indirectly.
@@ -1153,7 +1160,7 @@ except BaseException as e:
  if 'final' in globals() and final.exists() and not (BASE/'metadata'/(name+'.json')).exists():
   os.replace(final, pathlib.Path(str(final)+'.failed'))
  try:
-  rec=recover();save(meta/'service-recovery.json',rec)
+  rec=recover(defer_reporting=globals().get('_reporting_pinger') is not None);save(meta/'service-recovery.json',rec)
  except BaseException as rexc:rec={'recovery_errors':[str(rexc)]}
  error={'status':'failed','error':str(e),'stage':str(stage),'recovery':rec,'traceback':traceback.format_exc(),'previous_backups_preserved':True}
  save(WF/'latest-result.json',error)
@@ -1176,5 +1183,10 @@ except BaseException as e:
  sys.exit(1)
 
 finally:
- try:stop_reporting_pinger()
- finally:release_packaging_lock(packaging_lock,note)
+ try:
+  if globals().get('_reporting_pinger') is not None:
+   recovery=recover()
+   if recovery.get('recovery_errors'):raise RuntimeError('Final reporting recovery failed')
+ finally:
+  try:stop_reporting_pinger()
+  finally:release_packaging_lock(packaging_lock,note)

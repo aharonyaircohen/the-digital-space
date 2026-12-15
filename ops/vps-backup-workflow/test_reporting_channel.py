@@ -255,6 +255,10 @@ def ping(*args):
  return True
 ns['start_reporting_pinger'](interval=0.02,retry=0.01,ping=ping)
 ns.update(packaging_lock=None,note=lambda _:None,release_packaging_lock=lambda *a:None)
+def recover():
+ ns['stop_reporting_pinger']()
+ return {}
+ns['recover']=recover
 try:
  time.sleep(60 if mode=='timeout' else 0.08)
  if mode=='failure':raise RuntimeError('fixture failure')
@@ -265,7 +269,7 @@ finally:
 ''')
                 command = [sys.executable, str(fixture), str(HERE), str(root)]
                 result = runner.work(root, command + [mode], command + ['recover'],
-                                     timeout=0.6, recovery_timeout=3)
+                                     timeout=0.6 if mode=='timeout' else 3, recovery_timeout=3)
                 self.assertEqual(result, expected)
                 self.assertTrue((root / 'recovered').exists())
                 pids = (root / 'pids').read_text().splitlines()
@@ -297,6 +301,64 @@ finally:
                              'recovery-finally', 'exec'), ns)
         self.assertFalse(pinger[1].is_alive())
         self.assertEqual(released, [True])
+
+    def test_pings_continue_after_early_recovery_through_packaging_and_failure_cleanup(self):
+        # Both operational early recovery paths must opt into deferral. Calling
+        # the helper correctly only in a fixture would miss this regression.
+        early = self.main_try().body + self.main_try().handlers
+        calls = [node for statement in early for node in ast.walk(statement)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                 and node.func.id == 'recover']
+        self.assertEqual(len(calls), 2)
+        observed = []
+        ns = {'_reporting_pinger': object(), 'recover': lambda **kw:observed.append(kw)}
+        for call in calls:
+            eval(compile(ast.Expression(body=call), 'early-recover', 'eval'),ns)
+        self.assertEqual(observed, [{'defer_reporting':True}]*2)
+        for outcome in ('success', 'packaging failure'):
+            with self.subTest(outcome=outcome):
+                ns = load_reporting_functions()
+                timer = 'hc-reporting-channel.timer'
+                state = {'stopped': [timer, 'other.service'],
+                         'original': {'system': ['hc-reporting-channel.service']}}
+                events, delivered, active = [], [0], set()
+                clock = FakeClockEvent(4200)
+                class Thread:
+                    def join(self):events.append('joined')
+                ns['_reporting_pinger'] = (clock, Thread())
+                def ctl(args, **kw):
+                    if args[0] == 'start':
+                        events.append(args[1]);active.add(args[1])
+                    return types.SimpleNamespace(returncode=0 if args[0]!='is-active'
+                                                 or args[-1] in active else 3)
+                def save(path, data):
+                    state.update(data)
+                ns.update(STATE=types.SimpleNamespace(exists=lambda:True,
+                          read_text=lambda:json.dumps(state)), ctl=ctl, save=save,
+                          packaging_lock=None,note=None,
+                          release_packaging_lock=lambda *a:events.append('released'))
+                def tick():
+                    if clock.now == 1800:
+                        ns['recover'](defer_reporting=True)
+                        self.assertFalse(state['recovery_complete'])
+                        self.assertEqual(events, ['other.service'])
+                        self.assertIsNotNone(ns.get('_reporting_pinger'))
+                    delivered.append(clock.now)
+                    return True
+                # Another 40 minutes elapse after service restoration. This is
+                # the final archive or failure cleanup phase, still covered.
+                ns['_ping_loop'](clock, tick=tick)
+                self.assertIn(3600, delivered)
+                self.assertLessEqual(max(b-a for a,b in zip(delivered,delivered[1:]+[4200])),600)
+                if outcome == 'packaging failure':
+                    ns['recover'](defer_reporting=True)
+                    self.assertNotIn(timer, events)
+                exec(compile(ast.Module(body=self.main_try().finalbody,type_ignores=[]),
+                             'worker-finally','exec'),ns)
+                self.assertLess(events.index('joined'),events.index(timer))
+                self.assertEqual(events[-1], 'released')
+                self.assertIsNone(ns.get('_reporting_pinger'))
+                self.assertTrue(state['recovery_complete'])
 
 
 class SenderModeTests(unittest.TestCase):
