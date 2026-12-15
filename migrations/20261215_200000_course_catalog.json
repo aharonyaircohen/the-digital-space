@@ -2460,6 +2460,14 @@
           "primaryKey": true,
           "notNull": true
         },
+        "catalog_display": {
+          "name": "catalog_display",
+          "type": "enum_courses_catalog_display",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "'hidden'"
+        },
         "catalog_listed": {
           "name": "catalog_listed",
           "type": "boolean",
@@ -7902,6 +7910,15 @@
         "learner"
       ]
     },
+    "public.enum_courses_catalog_display": {
+      "name": "enum_courses_catalog_display",
+      "schema": "public",
+      "values": [
+        "hidden",
+        "open",
+        "comingSoon"
+      ]
+    },
     "public.enum_courses_catalog_status": {
       "name": "enum_courses_catalog_status",
       "schema": "public",
@@ -8104,6 +8121,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "7c5dbec5-14ae-487d-90c2-c44510b61809",
+  "id": "31ecf193-a797-4fc8-a5c4-073de444e778",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

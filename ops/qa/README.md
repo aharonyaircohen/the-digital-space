@@ -1033,5 +1033,5 @@ Use `SITE_BASE_URL`, `SITE_SHOTS` (absolute), `PLAYWRIGHT_CORE`,
 read requests only and does not submit forms or activate registration. On owned
 loopback fixtures only, `CATALOG_PROOF_TOKEN` can point to a synthetic learner JWT
 file to verify catalog→הקורסים שלי→catalog. It never prints that token.
-The prepared catalog rollout remains blocked as documented in
-`docs/course-catalog.md`; do not run the local Course fixture against staging.
+Catalog display is independent of Course publication; hidden/unset entries are
+excluded. See `docs/course-catalog.md`. Never run the local Course fixture against staging.

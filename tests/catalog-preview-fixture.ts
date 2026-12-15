@@ -1,7 +1,6 @@
-import type {Lesson} from '../payload-types'
 import {getPayload} from 'payload'
 import config from '../payload.config'
-import {seedSite, catalogMetadataSeed} from '../site/seed'
+import {seedSite} from '../site/seed'
 import {readCatalogEntries} from '../site/catalog'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
@@ -11,28 +10,44 @@ const payload=await getPayload({config})
 try {
  const existing=await payload.db.pool.query('SELECT (SELECT count(*) FROM courses)+(SELECT count(*) FROM users)+(SELECT count(*) FROM enrollments) AS n')
  assert.equal(Number(existing.rows[0].n),0,'Proof requires empty owned disposable DB before any seed or down migration')
- const snapshot=async()=>JSON.stringify((await payload.db.pool.query('SELECT id,to_jsonb(c) AS data FROM courses c ORDER BY id')).rows)
- const original=await snapshot()
- await seedSite(payload,true)
- await seedSite(payload,true)
- assert.equal(await snapshot(),original)
- // Verify generated additive migration is executable and reversible on owned
- // loopback fixtures, before any Course data exists in this disposable database.
+ // Migration reversal is tested only on this empty owned disposable database.
  await down({db:payload.db.drizzle} as Parameters<typeof down>[0])
  await up({db:payload.db.drizzle} as Parameters<typeof up>[0])
+ for(let id=1;id<=4;id++)await payload.create({collection:'courses',data:{title:'Protected draft fixture '+id,state:'draft',format:'document'}})
+ const snapshot=async()=>JSON.stringify((await payload.db.pool.query('SELECT id,to_jsonb(c) AS data FROM courses c WHERE id <= 4 ORDER BY id')).rows)
+ const original=await snapshot()
+ await seedSite(payload,true)
+ const seeded=JSON.stringify((await payload.find({collection:'courses',pagination:false})).docs)
+ await seedSite(payload,true)
+ assert.equal(JSON.stringify((await payload.find({collection:'courses',pagination:false})).docs),seeded)
+ assert.equal(await snapshot(),original)
+ const home=(await payload.find({collection:'site-pages',where:{path:{equals:'/'}}})).docs[0]
+ const menu=(await payload.find({collection:'site-menus',where:{key:{equals:'primary'}}})).docs[0]
+ await payload.update({collection:'site-pages',id:home.id,data:{sections:home.sections.map(section=>section.anchor==='explore'?{...section,primaryHref:null,primaryLabel:null}:section)}})
+ await payload.update({collection:'site-menus',id:menu.id,data:{links:menu.links.filter(link=>link.href!=='/courses')}})
+ await seedSite(payload,true)
+ assert.equal((await payload.findByID({collection:'site-pages',id:home.id})).sections.find(section=>section.anchor==='explore')?.primaryHref,'/courses')
+ assert.equal((await payload.findByID({collection:'site-menus',id:menu.id})).links.filter(link=>link.href==='/courses').length,1)
+ await payload.update({collection:'site-pages',id:home.id,draft:true,data:{title:'Pending editorial draft',_status:'draft'}})
+ await payload.update({collection:'site-menus',id:menu.id,draft:true,data:{title:'Pending menu draft',_status:'draft'}})
+ await seedSite(payload,true)
+ assert.equal((await payload.findByID({collection:'site-pages',id:home.id,draft:true})).title,'Pending editorial draft')
+ assert.equal((await payload.findByID({collection:'site-pages',id:home.id,draft:false})).title,home.title)
+ assert.equal((await payload.findByID({collection:'site-menus',id:menu.id,draft:true})).title,'Pending menu draft')
  await payload.create({collection:'users',data:{email:'catalog-admin@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD,role:'admin',disabled:false,testUser:true}})
  await payload.create({collection:'users',data:{email:'catalog-learner@example.invalid',name:'Catalog fixture learner',phone:'0501234567',notes:'CATALOG_PRIVATE_NAV_SENTINEL',password:process.env.PROOF_ADMIN_PASSWORD,role:'learner',disabled:false,testUser:true}})
  const login=await payload.login({collection:'users',data:{email:'catalog-learner@example.invalid',password:process.env.PROOF_ADMIN_PASSWORD!}})
  if(process.env.CATALOG_PROOF_TOKEN)writeFileSync(process.env.CATALOG_PROOF_TOKEN,login.token!,{mode:0o600})
- const body: Lesson['body']={root:{type:'root',version:1,direction:null,format:'',indent:0,children:[{type:'paragraph',version:1,children:[{type:'text',version:1,text:'Owned local catalog fixture',detail:0,format:0,mode:'normal',style:''}],direction:null,format:'',indent:0}]}}
- for(const [index,catalog] of catalogMetadataSeed.entries()) {
-  const course=await payload.create({collection:'courses',data:{title:catalog.title,slug:'catalog-proof-'+index,state:'draft',format:'document',catalog}})
-  await payload.create({collection:'lessons',data:{title:'Owned local fixture',course:course.id,state:'published',position:100,body}})
-  await payload.update({collection:'courses',id:course.id,data:{state:'published'}})
- }
- await payload.create({collection:'courses',data:{title:'Unlisted fixture',state:'draft',format:'document'}})
- await payload.create({collection:'courses',data:{title:'Hidden draft four',state:'draft',format:'document',catalog:{...catalogMetadataSeed[0],href:'/hidden-draft'}}})
  assert.equal((await payload.findByID({collection:'courses',id:4})).state,'draft')
  assert.equal((await readCatalogEntries(payload)).length,2)
- console.log('PASS catalog DB proof: reversible additive migration; idempotent site seed writes no Course rows; published opted-in entries only; course4 hidden draft')
+ assert.equal((await payload.count({collection:'lessons'})).totalDocs,0)
+ const offering=(await payload.find({collection:'courses',where:{slug:{equals:'site-catalog-water'}}})).docs[0]
+ await payload.update({collection:'courses',id:offering.id,data:{catalog:{display:'hidden'}}})
+ assert.equal((await readCatalogEntries(payload)).length,1)
+ await payload.update({collection:'courses',id:offering.id,data:{catalog:{display:'comingSoon'}}})
+ assert.equal((await readCatalogEntries(payload)).length,2)
+ await assert.rejects(payload.update({collection:'courses',id:offering.id,data:{state:'published'}}))
+ assert.equal(await snapshot(),original)
+
+ console.log('PASS catalog DB proof: reversible additive migration; idempotent seed preserves protected courses; independently displayed draft offerings only; course4 hidden draft')
 } finally {await payload.destroy()}

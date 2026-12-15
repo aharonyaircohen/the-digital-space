@@ -68,7 +68,9 @@ export const SiteSystems: CollectionConfig = {
 const catalogText = (name: string): TextField => ({name, type: 'text', validate: (value: unknown) =>
   hasForbiddenCopy(value) ? 'Content contains a restricted expression.' : true})
 export const catalogFields: Field[] = [{name: 'catalog', type: 'group', fields: [
-  {name: 'listed', type: 'checkbox'},
+  // Catalog publication is explicit and independent of lesson/course release.
+  {name: 'display', type: 'select', defaultValue: 'hidden', options: ['hidden', 'open', 'comingSoon']},
+  {name: 'listed', type: 'checkbox', admin: {hidden: true}},
   {name: 'status', type: 'select', options: ['open', 'upcoming', 'closed']},
   catalogText('title'), {name: 'description', type: 'textarea', validate: catalogText('description').validate as TextareaField['validate']}, image, catalogText('imageAlt'), link('href'),
   catalogText('formatLabel'), catalogText('statusLabel'), catalogText('buttonLabel'), catalogText('imageCredit'),

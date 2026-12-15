@@ -81,13 +81,13 @@ export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
     ]},
 ]
 // Authored metadata for the public Course projection. Exported separately so
-// the existing create-only site seed never writes any Course record.
+// seed creates two new draft offerings without touching existing Course rows.
 export const catalogMetadataSeed = [
-  {listed: true, title: 'מסע בנשימה', status: 'open' as const,
+  {display: 'open' as const, title: 'מסע בנשימה',
     description: 'אני מזמין לשבעה ערבים חיים של עבודת נשימה עמוקה ואינטנסיבית בשיטת «דממה חיה». נפגשים אונליין, ערב אחרי ערב, לחקירה ולתרגול משותף.',
     formatLabel: '7 ערבים חיים · אונליין', statusLabel: 'פתוח להרשמה', buttonLabel: 'לפרטים ולהרשמה',
     href: '/courses/masa-banishima', image: forest, imageAlt: 'אור נפתח בין צמרות יער', imageCredit: 'Lukasz Szmigiel / Unsplash'},
-  {listed: true, title: 'התייבשות כרונית · «מים מרווים»', status: 'upcoming' as const,
+  {display: 'comingSoon' as const, title: 'התייבשות כרונית · «מים מרווים»',
     description: 'אני מכין קורס דיגיטלי על התייבשות כרונית ועל המקום של מים בחיי היום־יום. אפשר להשאיר בקשה לעדכון כשהפרטים ייפתחו.',
     formatLabel: 'קורס דיגיטלי', statusLabel: 'בקרוב', buttonLabel: 'לעדכון כשהקורס ייפתח',
     href: '/water#water-updates', image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},
@@ -105,9 +105,27 @@ export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
 export async function seedSite(payload: Payload, localProof = false) {
   if (appEnvironment() !== 'staging' && !(localProof && appEnvironment() === 'local'
     && new URL(process.env.DATABASE_URL || '').hostname === '127.0.0.1')) throw new Error('Site seed is staging-only')
+  // Chief-approved catalog-only offerings: create once under stable new slugs.
+  // Existing courses, including hidden draft course4, are never updated.
+  for (const [index, catalog] of catalogMetadataSeed.entries()) {
+    const slug = ['site-catalog-masa', 'site-catalog-water'][index]
+    const existing = await payload.find({collection: 'courses', overrideAccess: true, limit: 1, where: {slug: {equals: slug}}})
+    if (!existing.totalDocs) await payload.create({collection: 'courses', overrideAccess: true,
+      data: {title: catalog.title, slug, state: 'draft', format: 'document', catalog}})
+  }
   for (const data of [homeSeed, waterSeed, catalogSeed]) {
     const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
+    else if (data.path === '/') {
+      const page = await payload.findByID({collection: 'site-pages', id: existing.docs[0].id, draft: true, overrideAccess: true})
+      const explore = page.sections.find(section => section.anchor === 'explore')
+      // Add only the missing catalog CTA; preserve editor copy and pending drafts.
+      if (page._status === 'published' && explore && !explore.primaryHref && !explore.primaryLabel) {
+        await payload.update({collection: 'site-pages', id: page.id, overrideAccess: true,
+          data: {sections: page.sections.map(section => section.id === explore.id
+            ? {...section, primaryHref: '/courses', primaryLabel: homeSeed.sections[1].primaryLabel} : section)}})
+      }
+    }
   }
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
@@ -116,5 +134,13 @@ export async function seedSite(payload: Payload, localProof = false) {
   for (const data of menuSeeds) {
     const existing = await payload.find({collection: 'site-menus', overrideAccess: true, limit: 1, where: {key: {equals: data.key}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-menus', overrideAccess: true, data})
+    else {
+      const menu = await payload.findByID({collection: 'site-menus', id: existing.docs[0].id, draft: true, overrideAccess: true})
+      if (menu._status === 'published' && !menu.links.some(link => link.href === '/courses')) {
+        const catalogLink = data.links.find(link => link.href === '/courses')!
+        await payload.update({collection: 'site-menus', id: menu.id, overrideAccess: true,
+          data: {links: [...menu.links, catalogLink]}})
+      }
+    }
   }
 }

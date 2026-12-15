@@ -322,6 +322,7 @@ export interface User {
 export interface Course {
   id: number;
   catalog?: {
+    display?: ('hidden' | 'open' | 'comingSoon') | null;
     listed?: boolean | null;
     status?: ('open' | 'upcoming' | 'closed') | null;
     title?: string | null;
@@ -1201,6 +1202,7 @@ export interface CoursesSelect<T extends boolean = true> {
   catalog?:
     | T
     | {
+        display?: T;
         listed?: T;
         status?: T;
         title?: T;

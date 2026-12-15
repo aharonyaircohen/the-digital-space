@@ -8,7 +8,7 @@ if (new URL(process.env.DATABASE_URL || '').hostname !== '127.0.0.1' || process.
 const payload = await getPayload({config})
 try {
   const snapshot = async () => {
-    const result = await payload.db.pool.query(`SELECT 'course' AS kind,id,to_jsonb(c) AS data FROM courses c
+    const result = await payload.db.pool.query(`SELECT 'course' AS kind,id,to_jsonb(c) AS data FROM courses c WHERE c.slug IS NULL OR c.slug NOT IN ('site-catalog-masa','site-catalog-water')
       UNION ALL SELECT 'user',id,to_jsonb(u) FROM users u
       UNION ALL SELECT 'enrollment',id,to_jsonb(e) FROM enrollments e ORDER BY kind,id`)
     return JSON.stringify(result.rows)
