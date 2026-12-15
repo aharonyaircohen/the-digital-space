@@ -53,7 +53,7 @@ const checkCopy = text => assert.equal(hasForbiddenCopy(text),false,'Forbidden e
     checkCopy(copy)
     checkCopy(await page.title())
     for(const text of await page.locator('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]').evaluateAll(nodes=>nodes.map(n=>n.content)))checkCopy(text)
-    assert.deepEqual(await page.locator('.site-public-menu a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['/courses/masa-banishima','/water','/systems'])
+    assert.deepEqual(await page.locator('.site-public-menu a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['/courses','/courses/masa-banishima','/water','/systems'])
     assert.ok((await page.locator('link[rel="canonical"]').getAttribute('href')).endsWith(route))
     assert.equal(await page.locator('img').evaluateAll(nodes=>nodes.filter(n=>!n.complete||n.naturalWidth===0).length),0,'broken images')
     if(route==='/') {

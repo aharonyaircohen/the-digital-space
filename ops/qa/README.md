@@ -1022,3 +1022,16 @@ plus `PORTAL_BASE_URL`, `PORTAL_BASELINE`, `PORTAL_SHOTS`, `PORTAL_RESULT`,
 `AXE_PATH` and `PLAYWRIGHT_CORE`. Use `--baseline` before deploying. Only set
 `PORTAL_NEW_ONLY=1` for local checks without a disposable learner database;
 staging verification must compare all existing routes against the baseline.
+
+### Public Course catalog
+
+`course-catalog.cjs` checks `/courses` at375/390/1280 in both themes, decoded
+images, public Course card metadata, RTL/overflow, CTA destinations, the water
+updates form destination, home-section navigation and axe serious/critical0.
+Use `SITE_BASE_URL`, `SITE_SHOTS` (absolute), `PLAYWRIGHT_CORE`,
+`PLAYWRIGHT_BROWSERS_PATH` and the established pinned `AXE_PATH`. It permits
+read requests only and does not submit forms or activate registration. On owned
+loopback fixtures only, `CATALOG_PROOF_TOKEN` can point to a synthetic learner JWT
+file to verify catalog→הקורסים שלי→catalog. It never prints that token.
+The prepared catalog rollout remains blocked as documented in
+`docs/course-catalog.md`; do not run the local Course fixture against staging.

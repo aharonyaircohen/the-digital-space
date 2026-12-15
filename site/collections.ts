@@ -1,4 +1,4 @@
-import {APIError, type Access, type CollectionConfig, type Field, type TextField} from 'payload'
+import {APIError, type Access, type CollectionConfig, type Field, type TextField, type TextareaField} from 'payload'
 import {hasForbiddenCopy, sectionTypes, validPagePath, validPublicImage, validSiteLink} from './validation.ts'
 
 export const siteAdmin: Access = ({req}) => req.user?.role === 'admin' && !req.user.disabled
@@ -65,8 +65,11 @@ export const SiteSystems: CollectionConfig = {
 
 // Existing Courses owns identity, access and publication. These optional fields
 // expose only an explicitly selected catalog projection, never lesson content.
+const catalogText = (name: string): TextField => ({name, type: 'text', validate: (value: unknown) =>
+  hasForbiddenCopy(value) ? 'Content contains a restricted expression.' : true})
 export const catalogFields: Field[] = [{name: 'catalog', type: 'group', fields: [
   {name: 'listed', type: 'checkbox'},
   {name: 'status', type: 'select', options: ['open', 'upcoming', 'closed']},
-  text('title'), {name: 'description', type: 'textarea'}, image, text('imageAlt'), link('href'),
+  catalogText('title'), {name: 'description', type: 'textarea', validate: catalogText('description').validate as TextareaField['validate']}, image, catalogText('imageAlt'), link('href'),
+  catalogText('formatLabel'), catalogText('statusLabel'), catalogText('buttonLabel'), catalogText('imageCredit'),
 ]}]

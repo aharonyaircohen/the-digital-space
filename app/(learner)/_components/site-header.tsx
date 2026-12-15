@@ -81,6 +81,7 @@ export function SiteHeader({ signedIn = false, publicPreview = false, wide = fal
             }}>{courseLabel}</Typography>}
           </Stack>
           <Stack direction="row" sx={{ gap: { xs: 0.5, sm: 0.75 }, alignItems: 'center', marginInlineStart: 'auto', flexShrink: 0 }}>
+            <Link component={NextLink} href="/courses" underline="hover" sx={{minHeight: 44, px: 1, display: {xs: 'none', sm: 'flex'}, alignItems: 'center', color: 'var(--on-night)'}}>כל הקורסים</Link>
             <LearnerThemeControl />
             {signedIn && user && <>
               <MobileLearnerNav sampleAvailable={sampleAvailable} user={user} courses={courses} />
