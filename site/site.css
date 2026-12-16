@@ -20,3 +20,6 @@
 @media(max-width:700px){.site-catalog-grid{grid-template-columns:1fr;gap:24px}.site-course-card .site-card-content{padding:24px}.site-public-menu{gap:20px;flex-wrap:wrap;padding-block:10px}}
 /* The course remains in its site shell; moved CMS sections share brand tokens. */
 .course-overview{--site-radius:24px}.site-course-card h3{font-size:clamp(30px,3vw,42px)}
+/* A single CMS card uses the available width without becoming a narrow column. */
+.site-card-grid:has(> .site-card:only-child){grid-template-columns:1fr}
+@media(min-width:701px){.site-card-grid>.site-card:only-child{display:grid;grid-template-columns:1fr 1fr}.site-card-grid>.site-card:only-child .site-card-photo{aspect-ratio:auto;min-height:360px}.site-card-grid>.site-card:only-child .site-card-content{padding:40px}}
