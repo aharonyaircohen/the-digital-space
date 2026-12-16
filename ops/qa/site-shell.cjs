@@ -20,10 +20,18 @@ function headerFailures(state, reference) {
   }
   return failures
 }
-// All pages inventory their live anchors; shared navigation actions are exercised
-// once per resolved destination, area, viewport and identity within this run.
-function activationKey(signedIn, width, area, target) {
-  return JSON.stringify([signedIn, width, area, target.href])
+// A modified native click preserves the source page while still exercising
+// hit testing and event handlers for every individual anchor occurrence.
+async function activateLink(page, anchor, target, timeout = 15000) {
+  const [destination] = await Promise.all([
+    page.context().waitForEvent('page', {timeout}),
+    anchor.click({modifiers: ['Control'], timeout}),
+  ])
+  try {
+    await destination.waitForURL(target.href, {timeout, waitUntil: 'domcontentloaded'})
+    await destination.locator('[data-site-header]').waitFor({timeout})
+    assert.equal(destination.url(), target.href, 'clicked link target')
+  } finally {await destination.close()}
 }
 async function snapshot(page) {
   return page.evaluate(() => {
@@ -52,7 +60,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   const started = Date.now()
   const budget = () => assert.ok(Date.now() - started < 540000, 'bounded 9-minute crawl exceeded')
   const contexts = []
-  const activated = new Map()
+  const destinationStatuses = new Map()
   try {
     for (const signedIn of [false, true]) {
       const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
@@ -138,14 +146,15 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           report.pages.push({route, destination: destination.pathname, signedIn, width, key, status, state})
           failures.forEach(reason => report.failures.push({route, width, signedIn, reason}))
         }
-        // Inventory every rendered link; activate each shared target on desktop and mobile.
+        // Activate every rendered header/footer/menu link occurrence on desktop and mobile.
         await Promise.all([390, 1280].map(async width => {
-          let page = await context.newPage()
+          const page = await context.newPage()
           const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
           try {
           await page.setViewportSize({width, height: 900})
           for (const area of ['header', 'navigation', ...(signedIn ? ['account'] : []), 'footer']) {
-            await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000}); await ready()
+            if (page.url() !== origin + route) await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
+            await ready()
             if (area === 'navigation' && width >= 900) continue
             if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
             if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
@@ -164,31 +173,25 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
-              const key = activationKey(signedIn, width, area, target)
-              if (activated.has(key)) {
-                report.links.push({route, width, signedIn, area, href, status: activated.get(key), reusedActivation: true})
-                continue
-              }
-              // A fresh tab isolates each activation from App Router/back-forward lifecycle work.
-              await page.close()
-              page = await context.newPage()
-              await page.setViewportSize({width, height: 900})
-              await page.goto(origin + route, {waitUntil: 'load', timeout: 45000})
-              await ready()
               if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
               const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
               const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
-              if (href.startsWith('#')) {await anchor.click(); assert.equal(new URL(page.url()).hash, target.hash); activated.set(key, status); report.links.push({route, width, signedIn, area, href, status}); continue}
               console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
               assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
-              await Promise.all([page.waitForURL(url => url.pathname === target.pathname && url.search === target.search, {timeout: 15000, waitUntil: 'domcontentloaded'}), anchor.click({timeout: 15000})]); await page.locator('[data-site-header]').waitFor()
-              const actual = new URL(page.url())
-              assert.equal(actual.pathname + actual.search, target.pathname + target.search, 'clicked link target')
-              const check = await context.request.get(actual.href, {maxRedirects: 0})
-              activated.set(key, check.status())
-              report.links.push({route, width, signedIn, area, href, status: check.status()})
-              if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
+              await activateLink(page, anchor, target)
+              if ((area === 'navigation' || area === 'account') && await page.getByRole('menu').isVisible()) {
+                await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})
+              }
+              // Cache only the HTTP read; every source occurrence above is clicked.
+              const key = JSON.stringify([signedIn, target.href])
+              if (!destinationStatuses.has(key)) {
+                const check = await context.request.get(target.href, {maxRedirects: 0})
+                destinationStatuses.set(key, check.status())
+              }
+              const targetStatus = destinationStatuses.get(key)
+              report.links.push({route, width, signedIn, area, href, status: targetStatus})
+              if (targetStatus >= 400) report.failures.push({route, href, reason: 'navigation-status-' + targetStatus})
 
             }
           }
@@ -219,7 +222,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   }
   return {...report, ok: report.failures.length === 0}
 }
-module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activationKey}
+module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink}
 async function main() {
   // Fixed VPS gates can use the established root-only learner3 files. Explicit
   // caller env remains supported; no credential reads occur for other origins.
