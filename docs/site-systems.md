@@ -11,8 +11,9 @@ placeholders: **0**. Images reuse the water image URL/alt/credit already in the
 repository seed (Shifaaz shamoon / Unsplash, see site-image-credits.md); the image
 is contextual water imagery, not a photograph of the assembled system. No new
 external assets. The manual's canonical existing route remains
-`/systems/manual-ro-vortex`; the historical `/the-waters/systems/manual-ro-vortex`
-redirect is unchanged.
+`/systems/manual-ro-vortex`. The brief’s `the-waters/systems/manual-ro-vortex`
+identifies the guide source repository path (recorded in content/manual-ro-vortex.json),
+not an additional public route.
 
 Acceptance: `tests/site-systems.test.mjs`, insert-only seed integration assertions,
 and `ops/qa/site-systems.cjs` (install reviewed copy under `/srv/ops/qa`). Screenshot
