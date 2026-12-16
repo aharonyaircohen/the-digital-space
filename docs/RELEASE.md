@@ -196,6 +196,22 @@ Migrations are ledger-managed forward steps, not generally SQL-idempotent standa
 
 ### Staging dump dry-run evidence
 
+**kod-157b follow-up, 16 December 2026: BLOCKED (environment/access).** Read-only Render
+API inspection reconfirmed PostgreSQL 17 and an empty staging `ipAllowList`. The prior dump
+failed at connection, before any migration or seed; no migration/seed bug was demonstrated.
+Per the task's stop condition, this follow-up stopped database work without changing the
+allowlist or attempting an access workaround. No dump, local DB or container was created in
+this follow-up, so there was nothing to clean up. Migrations: **not run**; seed and second-run
+idempotency: **not run**. Evidence: `/root/kod-157b/db-access.json` and
+`/root/kod-157b/dryrun.log`. The restored-staging rehearsal remains a release blocker.
+
+Read-only Render env inspection in this follow-up found `EMAIL_SENDING_ENABLED` **on** for
+production web (`tdspace`) and outbox (`tdspace-outbox`), and **off** for staging.
+The earlier DONE phrase “production sending-off blocked (existing enabled)” means the
+sending-off prerequisite failed because production's existing flag was on. It does not mean
+that sending itself was blocked, and does not prove that any email was actually sent.
+No production setting was changed.
+
 The staging source was `course-hub-private-preview-db`, PostgreSQL 17. The only attempted database
 operation was `pg_dump` with PG17 tools, a custom dump, default read-only transactions, bounded
 connect/statement/lock timeouts and secrets passed through a protected env file. Connection failed
@@ -243,6 +259,13 @@ Current supported invocation is staging startup: `staging/start-render.sh` runs 
 users/courses and **must never run in production**. For an owned-loopback rehearsal, initialize
 Payload with schema push disabled, `disableOnInit: true`, then call `seedSite(payload, true)`;
 never point a local-proof config at a remote DB. There is no production CLI/npm script for this seed.
+
+**Production seed runner command: unavailable / BLOCKED.** At the current develop snapshot,
+`package.json` supplies no public-site seed command and `seedSite` rejects production even
+with its local-proof argument. `npm run migrate` is the migration command, not a CMS seed
+runner. Do not invent a `payload run` entrypoint, set staging/local identity in prod, or invoke
+`staging/bootstrap.ts`. A separate reviewed implementation and isolated twice-run proof must
+supply the exact production seed command before release approval; none is approved or run here.
 Do not run `pilot:seed`, email seed, survey seed, or hidden-course fixtures to populate public pages.
 
 | Destination / object | Source and creation | Repeat behavior |
