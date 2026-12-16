@@ -21,6 +21,7 @@ import {accountNavLabel, accountPageHref} from './account-copy'
 import {learnerBrandId, learnerDesktopCoursesId, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal} from './learner-nav-identity'
 import {LearnerThemeControl} from './learner-theme'
 import {logoutLearner} from '../../../auth/learner-logout'
+import {primaryMenuLinks} from '../../../site/navigation'
 
 export type SiteHeaderUser = {name?: string | null; email?: string | null}
 export type SiteHeaderCourse = {id: number; title: string}
@@ -58,7 +59,9 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
   const isCurrent = (href: string) => pathname === href || (href !== '/' && href !== '/learn' && pathname.startsWith(href + '/'))
   const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: '1.05rem', fontWeight: 500, borderRadius: 1, whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
   const [account, setAccount] = useState<HTMLElement | null>(null)
-  const primary = links.filter((link, index) => links.findIndex(other => other.href === link.href) === index)
+  // Keep the published menu order while covering the shared navigation on older CMS menus and 404s.
+  const allLinks = [...links, ...primaryMenuLinks]
+  const primary = allLinks.filter((link, index) => allLinks.findIndex(other => other.href === link.href) === index)
   const activePrimary = primary.filter(link => isCurrent(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href
   const accountLabel = signedIn ? 'תפריט חשבון' : 'כניסה למערכת'
   async function logout() {

@@ -22,7 +22,7 @@ test('shared mobile drawer: right edge, modal focus, dismissal and scroll restor
   await trigger.click();await panel.waitFor();assert.equal(await trigger.getAttribute('aria-controls'),'learner-mobile-nav');assert.equal(await trigger.getAttribute('aria-expanded'),'true')
   const rect=await panel.boundingBox();assert.ok(Math.abs(rect.x+rect.width-390)<1);assert.ok(Math.abs(rect.width-335.4)<1);assert.equal(rect.y,0);assert.equal(rect.height,844)
   assert.equal(await panel.getAttribute('role'),'dialog');assert.equal(await panel.getAttribute('aria-modal'),'true')
-  assert.equal(await panel.locator('[aria-current="page"]').getAttribute('href'),'/water')
+  assert.equal(await panel.locator('[aria-current="page"]').getAttribute('href'),'/water');assert.equal(await panel.locator('nav').first().locator('a[href]').count(),5)
   assert.equal(await panel.locator('[data-drawer-learner-divider]').count(),signedIn?1:0)
   assert.equal(await panel.locator('a[href="/account"]').count(),signedIn?1:0)
   assert.equal(await page.evaluate(()=>document.body.style.overflow),'hidden')
