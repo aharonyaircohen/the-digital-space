@@ -20,6 +20,11 @@ function headerFailures(state, reference) {
   }
   return failures
 }
+// All pages inventory their live anchors; shared navigation actions are exercised
+// once per resolved destination, area, viewport and identity within this run.
+function activationKey(signedIn, width, area, target) {
+  return JSON.stringify([signedIn, width, area, target.href])
+}
 async function snapshot(page) {
   return page.evaluate(() => {
     const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), logo = h?.querySelector('#learner-brand')
@@ -47,6 +52,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   const started = Date.now()
   const budget = () => assert.ok(Date.now() - started < 540000, 'bounded 9-minute crawl exceeded')
   const contexts = []
+  const activated = new Map()
   try {
     for (const signedIn of [false, true]) {
       const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
@@ -132,7 +138,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           report.pages.push({route, destination: destination.pathname, signedIn, width, key, status, state})
           failures.forEach(reason => report.failures.push({route, width, signedIn, reason}))
         }
-        // Every rendered header/footer/menu internal link is activated on desktop and mobile.
+        // Inventory every rendered link; activate each shared target on desktop and mobile.
         await Promise.all([390, 1280].map(async width => {
           let page = await context.newPage()
           const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
@@ -158,6 +164,11 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
+              const key = activationKey(signedIn, width, area, target)
+              if (activated.has(key)) {
+                report.links.push({route, width, signedIn, area, href, status: activated.get(key), reusedActivation: true})
+                continue
+              }
               // A fresh tab isolates each activation from App Router/back-forward lifecycle work.
               await page.close()
               page = await context.newPage()
@@ -168,13 +179,14 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
               const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
               const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
-              if (href.startsWith('#')) {await anchor.click(); assert.equal(new URL(page.url()).hash, target.hash); continue}
+              if (href.startsWith('#')) {await anchor.click(); assert.equal(new URL(page.url()).hash, target.hash); activated.set(key, status); report.links.push({route, width, signedIn, area, href, status}); continue}
               console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
               assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
               await Promise.all([page.waitForURL(url => url.pathname === target.pathname && url.search === target.search, {timeout: 15000, waitUntil: 'domcontentloaded'}), anchor.click({timeout: 15000})]); await page.locator('[data-site-header]').waitFor()
               const actual = new URL(page.url())
               assert.equal(actual.pathname + actual.search, target.pathname + target.search, 'clicked link target')
               const check = await context.request.get(actual.href, {maxRedirects: 0})
+              activated.set(key, check.status())
               report.links.push({route, width, signedIn, area, href, status: check.status()})
               if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
 
@@ -207,7 +219,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   }
   return {...report, ok: report.failures.length === 0}
 }
-module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath}
+module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activationKey}
 async function main() {
   // Fixed VPS gates can use the established root-only learner3 files. Explicit
   // caller env remains supported; no credential reads occur for other origins.

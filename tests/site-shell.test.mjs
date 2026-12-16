@@ -3,7 +3,7 @@ import test from 'node:test'
 import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 const require = createRequire(import.meta.url)
-const {headerFailures, forbidden, publicPath, learnerPath} = require('../ops/qa/site-shell.cjs')
+const {headerFailures, forbidden, publicPath, learnerPath, activationKey} = require('../ops/qa/site-shell.cjs')
 const good = {headers: 1, footers: 1, breadcrumbs: 1, logoHref: '/', currentBreadcrumb: true, headerHeight: 77, logoX: 1000, logoY: 0, containerX: 40, containerWidth: 1200}
 test('all-pages gate rejects missing shells, learner logo regression and changed header geometry', () => {
   assert.deepEqual(headerFailures(good, good), [])
@@ -23,4 +23,18 @@ test('both public root layouts own the shell, with no second shell in page frame
   for (const layout of ['app/(learner)/layout.tsx', 'app/(landing)/layout.tsx']) assert.match(source(layout), /<SiteShell>\{children\}<\/SiteShell>/)
   for (const frame of ['site/renderer.tsx', 'site/article-pages.tsx', 'app/(learner)/_components/portal-frame.tsx', 'app/(learner)/learn/error.tsx']) assert.doesNotMatch(source(frame), /<SiteHeader|<SiteFooter|<SiteNav|<BrandFooter/)
   for (const gate of ['ops/qa/chi9-post-deploy-gate.sh', 'ops/qa/post-deploy-qa']) assert.match(source(gate), /timeout 600 node "\$(?:SCRIPT_DIR|QA_ROOT)\/site-shell.cjs"/)
+})
+
+test('shared navigation deduplication retains identity, viewport, area and full destination', () => {
+  const target = new URL('https://example.invalid/login?next=%2Flearn')
+  const key = activationKey(false, 390, 'header', target)
+  assert.equal(activationKey(false, 390, 'header', new URL(target)), key)
+  for (const candidate of [
+    activationKey(true, 390, 'header', target),
+    activationKey(false, 1280, 'header', target),
+    activationKey(false, 390, 'footer', target),
+    activationKey(false, 390, 'navigation', target),
+    activationKey(false, 390, 'header', new URL('/login?next=%2Faccount', target)),
+    activationKey(false, 390, 'header', new URL('/login?next=%2Flearn#help', target)),
+  ]) assert.notEqual(candidate, key)
 })
