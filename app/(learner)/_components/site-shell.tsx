@@ -1,4 +1,6 @@
 import {systemViewer} from '../../../content/visibility'
+import {headers} from 'next/headers'
+import {learnerPrivatePreviewEnabled} from './preview-config'
 import type {ReactNode} from 'react'
 import {loadCatalogEntries, loadSiteMenu} from '../../../site/data'
 import {loadLearnerNav, readLearnerAuth} from './learner-data'
@@ -11,6 +13,7 @@ import {accountNavLabel, accountPageHref} from './account-copy'
 export async function SiteShell({children}: {children: ReactNode}) {
   const [menu, catalog, auth] = await Promise.all([loadSiteMenu('primary'), loadCatalogEntries(), readLearnerAuth()])
   const signedIn = Boolean(auth.user && auth.user.role === 'learner' && !auth.user.disabled)
+  const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   const learner = signedIn ? await loadLearnerNav(systemViewer) : null
   const links = menu?.links.map(({href, label}) => ({href, label})) ?? []
   const breadcrumbLinks = [
@@ -23,7 +26,7 @@ export async function SiteShell({children}: {children: ReactNode}) {
     ...(learner?.courses.map(course => ({href: `/learn/${course.id}`, label: course.title})) ?? []),
   ]
   return <>
-    <SiteHeader signedIn={signedIn} user={learner?.user} courses={learner?.courses} links={links}/>
+    <SiteHeader signedIn={signedIn} user={learner?.user} courses={learner?.courses} sampleAvailable={sampleAvailable} links={links}/>
     <SiteBreadcrumbs links={breadcrumbLinks}/>
     {children}
     <SiteFooter/>

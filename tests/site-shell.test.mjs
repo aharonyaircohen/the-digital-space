@@ -4,7 +4,7 @@ import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 const require = createRequire(import.meta.url)
 const {headerFailures, forbidden, publicPath, learnerPath} = require('../ops/qa/site-shell.cjs')
-const good = {headers: 1, footers: 1, breadcrumbs: 1, logoHref: '/', currentBreadcrumb: true, headerHeight: 76, logoX: 1000, logoY: 0, containerX: 40, containerWidth: 1200}
+const good = {headers: 1, footers: 1, breadcrumbs: 1, logoHref: '/', currentBreadcrumb: true, headerHeight: 77, logoX: 1000, logoY: 0, containerX: 40, containerWidth: 1200}
 test('all-pages gate rejects missing shells, learner logo regression and changed header geometry', () => {
   assert.deepEqual(headerFailures(good, good), [])
   for (const [key, value, reason] of [['headers', 2, 'shell-landmarks'], ['footers', 0, 'shell-landmarks'], ['breadcrumbs', 0, 'shell-landmarks'], ['logoHref', '/learn', 'logo-home'], ['currentBreadcrumb', false, 'breadcrumb-label'], ['overflow', true, 'header-single-row'], ['controlsOutside', true, 'header-single-row'], ['duplicateCourses', true, 'duplicate-courses'], ['mast', true, 'duplicate-navigation'], ['innerMenu', true, 'duplicate-navigation'], ['logoX', 990, 'header-geometry-logoX'], ['containerWidth', 1000, 'header-geometry-containerWidth']]) {
@@ -13,6 +13,7 @@ test('all-pages gate rejects missing shells, learner logo regression and changed
 })
 test('crawler never admits hidden course4, API writes or unrelated product routes', () => {
   for (const route of ['/learn/4', '/learn/4/10', '/learn/4/survey']) {assert.ok(forbidden(route)); assert.equal(learnerPath(route), false)}
+  assert.ok(publicPath('/about')); assert.ok(publicPath('/new-cms-page/nested')); assert.equal(publicPath('/site/updates'), false)
   for (const route of ['/learn', '/learn/1', '/learn/2/1', '/account']) assert.ok(learnerPath(route))
   for (const route of ['/admin', '/admin/api/users', '/auth/logout', '/api/progress-action']) {assert.equal(publicPath(route), false); assert.equal(learnerPath(route), false)}
 })

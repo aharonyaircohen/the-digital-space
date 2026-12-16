@@ -10,7 +10,11 @@ try {
   await seedSite(payload, true)
   const email = 'shell-learner@example.invalid'
   const password = process.env.PROOF_ADMIN_PASSWORD!
-  await payload.create({collection: 'users', data: {email, password, name: 'Shell fixture', role: 'learner', disabled: false, testUser: true}})
+  const learner = await payload.create({collection: 'users', data: {email, password, name: 'Shell fixture', role: 'learner', disabled: false, testUser: true}})
+  const course = await payload.create({collection: 'courses', data: {title: 'Shell course fixture', state: 'published', format: 'document'}})
+  if (course.id === 4) throw Error('Forbidden course id in fixture')
+  await payload.create({collection: 'enrollments', data: {course: course.id, user: learner.id}})
+  for (const position of [1, 2]) await payload.create({collection: 'lessons', data: {course: course.id, title: 'Shell lesson fixture ' + position, position, state: 'published'}})
   const session = await payload.login({collection: 'users', data: {email, password}})
   writeFileSync(process.env.SHELL_FIXTURE_TOKEN!, session.token!, {mode: 0o600})
 } finally {await payload.destroy()}

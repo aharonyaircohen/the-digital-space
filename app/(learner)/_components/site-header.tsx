@@ -26,7 +26,7 @@ function HeaderIcon({kind}: {kind: 'user' | 'menu'}) {
 }
 
 /** Every public and learner frame uses this one fixed-width, single-row header. */
-export function SiteHeader({signedIn = false, courses = [], links = []}: {
+export function SiteHeader({signedIn = false, sampleAvailable = false, courses = [], links = []}: {
   signedIn?: boolean; publicPreview?: boolean; wide?: boolean; courseLabel?: string
   sampleAvailable?: boolean; user?: SiteHeaderUser; courses?: SiteHeaderCourse[]; links?: SiteHeaderLink[]
 }) {
@@ -63,6 +63,7 @@ export function SiteHeader({signedIn = false, courses = [], links = []}: {
       {primary.map(link => <MenuItem key={link.href} component={NextLink} href={link.href} onClick={() => setNavigation(null)}>{link.label}</MenuItem>)}
       {signedIn && <MenuItem component={NextLink} href="/learn" onClick={() => setNavigation(null)}>הקורסים שלי</MenuItem>}
       {signedIn && courses.map(course => <MenuItem key={course.id} component={NextLink} href={`/learn/${course.id}`} onClick={() => setNavigation(null)}>{course.title}</MenuItem>)}
+      {sampleAvailable && <MenuItem component={NextLink} href="/learn/preview" onClick={() => setNavigation(null)}>כניסה לדוגמת דממה חיה</MenuItem>}
       {signedIn && <MenuItem component={NextLink} href={accountPageHref} onClick={() => setNavigation(null)}>{accountNavLabel}</MenuItem>}
     </Menu>
     <Menu anchorEl={account} open={Boolean(account)} onClose={() => setAccount(null)}>

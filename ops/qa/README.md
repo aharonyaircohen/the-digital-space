@@ -1063,7 +1063,8 @@ permissions. No email, registration or protected Course mutations are needed.
 ### Shared site shell gate
 
 Both fixed staging wrappers run `site-shell.cjs` before their existing checks.
-Provide `SHELL_TEST_USER_EMAIL` and `SHELL_TEST_USER_PASSWORD` in the environment;
+The VPS CLI reads the root-only `staging-u3-email` / `staging-u3-password` files into
+the environment, with explicit `SHELL_TEST_USER_EMAIL` / `SHELL_TEST_USER_PASSWORD` overrides;
 the test refuses any staging identity except learner3. The password must be read
 from the root-only staging-u3 password file without output. This read-only check
 crawls public sitemap/main links and reachable learner pages, exercises internal
