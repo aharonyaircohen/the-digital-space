@@ -36,6 +36,25 @@ No merge to main, prod deployment/env edit, Brevo setting change or email send i
 - Production migration ledger, backup/restore proof, future exact-SHA deploy/heartbeat and live
   smoke have not been verified by this task. These are execution gates, not completed checks.
 
+### Release merge step — preserve ancestry (Chief, 16 December 2026)
+
+Develop → main release PRs and hotfix back-merge PRs into develop must use a regular
+merge commit: `gh pr merge <PR> --merge --match-head-commit <reviewed-head-sha>`.
+Never use `--squash` for either path: it discards ancestry and can cause the same conflicts
+on later releases. Feature PRs into develop may continue to use squash with
+`--match-head-commit`. Require independent CLEAN review and passing checks on the exact head;
+main and production still require explicit approval before execution.
+
+**One-time prerequisite for the next release, documentation only:** first fetch current main
+and develop and check `git merge-base --is-ancestor origin/main origin/develop`.
+If main is not an ancestor (exit 1), merge main back into a branch from develop, resolve
+conflicts, obtain independent CLEAN review and passing checks, and merge that PR into develop
+with `gh pr merge <back-merge-PR> --merge --match-head-commit <reviewed-head-sha>`.
+Then recheck that main is an ancestor before proceeding with the separately approved
+release merge. If the check already passes, record that the prerequisite is satisfied;
+do not create a duplicate back-merge. Stop on any other check error. No back-merge or
+release is performed by this documentation change.
+
 ## 1. PR inventory (196–269)
 
 GitHub PR merge SHAs were checked with `git merge-base --is-ancestor` against both snapshot refs.
