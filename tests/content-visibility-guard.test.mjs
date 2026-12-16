@@ -137,11 +137,7 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
-  ...['page', 'menu', 'system'].map(owner => ({
-    file: 'site/seed.ts', kind: 'js-state-published-compare',
-    lineIncludes: `${owner}._status === 'published'`,
-    reason: 'CMS seed skips pending editorial drafts; not learner visibility.',
-  })),
+
   {
     file: 'site/collections.ts',
     kind: 'payload-state-equals-published',
