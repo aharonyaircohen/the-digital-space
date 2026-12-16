@@ -1,9 +1,16 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
 import { createTheme, ThemeProvider, useColorScheme, type StorageManager, type ThemeOptions } from '@mui/material/styles'
 import Box from '@mui/material/Box'
+import ClickAwayListener from '@mui/material/ClickAwayListener'
+import IconButton from '@mui/material/IconButton'
+import MenuList from '@mui/material/MenuList'
+import MenuItem from '@mui/material/MenuItem'
+import Paper from '@mui/material/Paper'
+import Popper from '@mui/material/Popper'
+import Tooltip from '@mui/material/Tooltip'
 import ButtonBase from '@mui/material/ButtonBase'
 import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
@@ -454,5 +461,32 @@ export function ThemeModeSelect({ testIdPrefix = '' }: { testIdPrefix?: string }
 }
 
 export function LearnerThemeControl({ testIdPrefix }: { testIdPrefix?: string } = {}) {
-  return <ThemeModeSelect testIdPrefix={testIdPrefix} />
+  const {mode, setMode} = useColorScheme()
+  const hydrated = useHydrated()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const value = hydrated && isThemeChoice(mode) ? mode : 'system'
+  function close(restoreFocus = false) {
+    setAnchor(null)
+    if (restoreFocus) trigger.current?.focus()
+  }
+  return <ClickAwayListener onClickAway={() => close()}>
+    <Box sx={{display: 'inline-flex'}}>
+      <Tooltip title="ערכת צבעים"><IconButton ref={trigger} aria-label="ערכת צבעים" aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-controls={anchor ? 'site-theme-menu' : undefined}
+        disabled={!hydrated} onClick={event => setAnchor(anchor ? null : event.currentTarget)} sx={{width: 44, height: 44, color: 'inherit'}}>
+        <ColorModeIcon mode={value}/>
+      </IconButton></Tooltip>
+      <Popper open={Boolean(anchor)} anchorEl={anchor} placement="bottom-start" sx={{zIndex: 1400}}>
+        <Paper elevation={4}><MenuList id="site-theme-menu" aria-label="ערכת צבעים" autoFocusItem onKeyDown={event => {
+          if (event.key === 'Escape' || event.key === 'Tab') {event.preventDefault(); close(true)}
+        }}>
+          {modeChoices.map(choice => <MenuItem key={choice.value} role="menuitemradio" aria-checked={value === choice.value}
+            data-theme-mode={choice.value} data-testid={`${testIdPrefix ? testIdPrefix + '-' : ''}theme-mode-${choice.value}`}
+            onClick={() => {persistChoice(choice.value); setMode(choice.value); close(true)}} sx={{gap: 1, minHeight: 44}}>
+            <ColorModeIcon mode={choice.value}/>{choice.label}
+          </MenuItem>)}
+        </MenuList></Paper>
+      </Popper>
+    </Box>
+  </ClickAwayListener>
 }

@@ -1,3 +1,4 @@
+import {SiteShell} from '../(learner)/_components/site-shell'
 import type { ReactNode } from 'react'
 import '../tokens.css'
 import { ThemeInitScript } from '../_theme/theme-init-script'
@@ -10,7 +11,7 @@ export default async function LandingLayout({ children }: { children: ReactNode 
         <ThemeInitScript />
       </head>
       <body>
-        <LearnerTheme>{children}</LearnerTheme>
+        <LearnerTheme><SiteShell>{children}</SiteShell></LearnerTheme>
       </body>
     </html>
   )

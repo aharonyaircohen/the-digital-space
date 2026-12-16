@@ -28,7 +28,7 @@ async function waitFor(window, predicate, message) {
   assert.fail(`timeout: ${message}`)
 }
 
-// Renders the REAL LandingNav; only its surrounding theme provider is synthetic.
+// Renders the real shared header and theme provider.
 async function setupLandingNav() {
   const outdir = await mkdtemp(join(tmpdir(), 'q2c-landing-nav-'))
   const outfile = join(outdir, 'fixture.mjs')
@@ -114,128 +114,72 @@ async function setupLandingNav() {
 
   const { mount, unmount } = await import(pathToFileURL(outfile).href)
   mount(mountNode)
-  await waitFor(window, () => !!document.querySelector('button[aria-controls="mobile-nav-panel"]'), 'hamburger hydrates')
-  const trigger = document.querySelector('button[aria-controls="mobile-nav-panel"]')
-  const panel = document.getElementById('mobile-nav-panel')
-  const links = () => [...panel.querySelectorAll('a[href]')]
-
-  // A Tab press moves focus and fires a bubbling focusin event at the new target.
-  const focus = (element) => {
-    element.focus({ preventScroll: true })
-    element.dispatchEvent(new window.Event('focusin', { bubbles: true }))
-  }
+  await waitFor(window, () => document.querySelector('button[aria-label="ערכת צבעים"]:not([disabled])'), 'theme trigger hydrates')
+  const trigger = document.querySelector('button[aria-label="ערכת צבעים"]')
   const open = async () => {
-    focus(trigger)
     trigger.click()
-    await waitFor(window, () => !panel.hasAttribute('hidden'), 'panel opens')
-    await waitFor(window, () => links().some(link => document.activeElement === link), 'first panel link focused')
-  }
-  const escape = () => {
-    const target = document.activeElement || document.body
-    target.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await waitFor(window, () => document.querySelectorAll('[role="menuitemradio"]').length === 3, 'theme choices open')
   }
   const teardown = async () => {
-    try { unmount() } finally { window.close() }
+    try { unmount(); await settle(window) } finally { window.close() }
   }
-
-  return { window, document, trigger, panel, links, brand: document.querySelector('a.brand'), outside, focus, open, escape, focusinHandlers, settle: ms => settle(window, ms), teardown }
+  return { window, document, trigger, outside, open, teardown }
 }
 
-test('focus among panel children and from panel to trigger keeps the menu open', async () => {
+test('shared header has one icon theme trigger, home logo and no choices until clicked', async () => {
   const nav = await setupLandingNav()
   try {
-    await nav.open()
-    const [, second] = nav.links()
-    nav.focus(second)
-    await nav.settle()
-    assert.equal(nav.document.activeElement, second, 'Tab between panel links moves focus')
-    assert.equal(nav.panel.hasAttribute('hidden'), false, 'focus inside the panel must not close it')
-
-    nav.focus(nav.trigger)
-    await nav.settle()
-    assert.equal(nav.document.activeElement, nav.trigger, 'Shift+Tab can reach the trigger')
-    assert.equal(nav.panel.hasAttribute('hidden'), false, 'focus on the trigger must not close the menu')
-    assert.equal(nav.document.body.style.overflow, 'hidden', 'scroll stays locked while open')
-  } finally {
-    await nav.teardown()
-  }
-})
-
-test('focus leaving the panel or the trigger closes the menu without stealing focus', async () => {
-  const nav = await setupLandingNav()
-  try {
-    await nav.open()
-    nav.focus(nav.outside)
-    await nav.settle()
-    assert.equal(nav.panel.hasAttribute('hidden'), true, 'leaving the panel by focus must close it')
-    assert.equal(nav.document.activeElement, nav.outside, 'outside element keeps its focus')
+    assert.equal(nav.document.querySelectorAll('button[aria-label="ערכת צבעים"]').length, 1)
+    assert.ok(nav.trigger.querySelector('svg[aria-hidden="true"]'))
+    assert.equal(nav.trigger.textContent, '')
     assert.equal(nav.trigger.getAttribute('aria-expanded'), 'false')
-    assert.notEqual(nav.document.body.style.overflow, 'hidden', 'scroll lock is released')
-
+    assert.equal(nav.document.querySelectorAll('[role="menuitemradio"]').length, 0)
+    assert.equal(nav.document.querySelector('[data-site-header] a[href="/"]')?.getAttribute('href'), '/')
     await nav.open()
-    nav.focus(nav.brand)
-    await nav.settle()
-    assert.equal(nav.panel.hasAttribute('hidden'), true, 'focus from a panel child to the page closes it')
-    assert.equal(nav.document.activeElement, nav.brand)
-  } finally {
-    await nav.teardown()
-  }
+    assert.equal(nav.trigger.getAttribute('aria-expanded'), 'true')
+    assert.equal(nav.document.querySelector('[role="menuitemradio"][aria-checked="true"]').getAttribute('data-theme-mode'), 'system')
+  } finally { await nav.teardown() }
 })
 
-test('focus from the trigger to an outside element closes the menu', async () => {
+test('theme menu persists all three choices, closes and restores trigger focus', async () => {
+  const nav = await setupLandingNav()
+  try {
+    for (const choice of ['dark', 'light', 'system']) {
+      await nav.open()
+      nav.document.querySelector(`[data-theme-mode="${choice}"]`).click()
+      await waitFor(nav.window, () => !nav.document.querySelector('[role="menuitemradio"]'), 'selection closes')
+      assert.equal(nav.window.localStorage.getItem('tdspace-preview-theme'), choice)
+      assert.ok(nav.document.cookie.includes(`tdspace-theme=${choice}`))
+      assert.equal(nav.document.activeElement, nav.trigger)
+      await nav.open()
+      assert.equal(nav.document.querySelector('[aria-checked="true"]').getAttribute('data-theme-mode'), choice)
+      nav.trigger.click()
+      await settle(nav.window)
+    }
+  } finally { await nav.teardown() }
+})
+
+test('Escape and Tab close the theme popover and restore focus', async () => {
+  const nav = await setupLandingNav()
+  try {
+    for (const key of ['Escape', 'Tab']) {
+      await nav.open()
+      nav.document.querySelector('[role="menuitemradio"]').dispatchEvent(new nav.window.KeyboardEvent('keydown', {key, bubbles: true}))
+      await waitFor(nav.window, () => !nav.document.querySelector('[role="menuitemradio"]'), `${key} closes`)
+      assert.equal(nav.document.activeElement, nav.trigger)
+    }
+  } finally { await nav.teardown() }
+})
+
+test('outside click dismisses the theme popover', async () => {
   const nav = await setupLandingNav()
   try {
     await nav.open()
-    nav.focus(nav.trigger)
-    await nav.settle()
-    assert.equal(nav.panel.hasAttribute('hidden'), false, 'trigger remains an allowed focus stop')
-    nav.focus(nav.outside)
-    await nav.settle()
-    assert.equal(nav.panel.hasAttribute('hidden'), true, 'leaving the trigger by focus must close it')
-    assert.equal(nav.document.activeElement, nav.outside)
-  } finally {
-    await nav.teardown()
-  }
-})
-
-test('Escape and keyboard activation of the trigger close and return focus', async () => {
-  const nav = await setupLandingNav()
-  try {
-    await nav.open()
-    nav.escape()
-    await waitFor(nav.window, () => nav.panel.hasAttribute('hidden'), 'Escape closes the panel')
-    assert.equal(nav.document.activeElement, nav.trigger, 'Escape returns focus to the trigger')
-
-    await nav.open()
-    nav.focus(nav.trigger)
-    await nav.settle()
-    nav.trigger.dispatchEvent(new nav.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    nav.trigger.click() // browser keyboard activation of a <button>
-    await waitFor(nav.window, () => nav.panel.hasAttribute('hidden'), 'trigger closes the panel')
-    assert.equal(nav.document.activeElement, nav.trigger, 'trigger keyboard close keeps focus on the trigger')
-  } finally {
-    await nav.teardown()
-  }
-})
-
-test('the focusin listener is removed on unmount', async () => {
-  const nav = await setupLandingNav()
-  await nav.open()
-  assert.ok(nav.focusinHandlers.size >= 1, 'focusin listener registered while open')
-  await nav.teardown()
-  assert.equal(nav.focusinHandlers.size, 0, 'no focusin listener left behind')
-})
-
-test('LandingNav keeps its nav entries and text alongside focus-leave handling', () => {
-  const nav = source('app/(landing)/courses/masa-banishima/_components/LandingNav.tsx')
-  const effect = nav.slice(nav.indexOf('const onFocusIn ='))
-  assert.match(effect, /closeMenu\(false\)/, 'outside focus closes without stealing focus')
-  assert.match(effect, /document\.removeEventListener\('focusin'/)
-  assert.match(nav, /panelRef\.current\?\.contains\(target\)/)
-  assert.match(nav, /buttonRef\.current\?\.contains\(target\)/)
-  for (const label of ['התרגול', 'שבעת הערבים', 'שאלות נפוצות', 'כניסה ללימוד', 'פתח תפריט', 'סגור תפריט']) {
-    assert.ok(nav.includes(label), `nav copy preserved: ${label}`)
-  }
+    await settle(nav.window)
+    nav.outside.click()
+    await waitFor(nav.window, () => !nav.document.querySelector('[role="menuitemradio"]'), 'outside click closes')
+    assert.equal(nav.trigger.getAttribute('aria-expanded'), 'false')
+  } finally { await nav.teardown() }
 })
 
 // ---- Q2-C QA guard/mode contracts ----

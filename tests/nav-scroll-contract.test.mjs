@@ -21,13 +21,10 @@ test('the landing, consent and welcome pages provide a scroll-only #top off the 
     assert.doesNotMatch(markup, /id="top"[^>]*tabIndex/, path)
     assert.doesNotMatch(markup, /id="top"[^>]*aria-hidden/, path)
     assert.doesNotMatch(markup, /<header className="mast" id="top">/, path)
-    assert.ok(markup.indexOf('id="top"') < markup.indexOf('<header className="mast"') || markup.includes('<LandingNav />'), path)
-    // Check that mast header exists either inline or via LandingNav
-    const hasMast = markup.includes('className="mast"') || markup.includes('<LandingNav />')
-    assert.ok(hasMast, `${path} should have a mast header`)
+    assert.match(markup, /<main id="learner-main"/, path)
   }
-  // Also check LandingNav component has proper mast structure
-  assert.match(landingNav, /<header className="mast">[\s\S]{0,400}?className="brand"/)
+  assert.match(landingNav, /<nav className="frame nav"/)
+  assert.match(read('../app/(landing)/layout.tsx'), /<SiteShell>\{children\}<\/SiteShell>/)
 })
 
 test('the shared CSS uses a responsive --mast-height and no scroll-padding magic numbers', () => {

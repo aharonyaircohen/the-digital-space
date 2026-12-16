@@ -1,16 +1,15 @@
 'use client'
 
-// Q2-C fixture: renders the REAL LandingNav (only the surrounding theme provider
-// is synthetic) so focus transitions exercise the production component.
+// Shared header fixture exercises the production theme popover.
 import { createRoot, type Root } from 'react-dom/client'
 import { LearnerTheme } from '../app/(learner)/_components/learner-theme'
-import { LandingNav } from '../app/(landing)/courses/masa-banishima/_components/LandingNav'
+import { SiteHeader } from '../app/(learner)/_components/site-header'
 
 let root: Root | null = null
 
 export function mount(container: HTMLElement) {
   root = createRoot(container)
-  root.render(<LearnerTheme><LandingNav /></LearnerTheme>)
+  root.render(<LearnerTheme><SiteHeader links={[{href: "/courses", label: "קורסים"}]} /></LearnerTheme>)
 }
 
 export function unmount() {

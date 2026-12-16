@@ -10,14 +10,14 @@ import { LearnerLink } from './learner-link'
 const mark = '/courses/masa-banishima/mark.svg'
 const help = 'mailto:the.digital.reality.space@gmail.com'
 
-export function SiteFooter({ wide = false }: { wide?: boolean } = {}) {
-  return <Box component="footer" sx={{
+export function SiteFooter() {
+  return <Box component="footer" data-site-footer sx={{
     borderTop: '1px solid var(--line)', color: 'var(--on-night-muted)', pb: 2.5, pt: 1.5,
   }}>
-    <Container maxWidth={wide ? 'lg' : 'md'}>
+    <Container maxWidth="lg">
       <Stack spacing={1} sx={{ alignItems: { xs: 'start', sm: 'center' }, justifyContent: 'space-between' }}
         direction={{ xs: 'column', sm: 'row' }}>
-        <LearnerLink href="/learn" color="inherit" underline="hover" sx={{
+        <LearnerLink href="/" color="inherit" underline="hover" sx={{
           display: 'inline-flex', alignItems: 'center', gap: 1, minHeight: 44,
           fontFamily: 'var(--font-heading)', fontWeight: 500, color: 'var(--on-night)',
         }}>

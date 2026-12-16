@@ -1059,3 +1059,16 @@ without whitespace/Unicode normalization. Public guide names are masked in
 screenshots. Unit tests independently compare complete rendered legacy/CMS HTML
 in all 16 flag branches; the CI-owned DB proof checks native draft/publish and
 permissions. No email, registration or protected Course mutations are needed.
+
+### Shared site shell gate
+
+Both fixed staging wrappers run `site-shell.cjs` before their existing checks.
+Provide `SHELL_TEST_USER_EMAIL` and `SHELL_TEST_USER_PASSWORD` in the environment;
+the test refuses any staging identity except learner3. The password must be read
+from the root-only staging-u3 password file without output. This read-only check
+crawls public sitemap/main links and reachable learner pages, exercises internal
+header/menu/footer links at 390/1280, checks shell geometry also at 320, and tests
+the click-only theme menu and persistence. It blocks mutations, external browser
+traffic and hidden course4 routes. `site-shell.json` lists unactivated external
+contact links and unrelated broken body links. See `docs/site-shell.md` for the
+boundary and fixture details. No course, survey or progress writes are allowed.

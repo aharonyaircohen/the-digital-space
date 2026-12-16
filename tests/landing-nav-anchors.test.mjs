@@ -64,13 +64,7 @@ function extractSectionIds(source) {
 // Extract all header nav hrefs that start with #
 function extractHeaderHashHrefs(source) {
   const hrefs = []
-  // Find the header.mast section
-  const mastStart = source.indexOf('className="mast"')
-  if (mastStart === -1) return hrefs
-  const mastEnd = source.indexOf('</header>', mastStart)
-  if (mastEnd === -1) return hrefs
-  const mastContent = source.slice(mastStart, mastEnd)
-  
+  const mastContent = source
   const hrefRegex = /href="(#[^"]+)"/g
   let match
   while ((match = hrefRegex.exec(mastContent)) !== null) {
@@ -99,12 +93,12 @@ test('every header hash href has a matching section id in page.tsx', () => {
   }
 })
 
-test('footer back-to-top link points to #top', () => {
-  const footerStart = page.indexOf('<footer className="footer"')
-  assert.ok(footerStart !== -1, 'Footer not found')
-  const footerEnd = page.indexOf('</footer>', footerStart)
-  const footerContent = page.slice(footerStart, footerEnd)
-  assert.match(footerContent, /href="#top"/, 'Footer should have back-to-top link')
+test('landing keeps a back-to-top target and the layout supplies shared footer', () => {
+  assert.match(page, /<span id="top" \/>/)
+  const layout = read('../app/(landing)/layout.tsx')
+  assert.match(layout, /<SiteShell>\{children\}<\/SiteShell>/)
+  const shell = read('../app/(learner)/_components/site-shell.tsx')
+  assert.match(shell, /<SiteFooter\s*\/>/)
 })
 
 test('hero CTA links point to existing sections', () => {
@@ -141,28 +135,14 @@ test('details section share link is external', () => {
   assert.ok(detailsContent.includes('shareWhatsApp') || detailsContent.includes('https://wa.me/'), 'Share WhatsApp link should be external')
 })
 
-test('LandingNav has login link in desktop header', () => {
-  assert.match(landingNav, /href="\/login"/, 'LandingNav should have login link')
-  assert.match(landingNav, /כניסה ללימוד/, 'Login link should have Hebrew text')
-  assert.match(landingNav, /className="mast-login"/, 'Login link should have mast-login class')
-})
-
-test('LandingNav has login link in mobile menu', () => {
-  assert.match(landingNav, /className="mobile-nav-login"/, 'Mobile menu should have login link')
-  assert.match(landingNav, /כניסה ללימוד/, 'Mobile login link should have Hebrew text')
-})
-
-test('LandingNav has theme toggle in desktop header', () => {
-  assert.match(landingNav, /LearnerThemeControl/, 'LandingNav should render LearnerThemeControl on desktop')
-})
-
-test('LandingNav has theme toggle in mobile menu', () => {
-  // Check that LearnerThemeControl is rendered inside mobile-nav-theme
-  const mobileThemeStart = landingNav.indexOf('mobile-nav-theme')
-  assert.ok(mobileThemeStart !== -1, 'Mobile nav theme container should exist')
-  const mobileThemeEnd = landingNav.indexOf('</div>', mobileThemeStart)
-  const mobileThemeContent = landingNav.slice(mobileThemeStart, mobileThemeEnd)
-  assert.match(mobileThemeContent, /LearnerThemeControl/, 'Mobile menu should have LearnerThemeControl')
+test('local section nav delegates login and theme to the global header', () => {
+  assert.match(landingNav, /<nav className="frame nav" aria-label="מסע בנשימה">/)
+  assert.doesNotMatch(landingNav, /<header|LearnerThemeControl|mobile-nav|href="\/login/)
+  const header = read('../app/(learner)/_components/site-header.tsx')
+  assert.match(header, /<LearnerThemeControl\s*\/>/)
+  assert.match(header, /\/login\?next=%2Flearn/)
+  assert.match(header, /maxWidth="lg"/)
+  assert.match(header, /flexWrap: 'nowrap'/)
 })
 
 test('the 1000px media query hides the desktop mast theme control', () => {
@@ -210,15 +190,9 @@ test('light-mode text accents use a darker token instead of --gold', () => {
   assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-action-ink:#181c16;/)
 })
 
-test('LandingNav closes the menu when the viewport leaves the 1000px breakpoint', () => {
-  const mqStart = landingNav.indexOf("window.matchMedia('(max-width: 1000px)')")
-  assert.ok(mqStart !== -1, 'LandingNav should listen to the 1000px media query')
-  const mqEnd = landingNav.indexOf('\n  return (', mqStart)
-  const effect = landingNav.slice(mqStart, mqEnd === -1 ? undefined : mqEnd)
-  assert.match(effect, /if\s*\(\s*!event\.matches\s*\)\s*closeMenu\(false\)/, 'leaving the mobile query must close the menu without moving focus')
-  assert.match(effect, /addEventListener\('change'/, 'the media query listener must be registered')
-  assert.match(effect, /removeEventListener\('change'/, 'the media query listener must be cleaned up')
-  assert.doesNotMatch(landingNav, /isMobile/, 'no isMobile render gate: it would flash the desktop nav on first paint')
+test('local section links remain available without a breakpoint menu', () => {
+  assert.equal((landingNav.match(/<a href="#/g) || []).length, 4)
+  assert.doesNotMatch(landingNav, /matchMedia|closeMenu|hidden=|isMobile/)
 })
 
 test('mobile-nav-panel is height-capped and vertically scrollable', () => {
