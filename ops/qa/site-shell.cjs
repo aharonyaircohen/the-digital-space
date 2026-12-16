@@ -24,7 +24,7 @@ function headerFailures(state, reference) {
 // hit testing and event handlers for every individual anchor occurrence.
 async function activateLink(page, anchor, target, timeout = 15000) {
   const [destination] = await Promise.all([
-    page.context().waitForEvent('page', {timeout}),
+    page.waitForEvent('popup', {timeout}),
     anchor.click({modifiers: ['Control'], timeout}),
   ])
   try {
