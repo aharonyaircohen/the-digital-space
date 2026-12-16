@@ -1,0 +1,11 @@
+# Installed as /etc/logrotate.d/disk-cleanup (root-owned).
+/var/log/disk-cleanup.log {
+    daily
+    rotate 30
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 root adm
+    su root adm
+}

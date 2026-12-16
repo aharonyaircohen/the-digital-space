@@ -1,19 +1,7 @@
-import { localPreviewEnabled } from '../../staging/environment'
-import { headers } from 'next/headers'
-import { redirect } from 'next/navigation'
-import { PortalFrame } from './_components/portal-frame'
-import { learnerPublicPreviewEnabled, previewCourse } from './_components/preview-config'
-import { PublicHome } from './_components/public-course-preview'
-import { readLearnerAuth } from './_components/learner-data'
-import { coursePageHref } from './_components/auth-notices'
-
-export default async function Home() {
-  const { user } = await readLearnerAuth()
-  if (!user) {
-    if (localPreviewEnabled() && learnerPublicPreviewEnabled((await headers()).get('host'))) {
-      return <PortalFrame wide publicPreview><PublicHome course={previewCourse} /></PortalFrame>
-    }
-    redirect(coursePageHref)
-  }
-  redirect('/learn')
+import {ContentPage} from '../../site/renderer'
+import {pageMetadata} from '../../site/seo'
+export const dynamic = 'force-dynamic'
+export const generateMetadata = () => pageMetadata('/')
+export default async function Home({searchParams}: {searchParams: Promise<{sent?: string; error?: string}>}) {
+  return <ContentPage path="/" search={await searchParams}/>
 }

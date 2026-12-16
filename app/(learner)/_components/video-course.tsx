@@ -28,6 +28,7 @@ import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
 import { BackTo } from './back-to'
 import { ContinueCard } from './continue-lesson'
+import { VideoThumbnail } from './video-thumbnail'
 import { courseArt } from './course-art'
 import { subscribeToHydration, useHydrated } from './use-hydrated'
 import { readVideoSelection, rememberVideoSelection, videoSelectionKey } from './video-selection'
@@ -39,7 +40,6 @@ import {
   getNextLesson,
   resolveSelectedLesson,
   shouldAdvanceAutoNext,
-  youtubeThumbnailUrl,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 
@@ -257,7 +257,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           publishAt: lesson.publishAt, createdAt: lesson.createdAt, now: nowMs,
         })
         const duration = formatDurationLabel(lesson.durationSeconds)
-        const thumbnail = youtubeThumbnailUrl(lesson.videoId)
         const ariaLabel = recordingAriaLabel(lesson.title, badge, duration, { index: index + 1, current })
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
@@ -265,16 +264,12 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
               aria-label={ariaLabel}
               onClick={() => choose(lesson, fromDrawer)}
               sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
-                '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, #d4e9da)' },
+                '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, var(--learner-lesson-selected-fallback))' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, var(--learner-lesson-selected-hover-fallback))' },
                 '&:focus-visible': {
-                  outline: '3px solid var(--tds-focus-ring, #936513)',
+                  outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))',
                   outlineOffset: -3,
                 } }}>
-              {thumbnail && <Box component="img" src={thumbnail} alt="" width={80} height={45}
-                loading="lazy" decoding="async" sx={{
-                  width: 80, height: 45, flex: '0 0 auto', borderRadius: 0.75, objectFit: 'cover',
-                  bgcolor: 'var(--paper-2)',
-                }} />}
+              <VideoThumbnail videoId={lesson.videoId} width={80} />
               <LessonNumber index={index + 1} />{' '}
               {done && <CheckMark />}
               <Typography component="span" sx={{ minWidth: 'min(100%, 8rem)', flex: '1 1 auto', overflowWrap: 'normal', wordBreak: 'normal', fontWeight: current ? 700 : 500 }}>
@@ -337,8 +332,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             bgcolor: 'var(--paper)', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
             '--mui-palette-text-primary': 'var(--ink)',
             '--mui-palette-text-secondary': 'var(--ink-muted)',
-            '--focus': 'var(--focus-on-paper, #8c482b)',
-            '--tds-focus-ring': 'var(--focus-on-paper, #8c482b)',
+            '--focus': 'var(--focus-on-paper, var(--learner-paper-focus-fallback))',
+            '--tds-focus-ring': 'var(--focus-on-paper, var(--learner-paper-focus-fallback))',
           }}>
             <Typography id={`${uid}-auto-next`} component="p" sx={{ fontWeight: 700 }}>לשיעור הבא</Typography>
             <Typography component="p" variant="body2" color="text.secondary">{autoNext.lesson.title}</Typography>
@@ -354,7 +349,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             <Button ref={cancelAutoNext} type="button" variant="outlined" onClick={cancelAutoNextAndRestoreFocus}
               sx={{ minHeight: 44, justifySelf: 'start', color: 'var(--ink)', borderColor: 'var(--line-paper-ui)',
                 '&:hover': { borderColor: 'var(--ink)', bgcolor: 'var(--paper-2)' },
-                '&.Mui-focusVisible': { outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: 2 },
+                '&.Mui-focusVisible': { outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: 2 },
               }}>ביטול</Button>
           </Box>}
         </>
@@ -367,7 +362,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
               '--focus': 'var(--gold)', '--tds-focus-ring': 'var(--gold)',
               bgcolor: 'var(--paper)', color: 'var(--ink)', minHeight: 56, px: 2.75,
               flexDirection: 'column', gap: 0.25, lineHeight: 1.25,
-              '&:hover': { bgcolor: 'var(--tds-lesson-selected, #deeee3)' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, #e4ece7)', color: 'var(--tds-lesson-disabled-ink, #41635b)' },
+              '&:hover': { bgcolor: 'var(--tds-lesson-selected, var(--learner-lesson-selected-fallback))' }, '&.Mui-disabled': { bgcolor: 'var(--tds-lesson-disabled, var(--learner-lesson-disabled-fallback))', color: 'var(--tds-lesson-disabled-ink, var(--learner-lesson-disabled-ink-fallback))' },
             }}
             onClick={() => {
             setActiveKey(storageKey)

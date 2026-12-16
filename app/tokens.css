@@ -3,6 +3,63 @@
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:JourneySans;src:url(/courses/masa-banishima/fonts/journey-sans-latin.woff2) format('woff2');font-display:swap;font-weight:400 700;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+20AA,U+20AC}
 :root{
+  /* Numeric MUI compatibility roles; see learner-mui-tokens.ts and its parity test. */
+  --learner-mui-primary:var(--gold);
+  --learner-mui-on-primary:var(--on-gold);
+  --learner-mui-primary-dark:#d49a58;
+  --learner-mui-error:#e08a6a;
+
+  /* Learner control fallbacks stay behind local tds overrides in both schemes. */
+  --learner-focus-fallback:#936513;
+  --learner-paper-focus-fallback:#8c482b;
+  --learner-lesson-selected-fallback:#deeee3;
+  --learner-lesson-selected-hover-fallback:#d4e9da;
+  --learner-lesson-disabled-fallback:#e4ece7;
+  --learner-lesson-disabled-ink-fallback:#41635b;
+  --learner-lesson-badge-fallback:#e3eeeb;
+  --learner-watch-start:#254847;
+  --learner-watch-end:#142a2a;
+  --learner-watch-ring:#87a9a0;
+  --learner-watch-ring-near:#87a9a01a;
+  --learner-watch-ring-far:#87a9a010;
+
+  /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
+  --learner-ripple-surface:#153b36;
+  --learner-ripple-line:#a8d3b242;
+  --learner-ripple-start:#102e2a;
+  --learner-ripple-end:#184f48;
+  --learner-stillness-surface:#152427;
+  --learner-stillness-sky-start:#5c493f;
+  --learner-stillness-sky-mid:#313d3c;
+  --learner-stillness-sky-end:#122225;
+  --learner-stillness-halo-start:#f4bd80;
+  --learner-stillness-halo-end:#efaa71;
+  --learner-stillness-sun-start:#ffe1a8;
+  --learner-stillness-sun-end:#d18b62;
+  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-star:#f9d4a1;
+  --learner-stillness-rim-1:#f5cf9b;
+  --learner-stillness-rim-2:#ecc08e;
+  --learner-stillness-rim-3:#dfad82;
+  --learner-stillness-rim-4:#ce9573;
+  --learner-stillness-rim-5:#ba7d68;
+  --learner-stillness-rim-6:#9e665d;
+  --learner-stillness-rim-7:#855650;
+  --learner-stillness-rim-8:#694842;
+  --learner-video-placeholder:#153b36;
+
+  /* Standalone unsubscribe state roles; email numeric adapter parity is tested. */
+  --unsubscribe-button-hover:#f6d09c;
+  --unsubscribe-button-outline:var(--marketing-action-outline);
+  --email-link:#5b4bb7;
+  --email-button:var(--email-link);
+  --email-on-button:#ffffff;
+  --email-background:#f6f4fb;
+  --email-surface:var(--email-on-button);
+  --email-text:#222;
+  --email-divider:#e5e1f0;
+  --email-muted:#777;
+
   /* color: night shell */
   --night:#101b18; --night-2:#1a2924; --night-3:#0b1511;
   --on-night:#f6eddc; --on-night-muted:#b9c7b9; --line:rgba(195,218,201,.18);
@@ -13,6 +70,76 @@
   /* gold stays a fill color; links on a light shell use a readable accent instead */
   --accent-text:var(--gold); --link-accent:var(--gold);
   --focus:#f1b875; --focus-on-paper:#8c482b; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
+  /* Marketing hero roles: preserve its independent gradient, copy and art palette. */
+  --marketing-hero-start:#21372d; --marketing-hero-mid:#14221d; --marketing-hero-end:#101b18;
+  --marketing-hero-heading:#c9d9bf; --marketing-hero-questions:#d5ddd3; --marketing-hero-copy:#c3cec2;
+  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
+  /* Evidence and results keep independent palettes; shared marker rules retain their cascade in design.css. */
+  --marketing-evidence-border:#789184;
+  --marketing-evidence-copy:#c3cec2;
+  --marketing-results-surface:#f0eadc;
+  --marketing-results-label:#3c6250;
+  --marketing-results-pin:#a05a37;
+  --marketing-results-heading:#213a30;
+  --marketing-results-copy:#365447;
+  --marketing-results-group-surface:#f7f3ea;
+  --marketing-results-group-border:#b7bdad;
+  --marketing-results-note:#3f554a;
+  --marketing-results-legend:#304b3f;
+  --marketing-results-opening:#986348;
+  --marketing-results-ending:#416753;
+  --marketing-results-divider:#c6c9bf;
+  --marketing-results-track:#e0e3d9;
+  --marketing-results-value:#29463a;
+  --marketing-results-source-hover:#843e2b;
+  /* Paper-section markers share their role; practice art keeps its own palette. */
+  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:#20332a; --marketing-practice-border:#51685a;
+  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
+  /* Journey gradient and ribbon roles are independent of hero/art and shell gold. */
+  --marketing-journey-start:#22382d; --marketing-journey-mid:#15251f; --marketing-journey-end:#101b18;
+  --marketing-journey-heading:#b8cdb0; --marketing-journey-copy:#cfdbcd; --marketing-journey-footnote:#bfcbbd;
+  --marketing-ribbon-muted:#668373; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#d6c5a3; --marketing-ribbon-numbers:#c9d8ca;
+  /* Guide and FAQ keep independent paper palettes in both shell themes. */
+  --marketing-guide-surface:#dce5d7;
+  --marketing-guide-note:#3d5649;
+  --marketing-guide-marker-border:#759183;
+  --marketing-guide-marker-ink:#294839;
+  --marketing-faq-surface:#f5efe2;
+  --marketing-faq-divider:#a8b4a6;
+  --marketing-faq-answer:#3d5146;
+  /* Details, sharing and footer retain their independent palettes and state colors. */
+  --marketing-details-start:#2c4537;
+  --marketing-details-end:#15231d;
+  --marketing-details-heading:#c3d8b1;
+  --marketing-details-copy:#ced9cc;
+  --marketing-details-status:#d3ddd3;
+  --marketing-share-field-surface:#111d17;
+  --marketing-share-field-border:#728877;
+  --marketing-share-status:#c5dbbc;
+  --marketing-footer-surface:#0d1814;
+  --marketing-footer-copy:#bfcbbd;
+  --marketing-footer-backtop:#d9daca;
+  --marketing-share-border:#789184;
+  --marketing-share-copy:#e5eee2;
+  --marketing-share-whatsapp-ink:#16251d;
+  --marketing-share-whatsapp-fill:#c3dfbe;
+  --marketing-share-hover-ink:#17241d;
+  --marketing-share-hover-fill:#e7dfce;
+  /* Marketing chrome/state roles preserve their independent palette and cascade. */
+  --marketing-line:rgba(195,218,201,.22);
+  --marketing-focus:#b06a3d;
+  --marketing-nav-copy:#d5ddd3;
+  --marketing-mobile-nav-copy:#d5ddd3;
+  --marketing-heading-emphasis:#c9d9bf;
+  --marketing-action-ink:#181c16;
+  --marketing-action-hover:#f6d09c;
+  --marketing-action-outline:#a57c56;
+  --marketing-consent-lead:var(--on-night-muted);
+  --marketing-error-surface:var(--night-3);
+  --marketing-error-ink:var(--on-night);
+  --marketing-error-border:var(--terra);
   /* type */
   --font-heading:JourneySerif,"Frank Ruhl Libre",Georgia,serif;
   --font-body:JourneySans,"Heebo","Assistant","Segoe UI",sans-serif;
@@ -33,6 +160,125 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  /* MUI light primary/error use terra; contrast stays warm cream, not light shell ink. */
+  --learner-mui-primary:var(--terra);
+  --learner-mui-on-primary:#f6eddc;
+  --learner-mui-primary-dark:#d49a58;
+  --learner-mui-error:var(--terra);
+
+  /* Learner control fallbacks stay behind local tds overrides in both schemes. */
+  --learner-focus-fallback:#936513;
+  --learner-paper-focus-fallback:#8c482b;
+  --learner-lesson-selected-fallback:#deeee3;
+  --learner-lesson-selected-hover-fallback:#d4e9da;
+  --learner-lesson-disabled-fallback:#e4ece7;
+  --learner-lesson-disabled-ink-fallback:#41635b;
+  --learner-lesson-badge-fallback:#e3eeeb;
+  --learner-watch-start:#254847;
+  --learner-watch-end:#142a2a;
+  --learner-watch-ring:#87a9a0;
+  --learner-watch-ring-near:#87a9a01a;
+  --learner-watch-ring-far:#87a9a010;
+
+  /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
+  --learner-ripple-surface:#153b36;
+  --learner-ripple-line:#a8d3b242;
+  --learner-ripple-start:#102e2a;
+  --learner-ripple-end:#184f48;
+  --learner-stillness-surface:#152427;
+  --learner-stillness-sky-start:#5c493f;
+  --learner-stillness-sky-mid:#313d3c;
+  --learner-stillness-sky-end:#122225;
+  --learner-stillness-halo-start:#f4bd80;
+  --learner-stillness-halo-end:#efaa71;
+  --learner-stillness-sun-start:#ffe1a8;
+  --learner-stillness-sun-end:#d18b62;
+  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-star:#f9d4a1;
+  --learner-stillness-rim-1:#f5cf9b;
+  --learner-stillness-rim-2:#ecc08e;
+  --learner-stillness-rim-3:#dfad82;
+  --learner-stillness-rim-4:#ce9573;
+  --learner-stillness-rim-5:#ba7d68;
+  --learner-stillness-rim-6:#9e665d;
+  --learner-stillness-rim-7:#855650;
+  --learner-stillness-rim-8:#694842;
+  --learner-video-placeholder:#153b36;
+
+  /* Marketing chrome/state roles preserve their independent palette and cascade. */
+  --marketing-line:var(--line-paper);
+  --marketing-focus:#b06a3d;
+  --marketing-nav-copy:#d5ddd3;
+  --marketing-mobile-nav-copy:var(--ink-muted);
+  --marketing-heading-emphasis:#c9d9bf;
+  --marketing-action-ink:#181c16;
+  --marketing-action-hover:#f6d09c;
+  --marketing-action-outline:#a57c56;
+  --marketing-consent-lead:#3d5649;
+  --marketing-error-surface:#fdeaea;
+  --marketing-error-ink:#8c482b;
+  --marketing-error-border:#a57c56;
+
+  /* Details, sharing and footer retain their independent palettes and state colors. */
+  --marketing-details-start:#f0eadc;
+  --marketing-details-end:#efe9db;
+  --marketing-details-heading:#3d5649;
+  --marketing-details-copy:#3d5649;
+  --marketing-details-status:#3d5649;
+  --marketing-share-field-surface:var(--paper);
+  --marketing-share-field-border:var(--line-paper-ui);
+  --marketing-share-status:var(--ink);
+  --marketing-footer-surface:#dce5d7;
+  --marketing-footer-copy:#3d5649;
+  --marketing-footer-backtop:#3d5649;
+  --marketing-share-border:var(--line-paper-ui);
+  --marketing-share-copy:#3d5649;
+  --marketing-share-whatsapp-ink:#16251d;
+  --marketing-share-whatsapp-fill:#c3dfbe;
+  --marketing-share-hover-ink:#17241d;
+  --marketing-share-hover-fill:#e7dfce;
+
+  /* Guide and FAQ keep independent paper palettes in both shell themes. */
+  --marketing-guide-surface:#dce5d7;
+  --marketing-guide-note:#3d5649;
+  --marketing-guide-marker-border:#759183;
+  --marketing-guide-marker-ink:#294839;
+  --marketing-faq-surface:#f5efe2;
+  --marketing-faq-divider:#a8b4a6;
+  --marketing-faq-answer:#3d5146;
+
+  /* Journey paper/green aliases retain the established light surface/heading roles. */
+  --marketing-journey-start:#f0eadc; --marketing-journey-mid:var(--paper); --marketing-journey-end:var(--paper);
+  --marketing-journey-heading:var(--green); --marketing-journey-copy:#3d5649; --marketing-journey-footnote:#3d5649;
+  --marketing-ribbon-muted:#a0c8b0; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#e0ae76; --marketing-ribbon-numbers:#3d5649;
+
+  /* Paper-section markers share their role; practice art keeps its own palette. */
+  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:var(--paper); --marketing-practice-border:#51685a;
+  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
+  /* Explicit results mappings include roles whose colors are constant across themes. */
+  --marketing-evidence-border:#789184;
+  --marketing-evidence-copy:#c3cec2;
+  --marketing-results-surface:#f5efe2;
+  --marketing-results-label:#3c6250;
+  --marketing-results-pin:#a05a37;
+  --marketing-results-heading:#213a30;
+  --marketing-results-copy:#365447;
+  --marketing-results-group-surface:#fdfaf3;
+  --marketing-results-group-border:#c6c9bf;
+  --marketing-results-note:#3f554a;
+  --marketing-results-legend:#304b3f;
+  --marketing-results-opening:#986348;
+  --marketing-results-ending:#416753;
+  --marketing-results-divider:#c6c9bf;
+  --marketing-results-track:#e0e3d9;
+  --marketing-results-value:#29463a;
+  --marketing-results-source-hover:#843e2b;
+  /* The art border and opacity mask deliberately do not change with the shell. */
+  --marketing-hero-start:#f0eadc; --marketing-hero-mid:var(--paper); --marketing-hero-end:var(--paper);
+  --marketing-hero-heading:var(--green); --marketing-hero-questions:var(--ink-muted); --marketing-hero-copy:#3d5649;
+  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
   color-scheme:light;
   --night:var(--paper); --night-2:var(--paper-2); --night-3:var(--paper);
   --on-night:var(--ink); --on-night-muted:var(--ink-muted); --line:var(--line-paper);
@@ -41,4 +287,8 @@
   --focus:var(--focus-on-paper); --focus-on-shell:var(--focus-on-paper); --tds-focus-ring:var(--focus-on-paper);
   --accent-text:var(--terra); --link-accent:var(--terra);
 }
-[data-dark]{color-scheme:dark}
+/* Explicit dark paint keeps standalone email embedding and all light roles stable. */
+[data-dark]{
+  color-scheme:dark;
+  --night:#0b1511; --night-2:#14231d; --night-3:#07100c;
+}

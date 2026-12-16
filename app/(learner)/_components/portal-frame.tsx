@@ -1,3 +1,4 @@
+import {systemViewer, type Viewer} from '../../../content/visibility'
 import type { ReactNode } from 'react'
 import { headers } from 'next/headers'
 import Box from '@mui/material/Box'
@@ -7,14 +8,15 @@ import { learnerPrivatePreviewEnabled } from './preview-config'
 import { loadLearnerNav } from './learner-data'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
+import { SiteNav } from './site-nav'
 
 export { BackTo } from './back-to'
 
-export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false, courseLabel, centered = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseLabel?: string; centered?: boolean
+export async function PortalFrame({ children, signedIn = false, wide = false, publicPreview = false, courseLabel, centered = false, visibilityViewer }: {
+  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseLabel?: string; centered?: boolean; visibilityViewer?: Viewer
 }) {
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
-  const nav = signedIn ? await loadLearnerNav() : null
+  const nav = signedIn ? await loadLearnerNav(visibilityViewer ?? (publicPreview ? systemViewer : undefined)) : null
   return <>
     <SiteHeader signedIn={signedIn} publicPreview={publicPreview} wide={wide} courseLabel={courseLabel}
       sampleAvailable={sampleAvailable} user={nav?.user} courses={nav?.courses} />
@@ -25,6 +27,7 @@ export async function PortalFrame({ children, signedIn = false, wide = false, pu
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       } : {}),
     }}>
+      {publicPreview && <SiteNav />}
       {children}
     </Container>
     <SiteFooter wide={wide} />

@@ -1,3 +1,4 @@
+import {contentIsVisible, courseContent, type Viewer} from '../../../content/visibility'
 import config from '@payload-config'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
@@ -51,11 +52,14 @@ export const loadEnrolledCourses = cache(async () => {
   return { session, docs }
 })
 
-export const loadLearnerNav = cache(async () => {
+export const loadLearnerNav = cache(async (viewer?: Viewer) => {
   const { session, docs } = await loadEnrolledCourses()
   return {
     user: { name: session.user.name ?? null, email: session.user.email },
-    courses: docs.map(course => ({ id: course.id, title: course.title })),
+    // Public shells may authenticate the user for navigation, but must explicitly
+    // retain baseline publication visibility instead of inheriting draft preview.
+    courses: docs.filter(course => !viewer || contentIsVisible(courseContent, {...course}, new Date(), viewer))
+      .map(course => ({ id: course.id, title: course.title })),
   }
 })
 

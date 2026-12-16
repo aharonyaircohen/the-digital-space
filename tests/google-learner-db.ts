@@ -5,6 +5,7 @@ import { store } from '../auth/google-store'
 import { googleSessionCookie } from '../auth/google-tokens'
 import { googleBindingEndpoints } from '../auth/user-access'
 import { handleTestLogin } from '../auth/test-login'
+import { handleAccountNameUpdate } from '../auth/account-name.ts'
 
 const payload = await getPayload({config})
 try {
@@ -92,6 +93,45 @@ try {
   const boundIdentity = 'session' in first ? identity : {...identity, sub: 'rival-sub'}
   const auth = async (session: string) => payload.auth({headers: new Headers({cookie: googleSessionCookie + '=' + session})})
   assert.equal((await auth(bound.session)).user?.id, learner.id)
+
+  // Real-Payload regression for the editable display name: the Google cookie
+  // authenticates the strategy (which must project `name`), writes only that
+  // learner's own name, and sees the change immediately on the next auth read.
+  const originalName = (await auth(bound.session)).user?.name
+  assert.equal(typeof originalName, 'string', 'Google auth must return the stored name')
+  const nameRequest = (body: unknown, headers: Record<string, string> = {}) => new Request('http://test.example.invalid/account/name', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', Origin: serverOrigin,
+      cookie: googleSessionCookie + '=' + bound.session, ...headers},
+    body: JSON.stringify(body),
+  })
+  const changedName = 'שם בדיקה qthree'
+  let restored = false
+  try {
+    const changed = await handleAccountNameUpdate(payload, nameRequest({name: changedName}))
+    assert.equal(changed.status, 200)
+    const changedAuth = await auth(bound.session)
+    assert.equal(changedAuth.user?.name, changedName)
+    assert.equal(changedAuth.user?.email, email, 'the endpoint must never write email')
+
+    // Extra fields and admin sessions must never reach the learner's record.
+    const injected = await handleAccountNameUpdate(payload, nameRequest({name: 'שם אחר', email: credentials.email}))
+    assert.equal(injected.status, 400)
+    const adminAttempt = await handleAccountNameUpdate(payload, new Request('http://test.example.invalid/account/name', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: serverOrigin, Authorization: 'JWT ' + admin.token},
+      body: JSON.stringify({name: 'שם אחר'}),
+    }))
+    assert.equal(adminAttempt.status, 403)
+    assert.equal((await auth(bound.session)).user?.name, changedName)
+  } finally {
+    const restore = await handleAccountNameUpdate(payload, nameRequest({name: originalName}))
+    assert.equal(restore.status, 200, 'the original stored name must be restored')
+    assert.equal((await auth(bound.session)).user?.name, originalName)
+    restored = true
+  }
+  assert.equal(restored, true)
+
   const second = await sessions.signIn({...boundIdentity, email: credentials.email}, null)
   assert.ok('session' in second)
   assert.equal(second.id, learner.id)

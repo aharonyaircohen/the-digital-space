@@ -8,14 +8,16 @@ import { AuthHelpLine, nightSurface } from '../_components/auth-card'
 import { LogoutButton } from '../_components/session-actions'
 import { courseArt } from '../_components/course-art'
 import { accountCopy } from '../_components/account-copy'
+import { AccountNameEditor } from '../_components/account-name-editor'
 import { loadEnrolledCourses } from '../_components/learner-data'
 import { PageHeading, PortalFrame } from '../_components/portal-frame'
 import { learnerCourseProgress, readCourseProgress } from '../../../progress/postgres'
 import { ProgressMeter } from '../_components/progress-meter'
 import { LearnerButton, LearnerLink } from '../_components/learner-link'
 
-// Read-only learner account page. Auth and enrollment come from the existing
-// learnerSession-backed loaders; nothing here writes to the users collection.
+// Server component. Auth, enrollment and progress still come from the existing
+// learnerSession-backed loaders; only the name card owns a client editor island
+// that calls the dedicated POST /account/name route. The email stays read-only.
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = { title: accountCopy.pageTitle }
@@ -34,14 +36,13 @@ export default async function AccountPage() {
         <PageHeading title={accountCopy.pageTitle} />
       </Box>
       <Stack spacing={2} sx={{ maxWidth: 680 }}>
-        <Card variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
+        <Card component="section" aria-labelledby="account-name-heading" data-testid="account-name-card"
+          variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: { xs: 2.25, sm: 3 }, '&:last-child': { pb: { xs: 2.25, sm: 3 } } }}>
-            <Typography component="h2" variant="h2" sx={{
+            <Typography component="h2" id="account-name-heading" variant="h2" sx={{
               fontFamily: 'var(--font-heading)', fontWeight: 500, fontSize: 'var(--fs-h3)', mb: 1,
             }}>{accountCopy.nameLabel}</Typography>
-            <Typography component="p" sx={{
-              fontFamily: 'var(--font-heading)', fontWeight: 500, fontSize: 'var(--fs-h2)', lineHeight: 'var(--lh-heading)',
-            }}>{storedName || accountCopy.emptyName}</Typography>
+            <AccountNameEditor initialName={storedName} />
           </CardContent>
         </Card>
         <Card variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
@@ -49,7 +50,7 @@ export default async function AccountPage() {
             <Typography component="h2" variant="h2" sx={{
               fontFamily: 'var(--font-heading)', fontWeight: 500, fontSize: 'var(--fs-h3)', mb: 1,
             }}>{accountCopy.emailLabel}</Typography>
-            <Typography component="p" dir="ltr" sx={{ fontFamily: 'var(--font-body)' }}>{email}</Typography>
+            <Typography component="p" dir="ltr" data-testid="account-email-value" sx={{ fontFamily: 'var(--font-body)' }}>{email}</Typography>
           </CardContent>
         </Card>
         <Box component="section" aria-labelledby="account-courses-heading">

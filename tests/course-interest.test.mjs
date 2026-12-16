@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync, readdirSync, statSync} from 'node:fs'
+import {createRequire} from 'node:module'
 import {join, sep} from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 import {APIError} from 'payload'
 import {INTEREST_PLACEHOLDER_VALUES, interestCopy} from '../landing/interest-copy.ts'
 import {INTEREST_HONEYPOT_FIELD, INTEREST_NAME_MAX, parseInterestForm} from '../landing/interest-parse.ts'
@@ -96,6 +97,92 @@ function walk(dir) {
     const path = join(dir, name)
     return statSync(path).isDirectory() ? walk(path) : [path]
   })
+}
+
+const require = createRequire(import.meta.url)
+
+const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
+
+function replaceSpecifier(source, specifier, url) {
+  const escaped = specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(`(['"])${escaped}\\1`, 'g')
+  assert.ok(source.match(pattern), `source should still import ${specifier}`)
+  return source.replace(pattern, `'${url}'`)
+}
+
+// Payload is the only real dependency replaced here; the page/route code and the
+// landing modules stay real. `state` is read back through the stub's namespace.
+function interestPayloadStub() {
+  return moduleUrl(`
+export const state = {docs: [], createCalls: []}
+export async function getPayload() {
+  return {
+    find: async () => ({docs: state.docs}),
+    create: async args => {
+      state.createCalls.push(args)
+      return {id: state.createCalls.length}
+    },
+  }
+}
+`)
+}
+
+// Render the real InterestPage TSX: transpile it, keep react/react-dom/server,
+// and stub only next/navigation, payload, @payload-config and the client theme control.
+async function loadInterestPage() {
+  const ts = await import('typescript')
+  const reactUrl = pathToFileURL(require.resolve('react')).href
+  const jsxRuntimeUrl = pathToFileURL(require.resolve('react/jsx-runtime')).href
+  const reactDomServer = await import(pathToFileURL(require.resolve('react-dom/server')).href)
+  const renderToStaticMarkup = reactDomServer.renderToStaticMarkup ?? reactDomServer.default.renderToStaticMarkup
+  assert.equal(typeof renderToStaticMarkup, 'function', 'react-dom/server should expose renderToStaticMarkup')
+  const payloadUrl = interestPayloadStub()
+  const themeStubUrl = moduleUrl(`
+import React from '${reactUrl}'
+export const LearnerThemeControl = () => React.createElement('div', {'data-stub': 'LearnerThemeControl'})
+`)
+  let source = read('../app/(landing)/courses/[slug]/interest/page.tsx')
+  for (const [specifier, url] of [
+    ['next/navigation', moduleUrl('export function notFound() { throw new Error("NEXT_NOT_FOUND") }')],
+    ['react', reactUrl],
+    ['payload', payloadUrl],
+    ['@payload-config', moduleUrl('export default {}')],
+    ['../../../../../landing/interest-copy', new URL('../landing/interest-copy.ts', import.meta.url).href],
+    ['../../../../../landing/interest', new URL('../landing/interest.ts', import.meta.url).href],
+    ['../../../../../landing/interest-parse', new URL('../landing/interest-parse.ts', import.meta.url).href],
+    ['../../../../../landing/marketing-opt-in', new URL('../landing/marketing-opt-in.ts', import.meta.url).href],
+    ['../../../../../landing/site', new URL('../landing/site.ts', import.meta.url).href],
+    ['../../../../(learner)/_components/learner-theme', themeStubUrl],
+  ]) source = replaceSpecifier(source, specifier, url)
+  const js = ts.transpileModule(source, {
+    fileName: 'interest-page.tsx',
+    compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX},
+  }).outputText
+  const withRuntime = js.replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
+  assert.notEqual(withRuntime, js, 'transpiled JSX should import react/jsx-runtime')
+  return {
+    page: await import(moduleUrl(withRuntime)),
+    payload: await import(payloadUrl),
+    render: element => renderToStaticMarkup(element),
+  }
+}
+
+async function loadInterestSubmitRoute() {
+  const ts = await import('typescript')
+  const payloadUrl = interestPayloadStub()
+  let source = read('../app/(landing)/courses/[slug]/interest/submit/route.ts')
+  for (const [specifier, url] of [
+    ['payload', payloadUrl],
+    ['@payload-config', moduleUrl('export default {}')],
+    ['../../../../../../landing/coupon-rate', new URL('../landing/coupon-rate.ts', import.meta.url).href],
+    ['../../../../../../landing/interest', new URL('../landing/interest.ts', import.meta.url).href],
+    ['../../../../../../landing/interest-parse', new URL('../landing/interest-parse.ts', import.meta.url).href],
+  ]) source = replaceSpecifier(source, specifier, url)
+  const js = ts.transpileModule(source, {
+    fileName: 'interest-submit-route.ts',
+    compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
+  }).outputText
+  return {route: await import(moduleUrl(js)), payload: await import(payloadUrl)}
 }
 
 test('interest placeholders are centralized and public page modules do not leak them', () => {
@@ -378,4 +465,84 @@ test('the admin CSV has the requested columns and is available only to enabled a
   assert.throws(() => requireCourseInterestAdmin({user: {role: 'learner'}}), /אין הרשאה לפעולה זו/)
   assert.throws(() => requireCourseInterestAdmin({user: {role: 'admin', disabled: true}}), /אין הרשאה לפעולה זו/)
   assert.doesNotThrow(() => requireCourseInterestAdmin({user: {role: 'admin', disabled: false}}))
+})
+
+test('the real interest page calls notFound for a missing course or when the flag is off', async () => {
+  const {page, payload} = await loadInterestPage()
+  const props = {params: Promise.resolve({slug: 'water'}), searchParams: Promise.resolve({})}
+  payload.state.docs = [{id: 3, interestFormOpen: false, slug: 'water', title: 'Water'}]
+  await assert.rejects(() => page.default(props), /NEXT_NOT_FOUND/)
+  payload.state.docs = []
+  await assert.rejects(() => page.default(props), /NEXT_NOT_FOUND/)
+})
+
+test('the interest page metadata is noindex and nofollow when the flag is off', async () => {
+  const {page, payload} = await loadInterestPage()
+  payload.state.docs = [{id: 3, interestFormOpen: false, slug: 'water', title: 'Water'}]
+  const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
+  assert.deepEqual(metadata.robots, {index: false, follow: false})
+  assert.equal(metadata.title, undefined)
+})
+
+test('the interest page metadata title is exactly the course title and stays noindex and nofollow', async () => {
+  const {page, payload} = await loadInterestPage()
+  const course = {id: 3, interestFormOpen: true, slug: 'water', title: 'Water'}
+  payload.state.docs = [course]
+  const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
+  assert.ok(typeof metadata.title === 'string' && metadata.title.length > 0)
+  assert.equal(metadata.title, course.title)
+  assert.deepEqual(metadata.robots, {index: false, follow: false})
+})
+
+test('the real interest page renders the form when the flag is on', async () => {
+  const {page, payload, render} = await loadInterestPage()
+  payload.state.docs = [{id: 3, interestFormOpen: true, slug: 'water', title: 'Water'}]
+  const html = render(await page.default({params: Promise.resolve({slug: 'water'}), searchParams: Promise.resolve({})}))
+  const form = html.match(/<form[^>]*id="interest-form"[^>]*>/)?.[0]
+  assert.ok(form)
+  assert.match(form, /method="post"/)
+  assert.match(form, /action="\/courses\/water\/interest\/submit"/)
+  for (const name of ['name', 'email', 'phone', 'marketing', INTEREST_HONEYPOT_FIELD]) {
+    assert.match(html, new RegExp(`name="${name}"`), `form should include ${name}`)
+  }
+  assert.ok(html.includes(marketingOptInWordingS8))
+  const marketing = html.match(/<input[^>]*name="marketing"[^>]*>/)?.[0]
+  assert.ok(marketing)
+  assert.doesNotMatch(marketing, /\bchecked\b/)
+})
+
+test('the real submit route returns 404 and stores nothing when the flag is off or the course is missing', async () => {
+  const {route, payload} = await loadInterestSubmitRoute()
+  for (const docs of [
+    [{id: 3, interestFormOpen: false, slug: 'water', title: 'Water'}],
+    [],
+  ]) {
+    payload.state.docs = docs
+    const form = new FormData()
+    form.set('name', 'דנה בדיקה')
+    form.set('email', 'dana@example.invalid')
+    form.set('marketing', 'on')
+    const response = await route.POST(
+      new Request('http://local.invalid/courses/water/interest/submit', {method: 'POST', body: form}),
+      {params: Promise.resolve({slug: 'water'})},
+    )
+    assert.equal(response.status, 404)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+  }
+  assert.equal(payload.state.createCalls.length, 0)
+})
+
+test('an unticked marketing checkbox parses false and the real submit stores false with the S8 wording and version', async () => {
+  const parsed = parse({name:'דנה בדיקה', email:'dana@example.invalid', phone:'050-0000000'})
+  assert.equal(parsed.ok, true)
+  assert.equal(parsed.value.marketingOptIn, false)
+
+  const pool = fakePool()
+  const create = fakeCreate()
+  const result = await submitInterest({...parsed.value, slug: 'water', ip: '203.0.113.10'}, deps(pool, create))
+  assert.equal(result.status, 'stored')
+  assert.equal(create.calls.length, 1)
+  assert.equal(create.calls[0].data.marketingOptIn, false)
+  assert.equal(create.calls[0].data.marketingWordingVersion, marketingOptInVersionS8)
+  assert.equal(create.calls[0].data.marketingWording, marketingOptInWordingS8)
 })

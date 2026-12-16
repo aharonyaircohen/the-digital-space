@@ -34,11 +34,16 @@ A daily email (key matching `/^day-[1-9]\d*$/`) or an email with `requiresLesson
 
 - **`requires_lesson_id` is set**: the email waits for that specific lesson to be released (state=`published`, and `publish_at` is `NULL` or in the past). A draft or future‑dated lesson does **not** count – the email stays held until the lesson is published.
 - **`requires_lesson_id` is unset + key is day‑N**: the email is held because no linked recording is specified. The job retries on the next cron tick. If the window ends before a lesson is released, no `email_sends` row is created (this is not a suppression `skipped` send).
-- **Welcome, reminder, opening‑survey, closing‑survey**: these are ungated unless `requires_lesson_id` is explicitly set.
-- **Claim recheck**: the eligibility SQL rechecks the lesson release at claim time, so a lesson that is unpublished between the batch read and the claim will prevent the send.
+- **Welcome, reminder, opening‑survey**: these are ungated unless `requires_lesson_id` is explicitly set.
+- **Closing survey**: held unless the course's closing survey toggle (`surveyClosingEnabled`) is explicitly on, in addition to the lesson gate above. This prevents the closing email from leading learners to a closed survey. Enabling the toggle after `sendUntil` (or the 12-hour window) does not revive the email.
+- **Claim recheck**: the eligibility SQL rechecks the lesson release and the closing-survey toggle at claim time, so a change between the batch read and the claim prevents the send.
 - **Window closes**: if the send window closes while the lesson is still not released, the email is simply not sent; no `email_sends` row is created.
 
-Non‑day‑N emails without `requiresLesson` are unaffected by this gate.
+Non‑day‑N emails without `requiresLesson` are unaffected by the lesson gate.
+
+### Releasing a held day-N email
+
+The admin course overview warns for every day-N template without a linked recording lesson. To release it: publish the recording lesson in the same course, then link it in the template's `requiresLesson` field. There is no automatic link. Fixing the link does not bypass approval or an already-closed send window.
 
 - **Claim.** The `(course_email_id, user_id)` unique index is the idempotency key. Each delivery is claimed with one statement that also rechecks, against the database clock at that moment, that the template is approved and its window open, the course is published, and the learner is active, enrolled, not revoked, not unsubscribed and, when `EMAIL_ALLOWLIST` is set, allowlisted. A retry claim also requires `next_attempt_at` to have passed. The same statement returns the recipient address and name, the allowlist decision, the template subject, body and button, the course title and the deadline; delivery renders and sends from those values only, never from the earlier batch read. The window is checked again, against that returned deadline, just before the provider call. If it has closed, the row becomes `expired` and nothing is sent.
 - **Outcomes.** Success sets `sent`. A clearly-not-accepted failure (HTTP 429, or a connection refused or DNS failure before the request was sent) retries after 5 and then 10 minutes, up to 3 attempts, then goes `dead`. Other 4xx responses go `dead` at once. **Any ambiguous outcome is held as `unknown` and never retried automatically:** a timeout, a dropped connection, or a 5xx response after Brevo may have accepted the message. A row stuck in `sending` for 15 minutes (a crash mid-send) also becomes `unknown`.
@@ -107,3 +112,32 @@ The admin form accepts a course id or the slug `masa-banishima`, and an optional
 5. Get the copy approved, approve the templates, remove the allowlist, then pause the matching Smoove automations so nobody gets two copies.
 
 S5 delivery receipts and global suppression handling: see [Brevo delivery webhook](brevo-delivery-webhook.md); activation requires owner approval and remains off by default.
+
+## Rendering color ownership (CHI-9 b2)
+
+`app/tokens.css` owns the standalone shell palette and the fixed `--email-*`
+roles. `emails/color-tokens.ts` is the small typed numeric adapter for inline
+email styles: email clients cannot reliably resolve CSS variables. Its link,
+button, button text, background, surface, text, divider and muted roles preserve
+the original purple email appearance, independently of the website theme.
+Tests compare every adapter value both to an independent base literal and to
+its resolved CSS role; actual rendered HTML/text/subjects must also equal base.
+
+The standalone unsubscribe renderer imports `app/email-page-tokens.generated.ts`.
+This checked-in **generated build artifact** contains only the shared default
+root and font faces, compiled from `app/tokens.css` by `npm run tokens:embed`.
+It is not an editable palette owner. `prebuild`, `predev` and unit tests reject
+stale output. Run that command after changing the shared owner and include the
+artifact in the same review. A normal TypeScript string import works in Node,
+Next webpack SSR and standalone deployment, without a CSS loader, runtime file
+reads, source-file tracing dependencies, or an external stylesheet request.
+The offline QA bundles and imports the actual renderer to test this contract.
+Only the default shared root is embedded so the unsubscribe page keeps its
+original explicit and automatic theme cascade, including focus and hover rules.
+Its existing self-hosted fonts and mark still load normally.
+
+`tests/fixtures/b2/*.ts.txt` freeze the actual two renderer sources at
+`8738c107206f1a12ec40bfa2380340c906d18c37`. These literal-bearing evidence inputs
+are not production consumers. The shared AST color ratchet has zero allowances
+for both migrated consumers; numeric literals belong in the adapter/shared
+owner only. No sending or unsubscribe action is needed to exercise rendering.

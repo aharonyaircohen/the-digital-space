@@ -19,6 +19,7 @@ import {
   themeStorageKey,
   type ThemeChoice,
 } from '../../_theme/persistence'
+import { learnerMuiColorSchemes } from '../../learner-mui-tokens'
 import { useHydrated } from './use-hydrated'
 
 /** MUI's ButtonBase reset (`outline: 0`) beats the global :focus-visible rule; restate the ring on the class MUI adds. */
@@ -26,13 +27,26 @@ const focusVisibleRing = {
   '&.Mui-focusVisible': { outline: '3px solid var(--focus)', outlineOffset: '3px' },
 } as const
 
-/** Colors and focus for warm paper surfaces sitting on the night frame. */
+/** Paper in light mode; remap the same semantic roles to the dark shell. */
 const paperSurfaceStyles = {
   backgroundColor: 'var(--paper)',
   color: 'var(--ink)',
   backgroundImage: 'none',
   colorScheme: 'light',
   borderColor: 'var(--line-paper)',
+  '[data-dark] &': {
+    '--paper': 'var(--night-2)',
+    '--ink': 'var(--on-night)',
+    '--ink-muted': 'var(--on-night-muted)',
+    '--line-paper': 'var(--line)',
+    '--line-paper-ui': 'var(--on-night-muted)',
+    '--focus-on-paper': 'var(--focus-on-shell)',
+    '--terra': 'var(--learner-mui-error)',
+    '--learner-lesson-badge-fallback': 'var(--night-3)',
+    '--learner-lesson-selected-fallback': 'var(--night-3)',
+    '--learner-lesson-selected-hover-fallback': 'var(--night)',
+    colorScheme: 'dark',
+  },
   // Inherit paper tokens: text.primary/secondary (and sx that use them) plus the focus ring.
   '--focus': 'var(--focus-on-paper)',
   '--tds-focus-ring': 'var(--focus-on-paper)',
@@ -135,27 +149,7 @@ const theme = createTheme({
   ...sharedOptions,
   components,
   cssVariables: { colorSchemeSelector: 'data' },
-  colorSchemes: {
-    light: {
-      palette: {
-        // Reuse the shared terra/paper tokens; do not invent a new terra shade.
-        primary: { main: '#8c482b', contrastText: '#f6eddc' },
-        background: { default: '#efe9db', paper: '#efe9db' },
-        text: { primary: '#182b24', secondary: '#4d625a' },
-        divider: '#dcd4c2',
-        error: { main: '#8c482b' },
-      },
-    },
-    dark: {
-      palette: {
-        primary: { main: '#f1b875', dark: '#d49a58', contrastText: '#1a140a' },
-        background: { default: '#101b18', paper: '#efe9db' },
-        text: { primary: '#f6eddc', secondary: '#b9c7b9' },
-        divider: 'rgba(195,218,201,.18)',
-        error: { main: '#e08a6a' },
-      },
-    },
-  },
+  colorSchemes: learnerMuiColorSchemes,
 })
 
 // Literal kept for existing call sites; `satisfies` guards it against the round-1 key.

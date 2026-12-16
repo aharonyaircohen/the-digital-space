@@ -19,7 +19,7 @@ function EmailTestSend({enabled, extraRecipients}: {enabled: boolean; extraRecip
   const recipients = [...new Set([own, ...extraRecipients.map(item => item.trim().toLowerCase())].filter(Boolean))]
   if (!enabled || user?.role !== 'admin' || user.disabled) return null
   const selected = recipients.includes(chosen) ? chosen : (recipients[0] ?? '')
-  if (!id) return <p style={{margin: '16px 0 0', color: '#666'}}>שמרו את התבנית לפני שליחת ניסיון.</p>
+  if (!id) return <p style={{margin: '16px 0 0', color: 'var(--admin-muted)'}}>שמרו את התבנית לפני שליחת ניסיון.</p>
 
   async function send() {
     if (!selected || !window.confirm(`לשלוח ניסיון אל ${selected}?`)) return
@@ -70,22 +70,22 @@ export function EmailPreview({sender, testSend}: {
   return (
     <div className="field-type" style={{marginTop: 24}}>
       <h3 style={{margin: '0 0 8px'}}>תצוגה מקדימה</h3>
-      <p style={{margin: '0 0 8px', color: '#666'}}>עם נתוני דוגמה. נושא: <strong>{rendered.subject || '—'}</strong></p>
-      <p dir="ltr" style={{margin: '0 0 8px', color: '#666', textAlign: 'right'}}>
+      <p style={{margin: '0 0 8px', color: 'var(--admin-muted)'}}>עם נתוני דוגמה. נושא: <strong>{rendered.subject || '—'}</strong></p>
+      <p dir="ltr" style={{margin: '0 0 8px', color: 'var(--admin-muted)', textAlign: 'right'}}>
         from: {sender.from.name} &lt;{sender.from.email}&gt; · reply-to: {sender.replyTo ?? 'none'}
       </p>
       {sender.warnings.length > 0 && (
-        <ul role="note" style={{color: '#8a5a00', margin: '0 0 8px'}}>
+        <ul role="note" style={{color: 'var(--admin-email-warning)', margin: '0 0 8px'}}>
           {sender.warnings.map(warning => <li key={warning}>{warning}</li>)}
         </ul>
       )}
       {problems.length > 0 && (
-        <ul role="status" style={{color: '#a33', margin: '0 0 8px'}}>
+        <ul role="status" style={{color: 'var(--admin-content-error)', margin: '0 0 8px'}}>
           {problems.map(problem => <li key={problem}>{problem}</li>)}
         </ul>
       )}
       <iframe title="תצוגה מקדימה של המייל" sandbox="" srcDoc={rendered.html}
-        style={{width: '100%', minHeight: 480, border: '1px solid #ddd', borderRadius: 8, background: '#fff'}} />
+        style={{width: '100%', minHeight: 480, border: '1px solid var(--admin-border)', borderRadius: 8, background: 'var(--admin-preview-surface)'}} />
       <EmailTestSend enabled={testSend.enabled} extraRecipients={testSend.extraRecipients} />
     </div>
   )

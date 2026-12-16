@@ -10,17 +10,17 @@ import {
 const bannerStyle = {
   marginBlock: '1rem',
   padding: '1rem',
-  border: '1px solid #a4001d',
+  border: '1px solid var(--admin-error)',
   borderRadius: 4,
-  background: '#fdecef',
-  color: '#7a0016',
+  background: 'var(--admin-alert-surface)',
+  color: 'var(--admin-alert-ink)',
 } as const
 
 const errorBannerStyle = {
   ...bannerStyle,
-  border: '1px solid #a4001d',
-  background: '#fdecef',
-  color: '#7a0016',
+  border: '1px solid var(--admin-error)',
+  background: 'var(--admin-alert-surface)',
+  color: 'var(--admin-alert-ink)',
 } as const
 
 function fetchHeartbeat(signal: AbortSignal): Promise<EmailJobHeartbeatResult> {

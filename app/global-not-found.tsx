@@ -1,3 +1,4 @@
+import {systemViewer} from '../content/visibility'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Button from '@mui/material/Button'
@@ -40,7 +41,7 @@ export default async function GlobalNotFound() {
     </head>
     <body>
       <LearnerTheme>
-        <PortalFrame signedIn={signedIn} centered>
+        <PortalFrame signedIn={signedIn} centered visibilityViewer={systemViewer}>
           <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
           <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Button href="/" variant="contained" sx={{ minHeight: 44 }}>לעמוד הבית</Button>

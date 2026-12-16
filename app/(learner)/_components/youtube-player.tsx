@@ -515,7 +515,7 @@ export function YouTubePlayer({ courseId, lessonId, videoId, title, startSeconds
   const fallbackSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&playsinline=1${fallbackStart > 0 ? `&start=${fallbackStart}` : ''}`
 
   return <Box ref={host} sx={{
-    position: 'absolute', inset: 0, bgcolor: '#153b36', borderRadius: 2, overflow: 'hidden',
+    position: 'absolute', inset: 0, bgcolor: 'var(--learner-video-placeholder)', borderRadius: 2, overflow: 'hidden',
     '& iframe': { position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', border: 0 },
   }}>
     {fallback && <Box component="iframe" src={fallbackSrc} title={`נגן וידאו: ${title}`}

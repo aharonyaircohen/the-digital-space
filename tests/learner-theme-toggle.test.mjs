@@ -39,7 +39,8 @@ test('LearnerTheme is an unconditional system-default ThemeProvider with data co
   assert.match(theme, /modeStorageKey=\{themeModeStorageKey\}/)
   assert.match(theme, /storageManager=\{themeStorageManager\}/)
   assert.match(theme, /cssVariables:\s*\{\s*colorSchemeSelector:\s*'data'\s*\}/)
-  assert.match(theme, /colorSchemes:\s*\{/)
+  assert.match(theme, /colorSchemes:\s*learnerMuiColorSchemes/)
+  assert.ok(theme.includes("import { learnerMuiColorSchemes } from '../../learner-mui-tokens'"))
   assert.match(theme, /export const themeModeStorageKey = 'tdspace-preview-theme' satisfies typeof themeStorageKey/)
 })
 
@@ -108,11 +109,11 @@ test('theme control tabs to the selected radio and persists an explicit choice e
 })
 
 test('theme palette reuses shared token colors instead of inventing new shades', () => {
-  const theme = source(learnerTheme)
+  const theme = source('app/learner-mui-tokens.ts')
   const tokenValues = new Set(
     [...source(tokens).matchAll(/--[\w-]+:\s*(#[0-9a-f]{6})/gi)].map(match => match[1].toLowerCase()),
   )
-  const light = theme.match(/colorSchemes:\s*\{\s*light:\s*\{([\s\S]*?)\n\s*dark:/)?.[1] || ''
+  const light = theme.match(/learnerMuiColorSchemes =\s*\{\s*light:\s*\{([\s\S]*?)\n\s*dark:/)?.[1] || ''
   const colors = [...light.matchAll(/#[0-9a-f]{6}/gi)].map(match => match[0].toLowerCase())
   assert.ok(colors.length > 0, 'light palette has token-backed colors')
   for (const color of colors) {
@@ -184,18 +185,19 @@ test('survey choice fields stay on paper with AA ink text in both schemes', () =
   assert.ok(ratio >= 4.5, `survey choice ink is ${ratio.toFixed(2)}:1 on paper`)
 })
 
-test('paper surfaces keep the paper focus ring at 3:1 in both schemes', () => {
+test('theme surfaces keep their focus ring at 3:1 in both schemes', () => {
   const theme = source(learnerTheme)
   assert.match(theme, /paperSurfaceStyles = \{[\s\S]*?'--tds-focus-ring': 'var\(--focus-on-paper\)'/, 'paper surfaces override the focus ring token')
-  assert.match(theme, /colorScheme: 'light'/, 'paper surfaces force their ink tokens in both schemes')
+  assert.match(theme, /colorScheme: 'light'/, 'light surfaces use native light controls')
+  assert.match(theme, /'\[data-dark\] &'[\s\S]*?colorScheme: 'dark'/, 'dark surfaces use native dark controls')
 
   const survey = source(courseSurvey)
-  assert.match(survey, /outline: '3px solid var\(--tds-focus-ring, #936513\)'/, 'rating controls use the paper focus ring variable')
+  assert.match(survey, /outline: '3px solid var\(--tds-focus-ring, var\(--learner-focus-fallback\)\)'/, 'rating controls use the paper focus ring variable')
 
   const ratio = contrast(token('focus-on-paper'), token('paper'))
-  for (const scheme of ['light', 'dark']) {
-    assert.ok(ratio >= 3, `${scheme} paper focus ring is ${ratio.toFixed(2)}:1`)
-  }
+  assert.ok(ratio >= 3, `light surface focus is ${ratio.toFixed(2)}:1`)
+  const darkRatio = contrast(token('gold'), token('night-2'))
+  assert.ok(darkRatio >= 3, `dark surface focus is ${darkRatio.toFixed(2)}:1`)
 })
 
 test('lesson token defaults have AA contrast with ink text in both schemes', () => {

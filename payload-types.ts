@@ -67,6 +67,10 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'site-pages': SitePage;
+    'site-menus': SiteMenu;
+    'site-systems': SiteSystem;
+    'site-journeys': SiteJourney;
     users: User;
     courses: Course;
     lessons: Lesson;
@@ -95,6 +99,10 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'site-pages': SitePagesSelect<false> | SitePagesSelect<true>;
+    'site-menus': SiteMenusSelect<false> | SiteMenusSelect<true>;
+    'site-systems': SiteSystemsSelect<false> | SiteSystemsSelect<true>;
+    'site-journeys': SiteJourneysSelect<false> | SiteJourneysSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     courses: CoursesSelect<false> | CoursesSelect<true>;
     lessons: LessonsSelect<false> | LessonsSelect<true>;
@@ -157,6 +165,126 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-pages".
+ */
+export interface SitePage {
+  id: number;
+  title: string;
+  path: string;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  sections: {
+    type: 'hero' | 'cards' | 'steps' | 'stats' | 'faq' | 'cta' | 'richText';
+    anchor?: string | null;
+    eyebrow?: string | null;
+    title: string;
+    body?: string | null;
+    image?: string | null;
+    imageAlt?: string | null;
+    imageCredit?: string | null;
+    primaryLabel?: string | null;
+    primaryHref?: string | null;
+    secondaryLabel?: string | null;
+    secondaryHref?: string | null;
+    note?: string | null;
+    entries?:
+      | {
+          title: string;
+          body?: string | null;
+          href?: string | null;
+          linkLabel?: string | null;
+          image?: string | null;
+          imageAlt?: string | null;
+          imageCredit?: string | null;
+          icon?: string | null;
+          before?: number | null;
+          after?: number | null;
+          id?: string | null;
+        }[]
+      | null;
+    signup?: {
+      enabled?: boolean | null;
+      topic?: ('space' | 'water') | null;
+      nameLabel?: string | null;
+      emailLabel?: string | null;
+      consentLabel?: string | null;
+      submitLabel?: string | null;
+      successMessage?: string | null;
+      errorMessage?: string | null;
+    };
+    id?: string | null;
+  }[];
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-menus".
+ */
+export interface SiteMenu {
+  id: number;
+  title: string;
+  key: string;
+  links: {
+    label: string;
+    href: string;
+    id?: string | null;
+  }[];
+  footerTitle?: string | null;
+  footerText?: string | null;
+  copyright?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-systems".
+ */
+export interface SiteSystem {
+  id: number;
+  title: string;
+  slug: string;
+  description?: string | null;
+  article?: string | null;
+  image?: string | null;
+  imageAlt?: string | null;
+  href?: string | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys".
+ */
+export interface SiteJourney {
+  id: number;
+  slug: 'masa-banishima';
+  copy:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */
 export interface User {
@@ -178,6 +306,10 @@ export interface User {
   };
   notes?: string | null;
   disabled: boolean;
+  /**
+   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
+   */
+  canPreviewDrafts?: boolean | null;
   /**
    * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
    */
@@ -212,6 +344,20 @@ export interface User {
  */
 export interface Course {
   id: number;
+  catalog?: {
+    display?: ('hidden' | 'open' | 'comingSoon') | null;
+    listed?: boolean | null;
+    status?: ('open' | 'upcoming' | 'closed') | null;
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+    imageAlt?: string | null;
+    href?: string | null;
+    formatLabel?: string | null;
+    statusLabel?: string | null;
+    buttonLabel?: string | null;
+    imageCredit?: string | null;
+  };
   title: string;
   slug?: string | null;
   description?: string | null;
@@ -434,6 +580,7 @@ export interface SurveyResponse {
     | number
     | boolean
     | null;
+  preview: boolean;
   updatedAt: string;
   createdAt: string;
 }
@@ -695,7 +842,8 @@ export interface EmailSend {
   attempts: number;
   nextAttemptAt?: string | null;
   sentAt?: string | null;
-  deliveryStatus?: ('delivered' | 'soft_bounce' | 'blocked' | 'hard_bounce' | 'invalid_email' | 'spam' | 'unsubscribed') | null;
+  deliveryStatus?:
+    ('delivered' | 'soft_bounce' | 'blocked' | 'hard_bounce' | 'invalid_email' | 'spam' | 'unsubscribed') | null;
   deliveryEventAt?: string | null;
   providerMessageId?: string | null;
   lastError?: string | null;
@@ -780,6 +928,22 @@ export interface PayloadKv {
 export interface PayloadLockedDocument {
   id: number;
   document?:
+    | ({
+        relationTo: 'site-pages';
+        value: number | SitePage;
+      } | null)
+    | ({
+        relationTo: 'site-menus';
+        value: number | SiteMenu;
+      } | null)
+    | ({
+        relationTo: 'site-systems';
+        value: number | SiteSystem;
+      } | null)
+    | ({
+        relationTo: 'site-journeys';
+        value: number | SiteJourney;
+      } | null)
     | ({
         relationTo: 'users';
         value: number | User;
@@ -908,6 +1072,124 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-pages_select".
+ */
+export interface SitePagesSelect<T extends boolean = true> {
+  title?: T;
+  path?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+      };
+  sections?:
+    | T
+    | {
+        type?: T;
+        anchor?: T;
+        eyebrow?: T;
+        title?: T;
+        body?: T;
+        image?: T;
+        imageAlt?: T;
+        imageCredit?: T;
+        primaryLabel?: T;
+        primaryHref?: T;
+        secondaryLabel?: T;
+        secondaryHref?: T;
+        note?: T;
+        entries?:
+          | T
+          | {
+              title?: T;
+              body?: T;
+              href?: T;
+              linkLabel?: T;
+              image?: T;
+              imageAlt?: T;
+              imageCredit?: T;
+              icon?: T;
+              before?: T;
+              after?: T;
+              id?: T;
+            };
+        signup?:
+          | T
+          | {
+              enabled?: T;
+              topic?: T;
+              nameLabel?: T;
+              emailLabel?: T;
+              consentLabel?: T;
+              submitLabel?: T;
+              successMessage?: T;
+              errorMessage?: T;
+            };
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-menus_select".
+ */
+export interface SiteMenusSelect<T extends boolean = true> {
+  title?: T;
+  key?: T;
+  links?:
+    | T
+    | {
+        label?: T;
+        href?: T;
+        id?: T;
+      };
+  footerTitle?: T;
+  footerText?: T;
+  copyright?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-systems_select".
+ */
+export interface SiteSystemsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  description?: T;
+  article?: T;
+  image?: T;
+  imageAlt?: T;
+  href?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys_select".
+ */
+export interface SiteJourneysSelect<T extends boolean = true> {
+  slug?: T;
+  copy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
@@ -927,6 +1209,7 @@ export interface UsersSelect<T extends boolean = true> {
       };
   notes?: T;
   disabled?: T;
+  canPreviewDrafts?: T;
   testUser?: T;
   loginEmailChangedAt?: T;
   loginEmailChangedBy?: T;
@@ -955,6 +1238,22 @@ export interface UsersSelect<T extends boolean = true> {
  * via the `definition` "courses_select".
  */
 export interface CoursesSelect<T extends boolean = true> {
+  catalog?:
+    | T
+    | {
+        display?: T;
+        listed?: T;
+        status?: T;
+        title?: T;
+        description?: T;
+        image?: T;
+        imageAlt?: T;
+        href?: T;
+        formatLabel?: T;
+        statusLabel?: T;
+        buttonLabel?: T;
+        imageCredit?: T;
+      };
   title?: T;
   slug?: T;
   description?: T;
@@ -1076,6 +1375,7 @@ export interface SurveyResponsesSelect<T extends boolean = true> {
   stage?: T;
   questions?: T;
   answers?: T;
+  preview?: T;
   updatedAt?: T;
   createdAt?: T;
 }

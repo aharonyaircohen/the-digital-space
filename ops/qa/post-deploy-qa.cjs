@@ -1,3 +1,7 @@
+const sanitizer = require('./log-sanitizer.cjs')
+if (require.main === module && sanitizer.launchCaptured(__filename)) return
+const { safeConsole: console } = sanitizer
+const {resultStatus, isFailure, summarizeResults} = require('./qa-results.cjs')
 // opencode/big-pickle
 // Fixed, model-free post-deploy QA runner. Run: node post-deploy-qa.cjs
 // Config via env: BASE_URL, TARGET, TEST_USER_EMAIL, TEST_USER_PASSWORD, HEALTH_TOKEN, OUT_DIR, PLAYWRIGHT_BROWSERS_PATH(optional)
@@ -6,10 +10,11 @@
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
+const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 const { runQ2LessonNames } = require('./q2-lesson-names.cjs')
 
 const REQUIRED = ['BASE_URL', 'TARGET', 'TEST_USER_EMAIL', 'TEST_USER_PASSWORD', 'HEALTH_TOKEN', 'OUT_DIR']
-const ALLOWED_POST_PATHS = new Set(['/auth/test-login', '/login/test', '/api/users/login']) // all other POSTs aborted, including /api/progress-action and survey submits
+const {createNetworkGuard, createPreviewProgressScope} = require('./preview-drafts-network.cjs')
 // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY during the mock case on staging
 // Guard is per-context/page: checked via a Set of allowed pages, origin match, and exact pathname match.
 const allowedProgressPositionPages = new Set()
@@ -44,6 +49,8 @@ function hasFooterText(text) {
 
 // Q2-C / MODE=menu-focus: self-contained helper (no new packages, no app changes).
 const { Q2C_runMenuFocusCase } = require('./q2-menu-focus.cjs')
+// Q2 / MODE=theme-toggle: signed-out read-only theme radiogroup QA (no login/writes).
+const { Q2T_MODE, Q2T_runThemeToggleCase } = require('./q2-theme-toggle.cjs')
 function evaluateConsentCheck({ status, hasSafety, hasFooter, hasClosedNotice }) {
   // Closed registration replaces the safety notice with the closed notice.
   // A 200 GET and the footer are required in both states; non-200 always fails.
@@ -58,29 +65,8 @@ function getEnv(name) {
   return typeof v === 'string' ? v : ''
 }
 
-function redact(text) {
-  let out = String(text == null ? '' : text)
-  const secrets = [getEnv('TEST_USER_PASSWORD'), getEnv('HEALTH_TOKEN'), getEnv('HC_PING_URL')]
-  for (const s of secrets) {
-    if (s) out = out.split(s).join('[REDACTED]')
-  }
-  // Redact bearer tokens and healthcheck-like URLs if they appear
-  out = out.replace(/Bearer\s+[A-Za-z0-9._\-~+/]+=*/g, 'Bearer [REDACTED]')
-  out = out.replace(/https?:\/\/[^\s"'<>]*hc-ping[^\s"'<>]*/gi, '[REDACTED_HC_URL]')
-  out = out.replace(/https?:\/\/hc-ping\.com\/[^\s"'<>]*/gi, '[REDACTED_HC_URL]')
-  return out
-}
-
-function redactDeep(value) {
-  if (typeof value === 'string') return redact(value)
-  if (Array.isArray(value)) return value.map(redactDeep)
-  if (value && typeof value === 'object') {
-    const out = {}
-    for (const key of Object.keys(value)) out[key] = redactDeep(value[key])
-    return out
-  }
-  return value
-}
+function redact(text) { return sanitizer.redact(text, process.env) }
+function redactDeep(value) { return sanitizer.redactDeep(value, process.env) }
 
 function safeUrlPath(rawUrl) {
   try {
@@ -95,7 +81,13 @@ function ensureDir(dir) {
 }
 
 function writeFileSafe(filePath, content) {
-  fs.writeFileSync(filePath, content)
+  if (path.extname(filePath) === '.json') {
+    // Sanitize structured data before serialization, never JSON punctuation.
+    let value
+    try { value = JSON.parse(content) } catch { value = sanitizer.FAILURE }
+    return sanitizer.writeJsonFile(filePath, value, fs)
+  }
+  sanitizer.writeTextFile(filePath, content, fs)
 }
 
 async function screenshot(page, filePath) {
@@ -116,6 +108,9 @@ function isKnownThirdPartyNoise(text) {
 // Main runner
 // ========================================================================
 async function main() {
+  // Isolated read-only case returns before any broad playback or progress tests.
+  if (getEnv('MODE') === 'resume-thumbnail') return require('./resume-thumbnail.cjs').run()
+
   const missing = REQUIRED.filter(k => !getEnv(k).trim())
   if (missing.length) {
     console.error(`Missing required env: ${missing.join(', ')}`)
@@ -152,10 +147,10 @@ async function main() {
   const record = (entry) => {
     const safeEntry = redactDeep(entry)
     results.push(safeEntry)
-    const status = safeEntry.ok ? 'OK' : 'CHECK'
+    const status = resultStatus(safeEntry) === 'external-skip' ? 'EXTERNAL SKIP' : resultStatus(safeEntry) === 'pass' ? 'OK' : 'CHECK'
     const detail = safeEntry.detail ? ` ${safeEntry.detail}` : ''
     note(`[${safeEntry.scope}] ${safeEntry.name}: ${status}${detail}${safeEntry.shot ? ` | ${path.basename(safeEntry.shot)}` : ''}`)
-    if (!safeEntry.ok) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
+    if (isFailure(safeEntry)) problems.push(`${safeEntry.scope} ${safeEntry.name}${detail}`)
   }
 
   const writeOutputs = (extra = {}) => {
@@ -169,8 +164,11 @@ async function main() {
       consoleErrors: consoleErrors.map(redact),
       log: log.map(redact),
       ...redactDeep(extra),
+      // Normalize every mode's output using the same three-state contract.
+      ...(extra.summary ? {summary: {...redactDeep(extra.summary), ...summarizeResults(results, problems.length, blocked.length),
+        passed: extra.summary.passed && summarizeResults(results, problems.length).passed}} : {}),
     }
-    writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(report, null, 2))
+    writeFileSafe(path.join(outDir, 'qa-report.json'), JSON.stringify(redactDeep(report), null, 2))
     writeFileSafe(path.join(outDir, 'qa-log.txt'), log.join('\n') + '\n')
   }
 
@@ -927,12 +925,27 @@ async function main() {
     return caseResult
   }
 
+  // CHI-9 visual-baseline is the documented re-baseline entry point. The
+  // dedicated learner id is explicit and strictly parsed; no silent default.
+  // Refuse before the browser is launched (and therefore before any context,
+  // login or navigation) when it is absent or malformed.
+  const vbRequested = getEnv('MODE').trim().toLowerCase() === 'visual-baseline'
+    || getEnv('Q2_ONLY').trim().toLowerCase() === 'visual-baseline'
+  let vbExpectedLearnerId = null
+  if (vbRequested) {
+    const parsed = require('./visual-baseline.cjs').parseExpectedLearnerIdFromEnv(getEnv('EXPECTED_LEARNER_ID'))
+    if (!parsed.ok) {
+      record({ scope: 'visual-baseline', name: 'visual baseline expected learner id', ok: false, detail: `reason=${parsed.reason}` })
+      writeOutputs({ qaMode: 'visual-baseline', summary: { total: results.length, failed: results.filter(isFailure).length, problems: problems.length, blocked: blocked.length, passed: false } })
+      process.exitCode = 2
+      return
+    }
+    vbExpectedLearnerId = parsed.value
+  }
+
   let browser
   try {
-    browser = await chromium.launch({
-      headless: true,
-      args: ['--disable-dev-shm-usage'],
-    })
+    browser = await chromium.launch(chromiumLaunchOptions())
 
     // ----- Q2-C (MODE=menu-focus) scoped registration -----
     // Declared before the network guard exists; invoked immediately after it is
@@ -952,32 +965,95 @@ async function main() {
       }
     }
 
-    const installNetworkGuard = async (context, scope) => {
-      await context.route('**/*', (route) => {
-        const req = route.request()
-        const method = req.method().toUpperCase()
-        const pathname = safeUrlPath(req.url())
-        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-          return route.continue()
-        }
-        if (method === 'POST' && ALLOWED_POST_PATHS.has(pathname)) {
-          return route.continue()
-        }
-        // T12/#123 mocked YouTube playback: allow POST /api/progress-position ONLY for registered mock pages on staging
-        // Checks: same origin as baseUrl, exact pathname match, and request's page is in the allowed set.
-        if (method === 'POST' && pathname === '/api/progress-position') {
-          try {
-            const reqUrl = new URL(req.url())
-            const reqPage = req.frame()?.page()
-            if (reqUrl.origin === baseOrigin && allowedProgressPositionPages.has(reqPage)) {
-              return route.continue()
-            }
-          } catch {}
-        }
-        blocked.push(`${scope} ${method} ${pathname}`)
-        return route.abort()
-      })
+    const previewProgress = createPreviewProgressScope({baseUrl, target})
+    const installNetworkGuard = createNetworkGuard({baseUrl, target, allowedProgressPositionPages, previewProgress, blocked})
+
+    // Preview progress permission is confined to its own page and fixture step.
+    if ((!getEnv('MODE') && !getEnv('Q2_ONLY')) || getEnv('MODE') === 'preview-drafts') {
+      try {
+        const { runPreviewDrafts } = require('./preview-drafts.cjs')
+        await runPreviewDrafts({browser, baseUrl, email, password, installNetworkGuard, record, note, withProgress: previewProgress.run, withPlayback: previewProgress.runPlayback})
+      } catch (error) {
+        record({scope: 'preview-drafts', name: 'preview drafts coverage', ok: false, detail: redact(String(error.message || error))})
+      }
+      if (getEnv('MODE') === 'preview-drafts') {
+        await browser.close()
+        browser = null
+        const failed = results.filter(isFailure).length
+        writeOutputs({qaMode: 'preview-drafts', summary: {total: results.length, failed, problems: problems.length, blocked: blocked.length, passed: !failed && !problems.length}})
+        process.exitCode = failed || problems.length ? 2 : 0
+        return
+      }
     }
+
+    // ----- CHI-9 / MODE=visual-baseline: isolated visual baseline registration -----
+    // Requested by MODE=visual-baseline OR Q2_ONLY=visual-baseline. This is the
+    // first case after the shared guard: no other case runs, and the default
+    // run neither requires nor invokes the module.
+    {
+      if (vbRequested) {
+        const { runVisualBaselineCase } = require('./visual-baseline.cjs')
+        // The module installs its own last-registered route guard and counts its
+        // aborts in baseline/manifest.json (guard.ownBlocked, per-capture
+        // guardBlocked) and in each record's guardOwn= detail. The shared
+        // blocked[] below is this runner's counter only and is unchanged here.
+        const vbOk = await runVisualBaselineCase({
+          browser, installNetworkGuard, record, note, redact,
+          baseUrl, baseOrigin, outDir, target, email, password,
+          expectedLearnerId: vbExpectedLearnerId,
+        })
+        try { if (browser) await browser.close() } catch {}
+        browser = null
+        const vbFailed = results.filter(isFailure).length
+        const vbPassed = !!vbOk && vbFailed === 0 && problems.length === 0
+        note(`SUMMARY MODE/Q2_ONLY=visual-baseline: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
+        writeOutputs({
+          qaMode: 'visual-baseline',
+          summary: { total: results.length, failed: vbFailed, problems: problems.length, blocked: blocked.length, passed: vbPassed },
+        })
+        process.exitCode = vbPassed ? 0 : 2
+        return
+      }
+    }
+    // ----- end CHI-9 visual baseline registration -----
+
+    // ----- Q2 theme-toggle (MODE=theme-toggle) scoped registration -----
+    // Runs in the normal staging flow (and records a staging-only skip on prod);
+    // isolated MODE/Q2_ONLY=theme-toggle runs ONLY this case and exits with its
+    // result before lesson-names, signed-out health, signed-in or any other case.
+    {
+      const q2tOnly = getEnv('Q2_ONLY').trim().toLowerCase()
+      const q2tModeName = getEnv('MODE').trim().toLowerCase()
+      const q2tIsolated = q2tOnly === Q2T_MODE || q2tModeName === Q2T_MODE
+      if ((!q2tOnly && !q2tModeName) || q2tIsolated) {
+        let q2tOk = false
+        try {
+          // No screenshot callback: this case persists only masked bytes via
+          // captureMaskedScreenshot (visual-baseline-masking.cjs) itself.
+          q2tOk = await Q2T_runThemeToggleCase({
+            browser, installNetworkGuard, record, note, redact,
+            baseUrl, outDir, target, isolated: q2tIsolated,
+          })
+        } catch (err) {
+          record({ scope: 'theme-toggle', name: 'theme-toggle case', ok: false, detail: 'reason=case-exception' })
+        }
+        if (q2tIsolated) {
+          try { if (browser) await browser.close() } catch {}
+          browser = null
+          const q2tFailed = results.filter(isFailure).length
+          const q2tPassed = q2tOk === true && q2tFailed === 0 && problems.length === 0
+          note(`SUMMARY Q2_ONLY=${Q2T_MODE}: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
+          writeOutputs({
+            q2Mode: Q2T_MODE,
+            q2Only: Q2T_MODE,
+            summary: { total: results.length, failed: q2tFailed, problems: problems.length, blocked: blocked.length, passed: q2tPassed },
+          })
+          process.exitCode = q2tPassed ? 0 : 2
+          return
+        }
+      }
+    }
+    // ----- end Q2 theme-toggle registration -----
 
     // ----- Q2 lesson names (delimited) -----
     {
@@ -998,10 +1074,10 @@ async function main() {
           try { if (browser) await browser.close() } catch {}
           browser = null
           note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-          const failedCount = results.filter(r => !r.ok).length
+          const failedCount = results.filter(isFailure).length
           const problemCount = problems.length
           const passed = failedCount === 0 && problemCount === 0
-          note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+          note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
           if (problemCount) note(`problems: ${problems.join(' | ')}`)
           writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
           process.exitCode = passed ? 0 : 2
@@ -1028,9 +1104,9 @@ async function main() {
           // Isolated mode: only this case ran. Close everything, save the report, set the exit code, return.
           await browser.close()
           browser = null
-          const Q2B_failed = results.filter(r => !r.ok).length
+          const Q2B_failed = results.filter(isFailure).length
           process.exitCode = Q2B_ok && Q2B_failed === 0 && problems.length === 0 ? 0 : 2
-          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${results.length - Q2B_failed}/${results.length} checks passed, ${problems.length} problems`)
+          note(`SUMMARY Q2_ONLY=${Q2B_mode}: ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problems.length} problems`)
           writeOutputs({
             summary: { total: results.length, failed: Q2B_failed, problems: problems.length, blocked: blocked.length, passed: process.exitCode === 0 },
             q2Mode: Q2B_mode,
@@ -1059,12 +1135,12 @@ async function main() {
         if (q2cIsolated) {
           try { if (browser) await browser.close() } catch {}
           browser = null
-          const q2cFailed = results.filter(r => !r.ok).length
+          const q2cFailed = results.filter(isFailure).length
           const q2cProblems = problems.length
           const q2cPassed = q2cFailed === 0 && q2cProblems === 0
           let outputOk = true
           try {
-            note(`Q2-C isolated summary ${results.length - q2cFailed}/${results.length} checks passed, ${q2cProblems} problems`)
+            note(`Q2-C isolated summary ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${q2cProblems} problems`)
             writeOutputs({
               q2Only: 'menu-focus',
               summary: { total: results.length, failed: q2cFailed, problems: q2cProblems, blocked: blocked.length, passed: q2cPassed },
@@ -2376,10 +2452,10 @@ async function main() {
     browser = null
 
     note(`blocked non-GET requests: ${blocked.length ? blocked.join(' | ') : 'none'}`)
-    const failedCount = results.filter(r => !r.ok).length
+    const failedCount = results.filter(isFailure).length
     const problemCount = problems.length
     const passed = failedCount === 0 && problemCount === 0
-    note(`SUMMARY ${results.length - failedCount}/${results.length} checks passed, ${problemCount} problems, ${blocked.length} blocked`)
+    note(`SUMMARY ${summarizeResults(results).passedCount}/${results.length} checks passed, ${summarizeResults(results).externalSkipped} external skips, ${problemCount} problems, ${blocked.length} blocked`)
     if (problemCount) note(`problems: ${problems.join(' | ')}`)
     writeOutputs({ summary: { total: results.length, failed: failedCount, problems: problemCount, blocked: blocked.length, passed } })
     process.exit(passed ? 0 : 2)
@@ -2396,4 +2472,4 @@ async function main() {
   }
 }
 
-main()
+main().catch(() => { console.error(sanitizer.FAILURE); process.exitCode = 1 })

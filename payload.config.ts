@@ -1,3 +1,4 @@
+import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
 import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
@@ -58,7 +59,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  collections: [SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -71,6 +72,11 @@ export default buildConfig({
       }
       for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
         if (column.reference) column.reference.onDelete = 'cascade'
+      }
+      // Field reads are admin-only (therefore optional in API types), while the
+      // persisted capability is always false or true, matching its migration.
+      adapter.rawTables.users.columns.canPreviewDrafts = {
+        ...adapter.rawTables.users.columns.canPreviewDrafts, notNull: true,
       }
       const enrollments = adapter.rawTables.enrollments.columns
       enrollments.revokedReason = {...enrollments.revokedReason, type:'text'}

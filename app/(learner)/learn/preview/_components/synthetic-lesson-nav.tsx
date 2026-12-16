@@ -41,7 +41,7 @@ export function StoryboardLessonNav() {
         {lessons.map((title, index) => <li key={title}>
           <Button fullWidth disabled={!ready} aria-pressed={index === chosen} aria-current={index === chosen ? 'step' : undefined} onClick={() => size === 'drawer' ? closeDrawer(index) : choose(index)}
             variant={index === chosen ? 'contained' : 'text'} sx={{ minHeight: 44, justifyContent: 'start', textAlign: 'start',
-              '&:focus-visible': {outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: -3},
+              '&:focus-visible': {outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: -3},
             }}>
             {title}{index === chosen ? ' · שיעור נוכחי' : ''}
           </Button>
@@ -54,11 +54,11 @@ export function StoryboardLessonNav() {
     const next = id + '-next-' + size
     return <Box data-storyboard-watch={size}>
       <Paper variant="outlined" aria-hidden="true" sx={{
-        minHeight: { xs: 185, md: 285 }, background: 'linear-gradient(160deg, #254847, #142a2a)',
+        minHeight: { xs: 185, md: 285 }, background: 'linear-gradient(160deg, var(--learner-watch-start), var(--learner-watch-end))',
         display: 'grid', placeItems: 'center',
       }}>
-        <Box sx={{ width: 64, height: 64, borderRadius: '50%', border: '1px solid #87a9a0',
-          boxShadow: '0 0 0 12px #87a9a01a, 0 0 0 24px #87a9a010' }} />
+        <Box sx={{ width: 64, height: 64, borderRadius: '50%', border: '1px solid var(--learner-watch-ring)',
+          boxShadow: '0 0 0 12px var(--learner-watch-ring-near), 0 0 0 24px var(--learner-watch-ring-far)' }} />
       </Paper>
       {chosen < lessons.length - 1 && <>
         <Button variant="contained" disableElevation disabled={!ready} onClick={() => choose(chosen + 1)}

@@ -1,13 +1,14 @@
+import { catalogFields } from '../site/collections'
 import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
 import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
-import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
+import type { Access, CollectionConfig, PayloadRequest } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
-import { databaseNow, learnerReleasedWhere, releasedToLearnersSql } from './lesson-visibility'
+import { courseContent, databaseNow, learnerViewer, lessonContent, visibilitySql, visibilityWhere } from '../content/visibility'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
 import { firstAdminCapability } from '../auth/first-admin'
@@ -16,7 +17,6 @@ import { assertTestLoginEligible, testLoginContext } from '../auth/test-login-gu
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
 const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
-const isPublished: Where = { state: { equals: 'published' } }
 
 async function readableCourses(req: PayloadRequest): Promise<(string | number)[]> {
   if (!req.user) return []
@@ -31,8 +31,11 @@ async function readableCourses(req: PayloadRequest): Promise<(string | number)[]
 
 const courseRead: Access = async ({req}) => {
   if (isAdmin(req)) return true
+  if (!req.user) return false
   const ids = await readableCourses(req)
-  return ids.length ? { and: [{id: {in: ids}}, isPublished] } : false
+  if (!ids.length) return false
+  const viewer = await learnerViewer(req.payload.db.pool, req.user.id)
+  return { and: [{id: {in: ids}}, visibilityWhere(courseContent, new Date(), viewer)] }
 }
 
 const courseChildRead: Access = async ({req}) => {
@@ -47,13 +50,15 @@ const mediaRead: Access = async ({req}) => {
   if (req.user?.role !== 'learner' || req.user.disabled) return false
   const courseIds = await readableLessonCourses(req.payload.db.pool, req.user.id)
   if (!courseIds.length) return false
+  const viewer = await learnerViewer(req.payload.db.pool, req.user.id)
+  const parameters = [courseIds]
   const {rows} = await req.payload.db.pool.query<{id: number | string}>(`
     SELECT DISTINCT l.attachment_id AS id
       FROM lessons l
       WHERE l.course_id = ANY($1::int[])
         AND l.attachment_id IS NOT NULL
-        AND ${releasedToLearnersSql}
-  `, [courseIds])
+        AND ${visibilitySql(lessonContent, {alias: 'l', clock: 'now()', parameters}, viewer)}
+  `, parameters)
   const ids = rows.map(row => row.id).filter((id): id is number | string => id !== null && id !== undefined)
   // An enrolled learner with no released attachments should get an empty list, not 403.
   return {id: {in: ids.length ? ids : [0]}}
@@ -104,6 +109,10 @@ export const Users: CollectionConfig = {
     {name: 'manageLearnerEnrollments', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
     {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name: 'canPreviewDrafts', type: 'checkbox', defaultValue: false,
+      label: 'תצוגה מקדימה של טיוטות',
+      access: {create: admin, update: admin, read: admin},
+      admin: {description: 'למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.'}},
     {name: 'testUser', type: 'checkbox', defaultValue: false, required: true, label: 'משתמש בדיקה',
       admin: {description: 'חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.'}},
     {name:'loginEmailChangedAt',type:'date',label:'מועד שינוי כתובת הכניסה',admin:{readOnly:true},
@@ -172,6 +181,7 @@ export const Courses: CollectionConfig = {
   admin: {useAsTitle: 'title'},
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
+    ...catalogFields,
     {name: 'courseOverview', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
@@ -224,9 +234,9 @@ export const Lessons: CollectionConfig = {
     const scope = await courseChildRead(args)
     // A scheduled lesson is withheld by Payload itself, so REST/find cannot
     // return its body, video URL or attachment to a learner.
-    return typeof scope === 'object'
-      ? {and: [scope, learnerReleasedWhere(await databaseNow(args.req.payload.db.pool))]}
-      : scope
+    if (typeof scope !== 'object' || !args.req.user) return scope
+    const viewer = await learnerViewer(args.req.payload.db.pool, args.req.user.id)
+    return {and: [scope, visibilityWhere(lessonContent, await databaseNow(args.req.payload.db.pool), viewer)]}
   }, create: admin, update: admin, delete: admin},
   fields: [
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},

@@ -6,10 +6,12 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import Drawer from '@mui/material/Drawer'
 import Link from '@mui/material/Link'
+import ListItemButton from '@mui/material/ListItemButton'
 import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { createRoot, type Root } from 'react-dom/client'
+import { CheckMark } from '../app/(learner)/_components/lesson-card'
 import { LearnerTheme, LearnerThemeControl } from '../app/(learner)/_components/learner-theme'
 
 const user = { name: 'מילגה לדוגמה', email: 'learner@example.com' }
@@ -26,6 +28,15 @@ function Fixture() {
       <Box data-testid="theme-control-shell" sx={{ display: 'inline-flex', my: 1 }}><LearnerThemeControl testIdPrefix="shell" /></Box>
       <Card variant="outlined" data-testid="course-card">
         <CardContent>
+          <ListItemButton selected data-testid="selected-lesson" sx={{
+            '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, var(--learner-lesson-selected-fallback))' },
+            '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, var(--learner-lesson-selected-hover-fallback))' },
+          }}>
+            <Typography component="span" data-testid="selected-lesson-title">QA 1</Typography>
+            <Typography component="span" variant="caption" color="text.secondary" data-testid="selected-lesson-duration">01:23</Typography>
+          </ListItemButton>
+          <Box data-testid="selected-hover-surface" sx={{ bgcolor: 'var(--tds-lesson-selected-hover, var(--learner-lesson-selected-hover-fallback))' }} />
+          <span data-testid="completion-mark"><CheckMark /></span>
           <Typography data-testid="course-type" component="p" color="text.secondary">קורס טקסט ומסמכים</Typography>
           <Typography data-testid="course-title" component="h2" variant="h6">קורס ראשון לדוגמה</Typography>
           <Typography data-testid="course-description" color="text.secondary">תיאור סינתטי של הקורס לצילום המסך.</Typography>

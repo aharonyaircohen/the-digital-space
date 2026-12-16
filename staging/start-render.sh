@@ -7,13 +7,6 @@ node --input-type=module -e '
 export NODE_ENV=production
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_MEDIA_DIR=/tmp/course-hub-staging-media
-echo '[staging] starting bounded forward migrations'
-if timeout -k 5s 360s node --import tsx staging/migrate-render.ts; then
-  echo '[staging] migrations complete; starting synthetic bootstrap'
-else
-  rc=$?
-  echo "[staging] migration process halted (exit=$rc); HTTP listener will not start" >&2
-  exit "$rc"
-fi
+npm run migrate:deploy
 ./node_modules/.bin/tsx staging/bootstrap.ts
 exec ./node_modules/.bin/next start --hostname 0.0.0.0 --port "${PORT:?}"

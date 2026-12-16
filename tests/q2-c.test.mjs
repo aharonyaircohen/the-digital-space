@@ -303,7 +303,7 @@ test('Q2-C runner registration is scoped and its isolated path exits before old 
   const getEnvAt = runner.indexOf('function getEnv(name)')
   assert.ok(importAt >= 0 && importAt < getEnvAt, 'helper imported immediately before getEnv')
   const registrationAt = runner.indexOf('// ----- Q2-C (MODE=menu-focus) scoped registration -----')
-  const guardAt = runner.indexOf('const installNetworkGuard = async (context, scope) =>')
+  const guardAt = runner.indexOf('const installNetworkGuard = createNetworkGuard(')
   const signedOutAt = runner.indexOf("// ----- Signed-out checks -----")
   const scopeAt = runner.indexOf("const scope = 'signed-out'", signedOutAt)
   const invocationAt = runner.indexOf('// ----- Q2-C (MODE=menu-focus) invocation: before every existing step -----')

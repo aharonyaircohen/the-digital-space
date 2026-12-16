@@ -1,7 +1,8 @@
 import type { AuthStrategy, Payload } from 'payload'
-import { googleConfig } from './google-config'
-import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens'
-import { resolveLearnerIdentity, type Identity } from './learner-identity'
+import { courseContent, learnerViewer, systemViewer, visibilitySql } from '../content/visibility.ts'
+import { googleConfig } from './google-config.ts'
+import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
+import { resolveLearnerIdentity, type Identity } from './learner-identity.ts'
 
 import { isRegistrationOpen } from '../landing/site.ts'
 import { createEnrollStudent } from '../students/enroll.ts'
@@ -73,13 +74,16 @@ export function store(payload: Payload) {
       }
     },
     async canReadAnyCourse(id: number) {
+      const parameters = [id]
       const {rows} = await pool.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.state='published' LIMIT 1`, [id])
+        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND ${visibilitySql(courseContent, {alias: 'c', parameters}, systemViewer)} LIMIT 1`, parameters)
       return rows.length > 0
     },
     async canReadCourse(id: number, course: number) {
+      const viewer = await learnerViewer(pool, id)
+      const parameters = [id, course]
       const {rows} = await pool.query(`SELECT 1 FROM enrollments e JOIN courses c ON c.id=e.course_id
-        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.id=$2 AND c.state='published' LIMIT 1`, [id, course])
+        WHERE e.revoked_at IS NULL AND e.user_id=$1 AND c.id=$2 AND ${visibilitySql(courseContent, {alias: 'c', parameters}, viewer)} LIMIT 1`, parameters)
       return rows.length > 0
     },
     async revoke(session: string | null) {
@@ -108,7 +112,9 @@ export const googleLearnerStrategy: AuthStrategy = {
     const {docs} = await payload.find({collection: 'users', where: {and: [
       {id: {equals: id}}, {role: {equals: 'learner'}}, {disabled: {equals: false}}, {googleSubject: {exists: true}},
     ]}, depth: 0, limit: 1, overrideAccess: true,
-    select: {email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
+    // name is required by the account page, the header and the mobile drawer:
+    // without this projection Google learners see no prefill and no display name.
+    select: {name: true, email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
     return {user: docs[0] ? {...docs[0], collection: 'users', _strategy: 'google-learner-session'} : null}
   },
 }

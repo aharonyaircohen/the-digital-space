@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const pages = [
-  '../app/(landing)/courses/masa-banishima/page.tsx',
+  '../app/(landing)/courses/masa-banishima/body.tsx',
   '../app/(landing)/courses/masa-banishima/consent/page.tsx',
   '../app/(landing)/courses/masa-banishima/welcome/page.tsx',
 ]
@@ -37,7 +37,9 @@ test('the shared CSS uses a responsive --mast-height and no scroll-padding magic
   assert.match(css, /#main,#practice,#journey,#faq,#details,#intro-evening,#previous-challenge,#consent-form,#research,#previous-results\{scroll-margin-top:var\(--mast-height\)\}/)
   assert.match(css, /#top\{[^}]*scroll-margin-top:0\}/)
   assert.doesNotMatch(css, /#top:focus-visible\{outline:none\}/)
-  assert.match(css, /:focus-visible\{outline:2px solid #b06a3d/)
+  assert.match(css, /:focus-visible\{outline:2px solid var\(--marketing-focus\)/)
+  assert.match(read('../app/tokens.css'), /:root\{[^}]*--marketing-focus:#b06a3d;/)
+  assert.match(read('../app/tokens.css'), /\[data-light\]\{[^}]*--marketing-focus:#b06a3d;/)
   assert.doesNotMatch(css, /scroll-padding-top/)
   assert.match(css, /html\{scroll-behavior:smooth\}/)
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{html\{scroll-behavior:auto\}/)

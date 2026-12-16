@@ -206,13 +206,21 @@ test('writeLessonDuration locks only the target lesson, never the released set',
   assert.match(body, /FOR UPDATE OF l/)
 
   // The locked lesson must still be released to this learner right now.
+  // Publication/release comes from central visibility delegation (no inline SQL).
   assert.match(body, /l\.id=\$1 AND l\.course_id=\$2/)
-  assert.match(body, /c\.state='published' AND l\.state='published'/)
-  assert.match(body, /l\.publish_at IS NULL OR l\.publish_at <= now\(\)/)
+  assert.match(body, /const viewer = await learnerViewer\(db, actor\.id\)/)
+  assert.match(body, /const targetParameters = \[lessonId, courseId\]/)
+  assert.match(body, /visibilitySql\(courseContent, \{ alias: 'c', form: 'released', parameters: targetParameters \}, viewer\)/)
+  assert.match(body, /visibilitySql\(lessonContent, \{ alias: 'l', form: 'released', parameters: targetParameters \}, viewer\)/)
+  assert.match(body, /WHERE l\.id=\$1 AND l\.course_id=\$2 AND \$\{visibilitySql\(courseContent/)
+  assert.doesNotMatch(body, /c\.state\s*=\s*'published'/)
+  assert.doesNotMatch(body, /l\.publish_at\s+IS\s+NULL/)
 
   // Access checks, the survey gate and duration normalization are unchanged.
   assert.match(body, /NOT disabled FOR SHARE/)
-  assert.match(body, /e\.revoked_at IS NULL AND e\.user_id=\$1 AND e\.course_id=\$2 AND c\.state='published' FOR SHARE OF e,c/)
+  // Grant uses central course visibility delegation (shared bindings) and locks enrollment+course only.
+  assert.match(body, /const grantParameters = \[actor\.id, courseId\]/)
+  assert.match(body, /e\.revoked_at IS NULL AND e\.user_id=\$1 AND e\.course_id=\$2 AND \$\{visibilitySql\(courseContent, \{ alias: 'c', form: 'released', parameters: grantParameters \}, viewer\)\} FOR SHARE OF e,c/)
   assert.match(body, /readLearnerSurvey\(db, actor\.id, courseId\)/)
   assert.match(body, /actor\.role !== 'learner'/)
   assert.match(body, /normalizeDurationSeconds\(durationSeconds\)/)

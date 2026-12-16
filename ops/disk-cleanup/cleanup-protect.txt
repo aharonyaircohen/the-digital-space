@@ -1,0 +1,17 @@
+# /srv/ops/cleanup-protect.txt -- rule E/F hard protection list.
+# One entry per line. Blank lines and lines starting with '#' are ignored.
+# A plain name protects an immediate /srv/codex/projects folder of that exact
+# name; an absolute path protects that path and everything below it.
+#
+# Name-based protections that need no entry here (implemented in the script):
+#   any name containing "k2" (K2 dumps/work kept until 25.12.2026),
+#   the exact name "the-digital-space" (the reference clone),
+#   any name ending in "-out" (job evidence).
+#
+# Explicit known unpushed jobs and evidence that must never be removed
+# automatically. Add a line here whenever a folder has work not yet on GitHub.
+kod-n0
+kod-visibility-work
+kod-theme-work
+kod-t11-capture-work
+drs-regroup

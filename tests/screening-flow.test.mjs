@@ -1,3 +1,4 @@
+import {journeySeedCopy} from '../site/journey.ts'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -308,7 +309,7 @@ export function redirect(path) {
     ['../../../../../../landing/site', siteUrl],
     ['../_components/screening-shell', shell.url],
   ])
-  const landing = await load('../app/(landing)/courses/masa-banishima/page.tsx', [
+  const landing = await load('../app/(landing)/courses/masa-banishima/body.tsx', [
     ['./_components/experience', stub('LandingExperience')],
     ['./_components/LandingNav', stub('LandingNav')],
     ['../../../../landing/site', siteUrl],
@@ -390,7 +391,7 @@ test('screening page redirects when off and shows closed registration copy first
 test('landing CTAs follow both flags and keep the old off copy', async () => {
   const pages = await loadRender()
   await withEnv(baseEnv, async () => {
-    const markup = pages.renderToStaticMarkup(pages.landing.default())
+    const markup = pages.renderToStaticMarkup(pages.landing.JourneyBody({copy:journeySeedCopy}))
     assert.equal(markup.split(`href="${consentPath}"`).length - 1, 2)
     assert.equal(markup.includes(`href="${screeningPath}"`), false)
     assert.ok(markup.includes('ההרשמה פתוחה'))
@@ -398,7 +399,7 @@ test('landing CTAs follow both flags and keep the old off copy', async () => {
     assert.ok(markup.includes('520'))
   })
   await withEnv({...baseEnv, SCREENING_ENABLED: 'true', SCREENING_CONFIG_JSON: JSON.stringify(config)}, async () => {
-    const markup = pages.renderToStaticMarkup(pages.landing.default())
+    const markup = pages.renderToStaticMarkup(pages.landing.JourneyBody({copy:journeySeedCopy}))
     assert.equal(markup.split(`href="${screeningPath}"`).length - 1, 2)
     assert.equal(markup.includes(`href="${consentPath}"`), false)
     assert.ok(markup.includes('שאלון התאמה'))
@@ -406,7 +407,7 @@ test('landing CTAs follow both flags and keep the old off copy', async () => {
   })
   for (const screeningSwitch of [undefined, 'true']) {
     await withEnv({...baseEnv, REGISTRATION_OPEN: 'false', SCREENING_ENABLED: screeningSwitch}, async () => {
-      const markup = pages.renderToStaticMarkup(pages.landing.default())
+      const markup = pages.renderToStaticMarkup(pages.landing.JourneyBody({copy:journeySeedCopy}))
       assert.equal(markup.includes('save-spot'), false)
       assert.equal(markup.includes('520'), false)
       assert.ok(markup.includes('ההרשמה למחזור הבא תיפתח בקרוב'))

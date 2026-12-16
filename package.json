@@ -12,13 +12,17 @@
     "start": "next start --hostname 0.0.0.0",
     "create-admin": "payload run deployment/create-admin.ts",
     "migrate": "payload migrate",
+    "migrate:deploy": "bash deployment/migrate-deploy.sh",
     "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts",
     "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts",
     "backup:restore-check": "node --env-file-if-exists=.env ops/backup-cli.ts restore-check",
     "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create",
     "pilot:seed": "payload run staging/pilot-seed.ts",
     "pilot:smoke": "node --env-file-if-exists=.env staging/pilot-smoke.mjs",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "tokens:embed": "node scripts/embed-email-tokens.mjs",
+    "prebuild": "node scripts/embed-email-tokens.mjs --check",
+    "predev": "node scripts/embed-email-tokens.mjs --check"
   },
   "keywords": [],
   "author": "",

@@ -37,7 +37,7 @@ export function UnpaidConsentsList({rows, error = ''}: {rows: readonly UnpaidCon
         .unpaid-consents-table, .unpaid-consents-table thead, .unpaid-consents-table tbody,
         .unpaid-consents-table th, .unpaid-consents-table td, .unpaid-consents-table tr { display: block; }
         .unpaid-consents-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-        .unpaid-consents-table tr { border-bottom: 1px solid #ddd; margin-bottom: 0.75rem; padding-bottom: 0.75rem; }
+        .unpaid-consents-table tr { border-bottom: 1px solid var(--admin-border); margin-bottom: 0.75rem; padding-bottom: 0.75rem; }
         .unpaid-consents-table td { display: flex; gap: 0.75rem; padding: 0.15rem 0; }
         .unpaid-consents-table td::before { content: attr(data-label); font-weight: 700; flex: 0 0 7rem; }
         .unpaid-consents-table td[dir="ltr"] { text-align: start; }

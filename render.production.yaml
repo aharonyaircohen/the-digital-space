@@ -17,7 +17,7 @@ services:
     plan: starter
     autoDeployTrigger: "off"
     buildCommand: npm ci --include=dev && npm run build
-    preDeployCommand: npm run migrate
+    preDeployCommand: npm run migrate:deploy
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:

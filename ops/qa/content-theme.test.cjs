@@ -1,0 +1,70 @@
+'use strict'
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const {comparePair, contrastFailures, learnerIdentity, allowRequest, PAGES} = require('./content-theme.cjs')
+const light = [{key: 'article-0', background: 'white', color: 'black'}]
+test('every key page includes the real text lesson', () => {
+  assert.deepEqual(PAGES.map(p => p.route), ['/learn/4/10', '/learn/4', '/learn', '/login', '/account'])
+})
+test('theme regression rejects either unchanged content color independently', () => {
+  assert.deepEqual(comparePair(light, [{key: 'article-0', background: 'black', color: 'white'}]), [])
+  assert.match(comparePair(light, light).join(), /background-unchanged.*text-unchanged/u)
+  assert.match(comparePair(light, [{...light[0], color: 'white'}]).join(), /background-unchanged/u)
+  assert.match(comparePair(light, [{...light[0], background: 'black'}]).join(), /text-unchanged/u)
+  assert.ok(comparePair([], []).length)
+  assert.ok(comparePair(light, undefined).length)
+  assert.ok(comparePair(light, [{...light[0], key: 'wrong'}]).length)
+})
+test('dark contrast fails regardless of axe severity and reports incomplete separately', () => {
+  const rule = {id: 'color-contrast', impact: 'minor', nodes: [{target: ['article p']}]}
+  assert.equal(contrastFailures({violations: [rule], incomplete: []}).length, 1)
+  assert.deepEqual(contrastFailures({violations: [], incomplete: [rule]}), [])
+  assert.deepEqual(contrastFailures({violations: [], incomplete: []}), [])
+  assert.equal(contrastFailures({}).length, 1)
+})
+
+test('identity pins the enabled synthetic learner6, with no silent fallback', () => {
+  const user = {id: 6, role: 'learner', testUser: true, disabled: false}
+  assert.equal(learnerIdentity(user), true)
+  for (const invalid of [null, {...user, id: 4}, {...user, id: 2}, {...user, role: 'admin'}, {...user, testUser: false}, {...user, disabled: true}, {...user, disabled: undefined}]) assert.ok(!learnerIdentity(invalid))
+})
+test('network policy bounds all writes and forbids protected-course navigation', () => {
+  const request = {url: 'https://course-hub-private-preview.onrender.com/api/progress-action', method: 'POST', pageKey: 'lesson', body: {courseId: 4, lessonId: 10, action: 'view'}}
+  assert.equal(allowRequest(request), true)
+  for (const invalid of [
+    {...request, method: 'DELETE'}, {...request, pageKey: 'account'},
+    {...request, body: {...request.body, action: 'complete'}},
+    {...request, body: {...request.body, courseId: 1}},
+    {...request, body: {...request.body, extra: true}},
+    {...request, url: 'https://gameofcreation.tech/api/progress-action'},
+    {...request, url: 'https://course-hub-private-preview.onrender.com/account/name'},
+  ]) assert.equal(allowRequest(invalid), false)
+  for (const id of [1, 2, 3, 17530, 17532]) assert.equal(allowRequest({...request, method: 'GET', url: `https://course-hub-private-preview.onrender.com/learn/${id}`}), false)
+  assert.equal(allowRequest({...request, method: 'GET', url: 'https://course-hub-private-preview.onrender.com/learn/4/10'}), true)
+})
+
+test('runner refuses foreign origin before contexts and rejects wrong learner before pages', async () => {
+  const {runContentTheme} = require('./content-theme.cjs')
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os')
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'content-theme-'))
+  let contexts = 0, pages = 0, closed = 0
+  const browser = {async newContext() {
+    contexts++
+    return {
+      async addCookies() {}, async addInitScript() {}, async route() {},
+      request: {
+        async post() {return {status: () => 200}},
+        async get() {return {status: () => 200, json: async () => ({user: {id: 4, role: 'learner', testUser: true, disabled: false}})}},
+      },
+      async newPage() {pages++; throw Error('signed-out-double')},
+      async close() {closed++},
+    }
+  }}
+  await assert.rejects(runContentTheme({browser, outDir, baseUrl: 'https://gameofcreation.tech'}), /staging-only/u)
+  assert.equal(contexts, 0)
+  const result = await runContentTheme({browser, outDir, email: 'synthetic@example.invalid', password: 'synthetic'})
+  assert.equal(result.result, 'FAIL')
+  assert.equal(result.failures.filter(f => f.detail === 'learner6-required').length, 16)
+  assert.equal(pages, 4, 'only the four signed-out login cells may create pages')
+  assert.equal(closed, 20)
+})

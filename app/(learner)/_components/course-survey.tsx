@@ -29,7 +29,7 @@ const labelStyle = {color: 'var(--ink)', fontWeight: 700, fontSize: '0.95rem', l
 const fieldsetStyle = {border: 0, p: 0, m: 0, minWidth: 0}
 const focusRing = {
   '&.Mui-focusVisible, &:has(input:focus-visible)': {
-    outline: '3px solid var(--tds-focus-ring, #936513)', outlineOffset: '3px', borderRadius: '22px',
+    outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: '3px', borderRadius: '22px',
   },
 }
 

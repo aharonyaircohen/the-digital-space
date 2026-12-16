@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
+import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
 import { minimalPDF } from './fixture-pdf.mjs'
 import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
 
@@ -43,6 +44,11 @@ const adminPage = await fetch(root + '/admin', {headers: {cookie: 'payload-token
 assert.equal(adminPage.status, 200, 'real Payload admin dashboard returned 200')
 assert.match(await adminPage.text(), /לוח מחוונים/)
 const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
+// Exercise the migration on empty owned CMS tables before populating content.
+execFileSync('npm', ['exec', '--', 'payload', 'run', 'tests/site-foundation-db.ts'], {stdio: 'inherit', timeout: 45000})
+for (const data of [homeSeed, waterSeed, catalogSeed]) await make('/api/site-pages', data)
+for (const data of menuSeeds) await make('/api/site-menus', data)
+for (const data of systemSeeds) await make('/api/site-systems', data)
 const learnerUser = (await make('/api/users', {email: learnerEmail, name: 'Smoke learner', password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
   json: {email: learnerEmail, password: learnerPassword}}, 200)).token
@@ -234,12 +240,23 @@ const faviconBytes = new Uint8Array(await favicon.arrayBuffer())
 assert.ok(faviconBytes.length > 0, 'favicon body is not empty')
 assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.microsoft\.icon|png)/)
 
-// Guest GET / with manual redirect following (same pattern as other smoke redirect checks)
-const guestResponse = await fetch(root + '/', { redirect: 'manual' })
-assert.ok(guestResponse.status >= 300 && guestResponse.status < 400, 'guest home redirects: expected 3xx, got ' + guestResponse.status)
-const location = guestResponse.headers.get('location')
-const guestLoc = new URL(location ?? 'http://local.invalid', 'http://local.invalid')
-assert.equal(guestLoc.pathname, '/courses/masa-banishima', 'guest redirect to course')
+// The portal home now serves public navigation instead of redirecting guests.
+for (const [path, title] of [
+  ['/', 'לנשום עמוק.'], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
+  ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
+]) {
+  const response = await fetch(root + path, { redirect: 'manual' })
+  assert.equal(response.status, 200, path + ' serves a public page')
+  const html = await response.text()
+  assert.ok(html.includes(title), path + ' page title')
+  for (const href of ['/courses/masa-banishima', '/water', '/systems']) {
+    assert.ok(html.includes('href="' + href + '"'), path + ' site navigation ' + href)
+  }
+  if (path === '/water') assert.ok(html.includes('מים מרווים'))
+  if (path === '/systems') assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
+}
+
+assert.equal((await fetch(root + '/missing-cms-' + suffix)).status, 404, 'missing CMS page is a real 404')
 
 const consentPage = await query('/courses/masa-banishima/consent')
 assert.equal(consentPage.status, 200)

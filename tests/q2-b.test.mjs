@@ -62,11 +62,11 @@ test('gold focus ring clears 4.25:1 against every recorded artwork sample', () =
 
   // The samples must still come from the real artwork CSS, not a fixture palette.
   const art = source('app/(learner)/_components/course-art.ts')
-  const base = art.match(/linear-gradient\(120deg, #([0-9a-f]{6}), #([0-9a-f]{6})\)/)
-  assert.ok(base, 'course art gradient endpoints changed')
-  const stops = [hexToRgb(base[1]), hexToRgb(base[2])]
-  const ripple = art.match(/#([0-9a-f]{8})/)
-  assert.ok(ripple, 'course art translucent ripple changed')
+  assert.match(art, /linear-gradient\(120deg, var\(--learner-ripple-start\), var\(--learner-ripple-end\)\)/)
+  assert.match(art, /var\(--learner-ripple-line\)/)
+  const stops = ['--learner-ripple-start', '--learner-ripple-end'].map(name => hexToRgb(tokenHex(tokensCss, name)))
+  const ripple = tokensCss.match(/--learner-ripple-line:#([0-9a-f]{8});/)
+  assert.ok(ripple, 'course art translucent ripple token changed')
   const tint = hexToRgb(ripple[1].slice(0, 6))
   const alpha = parseInt(ripple[1].slice(6, 8), 16) / 255
   const envelope = stops.concat(stops.map(stop => stop.map((v, i) => v * (1 - alpha) + tint[i] * alpha)))
@@ -89,10 +89,14 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
   for (const sample of LIGHT_DETAILS_SAMPLES) {
     assert.ok(contrast(terra, sample) >= 4.5, `contextual focus vs light details [${sample}]`)
   }
-  assert.match(designCss, /\.details\{[^}]*radial-gradient\(ellipse at 14% 80%,#2c4537,#15231d 68%\)/)
-  assert.match(designCss, /\[data-light\] \.details\{[^}]*radial-gradient\(ellipse at 14% 80%,#f0eadc,#efe9db 68%\)/)
+  assert.match(designCss, /\.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
+  assert.match(designCss, /\[data-light\] \.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#2c4537;[^}]*--marketing-details-end:#15231d;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#f0eadc;[^}]*--marketing-details-end:#efe9db;/)
   // Unrelated focus rings and the global paper token stay exactly as they were.
-  assert.match(designCss, /:focus-visible\{outline:2px solid #b06a3d;outline-offset:5px;border-radius:4px\}/)
+  assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:4px\}/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#b06a3d;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#b06a3d;/)
   assert.match(tokensCss, /--paper:#efe9db; --paper-2:#f7f2e7/)
   assert.doesNotMatch(designCss, /:focus-visible\{outline-color:var\(--gold\)/)
 })
@@ -100,7 +104,7 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
 test('landing details scope the token and keep share controls clear of neighbors', () => {
   assert.match(designCss, /\.details :focus-visible\{outline-color:var\(--focus\);?\}/)
   assert.match(designCss, /\.details \.share-action:focus-visible\{outline-offset:3px\}/)
-  // No global rewrite: other sections still use the hardcoded global outline color.
+  // No global rewrite: other sections retain the independent global outline color.
   assert.doesNotMatch(designCss, /^\.details[^{]*\{[^}]*outline:2px solid #f1b875/m)
 })
 
@@ -112,8 +116,8 @@ test('only the inactive play button remaps the ring tokens; the paper dialog kee
   assert.match(play[0], /bgcolor: 'var\(--paper\)', color: 'var\(--ink\)'/)
 
   const autoNext = videoSource.slice(videoSource.indexOf('{autoNext && <Box role="dialog"'), videoSource.indexOf('</Box>}', videoSource.indexOf('{autoNext && <Box role="dialog"')))
-  assert.match(autoNext, /'--focus': 'var\(--focus-on-paper, #8c482b\)'/)
-  assert.match(autoNext, /'--tds-focus-ring': 'var\(--focus-on-paper, #8c482b\)'/)
+  assert.match(autoNext, /'--focus': 'var\(--focus-on-paper, var\(--learner-paper-focus-fallback\)\)'/)
+  assert.match(autoNext, /'--tds-focus-ring': 'var\(--focus-on-paper, var\(--learner-paper-focus-fallback\)\)'/)
   assert.doesNotMatch(autoNext, /var\(--gold\)/)
 
   // Global tokens are untouched: other controls keep their existing contextual ring.

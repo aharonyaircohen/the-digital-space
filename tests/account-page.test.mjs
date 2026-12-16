@@ -6,7 +6,7 @@ import { isCurrentAccount } from '../app/(learner)/_components/learner-nav-ident
 
 const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 
-test('the /account page renders the read-only learner account from the shared loaders', () => {
+test('the /account page renders the learner account from the shared loaders', () => {
   const page = source('app/(learner)/account/page.tsx')
   // Route and metadata
   assert.match(page, /export const dynamic = 'force-dynamic'/)
@@ -44,18 +44,44 @@ test('the /account help line sits on a night surface card so its muted text keep
   assert.equal(logoutCardIndex, cardIndex, 'both controls live on the same night surface card')
 })
 
-test('the /account page shows the stored name and Google email read-only', () => {
+test('the /account page passes the stored name to the client editor and keeps email read-only', () => {
   const page = source('app/(learner)/account/page.tsx')
   assert.match(page, /const storedName = \(user\.name \?\? ''\)\.trim\(\)/)
   assert.match(page, /const email = user\.email/)
-  // Read-only rendering: no input, no form, no update call, no name fallback to the email.
+  // The page is still a server component: the input/form lives in the client island.
+  assert.match(page, /import \{ AccountNameEditor \} from '\.\.\/_components\/account-name-editor'/)
+  assert.match(page, /<AccountNameEditor initialName=\{storedName\} \/>/)
+  assert.match(page, /data-testid="account-name-card"/)
   assert.doesNotMatch(page, /<input/)
   assert.doesNotMatch(page, /<form/)
   assert.doesNotMatch(page, /PATCH/)
   assert.doesNotMatch(page, /users\.update/)
   assert.doesNotMatch(page, /update\(/)
+  // Email is displayed, never editable; no name fallback to the email.
+  assert.match(page, /data-testid="account-email-value"/)
   assert.match(page, /dir="ltr"/)
   assert.doesNotMatch(page, /<CourseAction/)
+})
+
+test('regression: the name card exposes an edit control that opens a prefilled accessible input', () => {
+  const editor = source('app/(learner)/_components/account-name-editor.tsx')
+  assert.match(editor, /'use client'/)
+  assert.match(editor, /data-testid="account-name-edit"/)
+  // The input's test id is installed at runtime on the MUI input slot; the
+  // stable id is present in JSX. Both selectors are needed by the E2E module.
+  assert.match(editor, /id="account-name-input"/)
+  assert.match(editor, /setAttribute\('data-testid', 'account-name-input'\)/)
+  assert.match(editor, /data-testid="account-name-save"/)
+  assert.match(editor, /data-testid="account-name-cancel"/)
+  assert.match(editor, /data-testid="account-name-feedback"/)
+  assert.match(editor, /role="alert" aria-live="assertive"/)
+  assert.match(editor, /'aria-describedby': 'account-name-help account-name-feedback'/)
+  assert.match(editor, /inputRef\.current\?\.focus\(\)/)
+  assert.match(editor, /editRef\.current\?\.focus\(\)/)
+  assert.match(editor, /router\.refresh\(\)/)
+  assert.match(editor, /method: 'POST'/)
+  assert.match(editor, /body: JSON\.stringify\(\{ name: checked\.value \}\)/)
+  assert.doesNotMatch(editor, /email/i)
 })
 
 test('the /account page links each enrolled course to the learner course page without a resume CTA', () => {
@@ -71,7 +97,7 @@ test('the /account page is a server component that does not pass NextLink down',
   assert.doesNotMatch(page, /component=\{NextLink\}/)
 })
 
-test('the /account copy module owns the new Hebrew strings and documents the read-only scope', () => {
+test('the /account copy module owns the minimal Hebrew editor strings and the unchanged access scope', () => {
   assert.equal(accountCopy.pageTitle, 'החשבון שלי')
   assert.equal(accountCopy.nameLabel, 'שם')
   assert.equal(accountCopy.emptyName, 'לא צוין שם')
@@ -82,10 +108,17 @@ test('the /account copy module owns the new Hebrew strings and documents the rea
   assert.equal(accountCopy.backToCourses, 'חזרה לקורסים שלי')
   assert.equal(accountNavLabel, 'החשבון שלי')
   assert.equal(accountPageHref, '/account')
+  assert.equal(accountCopy.nameEdit.editLabel, 'עריכת שם')
+  assert.equal(accountCopy.nameEdit.save, 'שמירה')
+  assert.equal(accountCopy.nameEdit.cancel, 'ביטול')
+  assert.equal(accountCopy.nameEdit.errors.empty, 'נא להזין שם.')
+  assert.equal(accountCopy.nameEdit.errors['too-long'], 'השם ארוך מדי. עד 60 תווים.')
   const copySource = source('app/(learner)/_components/account-copy.ts')
-  // The read-only name decision is stated where the copy lives, for the PR body.
+  // Email is still read-only; users collection update access is still admin-only.
   assert.match(copySource, /read-only/)
   assert.match(copySource, /admin-only/)
+  assert.match(copySource, /POST \/account\/name/)
+  assert.doesNotMatch(copySource, /name is deliberately read-only/)
 })
 
 test('the /account route marks itself dynamic and the current-page helper matches the new route', () => {

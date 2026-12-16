@@ -13,6 +13,8 @@ export const SurveyResponses: CollectionConfig = {
     {name: 'stage', type: 'select', options: ['before', 'after'], required: true},
     {name: 'questions', type: 'json', required: true},
     {name: 'answers', type: 'json'},
+    // Server-only provenance: preview answers never freeze or enter baseline reports.
+    {name: 'preview', type: 'checkbox', required: true, defaultValue: false},
   ],
 }
 

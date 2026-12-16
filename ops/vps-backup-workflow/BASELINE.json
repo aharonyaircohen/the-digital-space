@@ -1,0 +1,74 @@
+[
+  {
+    "source": "/srv/vps-backups/workflow/test_path_overrides.py",
+    "repo": "ops/vps-backup-workflow/test_path_overrides.py",
+    "sha256": "03f5487e121d12cba8e368314e9dd01487dda56d28f7b5c2bede0fd0fb7aac70",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/test_systemd_runner.py",
+    "repo": "ops/vps-backup-workflow/test_systemd_runner.py",
+    "sha256": "e8943c9ce42cbcc662c3070b6d7200239dd85fd132ac51c6e7eaf1a49e66b32d",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/backup.py",
+    "repo": "ops/vps-backup-workflow/backup.py",
+    "sha256": "f4f0612b9731c5f917f11a0e933635c0f1cd5afac55c014d832fb723dddf7325",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/test_clone_hostname.py",
+    "repo": "ops/vps-backup-workflow/test_clone_hostname.py",
+    "sha256": "c735248a9d56aced2ff6cb7112196222ebc864d0d4e723425ca92f0120ab179f",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/test_backup.py",
+    "repo": "ops/vps-backup-workflow/test_backup.py",
+    "sha256": "226bcd1b56e5cd7e65d0bfb35219d2c88fa149a69df3f9e8404c8da1bde3faf8",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/test_runner.py",
+    "repo": "ops/vps-backup-workflow/test_runner.py",
+    "sha256": "b2de40dd1bb76cbbb4a3372ba580c5ed4f2e13b6152fe8cd55ba5776809dd30c",
+    "mode": "0o600",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/vps-backups/workflow/runner.py",
+    "repo": "ops/vps-backup-workflow/runner.py",
+    "sha256": "48d49b361c7c0594ff4abf93eac96492d1adbd753eced5038aa1d6aa7df5faba",
+    "mode": "0o700",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/ops/bin/backup-pull-gate.sh",
+    "repo": "ops/vps-backup-workflow/backup-pull-gate.sh",
+    "sha256": "a8ada2a1a3f9a72c02d8fa71955b22fe190ad43f336c4776a062a6c6043c07b5",
+    "mode": "0o750",
+    "uid": 0,
+    "gid": 0
+  },
+  {
+    "source": "/srv/ops/tests/test-backup-gate-window.sh",
+    "repo": "ops/vps-backup-workflow/test-backup-gate-window.sh",
+    "sha256": "f45a8a3fbe2e3dc5e3e0fb60a16e1dd0dae2b8c335e1ea18e99114324a2fd66f",
+    "mode": "0o750",
+    "uid": 0,
+    "gid": 0
+  }
+]
