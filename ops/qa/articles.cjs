@@ -21,6 +21,8 @@ const source=JSON.parse(fs.readFileSync(path.join(root,'index.json'),'utf8')).po
    assert.equal(await page.locator('.article-list li').count(),29)
    for(const [topic,count] of [['מים',13],['תודעה',11],['תזונה',3],['בריאות',2]]){
     await page.locator('.article-topics a').filter({hasText:new RegExp('^'+topic+'$')}).click()
+    await page.waitForURL(url=>url.searchParams.get('topic')===topic)
+    await page.waitForFunction(count=>document.querySelectorAll('.article-list li').length===count,count)
     assert.equal(await page.locator('.article-list li').count(),count)
    }
    for(const id of [5007,4564,4961]){
