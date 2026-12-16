@@ -23,10 +23,11 @@ test('every source occurrence must activate even when another page shares its de
       await activateLink(page, page.locator('a'), target, 3000)
       assert.equal(page.url(), origin + route, 'source is preserved for next occurrence')
     }
-    const secondPage = await context.newPage()
+    const secondContext = await browser.newContext()
+    const secondPage = await secondContext.newPage()
     await secondPage.goto(origin + '/parallel')
     await Promise.all([activateLink(page, page.locator('a'), target, 3000), activateLink(secondPage, secondPage.locator('a'), target, 3000)])
-    await secondPage.close()
+    await secondContext.close()
     await page.goto(origin + '/blocked')
     await assert.rejects(activateLink(page, page.locator('a'), target, 500), /Timeout/)
     await page.goto(origin + '/overlay')

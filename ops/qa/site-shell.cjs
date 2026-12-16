@@ -24,7 +24,7 @@ function headerFailures(state, reference) {
 // hit testing and event handlers for every individual anchor occurrence.
 async function activateLink(page, anchor, target, timeout = 15000) {
   const [destination] = await Promise.all([
-    page.waitForEvent('popup', {timeout}),
+    page.context().waitForEvent('page', {timeout}),
     anchor.click({modifiers: ['Control'], timeout}),
   ])
   try {
@@ -32,6 +32,13 @@ async function activateLink(page, anchor, target, timeout = 15000) {
     await destination.locator('[data-site-header]').waitFor({timeout})
     assert.equal(destination.url(), target.href, 'clicked link target')
   } finally {await destination.close()}
+}
+async function guardContext(context, origin, report) {
+  await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url())
+        if (!['GET', 'HEAD'].includes(request.method())) {report.blockedWrites++; return route.abort()}
+        return url.origin === origin && !forbidden(url.pathname) ? route.continue() : route.abort()
+  })
 }
 async function snapshot(page) {
   return page.evaluate(() => {
@@ -80,11 +87,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           await context.addCookies([{name: 'payload-token', value: session.token, url: origin, httpOnly: true, secure: true, sameSite: 'Lax'}])
         }
       }
-      await context.route('**/*', route => {
-        const request = route.request(), url = new URL(request.url())
-        if (!['GET', 'HEAD'].includes(request.method())) {report.blockedWrites++; return route.abort()}
-        return url.origin === origin && !forbidden(url.pathname) ? route.continue() : route.abort()
-      })
+      await guardContext(context, origin, report)
       const page = await context.newPage()
       const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
       const seeds = signedIn ? ['/learn', '/account'] : ['/', '/courses', '/water', '/systems', '/articles', '/login', '/login/test', '/purchase/thanks', '/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome']
@@ -148,7 +151,11 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
         }
         // Activate every rendered header/footer/menu link occurrence on desktop and mobile.
         await Promise.all([390, 1280].map(async width => {
-          const page = await context.newPage()
+          // Native modified clicks have no opener; isolate viewport contexts so
+          // each context page event belongs to this one source and its click.
+          const linkContext = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce', storageState: await context.storageState()})
+          await guardContext(linkContext, origin, report)
+          const page = await linkContext.newPage()
           const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
           try {
           await page.setViewportSize({width, height: 900})
@@ -195,7 +202,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
 
             }
           }
-          } finally {await page.close()}
+          } finally {await linkContext.close()}
         }))
       }
       for (const route of required) if (!report.pages.some(entry => entry.route === route && entry.signedIn === signedIn)) report.failures.push({route, signedIn, reason: 'required-page-not-verified'})
