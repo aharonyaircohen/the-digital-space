@@ -56,7 +56,7 @@ Category totals: מים 13, תודעה 11, תזונה 3, בריאות 2.
 SiteArticleMedia uses the existing disk/R2 adapter in a separate public collection;
 protected course media access is unchanged. On ephemeral staging disk the seed
 restores only missing files whose stored source hash matches the bundled source.
-It never replaces files or database content. HTML remains unchanged in storage;
+Any editor update clears recovery eligibility. It never replaces files or database content. HTML remains unchanged in storage;
 the public renderer removes executable markup and source styling while retaining
 all article text and safe formatting. Media references use imported asset URLs.
 SEO and the sitemap read published CMS records. No runtime source-file fallback.
