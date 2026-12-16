@@ -58,7 +58,7 @@ protected course media access is unchanged. On ephemeral staging disk the seed
 restores only missing files whose stored source hash matches the bundled source.
 Any editor update clears recovery eligibility. It never replaces files or database content. HTML remains unchanged in storage;
 the public renderer removes executable markup and source styling while retaining
-all article text and safe formatting. Media references use imported asset URLs.
+all article text and safe formatting. Media references store stable upload IDs and resolve current URLs when rendering, so replacing an upload never requires overwriting article content.
 SEO and the sitemap read published CMS records. No runtime source-file fallback.
 
 Verification: `tests/articles.test.mjs`, native lifecycle proof in
@@ -71,3 +71,10 @@ category values remain Hebrew; the article collection intentionally opts out of
 GraphQL because GraphQL enum identifiers require Latin identifier characters.
 A real schema-construction regression test protects the rest of the application
 GraphQL API from non-Latin article categories.
+
+The public brand footer is one icon-only navigation block (Instagram, Facebook,
+email and WhatsApp), with Hebrew aria-labels and 44px keyboard targets. It is
+shared with the learner footer, retaining existing learner safety copy.
+`ops/qa/brand-footer.cjs` verifies all four destinations, keyboard access, zero
+axe violations and 390/1280 light/dark screenshots without external clicks.
+The catalog QA uses authenticated header navigation instead of footer text links.

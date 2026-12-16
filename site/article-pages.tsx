@@ -1,3 +1,4 @@
+import {BrandFooter} from './brand-footer'
 import Link from 'next/link'
 /* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
@@ -19,6 +20,7 @@ export async function ArticleFrame({children}: {children: ReactNode}) {
     <SiteHeader wide publicPreview/>
     <div className="site-wrap"><ContentMenu menu={menu}/></div>
     <main id="learner-main" tabIndex={-1} className="site-wrap article-main">{children}</main>
+    <BrandFooter/>
   </div>
 }
 export async function ArticleList({topic}: {topic?: string}) {

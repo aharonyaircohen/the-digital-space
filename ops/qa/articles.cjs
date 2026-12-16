@@ -19,6 +19,7 @@ const source=JSON.parse(fs.readFileSync(path.join(root,'index.json'),'utf8')).po
    page.on('pageerror',()=>errors.push('pageerror'))
    assert.equal((await page.goto(base+'/articles',{waitUntil:'networkidle',timeout:60000})).status(),200)
    assert.equal(await page.locator('.article-list li').count(),29)
+   assert.equal(await page.locator('.brand-footer a').count(),4)
    for(const [topic,count] of [['מים',13],['תודעה',11],['תזונה',3],['בריאות',2]]){
     await page.locator('.article-topics a').filter({hasText:new RegExp('^'+topic+'$')}).click()
     await page.waitForURL(url=>url.searchParams.get('topic')===topic)
@@ -27,6 +28,7 @@ const source=JSON.parse(fs.readFileSync(path.join(root,'index.json'),'utf8')).po
    }
    for(const id of [5007,4564,4961]){
     assert.equal((await page.goto(base+'/articles/'+id,{waitUntil:'networkidle',timeout:60000})).status(),200)
+    assert.equal(await page.locator('.brand-footer a').count(),4)
     const item=source.find(s=>s.wordpress_id===id),html=fs.readFileSync(path.join(root,item.path,'source.html'),'utf8')
     const expected=await page.evaluate(html=>{const d=document.createElement('div');d.innerHTML=html;d.querySelectorAll('style,script').forEach(n=>n.remove());return d.textContent},html)
     assert.equal(await page.locator('.article-body').textContent(),expected,'Character-for-character text '+id)
