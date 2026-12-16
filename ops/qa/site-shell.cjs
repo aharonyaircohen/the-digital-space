@@ -23,16 +23,29 @@ function headerFailures(state, reference) {
 // A modified native click preserves the source page while still exercising
 // hit testing and event handlers for every individual anchor occurrence.
 async function activateLink(page, anchor, target, timeout = 15000) {
-  const [destination] = await Promise.all([
-    page.context().waitForEvent('page', {timeout}),
+  const context = page.context()
+  const requestUrl = new URL(target.href)
+  requestUrl.hash = ''
+  const [destination, request] = await Promise.all([
+    context.waitForEvent('page', {timeout}),
+    context.waitForEvent('request', {timeout, predicate: request => request.isNavigationRequest() && request.url() === requestUrl.href}),
     anchor.click({modifiers: ['Control'], timeout}),
   ])
   try {
-    await destination.waitForURL(target.href, {timeout, waitUntil: 'domcontentloaded'})
+    // The requested href must really activate, but valid redirects and client
+    // lesson-query canonicalization may change the final destination URL.
+    await destination.waitForURL(url => url.origin === target.origin, {timeout, waitUntil: 'domcontentloaded'})
     await destination.locator('[data-site-header]').waitFor({timeout})
-    assert.equal(destination.url(), target.href, 'clicked link target')
+    let finalRequest = request
+    while (finalRequest.redirectedTo()) finalRequest = finalRequest.redirectedTo()
+    const response = await finalRequest.response()
+    assert.ok(response && response.status() < 400, 'clicked link destination must succeed')
+    assert.equal(new URL(destination.url()).origin, target.origin, 'clicked link stays internal')
+    if (learnerPath(target.pathname)) assert.notEqual(new URL(destination.url()).pathname, '/login', 'learner link must stay authenticated')
+    return {href: destination.url(), status: response.status()}
   } finally {await destination.close()}
 }
+
 async function guardContext(context, origin, report) {
   await context.route('**/*', route => {
         const request = route.request(), url = new URL(request.url())
@@ -272,7 +285,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
       await theme.hover(); assert.equal(await page.locator('#site-theme-menu').count(), 0)
       await theme.click(); await page.locator('#site-theme-menu').waitFor()
       await theme.click(); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
-      await theme.click(); await page.locator('main').click({position: {x: 5, y: 5}}); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
+      await theme.click(); await page.mouse.click(1, 1); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
       for (const choice of ['light', 'dark', 'system']) {
         await theme.click(); await page.locator(`#site-theme-menu [data-theme-mode="${choice}"]`).click()
         await page.reload({waitUntil: 'domcontentloaded'})

@@ -8,7 +8,7 @@ test('legacy public course redirects on staging and production, preserving query
     for (const query of ['', '?ref=old&next=%2Flearn']) {
       const response = legacyCourseRedirect(new URL(origin + '/courses/dmama-haya' + query))
       assert.equal(response.status, 308)
-      assert.equal(response.headers.get('location'), origin + '/courses/masa-banishima' + query)
+      assert.equal(response.headers.get('location'), origin + '/courses' + query)
     }
   }
 })

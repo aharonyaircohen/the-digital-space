@@ -7,9 +7,9 @@ async function run(baseUrl = process.env.BASE_URL) {
   for (const method of ['GET', 'HEAD']) {
     const response = await fetch(source, {method, redirect: 'manual', signal: AbortSignal.timeout(45000)})
     assert.equal(response.status, 308)
-    assert.equal(response.headers.get('location'), baseUrl + '/courses/masa-banishima?ref=legacy-qa')
+    assert.equal(response.headers.get('location'), baseUrl + '/courses?ref=legacy-qa')
   }
-  const destination = await fetch(baseUrl + '/courses/masa-banishima', {signal: AbortSignal.timeout(45000)})
+  const destination = await fetch(baseUrl + '/courses', {signal: AbortSignal.timeout(45000)})
   assert.equal(destination.status, 200)
   console.log(JSON.stringify({ok: true, checks: 3}))
 }

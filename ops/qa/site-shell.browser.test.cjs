@@ -8,6 +8,10 @@ const {activateLink} = require('./site-shell.cjs')
 
 test('every source occurrence must activate even when another page shares its destination', async () => {
   const server = http.createServer((request, response) => {
+    if (request.url === '/canonical') {response.setHeader('content-type', 'text/html'); response.end('<header data-site-header>fixture</header><script>history.replaceState(null,"","/canonical?lesson=1")</script>'); return}
+    if (request.url === '/learn') {response.writeHead(307, {location: '/login'}); response.end(); return}
+    if (request.url === '/redirect') {response.writeHead(308, {location: '/target'}); response.end(); return}
+    if (request.url === '/missing') {response.writeHead(404); response.end('<header data-site-header>missing</header>'); return}
     response.setHeader('content-type', 'text/html')
     response.end('<header data-site-header>fixture</header>' + (request.url === '/target' ? 'target' : `<a href="/target" ${request.url === '/blocked' ? 'onclick="event.preventDefault()"' : ''}>open</a>`))
   })
@@ -23,6 +27,14 @@ test('every source occurrence must activate even when another page shares its de
       await activateLink(page, page.locator('a'), target, 3000)
       assert.equal(page.url(), origin + route, 'source is preserved for next occurrence')
     }
+    for (const [href, successful] of [['/redirect', true], ['/canonical', true], ['/missing', false], ['/learn', false]]) {
+      await page.goto(origin + '/first')
+      await page.locator('a').evaluate((node, href) => {node.href = href}, href)
+      const activation = activateLink(page, page.locator('a'), new URL(href, origin), 3000)
+      if (successful) assert.equal((await activation).href, origin + (href === '/canonical' ? '/canonical?lesson=1' : '/target'))
+      else await assert.rejects(activation, /destination must succeed|learner link must stay authenticated/)
+    }
+    await page.goto(origin + '/first')
     const secondContext = await browser.newContext()
     const secondPage = await secondContext.newPage()
     await secondPage.goto(origin + '/parallel')
