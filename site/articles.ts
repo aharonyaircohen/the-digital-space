@@ -7,7 +7,7 @@ export const articleTopics = ['מים', 'תודעה', 'תזונה', 'בריאו�
 export const SiteArticleMedia: CollectionConfig = {
   slug: 'site-article-media', admin: {useAsTitle: 'sourceKey'},
   access: {read: () => true, create: siteAdmin, update: siteAdmin, delete: () => false},
-  upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
     modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); return headers}},
   fields: [{name: 'sourceKey', type: 'text', unique: true, required: true},
     {name: 'sourceHash', type: 'text', admin: {readOnly: true}}],
@@ -39,7 +39,10 @@ export function articleHTML(body: string, assets: Record<string, string> = {}) {
     allowedAttributes: {a: ['href', 'title'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
       td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan', 'scope'], ol: ['start']},
     allowedSchemes: ['https', 'http', 'mailto'], allowProtocolRelative: false,
-    transformTags: {img: (tagName, attribs) => ({tagName, attribs: {...attribs, src: assets[attribs.src] || attribs.src, alt: attribs.alt || ''}})},
+    transformTags: {
+      img: (tagName, attribs) => ({tagName, attribs: {...attribs, src: assets[attribs.src] || attribs.src, alt: attribs.alt || ''}}),
+      a: (tagName, attribs) => ({tagName, attribs: {...attribs, href: assets[attribs.href] || attribs.href}}),
+    },
   })
 }
 export function articleDescription(body: string) {

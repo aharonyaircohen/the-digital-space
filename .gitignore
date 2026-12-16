@@ -7,3 +7,7 @@ media/
 tsconfig.tsbuildinfo
 
 .next-proof/
+
+# Approved immutable article assets are bundled for the insert-only CMS seed.
+!content/articles/**/media/
+!content/articles/**/media/**
