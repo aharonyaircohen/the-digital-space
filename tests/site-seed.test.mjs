@@ -100,18 +100,69 @@ test('standalone CMS runner rejects non-staging before initializing Payload', ()
   assert.doesNotMatch(result.stdout, /insert-if-missing complete/)
 })
 
-for (const failure of ['', 'migration', 'seed']) {
-  test(`staging startup orders migrations, CMS seed, bootstrap, listener; failure=${failure || 'none'}`, () => {
+function deployEnvironment(t, mode) {
+  for (const [key, value] of Object.entries({APP_ENV: mode, RENDER: 'true', NODE_ENV: 'production', PAYLOAD_DROP_DATABASE: 'false'})) {
+    const previous = process.env[key]
+    process.env[key] = value
+    t.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous)
+  }
+}
+
+for (const mode of ['staging', 'production']) {
+  test(`${mode} deploy seed creates missing rows once and preserves editor content on repeat`, async t => {
+    deployEnvironment(t, mode)
+    const db = database([{collection: 'site-pages', data: {id: 42, path: '/', _status: 'draft', title: 'Editor content'}}])
+    const existing = structuredClone(db.rows[0])
+    await seedSite(db.payload, 'deploy')
+    assert.equal(db.writes.length, 8)
+    assert.deepEqual(db.rows[0], existing)
+    for (const {data} of db.rows) data.title = 'Edited after seed'
+    const before = structuredClone(db.rows)
+    await seedSite(db.payload, 'deploy')
+    assert.deepEqual(db.rows, before)
+    assert.equal(db.writes.length, 8)
+  })
+}
+
+for (const invalid of [{APP_ENV: 'local'}, {RENDER: 'false'}, {NODE_ENV: 'development'}, {PAYLOAD_DROP_DATABASE: 'true'}]) {
+  test(`deploy seed rejects invalid authorization ${Object.keys(invalid)[0]} before DB access`, async t => {
+    deployEnvironment(t, 'production')
+    Object.assign(process.env, invalid)
+    await assert.rejects(seedSite({}, 'deploy'), /CMS deploy seed requires/)
+  })
+}
+
+test('shared runner rejects local environment before Payload initialization', () => {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', 'deployment/seed-site.ts'], {
+    encoding: 'utf8', env: {...process.env, APP_ENV: 'local'}, timeout: 15000,
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /\[site-seed\] failed/)
+  assert.doesNotMatch(result.stdout, /insert-if-missing complete/)
+})
+
+for (const mode of ['staging', 'production']) for (const failure of ['', 'migration', 'seed']) {
+  test(`${mode} deployment orders migrations and seed; failure=${failure || 'none'}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-startup-'))
     mkdirSync(join(dir, 'node_modules/.bin'), {recursive: true})
     mkdirSync(join(dir, 'bin'))
+    mkdirSync(join(dir, 'deployment'))
+    writeFileSync(join(dir, 'deployment/migrate-deploy.sh'), readFileSync(new URL('../deployment/migrate-deploy.sh', import.meta.url)))
     writeFileSync(join(dir, 'start.sh'), readFileSync(new URL('../staging/start-render.sh', import.meta.url)))
     const trace = join(dir, 'trace')
     writeFileSync(join(dir, 'bin/node'), `#!/bin/sh
 case "$*" in
   *migrate-render.ts*) echo migration >> "$TRACE"; [ "$FAILURE" != migration ]; exit $?;;
+  *deploySeedEnvironment*) echo "$APP_ENV";;
   *) exit 0;;
 esac
+`, {mode: 0o700})
+    writeFileSync(join(dir, 'bin/npm'), `#!/bin/sh
+case "$*" in
+  'run migrate:deploy') exec bash deployment/migrate-deploy.sh;;
+  'run migrate') echo migration >> "$TRACE"; [ "$FAILURE" != migration ]; exit $?;;
+esac
+exit 2
 `, {mode: 0o700})
     writeFileSync(join(dir, 'node_modules/.bin/tsx'), `#!/bin/sh
 case "$*" in
@@ -121,10 +172,16 @@ esac
 exit 2
 `, {mode: 0o700})
     writeFileSync(join(dir, 'node_modules/.bin/next'), '#!/bin/sh\necho listener >> "$TRACE"\n', {mode: 0o700})
-    const result = spawnSync('bash', ['start.sh'], {cwd: dir, encoding: 'utf8', timeout: 15000,
-      env: {...process.env, PATH: join(dir, 'bin') + ':' + process.env.PATH, TRACE: trace, FAILURE: failure, PORT: '8999'}})
+    const result = spawnSync('bash', [mode === 'staging' ? 'start.sh' : 'deployment/migrate-deploy.sh'], {cwd: dir, encoding: 'utf8', timeout: 15000,
+      env: {...process.env, APP_ENV: mode, PATH: join(dir, 'bin') + ':' + process.env.PATH, TRACE: trace, FAILURE: failure, PORT: '8999'}})
     assert.equal(result.status, failure ? 1 : 0)
     assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), failure === 'migration' ? ['migration']
-      : failure === 'seed' ? ['migration', 'seed'] : ['migration', 'seed', 'bootstrap', 'listener'])
+      : failure === 'seed' || mode === 'production' ? ['migration', 'seed'] : ['migration', 'seed', 'bootstrap', 'listener'])
   })
 }
+
+test('production blueprint selects the shared deploy runner', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+  assert.equal(pkg.scripts['migrate:deploy'], 'bash deployment/migrate-deploy.sh')
+  assert.match(readFileSync(new URL('../render.production.yaml', import.meta.url), 'utf8'), /preDeployCommand: npm run migrate:deploy\n/)
+})
