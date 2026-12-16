@@ -1,4 +1,4 @@
-import {primaryMenuLinks} from './navigation'
+import {primaryMenuLinks} from './navigation.ts'
 import {seedArticles} from './articles-seed.ts'
 import {deploySeedEnvironment} from '../deployment/seed-environment.ts'
 import {seedJourney} from './journey.ts'
