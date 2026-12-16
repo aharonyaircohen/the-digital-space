@@ -1,3 +1,4 @@
+import Link from 'next/link'
 /* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
 import type {SiteArticle} from '../payload-types'
@@ -26,14 +27,14 @@ export async function ArticleList({topic}: {topic?: string}) {
   return <ArticleFrame>
     <h1>מאמרים</h1>
     <nav className="article-topics" aria-label="מאמרים">
-      <a href="/articles" aria-current={!topic ? 'page' : undefined}>מאמרים</a>
-      {articleTopics.map(t => <a key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</a>)}
+      <Link href="/articles" aria-current={!topic ? 'page' : undefined}>מאמרים</Link>
+      {articleTopics.map(t => <a key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</Link>)}
     </nav>
     <ul className="article-list">{articles.map(a => <li key={a.id}>
-      <a href={'/articles/' + a.sourceId}>
+      <Link href={'/articles/' + a.sourceId}>
         {heroURL(a) && <img src={heroURL(a)} alt="" width="320" height="220" loading="lazy"/>}
         <h2>{a.title}</h2><span>{a.topic}</span> · <time dateTime={a.publishedAt}>{a.publishedAt.slice(0, 10)}</time>
-      </a>
+      </Link>
     </li>)}</ul>
   </ArticleFrame>
 }
@@ -44,7 +45,7 @@ export async function loadArticle(id: string) {
 }
 export function ArticleBody({article}: {article: SiteArticle}) {
   return <article>
-    <header><a href={'/articles?topic=' + encodeURIComponent(article.topic)}>{article.topic}</a>
+    <header><Link href={'/articles?topic=' + encodeURIComponent(article.topic)}>{article.topic}</Link>
       <h1>{article.title}</h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
     </header>
     {heroURL(article) && <img className="article-hero" src={heroURL(article)} alt="" width="1200" height="700"/>}
