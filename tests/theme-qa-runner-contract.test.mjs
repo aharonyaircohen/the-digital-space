@@ -17,7 +17,7 @@ test('QA runner uses shared menu-aware theme helper (not removed native select)'
   for (const method of ['waitForThemeReady', 'readThemeSnapshot', 'clickMode']) assert.ok(runnerSource.includes(method), method)
   const helperSource = source('ops/qa/theme-icon-only.cjs')
   assert.match(helperSource, /aria-label="ערכת צבעים"/); assert.match(helperSource, /menuitemradio/); assert.match(helperSource, /data-theme-mode/)
-  assert.match(runnerSource, /tdspace-preview-theme/)
+  assert.match(helperSource, /tdspace-preview-theme/)
   assert.doesNotMatch(runnerSource, /selectOption\('select\[aria-label="ערכת צבעים"\]'/)
   assert.doesNotMatch(runnerSource, /waitForSelector\('select\[aria-label="ערכת צבעים"\]'/)
 })

@@ -73,7 +73,7 @@ test('invalid readiness deadlines cannot disable or extend the bound', async () 
 })
 
 test('shared header theme trigger blocks capture until hydrated', () => {
-  const attrs = {'aria-label': 'ערכת צבעים', 'aria-haspopup': 'menu'}
+  const attrs = {'aria-label': 'ערכת צבעים', 'aria-haspopup': 'menu', 'aria-expanded': 'false'}
   assert.equal(ready({controls: [control({attrs, disabled: true})]}), false)
   assert.equal(ready({controls: [control({attrs, disabled: false})]}), true)
 })
