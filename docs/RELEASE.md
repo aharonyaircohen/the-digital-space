@@ -13,11 +13,13 @@ No merge to main, prod deployment/env edit, Brevo setting change or email send i
 
 ## Blocking prerequisites before requesting release approval
 
-- **Production CMS seed has no supported production runner.** `site/seed.ts:seedSite` explicitly
-  rejects production. A separately reviewed, approved production seed entrypoint is required;
-  it must migrate first, use the same authored content, preserve existing data, and prove
-  idempotency. Do not bypass the guard by lying about `APP_ENV`, call staging bootstrap in prod,
-  or deploy new pages with empty CMS tables. This doc PR implements no seed-code change.
+- **Production preDeploy setting must be updated during the approved release.** The reviewed
+  deploy runner is `npm run migrate:deploy`: forward migrations, then the shared insert-if-missing
+  CMS seed. `render.production.yaml` declares this command. The live Render production web
+  service still uses `npm run migrate`; this task does not change it. At release, set
+  `serviceDetails.envSpecificDetails.preDeployCommand` from `npm run migrate` to
+  **`npm run migrate:deploy`** and confirm the dashboard setting matches the Blueprint.
+  Keep `startCommand` as `npm start`; never invoke staging bootstrap in production.
 - **Current-staging rehearsal passed; older-schema rehearsal remains unverified.** kod-157c restored
   staging PG17 locally, ran the ledger-managed forward runner (36 already applied, zero pending),
   then CMS seed twice with no second-run table/sequence changes. This does not prove applying the
@@ -174,11 +176,11 @@ stop any protected service without that explicit approval.
 3. Query the actual production `payload_migrations` read-only. Require no dev-push batch `-1`,
    and no unknown/drifted migrations. Determine pending entries by ledger membership in
    `migrations/index.ts` order; never replay an applied migration or infer the DB ledger from Git.
-4. From the approved release SHA, run `timeout 360 npm run migrate` with production secrets injected.
-   Render's web `preDeployCommand` already runs `npm run migrate`; coordinate a single successful
-   migration phase before serving new code, rather than concurrent shell/predeploy runs.
-   Compare the resulting ledger to the complete committed list, then run the approved seed before
-   opening public new-page traffic. Any migration or seed failure stops the rollout.
+4. From the approved release SHA, set the Render web preDeploy command to `npm run migrate:deploy`
+   as specified above. That command bounds forward migration at 360 seconds and the subsequent
+   seed at 120 seconds (each with a 5-second kill grace). Coordinate one deploy runner; do not
+   also run shell migrations or a concurrent seed. Compare the resulting ledger to the complete
+   committed list before opening public new-page traffic. Any migration or seed failure stops the rollout.
 
 The five migration entries added since main, in their actual registry order, are:
 
@@ -223,7 +225,7 @@ The dump, private libpq file and both temporary containers/database were deleted
 or full container-ID/ownership verification. Logs: `/root/kod-157c/dryrun.log`; final allowlist read:
 `/root/kod-157c/allowlist-final.json`. Real staging data, main, prod sending and Brevo were untouched.
 Production sending's previously observed live state remains on; it was not disabled by this task.
-A supported production seed runner remains **unavailable / BLOCKED**, as explained in section 4.
+The production seed runner is now implemented as described in section 4; live production execution remains unverified.
 A representative older-ledger restore/migrate/create-seed rehearsal remains required before release.
 
 ## 3. Production variables and services (names only)
@@ -377,22 +379,28 @@ backup cron. No kill switch or service stop was executed by this task.
 ## 4. Initial CMS content — must precede public cutover
 
 Single source: `site/seed.ts:seedSite`, which calls `site/journey.ts:seedJourney` first.
-Current supported invocation is automatic staging startup: `staging/start-render.sh` runs forward
-migrations, then `timeout -k 5s 120s ./node_modules/.bin/tsx staging/seed-site.ts`, then the
-synthetic bootstrap and HTTP listener. The dedicated runner calls `seedSite(payload)` with schema
-push and onInit disabled, closes the DB pool, and logs `[site-seed] insert-if-missing complete`.
-A failure or timeout prevents the listener from starting. Both startup and runner require Render
-staging; production remains rejected. `staging/bootstrap.ts` only provisions synthetic staging
-users/courses and **must never run in production**. For an owned-loopback rehearsal, initialize
-Payload with schema push disabled, `disableOnInit: true`, then call `seedSite(payload, true)`;
-never point a local-proof config at a remote DB. There is no production CLI/npm script for this seed.
+The shared command is **`npm run migrate:deploy`**, implemented in
+`deployment/migrate-deploy.sh`. On production it runs bounded `npm run migrate`; on staging it
+retains the bounded diagnostic forward migration runner. Both then run the same bounded
+`deployment/seed-site.ts` entrypoint. `staging/start-render.sh` calls this npm command before
+its staging-only synthetic bootstrap and listener. Production keeps `npm start` and never runs
+synthetic bootstrap.
 
-**Production seed runner command: unavailable / BLOCKED.** At the current develop snapshot,
-`package.json` supplies no public-site seed command and `seedSite` rejects production even
-with its local-proof argument. `npm run migrate` is the migration command, not a CMS seed
-runner. Do not invent a `payload run` entrypoint, set staging/local identity in prod, or invoke
-`staging/bootstrap.ts`. A separate reviewed implementation and isolated twice-run proof must
-supply the exact production seed command before release approval; none is approved or run here.
+The shared seed runner requires Render, `NODE_ENV=production`, an explicit staging/production
+application environment, and non-destructive mode. It calls `seedSite(payload, 'deploy')` with
+schema push disabled by the deployed environment and `disableOnInit: true`, suppresses DB/content
+logs, closes Payload and its pool, and logs `[site-seed] insert-if-missing complete` on success.
+Default seed calls and local-proof authorization still reject production. The legacy
+`staging/seed-site.ts` entrypoint remains staging-only. For an owned-loopback rehearsal, initialize
+Payload with schema push disabled and `disableOnInit: true`, then call `seedSite(payload, true)`.
+Never point a local-proof config at a remote DB.
+
+**Release action, not performed here:** change the Render production web service's nested
+`serviceDetails.envSpecificDetails.preDeployCommand` from `npm run migrate` to
+**`npm run migrate:deploy`**, matching `render.production.yaml`. Keep its start command
+`npm start`. Main merge, production setting changes, production deploy and production CMS writes
+still require release approval. A representative older-ledger restore/migrate/create-seed rehearsal
+remains required; staging proof does not establish production runtime behavior.
 Do not run `pilot:seed`, email seed, survey seed, or hidden-course fixtures to populate public pages.
 
 | Destination / object | Source and creation | Repeat behavior |
