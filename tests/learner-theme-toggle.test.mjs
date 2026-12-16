@@ -141,7 +141,7 @@ test('PortalFrame delegates chrome and retains its accessible body container', (
   assert.match(shell, /readLearnerAuth\(\)/)
   assert.match(shell, /auth.user && auth.user.role === 'learner' && !auth.user.disabled/)
   assert.match(shell, /signedIn \? await loadLearnerNav\(systemViewer\) : null/)
-  assert.match(shell, /<SiteHeader/)
+  assert.match(shell, /<SiteChrome/); assert.match(shell, /<SiteHeader/)
   assert.match(shell, /<SiteFooter\s*\/>/)
 })
 

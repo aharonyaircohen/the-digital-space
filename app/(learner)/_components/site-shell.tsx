@@ -1,7 +1,7 @@
 import {systemViewer} from '../../../content/visibility'
 import {headers} from 'next/headers'
 import {learnerPrivatePreviewEnabled} from './preview-config'
-import type {ReactNode} from 'react'
+import type {ComponentProps, ReactNode} from 'react'
 import {loadCatalogEntries, loadSiteMenu} from '../../../site/data'
 import {loadLearnerNav, readLearnerAuth} from './learner-data'
 import {SiteHeader} from './site-header'
@@ -25,8 +25,15 @@ export async function SiteShell({children}: {children: ReactNode}) {
     {href: accountPageHref, label: accountNavLabel},
     ...(learner?.courses.map(course => ({href: `/learn/${course.id}`, label: course.title})) ?? []),
   ]
+  return <SiteChrome signedIn={signedIn} user={learner?.user} courses={learner?.courses} sampleAvailable={sampleAvailable} links={links} breadcrumbLinks={breadcrumbLinks}>{children}</SiteChrome>
+}
+
+/** The standalone global 404 reuses the same chrome without making CMS availability a prerequisite. */
+export function SiteChrome({children, breadcrumbLinks, ...header}: ComponentProps<typeof SiteHeader> & {
+  children: ReactNode; breadcrumbLinks: {href: string; label: string}[]
+}) {
   return <>
-    <SiteHeader signedIn={signedIn} user={learner?.user} courses={learner?.courses} sampleAvailable={sampleAvailable} links={links}/>
+    <SiteHeader {...header}/>
     <SiteBreadcrumbs links={breadcrumbLinks}/>
     {children}
     <SiteFooter/>

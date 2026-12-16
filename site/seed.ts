@@ -1,3 +1,4 @@
+import {primaryMenuLinks} from './navigation'
 import {seedArticles} from './articles-seed.ts'
 import {deploySeedEnvironment} from '../deployment/seed-environment.ts'
 import {seedJourney} from './journey.ts'
@@ -74,9 +75,7 @@ export const waterSeed: PageData = {
   ],
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
-  {key: 'primary', title: 'ניווט ראשי', _status: 'published', links: [
-    {label: 'כל הקורסים', href: '/courses'}, {label: 'נשימה', href: '/courses/masa-banishima'}, {label: 'מים', href: '/water'}, {label: 'מערכות', href: '/systems'},
-  ]},
+  {key: 'primary', title: 'ניווט ראשי', _status: 'published', links: primaryMenuLinks},
   {key: 'footer', title: 'להמשיך לגלות', _status: 'published', footerTitle: 'משחק היצירה',
     footerText: 'מרחב של חקירה, תרגול והתנסות עם אהרון כהן.\nעבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.', copyright: '© אהרון כהן · משחק היצירה', links: [
       {label: 'המרחב הדיגיטלי', href: '/'}, {label: 'כל הקורסים', href: '/courses'},

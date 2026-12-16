@@ -19,6 +19,7 @@ test('crawler never admits hidden course4, API writes or unrelated product route
 })
 test('both public root layouts own the shell, with no second shell in page frames', () => {
   const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+  assert.match(source('app/global-not-found.tsx'), /<SiteChrome signedIn=\{signedIn\} links=\{primaryMenuLinks\}/)
   for (const layout of ['app/(learner)/layout.tsx', 'app/(landing)/layout.tsx']) assert.match(source(layout), /<SiteShell>\{children\}<\/SiteShell>/)
   for (const frame of ['site/renderer.tsx', 'site/article-pages.tsx', 'app/(learner)/_components/portal-frame.tsx', 'app/(learner)/learn/error.tsx']) assert.doesNotMatch(source(frame), /<SiteHeader|<SiteFooter|<SiteNav|<BrandFooter/)
   for (const gate of ['ops/qa/chi9-post-deploy-gate.sh', 'ops/qa/post-deploy-qa']) assert.match(source(gate), /timeout 600 node "\$(?:SCRIPT_DIR|QA_ROOT)\/site-shell.cjs"/)
