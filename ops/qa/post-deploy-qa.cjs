@@ -1338,29 +1338,14 @@ async function main() {
         const page = await ctx.newPage()
         attachErrorCollectors(page, scope)
 
-        const waitToggle = async () => {
-          await page.locator('[role="radiogroup"][aria-label="ערכת צבעים"]:visible [role="radio"]:not([disabled])').first().waitFor({ state: 'visible', timeout: 30000 })
+        const themeHelper = require('./theme-icon-only.cjs')
+        const waitToggle = () => themeHelper.waitForThemeReady(page)
+        const getState = async () => {
+          const snap = await themeHelper.readThemeSnapshot(page)
+          const checked = snap.groups[0]?.radios.find(r => r.checked)
+          if (await themeHelper.hasThemeMenu(page)) await page.keyboard.press('Escape')
+          return {attr: snap.attr, select: checked?.mode, disabled: !checked || checked.disabled, stored: snap.stored, path: new URL(page.url()).pathname}
         }
-        const getState = async () => page.evaluate(() => {
-          const h = document.documentElement
-          const groups = [...document.querySelectorAll('[role="radiogroup"][aria-label="ערכת צבעים"]')]
-          const group = groups.find(g => {
-            const style = getComputedStyle(g)
-            if (style.display === 'none' || style.visibility === 'hidden') return false
-            const rect = g.getBoundingClientRect()
-            return rect.width > 0 && rect.height > 0 && !!g.querySelector('[role="radio"]:not([disabled])')
-          }) || groups[0] || null
-          const checked = group ? group.querySelector('[role="radio"][aria-checked="true"]') : null
-          const mode = checked ? (checked.getAttribute('data-theme-mode') || checked.value || null) : null
-          const enabled = group ? !!group.querySelector('[role="radio"]:not([disabled])') : null
-          return {
-            attr: h.hasAttribute('data-light') ? 'light' : h.hasAttribute('data-dark') ? 'dark' : 'none',
-            select: mode, // compat field name; stable raw system|light|dark
-            disabled: enabled === null ? null : !enabled,
-            stored: localStorage.getItem('tdspace-preview-theme'),
-            path: location.pathname,
-          }
-        })
         const shot = async (name) => {
           const p = path.join(outDir, `${name}-${tag}.png`)
           await screenshot(page, p)
@@ -1403,8 +1388,7 @@ async function main() {
 
           // Toggle to other scheme
           const other = scheme === 'light' ? 'dark' : 'light'
-          await page.locator('[role="radiogroup"][aria-label="ערכת צבעים"]:visible').first()
-            .locator(`[role="radio"][data-theme-mode="${other}"]`).click()
+          await themeHelper.clickMode(page, other)
           await page.waitForTimeout(700)
           const after = await getState()
           const pAfter = await shot(`learn-toggled-${other}`)

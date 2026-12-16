@@ -1,6 +1,8 @@
 'use strict'
 
 const GROUP = '[role="radiogroup"][aria-label="ערכת צבעים"]'
+const TRIGGER = 'button[aria-label="ערכת צבעים"][aria-haspopup="menu"]'
+const MENU = '#site-theme-menu'
 const MODES = ['system', 'light', 'dark']
 const LABELS = { system: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' }
 const STORAGE = 'tdspace-preview-theme'
@@ -11,7 +13,18 @@ function isLoopbackBaseUrl(raw) {
   return (u.protocol === 'http:' || u.protocol === 'https:') && ['127.0.0.1', 'localhost', '::1'].includes(u.hostname)
 }
 
+async function openThemeMenu(page) {
+  const trigger = page.locator(TRIGGER).first()
+  await trigger.waitFor({state: 'visible', timeout: 30000})
+  await page.waitForFunction(sel => {const t = document.querySelector(sel); return t && !t.disabled}, TRIGGER)
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  await page.locator(`${MENU} [role="menuitemradio"]`).first().waitFor({state: 'visible'})
+}
+
+async function hasThemeMenu(page) { return await page.locator(TRIGGER).count() > 0 }
+
 async function visibleGroupCount(page, groupSelector = GROUP) {
+  if (await hasThemeMenu(page)) return page.locator(`${TRIGGER}:visible`).count()
   return page.evaluate((sel) => {
     return [...document.querySelectorAll(sel)].filter((g) => {
       const r = g.getBoundingClientRect()
@@ -22,6 +35,7 @@ async function visibleGroupCount(page, groupSelector = GROUP) {
 }
 
 async function waitForThemeReady(page, groupSelector = GROUP) {
+  if (await hasThemeMenu(page)) { await openThemeMenu(page); return }
   await page.waitForFunction((sel) => {
     const groups = [...document.querySelectorAll(sel)].filter((g) => {
       const r = g.getBoundingClientRect()
@@ -37,6 +51,8 @@ async function waitForThemeReady(page, groupSelector = GROUP) {
 }
 
 async function readThemeSnapshot(page, groupSelector = GROUP) {
+  const menu = await hasThemeMenu(page)
+  if (menu) await openThemeMenu(page)
   return page.evaluate(({ sel, storageKey, cookieName }) => {
     const groups = [...document.querySelectorAll(sel)].filter((g) => {
       const r = g.getBoundingClientRect()
@@ -51,7 +67,7 @@ async function readThemeSnapshot(page, groupSelector = GROUP) {
       stored,
       cookie: cookie ? decodeURIComponent(cookie.slice(cookieName.length + 1)) : null,
       groups: groups.map((g) => {
-        const radios = [...g.querySelectorAll('[role="radio"]')].map((r) => {
+        const radios = [...g.querySelectorAll('[role="radio"], [role="menuitemradio"]')].map((r) => {
           const rect = r.getBoundingClientRect()
           const cs = getComputedStyle(r)
           return {
@@ -66,10 +82,10 @@ async function readThemeSnapshot(page, groupSelector = GROUP) {
             disabled: !!r.disabled,
           }
         })
-        return { radios }
+        return { radios, menu: g.id === 'site-theme-menu' }
       }),
     }
-  }, { sel: groupSelector, storageKey: STORAGE, cookieName: COOKIE })
+  }, { sel: menu ? MENU : groupSelector, storageKey: STORAGE, cookieName: COOKIE })
 }
 
 function expectedName(mode, selectedMode) {
@@ -106,16 +122,30 @@ function assertSnapshot(snapshot, mode, context, systemEffective) {
       if (!radio.visible) problems.push(`${context}: group[${gi}] ${radio.mode} not visible`)
       if (radio.checked !== (radio.mode === mode)) problems.push(`${context}: group[${gi}] ${radio.mode} checked=${radio.checked}`)
       const name = expectedName(radio.mode, mode)
-      if (radio.ariaLabel !== name) problems.push(`${context}: group[${gi}] ${radio.mode} aria-label=${radio.ariaLabel}`)
-      if (radio.title !== LABELS[radio.mode]) problems.push(`${context}: group[${gi}] ${radio.mode} title=${radio.title}`)
-      if (radio.text !== '') problems.push(`${context}: group[${gi}] ${radio.mode} text=${JSON.stringify(radio.text)}`)
-      if (radio.width < 44 || radio.height < 44) problems.push(`${context}: group[${gi}] ${radio.mode} size=${radio.width}x${radio.height}`)
+      if (!group.menu && radio.ariaLabel !== name) problems.push(`${context}: group[${gi}] ${radio.mode} aria-label=${radio.ariaLabel}`)
+      if (!group.menu && radio.title !== LABELS[radio.mode]) problems.push(`${context}: group[${gi}] ${radio.mode} title=${radio.title}`)
+      if (group.menu ? radio.text !== LABELS[radio.mode] : radio.text !== '') problems.push(`${context}: group[${gi}] ${radio.mode} text=${JSON.stringify(radio.text)}`)
+      // MUI MenuItem rows render at 40px; icon triggers and standalone radios remain 44px.
+      if (radio.width < 44 || radio.height < (group.menu ? 40 : 44)) problems.push(`${context}: group[${gi}] ${radio.mode} size=${radio.width}x${radio.height}`)
     }
   }
   return problems
 }
 
 async function assertMode(page, mode, context, groupSelector = GROUP) {
+  if (await hasThemeMenu(page)) {
+    await openThemeMenu(page)
+    await page.waitForFunction(({mode, storage}) => {
+      const effective = mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode
+      return document.documentElement.hasAttribute('data-' + effective) && localStorage.getItem(storage) === mode && document.querySelector('#site-theme-menu [aria-checked="true"]')?.getAttribute('data-theme-mode') === mode
+    }, {mode, storage: STORAGE})
+    const snapshot = await readThemeSnapshot(page)
+    const effective = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    const problems = assertSnapshot(snapshot, mode, context, effective)
+    if (problems.length) throw Error(problems.join('; '))
+    await page.keyboard.press('Escape')
+    return snapshot
+  }
   await page.waitForFunction(({ sel, mode: expected, labels, storageKey, cookieName, modes }) => {
     const root = document.documentElement
     const attr = root.hasAttribute('data-dark') ? 'dark' : root.hasAttribute('data-light') ? 'light' : 'none'
@@ -167,6 +197,12 @@ async function assertMode(page, mode, context, groupSelector = GROUP) {
 }
 
 async function clickMode(page, mode, groupSelector = GROUP) {
+  if (await hasThemeMenu(page)) {
+    await openThemeMenu(page)
+    await page.locator(`${MENU} [role="menuitemradio"][data-theme-mode="${mode}"]`).click()
+    await page.locator(MENU).waitFor({state: 'hidden'})
+    return
+  }
   const locator = page.locator(`${groupSelector}:visible [role="radio"][data-theme-mode="${mode}"]`).first()
   await locator.waitFor({ state: 'visible', timeout: 30000 })
   await locator.click()
@@ -213,6 +249,7 @@ async function runThemeIconOnly({ page, afterReload, groupSelector = GROUP, mode
 }
 
 module.exports = {
+  TRIGGER, MENU, openThemeMenu, hasThemeMenu, runThemeMenuKeyboard,
   COOKIE,
   GROUP,
   LABELS,
@@ -228,4 +265,54 @@ module.exports = {
   runThemeIconOnly,
   visibleGroupCount,
   waitForThemeReady,
+}
+
+// Exercise actual menu semantics; selection changes only on activation.
+async function runThemeMenuKeyboard(page) {
+  const trigger = page.locator(TRIGGER).first()
+  if (await trigger.getAttribute('aria-expanded') === 'true') await trigger.click()
+  await trigger.hover()
+  if (await trigger.getAttribute('aria-expanded') !== 'false') throw Error('theme opened on hover')
+  await trigger.click()
+  await page.locator(MENU).waitFor({state: 'visible'})
+  await trigger.click()
+  await page.locator(MENU).waitFor({state: 'hidden'})
+  await openThemeMenu(page)
+  await page.locator('main').first().click({position: {x: 2, y: 2}})
+  await page.locator(MENU).waitFor({state: 'hidden'})
+  for (const closeKey of ['Escape', 'Tab']) {
+    await trigger.focus(); await page.keyboard.press('Enter')
+    await page.locator(MENU).waitFor({state: 'visible'})
+    await page.keyboard.press(closeKey)
+    await page.locator(MENU).waitFor({state: 'hidden'})
+    if (!await trigger.evaluate(el => el === document.activeElement)) throw Error('theme focus return')
+  }
+  for (const [mode, key] of [['light', 'Enter'], ['dark', 'Space'], ['system', 'Enter']]) {
+    await openThemeMenu(page)
+    await page.keyboard.press('Home')
+    if (!await page.locator(`${MENU} [data-theme-mode="system"]`).evaluate(el => el === document.activeElement)) throw Error('theme Home focus')
+    await page.keyboard.press('End')
+    if (!await page.locator(`${MENU} [data-theme-mode="dark"]`).evaluate(el => el === document.activeElement)) throw Error('theme End focus')
+    await page.keyboard.press('ArrowDown')
+    if (!await page.locator(`${MENU} [data-theme-mode="system"]`).evaluate(el => el === document.activeElement)) throw Error('theme arrow wrap')
+    if (mode === 'light') await page.keyboard.press('ArrowDown')
+    if (mode === 'dark') await page.keyboard.press('ArrowUp')
+    const focusStyle = await page.locator(`${MENU} [data-theme-mode="${mode}"]`).evaluate(el => {
+      const layers = []
+      for (let surface = el; surface; surface = surface.parentElement) layers.unshift(getComputedStyle(surface).backgroundColor)
+      let rgb = [255, 255, 255]
+      for (const layer of layers) {
+        const parts = layer.match(/[\d.]+/g)?.map(Number)
+        if (!parts || parts.length < 3) continue
+        const alpha = parts[3] ?? 1
+        rgb = rgb.map((v, i) => Math.round(parts[i] * alpha + v * (1 - alpha)))
+      }
+      return {focused: el === document.activeElement && el.matches(':focus-visible'), color: getComputedStyle(el).color, background: `rgb(${rgb.join(',')})`}
+    })
+    if (!focusStyle.focused) throw Error('theme keyboard focus not visible')
+    if (!(require('./q2-theme-toggle.cjs').Q2T_contrastRatio(focusStyle.color, focusStyle.background) >= 4.5)) throw Error('theme menu text contrast')
+    await page.keyboard.press(key)
+    await page.locator(MENU).waitFor({state: 'hidden'})
+    await assertMode(page, mode, 'menu-keyboard')
+  }
 }

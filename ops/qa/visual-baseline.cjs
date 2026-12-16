@@ -1581,6 +1581,8 @@ function captureReadyInPage(requestedTheme) {
     const style = window.getComputedStyle(el)
     return el.getClientRects().length > 0 && style.visibility !== 'hidden' && style.visibility !== 'collapse'
   }
+  const themeTrigger = document.querySelector('button[aria-label="ערכת צבעים"][aria-haspopup="menu"]')
+  if (themeTrigger && (themeTrigger.disabled || themeTrigger.getAttribute('aria-expanded') === null)) return false
   const themeControls = Array.from(document.querySelectorAll('[data-theme-mode]')).filter(visible)
   if (themeControls.length && !themeControls.some((el) =>
     el.getAttribute('data-theme-mode') === requestedTheme && el.getAttribute('aria-checked') === 'true')) return false
