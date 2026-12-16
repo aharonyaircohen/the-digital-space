@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import type {Payload} from 'payload'
 import type {User} from '../payload-types'
+import {resolveArticleAssets} from '../site/articles'
 export async function proveArticleCMS(payload: Payload, admin: User) {
   if (new URL(process.env.DATABASE_URL || '').hostname !== '127.0.0.1') throw new Error('Owned loopback only')
   const article = await payload.create({collection: 'site-articles', overrideAccess: false, user: admin, draft: true,
@@ -26,5 +27,7 @@ export async function proveArticleCMS(payload: Payload, admin: User) {
   const replacement = await payload.update({collection: 'site-article-media', id: asset.id, overrideAccess: false,
     user: admin, data: {}, file: file('owned-replacement.png')})
   assert.equal(replacement.sourceHash, null, 'Replacing a file disables seed recovery of original bytes')
+  assert.equal((await resolveArticleAssets(payload, {'./media/fixture.png': asset.id}))['./media/fixture.png'], replacement.url,
+    'Imported references resolve the replacement upload URL through the stable media identity')
   console.log('PASS article CMS native draft/publication, pending draft isolation, access denial')
 }

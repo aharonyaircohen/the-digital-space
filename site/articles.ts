@@ -57,6 +57,18 @@ export function articleHTML(body: string, assets: Record<string, string> = {}) {
 export function articleDescription(body: string) {
   return sanitize(body, {allowedTags: [], allowedAttributes: {}}).replace(/\s+/g, ' ').trim().slice(0, 180)
 }
+// Store stable media identities in the immutable import map. Replacement uploads
+// can change their URL; resolve current URLs without rewriting article content.
+export async function resolveArticleAssets(payload: Pick<Payload, 'find'>, value: unknown): Promise<Record<string, string>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const entries = Object.entries(value)
+  const ids = [...new Set(entries.map(([, id]) => id).filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0))]
+  if (!ids.length) return {}
+  const media = await payload.find({collection: 'site-article-media', overrideAccess: false, depth: 0,
+    pagination: false, where: {id: {in: ids}}})
+  const urls = new Map(media.docs.flatMap(m => m.url ? [[m.id, m.url] as const] : []))
+  return Object.fromEntries(entries.flatMap(([key, id]) => urls.has(id) ? [[key, urls.get(id)!]] : []))
+}
 export async function readArticles(payload: Pick<Payload, 'find'>, topic?: string) {
   return (await payload.find({collection: 'site-articles', overrideAccess: false, draft: false, depth: 1,
     pagination: false, sort: '-publishedAt', ...(topic ? {where: {topic: {equals: topic}}} : {})})).docs

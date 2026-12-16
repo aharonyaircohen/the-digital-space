@@ -5,7 +5,7 @@ import type {SiteArticle} from '../payload-types'
 import {SiteHeader} from '../app/(learner)/_components/site-header'
 import {loadSiteMenu, sitePayload} from './data'
 import {ContentMenu} from './renderer'
-import {articleHTML, articleTopics, readArticles, validArticleSourceId} from './articles'
+import {articleHTML, articleTopics, readArticles, resolveArticleAssets, validArticleSourceId} from './articles'
 import {notFound} from 'next/navigation'
 import './site.css'
 import './articles.css'
@@ -43,13 +43,13 @@ export async function loadArticle(id: string) {
   return (await (await sitePayload()).find({collection: 'site-articles', overrideAccess: false, draft: false,
     limit: 1, depth: 1, where: {sourceId: {equals: Number(id)}}})).docs[0] || null
 }
-export function ArticleBody({article}: {article: SiteArticle}) {
+export async function ArticleBody({article}: {article: SiteArticle}) {
+  const assets = await resolveArticleAssets(await sitePayload(), article.assets)
   return <article>
     <header><Link href={'/articles?topic=' + encodeURIComponent(article.topic)}>{article.topic}</Link>
       <h1>{article.title}</h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
     </header>
     {heroURL(article) && <img className="article-hero" src={heroURL(article)} alt="" width="1200" height="700"/>}
-    <div className="article-body" dangerouslySetInnerHTML={{__html: articleHTML(article.body,
-      article.assets && typeof article.assets === 'object' && !Array.isArray(article.assets) ? article.assets as Record<string, string> : {})}}/>
+    <div className="article-body" dangerouslySetInnerHTML={{__html: articleHTML(article.body, assets)}}/>
   </article>
 }

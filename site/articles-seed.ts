@@ -12,7 +12,7 @@ export async function seedArticles(payload: Payload) {
     const existing = await payload.find({collection: 'site-articles', overrideAccess: true, limit: 1,
       where: {sourceId: {equals: sourceId}}})
     // Include drafts: an editor-owned document is never overwritten or republished.
-    const assets: Record<string, string> = {}
+    const assets: Record<string, number> = {}
     let hero: number | undefined
     for (const media of source.metadata.media) {
       const sourceKey = `${sourceId}/${media.file}`
@@ -34,9 +34,9 @@ export async function seedArticles(payload: Payload) {
         catch (error) {if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error}
       }
       if (!doc.url) throw new Error('Article media URL missing')
-      assets[media.file] = doc.url
-      assets['./' + media.file] = doc.url
-      assets[media.source_url] = doc.url
+      assets[media.file] = doc.id
+      assets['./' + media.file] = doc.id
+      assets[media.source_url] = doc.id
       if (media === source.hero) hero = doc.id
     }
     if (existing.totalDocs) continue

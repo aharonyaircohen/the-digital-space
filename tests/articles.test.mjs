@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {Window} from 'happy-dom'
 import {articleSource, topicForPost} from '../site/articles-source.ts'
-import {articleHTML, readArticles, SiteArticles, SiteArticleMedia, validArticleSourceId} from '../site/articles.ts'
+import {articleHTML, readArticles, resolveArticleAssets, SiteArticles, SiteArticleMedia, validArticleSourceId} from '../site/articles.ts'
 import {seedArticles} from '../site/articles-seed.ts'
 
 const sources = articleSource()
@@ -65,6 +65,23 @@ test('editor updates permanently opt uploads out of immutable seed recovery', ()
   const data = {sourceKey: 'fixture', sourceHash: 'original-hash', filename: 'replacement.png'}
   assert.equal(hook({data, operation: 'update'}).sourceHash, null)
   assert.equal(hook({data, operation: 'create'}).sourceHash, 'original-hash')
+})
+test('stable imported media IDs resolve replacement image/PDF URLs without updating article data', async () => {
+  const assets = {'./media/source.pdf': 42, './media/source.png': 43}
+  const before = structuredClone(assets)
+  let suffix = 'original'
+  const payload = {find: async query => {
+    assert.equal(query.collection, 'site-article-media')
+    assert.equal(query.overrideAccess, false)
+    assert.deepEqual(query.where, {id: {in: [42, 43]}})
+    return {docs: [{id: 42, url: '/' + suffix + '.pdf'}, {id: 43, url: '/' + suffix + '.png'}]}
+  }}
+  assert.deepEqual(await resolveArticleAssets(payload, assets), {'./media/source.pdf': '/original.pdf', './media/source.png': '/original.png'})
+  suffix = 'replacement'
+  const html = articleHTML('<a href="./media/source.pdf">PDF</a><img src="./media/source.png">', await resolveArticleAssets(payload, assets))
+  assert.match(html, /href="\/replacement.pdf"/)
+  assert.match(html, /src="\/replacement.png"/)
+  assert.deepEqual(assets, before)
 })
 test('permanent identities match public route constraints even when saving drafts', () => {
   const field = SiteArticles.fields.find(f => f.name === 'sourceId')
