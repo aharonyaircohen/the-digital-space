@@ -46,6 +46,7 @@ async function run() {
         assert.deepEqual(await page.locator('main > section').evaluateAll(ns => ns.map(n => n.id)), ['systems', 'guides', 'explore'])
         assert.equal(await page.locator('#guides .site-card').count(), 1)
         assert.equal(await page.locator('#guides img').count(), 1)
+        if (width === 1280) assert.ok(await page.locator('#guides .site-card').evaluate(n => n.getBoundingClientRect().height <= 700), 'desktop guide card remains compact')
         assert.equal(await page.locator('main form, main header, main nav').count(), 0)
         const images = await page.locator('main img').evaluateAll(ns => ns.map(n => ({src: n.src, complete: n.complete, naturalWidth: n.naturalWidth})))
         assert.deepEqual(imageFailures(images), [])
