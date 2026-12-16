@@ -4,4 +4,5 @@ export const primaryMenuLinks = [
   {label: 'נשימה', href: '/courses/masa-banishima'},
   {label: 'מים', href: '/water'},
   {label: 'מערכות', href: '/systems'},
+  {label: 'מאמרים', href: '/articles'},
 ]

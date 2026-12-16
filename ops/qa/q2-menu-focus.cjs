@@ -155,26 +155,17 @@ async function Q2C_runMenuFocusCase({ record, note, screenshot, redact, installN
             state = await Q2C_focusState(page)
             if (!state.isTrigger) throw new Error('Escape did not return focus to the menu trigger')
 
-            // MUI modal menu: arrows/Home/End move focus; Tab dismisses
-            // and restores focus, rather than traversing the page underneath.
+            // The modal drawer cycles Tab within all of its links and close control.
             await page.keyboard.press('Space')
             await Q2C_waitMenu(page, true)
-            const items = page.locator('#learner-mobile-nav [role="menu"] [role="menuitem"]')
-            if (await items.count() < 2) throw Error('shared navigation menu items missing')
-            await page.keyboard.press('End')
-            if (!await items.last().evaluate(el => el === document.activeElement)) throw Error('End did not focus last navigation item')
-            await page.keyboard.press('Home')
-            if (!await items.first().evaluate(el => el === document.activeElement)) throw Error('Home did not focus first navigation item')
-            await page.keyboard.press('ArrowDown')
-            if (!await items.nth(1).evaluate(el => el === document.activeElement)) throw Error('ArrowDown did not focus next navigation item')
-            await page.keyboard.press('ArrowUp')
-            if (!await items.first().evaluate(el => el === document.activeElement)) throw Error('ArrowUp did not focus previous navigation item')
+            const items = page.locator('#learner-mobile-nav nav a[href]')
+            if (await items.count() < 2) throw Error('shared navigation drawer links missing')
             for (const key of ['Tab', 'Shift+Tab']) {
-              await page.keyboard.press(key)
-              await Q2C_waitMenu(page, false)
-              if (!(await Q2C_focusState(page)).isTrigger) throw Error(key + ' did not restore trigger focus')
-              await trigger.press('Enter')
-              await Q2C_waitMenu(page, true)
+              for (let index = 0; index < await items.count() + 3; index++) {
+                await page.keyboard.press(key)
+                const focus = await Q2C_focusState(page)
+                if (!focus.open || !focus.inPanel) throw Error(key + ' escaped the navigation drawer')
+              }
             }
             await page.locator('.MuiBackdrop-root').click({position: {x: 2, y: 2}, force: true})
             await Q2C_waitMenu(page, false)
@@ -185,7 +176,7 @@ async function Q2C_runMenuFocusCase({ record, note, screenshot, redact, installN
               scope,
               name: label,
               ok: true,
-              detail: `theme=${theme} doc-theme=${theme} width=390 enter=ok space=ok tab=ok shift-tab=ok escape=ok backdrop=ok arrows=ok home-end=ok`,
+              detail: `theme=${theme} doc-theme=${theme} width=390 enter=ok space=ok tab=ok shift-tab=ok escape=ok backdrop=ok focus-trap=ok`,
               shot: leftShot,
             })
           } else {
