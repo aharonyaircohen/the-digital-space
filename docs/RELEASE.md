@@ -377,8 +377,12 @@ backup cron. No kill switch or service stop was executed by this task.
 ## 4. Initial CMS content — must precede public cutover
 
 Single source: `site/seed.ts:seedSite`, which calls `site/journey.ts:seedJourney` first.
-Current supported invocation is staging startup: `staging/start-render.sh` runs migrations, then
-`staging/bootstrap.ts` calls `seedSite(payload)`. The bootstrap also provisions synthetic staging
+Current supported invocation is automatic staging startup: `staging/start-render.sh` runs forward
+migrations, then `timeout -k 5s 120s ./node_modules/.bin/tsx staging/seed-site.ts`, then the
+synthetic bootstrap and HTTP listener. The dedicated runner calls `seedSite(payload)` with schema
+push and onInit disabled, closes the DB pool, and logs `[site-seed] insert-if-missing complete`.
+A failure or timeout prevents the listener from starting. Both startup and runner require Render
+staging; production remains rejected. `staging/bootstrap.ts` only provisions synthetic staging
 users/courses and **must never run in production**. For an owned-loopback rehearsal, initialize
 Payload with schema push disabled, `disableOnInit: true`, then call `seedSite(payload, true)`;
 never point a local-proof config at a remote DB. There is no production CLI/npm script for this seed.
@@ -394,14 +398,15 @@ Do not run `pilot:seed`, email seed, survey seed, or hidden-course fixtures to p
 | Destination / object | Source and creation | Repeat behavior |
 | --- | --- | --- |
 | `/courses/masa-banishima` journey | `seedJourney` creates published `site-journeys` slug `masa-banishima`; copy from `content/journey-copy.json` plus the existing price label. | Idempotent by slug; preserves an existing journey, including drafts/editor changes. |
-| `/` | `homeSeed`, published `site-pages` path `/`. | Create if absent; only fills a missing catalog CTA on an existing published home explore section; skips pending drafts. |
+| `/` | `homeSeed`, published `site-pages` path `/`. | Create if absent; leaves every existing published/draft record untouched, including missing CTA fields. |
 | `/water` | `waterSeed`, published `site-pages` path `/water`. | Create if absent; preserves existing record/editor work. |
 | `/courses` | `catalogSeed`, published `site-pages` path `/courses`; catalog metadata on draft Course slugs `site-catalog-masa` and `site-catalog-water`. | Create if absent by path/slug; independent `catalog.display` markets these offerings without publishing lessons. |
-| Navigation/footer | `menuSeeds`, published `site-menus` keys `primary`, `footer`. | Create if absent; append only a missing `/courses` link on an existing published menu; skip pending drafts. |
-| `/systems/manual-ro-vortex` | `systemSeeds`, published `site-systems` slug `manual-ro-vortex`; `content/manual-ro-vortex.json`. | Create if absent; fills missing article only on an existing published record; skips pending drafts. |
+| Navigation/footer | `menuSeeds`, published `site-menus` keys `primary`, `footer`. | Create if absent; preserves every existing menu, including missing links and pending drafts. |
+| `/systems/manual-ro-vortex` | `systemSeeds`, published `site-systems` slug `manual-ro-vortex`; `content/manual-ro-vortex.json`. | Create if absent; preserves every existing record, including an empty article or pending draft. |
 
-**Idempotent: yes for a completed sequential run**, with the narrowly scoped fill-ins above; no
-concurrent seed runs. No assumption that existing drafts are published or malformed/empty documents
+**Idempotent: yes for a completed sequential run**, strictly insert-if-missing by path/slug/key.
+Existing content is never updated, backfilled or republished, including drafts and empty legacy fields.
+Do not run seeds concurrently. No assumption that existing drafts are published or malformed/empty documents
 are repaired: inspect published content explicitly and stop if any required page is empty/404.
 Run the seed twice in isolation, compare all affected records/version counts and protected-data hashes,
 and verify the second run writes nothing. Existing course/user/enrollment rows must remain unchanged.

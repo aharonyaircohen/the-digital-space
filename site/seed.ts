@@ -119,37 +119,13 @@ export async function seedSite(payload: Payload, localProof = false) {
   for (const data of [homeSeed, waterSeed, catalogSeed]) {
     const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
-    else if (data.path === '/') {
-      const page = await payload.findByID({collection: 'site-pages', id: existing.docs[0].id, draft: true, overrideAccess: true})
-      const explore = page.sections.find(section => section.anchor === 'explore')
-      // Add only the missing catalog CTA; preserve editor copy and pending drafts.
-      if (page._status === 'published' && explore && !explore.primaryHref && !explore.primaryLabel) {
-        await payload.update({collection: 'site-pages', id: page.id, overrideAccess: true,
-          data: {sections: page.sections.map(section => section.id === explore.id
-            ? {...section, primaryHref: '/courses', primaryLabel: homeSeed.sections[1].primaryLabel} : section)}})
-      }
-    }
   }
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-systems', overrideAccess: true, data})
-    else {
-      const system = await payload.findByID({collection: 'site-systems', id: existing.docs[0].id, draft: true, overrideAccess: true})
-      // Fill only the missing legacy body; preserve edits and pending drafts.
-      if (system._status === 'published' && !system.article) await payload.update({collection: 'site-systems', id: system.id,
-        overrideAccess: true, data: {article: data.article}})
-    }
   }
   for (const data of menuSeeds) {
     const existing = await payload.find({collection: 'site-menus', overrideAccess: true, limit: 1, where: {key: {equals: data.key}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-menus', overrideAccess: true, data})
-    else {
-      const menu = await payload.findByID({collection: 'site-menus', id: existing.docs[0].id, draft: true, overrideAccess: true})
-      if (menu._status === 'published' && !menu.links.some(link => link.href === '/courses')) {
-        const catalogLink = data.links.find(link => link.href === '/courses')!
-        await payload.update({collection: 'site-menus', id: menu.id, overrideAccess: true,
-          data: {links: [catalogLink, ...menu.links]}})
-      }
-    }
   }
 }
