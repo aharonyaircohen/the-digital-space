@@ -1,0 +1,6 @@
+.brand-footer{border-top:1px solid var(--line);padding:24px;color:var(--on-night);background:var(--night)}
+.brand-social{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;padding-block:8px}
+.brand-social a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:var(--on-night);border-radius:50%;text-decoration:none}
+.brand-social a:hover{color:var(--link-accent)}
+.brand-social a:focus-visible{outline:3px solid var(--focus-on-shell);outline-offset:3px}
+.brand-social svg{display:block;flex:none}

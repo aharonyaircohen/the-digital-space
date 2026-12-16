@@ -65,3 +65,10 @@ Verification: `tests/articles.test.mjs`, native lifecycle proof in
 `tests/articles-db.ts`, source equality in `tests/site-content-db.ts`, and
 `ops/qa/articles.cjs` (list, all filters, three exact-text/SEO/image samples,
 390/1280 in both themes, zero WCAG axe violations).
+
+The public brand footer is one icon-only navigation block (Instagram, Facebook,
+email and WhatsApp), with Hebrew aria-labels and 44px keyboard targets. It is
+shared with article pages and the learner footer. Existing learner safety copy
+is retained. `ops/qa/brand-footer.cjs` verifies all four destinations, keyboard
+access, zero axe violations and 390/1280 light/dark screenshots without clicks
+to outside services.
