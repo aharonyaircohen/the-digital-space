@@ -89,7 +89,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
     {/* The RTL theme flips anchor left to the physical right, matching the existing learner drawer. */}
     <Drawer anchor="left" open={navigation && !desktop} onClose={() => setNavigation(false)}
       transitionDuration={reduceMotion ? 0 : 250} ModalProps={{disableRestoreFocus: desktop}}
-      slotProps={{backdrop: {sx: {backgroundColor: 'var(--navigation-scrim)'}}, paper: {
+      slotProps={{backdrop: {sx: {backgroundColor: 'color-mix(in srgb, var(--marketing-hero-mask) 50%, transparent)'}}, paper: {
         id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'site-drawer-title', dir: 'rtl',
         sx: {width: 'min(86vw, 360px)', height: '100dvh', maxHeight: '100%', boxSizing: 'border-box', p: 2, borderRadius: 0, borderInlineEnd: '1px solid var(--line-paper)', gap: 2},
       }}}>
