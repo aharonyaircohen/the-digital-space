@@ -20,6 +20,39 @@ function headerFailures(state, reference) {
   }
   return failures
 }
+// A modified native click preserves the source page while still exercising
+// hit testing and event handlers for every individual anchor occurrence.
+async function activateLink(page, anchor, target, timeout = 15000) {
+  const context = page.context()
+  const requestUrl = new URL(target.href)
+  requestUrl.hash = ''
+  const [destination, request] = await Promise.all([
+    context.waitForEvent('page', {timeout}),
+    context.waitForEvent('request', {timeout, predicate: request => request.isNavigationRequest() && request.url() === requestUrl.href}),
+    anchor.click({modifiers: ['Control'], timeout}),
+  ])
+  try {
+    // The requested href must really activate, but valid redirects and client
+    // lesson-query canonicalization may change the final destination URL.
+    await destination.waitForURL(url => url.origin === target.origin, {timeout, waitUntil: 'domcontentloaded'})
+    await destination.locator('[data-site-header]').waitFor({timeout})
+    let finalRequest = request
+    while (finalRequest.redirectedTo()) finalRequest = finalRequest.redirectedTo()
+    const response = await finalRequest.response()
+    assert.ok(response && response.status() < 400, 'clicked link destination must succeed')
+    assert.equal(new URL(destination.url()).origin, target.origin, 'clicked link stays internal')
+    if (learnerPath(target.pathname)) assert.notEqual(new URL(destination.url()).pathname, '/login', 'learner link must stay authenticated')
+    return {href: destination.url(), status: response.status()}
+  } finally {await destination.close()}
+}
+
+async function guardContext(context, origin, report) {
+  await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url())
+        if (!['GET', 'HEAD'].includes(request.method())) {report.blockedWrites++; return route.abort()}
+        return url.origin === origin && !forbidden(url.pathname) ? route.continue() : route.abort()
+  })
+}
 async function snapshot(page) {
   return page.evaluate(() => {
     const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), logo = h?.querySelector('#learner-brand')
@@ -38,15 +71,73 @@ async function snapshot(page) {
     }
   })
 }
-async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.env.OUT_DIR, env = process.env} = {}) {
+function shardFor(route, signedIn, count) {
+  let hash = 2166136261
+  for (const char of String(signedIn) + ':' + route) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
+  return hash % count
+}
+function mergeShardReports(reports, count) {
+  const result = {pages: [], links: [], failures: [], otherBrokenLinks: [], notActivated: [], discovered: [], blockedWrites: 0}
+  for (let index = 0; index < count; index++) {
+    const report = reports[index]
+    if (!report || report.shard?.index !== index || report.shard?.count !== count) {
+      result.failures.push({reason: 'missing-or-invalid-shard', index}); continue
+    }
+    for (const key of ['pages', 'links', 'failures', 'otherBrokenLinks', 'notActivated', 'discovered']) result[key].push(...report[key])
+    result.blockedWrites += report.blockedWrites
+  }
+  result.notActivated = [...new Set(result.notActivated)]
+  result.discovered = [...new Map(result.discovered.map(entry => [JSON.stringify([entry.signedIn, entry.route]), entry])).values()]
+  for (const entry of result.discovered) {
+    if (entry.status < 400) for (const width of [320, 390, 1280]) {
+      if (!result.pages.some(page => page.route === entry.route && page.signedIn === entry.signedIn && page.width === width)) {
+        result.failures.push({route: entry.route, signedIn: entry.signedIn, width, reason: 'discovered-page-not-verified'})
+      }
+    }
+  }
+  const references = new Map()
+  for (const page of result.pages) {
+    const key = JSON.stringify([page.signedIn, page.width])
+    if (!references.has(key)) references.set(key, page.state)
+    for (const reason of headerFailures(page.state, references.get(key))) result.failures.push({route: page.route, width: page.width, signedIn: page.signedIn, reason})
+  }
+  for (const link of result.otherBrokenLinks) result.failures.push({...link, reason: 'broken-body-link'})
+  return {...result, ok: result.failures.length === 0}
+}
+async function runShardedSiteShell(outDir, count = 8) {
+  assert.ok(outDir, 'explicit output directory required')
+  const {spawn} = require('node:child_process')
+  const reports = await Promise.all(Array.from({length: count}, async (_, index) => {
+    const childDir = path.join(outDir, 'shard-' + index)
+    fs.mkdirSync(childDir, {recursive: true})
+    const code = await new Promise(resolve => {
+      const child = spawn(process.execPath, [__filename], {
+        env: {...process.env, OUT_DIR: childDir, SHELL_SHARD_INDEX: String(index), SHELL_SHARD_COUNT: String(count)},
+        stdio: ['ignore', 'inherit', 'inherit'], timeout: 570000,
+      })
+      child.once('error', () => resolve(-1)); child.once('close', resolve)
+    })
+    let report
+    try {report = JSON.parse(fs.readFileSync(path.join(childDir, 'site-shell.json'), 'utf8'))} catch {return null}
+    if (code !== 0) report.failures.push({reason: 'shard-process-failed', index})
+    return report
+  }))
+  const result = mergeShardReports(reports, count)
+  fs.writeFileSync(path.join(outDir, 'site-shell.json'), JSON.stringify(result, null, 2))
+  return result
+}
+async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.env.OUT_DIR, env = process.env, shardIndex = 0, shardCount = 1} = {}) {
+  assert.ok(Number.isInteger(shardCount) && shardCount >= 1 && shardCount <= 16 && Number.isInteger(shardIndex) && shardIndex >= 0 && shardIndex < shardCount, 'valid bounded shard required')
+  const selected = (route, signedIn) => shardFor(route, signedIn, shardCount) === shardIndex
   const origin = new URL(baseUrl).origin
   assert.ok(['http://127.0.0.1:8981', 'https://course-hub-private-preview.onrender.com'].includes(origin), 'staging or owned loopback only')
   const {chromium} = require(env.PLAYWRIGHT_CORE || 'playwright')
-  const report = {pages: [], links: [], failures: [], otherBrokenLinks: [], notActivated: [], blockedWrites: 0}
+  const report = {pages: [], links: [], failures: [], otherBrokenLinks: [], notActivated: [], blockedWrites: 0, discovered: [], shard: {index: shardIndex, count: shardCount}}
   const browser = await chromium.launch(chromiumLaunchOptions())
   const started = Date.now()
   const budget = () => assert.ok(Date.now() - started < 540000, 'bounded 9-minute crawl exceeded')
   const contexts = []
+  const destinationStatuses = new Map()
   try {
     for (const signedIn of [false, true]) {
       const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
@@ -66,11 +157,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           await context.addCookies([{name: 'payload-token', value: session.token, url: origin, httpOnly: true, secure: true, sameSite: 'Lax'}])
         }
       }
-      await context.route('**/*', route => {
-        const request = route.request(), url = new URL(request.url())
-        if (!['GET', 'HEAD'].includes(request.method())) {report.blockedWrites++; return route.abort()}
-        return url.origin === origin && !forbidden(url.pathname) ? route.continue() : route.abort()
-      })
+      await guardContext(context, origin, report)
       const page = await context.newPage()
       const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
       const seeds = signedIn ? ['/learn', '/account'] : ['/', '/courses', '/water', '/systems', '/articles', '/login', '/login/test', '/purchase/thanks', '/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome']
@@ -104,6 +191,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
         console.log(JSON.stringify({phase: 'page', route, signedIn}))
         const response = await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
         const status = response.status(), destination = new URL(page.url())
+        report.discovered.push({route, signedIn, status})
         if (status >= 400) {
           if (required.has(route) || signedIn || status >= 500) report.failures.push({route, signedIn, reason: 'required-page-status-' + status})
           else report.otherBrokenLinks.push({route, status})
@@ -122,6 +210,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           if (signedIn) required.add(candidate)
           if (!seen.has(candidate)) pending.push(candidate)
         }
+        if (!selected(route, signedIn)) continue
         for (const width of [320, 390, 1280]) {
           budget(); await page.setViewportSize({width, height: 900}); await page.evaluate(() => scrollTo(0, 0))
           await page.locator('[data-site-breadcrumbs] [aria-current="page"]').waitFor()
@@ -132,14 +221,19 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           report.pages.push({route, destination: destination.pathname, signedIn, width, key, status, state})
           failures.forEach(reason => report.failures.push({route, width, signedIn, reason}))
         }
-        // Every rendered header/footer/menu internal link is activated on desktop and mobile.
+        // Activate every rendered header/footer/menu link occurrence on desktop and mobile.
         await Promise.all([390, 1280].map(async width => {
-          let page = await context.newPage()
+          // Native modified clicks have no opener; isolate viewport contexts so
+          // each context page event belongs to this one source and its click.
+          const linkContext = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce', storageState: await context.storageState()})
+          await guardContext(linkContext, origin, report)
+          const page = await linkContext.newPage()
           const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
           try {
           await page.setViewportSize({width, height: 900})
           for (const area of ['header', 'navigation', ...(signedIn ? ['account'] : []), 'footer']) {
-            await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000}); await ready()
+            if (page.url() !== origin + route) await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
+            await ready()
             if (area === 'navigation' && width >= 900) continue
             if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
             if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
@@ -158,40 +252,40 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
-              // A fresh tab isolates each activation from App Router/back-forward lifecycle work.
-              await page.close()
-              page = await context.newPage()
-              await page.setViewportSize({width, height: 900})
-              await page.goto(origin + route, {waitUntil: 'load', timeout: 45000})
-              await ready()
               if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
               const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
               const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
-              if (href.startsWith('#')) {await anchor.click(); assert.equal(new URL(page.url()).hash, target.hash); continue}
               console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
               assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
-              await Promise.all([page.waitForURL(url => url.pathname === target.pathname && url.search === target.search, {timeout: 15000, waitUntil: 'domcontentloaded'}), anchor.click({timeout: 15000})]); await page.locator('[data-site-header]').waitFor()
-              const actual = new URL(page.url())
-              assert.equal(actual.pathname + actual.search, target.pathname + target.search, 'clicked link target')
-              const check = await context.request.get(actual.href, {maxRedirects: 0})
-              report.links.push({route, width, signedIn, area, href, status: check.status()})
-              if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
+              await activateLink(page, anchor, target)
+              if ((area === 'navigation' || area === 'account') && await page.getByRole('menu').isVisible()) {
+                await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})
+              }
+              // Cache only the HTTP read; every source occurrence above is clicked.
+              const key = JSON.stringify([signedIn, target.href])
+              if (!destinationStatuses.has(key)) {
+                const check = await context.request.get(target.href, {maxRedirects: 0})
+                destinationStatuses.set(key, check.status())
+              }
+              const targetStatus = destinationStatuses.get(key)
+              report.links.push({route, width, signedIn, area, href, status: targetStatus})
+              if (targetStatus >= 400) report.failures.push({route, href, reason: 'navigation-status-' + targetStatus})
 
             }
           }
-          } finally {await page.close()}
+          } finally {await linkContext.close()}
         }))
       }
-      for (const route of required) if (!report.pages.some(entry => entry.route === route && entry.signedIn === signedIn)) report.failures.push({route, signedIn, reason: 'required-page-not-verified'})
-      assert.ok(report.pages.filter(entry => entry.signedIn === signedIn).length >= (signedIn ? 6 : 30), 'minimum public and learner viewport coverage')
+      for (const route of required) if (selected(route, signedIn) && !report.pages.some(entry => entry.route === route && entry.signedIn === signedIn)) report.failures.push({route, signedIn, reason: 'required-page-not-verified'})
+      assert.ok(report.discovered.filter(entry => entry.signedIn === signedIn).length >= (signedIn ? 2 : 10), 'minimum public and learner discovery coverage')
       // Click-only theme picker: hover, toggle, outside, Escape, all choices and persistence.
       await page.goto(origin + '/', {waitUntil: 'domcontentloaded'}); await ready()
       const theme = page.getByRole('button', {name: 'ערכת צבעים', exact: true})
       await theme.hover(); assert.equal(await page.locator('#site-theme-menu').count(), 0)
       await theme.click(); await page.locator('#site-theme-menu').waitFor()
       await theme.click(); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
-      await theme.click(); await page.locator('main').click({position: {x: 5, y: 5}}); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
+      await theme.click(); await page.mouse.click(1, 1); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
       for (const choice of ['light', 'dark', 'system']) {
         await theme.click(); await page.locator(`#site-theme-menu [data-theme-mode="${choice}"]`).click()
         await page.reload({waitUntil: 'domcontentloaded'})
@@ -207,7 +301,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   }
   return {...report, ok: report.failures.length === 0}
 }
-module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath}
+module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink, shardFor, mergeShardReports}
 async function main() {
   // Fixed VPS gates can use the established root-only learner3 files. Explicit
   // caller env remains supported; no credential reads occur for other origins.
@@ -219,7 +313,9 @@ async function main() {
       process.env[key] = fs.readFileSync(file, 'utf8').trim()
     }
   }
-  const report = await runSiteShell()
+  const report = process.env.SHELL_SHARD_INDEX === undefined
+    ? await runShardedSiteShell(process.env.OUT_DIR)
+    : await runSiteShell({shardIndex: Number(process.env.SHELL_SHARD_INDEX), shardCount: Number(process.env.SHELL_SHARD_COUNT)})
   console.log(JSON.stringify({ok: report.ok, pages: report.pages.length, links: report.links.length, failures: report.failures.length, otherBrokenLinks: report.otherBrokenLinks}))
   process.exitCode = report.ok ? 0 : 1
 }

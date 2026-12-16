@@ -9,7 +9,7 @@ const {Q2C_runMenuFocusCase} = require('./q2-menu-focus.cjs')
 test('existing mandatory helpers exercise the real shared header menus', {timeout: 75000}, async () => {
   const root = path.resolve(__dirname, '../..')
   const built = await require('esbuild').build({
-    absWorkingDir: root, stdin: {contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {LearnerTheme} from './app/(learner)/_components/learner-theme'; import {SiteHeader} from './app/(learner)/_components/site-header'; createRoot(document.getElementById('root')).render(<LearnerTheme><SiteHeader links={[{href:'/courses',label:'קורסים'},{href:'/water',label:'מים'}]}/><main style={{height:500}}>Fixture</main></LearnerTheme>);`, resolveDir: root, loader: 'tsx'},
+    absWorkingDir: root, stdin: {contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {LearnerTheme} from './app/(learner)/_components/learner-theme'; import {SiteHeader} from './app/(learner)/_components/site-header'; createRoot(document.getElementById('root')).render(<LearnerTheme><SiteHeader signedIn={location.search.includes('signedIn')} publicPreview={location.search.includes('publicPreview')} links={[{href:'/courses',label:'קורסים'},{href:'/water',label:'מים'}]}/><main style={{height:500}}>Fixture</main></LearnerTheme>);`, resolveDir: root, loader: 'tsx'},
     bundle: true, write: false, platform: 'browser', jsx: 'automatic',
     alias: {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')},
     define: {'process.env.NODE_ENV': '"test"'}, logLevel: 'silent',
@@ -23,9 +23,29 @@ test('existing mandatory helpers exercise the real shared header menus', {timeou
   const baseUrl = `http://127.0.0.1:${server.address().port}`
   const browser = await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
   try {
-    for (const width of [390,1280]) {
+    for (const width of [320,390,1280]) for (const state of ['', '?signedIn', '?publicPreview']) {
       const page = await browser.newPage({viewport: {width,height:844}})
-      await page.goto(baseUrl)
+      await page.goto(baseUrl + state)
+      await page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
+      assert.equal(await page.locator('[data-site-header]').count(), 1)
+      assert.equal(await page.locator('#learner-brand').getAttribute('href'), '/')
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+      for (const button of await page.locator('[data-site-header] button:visible').all()) {
+        assert.ok(await button.getAttribute('aria-label'))
+        assert.equal((await button.innerText()).trim(), '')
+        const box = await button.boundingBox()
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.height === 44)
+      }
+      const trigger = page.locator('button[aria-label="ערכת צבעים"]')
+      await trigger.hover()
+      assert.equal(await page.locator('#site-theme-menu').count(), 0)
+      await trigger.click()
+      await page.locator('#site-theme-menu').waitFor()
+      await trigger.click()
+      await page.locator('#site-theme-menu').waitFor({state: 'detached'})
+      await trigger.click()
+      await page.mouse.click(1, 1)
+      await page.locator('#site-theme-menu').waitFor({state: 'detached'})
       await theme.waitForThemeReady(page)
       await theme.runThemeMenuKeyboard(page)
       await theme.runThemeIconOnly({page})

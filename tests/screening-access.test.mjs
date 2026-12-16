@@ -175,6 +175,7 @@ export class NextResponse extends Response {
     ['./staging/environment', moduleUrl(`export function appEnvironment() { return 'local' }`)],
     ['./ops/log', moduleUrl(`export function opsLog() {}`)],
     ['./staging/canonical-redirect', moduleUrl(`export function canonicalRedirect() { return null }`)],
+    ['./staging/legacy-course-redirect', new URL('../staging/legacy-course-redirect.ts', import.meta.url).href],
     ['./landing/site', new URL('../landing/site.ts', import.meta.url).href],
     ['./landing/screening-config', new URL('../landing/screening-config.ts', import.meta.url).href],
     ['./landing/screening-access', accessUrl],

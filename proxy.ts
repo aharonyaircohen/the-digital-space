@@ -2,14 +2,17 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { appEnvironment } from './staging/environment'
 import { opsLog } from './ops/log'
 import { canonicalRedirect } from './staging/canonical-redirect'
+import { legacyCourseRedirect } from './staging/legacy-course-redirect'
 import { consentPath, isRegistrationOpen } from './landing/site'
 import { isScreeningEnabled, screeningPath } from './landing/screening-config'
 
-const gated = ['/admin/create-first-user', '/courses/dmama-haya', '/learn/preview']
+const gated = ['/admin/create-first-user', '/learn/preview']
 
 export async function proxy(request: NextRequest) {
   const redirect = canonicalRedirect(request.headers.get('host'), request.nextUrl)
   if (redirect) return redirect
+  const courseRedirect = legacyCourseRedirect(request.nextUrl)
+  if (courseRedirect) return courseRedirect
   if (/^\/(?:_next\/static|_next\/image|favicon\.ico)/.test(request.nextUrl.pathname)) return NextResponse.next()
 
   const id = crypto.randomUUID()

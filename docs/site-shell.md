@@ -8,6 +8,26 @@ The header theme control is a click-only popover: toggle click, click away and E
 
 `ops/qa/site-shell.cjs` runs from both fixed staging gate wrappers. Supply `BASE_URL` and `OUT_DIR`. The VPS CLI loads learner3 credentials into the environment from root-owned mode-0600 `/root/.secrets/staging-u3-email` and `/root/.secrets/staging-u3-password`; explicit `SHELL_TEST_USER_EMAIL` / `SHELL_TEST_USER_PASSWORD` environment overrides are supported. The staging identity must be learner3. Read the root-only password file into the environment; never put credentials in command arguments or logs. On VPS use `NODE_PATH=/srv/ops/qa/node_modules` and `PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers`.
 
-The bounded read-only crawler discovers public pages from the sitemap and page links, and learner lessons/surveys from reachable links. It tests geometry at 320/390/1280, activates header/menu/footer internal links at 390/1280 and verifies their destination and HTTP response. It blocks mutations, external browser traffic, and all course4 learner paths. Contact/external footer destinations are inventoried without activation because messaging schemes can compose messages; these are explicitly unverified in the report. Existing broken body links are reported separately without changing content. The JSON report records every visited page/link, shell failure, blocked write and excluded target. The test stops within nine minutes and fails on incomplete execution.
+The bounded read-only crawler discovers public pages from the sitemap and page links, and learner lessons/surveys from reachable links. It tests geometry at 320/390/1280, inventories and activates every header/menu/footer link occurrence on every page at 390/1280. Native Control-clicks open a destination tab, preserving the source page; the gate verifies the requested navigation, successful final response and shell, allows internal redirects and lesson-query canonicalization, then closes the tab. Learner links must remain authenticated. Only destination HTTP reads are cached per identity and complete URL; clicks are never reused. It blocks mutations, external browser traffic, and all course4 learner paths. Contact/external footer destinations are inventoried without activation because messaging schemes can compose messages; these are explicitly unverified in the report. Existing broken body links are reported separately without changing content. The JSON report records every visited page/link, shell failure, blocked write and excluded target. The test stops within nine minutes and fails on incomplete execution.
 
 A loopback-only disposable fixture is provided in `tests/shell-preview-fixture.ts`. It refuses nonlocal environments and nonempty databases. It never uses staging data.
+
+Legacy public preview links now target `/courses/masa-banishima`. The proxy returns
+308 to `/courses` for `/courses/dmama-haya` before environment gates, preserving query strings;
+private learner previews stay unchanged. Regression: `tests/legacy-course-redirect.test.mjs`
+and read-only staging check `BASE_URL=https://course-hub-private-preview.onrender.com node ops/qa/legacy-course-redirect.cjs`.
+
+
+The CLI runs eight bounded read-only browser shards concurrently (no builds).
+Each shard discovers the complete page graph but activates only its deterministic
+source-page/identity partition. The parent refuses a missing or failed shard,
+requires a capture for every discovered successful page, compares header geometry
+across shards and treats broken body links as failures. Each child retains the
+nine-minute limit; the fixed wrapper still has its ten-minute timeout. Per-shard
+and combined JSON evidence are retained in the output directory.
+
+Round 5 regression checks run the real header at 320/390/1280 in signed-out,
+signed-in and publicPreview states. Outside dismissal clicks the inert viewport
+corner, which cannot be covered by the theme popper; clicking near the top of
+main can hit the menu instead. Redirect activation tests cover 308s, lesson-query
+canonicalization, failed destinations and accidental learner login redirects.
