@@ -1,0 +1,409 @@
+# develop → main release package — HOLD / DO NOT RELEASE
+
+Prepared 16 December 2026 by Codex. This is a documentation package, not release authorization.
+Snapshot: `develop` **e064abe08b7c477868f86979492cbf46d17d7cc4**;
+`main` **3c5ba67de445d05bd372891af8a24e07f0fb18bd**.
+All comparisons below use those immutable commits. Recompute the package if either release candidate changes.
+
+**Aharon's single release approval is still required for main, production, the worker rollout,
+production CMS writes, and production configuration. No approval has been given here.**
+Merging to develop and deploying to staging are not publishing and need no extra approval
+when independent review is CLEAN and the gate passes. Main and prod still stop for approval.
+No merge to main, prod deployment/env edit, Brevo setting change or email send is part of this task.
+
+## Blocking prerequisites before requesting release approval
+
+- **Production CMS seed has no supported production runner.** `site/seed.ts:seedSite` explicitly
+  rejects production. A separately reviewed, approved production seed entrypoint is required;
+  it must migrate first, use the same authored content, preserve existing data, and prove
+  idempotency. Do not bypass the guard by lying about `APP_ENV`, call staging bootstrap in prod,
+  or deploy new pages with empty CMS tables. This doc PR implements no seed-code change.
+- **Restored-staging rehearsal did not run.** The read-only staging `pg_dump` connection failed.
+  The staging DB's IP allowlist is empty. No allowlist change was attempted; stop here for DB
+  access remediation by its owner. No successful dump, local restore, migration execution or
+  seed execution can be claimed. Log: `/root/kod-157/dryrun.log`.
+- **Sending-off requirement is not currently satisfied in production.** A read-only configuration
+  check found production sending would be enabled; staging sending is disabled. No setting was
+  changed and no worker was run. Aharon must approve resolving production's existing state before
+  any rollout. Keep sending disabled throughout an eventual approved rollout; enabling it is a
+  separate decision. Do not change Brevo configuration or any frozen template.
+- **Frozen Brevo campaign links are not verified.** GET of transactional templates returned zero;
+  the campaign GET failed. This does not prove that already sent or frozen campaign links are safe.
+  An authorized read-only export/audit of all frozen campaign links is required. Bare-origin links
+  are ambiguous now that `/` is home; do not silently rewrite them or claim journey equivalence.
+- Production migration ledger, backup/restore proof, future exact-SHA deploy/heartbeat and live
+  smoke have not been verified by this task. These are execution gates, not completed checks.
+
+## 1. PR inventory (196–269)
+
+GitHub PR merge SHAs were checked with `git merge-base --is-ancestor` against both snapshot refs.
+There are **70 merged PRs in develop and absent from main by ancestry** in this range.
+Grouping describes primary impact; several PRs span categories. Ops entries are included in the
+code comparison, but merging application code does not authorize installing VPS tools or changing
+backup, cleanup, cron, timers or QA installations on the VPS.
+
+### Learner-facing
+
+| PR | Change | Merge SHA |
+| --- | --- | --- |
+| [#196](https://github.com/aharonyaircohen/the-digital-space/pull/196) | Q3: editable learner display name on /account | `ce5636b30c29` |
+| [#200](https://github.com/aharonyaircohen/the-digital-space/pull/200) | refactor: centralize content visibility decisions | `0668cde7d18c` |
+| [#202](https://github.com/aharonyaircohen/the-digital-space/pull/202) | feat: allow enrolled learners to preview draft courses | `488bdba7e79e` |
+| [#204](https://github.com/aharonyaircohen/the-digital-space/pull/204) | refactor: tokenize marketing hero colors with no visual changes | `f9ccf337d963` |
+| [#205](https://github.com/aharonyaircohen/the-digital-space/pull/205) | refactor: tokenize evidence and results colors with no visual changes | `fb8c493db9c5` |
+| [#206](https://github.com/aharonyaircohen/the-digital-space/pull/206) | refactor: tokenize practice and shared paper colors with no visual changes | `c0469fc9edf7` |
+| [#207](https://github.com/aharonyaircohen/the-digital-space/pull/207) | refactor: tokenize journey and ribbon colors with no visual changes | `60024a358aaf` |
+| [#208](https://github.com/aharonyaircohen/the-digital-space/pull/208) | refactor: tokenize guide and FAQ colors with no visual changes | `fb4a3ffb8da2` |
+| [#209](https://github.com/aharonyaircohen/the-digital-space/pull/209) | refactor: tokenize details, share and footer colors with no visual changes | `eaa64a46eb57` |
+| [#210](https://github.com/aharonyaircohen/the-digital-space/pull/210) | refactor: tokenize remaining marketing colors with no visual changes | `ae4b62a48727` |
+| [#211](https://github.com/aharonyaircohen/the-digital-space/pull/211) | fix(qa): verify preview video with Origin and scoped progress | `50b4e8211aa3` |
+| [#212](https://github.com/aharonyaircohen/the-digital-space/pull/212) | refactor: tokenize learner artwork colors with no visual changes | `635942620e9e` |
+| [#213](https://github.com/aharonyaircohen/the-digital-space/pull/213) | refactor: tokenize learner control colors with no visual changes | `da82f3f40036` |
+| [#214](https://github.com/aharonyaircohen/the-digital-space/pull/214) | refactor: centralize learner MUI color tokens with no visual changes | `115f6463d60b` |
+| [#219](https://github.com/aharonyaircohen/the-digital-space/pull/219) | fix(learner): handle unavailable resume thumbnails | `3c86fa06c02b` |
+| [#221](https://github.com/aharonyaircohen/the-digital-space/pull/221) | CHI-9: share unsubscribe and inline email color tokens | `c84bac5609eb` |
+| [#228](https://github.com/aharonyaircohen/the-digital-space/pull/228) | style: tune shared dark shell with fixed light token roles | `fd36bc300351` |
+| [#239](https://github.com/aharonyaircohen/the-digital-space/pull/239) | test(qa): cover theme toggle acceptance in staging runner | `914a9ba83157` |
+| [#241](https://github.com/aharonyaircohen/the-digital-space/pull/241) | Back-merge open Google registration hotfix into develop | `f219037752cd` |
+| [#248](https://github.com/aharonyaircohen/the-digital-space/pull/248) | test: cover S8 interest page gates and optional consent | `1c25a20be894` |
+| [#250](https://github.com/aharonyaircohen/the-digital-space/pull/250) | fix: use course title for interest page metadata (KOD-143) | `67dddb999992` |
+| [#257](https://github.com/aharonyaircohen/the-digital-space/pull/257) | feat(staging): hidden chronic dehydration course with lesson 1 only | `d92a6c12ca6d` |
+| [#258](https://github.com/aharonyaircohen/the-digital-space/pull/258) | fix(staging): render lesson 1 using existing rich text | `5e0ae6125db2` |
+| [#259](https://github.com/aharonyaircohen/the-digital-space/pull/259) | Fix lesson dark theme and enforce content theme QA gate | `e8d088ab9b2b` |
+| [#261](https://github.com/aharonyaircohen/the-digital-space/pull/261) | fix: preserve selected video lesson contrast in dark mode | `e5324dd0f954` |
+| [#263](https://github.com/aharonyaircohen/the-digital-space/pull/263) | Add portal home, site navigation and manual water system | `60fdf8f7790e` |
+| [#264](https://github.com/aharonyaircohen/the-digital-space/pull/264) | feat(cms): versioned public site foundation | `6a55c6ab67d0` |
+| [#265](https://github.com/aharonyaircohen/the-digital-space/pull/265) | Build CMS-managed home, water and catalog pages | `d5a85384390a` |
+| [#267](https://github.com/aharonyaircohen/the-digital-space/pull/267) | Complete public Course catalog with independent display controls | `cfa14db62df4` |
+| [#268](https://github.com/aharonyaircohen/the-digital-space/pull/268) | Make the manual system article editable with CMS draft and publish | `a56e8d5dbb97` |
+| [#269](https://github.com/aharonyaircohen/the-digital-space/pull/269) | Move journey body into CMS verbatim | `e064abe08b7c` |
+
+### Admin
+
+| PR | Change | Merge SHA |
+| --- | --- | --- |
+| [#216](https://github.com/aharonyaircohen/the-digital-space/pull/216) | fix(admin): contain course overview at mobile widths | `66e3041b9d91` |
+| [#220](https://github.com/aharonyaircohen/the-digital-space/pull/220) | CHI-9: migrate custom admin colors to scoped tokens | `8738c107206f` |
+| [#229](https://github.com/aharonyaircohen/the-digital-space/pull/229) | style: define readable dark admin token roles | `3d911a6897e3` |
+| [#231](https://github.com/aharonyaircohen/the-digital-space/pull/231) | Fix admin create and unauthorized-page target sizing | `fd7f428734b4` |
+| [#251](https://github.com/aharonyaircohen/the-digital-space/pull/251) | Hold closing survey emails and explain missing-recording holds (r3) | `dda7538b0b8d` |
+| [#254](https://github.com/aharonyaircohen/the-digital-space/pull/254) | Show held preview reason and gate eight admin warning captures | `aef70eb0b584` |
+
+### Ops / QA
+
+| PR | Change | Merge SHA |
+| --- | --- | --- |
+| [#197](https://github.com/aharonyaircohen/the-digital-space/pull/197) | test(qa): add CHI-9 light/dark visual baseline at 390 and 1280 | `01a6d5f83f2a` |
+| [#198](https://github.com/aharonyaircohen/the-digital-space/pull/198) | fix(qa): mask name regions before persisting CHI-9 captures | `22a93ce8be5c` |
+| [#199](https://github.com/aharonyaircohen/the-digital-space/pull/199) | test(qa): exclude host-gated previews from CHI-9 staging matrix | `c90d65cd8825` |
+| [#201](https://github.com/aharonyaircohen/the-digital-space/pull/201) | fix(qa): wait for visual capture readiness | `ef98499fd139` |
+| [#215](https://github.com/aharonyaircohen/the-digital-space/pull/215) | qa: add mandatory admin dashboard visual matrix cells | `d480604b9965` |
+| [#217](https://github.com/aharonyaircohen/the-digital-space/pull/217) | fix(qa): stabilize capture raster across repaints | `9989a51968a9` |
+| [#218](https://github.com/aharonyaircohen/the-digital-space/pull/218) | fix(qa): sanitize runtime logs and reports | `7dc59aeb3194` |
+| [#222](https://github.com/aharonyaircohen/the-digital-space/pull/222) | fix(ops): preserve OpenCode patches across writer stops | `d53fb486c1b3` |
+| [#223](https://github.com/aharonyaircohen/the-digital-space/pull/223) | fix(ops): provision verified ripgrep for the OpenCode sandbox | `6a0b89d22b8f` |
+| [#224](https://github.com/aharonyaircohen/the-digital-space/pull/224) | fix(ops): share probed free-model writer profiles and safe installation | `0146332147ab` |
+| [#225](https://github.com/aharonyaircohen/the-digital-space/pull/225) | test(ops): cover writer profile policy invariants | `d424bbcc7d44` |
+| [#226](https://github.com/aharonyaircohen/the-digital-space/pull/226) | test(qa): verify existing saved resume cards and landings | `f8ffcb83c8bd` |
+| [#227](https://github.com/aharonyaircohen/the-digital-space/pull/227) | fix(writer): pass Mac prompt text and exclude alpha models | `06d2a8018551` |
+| [#230](https://github.com/aharonyaircohen/the-digital-space/pull/230) | Add writer fallback handoff for Box and Mac | `17796eedc73d` |
+| [#232](https://github.com/aharonyaircohen/the-digital-space/pull/232) | Retry writer capacity failures and preserve guarded attempt patches | `f08a2b7ae8f9` |
+| [#233](https://github.com/aharonyaircohen/the-digital-space/pull/233) | Isolate wrapper TMPDIR and clean owned scratch at job exit | `a35bc3b9effd` |
+| [#234](https://github.com/aharonyaircohen/the-digital-space/pull/234) | ops(qa): gate staging CHI-9 visuals and axe after deployment | `3ef1b4483eb0` |
+| [#235](https://github.com/aharonyaircohen/the-digital-space/pull/235) | fix(qa): verify dedicated learner identity and label axe observations | `543a6411dc9c` |
+| [#236](https://github.com/aharonyaircohen/the-digital-space/pull/236) | fix(ops): safe automatic VPS backup disk hygiene (KOD-96) | `9aec68ea0a22` |
+| [#237](https://github.com/aharonyaircohen/the-digital-space/pull/237) | QA: explicit learner-6 baseline capture and controlled policy rebind | `3d0166bb3915` |
+| [#238](https://github.com/aharonyaircohen/the-digital-space/pull/238) | docs(qa): replace backup instructions with rollback records | `df2508ebcd15` |
+| [#242](https://github.com/aharonyaircohen/the-digital-space/pull/242) | docs(qa): human E2E steps for the live Google test and test coupon (KOD-135) | `2851e534172b` |
+| [#243](https://github.com/aharonyaircohen/the-digital-space/pull/243) | Fix disk-cleanup descriptor exhaustion during tree traversal | `761f26aef5d4` |
+| [#244](https://github.com/aharonyaircohen/the-digital-space/pull/244) | test: cover staging Google registration in the QA gate | `00b62eb02493` |
+| [#245](https://github.com/aharonyaircohen/the-digital-space/pull/245) | Tighten disk-cleanup branch and ignored-data policy with target counts | `72e2cfbe9f60` |
+| [#246](https://github.com/aharonyaircohen/the-digital-space/pull/246) | Verify mocked staging registration via HTTP and welcome delivery in CI | `b848d497f073` |
+| [#252](https://github.com/aharonyaircohen/the-digital-space/pull/252) | Allow configured test domains in the final email audit | `1298bd169f39` |
+| [#253](https://github.com/aharonyaircohen/the-digital-space/pull/253) | fix(fin-email-audit): ignore numeric package versions and bare noreply suffixes | `0c0172a0dfef` |
+| [#255](https://github.com/aharonyaircohen/the-digital-space/pull/255) | fix(ops): reliable Codex task wrappers and private temp regressions | `ca0d3fd891b3` |
+| [#256](https://github.com/aharonyaircohen/the-digital-space/pull/256) | fix(backup): fast preflight and actual invocation outcomes | `1fa86a73e42b` |
+| [#260](https://github.com/aharonyaircohen/the-digital-space/pull/260) | fix(qa): preserve avatar appearance in theme evidence | `4f7ce81783b7` |
+| [#262](https://github.com/aharonyaircohen/the-digital-space/pull/262) | fix(ops): keep reporting channel alive during backup quiescence | `316a729735c6` |
+| [#266](https://github.com/aharonyaircohen/the-digital-space/pull/266) | Fix CMS menu selectors in staging browser gate | `c1d84f58c3b7` |
+
+Excluded explicitly: #240 is on main, with its back-merge represented by #241 below;
+#249 was closed unmerged; #203 and #247 are not PRs (PR API returned 404).
+No other number in 196–269 is omitted.
+
+## 2. Backup first, then forward migrations
+
+**Future approved production procedure only — none of these commands was run on production.**
+Use an operator shell with secrets injected securely, shell tracing disabled, PostgreSQL 16 tools
+matching the production server, and no credentials in arguments, terminal output or artifacts.
+Bound every command by the release wrapper; cap Node with `NODE_OPTIONS=--max-old-space-size=1536`;
+run one build/deploy at a time. Never start a backup job that prunes existing backups as part of this
+package: `npm run backup:create` invokes retention and is not the non-pruning backup below.
+
+Before migration, record the old web and outbox SHAs, current migration names/batches and protected
+record counts/hashes privately. Confirm sending is disabled on web and worker. Obtain an approved
+write-quiescence window so a database restore has an agreed recovery point; do not modify cron or
+stop any protected service without that explicit approval.
+
+1. Create a new restricted backup directory, e.g.
+   `/root/tdspace-release-backups/<approved-release-sha>/` (0700), outside the ephemeral task cleanup.
+   In an approved production shell, supply libpq's `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`,
+   `PGPASSWORD`, `PGSSLMODE` via a protected credential mechanism; never echo them. Run:
+
+   ```sh
+   umask 077
+   timeout 300 pg_dump --format=custom --no-owner --no-acl \
+     --file=/root/tdspace-release-backups/<approved-release-sha>/database.dump
+   timeout 60 pg_restore --list \
+     /root/tdspace-release-backups/<approved-release-sha>/database.dump \
+     > /root/tdspace-release-backups/<approved-release-sha>/database.toc
+   sha256sum /root/tdspace-release-backups/<approved-release-sha>/database.dump \
+     > /root/tdspace-release-backups/<approved-release-sha>/database.dump.sha256
+   ```
+
+   Require pg_dump exit 0, nonempty dump/TOC and a matching checksum. The checksum and TOC alone
+   do not prove recoverability. Retain the dump through acceptance/rollback windows; copy it to an
+   **approved private off-host backup destination** and verify its checksum there before proceeding.
+   The off-host destination/retention owner must be identified at approval; none was selected here.
+2. Restore the dump into an owned, isolated PostgreSQL 16 database with
+   `pg_restore --exit-on-error --no-owner --no-acl --dbname=<isolated-db> <dump>` using local-only
+   credentials. Compare migration ledger and users/courses/enrollments counts to the snapshot,
+   check constraints, and verify CMS and protected-record invariants. No live DB is a restore target.
+   Record the dump checksum, restored counts, target identity, exit statuses and verification time.
+   Fail the gate on any mismatch. Cleanup only the rehearsal's own inode-verified files/database.
+3. Query the actual production `payload_migrations` read-only. Require no dev-push batch `-1`,
+   and no unknown/drifted migrations. Determine pending entries by ledger membership in
+   `migrations/index.ts` order; never replay an applied migration or infer the DB ledger from Git.
+4. From the approved release SHA, run `timeout 360 npm run migrate` with production secrets injected.
+   Render's web `preDeployCommand` already runs `npm run migrate`; coordinate a single successful
+   migration phase before serving new code, rather than concurrent shell/predeploy runs.
+   Compare the resulting ledger to the complete committed list, then run the approved seed before
+   opening public new-page traffic. Any migration or seed failure stops the rollout.
+
+The five migration entries added since main, in their actual registry order, are:
+
+| Order | Migration | Effect |
+| --- | --- | --- |
+| 1 | `20261208_160000_preview_drafts_permission` | Default-false learner preview permission and survey preview provenance; replaces survey-lock function. |
+| 2 | `20261215_190000_site_foundation` | Versioned site pages, menus and systems, enums and document relationships. |
+| 3 | `20261215_200000_course_catalog` | Independent Course catalog metadata, including version fields. |
+| 4 | `20261215_210000_system_article` | CMS system article body and version body. |
+| 5 | `20261215_220000_journey_copy` | Versioned journey copy collection, enums and document relationships. |
+
+If production is behind main, its older pending entries must run first. The full authoritative order
+is `migrations/index.ts`; do not execute only these five against an unknown production ledger.
+Migrations are ledger-managed forward steps, not generally SQL-idempotent standalone scripts.
+
+### Staging dump dry-run evidence
+
+The staging source was `course-hub-private-preview-db`, PostgreSQL 17. The only attempted database
+operation was `pg_dump` with PG17 tools, a custom dump, default read-only transactions, bounded
+connect/statement/lock timeouts and secrets passed through a protected env file. Connection failed
+(exit 1). The source was not modified. No local PostgreSQL DB was created; no migrations or seeds ran.
+The partial dump and private connection files created by this run were removed only after matching
+recorded device/inode; the owned stopped client container was removed after matching its recorded ID.
+Do not treat a fresh empty-DB proof or previous job's staging tests as this missing rehearsal.
+
+Once source access is authorized without an allowlist edit by this task, repeat in a new bounded job:
+PG17 dump → owned local PG17 cluster wholly under that job directory → restore → record ledger and
+protected-data hashes → forward migrations in registry order → `seedSite(payload, true)` under
+explicit owned-loopback mode → verify → repeat seed and prove no changes → drop only that job's DB
+and inode-verified dump. A fully migrated staging snapshot may have zero pending migrations: report
+that explicitly; it does not exercise applying those five against main's older schema. A separate
+representative main-ledger restore rehearsal is needed for that stronger claim.
+
+## 3. Production variables and services (names only)
+
+There are **no newly introduced names** in `.env.example` or `render.production.yaml` relative to
+main. Read-only web env-name comparison also found no new production-required application names;
+only staging/test names differ. This is not proof of correct values, worker parity or external service
+readiness. Do not copy staging flags, capture transport, synthetic credentials or media paths into prod.
+
+Review existing names on the service that reads them, without copying values into this doc:
+
+| Service | Names / requirement |
+| --- | --- |
+| `tdspace` web | `NODE_VERSION`, `NODE_ENV`, `NEXT_TELEMETRY_DISABLED`, `APP_ENV`, `DATABASE_URL`, `PAYLOAD_SECRET`, `SERVER_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `WEBHOOK_SECRET`, `HEALTH_TOKEN`, `BREVO_WEBHOOK_TOKEN`, `SENTRY_DSN`; plus shared config below. |
+| `tdspace-outbox` | Existing cron worker, not a newly invented service. `NODE_VERSION`, `NODE_ENV`, `APP_ENV`, `DATABASE_URL`, `SERVER_URL`, `WEBHOOK_SECRET`, `SENTRY_DSN`; plus shared config below. Deploy manually to the same approved main SHA **after** web migration success. #251 changes `emails/worker.ts`; deploying only the web does not roll out those holds to the worker. **This rollout still needs Aharon's approval.** |
+| Shared web + worker | `GROW_ENABLED`, `GROW_API_BASE`, `GROW_PAGE_CODE`, `GROW_USER_ID`, `EMAIL_SENDING_ENABLED`, `EMAIL_PROVIDER`, `EMAIL_LINK_SECRET`, `EMAIL_ALLOWLIST`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`, `BREVO_API_KEY`, `BREVO_SYNC_ENABLED`, `BREVO_EVENT_LISTS`. Preserve approved Grow behavior; do not enable sending or Brevo sync as part of code rollout. |
+| `tdspace-db` | Existing production PostgreSQL service, version 16. No service creation or IP allowlist edit is authorized here. |
+| `tdspace-postgres-backup` | Existing backup cron; `APP_ENV`, `DATABASE_URL`, `SENTRY_DSN`, `BACKUP_R2_ACCOUNT_ID`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_PREFIX`. Do not change its job, schedule, timer, service or retention settings. |
+
+Dashboard-managed configuration remains `sync: false` in the Blueprint. Do not sync a staging
+Blueprint into the production workspace. Both production web and worker were observed as manually
+deployed from main with autodeploy off; that observation is not permission to deploy either.
+After an approved worker rollout, require a fresh heartbeat and authenticated `/api/health/deep` 200,
+with the intended sending-disabled state; no manual worker run in this task.
+
+## 4. Initial CMS content — must precede public cutover
+
+Single source: `site/seed.ts:seedSite`, which calls `site/journey.ts:seedJourney` first.
+Current supported invocation is staging startup: `staging/start-render.sh` runs migrations, then
+`staging/bootstrap.ts` calls `seedSite(payload)`. The bootstrap also provisions synthetic staging
+users/courses and **must never run in production**. For an owned-loopback rehearsal, initialize
+Payload with schema push disabled, `disableOnInit: true`, then call `seedSite(payload, true)`;
+never point a local-proof config at a remote DB. There is no production CLI/npm script for this seed.
+Do not run `pilot:seed`, email seed, survey seed, or hidden-course fixtures to populate public pages.
+
+| Destination / object | Source and creation | Repeat behavior |
+| --- | --- | --- |
+| `/courses/masa-banishima` journey | `seedJourney` creates published `site-journeys` slug `masa-banishima`; copy from `content/journey-copy.json` plus the existing price label. | Idempotent by slug; preserves an existing journey, including drafts/editor changes. |
+| `/` | `homeSeed`, published `site-pages` path `/`. | Create if absent; only fills a missing catalog CTA on an existing published home explore section; skips pending drafts. |
+| `/water` | `waterSeed`, published `site-pages` path `/water`. | Create if absent; preserves existing record/editor work. |
+| `/courses` | `catalogSeed`, published `site-pages` path `/courses`; catalog metadata on draft Course slugs `site-catalog-masa` and `site-catalog-water`. | Create if absent by path/slug; independent `catalog.display` markets these offerings without publishing lessons. |
+| Navigation/footer | `menuSeeds`, published `site-menus` keys `primary`, `footer`. | Create if absent; append only a missing `/courses` link on an existing published menu; skip pending drafts. |
+| `/systems/manual-ro-vortex` | `systemSeeds`, published `site-systems` slug `manual-ro-vortex`; `content/manual-ro-vortex.json`. | Create if absent; fills missing article only on an existing published record; skips pending drafts. |
+
+**Idempotent: yes for a completed sequential run**, with the narrowly scoped fill-ins above; no
+concurrent seed runs. No assumption that existing drafts are published or malformed/empty documents
+are repaired: inspect published content explicitly and stop if any required page is empty/404.
+Run the seed twice in isolation, compare all affected records/version counts and protected-data hashes,
+and verify the second run writes nothing. Existing course/user/enrollment rows must remain unchanged.
+**Course 4 remains a hidden draft; never publish it, enroll anyone, change its lessons or expose
+`/learn/4` links.** The CMS seed creates no lessons and changes no existing course rows.
+This package neither seeds nor publishes course 4 in prod.
+
+Production readiness requires a reviewed production runner and approved content plan resolving the
+production guard. After it runs, verify nonempty published home, catalog (both complete marketing
+entries), water, journey copy, menus and manual; render each page at 390 and 1280, both themes, with
+no serious/critical axe findings or overflow. A seed's exit status alone is insufficient.
+
+## 5. Hotfix #240 back-merge — already present
+
+Main hotfix [#240](https://github.com/aharonyaircohen/the-digital-space/pull/240),
+`3c5ba67de445d05bd372891af8a24e07f0fb18bd`, was back-merged as its own small develop PR
+[#241](https://github.com/aharonyaircohen/the-digital-space/pull/241),
+`f219037752cd3533f4a9fadca6b7a913c466f4eb`, merged 12 December at 21:28:28 UTC.
+The #240 SHA is not an ancestor of develop because the back-merge was squashed; #241 is an
+ancestor. No duplicate back-merge PR is needed. Historical independent review is not re-attested
+by this document; this task rechecks the actual diff and current tests.
+
+Exact current snapshot diff for all 12 paths touched by #240 (`git diff main develop -- <path>`):
+
+| Path | Current status |
+| --- | --- |
+| `app/(landing)/courses/masa-banishima/consent/page.tsx` | Byte-identical. |
+| `auth/google-handlers.ts` | Byte-identical, including registration destination/routing. |
+| `auth/learner-identity.ts` | Byte-identical, including guarded new identity creation. |
+| `docs/runbooks/registration-switch.md` | Byte-identical. |
+| `tests/google-flow.test.mjs` | Byte-identical. |
+| `auth/google-config.ts` | Diff +14/−7: adds guarded staging QA client fallback; retains consent return allowlist. |
+| `auth/google-store.ts` | Diff +12/−6: shared visibility SQL, published-only `systemViewer` routing, name projection and explicit imports; retains locked identity creation and transactional binding. |
+| `tests/google-db-proof.mjs` | Diff +13/−0: adds visibility/preview DB proofs. |
+| `tests/google-registration-db.ts` | Diff +122/−0: captured welcome, preview/published routing and QA identity proofs. |
+| `tests/google-registration.test.mjs` | Diff +140/−0: staging QA seam and routing regressions. |
+| `tests/qa_google_registration_runner.mjs` | Diff +12/−46: delegates to shared HTTP registration lifecycle. |
+| `tests/registration-switch.test.mjs` | Diff +8/−6: tests request-time CMS journey body. |
+
+At #241 itself, eight of the twelve files were byte-identical to #240; the four differences were
+`auth/google-store.ts` and the three DB/registration test files, accommodating develop's existing
+visibility work. Current seven differing files above are expected develop changes, not a missing
+hotfix. Verify both login-first and course-first entry, registration-open/closed behavior, identity
+reuse and published-only routing on an isolated fixture; no real registration, coupon or OAuth
+submission is authorized against staging/production by this package.
+
+## 6. Smoke checklist — read-only remote checks
+
+This is the release smoke list, not a claim that the full list ran in this task. Use GET/HEAD and
+read-only browser navigation on remote environments. Do not submit forms, login/OAuth attempts,
+progress, surveys, coupons, unsubscribe POST, test sends or email-copy actions. Inspect forms and
+URLs without submitting. Run mutation proofs only on owned synthetic loopback fixtures.
+
+### Eight old routes (preserve known status, redirect, content and links)
+
+1. `/courses/masa-banishima`
+2. `/courses/masa-banishima/consent`
+3. `/courses/masa-banishima/screening`
+4. `/courses/masa-banishima/screening/stop`
+5. `/courses/masa-banishima/welcome`
+6. `/login`
+7. `/courses/dmama-haya`
+8. `/learn`
+
+Compare logged-out destinations/statuses to the approved eight-route baseline. Auth-gated routes
+may redirect; 200 for every route is not the criterion. Use existing sessions for authorized read
+checks, with masked evidence. Preserve query parameters and intended return destinations.
+
+### New/changed public routes and newly added endpoints
+
+| Route | Required check |
+| --- | --- |
+| `/` | Nonempty published home, catalog/journey/water/system links, menus/footer, signup labels; GET only. |
+| `/courses` | Nonempty published catalog heading and two complete marketing offerings; course 4 absent. Implemented by the CMS catch-all, not a static page file. |
+| `/water` | Nonempty published content and `#water-updates` anchor; no live submission. |
+| `/systems` | Published listing and correct manual destination. |
+| `/systems/manual-ro-vortex` | Nonempty complete manual, headings/anchors, original content and download/link targets. |
+| `/[...sitePath]` | Every published CMS path resolves, drafts/nonexistent paths return 404; reserved auth/API/admin/learner paths remain owned by explicit routes. Enumerate actual published paths after the approved seed. |
+| `/site/updates` | New POST handler: GET must reject the method; inspect form action/consent/error UI. Validate POST/rate-limit evidence only in isolation. |
+| `/account/name` | New POST handler: GET must reject the method; existing-session account name read/prefill, authorization/CSRF checks in isolation. |
+| `/account`, `/learn/<courseId>`, `/learn/<courseId>/<lessonId>`, `/learn/<courseId>/survey` | Existing authenticated routes changed by this package: name, resume, theme and preview/ACL checks with approved read-only fixtures. No `/learn/4` links. |
+| `/sitemap.xml`, `/robots.txt` | Published URLs/canonicals, production indexing versus staging noindex, no draft/hidden-course leaks. |
+| `/admin`, `/admin/students`, `/admin/email-preview` and site collections | Existing-session read-only rendering at 390/1280; no publish/save/send actions. Held-email warnings and closing-survey holds visible. |
+| `/api/health`, `/api/health/deep` | Health and authenticated deep health; redact token, require database/migrations/heartbeat healthy. |
+
+The six added route files since main are the water/systems/manual pages, CMS catch-all,
+`/site/updates` and `/account/name`; `/` is changed in place. `/courses` is a new seeded CMS path.
+Keep host-gated synthetic previews inaccessible in prod.
+
+### Every course-email link, including frozen Brevo links
+
+Use the existing **GET** `/admin/api/email-course-preview` / `/admin/email-preview` with an existing
+admin session, every course/template (including drafts and held entries), and the approved production
+origin. This renderer has no provider/write path. Extract every href from HTML and every URL from
+plain text/body/CTA; compare to the actual stored CMS templates, not only the checked-in seed.
+Persist only template keys and sanitized URL targets/statuses, never recipients, signed tokens or
+raw message bodies. The complete live CMS template inventory remains not verified here.
+
+| Checked-in source link coverage | Destination / check |
+| --- | --- |
+| `welcome` CTA; `day-1` through `day-7` CTAs | `{{courseUrl}}` → `/learn/<courseId>`; login return path preserved, correct course, enrollment ACL enforced. |
+| `opening-survey`, `closing-survey` CTAs | `{{courseUrl}}/survey`; correct learner/course/stage, no submission; closing template remains held as required by #251. |
+| `reminder-1` through `reminder-7` | No CTA in checked-in seed; still inspect rendered footer and any CMS edits. |
+| Welcome body WhatsApp URL | Exact frozen `introWhatsAppUrl` in `landing/site.ts`; confirm target matches without joining or messaging. Zoom is provided in the group, not a generated email URL. |
+| Every template footer; Brevo List-Unsubscribe headers | `/emails/unsubscribe?u=<masked>&c=<courseId>&t=<masked>`; GET confirms only, POST changes state and must never be invoked. Use unsigned/synthetic previews; do not disclose real signed URLs. |
+| Links present in stored CMS template body/CTA or Brevo HTML/text | Enumerate all separately; do not assume seed coverage implies live coverage. External invite/tracking/one-click URLs require read-only inspection; do not follow links that may unsubscribe, register or send on GET. |
+
+Known frozen root aliases, from `site/legacy.ts`:
+`/#top`, `/#main`, `/#title`, `/#journey-title`, `/#practice-title`, `/#guide-title`,
+`/#intro-title`, `/#research-title`, `/#results-title`, `/#faq-title`, `/#details-title`,
+`/#share-title`, `/#journey`, `/#practice`, `/#intro-evening`, `/#research`,
+`/#previous-results`, `/#previous-immediate`, `/#previous-challenge`, `/#faq`, `/#details`.
+Browser-check that every alias retains its query/UTM and fragment while reaching
+`/courses/masa-banishima`. Fragments are not sent to the server; verify the client bridge, not an
+imaginary HTTP redirect. Bare `/` (including UTM-only URLs) remains home and cannot identify an old
+journey intent: any frozen email that expects the journey from a bare origin is an explicit blocker.
+
+Read-only Brevo API audit in this task: transactional templates returned zero, campaign read failed.
+Frozen campaign exports, historical sent-message URLs, tracking redirects and account completeness
+are therefore **not verified**. Do not change campaign HTML, template status, automation, sender,
+webhook, DNS, tracking or any Brevo setting to resolve this audit. Get owner-authorized read-only
+exports, enumerate every link, then record intended/final destinations and anchor results before
+release approval. No test email is needed or authorized.
+
+Existing read-only runners: `ops/qa/portal-navigation.cjs`, `site-content.cjs`,
+`course-catalog.cjs`, `journey-cms.cjs`. Use their committed versions and required baseline files;
+do not install/replace VPS QA files in this task. Review output and screenshots at 390/1280 in light
+and dark, RTL, no overflow, decoded images, navigation and zero serious/critical axe findings.
+The broad post-deploy runner includes mutation checks, so it is not implicitly authorized for this
+read-only investigation.
+
+## 7. Rollback and final authorization record
+
+Before approval, name the operator, old/new immutable web and worker SHAs, verified backup path and
+checksum/off-host copy, seed runner/version and created/changed CMS IDs, env-name checklist,
+migration ledger, smoke evidence, sending-disabled verification and write-quiescence/recovery point.
+Resolve every blocking prerequisite above. Aharon then gives one explicit approval for that concrete
+package; any sending enablement, Brevo edits or unapproved data deletion remains a separate stop.
+
+| Layer | Rollback procedure after explicit owner approval |
+| --- | --- |
+| Code | If schema-compatible, manually redeploy the recorded pre-release web SHA and the recorded worker SHA, one at a time, cache option `do_not_clear`, sending kept disabled. Verify health, heartbeat and old route behavior. Keep the candidate and logs for diagnosis; no force push/reset of shared branches. |
+| Migrations | Prefer retaining additive tables/columns while rolling back compatible code. Never run blanket `migrate:down`: these downs drop CMS/version tables, catalog fields and preview provenance and replace a survey-lock function. If incompatible, stop traffic/writes only under the approved incident plan; restore the verified pre-release dump to a separately approved replacement DB, verify it, then explicitly approve switching the connection. A full restore loses post-backup writes; reconcile them first. No destructive DB command is pre-authorized by this document. |
+| CMS seed | Restore affected documents from CMS version history or the recorded before-images under explicit approval. Seed rollback is not a generic delete: the seed may create pages/menus/catalog entries and fill existing CTA/article/menu gaps. Preserve editor changes; retain unused additive rows/mark hidden only with approval. Never delete existing courses/users/enrollments or touch course 4. Do not use a whole-DB restore solely to remove new marketing pages. |
+| Env/services | Record previous configuration securely by name/version reference, never in this doc. Revert only explicitly approved changed names; keep sending disabled and preserve Brevo settings and existing Grow behavior. Worker/code rollback uses the existing service; do not delete services, change cron, backup jobs, timers, allowlists or retention. Any production env switch still requires Aharon's approval. |
+
+Task evidence lives in `/root/kod-157`: snapshot/tree and PR-membership inventory, hotfix diff,
+read-only names/safety/link audit, `dryrun.log`, independent review, CI/gate and final report.
+The documentation may be independently CLEAN while production remains HOLD. No passage here
+asserts that the blocked migration/seed rehearsal, production backup, frozen-link audit or release
+execution has passed.
