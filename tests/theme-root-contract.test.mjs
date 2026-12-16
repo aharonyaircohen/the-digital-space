@@ -62,14 +62,14 @@ function painted(browser) {
 test('non-landing learner root prepaints with the real ThemeInitScript in head before body', () => {
   const layout = source('app/(learner)/layout.tsx')
   assert.match(layout, /import \{ ThemeInitScript \} from '\.\.\/_theme\/theme-init-script'/)
-  assert.match(layout, /<head>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/)
+  assert.match(layout, /<head>\s*<BuildShaMeta \/>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/)
   assert.doesNotMatch(layout, /InitColorSchemeScript|themeModeStorageKey|previewEnabled/)
 })
 
 test('landing root prepaints with the real ThemeInitScript in head before body', () => {
   const layout = source('app/(landing)/layout.tsx')
   assert.match(layout, /import \{ ThemeInitScript \} from '\.\.\/_theme\/theme-init-script'/)
-  assert.match(layout, /<head>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/)
+  assert.match(layout, /<head>\s*<BuildShaMeta \/>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/)
   assert.doesNotMatch(layout, /InitColorSchemeScript|themeModeStorageKey|previewEnabled/)
 })
 
@@ -78,7 +78,7 @@ test('global roots own full html and prepaint in head before body', () => {
     const page = source(file)
     assert.match(page, /import \{ ThemeInitScript \} from '\.\/_theme\/theme-init-script'/, `${file} imports ThemeInitScript`)
     assert.match(page, /<html lang="he" dir="rtl" suppressHydrationWarning>/, `${file} keeps html lang/dir/suppressHydrationWarning`)
-    assert.match(page, /<head>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/, `${file} places prepaint in head before body`)
+    assert.match(page, /<head>\s*<BuildShaMeta \/>\s*<ThemeInitScript \/>\s*<\/head>\s*<body>/, `${file} places prepaint in head before body`)
     assert.doesNotMatch(page, /InitColorSchemeScript|themeModeStorageKey/, `${file} must not use the old MUI init script`)
   }
   const notFound = source('app/global-not-found.tsx')

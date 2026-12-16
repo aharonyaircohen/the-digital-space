@@ -1079,3 +1079,11 @@ inside an owned staging lock. Use `PHASE=before` for the legacy screenshots.
 At 390/1280 it checks shell landmarks and overflow, ordered CMS sections, decoded
 images, and real native clicks to the manual guide, water and courses. Writes and
 external navigation are blocked. Run the existing all-pages site-shell crawl too.
+
+Article table regression (no database, writes, or external traffic):
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/article-tables.browser.test.cjs`.
+It renders all 29 immutable articles through the production sanitizer and CSS at
+320/390/1280 in light/dark, checks page and reading-column overflow, cell readability,
+local table scroll containers, keyboard scrolling, and the shared build meta marker.
+Optional `ARTICLE_TABLE_SHOTS=/absolute/path` captures table articles at 390/1280.
+CI runs this fixture independently of the application smoke build.

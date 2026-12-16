@@ -7,9 +7,14 @@
 .article-list img{width:100%;height:220px;object-fit:cover;border-radius:1rem}
 .article-list h2{font-size:1.35rem;line-height:1.5}
 .article-hero{display:block;width:100%;height:auto;max-height:36rem;object-fit:contain;margin-block:2rem}
-.article-body{line-height:1.9;overflow-wrap:anywhere;max-width:65rem;margin-inline:auto;overflow-x:auto}
+.article-body{line-height:1.9;overflow-wrap:anywhere;max-width:65rem;margin-inline:auto;min-width:0}
 .article-body img{max-width:100%;height:auto}
-.article-body table{border-collapse:collapse;display:block;max-width:100%;overflow-x:auto}
-.article-body td,.article-body th{border:1px solid var(--line);padding:.6rem}
+/* Keep the reading column still; only each table scrolls, including in RTL. */
+.article-body figure:has(> .article-table-scroll){margin-inline:0}
+.article-table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;margin-block:1.5rem;border:1px solid var(--line);border-radius:1rem;background:var(--night-2)}
+.article-body table{border-collapse:collapse;width:max-content;min-width:100%;overflow-wrap:normal;word-break:normal}
+.article-body th{background:var(--night);text-align:start;font-weight:700}
+.article-body tbody tr:nth-child(even){background:var(--night)}
+.article-body td,.article-body th{border:1px solid var(--line);padding:.85rem 1rem;min-width:9rem;max-width:24rem;vertical-align:top}
 .article-body a{text-decoration:underline}
 .article-body h1,.article-body h2,.article-body h3,.article-body h4{line-height:1.5}
