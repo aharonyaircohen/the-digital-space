@@ -7,7 +7,7 @@ const { captureReadyInPage, waitForCaptureReady } = require('../ops/qa/visual-ba
 
 function control({ type = 'button', attrs = {}, disabled = false, hidden = false, classes = [] } = {}) {
   return {
-    type,
+    type, disabled,
     getAttribute: (key) => attrs[key] ?? null,
     hasAttribute: (key) => key in attrs,
     getClientRects: () => hidden ? [] : [{}],
@@ -20,6 +20,7 @@ function ready({ theme = 'light', attrs = { 'data-light': '' }, fonts = 'loaded'
   const document = {
     documentElement: { hasAttribute: (key) => key in attrs, getAttribute: (key) => attrs[key] ?? null },
     fonts: { status: fonts },
+    querySelector: () => controls.find(el => el.getAttribute('aria-label') === 'ערכת צבעים' && el.getAttribute('aria-haspopup') === 'menu') || null,
     querySelectorAll: (selector) => selector === '[data-theme-mode]'
       ? controls.filter((el) => el.hasAttribute('data-theme-mode')) : controls,
   }
@@ -69,4 +70,10 @@ test('invalid readiness deadlines cannot disable or extend the bound', async () 
   for (const timeout of [0, -1, Infinity, NaN, 15001]) {
     await assert.rejects(waitForCaptureReady(page, 'light', timeout), { code: 'readiness-timeout' })
   }
+})
+
+test('shared header theme trigger blocks capture until hydrated', () => {
+  const attrs = {'aria-label': 'ערכת צבעים', 'aria-haspopup': 'menu'}
+  assert.equal(ready({controls: [control({attrs, disabled: true})]}), false)
+  assert.equal(ready({controls: [control({attrs, disabled: false})]}), true)
 })

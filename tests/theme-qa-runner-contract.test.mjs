@@ -11,11 +11,12 @@ const q2t = require('../ops/qa/q2-theme-toggle.cjs')
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const source = (relative) => readFileSync(join(repoRoot, relative), 'utf8')
 
-test('QA runner uses theme radiogroup contract (not removed native select)', () => {
+test('QA runner uses shared menu-aware theme helper (not removed native select)', () => {
   const runnerSource = source('ops/qa/post-deploy-qa.cjs')
-  assert.match(runnerSource, /role="radiogroup"/)
-  assert.match(runnerSource, /aria-label="ערכת צבעים"/)
-  assert.match(runnerSource, /data-theme-mode/)
+  assert.match(runnerSource, /require\('\.\/theme-icon-only\.cjs'\)/)
+  for (const method of ['waitForThemeReady', 'readThemeSnapshot', 'clickMode']) assert.ok(runnerSource.includes(method), method)
+  const helperSource = source('ops/qa/theme-icon-only.cjs')
+  assert.match(helperSource, /aria-label="ערכת צבעים"/); assert.match(helperSource, /menuitemradio/); assert.match(helperSource, /data-theme-mode/)
   assert.match(runnerSource, /tdspace-preview-theme/)
   assert.doesNotMatch(runnerSource, /selectOption\('select\[aria-label="ערכת צבעים"\]'/)
   assert.doesNotMatch(runnerSource, /waitForSelector\('select\[aria-label="ערכת צבעים"\]'/)
