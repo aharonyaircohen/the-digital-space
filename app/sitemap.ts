@@ -1,3 +1,4 @@
+import {readArticles} from '../site/articles'
 import type {MetadataRoute} from 'next'
 import {sitePayload} from '../site/data'
 import {siteOrigin} from '../site/seo'
@@ -7,7 +8,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const payload = await sitePayload()
   const pages = await payload.find({collection: 'site-pages', overrideAccess: false, draft: false, pagination: false, depth: 0})
   const paths = new Map<string, {url: string; lastModified?: string}>()
-  for (const path of [landingPath, '/systems', '/systems/manual-ro-vortex']) paths.set(path, {url: new URL(path, siteOrigin()).href})
+  for (const path of [landingPath, '/articles', '/systems', '/systems/manual-ro-vortex']) paths.set(path, {url: new URL(path, siteOrigin()).href})
   for (const page of pages.docs) paths.set(page.path, {url: new URL(page.path, siteOrigin()).href, lastModified: page.updatedAt})
+  for (const article of await readArticles(payload)) {
+    const path = '/articles/' + article.sourceId
+    paths.set(path, {url: new URL(path, siteOrigin()).href, lastModified: article.updatedAt})
+  }
   return [...paths.values()]
 }

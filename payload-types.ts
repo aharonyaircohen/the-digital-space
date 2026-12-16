@@ -67,6 +67,8 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'site-articles': SiteArticle;
+    'site-article-media': SiteArticleMedia;
     'site-pages': SitePage;
     'site-menus': SiteMenu;
     'site-systems': SiteSystem;
@@ -99,6 +101,8 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'site-articles': SiteArticlesSelect<false> | SiteArticlesSelect<true>;
+    'site-article-media': SiteArticleMediaSelect<false> | SiteArticleMediaSelect<true>;
     'site-pages': SitePagesSelect<false> | SitePagesSelect<true>;
     'site-menus': SiteMenusSelect<false> | SiteMenusSelect<true>;
     'site-systems': SiteSystemsSelect<false> | SiteSystemsSelect<true>;
@@ -162,6 +166,57 @@ export interface UserAuthOperations {
     email: string;
     password: string;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-articles".
+ */
+export interface SiteArticle {
+  id: number;
+  sourceId: number;
+  title: string;
+  topic: 'מים' | 'תודעה' | 'תזונה' | 'בריאות';
+  publishedAt: string;
+  body: string;
+  hero?: (number | null) | SiteArticleMedia;
+  assets?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-article-media".
+ */
+export interface SiteArticleMedia {
+  id: number;
+  sourceKey: string;
+  sourceHash?: string | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -929,6 +984,14 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'site-articles';
+        value: number | SiteArticle;
+      } | null)
+    | ({
+        relationTo: 'site-article-media';
+        value: number | SiteArticleMedia;
+      } | null)
+    | ({
         relationTo: 'site-pages';
         value: number | SitePage;
       } | null)
@@ -1069,6 +1132,49 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-articles_select".
+ */
+export interface SiteArticlesSelect<T extends boolean = true> {
+  sourceId?: T;
+  title?: T;
+  topic?: T;
+  publishedAt?: T;
+  body?: T;
+  hero?: T;
+  assets?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-article-media_select".
+ */
+export interface SiteArticleMediaSelect<T extends boolean = true> {
+  sourceKey?: T;
+  sourceHash?: T;
+  prefix?: T;
+  _objectKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

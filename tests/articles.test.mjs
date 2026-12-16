@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {Window} from 'happy-dom'
+import {articleSource, topicForPost} from '../site/articles-source.ts'
+import {articleHTML, readArticles, SiteArticles, SiteArticleMedia} from '../site/articles.ts'
+import {seedArticles} from '../site/articles-seed.ts'
+
+const sources = articleSource()
+const hashes = JSON.parse(readFileSync(new URL('../content/articles/sha256.json', import.meta.url), 'utf8'))
+function text(html) {
+  const w = new Window()
+  w.document.body.innerHTML = html
+  w.document.querySelectorAll('style,script').forEach(n => n.remove())
+  const value = w.document.body.textContent
+  w.happyDOM.abort()
+  return value
+}
+test('all 29 approved sources, including 4564, retain exact source bytes and every rendered text character', () => {
+  assert.equal(sources.length, 29)
+  assert.equal(sources.find(s => s.post.wordpress_id === 4564).title, 'טבלה מורחבת — השקט הפנימי')
+  const counts = {}
+  for (const s of sources) {
+    assert.equal(createHash('sha256').update(s.html).digest('hex'), hashes[s.post.path], 'Frozen HTML source ' + s.post.wordpress_id)
+    // No whitespace trimming, normalization, or word replacements.
+    assert.equal(text(articleHTML(s.html)), text(s.html), 'Exact article DOM text ' + s.post.wordpress_id)
+    counts[s.topic] = (counts[s.topic] || 0) + 1
+  }
+  assert.deepEqual(counts, {'מים': 13, 'תזונה': 3, 'תודעה': 11, 'בריאות': 2})
+})
+test('topicForPost preserves explicit-topic, normalization and precedence rules', () => {
+  assert.equal(topicForPost({wordpress_id: 1, title: 'מים', display_topic: 'בריאות'}), 'בריאות')
+  assert.equal(topicForPost({wordpress_id: 4564}), 'תודעה')
+  assert.equal(topicForPost({wordpress_id: 1, title: 'מֶלַח ומים'}), 'תזונה')
+  assert.equal(topicForPost({wordpress_id: 1, title: 'שקט פנימי ומים'}), 'תודעה')
+})
+test('rendering removes active HTML and rewrites imported media without changing its text', () => {
+  const html = articleHTML('<p onclick="alert(1)">שלום<a href="javascript:alert(1)">מים</a></p><img src="media/a.png"><script>alert(1)</script><iframe src="https://evil.invalid"></iframe>', {'media/a.png': '/safe.png'})
+  assert.doesNotMatch(html, /onclick|javascript|script|iframe/)
+  assert.match(html, /src="\/safe.png"/)
+  assert.equal(text(html), 'שלוםמים')
+})
+test('native draft/publish and admin-only writing use the shared access boundary', () => {
+  for (const c of [SiteArticles, SiteArticleMedia]) {
+    for (const user of [null, {role: 'learner'}, {role: 'admin', disabled: true}]) assert.equal(c.access.create({req: {user}}), false)
+    assert.equal(c.access.create({req: {user: {role: 'admin'}}}), true)
+    assert.equal(c.access.delete(), false)
+  }
+  assert.deepEqual(SiteArticles.access.read({req: {}}), {_status: {equals: 'published'}})
+  assert.equal(SiteArticles.versions.drafts, true)
+  assert.equal(SiteArticleMedia.access.read(), true)
+})
+test('public listing always honors published-only access and category selection', async () => {
+  let query
+  await readArticles({find: async q => {query = q; return {docs: []}}}, 'מים')
+  assert.equal(query.overrideAccess, false)
+  assert.equal(query.draft, false)
+  assert.deepEqual(query.where, {topic: {equals: 'מים'}})
+})
+test('seed preserves exact HTML/date, inserts once, and never overwrites editor content or pending drafts', async () => {
+  const rows = [], writes = []
+  const payload = {
+    async find({collection, where}) {
+      const [key, {equals}] = Object.entries(where)[0]
+      const docs = rows.filter(r => r.collection === collection && r[key] === equals)
+      return {docs, totalDocs: docs.length}
+    },
+    async create({collection, data, file}) {
+      const doc = {collection, ...data, id: rows.length + 1, ...(file ? {url: '/images/' + file.name} : {})}
+      rows.push(doc); writes.push(doc); return doc
+    },
+    async update() {assert.fail('Never update existing articles')},
+    async delete() {assert.fail('Never delete')},
+  }
+  await seedArticles(payload)
+  assert.equal(rows.filter(r => r.collection === 'site-articles').length, 29)
+  assert.equal(rows.filter(r => r.collection === 'site-article-media').length, 42)
+  for (const s of sources) {
+    const a = rows.find(r => r.collection === 'site-articles' && r.sourceId === s.post.wordpress_id)
+    assert.equal(a.body, s.html)
+    assert.equal(a.publishedAt.slice(0, 10), s.metadata.published_at.slice(0, 10))
+    assert.ok(a.hero)
+    a.body = 'Editor changed body'; a._status = 'draft'
+  }
+  const before = structuredClone(rows)
+  await seedArticles(payload)
+  assert.deepEqual(rows, before)
+  assert.equal(writes.length, 71)
+})

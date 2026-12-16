@@ -40,3 +40,28 @@ The Chief's 15 December exception allows only exact approved legacy text in its
 original field; changed fields still pass the normal restricted-copy validator.
 Shared payment/configuration and frozen email copy in `landing/site.ts` retain
 their existing consumers; the journey's displayed price is seeded into CMS.
+
+## Articles
+
+`/articles` lists published SiteArticles; `?topic=` filters the four source topics.
+`/articles/<wordpress_id>` is the permanent article URL. Native Payload admin
+provides draft/publish and versions; anonymous readers cannot see pending drafts.
+The shared deploy seed inserts the 29 approved Hebrew posts and 42 public images
+once, preserving editor changes and drafts. Source HTML and metadata are retained
+in `content/articles`; SHA-256 and exact DOM-text comparisons freeze every word,
+space and line break. The source selection and topic mapping follow
+`digital-reality-me-web/scripts/posts.mjs`, including the 4564 title exception.
+Category totals: מים 13, תודעה 11, תזונה 3, בריאות 2.
+
+SiteArticleMedia uses the existing disk/R2 adapter in a separate public collection;
+protected course media access is unchanged. On ephemeral staging disk the seed
+restores only missing files whose stored source hash matches the bundled source.
+It never replaces files or database content. HTML remains unchanged in storage;
+the public renderer removes executable markup and source styling while retaining
+all article text and safe formatting. Media references use imported asset URLs.
+SEO and the sitemap read published CMS records. No runtime source-file fallback.
+
+Verification: `tests/articles.test.mjs`, native lifecycle proof in
+`tests/articles-db.ts`, source equality in `tests/site-content-db.ts`, and
+`ops/qa/articles.cjs` (list, all filters, three exact-text/SEO/image samples,
+390/1280 in both themes, zero WCAG axe violations).

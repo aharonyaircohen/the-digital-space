@@ -26,7 +26,7 @@ function database(initial = []) {
     },
     async create({collection, data}) {
       writes.push({collection, data: structuredClone(data)})
-      const doc = {...structuredClone(data), id: rows.length + 1}
+      const doc = {...structuredClone(data), id: rows.length + 1, ...(collection === 'site-article-media' ? {url: '/admin/api/site-article-media/file/fixture.png'} : {})}
       rows.push({collection, data: doc})
       return doc
     },
@@ -40,13 +40,13 @@ test('seed creates every missing CMS object once; second run writes nothing', as
   staging(t)
   const db = database()
   await seedSite(db.payload)
-  assert.equal(db.writes.length, 9)
+  assert.equal(db.writes.length, 80)
   assert.deepEqual(db.rows.filter(r => r.collection === 'site-pages').map(r => r.data.path), ['/', '/water', '/courses'])
   assert.deepEqual(db.rows.filter(r => r.collection === 'courses').map(r => r.data.slug), ['site-catalog-masa', 'site-catalog-water'])
   const before = structuredClone(db.rows)
   await seedSite(db.payload)
   assert.deepEqual(db.rows, before)
-  assert.equal(db.writes.length, 9)
+  assert.equal(db.writes.length, 80)
 })
 
 for (const status of ['published', 'draft']) {
@@ -81,7 +81,7 @@ test('partial seed preserves existing content and fills only absent keys', async
   const db = database(initial)
   await seedSite(db.payload)
   assert.deepEqual(db.rows[0], initial[0])
-  assert.equal(db.writes.length, 8)
+  assert.equal(db.writes.length, 79)
   assert.equal(db.writes.some(row => row.data.path === '/'), false)
 })
 
@@ -114,13 +114,13 @@ for (const mode of ['staging', 'production']) {
     const db = database([{collection: 'site-pages', data: {id: 42, path: '/', _status: 'draft', title: 'Editor content'}}])
     const existing = structuredClone(db.rows[0])
     await seedSite(db.payload, 'deploy')
-    assert.equal(db.writes.length, 8)
+    assert.equal(db.writes.length, 79)
     assert.deepEqual(db.rows[0], existing)
     for (const {data} of db.rows) data.title = 'Edited after seed'
     const before = structuredClone(db.rows)
     await seedSite(db.payload, 'deploy')
     assert.deepEqual(db.rows, before)
-    assert.equal(db.writes.length, 8)
+    assert.equal(db.writes.length, 79)
   })
 }
 

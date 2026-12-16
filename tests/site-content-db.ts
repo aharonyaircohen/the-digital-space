@@ -1,3 +1,4 @@
+import {articleSource} from '../site/articles-source'
 import assert from 'node:assert/strict'
 import {getPayload} from 'payload'
 import config from '../payload.config'
@@ -15,6 +16,12 @@ try {
   }
   const protectedBefore = await snapshot()
   await seedSite(payload, true)
+  for (const source of articleSource()) {
+    const imported = (await payload.find({collection: 'site-articles', where: {sourceId: {equals: source.post.wordpress_id}}, depth: 1})).docs[0]
+    assert.equal(imported.body, source.html)
+    assert.equal(imported.topic, source.topic)
+    assert.ok(imported.hero && typeof imported.hero === 'object' && imported.hero.url)
+  }
   const home = (await payload.find({collection:'site-pages',where:{path:{equals:'/'}}})).docs[0]
   assert.ok(home)
   const priorTitle = home.title
