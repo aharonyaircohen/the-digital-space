@@ -10,6 +10,7 @@ try {
   await seedSite(payload, true)
   const email = 'shell-learner@example.invalid'
   const password = process.env.PROOF_ADMIN_PASSWORD!
+  await payload.create({collection: 'users', data: {email: 'shell-admin@example.invalid', password, role: 'admin', disabled: false, testUser: true}})
   const learner = await payload.create({collection: 'users', data: {email, password, name: 'Shell fixture', role: 'learner', disabled: false, testUser: true}})
   const course = await payload.create({collection: 'courses', data: {title: 'Shell course fixture', state: 'draft', format: 'document'}})
   if (course.id === 4) throw Error('Forbidden course id in fixture')
