@@ -1073,3 +1073,9 @@ the click-only theme menu and persistence. It blocks mutations, external browser
 traffic and hidden course4 routes. `site-shell.json` lists unactivated external
 contact links and unrelated broken body links. See `docs/site-shell.md` for the
 boundary and fixture details. No course, survey or progress writes are allowed.
+
+Systems domain acceptance: `OUT_DIR=/root/kod-systems3/shots PHASE=after node /srv/ops/qa/site-systems.cjs`
+inside an owned staging lock. Use `PHASE=before` for the legacy screenshots.
+At 390/1280 it checks shell landmarks and overflow, ordered CMS sections, decoded
+images, and real native clicks to the manual guide, water and courses. Writes and
+external navigation are blocked. Run the existing all-pages site-shell crawl too.
