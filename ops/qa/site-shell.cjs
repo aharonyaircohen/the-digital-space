@@ -133,7 +133,10 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           failures.forEach(reason => report.failures.push({route, width, signedIn, reason}))
         }
         // Every rendered header/footer/menu internal link is activated on desktop and mobile.
-        for (const width of [390, 1280]) {
+        await Promise.all([390, 1280].map(async width => {
+          const page = await context.newPage()
+          const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
+          try {
           await page.setViewportSize({width, height: 900})
           for (const area of ['header', 'navigation', ...(signedIn ? ['account'] : []), 'footer']) {
             await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000}); await ready()
@@ -178,7 +181,8 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
               }
             }
           }
-        }
+          } finally {await page.close()}
+        }))
       }
       for (const route of required) if (!report.pages.some(entry => entry.route === route && entry.signedIn === signedIn)) report.failures.push({route, signedIn, reason: 'required-page-not-verified'})
       assert.ok(report.pages.filter(entry => entry.signedIn === signedIn).length >= (signedIn ? 6 : 30), 'minimum public and learner viewport coverage')
