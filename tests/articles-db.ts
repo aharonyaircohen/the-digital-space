@@ -15,5 +15,16 @@ export async function proveArticleCMS(payload: Payload, admin: User) {
   await assert.rejects(payload.update({collection: 'site-articles', id: article.id, overrideAccess: false, user: {...admin, disabled: true}, data: {body: '<p>Denied</p>'}}))
   await payload.update({collection: 'site-articles', id: article.id, overrideAccess: false, user: admin, data: {_status: 'published', body: '<p>Final</p>'}})
   assert.equal((await publicRead()).docs[0].body, '<p>Final</p>')
+  for (const sourceId of [1.5, 10_000_000_000]) {
+    await assert.rejects(payload.create({collection: 'site-articles', overrideAccess: false, user: admin, draft: true,
+      data: {sourceId, title: 'Invalid identity', topic: 'מים', publishedAt: '2025-01-01T00:00:00Z', body: '<p>Invalid</p>'}}))
+  }
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  const file = (name: string) => ({data: image, name, size: image.length, mimetype: 'image/png'})
+  const asset = await payload.create({collection: 'site-article-media', overrideAccess: false, user: admin,
+    data: {sourceKey: 'owned-editor-upload-proof', sourceHash: 'seed-hash'}, file: file('owned-original.png')})
+  const replacement = await payload.update({collection: 'site-article-media', id: asset.id, overrideAccess: false,
+    user: admin, data: {}, file: file('owned-replacement.png')})
+  assert.equal(replacement.sourceHash, null, 'Replacing a file disables seed recovery of original bytes')
   console.log('PASS article CMS native draft/publication, pending draft isolation, access denial')
 }
