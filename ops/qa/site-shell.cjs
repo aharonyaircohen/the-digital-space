@@ -172,8 +172,8 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
               report.links.push({route, width, signedIn, area, href, status: check.status()})
               if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
               if (actual.href !== returnUrl) {
-                await page.goBack({waitUntil: 'domcontentloaded', timeout: 15000})
-                if (page.url() !== returnUrl) await page.goto(returnUrl, {waitUntil: 'domcontentloaded', timeout: 45000})
+                await page.goBack({waitUntil: 'networkidle', timeout: 15000})
+                await page.waitForURL(returnUrl, {waitUntil: 'domcontentloaded', timeout: 15000})
                 assert.equal(page.url(), returnUrl, 'source page restored after each real link activation')
               }
             }
