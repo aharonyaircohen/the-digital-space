@@ -1,3 +1,4 @@
+import {BrandLinks} from '../../../site/brand-footer'
 import Box from '@mui/material/Box'
 import Container from '@mui/material/Container'
 import Link from '@mui/material/Link'
@@ -30,6 +31,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean } = {}) {
           {safetyNotice}
         </Typography>
       </Stack>
+      <BrandLinks/>
     </Container>
   </Box>
 }
