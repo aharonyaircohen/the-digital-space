@@ -1,4 +1,5 @@
-import {systemViewer} from '../content/visibility'
+import {primaryMenuLinks} from '../site/navigation'
+import {SiteChrome} from './(learner)/_components/site-shell'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Button from '@mui/material/Button'
@@ -41,13 +42,15 @@ export default async function GlobalNotFound() {
     </head>
     <body>
       <LearnerTheme>
-        <PortalFrame signedIn={signedIn} centered visibilityViewer={systemViewer}>
+        <SiteChrome signedIn={signedIn} links={primaryMenuLinks} breadcrumbLinks={primaryMenuLinks}>
+        <PortalFrame centered>
           <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
           <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Button href="/" variant="contained" sx={{ minHeight: 44 }}>לעמוד הבית</Button>
             {signedIn && <Button href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</Button>}
           </Stack>
         </PortalFrame>
+        </SiteChrome>
       </LearnerTheme>
     </body>
   </html>

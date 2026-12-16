@@ -1,3 +1,4 @@
+import {SiteShell} from './_components/site-shell'
 import type { Metadata } from 'next'
 import '../tokens.css'
 import type { ReactNode } from 'react'
@@ -15,7 +16,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
       <ThemeInitScript />
     </head>
     <body>
-      <LearnerTheme>{children}</LearnerTheme>
+      <LearnerTheme><SiteShell>{children}</SiteShell></LearnerTheme>
     </body>
   </html>
 }

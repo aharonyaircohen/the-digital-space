@@ -1,0 +1,226 @@
+'use strict'
+// Read-only crawl: login is the only allowed POST. Progress, surveys and messaging stay blocked.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const {chromiumLaunchOptions} = require('./browser-launch.cjs')
+const forbidden = pathname => /^\/learn\/4(?:\/|$)/u.test(pathname)
+const publicPath = pathname => ['/login', '/login/test', '/purchase/thanks'].includes(pathname) || ((pathname === '/' || /^\/[a-z0-9]+(?:[/-][a-z0-9]+)*$/u.test(pathname)) && !/^\/(?:admin|api|auth|login|learn|account|purchase|emails|surveys|site|healthz|robots\.txt|sitemap\.xml|_next)(?:\/|$)/u.test(pathname))
+const learnerPath = pathname => !forbidden(pathname) && (/^\/learn(?:\/|$)/u.test(pathname) || pathname === '/account')
+function headerFailures(state, reference) {
+  const failures = []
+  if (state.headers !== 1 || state.footers !== 1 || state.breadcrumbs !== 1) failures.push('shell-landmarks')
+  if (state.logoHref !== '/') failures.push('logo-home')
+  if (!state.currentBreadcrumb) failures.push('breadcrumb-label')
+  if (state.overflow || state.headerHeight !== 77 || state.controlsOutside) failures.push('header-single-row')
+  if (state.duplicateCourses) failures.push('duplicate-courses')
+  if (state.mast || state.innerMenu) failures.push('duplicate-navigation')
+  if (reference) for (const key of ['logoX', 'logoY', 'containerX', 'containerWidth', 'headerHeight']) {
+    if (Math.abs(state[key] - reference[key]) > 1) failures.push('header-geometry-' + key)
+  }
+  return failures
+}
+async function snapshot(page) {
+  return page.evaluate(() => {
+    const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), logo = h?.querySelector('#learner-brand')
+    const rect = node => node?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
+    const hr = rect(h), cr = rect(c), lr = rect(logo)
+    const visible = node => Boolean(node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
+    const controls = [...(h?.querySelectorAll('button,a') || [])].filter(visible)
+    return {
+      headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
+      breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent?.trim()),
+      logoHref: logo?.getAttribute('href'), logoX: lr.x, logoY: lr.y, containerX: cr.x, containerWidth: cr.width, headerHeight: hr.height,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      controlsOutside: controls.some(node => {const r = rect(node); return r.x < 0 || r.right > innerWidth || r.top < hr.top || r.bottom > hr.bottom}),
+      duplicateCourses: [...(h?.querySelectorAll('a[href="/courses"]') || [])].filter(visible).length > 1,
+      mast: Boolean(document.querySelector('header.mast')), innerMenu: Boolean(document.querySelector('main > nav[aria-label="ניווט ראשי"]')),
+    }
+  })
+}
+async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.env.OUT_DIR, env = process.env} = {}) {
+  const origin = new URL(baseUrl).origin
+  assert.ok(['http://127.0.0.1:8981', 'https://course-hub-private-preview.onrender.com'].includes(origin), 'staging or owned loopback only')
+  const {chromium} = require(env.PLAYWRIGHT_CORE || 'playwright')
+  const report = {pages: [], links: [], failures: [], otherBrokenLinks: [], notActivated: [], blockedWrites: 0}
+  const browser = await chromium.launch(chromiumLaunchOptions())
+  const started = Date.now()
+  const budget = () => assert.ok(Date.now() - started < 540000, 'bounded 9-minute crawl exceeded')
+  const contexts = []
+  try {
+    for (const signedIn of [false, true]) {
+      const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
+      contexts.push(context)
+      let sessionToken = env.SHELL_TEST_TOKEN || null
+      if (signedIn) {
+        if (env.SHELL_TEST_TOKEN && origin.startsWith('http://127.0.0.1')) {
+          await context.addCookies([{name: 'payload-token', value: env.SHELL_TEST_TOKEN, url: origin}])
+        } else {
+          assert.ok(env.SHELL_TEST_USER_EMAIL && env.SHELL_TEST_USER_PASSWORD, 'explicit learner3 credentials required')
+          const response = await context.request.post(origin + '/admin/api/users/login', {headers: {Origin: origin}, data: {email: env.SHELL_TEST_USER_EMAIL, password: env.SHELL_TEST_USER_PASSWORD}, maxRedirects: 0})
+          assert.equal(response.status(), 200, 'learner login')
+          const session = await response.json()
+          sessionToken = session.token
+          assert.equal(session.user?.id, 3, 'staging learner must be user3')
+          assert.equal(session.user?.role, 'learner')
+          await context.addCookies([{name: 'payload-token', value: session.token, url: origin, httpOnly: true, secure: true, sameSite: 'Lax'}])
+        }
+      }
+      await context.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url())
+        if (!['GET', 'HEAD'].includes(request.method())) {report.blockedWrites++; return route.abort()}
+        return url.origin === origin && !forbidden(url.pathname) ? route.continue() : route.abort()
+      })
+      const page = await context.newPage()
+      const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
+      const seeds = signedIn ? ['/learn', '/account'] : ['/', '/courses', '/water', '/systems', '/articles', '/login', '/login/test', '/purchase/thanks', '/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome']
+      if (signedIn) {
+        const authHeaders = {Authorization: 'JWT ' + sessionToken}
+        const coursesResponse = await context.request.get(origin + '/admin/api/courses?pagination=false&depth=0&where[id][not_equals]=4&select[id]=true&select[format]=true', {headers: authHeaders})
+        const lessonsResponse = await context.request.get(origin + '/admin/api/lessons?pagination=false&depth=0&where[course][not_equals]=4&select[id]=true&select[course]=true', {headers: authHeaders})
+        assert.equal(coursesResponse.status(), 200, 'enumerate learner-accessible courses')
+        assert.equal(lessonsResponse.status(), 200, 'enumerate learner-accessible lessons')
+        const courses = (await coursesResponse.json()).docs
+        for (const course of courses) if (course.id !== 4) seeds.push(`/learn/${course.id}`)
+        for (const lesson of (await lessonsResponse.json()).docs) {
+          const courseId = typeof lesson.course === 'object' ? lesson.course.id : lesson.course
+          if (courseId === 4 || !courses.some(course => course.id === courseId)) continue
+          seeds.push(`/learn/${courseId}/${lesson.id}`)
+          if (courses.find(course => course.id === courseId)?.format === 'video') seeds.push(`/learn/${courseId}?lesson=${lesson.id}`)
+        }
+      }
+      if (!signedIn) {
+        const sitemap = await context.request.get(origin + '/sitemap.xml')
+        assert.equal(sitemap.status(), 200)
+        for (const match of (await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/gu)) {
+          const url = new URL(match[1]); if (publicPath(url.pathname)) seeds.push(url.pathname)
+        }
+      }
+      const pending = [...new Set(seeds)], required = new Set(seeds), seen = new Set()
+      // Crawl actual main links, including all reachable learner lesson/survey variants.
+      while (pending.length) {
+        budget()
+        const route = pending.shift(); if (seen.has(route)) continue; seen.add(route)
+        console.log(JSON.stringify({phase: 'page', route, signedIn}))
+        const response = await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
+        const status = response.status(), destination = new URL(page.url())
+        if (status >= 400) {
+          if (required.has(route) || signedIn || status >= 500) report.failures.push({route, signedIn, reason: 'required-page-status-' + status})
+          else report.otherBrokenLinks.push({route, status})
+          continue
+        }
+        await ready()
+        if (signedIn) assert.notEqual(destination.pathname, '/login', 'learner must stay authenticated')
+        const bodyLinks = await page.locator('main a[href]').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))
+        for (const href of bodyLinks) {
+          const url = new URL(href, origin + route)
+          if (url.origin !== origin || forbidden(url.pathname)) continue
+          const permitted = signedIn ? learnerPath(url.pathname) : publicPath(url.pathname)
+          if (!permitted) continue
+          // Anchors don't create pages; keep learner lesson/survey query variants.
+          const candidate = url.pathname + (signedIn ? url.search : '')
+          if (signedIn) required.add(candidate)
+          if (!seen.has(candidate)) pending.push(candidate)
+        }
+        for (const width of [320, 390, 1280]) {
+          budget(); await page.setViewportSize({width, height: 900}); await page.evaluate(() => scrollTo(0, 0))
+          await page.locator('[data-site-breadcrumbs] [aria-current="page"]').waitFor()
+          await page.evaluate(async () => {await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))})
+          const state = await snapshot(page), key = signedIn + ':' + width
+          const reference = report.pages.find(entry => entry.key === key)?.state
+          const failures = headerFailures(state, reference)
+          report.pages.push({route, destination: destination.pathname, signedIn, width, key, status, state})
+          failures.forEach(reason => report.failures.push({route, width, signedIn, reason}))
+        }
+        // Every rendered header/footer/menu internal link is activated on desktop and mobile.
+        await Promise.all([390, 1280].map(async width => {
+          let page = await context.newPage()
+          const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
+          try {
+          await page.setViewportSize({width, height: 900})
+          for (const area of ['header', 'navigation', ...(signedIn ? ['account'] : []), 'footer']) {
+            await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000}); await ready()
+            if (area === 'navigation' && width >= 900) continue
+            if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
+            if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
+            const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
+            const links = await scope.locator('a[href]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => n.getAttribute('href')))
+            if (signedIn) for (const href of links) {
+              const url = new URL(href, origin + route)
+              if (url.origin === origin && learnerPath(url.pathname)) {const candidate = url.pathname + url.search; required.add(candidate); if (!seen.has(candidate)) pending.push(candidate)}
+            }
+            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})}
+            for (let index = 0; index < links.length; index++) {
+              budget(); const href = links[index], target = new URL(href, origin + route)
+              if (forbidden(target.pathname)) {report.failures.push({route, reason: 'forbidden-draft-link'}); continue}
+              if (target.origin !== origin || !['http:', 'https:'].includes(target.protocol)) {
+                // Contact schemes can compose messages; record targets without activating them.
+                if (!report.notActivated.includes(href)) report.notActivated.push(href)
+                continue
+              }
+              // A fresh tab isolates each activation from App Router/back-forward lifecycle work.
+              await page.close()
+              page = await context.newPage()
+              await page.setViewportSize({width, height: 900})
+              await page.goto(origin + route, {waitUntil: 'load', timeout: 45000})
+              await ready()
+              if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
+              if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
+              const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
+              const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
+              if (href.startsWith('#')) {await anchor.click(); assert.equal(new URL(page.url()).hash, target.hash); continue}
+              console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
+              assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
+              await Promise.all([page.waitForURL(url => url.pathname === target.pathname && url.search === target.search, {timeout: 15000, waitUntil: 'domcontentloaded'}), anchor.click({timeout: 15000})]); await page.locator('[data-site-header]').waitFor()
+              const actual = new URL(page.url())
+              assert.equal(actual.pathname + actual.search, target.pathname + target.search, 'clicked link target')
+              const check = await context.request.get(actual.href, {maxRedirects: 0})
+              report.links.push({route, width, signedIn, area, href, status: check.status()})
+              if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
+
+            }
+          }
+          } finally {await page.close()}
+        }))
+      }
+      for (const route of required) if (!report.pages.some(entry => entry.route === route && entry.signedIn === signedIn)) report.failures.push({route, signedIn, reason: 'required-page-not-verified'})
+      assert.ok(report.pages.filter(entry => entry.signedIn === signedIn).length >= (signedIn ? 6 : 30), 'minimum public and learner viewport coverage')
+      // Click-only theme picker: hover, toggle, outside, Escape, all choices and persistence.
+      await page.goto(origin + '/', {waitUntil: 'domcontentloaded'}); await ready()
+      const theme = page.getByRole('button', {name: 'ערכת צבעים', exact: true})
+      await theme.hover(); assert.equal(await page.locator('#site-theme-menu').count(), 0)
+      await theme.click(); await page.locator('#site-theme-menu').waitFor()
+      await theme.click(); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
+      await theme.click(); await page.locator('main').click({position: {x: 5, y: 5}}); await page.locator('#site-theme-menu').waitFor({state: 'detached'})
+      for (const choice of ['light', 'dark', 'system']) {
+        await theme.click(); await page.locator(`#site-theme-menu [data-theme-mode="${choice}"]`).click()
+        await page.reload({waitUntil: 'domcontentloaded'})
+        assert.equal(await page.evaluate(() => localStorage.getItem('tdspace-preview-theme')), choice)
+        await theme.click(); assert.equal(await page.locator(`#site-theme-menu [data-theme-mode="${choice}"]`).getAttribute('aria-checked'), 'true')
+        await page.keyboard.press('Escape')
+      }
+    }
+  } catch (error) {report.failures.push({reason: String(error.message).replace(/(Authorization: (?:JWT|Bearer) )[^\s]+/giu, '$1[REDACTED]').replace(/([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+\.[a-z]{2,})/giu, (_, l, d) => l.slice(0, 2) + '***@' + d)})}
+  finally {
+    await browser.close()
+    if (outDir) {fs.mkdirSync(outDir, {recursive: true}); fs.writeFileSync(path.join(outDir, 'site-shell.json'), JSON.stringify(report, null, 2).replace(/([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+\.[a-z]{2,})/giu, (_, l, d) => l.slice(0, 2) + '***@' + d))}
+  }
+  return {...report, ok: report.failures.length === 0}
+}
+module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath}
+async function main() {
+  // Fixed VPS gates can use the established root-only learner3 files. Explicit
+  // caller env remains supported; no credential reads occur for other origins.
+  if (process.env.BASE_URL === 'https://course-hub-private-preview.onrender.com') {
+    for (const [key, file] of [['SHELL_TEST_USER_EMAIL', '/root/.secrets/staging-u3-email'], ['SHELL_TEST_USER_PASSWORD', '/root/.secrets/staging-u3-password']]) {
+      if (process.env[key]) continue
+      const stat = fs.lstatSync(file)
+      assert.ok(stat.isFile() && stat.uid === 0 && (stat.mode & 0o077) === 0, 'root-only learner3 credential file required')
+      process.env[key] = fs.readFileSync(file, 'utf8').trim()
+    }
+  }
+  const report = await runSiteShell()
+  console.log(JSON.stringify({ok: report.ok, pages: report.pages.length, links: report.links.length, failures: report.failures.length, otherBrokenLinks: report.otherBrokenLinks}))
+  process.exitCode = report.ok ? 0 : 1
+}
+if (require.main === module) main().catch(() => {console.error('site-shell: execution failed'); process.exitCode = 1})

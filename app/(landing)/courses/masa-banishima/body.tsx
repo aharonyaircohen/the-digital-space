@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
-import {LandingExperience} from './_components/experience'
 import {LandingNav} from './_components/LandingNav'
+import {LandingExperience} from './_components/experience'
 import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
 
 import type {JourneyCopy} from '../../../../site/journey'
@@ -16,10 +16,10 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
-    <a className="skip" href="#main">{copy.skipLink}</a>
+    <a className="skip" href="#learner-main">{copy.skipLink}</a>
       <span id="top" />
-      <LandingNav />
-      <main id="main" tabIndex={-1}>
+      <LandingNav/>
+      <main id="learner-main" tabIndex={-1}>
         <section className="hero" aria-labelledby="title">
           <div className="frame hero-body">
             <div className="hero-copy">
@@ -189,6 +189,6 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
           </div>
         </section>
       </main>
-      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />{copy.footerName}</a><small>{copy.footerSafety}</small><a className="backtop" href="#top">{copy.footerTopLabel}<span aria-hidden="true">{copy.footerTopArrow}</span></a></div></footer>
+      <div className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />{copy.footerName}</a><small>{copy.footerSafety}</small><a className="backtop" href="#top">{copy.footerTopLabel}<span aria-hidden="true">{copy.footerTopArrow}</span></a></div></div>
   </>
 }

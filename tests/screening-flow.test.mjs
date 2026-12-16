@@ -295,7 +295,6 @@ export function redirect(path) {
   const authUrl = new URL('../app/(learner)/_components/auth-notices.ts', import.meta.url).href
   const shell = await load('../app/(landing)/courses/masa-banishima/screening/_components/screening-shell.tsx', [
     ['../../../../../(learner)/_components/auth-notices', authUrl],
-    ['../../../../../(learner)/_components/learner-theme', stub('LearnerThemeControl')],
     ['../../../../../../landing/site', siteUrl],
   ])
   const screening = await load('../app/(landing)/courses/masa-banishima/screening/page.tsx', [

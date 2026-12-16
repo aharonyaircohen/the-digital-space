@@ -9,8 +9,6 @@ import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import NextLink from 'next/link'
-import { SiteFooter } from '../_components/site-footer'
-import { SiteHeader } from '../_components/site-header'
 
 export default function LearnerLoadError({error}: {error: Error}) {
   useEffect(() => {
@@ -19,7 +17,6 @@ export default function LearnerLoadError({error}: {error: Error}) {
   const pathname = usePathname()
 
   return <>
-    <SiteHeader />
     <Container component="main" id="learner-main" tabIndex={-1} maxWidth="md" sx={{ py: { xs: 2.25, sm: 4 } }}>
       <Box dir="rtl" sx={{ maxWidth: 620 }}>
         <Typography component="h1" variant="h1">לא הצלחנו לטעון את אזור הלימוד</Typography>
@@ -34,6 +31,5 @@ export default function LearnerLoadError({error}: {error: Error}) {
         </Stack>
       </Box>
     </Container>
-    <SiteFooter />
   </>
 }

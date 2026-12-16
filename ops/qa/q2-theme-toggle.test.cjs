@@ -83,15 +83,15 @@ test('hydration probe requires enabled radios in every group, visibility irrelev
   const group = (flags) => ({ querySelectorAll: () => flags.map((disabled) => ({ disabled })) })
   const original = globalThis.document
   try {
-    globalThis.document = { querySelectorAll: () => [] }
+    globalThis.document = { querySelector: () => null, querySelectorAll: () => [] }
     assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'no radiogroup is not hydrated')
-    globalThis.document = { querySelectorAll: () => [group([true, true, true])] }
+    globalThis.document = { querySelector: () => null, querySelectorAll: () => [group([true, true, true])] }
     assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'SSR disabled radios are not hydrated')
-    globalThis.document = { querySelectorAll: () => [group([false, false, false])] }
+    globalThis.document = { querySelector: () => null, querySelectorAll: () => [group([false, false, false])] }
     assert.equal(q2t.Q2T_probeThemeHydrated(), true, 'enabled radios confirm hydration')
-    globalThis.document = { querySelectorAll: () => [group([false, false, false]), group([true, false, false])] }
+    globalThis.document = { querySelector: () => null, querySelectorAll: () => [group([false, false, false]), group([true, false, false])] }
     assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'every group must be enabled')
-    globalThis.document = { querySelectorAll: () => [group([false, false])] }
+    globalThis.document = { querySelector: () => null, querySelectorAll: () => [group([false, false])] }
     assert.equal(q2t.Q2T_probeThemeHydrated(), false, 'a short group is not ready')
   } finally {
     if (original === undefined) delete globalThis.document
@@ -317,6 +317,7 @@ test('actual paint script: exhaustion before DOMContentLoaded resolves the frame
 
 class FakeLocator {
   constructor(page, selector) { this.page = page; this.selector = selector }
+  async count() { return this.selector.includes('aria-haspopup="menu"') ? 0 : 1 }
   first() { return this }
   filter() { return this }
   locator() { return new FakeLocator(this.page, 'nested') }

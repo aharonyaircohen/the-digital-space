@@ -1,11 +1,8 @@
-import {BrandFooter} from './brand-footer'
 /* eslint-disable @next/next/no-img-element */
 import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
-import {SiteHeader} from '../app/(learner)/_components/site-header'
-import {loadCatalogEntries, loadSiteMenu, loadSitePage} from './data'
+import {loadCatalogEntries, loadSitePage} from './data'
 import {SiteMotion} from './motion'
-import {readLearnerAuth} from '../app/(learner)/_components/learner-data'
 import {notFound} from 'next/navigation'
 import './site.css'
 
@@ -113,20 +110,15 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
   </nav>
 }
 export async function ContentPage({path, search = {}}: {path: string; search?: {sent?: string; error?: string}}) {
-  const [page, menu] = await Promise.all([loadSitePage(path), loadSiteMenu('primary')])
+  const page = await loadSitePage(path)
   if (!page) notFound()
   const catalog = path === '/courses' ? await loadCatalogEntries() : []
   const sections = page.sections
-  const {user} = await readLearnerAuth()
-  const signedIn = !!user && !user.disabled
-  return <div className="site-content">
-    <SiteHeader wide publicPreview signedIn={signedIn} user={signedIn ? {name: user.name ?? null, email: user.email} : undefined}/>
-    <div className="site-wrap"><ContentMenu menu={menu}/></div>
+  return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
       {sections.map((section, i) => path === '/courses' && section.type === 'cards' ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
         notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
     </main>
-    <BrandFooter/>
     <SiteMotion home={path === '/'}/>
-  </div>
+  </div></>
 }

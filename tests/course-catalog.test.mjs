@@ -55,7 +55,13 @@ test('catalog schema migration adds optional columns and never mutates course ro
 
 test('public shell passes only projected navigation identity to client header',()=>{
  const renderer=readFileSync(new URL('../site/renderer.tsx',import.meta.url),'utf8')
- assert.ok(renderer.includes('user={signedIn ? {name: user.name ?? null, email: user.email} : undefined}'))
+ assert.doesNotMatch(renderer, /<SiteHeader|<SiteFooter/)
+ const layout=readFileSync(new URL('../app/(learner)/layout.tsx',import.meta.url),'utf8')
+ assert.match(layout, /<SiteShell>/)
+ const shell=readFileSync(new URL('../app/(learner)/_components/site-shell.tsx',import.meta.url),'utf8')
+ assert.match(shell, /user=\{learner\?\.user\}/)
+ const data=readFileSync(new URL('../app/(learner)/_components/learner-data.ts',import.meta.url),'utf8')
+ assert.match(data, /user:\s*\{\s*name: session\.user\.name \?\? null, email: session\.user\.email \}/)
  assert.doesNotMatch(renderer,/user=\{signedIn \? user : undefined\}/)
 })
 

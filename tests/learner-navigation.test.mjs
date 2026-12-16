@@ -24,12 +24,12 @@ test('shared learner back and outline links navigate on the client', () => {
 test('header, mobile nav and footer use Next Link for in-app hrefs only', () => {
   const header = source('app/(learner)/_components/site-header.tsx')
   assert.match(header, /import NextLink from 'next\/link'/)
-  assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href=\{brandHref\}/)
+  assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href="\/"/)
   assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href=\{accountPageHref\}/)
   assert.ok(header.includes('{accountNavLabel}'), 'the desktop avatar menu labels the account entry')
-  assert.match(header, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
+  assert.match(header, /import \{\s*accountNavLabel, accountPageHref\s*\} from '\.\/account-copy'/)
   assert.doesNotMatch(header, /<MenuItem component="a" href="\/learn"/)
   assert.doesNotMatch(header, /<Link id=\{learnerDesktopCoursesId\} href=/)
   // Skip links and hash-only destinations stay plain anchors.
@@ -48,7 +48,7 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
 
   const footer = source('app/(learner)/_components/site-footer.tsx')
   assert.match(footer, /import \{ LearnerLink \} from '\.\/learner-link'/)
-  assert.match(footer, /<LearnerLink href="\/learn"/)
+  assert.match(footer, /<LearnerLink href="\/"/)
   assert.match(footer, /<Link href=\{help\}/)
   assert.doesNotMatch(footer, /import NextLink from 'next\/link'/)
   assert.doesNotMatch(footer, /component=\{NextLink\}/)

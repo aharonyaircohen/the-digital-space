@@ -60,10 +60,10 @@ test('landing body reads the switch at render with request-time CMS and literal 
 })
 
 test('landing keeps the experience and nav mounted in both registration states', () => {
-  // These components hold navigation, login, theme, reveal and sharing behavior,
+  // These components hold local navigation, reveal and sharing behavior,
   // not a purchase CTA, so the switch must never unmount them.
   assert.match(page, /<LandingExperience \/>/)
-  assert.match(page, /<LandingNav \/>/)
+  assert.match(page, /<LandingNav\s*\/>/)
   assert.doesNotMatch(page, /registrationOpen \? <LandingExperience/)
   assert.doesNotMatch(page, /registrationOpen \? <LandingNav/)
   // No changes to the login component or its routes from this switch.
@@ -114,7 +114,7 @@ test('consent page keeps metadata and the open form, and shows a form-free close
   assert.match(closed, /dir="rtl"/)
   assert.ok(closed.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closed.includes('<a href={landingPath}>חזרה לדף הקורס'))
-  assert.ok(closed.includes('<LearnerThemeControl />'))
+  assert.ok(!closed.includes('<LearnerThemeControl'), 'theme control belongs to the shared layout')
   assert.ok(closed.includes('עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.'))
   assert.doesNotMatch(closed, /<form|consentSubmitPath|landingPriceLabel|safetyWording|scholarshipCode/)
   assert.ok(open.includes('<form id="consent-form" method="post" action={consentSubmitPath} className="consent-form">'))
@@ -259,7 +259,6 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     ['../../../../../auth/google-config', moduleUrl(`export const googleConfig = () => ${googleConfigured ? '({})' : 'null'}; export const googleRegistrationPath = "/courses/masa-banishima/consent"`)],
     ['../../../../../landing/marketing-opt-in', marketingOptInUrl],
     ['../../../../../landing/site', siteUrl],
-    ['../../../../(learner)/_components/learner-theme', stubUrl('LearnerThemeControl')],
   ])
 
   return {
@@ -302,7 +301,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
   const closedConsent = await pages.consent()
   assert.ok(closedConsent.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closedConsent.includes('חזרה לדף הקורס'))
-  assert.ok(closedConsent.includes('data-stub="LearnerThemeControl"'))
+  assert.ok(!closedConsent.includes('data-stub="LearnerThemeControl"'), 'body does not duplicate shell theme control')
   assert.doesNotMatch(closedConsent, /consent-form|520|scholarshipCode|המשך לתשלום/)
 })
 

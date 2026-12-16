@@ -1,11 +1,8 @@
-import {BrandFooter} from './brand-footer'
 import Link from 'next/link'
 /* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
 import type {SiteArticle} from '../payload-types'
-import {SiteHeader} from '../app/(learner)/_components/site-header'
-import {loadSiteMenu, sitePayload} from './data'
-import {ContentMenu} from './renderer'
+import {sitePayload} from './data'
 import {articleHTML, articleTopics, readArticles, resolveArticleAssets, validArticleSourceId} from './articles'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -15,12 +12,8 @@ export function heroURL(article: SiteArticle) {
   return article.hero && typeof article.hero === 'object' ? article.hero.url || undefined : undefined
 }
 export async function ArticleFrame({children}: {children: ReactNode}) {
-  const menu = await loadSiteMenu('primary')
   return <div className="site-content">
-    <SiteHeader wide publicPreview/>
-    <div className="site-wrap"><ContentMenu menu={menu}/></div>
     <main id="learner-main" tabIndex={-1} className="site-wrap article-main">{children}</main>
-    <BrandFooter/>
   </div>
 }
 export async function ArticleList({topic}: {topic?: string}) {

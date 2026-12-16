@@ -30,7 +30,7 @@ function checkSectionOrder(source, markers) {
 
 test('section order in page.tsx matches approved DOM order', () => {
   checkSectionOrder(page, [
-    '<LandingNav />',                    // Nav / mast (now a component)
+    '<LandingNav/>',                    // Nav / mast (now a component)
     'className="hero"',                    // Hero
     'id="journey"',                        // #journey (shiva avarim)
     '<strong>דממה חיה</strong> היא שיטה של עבודת נשימה פעילה', // Text 1 paragraph 1

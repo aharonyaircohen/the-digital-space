@@ -1,0 +1,40 @@
+'use strict'
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const http = require('node:http')
+const path = require('node:path')
+const theme = require('./theme-icon-only.cjs')
+const {Q2C_runMenuFocusCase} = require('./q2-menu-focus.cjs')
+
+test('existing mandatory helpers exercise the real shared header menus', {timeout: 75000}, async () => {
+  const root = path.resolve(__dirname, '../..')
+  const built = await require('esbuild').build({
+    absWorkingDir: root, stdin: {contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import {LearnerTheme} from './app/(learner)/_components/learner-theme'; import {SiteHeader} from './app/(learner)/_components/site-header'; createRoot(document.getElementById('root')).render(<LearnerTheme><SiteHeader links={[{href:'/courses',label:'קורסים'},{href:'/water',label:'מים'}]}/><main style={{height:500}}>Fixture</main></LearnerTheme>);`, resolveDir: root, loader: 'tsx'},
+    bundle: true, write: false, platform: 'browser', jsx: 'automatic',
+    alias: {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')},
+    define: {'process.env.NODE_ENV': '"test"'}, logLevel: 'silent',
+  })
+  const tokens = require('node:fs').readFileSync(path.join(root, 'app/tokens.css'), 'utf8')
+  const server = http.createServer((req, res) => {
+    if (req.url === '/fixture.js') {res.setHeader('Content-Type','text/javascript'); res.end(built.outputFiles[0].contents)}
+    else {res.setHeader('Content-Type','text/html'); res.end('<html dir="rtl"><style>' + tokens + '</style><body><div id="root"></div><script src="/fixture.js"></script></body></html>')}
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  const browser = await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
+  try {
+    for (const width of [390,1280]) {
+      const page = await browser.newPage({viewport: {width,height:844}})
+      await page.goto(baseUrl)
+      await theme.waitForThemeReady(page)
+      await theme.runThemeMenuKeyboard(page)
+      await theme.runThemeIconOnly({page})
+      await page.close()
+    }
+    const records = []
+    await Q2C_runMenuFocusCase({browser, baseUrl, landingPath:'/', target:'staging', outDir:process.env.TMPDIR,
+      record:r => records.push(r), note:()=>{}, redact:s=>s, screenshot:async()=>null, installNetworkGuard:async()=>{}})
+    assert.equal(records.length,4)
+    assert.deepEqual(records.filter(r=>!r.ok),[])
+  } finally {await browser.close(); await new Promise(resolve=>server.close(resolve))}
+})
