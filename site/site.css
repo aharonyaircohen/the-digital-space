@@ -18,3 +18,5 @@
 
 .site-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}.site-course-card .site-card-photo{aspect-ratio:1.55}.site-course-card .site-card-content{padding:32px;gap:22px;display:flex;flex-direction:column;align-items:flex-start;flex:1}.site-course-card h2{font-size:clamp(30px,3vw,42px)}.site-course-card p{margin:0;color:var(--on-night-muted)}.site-course-card .site-button{margin-top:auto}.site-course-details{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:14px;color:var(--on-night-muted)}.site-course-status{padding:7px 13px;border:1px solid var(--line);border-radius:24px;color:var(--on-night)}.site-course-status-open{background:var(--gold);color:var(--on-gold);border-color:transparent}
 @media(max-width:700px){.site-catalog-grid{grid-template-columns:1fr;gap:24px}.site-course-card .site-card-content{padding:24px}.site-public-menu{gap:20px;flex-wrap:wrap;padding-block:10px}}
+/* The course remains in its site shell; moved CMS sections share brand tokens. */
+.course-overview{--site-radius:24px}.site-course-card h3{font-size:clamp(30px,3vw,42px)}

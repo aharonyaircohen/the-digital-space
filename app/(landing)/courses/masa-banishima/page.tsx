@@ -42,6 +42,7 @@ export const metadata: Metadata = {
 }
 
 import {notFound} from 'next/navigation'
+import {CourseOverview} from '../../../../site/renderer'
 import {JourneyBody} from './body'
 import {loadSiteJourney} from '../../../../site/data'
 import {journeyCopy} from '../../../../site/journey'
@@ -49,5 +50,5 @@ import {journeyCopy} from '../../../../site/journey'
 export default async function MasaBanishimaLanding() {
   const journey = await loadSiteJourney('masa-banishima')
   if (!journey) notFound()
-  return <JourneyBody copy={journeyCopy(journey.copy)} />
+  return <JourneyBody copy={journeyCopy(journey.copy)} overview={<CourseOverview/>} />
 }

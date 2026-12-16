@@ -1,7 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
-import {loadCatalogEntries, loadSitePage} from './data'
+import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
+import {heroURL} from './article-pages'
+import {courseOverviewPath} from './home'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -95,7 +97,7 @@ function CatalogSection({section, entries, first}: {section: Section; entries: A
         {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
         <div className="site-card-content">
           <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
-          <h2>{entry.title}</h2><Paragraphs text={entry.body}/>
+          <h3>{entry.title}</h3><Paragraphs text={entry.body}/>
           {entry.linkLabel && <a className="site-button" href={entry.href}>{entry.linkLabel}<span aria-hidden="true">↗</span></a>}
         </div>
       </article>)}</div>
@@ -112,13 +114,23 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
 export async function ContentPage({path, search = {}}: {path: string; search?: {sent?: string; error?: string}}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
-  const catalog = path === '/courses' ? await loadCatalogEntries() : []
+  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries() : []
+  const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const sections = page.sections
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
-      {sections.map((section, i) => path === '/courses' && section.type === 'cards' ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
+      {sections.map((section, i) => section.type === 'cards' && (path === '/courses' || section.note === 'source:courses') ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section.type === 'cards' && section.note === 'source:articles' ? {...section, entries: articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: heroURL(a), imageAlt: ''}))} : section} path={path} first={i === 0}
         notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
     </main>
     <SiteMotion home={path === '/'}/>
   </div></>
+}
+
+// Render inside the journey's existing main; do not introduce a second shell.
+export async function CourseOverview() {
+  const page = await loadSitePage(courseOverviewPath)
+  if (!page) return null
+  return <div className="site-content course-overview">{page.sections.map((section, i) =>
+    <SectionRenderer key={section.id || i} section={section} path="/courses/masa-banishima"/>
+  )}</div>
 }

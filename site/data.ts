@@ -2,6 +2,8 @@ import {cache} from 'react'
 import {connection} from 'next/server'
 import {getPayload} from 'payload'
 import config from '@payload-config'
+import {homeContentPath} from './home'
+import {readArticles} from './articles'
 import {readCatalogEntries} from './catalog'
 
 export const sitePayload = cache(async () => {
@@ -11,7 +13,7 @@ export const sitePayload = cache(async () => {
 export const loadSitePage = cache(async (path: string) => {
   const payload = await sitePayload()
   const result = await payload.find({collection: 'site-pages', overrideAccess: false, draft: false,
-    depth: 0, limit: 1, where: {path: {equals: path}}})
+    depth: 0, limit: 1, where: {path: {equals: path === '/' ? homeContentPath : path}}})
   return result.docs[0] ?? null
 })
 export const loadSiteMenu = cache(async (key: string) => {
@@ -41,3 +43,7 @@ export const loadSiteJourney = cache(async (slug: string) => {
   return (await payload.find({collection: 'site-journeys', overrideAccess: false, draft: false,
     depth: 0, limit: 1, where: {slug: {equals: slug}}})).docs[0] ?? null
 })
+
+export async function loadLatestArticles() {
+  return readArticles(await sitePayload(), undefined, 3)
+}
