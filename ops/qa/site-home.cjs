@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const {chromium} = require('/srv/ops/qa/node_modules/playwright')
 const {chromiumLaunchOptions} = require('/srv/ops/qa/browser-launch.cjs')
 const {headerFailures} = require('/srv/ops/qa/site-shell.cjs')
+const {allowRequest, imageFailures} = require('./site-home-policy.cjs')
 const base = process.env.BASE_URL || 'https://course-hub-private-preview.onrender.com'
 const out = process.env.OUT_DIR
 const phase = process.env.PHASE || 'after'
@@ -28,8 +29,8 @@ async function run() {
   try {
     const context = await browser.newContext({reducedMotion: 'reduce', serviceWorkers: 'block'})
     await context.route('**/*', route => {
-      const r = route.request(), u = new URL(r.url())
-      return ['GET', 'HEAD'].includes(r.method()) && u.origin === new URL(base).origin ? route.continue() : route.abort()
+      const r = route.request()
+      return allowRequest({url: r.url(), method: r.method(), resourceType: r.resourceType()}, base) ? route.continue() : route.abort()
     })
     const page = await context.newPage()
     for (const [name, path] of [['home', '/'], ['course', '/courses/masa-banishima']]) {
@@ -62,6 +63,9 @@ async function run() {
           assert.equal(await page.locator('#details').count(), 1)
           assert.equal(await page.locator('.course-overview .site-stat').count(), 8)
         }
+        await page.locator('img').evaluateAll(images => images.forEach(image => {image.loading = 'eager'}))
+        await page.waitForFunction(() => [...document.images].every(i => i.complete && i.naturalWidth > 0), undefined, {timeout: 20000})
+        assert.deepEqual(imageFailures(await page.locator('img').evaluateAll(images => images.map(i => ({src: i.src, complete: i.complete, naturalWidth: i.naturalWidth})))), [], 'all branded images must load')
         await page.screenshot({path: out + '/' + phase + '-' + name + '-' + width + '.png', fullPage: true})
         results.push({name, width, status: response.status(), shell: 'PASS'})
       }
