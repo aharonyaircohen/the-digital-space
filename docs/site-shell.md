@@ -16,3 +16,12 @@ Legacy public preview links now target `/courses/masa-banishima`. The proxy retu
 308 for `/courses/dmama-haya` before environment gates, preserving query strings;
 private learner previews stay unchanged. Regression: `tests/legacy-course-redirect.test.mjs`
 and read-only staging check `BASE_URL=https://course-hub-private-preview.onrender.com node ops/qa/legacy-course-redirect.cjs`.
+
+
+The CLI runs eight bounded read-only browser shards concurrently (no builds).
+Each shard discovers the complete page graph but activates only its deterministic
+source-page/identity partition. The parent refuses a missing or failed shard,
+requires a capture for every discovered successful page, compares header geometry
+across shards and treats broken body links as failures. Each child retains the
+nine-minute limit; the fixed wrapper still has its ten-minute timeout. Per-shard
+and combined JSON evidence are retained in the output directory.
