@@ -31,3 +31,15 @@ signed-in and publicPreview states. Outside dismissal clicks the inert viewport
 corner, which cannot be covered by the theme popper; clicking near the top of
 main can hit the menu instead. Redirect activation tests cover 308s, lesson-query
 canonicalization, failed destinations and accidental learner login redirects.
+
+The legacy redirect QA accepts relative or absolute Location values, resolves
+against the request URL, follows same-origin redirects with a bounded loop guard,
+and requires a final 200 for GET and HEAD. Offline regression:
+`node --test tests/redirect-gate.test.mjs`.
+
+Header shell snapshots now reject undecoded or broken logo images. The real
+header fixture serves the actual SVG and decodes it at 320/390/1280 in public,
+signed-in and publicPreview states. After confirming staging stability, run
+`BASE_URL=https://course-hub-private-preview.onrender.com OUT_DIR=<shots> node ops/qa/home-header-logo.cjs`
+for fresh browser home logo checks at 320/390 and masked header crops. No text or
+content changes are required by these checks.
