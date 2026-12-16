@@ -51,6 +51,11 @@ const baselineMode = process.argv.includes('--baseline')
       for (const [slug, title] of [['systems', 'מערכות'], ['systems/manual-ro-vortex', doc.markdown.split('\n')[0].slice(2)]]) {
         const response = await page.goto(base + '/' + slug, { waitUntil: 'networkidle', timeout: 60000 })
         assert.equal(response.status(), 200)
+        if (slug === 'systems/manual-ro-vortex') {
+          const canonical = page.locator('link[rel="canonical"]')
+          assert.equal(await canonical.count(), 1, 'manual has exactly one canonical')
+          assert.equal(await canonical.getAttribute('href'), new URL('/' + slug, base).href)
+        }
         assert.equal(await page.locator('h1').innerText(), title)
         assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
         assert.equal(await page.locator('html').getAttribute('data-' + theme), '')

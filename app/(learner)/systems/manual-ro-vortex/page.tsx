@@ -6,10 +6,15 @@ import { PageHeading, PortalFrame } from '../../_components/portal-frame'
 
 import {notFound} from 'next/navigation'
 import {loadSiteSystem} from '../../../../site/data'
+import {siteOrigin} from '../../../../site/seo'
 
 export async function generateMetadata() {
   const system = await loadSiteSystem('manual-ro-vortex')
-  return {title: system?.seo?.title || system?.title, description: system?.seo?.description || system?.description}
+  return {
+    title: system?.seo?.title || system?.title,
+    description: system?.seo?.description || system?.description,
+    alternates: {canonical: new URL('/systems/manual-ro-vortex', siteOrigin()).href},
+  }
 }
 
 function Inline({ text }: { text: string }) {
