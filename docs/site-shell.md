@@ -11,3 +11,8 @@ The header theme control is a click-only popover: toggle click, click away and E
 The bounded read-only crawler discovers public pages from the sitemap and page links, and learner lessons/surveys from reachable links. It tests geometry at 320/390/1280, activates header/menu/footer internal links at 390/1280 and verifies their destination and HTTP response. It blocks mutations, external browser traffic, and all course4 learner paths. Contact/external footer destinations are inventoried without activation because messaging schemes can compose messages; these are explicitly unverified in the report. Existing broken body links are reported separately without changing content. The JSON report records every visited page/link, shell failure, blocked write and excluded target. The test stops within nine minutes and fails on incomplete execution.
 
 A loopback-only disposable fixture is provided in `tests/shell-preview-fixture.ts`. It refuses nonlocal environments and nonempty databases. It never uses staging data.
+
+Legacy public preview links now target `/courses/masa-banishima`. The proxy returns
+308 for `/courses/dmama-haya` before environment gates, preserving query strings;
+private learner previews stay unchanged. Regression: `tests/legacy-course-redirect.test.mjs`
+and read-only staging check `BASE_URL=https://course-hub-private-preview.onrender.com node ops/qa/legacy-course-redirect.cjs`.
