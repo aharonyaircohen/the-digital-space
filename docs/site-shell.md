@@ -43,3 +43,17 @@ signed-in and publicPreview states. After confirming staging stability, run
 `BASE_URL=https://course-hub-private-preview.onrender.com OUT_DIR=<shots> node ops/qa/home-header-logo.cjs`
 for fresh browser home logo checks at 320/390 and masked header crops. No text or
 content changes are required by these checks.
+
+The shared mobile header uses the existing RTL MUI Drawer pattern (logical left
+anchors to the physical right), sized to min(86vw, 360px). MUI owns the modal
+focus trap, Escape/backdrop dismissal, focus restoration and compensated body
+scroll lock. A visible close icon reuses `סגירת תפריט` from MobileLearnerNav; no
+new Hebrew copy. Main links are separated by dividers; learner links and the
+existing logout action are grouped below a separate divider. The longest matching
+primary route receives aria-current. Navigation and desktop breakpoint changes
+release the drawer, with breakpoint focus moved to a visible header destination.
+Motion lasts 250ms or zero with reduced motion. Theme stays in the header.
+
+Regression: `NODE_PATH=/srv/ops/qa/node_modules node --test ops/qa/mobile-drawer.browser.test.cjs ops/qa/shared-header.browser.test.cjs`
+with Playwright's browser path and TMPDIR configured. The VPS entrypoint is
+`/srv/ops/qa/kod-vq1-mobile-drawer.cjs`.

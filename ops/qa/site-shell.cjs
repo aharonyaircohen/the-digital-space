@@ -238,15 +238,15 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
             if (page.url() !== origin + route) await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
             await ready()
             if (area === 'navigation' && width >= 900) continue
-            if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
+            if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.locator('#learner-mobile-nav').waitFor()}
             if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
-            const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
+            const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : area === 'navigation' ? page.locator('#learner-mobile-nav') : page.getByRole('menu')
             const links = await scope.locator('a[href]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => n.getAttribute('href')))
             if (signedIn) for (const href of links) {
               const url = new URL(href, origin + route)
               if (url.origin === origin && learnerPath(url.pathname)) {const candidate = url.pathname + url.search; required.add(candidate); if (!seen.has(candidate)) pending.push(candidate)}
             }
-            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})}
+            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.locator('#learner-mobile-nav, [role="menu"]').waitFor({state: 'hidden'})}
             for (let index = 0; index < links.length; index++) {
               budget(); const href = links[index], target = new URL(href, origin + route)
               if (forbidden(target.pathname)) {report.failures.push({route, reason: 'forbidden-draft-link'}); continue}
@@ -255,15 +255,15 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
-              if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
+              if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.locator('#learner-mobile-nav').waitFor()}
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
-              const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
+              const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : area === 'navigation' ? page.locator('#learner-mobile-nav') : page.getByRole('menu')
               const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
               console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
               assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
               await activateLink(page, anchor, target)
-              if ((area === 'navigation' || area === 'account') && await page.getByRole('menu').isVisible()) {
-                await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})
+              if ((area === 'navigation' || area === 'account') && await page.locator('#learner-mobile-nav, [role="menu"]').isVisible()) {
+                await page.keyboard.press('Escape'); await page.locator('#learner-mobile-nav, [role="menu"]').waitFor({state: 'hidden'})
               }
               // Cache only the HTTP read; every source occurrence above is clicked.
               const key = JSON.stringify([signedIn, target.href])
