@@ -57,3 +57,26 @@ Motion lasts 250ms or zero with reduced motion. Theme stays in the header.
 Regression: `NODE_PATH=/srv/ops/qa/node_modules node --test ops/qa/mobile-drawer.browser.test.cjs ops/qa/shared-header.browser.test.cjs`
 with Playwright's browser path and TMPDIR configured. The VPS entrypoint is
 `/srv/ops/qa/kod-vq1-mobile-drawer.cjs`.
+
+
+Focused follow-up: `OUT_DIR=<owned output> SHELL_TEST_USER_EMAIL=<user3>
+SHELL_TEST_USER_PASSWORD=<secret> node ops/qa/vq1-focused.cjs` checks only home
+and the known 404, guest then user3, one page at a time with 3.1 seconds between
+navigations. It captures masked 390/1280 light/dark screenshots, checks shell
+geometry at 320/390/768/1280 and loads lazy images before capturing. The network
+guard permits same-origin reads and image requests to the existing Unsplash
+host, blocking other external requests and all writes after explicit login.
+The earlier shot runner blocked these photos, although their URLs are valid.
+Header snapshot readiness now owns the font/decode wait, so callers cannot
+accidentally measure the 404 with fallback fonts. The focused runner is separate
+from the full guest/user crawls.
+
+The 12 drawer checks are: right anchoring; responsive width/full height;
+250ms/reduced motion; 50% scrim/dismissal; 44px close button; trigger ARIA;
+initial focus; Tab trap; Escape/focus return; compensated scroll lock;
+48px RTL hierarchy/current destination; brand surfaces in both themes with
+theme control in the header. The previous 10/12 report did not identify two
+missing product items. This follow-up adds explicit initial close-button focus,
+query-navigation dismissal (including lesson changes), and executable coverage
+for previously implicit surface, row and scrim requirements. Desktop links now
+share the drawer's longest-match current destination semantics.

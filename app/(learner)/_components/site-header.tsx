@@ -1,7 +1,7 @@
 'use client'
 
 import {useEffect, useRef, useState, type MouseEvent} from 'react'
-import {usePathname} from 'next/navigation'
+import {usePathname, useSearchParams} from 'next/navigation'
 import Drawer from '@mui/material/Drawer'
 import Divider from '@mui/material/Divider'
 import Button from '@mui/material/Button'
@@ -40,9 +40,10 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
 }) {
   const [navigation, setNavigation] = useState(false)
   const pathname = usePathname()
+  const locationKey = pathname + '?' + useSearchParams().toString()
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const previousPath = useRef(pathname)
+  const previousPath = useRef(locationKey)
   useEffect(() => {
     if (desktop && navigation) {
       moveFocusAfterBreakpointDismissal()
@@ -51,11 +52,11 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
     }
   }, [desktop, navigation])
   useEffect(() => {
-    if (previousPath.current !== pathname) {
-      previousPath.current = pathname
+    if (previousPath.current !== locationKey) {
+      previousPath.current = locationKey
       setNavigation(false)
     }
-  }, [pathname])
+  }, [locationKey])
   const isCurrent = (href: string) => pathname === href || (href !== '/' && href !== '/learn' && pathname.startsWith(href + '/'))
   const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: '1.05rem', fontWeight: 500, borderRadius: 1, whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
   const [account, setAccount] = useState<HTMLElement | null>(null)
@@ -78,7 +79,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
             <Box component="span" sx={{overflow: 'hidden', textOverflow: 'ellipsis'}}>המרחב הדיגיטלי</Box>
           </Link>
           <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{display: {xs: 'none', md: 'flex'}, gap: 2, alignItems: 'center', marginInlineStart: 'auto'}}>
-            {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} color="inherit" sx={{minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap'}}>{link.label}</Link>)}
+            {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} color="inherit" sx={{minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap'}}>{link.label}</Link>)}
             {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" color="inherit" sx={{minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap'}}>הקורסים שלי</Link>}
           </Stack>
           <Stack direction="row" sx={{alignItems: 'center', marginInlineStart: {xs: 'auto', md: 0}, flexShrink: 0}}>
@@ -98,7 +99,8 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
       }}}>
       <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 1}}>
         <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: '1.5rem', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
-        <Tooltip title="סגירת תפריט"><IconButton aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Initial focus belongs on the close action inside this newly opened modal. */}
+        <Tooltip title="סגירת תפריט"><IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
           <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </IconButton></Tooltip>
       </Stack>

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const {chromiumLaunchOptions} = require('./browser-launch.cjs')
+const {waitForHeaderReady} = require('./capture-readiness.cjs')
 const forbidden = pathname => /^\/learn\/4(?:\/|$)/u.test(pathname)
 const publicPath = pathname => ['/login', '/login/test', '/purchase/thanks'].includes(pathname) || ((pathname === '/' || /^\/[a-z0-9]+(?:[/-][a-z0-9]+)*$/u.test(pathname)) && !/^\/(?:admin|api|auth|login|learn|account|purchase|emails|surveys|site|healthz|robots\.txt|sitemap\.xml|_next)(?:\/|$)/u.test(pathname))
 const learnerPath = pathname => !forbidden(pathname) && (/^\/learn(?:\/|$)/u.test(pathname) || pathname === '/account')
@@ -55,6 +56,7 @@ async function guardContext(context, origin, report) {
   })
 }
 async function snapshot(page) {
+  await waitForHeaderReady(page)
   return page.evaluate(() => {
     const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), logo = h?.querySelector('#learner-brand')
     const rect = node => node?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
@@ -216,8 +218,6 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
         for (const width of [320, 390, 1280]) {
           budget(); await page.setViewportSize({width, height: 900}); await page.evaluate(() => scrollTo(0, 0))
           await page.locator('[data-site-breadcrumbs] [aria-current="page"]').waitFor()
-          await page.evaluate(async () => {await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))})
-          await page.locator('#learner-brand img').evaluate(async image => {await image.decode()})
           const state = await snapshot(page), key = signedIn + ':' + width
           const reference = report.pages.find(entry => entry.key === key)?.state
           const failures = headerFailures(state, reference)
@@ -232,21 +232,22 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           await guardContext(linkContext, origin, report)
           const page = await linkContext.newPage()
           const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
+          const overlay = area => area === 'navigation' ? page.locator('#learner-mobile-nav[role="dialog"]') : page.getByRole('menu')
           try {
           await page.setViewportSize({width, height: 900})
           for (const area of ['header', 'navigation', ...(signedIn ? ['account'] : []), 'footer']) {
             if (page.url() !== origin + route) await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000})
             await ready()
             if (area === 'navigation' && width >= 900) continue
-            if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.locator('#learner-mobile-nav').waitFor()}
+            if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await overlay(area).waitFor()}
             if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
-            const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : area === 'navigation' ? page.locator('#learner-mobile-nav') : page.getByRole('menu')
+            const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : overlay(area)
             const links = await scope.locator('a[href]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => n.getAttribute('href')))
             if (signedIn) for (const href of links) {
               const url = new URL(href, origin + route)
               if (url.origin === origin && learnerPath(url.pathname)) {const candidate = url.pathname + url.search; required.add(candidate); if (!seen.has(candidate)) pending.push(candidate)}
             }
-            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.locator('#learner-mobile-nav, [role="menu"]').waitFor({state: 'hidden'})}
+            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await overlay(area).waitFor({state: 'hidden'})}
             for (let index = 0; index < links.length; index++) {
               budget(); const href = links[index], target = new URL(href, origin + route)
               if (forbidden(target.pathname)) {report.failures.push({route, reason: 'forbidden-draft-link'}); continue}
@@ -255,15 +256,15 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
-              if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.locator('#learner-mobile-nav').waitFor()}
+              if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await overlay(area).waitFor()}
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
-              const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : area === 'navigation' ? page.locator('#learner-mobile-nav') : page.getByRole('menu')
+              const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : overlay(area)
               const anchor = source.locator('a[href]').filter({visible: true}).nth(index)
               console.log(JSON.stringify({phase: 'click', route, width, signedIn, area, href}))
               assert.equal(await anchor.getAttribute('href'), href, 'stable visible link inventory')
               await activateLink(page, anchor, target)
-              if ((area === 'navigation' || area === 'account') && await page.locator('#learner-mobile-nav, [role="menu"]').isVisible()) {
-                await page.keyboard.press('Escape'); await page.locator('#learner-mobile-nav, [role="menu"]').waitFor({state: 'hidden'})
+              if ((area === 'navigation' || area === 'account') && await overlay(area).isVisible()) {
+                await page.keyboard.press('Escape'); await overlay(area).waitFor({state: 'hidden'})
               }
               // Cache only the HTTP read; every source occurrence above is clicked.
               const key = JSON.stringify([signedIn, target.href])
@@ -304,7 +305,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   }
   return {...report, ok: report.failures.length === 0}
 }
-module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink, shardFor, mergeShardReports}
+module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink, shardFor, mergeShardReports, snapshot}
 async function main() {
   // Fixed VPS gates can use the established root-only learner3 files. Explicit
   // caller env remains supported; no credential reads occur for other origins.
