@@ -28,7 +28,7 @@ export async function ArticleList({topic}: {topic?: string}) {
     <h1>מאמרים</h1>
     <nav className="article-topics" aria-label="מאמרים">
       <Link href="/articles" aria-current={!topic ? 'page' : undefined}>מאמרים</Link>
-      {articleTopics.map(t => <a key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</Link>)}
+      {articleTopics.map(t => <Link key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</Link>)}
     </nav>
     <ul className="article-list">{articles.map(a => <li key={a.id}>
       <Link href={'/articles/' + a.sourceId}>
