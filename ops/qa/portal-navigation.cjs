@@ -12,6 +12,7 @@ const { chromiumLaunchOptions } = require('./browser-launch.cjs')
 const routes = ['/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome', '/login', '/courses/dmama-haya', '/learn']
 const base = process.env.PORTAL_BASE_URL || 'http://127.0.0.1:8964'
 assert.ok(['127.0.0.1', 'localhost', 'course-hub-private-preview.onrender.com'].includes(new URL(base).hostname))
+const canonicalOrigin = process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech'
 const baselineFile = process.env.PORTAL_BASELINE
 const out = process.env.PORTAL_SHOTS
 const baselineMode = process.argv.includes('--baseline')
@@ -51,6 +52,11 @@ const baselineMode = process.argv.includes('--baseline')
       for (const [slug, title] of [['systems', 'מערכות'], ['systems/manual-ro-vortex', doc.markdown.split('\n')[0].slice(2)]]) {
         const response = await page.goto(base + '/' + slug, { waitUntil: 'networkidle', timeout: 60000 })
         assert.equal(response.status(), 200)
+        if (slug === 'systems/manual-ro-vortex') {
+          const canonical = page.locator('link[rel="canonical"]')
+          assert.equal(await canonical.count(), 1, 'manual has exactly one canonical')
+          assert.equal(await canonical.getAttribute('href'), new URL('/' + slug, canonicalOrigin).href)
+        }
         assert.equal(await page.locator('h1').innerText(), title)
         assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
         assert.equal(await page.locator('html').getAttribute('data-' + theme), '')
