@@ -123,8 +123,10 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
             if (area === 'navigation' && width >= 900) continue
             if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
             if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
+            const returnUrl = page.url()
             const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
             const links = await scope.locator('a[href]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => n.getAttribute('href')))
+            if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})}
             for (let index = 0; index < links.length; index++) {
               budget(); const href = links[index], target = new URL(href, origin + route)
               if (forbidden(target.pathname)) {report.failures.push({route, reason: 'forbidden-draft-link'}); continue}
@@ -133,7 +135,8 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
                 if (!report.notActivated.includes(href)) report.notActivated.push(href)
                 continue
               }
-              await page.goto(origin + route, {waitUntil: 'domcontentloaded', timeout: 45000}); await ready()
+              if (page.url() !== returnUrl) await page.goto(returnUrl, {waitUntil: 'domcontentloaded', timeout: 45000})
+              await ready()
               if (area === 'navigation') {await page.locator('#learner-mobile-nav-trigger').click(); await page.getByRole('menu').waitFor()}
               if (area === 'account') {await page.getByRole('button', {name: 'תפריט חשבון', exact: true}).click(); await page.getByRole('menu').waitFor()}
               const source = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
@@ -147,6 +150,11 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
               const check = await context.request.get(actual.href, {maxRedirects: 0})
               report.links.push({route, width, signedIn, area, href, status: check.status()})
               if (check.status() >= 400) report.failures.push({route, href, reason: 'navigation-status-' + check.status()})
+              if (actual.href !== returnUrl) {
+                await page.goBack({waitUntil: 'domcontentloaded', timeout: 15000})
+                if (page.url() !== returnUrl) await page.goto(returnUrl, {waitUntil: 'domcontentloaded', timeout: 45000})
+                assert.equal(page.url(), returnUrl, 'source page restored after each real link activation')
+              }
             }
           }
         }
