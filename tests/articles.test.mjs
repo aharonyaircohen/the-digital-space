@@ -142,3 +142,19 @@ test('seed preserves exact HTML/date, inserts once, and never overwrites editor 
   assert.deepEqual(rows, before)
   assert.equal(writes.length, 71)
 })
+
+test('each sanitized table has its own labelled keyboard-scroll container without text changes', () => {
+  for (const source of sources) {
+    const w = new Window()
+    w.document.body.innerHTML = articleHTML(source.html)
+    const tables = [...w.document.querySelectorAll('table')]
+    assert.equal(w.document.querySelectorAll('.article-table-scroll').length, tables.length)
+    for (const table of tables) {
+      assert.equal(table.parentElement.className, 'article-table-scroll')
+      assert.equal(table.parentElement.getAttribute('tabindex'), '0')
+      assert.equal(table.parentElement.getAttribute('role'), 'region')
+      assert.equal(table.parentElement.getAttribute('aria-labelledby'), 'article-title')
+    }
+    w.happyDOM.abort()
+  }
+})

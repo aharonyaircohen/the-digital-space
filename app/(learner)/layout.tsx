@@ -1,3 +1,4 @@
+import {BuildShaMeta} from '../build-sha-meta'
 import {SiteShell} from './_components/site-shell'
 import type { Metadata } from 'next'
 import '../tokens.css'
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 export default async function Layout({ children }: { children: ReactNode }) {
   return <html lang="he" dir="rtl" suppressHydrationWarning>
     <head>
+      <BuildShaMeta />
       <ThemeInitScript />
     </head>
     <body>

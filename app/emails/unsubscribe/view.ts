@@ -68,7 +68,7 @@ const backToCourseLink = `<a class="button secondary" href="${coursePageHref}">$
 type UnsubscribePageInput = {title: string; lead: string; content?: string; status?: number}
 
 export function unsubscribePageResponse({title, lead, content = '', status = 200}: UnsubscribePageInput): Response {
-  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><script>${themePrePaintScript}</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>${unsubscribeStyles}</style></head><body>` +
+  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="build-sha" content="${escapeHtml(process.env.NEXT_PUBLIC_BUILD_SHA || '')}"><script>${themePrePaintScript}</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escapeHtml(title)}</title><style>${unsubscribeStyles}</style></head><body>` +
     `<header class="mast"><div class="frame mast-inner"><a class="brand" href="${coursePageHref}"><img src="${unsubscribeMarkSrc}" width="38" height="38" alt="" />${escapeHtml(unsubscribeCourseName)}</a></div></header>` +
     `<main id="main"><section class="card frame"><h1>${escapeHtml(title)}</h1><p class="lead">${escapeHtml(lead)}</p>${content}${helpLine}${backToCourseLink}</section></main>` +
     `<footer class="footer"><div class="frame"><a class="brand" href="${coursePageHref}"><img src="${unsubscribeMarkSrc}" width="30" height="30" alt="" />${escapeHtml(unsubscribeCourseName)}</a><small>${escapeHtml(unsubscribeSafetyLine)}</small></div></footer>` +

@@ -12,14 +12,14 @@ test('standalone and email consumers have an empty shared AST color allowance', 
     assert.deepEqual(rawComponentColors(read(file)), [], file)
 })
 
-test('all standalone response contracts and escaping equal actual base outside CSS', async () => {
+test('standalone response contracts and escaping equal base outside CSS and build identity', async () => {
   const before = await baseModule('unsubscribe-view', 'app/emails/unsubscribe/view.ts')
   for (const name of ['notFoundResponse', 'invalidResponse', 'confirmResponse', 'successResponse', 'alreadyResponse', 'errorResponse']) {
     const argument = '/emails/unsubscribe?u=synthetic&t=<>&"\''
     const old = before[name](argument), current = view[name](argument)
     assert.equal(current.status, old.status, name)
     assert.deepEqual([...current.headers], [...old.headers], name)
-    const stripCSS = html => html.replace(/<style>[\s\S]*?<\/style>/, '')
+    const stripCSS = html => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<meta name="build-sha" content="[^"]*">/, '')
     assert.equal(stripCSS(await current.text()), stripCSS(await old.text()), name)
   }
 })

@@ -1,3 +1,4 @@
+import {BuildShaMeta} from './build-sha-meta'
 import {primaryMenuLinks} from '../site/navigation'
 import {SiteChrome} from './(learner)/_components/site-shell'
 import type { Metadata } from 'next'
@@ -38,6 +39,7 @@ export default async function GlobalNotFound() {
   const signedIn = isSignedInLearner(user)
   return <html lang="he" dir="rtl" suppressHydrationWarning>
     <head>
+      <BuildShaMeta />
       <ThemeInitScript />
     </head>
     <body>

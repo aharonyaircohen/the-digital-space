@@ -42,7 +42,7 @@ export async function ArticleBody({article}: {article: SiteArticle}) {
   const assets = await resolveArticleAssets(await sitePayload(), article.assets)
   return <article>
     <header><Link href={'/articles?topic=' + encodeURIComponent(article.topic)}>{article.topic}</Link>
-      <h1>{article.title}</h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
+      <h1 id="article-title">{article.title}</h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
     </header>
     {heroURL(article) && <img className="article-hero" src={heroURL(article)} alt="" width="1200" height="700"/>}
     <div className="article-body" dangerouslySetInnerHTML={{__html: articleHTML(article.body, assets)}}/>

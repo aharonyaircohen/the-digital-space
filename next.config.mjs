@@ -1,3 +1,4 @@
+import {resolveBuildSha} from './ops/build-sha.ts'
 import { execFileSync } from 'node:child_process'
 import { releaseSha, sentryDsn } from './ops/config.ts'
 import { securityHeaderConfig } from './ops/security-headers.ts'
@@ -28,9 +29,14 @@ if (dsn && !release) {
     // Render supplies the git commit when source metadata is unavailable.
   }
 }
+const buildSha = resolveBuildSha()
+const security = securityHeaderConfig()
 export default withPayload({
-  ...securityHeaderConfig(),
-  env: {NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
+  ...security,
+  async headers() {
+    return (await security.headers()).map(rule => ({...rule, headers: [...rule.headers, {key: 'X-Build-Sha', value: buildSha}]}))
+  },
+  env: {NEXT_PUBLIC_BUILD_SHA: buildSha, NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
   logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//, /^\/api\/webhooks\/brevo\//]}},
   reactStrictMode: true,
   agentRules: false,

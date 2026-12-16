@@ -46,7 +46,7 @@ export const SiteArticles: CollectionConfig = {
 // The original HTML is stored byte-for-byte. Rendering removes executable markup
 // and source styling, while preserving all article text and safe structure.
 export function articleHTML(body: string, assets: Record<string, string> = {}) {
-  return sanitize(body, {
+  const html = sanitize(body, {
     allowedTags: [...sanitize.defaults.allowedTags, 'img', 'figure', 'figcaption', 'section', 'h1', 'h2'],
     allowedAttributes: {a: ['href', 'title'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
       td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan', 'scope'], ol: ['start']},
@@ -56,6 +56,10 @@ export function articleHTML(body: string, assets: Record<string, string> = {}) {
       a: (tagName, attribs) => ({tagName, attribs: {...attribs, href: assets[attribs.href] || attribs.href}}),
     },
   })
+  // Wrap only sanitized table tags; source bytes and all text stay untouched.
+  // The article heading labels each keyboard-scrollable region without new copy.
+  return html.replace(/<table\b/g, '<div class="article-table-scroll" role="region" aria-labelledby="article-title" tabindex="0"><table')
+    .replace(/<\/table>/g, '</table></div>')
 }
 export function articleDescription(body: string) {
   return sanitize(body, {allowedTags: [], allowedAttributes: {}}).replace(/\s+/g, ' ').trim().slice(0, 180)
