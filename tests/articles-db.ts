@@ -2,6 +2,17 @@ import assert from 'node:assert/strict'
 import type {Payload} from 'payload'
 import type {User} from '../payload-types'
 import {resolveArticleAssets} from '../site/articles'
+import {up, down} from '../migrations/20261216_120553_articles'
+export async function proveArticleMigration(payload: Payload) {
+  if (new URL(process.env.DATABASE_URL || '').hostname !== '127.0.0.1') throw new Error('Owned loopback only')
+  for (const collection of ['site-articles', 'site-article-media'] as const) {
+    assert.equal((await payload.count({collection})).totalDocs, 0, 'Migration proof requires empty owned fixtures')
+  }
+  const args = {db: payload.db.drizzle, payload} as Parameters<typeof up>[0]
+  await down(args)
+  await up(args)
+  console.log('PASS article additive migration down/up on empty owned fixtures')
+}
 export async function proveArticleCMS(payload: Payload, admin: User) {
   if (new URL(process.env.DATABASE_URL || '').hostname !== '127.0.0.1') throw new Error('Owned loopback only')
   const article = await payload.create({collection: 'site-articles', overrideAccess: false, user: admin, draft: true,

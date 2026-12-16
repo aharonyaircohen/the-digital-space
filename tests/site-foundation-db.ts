@@ -1,4 +1,4 @@
-import {proveArticleCMS} from './articles-db'
+import {proveArticleCMS, proveArticleMigration} from './articles-db'
 import {proveJourneyCMS} from './journey-cms-db'
 import assert from 'node:assert/strict'
 import {getPayload, type User} from 'payload'
@@ -23,6 +23,7 @@ try {
   const admin = (await payload.find({collection: 'users', overrideAccess: true, limit: 1, where: {role: {equals: 'admin'}}})).docs[0]
   assert.ok(admin)
   await proveJourneyCMS(payload, admin)
+  await proveArticleMigration(payload)
   await proveArticleCMS(payload, admin)
   const stamp = Date.now().toString(36)
   const page = await payload.create({collection: 'site-pages', overrideAccess: false, user: admin,

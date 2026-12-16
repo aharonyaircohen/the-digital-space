@@ -92,15 +92,17 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_site_articles_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_site_article_media_fk";
    ALTER TABLE "site_articles" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "_site_articles_v" DISABLE ROW LEVEL SECURITY;
   ALTER TABLE "site_article_media" DISABLE ROW LEVEL SECURITY;
   DROP TABLE "site_articles" CASCADE;
   DROP TABLE "_site_articles_v" CASCADE;
   DROP TABLE "site_article_media" CASCADE;
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_site_articles_fk";
+
   
-  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT "payload_locked_documents_rels_site_article_media_fk";
+
   
   DROP INDEX "payload_locked_documents_rels_site_articles_id_idx";
   DROP INDEX "payload_locked_documents_rels_site_article_media_id_idx";
