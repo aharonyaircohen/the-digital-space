@@ -40,3 +40,10 @@ The Chief's 15 December exception allows only exact approved legacy text in its
 original field; changed fields still pass the normal restricted-copy validator.
 Shared payment/configuration and frozen email copy in `landing/site.ts` retain
 their existing consumers; the journey's displayed price is seeded into CMS.
+
+The public brand footer is one icon-only navigation block (Instagram, Facebook,
+email and WhatsApp), with Hebrew aria-labels and 44px keyboard targets. It is
+shared with the learner footer, retaining existing learner safety copy.
+`ops/qa/brand-footer.cjs` verifies all four destinations, keyboard access, zero
+axe violations and 390/1280 light/dark screenshots without external clicks.
+The catalog QA uses authenticated header navigation instead of footer text links.

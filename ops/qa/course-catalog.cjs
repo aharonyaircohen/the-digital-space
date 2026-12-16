@@ -59,9 +59,11 @@ const results={cells:[],axeSeriousOrCritical:0,mutations:0}
     await page.setViewportSize({width,height:900})
     const signedInResponse=await page.goto(base+'/courses',{waitUntil:'networkidle'})
     assert.ok(!(await signedInResponse.text()).includes('CATALOG_PRIVATE_NAV_SENTINEL'),'private user fields serialized into public shell')
-    // Footer remains a direct route on mobile; desktop also exposes the
-    // authenticated learner nav. Following it must preserve the library page.
-    await page.locator('.site-footer a[href="/learn"]').click()
+    // The brand footer is icon-only; use the authenticated header navigation.
+    if(width<600){
+     await page.getByRole('button',{name:'תפריט ניווט',exact:true}).click()
+     await page.locator('#learner-mobile-nav').getByRole('link',{name:'הקורסים שלי',exact:true}).click()
+    }else await page.locator('#learner-desktop-courses').click()
     await page.waitForURL('**/learn')
     assert.equal(await page.locator('h1').innerText(),'הקורסים שלי')
     await page.getByRole('link',{name:'לכל הקורסים במרחב',exact:true}).click()

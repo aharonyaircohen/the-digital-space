@@ -1,3 +1,4 @@
+import {BrandFooter} from './brand-footer'
 /* eslint-disable @next/next/no-img-element */
 import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
@@ -112,7 +113,7 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
   </nav>
 }
 export async function ContentPage({path, search = {}}: {path: string; search?: {sent?: string; error?: string}}) {
-  const [page, menu, footer] = await Promise.all([loadSitePage(path), loadSiteMenu('primary'), loadSiteMenu('footer')])
+  const [page, menu] = await Promise.all([loadSitePage(path), loadSiteMenu('primary')])
   if (!page) notFound()
   const catalog = path === '/courses' ? await loadCatalogEntries() : []
   const sections = page.sections
@@ -125,7 +126,7 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
       {sections.map((section, i) => path === '/courses' && section.type === 'cards' ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section} path={path} first={i === 0}
         notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
     </main>
-    {footer && <footer className="site-footer"><div className="site-wrap"><div><p className="site-eyebrow">{footer.footerTitle}</p><Paragraphs text={footer.footerText}/></div><ContentMenu menu={footer} footer/><small>{footer.copyright}</small></div></footer>}
+    <BrandFooter/>
     <SiteMotion home={path === '/'}/>
   </div>
 }
