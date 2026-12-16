@@ -243,7 +243,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 
 // The portal home now serves public navigation instead of redirecting guests.
 for (const [path, title] of [
-  ['/', 'לנשום עמוק.'], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
+  ['/', homeSeed.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
   ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
 ]) {
   const response = await fetch(root + path, { redirect: 'manual' })
@@ -252,6 +252,11 @@ for (const [path, title] of [
   assert.ok(html.includes(title), path + ' page title')
   for (const href of ['/courses/masa-banishima', '/water', '/systems']) {
     assert.ok(html.includes('href="' + href + '"'), path + ' site navigation ' + href)
+  }
+  if (path === '/') {
+    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles', 'about']) {
+      assert.ok(html.includes('id="' + anchor + '"'), 'rebuilt homepage section ' + anchor)
+    }
   }
   if (path === '/water') assert.ok(html.includes('מים מרווים'))
   if (path === '/systems') assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
