@@ -41,5 +41,9 @@ try {
   console.error('Staging bootstrap failed; HTTP listener will not start.', error instanceof Error ? error.name : 'Error')
   process.exitCode = 1
 } finally {
-  if (payload) await payload.destroy()
+  if (payload) {
+    const pool = payload.db.pool
+    await payload.destroy()
+    await pool.end()
+  }
 }
