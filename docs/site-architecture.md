@@ -46,7 +46,7 @@ their existing consumers; the journey's displayed price is seeded into CMS.
 `/articles` lists published SiteArticles; `?topic=` filters the four source topics.
 `/articles/<wordpress_id>` is the permanent article URL. Native Payload admin
 provides draft/publish and versions; anonymous readers cannot see pending drafts.
-The shared deploy seed inserts the 29 approved Hebrew posts and 42 public images
+The shared deploy seed inserts the 29 approved Hebrew posts and 42 public assets (40 images, two linked PDFs)
 once, preserving editor changes and drafts. Source HTML and metadata are retained
 in `content/articles`; SHA-256 and exact DOM-text comparisons freeze every word,
 space and line break. The source selection and topic mapping follow

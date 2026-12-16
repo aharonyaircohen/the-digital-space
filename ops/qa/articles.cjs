@@ -28,7 +28,7 @@ const source=JSON.parse(fs.readFileSync(path.join(root,'index.json'),'utf8')).po
     const item=source.find(s=>s.wordpress_id===id),html=fs.readFileSync(path.join(root,item.path,'source.html'),'utf8')
     const expected=await page.evaluate(html=>{const d=new DOMParser().parseFromString(html,'text/html');d.querySelectorAll('style,script').forEach(n=>n.remove());return d.body.textContent},html)
     assert.equal(await page.locator('.article-body').textContent(),expected,'Character-for-character text '+id)
-    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),base+'/articles/'+id)
+    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),(process.env.SITE_CANONICAL_ORIGIN||base)+'/articles/'+id)
     assert.ok(await page.locator('meta[property="og:image"]').getAttribute('content'))
     assert.ok(await page.locator('.article-hero').evaluate(i=>i.complete&&i.naturalWidth>0))
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow')

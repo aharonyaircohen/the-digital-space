@@ -41,6 +41,15 @@ test('rendering removes active HTML and rewrites imported media without changing
   assert.match(html, /src="\/safe.png"/)
   assert.equal(text(html), 'שלוםמים')
 })
+test('public article attachments accept exported PDFs and rewrite their relative links', () => {
+  assert.ok(SiteArticleMedia.upload.mimeTypes.includes('application/pdf'))
+  for (const s of sources) {
+    const assets = Object.fromEntries(s.metadata.media.flatMap(m => [[m.file, '/stored/' + m.file], ['./' + m.file, '/stored/' + m.file]]))
+    const html = articleHTML(s.html, assets)
+    assert.doesNotMatch(html, /(?:href|src)="\.\/media\//, 'Every local attachment is mapped ' + s.post.wordpress_id)
+    assert.equal(text(html), text(s.html))
+  }
+})
 test('native draft/publish and admin-only writing use the shared access boundary', () => {
   for (const c of [SiteArticles, SiteArticleMedia]) {
     for (const user of [null, {role: 'learner'}, {role: 'admin', disabled: true}]) assert.equal(c.access.create({req: {user}}), false)
