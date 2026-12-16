@@ -257,7 +257,7 @@ for (const [path, title] of [
   if (path === '/systems/manual-ro-vortex') {
     const canonicals = [...html.matchAll(/<link\b(?=[^>]*\brel="canonical")[^>]*>/g)]
     assert.equal(canonicals.length, 1, 'manual has exactly one canonical')
-    assert.ok(canonicals[0][0].includes('href="' + new URL(path, process.env.SERVER_URL || root).href + '"'), 'manual canonical uses the configured origin')
+    assert.ok(canonicals[0][0].includes('href="' + new URL(path, process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech').href + '"'), 'manual canonical uses the configured origin')
   }
 }
 
