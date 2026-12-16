@@ -51,6 +51,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
     for (const signedIn of [false, true]) {
       const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
       contexts.push(context)
+      let sessionToken = env.SHELL_TEST_TOKEN || null
       if (signedIn) {
         if (env.SHELL_TEST_TOKEN && origin.startsWith('http://127.0.0.1')) {
           await context.addCookies([{name: 'payload-token', value: env.SHELL_TEST_TOKEN, url: origin}])
@@ -59,6 +60,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           const response = await context.request.post(origin + '/admin/api/users/login', {headers: {Origin: origin}, data: {email: env.SHELL_TEST_USER_EMAIL, password: env.SHELL_TEST_USER_PASSWORD}, maxRedirects: 0})
           assert.equal(response.status(), 200, 'learner login')
           const session = await response.json()
+          sessionToken = session.token
           assert.equal(session.user?.id, 3, 'staging learner must be user3')
           assert.equal(session.user?.role, 'learner')
           await context.addCookies([{name: 'payload-token', value: session.token, url: origin, httpOnly: true, secure: true, sameSite: 'Lax'}])
@@ -72,6 +74,21 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
       const page = await context.newPage()
       const ready = () => page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
       const seeds = signedIn ? ['/learn', '/account'] : ['/', '/courses', '/water', '/systems', '/articles', '/login', '/login/test', '/purchase/thanks', '/courses/masa-banishima', '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome']
+      if (signedIn) {
+        const authHeaders = {Authorization: 'JWT ' + sessionToken}
+        const coursesResponse = await context.request.get(origin + '/admin/api/courses?pagination=false&depth=0&where[id][not_equals]=4&select[id]=true&select[format]=true', {headers: authHeaders})
+        const lessonsResponse = await context.request.get(origin + '/admin/api/lessons?pagination=false&depth=0&where[course][not_equals]=4&select[id]=true&select[course]=true', {headers: authHeaders})
+        assert.equal(coursesResponse.status(), 200, 'enumerate learner-accessible courses')
+        assert.equal(lessonsResponse.status(), 200, 'enumerate learner-accessible lessons')
+        const courses = (await coursesResponse.json()).docs
+        for (const course of courses) if (course.id !== 4) seeds.push(`/learn/${course.id}`)
+        for (const lesson of (await lessonsResponse.json()).docs) {
+          const courseId = typeof lesson.course === 'object' ? lesson.course.id : lesson.course
+          if (courseId === 4 || !courses.some(course => course.id === courseId)) continue
+          seeds.push(`/learn/${courseId}/${lesson.id}`)
+          if (courses.find(course => course.id === courseId)?.format === 'video') seeds.push(`/learn/${courseId}?lesson=${lesson.id}`)
+        }
+      }
       if (!signedIn) {
         const sitemap = await context.request.get(origin + '/sitemap.xml')
         assert.equal(sitemap.status(), 200)
@@ -126,6 +143,10 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
             const returnUrl = page.url()
             const scope = area === 'header' ? page.locator('[data-site-header]') : area === 'footer' ? page.locator('[data-site-footer]') : page.getByRole('menu')
             const links = await scope.locator('a[href]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => n.getAttribute('href')))
+            if (signedIn) for (const href of links) {
+              const url = new URL(href, origin + route)
+              if (url.origin === origin && learnerPath(url.pathname)) {const candidate = url.pathname + url.search; required.add(candidate); if (!seen.has(candidate)) pending.push(candidate)}
+            }
             if (area === 'navigation' || area === 'account') {await page.keyboard.press('Escape'); await page.getByRole('menu').waitFor({state: 'hidden'})}
             for (let index = 0; index < links.length; index++) {
               budget(); const href = links[index], target = new URL(href, origin + route)
@@ -176,7 +197,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
         await page.keyboard.press('Escape')
       }
     }
-  } catch (error) {report.failures.push({reason: String(error.message).replace(/([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+\.[a-z]{2,})/giu, (_, l, d) => l.slice(0, 2) + '***@' + d)})}
+  } catch (error) {report.failures.push({reason: String(error.message).replace(/(Authorization: (?:JWT|Bearer) )[^\s]+/giu, '$1[REDACTED]').replace(/([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+\.[a-z]{2,})/giu, (_, l, d) => l.slice(0, 2) + '***@' + d)})}
   finally {
     await browser.close()
     if (outDir) {fs.mkdirSync(outDir, {recursive: true}); fs.writeFileSync(path.join(outDir, 'site-shell.json'), JSON.stringify(report, null, 2).replace(/([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+\.[a-z]{2,})/giu, (_, l, d) => l.slice(0, 2) + '***@' + d))}
