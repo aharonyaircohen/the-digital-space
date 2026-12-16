@@ -72,7 +72,7 @@ export async function resolveArticleAssets(payload: Pick<Payload, 'find'>, value
   const urls = new Map(media.docs.flatMap(m => m.url ? [[m.id, m.url] as const] : []))
   return Object.fromEntries(entries.flatMap(([key, id]) => urls.has(id) ? [[key, urls.get(id)!]] : []))
 }
-export async function readArticles(payload: Pick<Payload, 'find'>, topic?: string) {
+export async function readArticles(payload: Pick<Payload, 'find'>, topic?: string, limit?: number) {
   return (await payload.find({collection: 'site-articles', overrideAccess: false, draft: false, depth: 1,
-    pagination: false, sort: '-publishedAt', ...(topic ? {where: {topic: {equals: topic}}} : {})})).docs
+    ...(limit ? {limit} : {pagination: false}), sort: ['-publishedAt', '-sourceId'], ...(topic ? {where: {topic: {equals: topic}}} : {})})).docs
 }

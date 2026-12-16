@@ -78,3 +78,20 @@ shared with the learner footer, retaining existing learner safety copy.
 `ops/qa/brand-footer.cjs` verifies all four destinations, keyboard access, zero
 axe violations and 390/1280 light/dark screenshots without external clicks.
 The catalog QA uses authenticated header navigation instead of footer text links.
+
+The site home is a new insert-only Page at `/home`, read by the public `/`
+route (including SEO). `/home` redirects permanently to `/`; the sitemap emits
+only the canonical root. The original `/` CMS document remains untouched as
+an archive, including its editor drafts. A second insert-only Page at
+`/courses/masa-banishima/overview` holds the original published method, stages,
+survey and FAQ sections, with fresh nested IDs. These sections render inside
+the existing course main, before registration. Its source URL redirects to the
+course, and is omitted from the sitemap. No course or user rows are updated.
+
+Reusable cards sections may select live data through `note: source:courses`
+or `note: source:articles`. The renderer uses the same public Course catalog
+projection as `/courses`, or the latest three published articles by publication
+date and source ID. Other cards remain editor-authored. Labels and headings
+remain CMS data; new section types and schema changes are unnecessary.
+Home copy is reused from existing seeds; the existing label `מאמרים` is reused
+from the article index. New Hebrew copy/placeholders: **0**.

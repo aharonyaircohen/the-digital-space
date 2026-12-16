@@ -1,3 +1,4 @@
+import {seedSiteHome} from './home.ts'
 import {primaryMenuLinks} from './navigation.ts'
 import {seedArticles} from './articles-seed.ts'
 import {deploySeedEnvironment} from '../deployment/seed-environment.ts'
@@ -123,6 +124,7 @@ export async function seedSite(payload: Payload, authorization: boolean | 'deplo
     const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
   }
+  await seedSiteHome(payload, homeSeed, catalogSeed)
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-systems', overrideAccess: true, data})

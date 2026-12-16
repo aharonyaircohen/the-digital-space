@@ -4,10 +4,11 @@ import {LandingNav} from './_components/LandingNav'
 import {LandingExperience} from './_components/experience'
 import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
 
+import type {ReactNode} from 'react'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy}: {copy: JourneyCopy}) {
+export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: ReactNode}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible()
   // Evaluated at render (build and ISR), never cached in a module-level constant.
@@ -160,6 +161,7 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
           </div>
         </section>
 
+        {overview}
         <section className="details" id="details" aria-labelledby="details-title">
           <div className="frame close-grid">
             <div data-reveal><p className="label"><span className="pin"></span>{copy.detailsEyebrow}</p><h2 id="details-title">{copy.detailsTitleFirst}<em>{copy.detailsTitleSecond}</em></h2><p>{copy.detailsBody}</p></div>
