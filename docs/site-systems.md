@@ -18,3 +18,8 @@ not an additional public route.
 Acceptance: `tests/site-systems.test.mjs`, insert-only seed integration assertions,
 and `ops/qa/site-systems.cjs` (install reviewed copy under `/srv/ops/qa`). Screenshot
 pairs live in the task's shots directory. Existing shell/crawl gate still applies.
+
+Single-card desktop images are positioned within the photo cell so intrinsic
+portrait dimensions cannot enlarge the grid row. The real-CSS offline browser
+regression is `node ops/qa/site-systems-layout.cjs site/site.css`; staging acceptance
+also limits the desktop card height to 700px.
