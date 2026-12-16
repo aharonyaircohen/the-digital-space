@@ -8,14 +8,19 @@ function permittedCaptureRequest(request, origin) {
   return url.origin === 'https://images.unsplash.com' && request.resourceType() === 'image'
 }
 
-async function waitForHeaderReady(page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    const logo = document.querySelector('#learner-brand img')
-    if (!logo) throw new Error('header-logo-missing')
-    await logo.decode()
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  })
+async function waitForHeaderReady(page, timeout = 15000) {
+  await page.evaluate(async timeout => {
+    let timer
+    try {
+      await Promise.race([(async () => {
+        await document.fonts.ready
+        const logo = document.querySelector('#learner-brand img')
+        if (!logo) throw new Error('header-logo-missing')
+        await logo.decode()
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })(), new Promise((_, reject) => {timer = setTimeout(() => reject(new Error('header-readiness-timeout')), timeout)})])
+    } finally {clearTimeout(timer)}
+  }, timeout)
 }
 
 // Scroll first: decoding a lazy image before it intersects can wait indefinitely.
