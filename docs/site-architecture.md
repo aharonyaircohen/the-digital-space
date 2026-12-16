@@ -65,3 +65,9 @@ Verification: `tests/articles.test.mjs`, native lifecycle proof in
 `tests/articles-db.ts`, source equality in `tests/site-content-db.ts`, and
 `ops/qa/articles.cjs` (list, all filters, three exact-text/SEO/image samples,
 390/1280 in both themes, zero WCAG axe violations).
+
+Articles use the native admin REST endpoints and Local API. Their source-language
+category values remain Hebrew; the article collection intentionally opts out of
+GraphQL because GraphQL enum identifiers require Latin identifier characters.
+A real schema-construction regression test protects the rest of the application
+GraphQL API from non-Latin article categories.

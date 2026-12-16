@@ -20,6 +20,9 @@ export const SiteArticleMedia: CollectionConfig = {
 }
 export const SiteArticles: CollectionConfig = {
   slug: 'site-articles', admin: {useAsTitle: 'title', defaultColumns: ['title', 'topic', 'publishedAt', '_status']},
+  // This CMS uses REST/Local API. Keep source-language category values intact;
+  // GraphQL enum identifiers cannot represent Hebrew and must not break other APIs.
+  graphQL: false,
   versions: {drafts: true, maxPerDoc: 30},
   access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
   fields: [

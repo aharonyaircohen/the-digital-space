@@ -6,6 +6,10 @@ import {Window} from 'happy-dom'
 import {articleSource, topicForPost} from '../site/articles-source.ts'
 import {articleHTML, readArticles, resolveArticleAssets, SiteArticles, SiteArticleMedia, validArticleSourceId} from '../site/articles.ts'
 import {seedArticles} from '../site/articles-seed.ts'
+import {buildConfig} from 'payload'
+import {postgresAdapter} from '@payloadcms/db-postgres'
+import {configToSchema} from '@payloadcms/graphql'
+import {assertValidSchema} from 'graphql'
 
 const sources = articleSource()
 const hashes = JSON.parse(readFileSync(new URL('../content/articles/sha256.json', import.meta.url), 'utf8'))
@@ -59,6 +63,14 @@ test('native draft/publish and admin-only writing use the shared access boundary
   assert.deepEqual(SiteArticles.access.read({req: {}}), {_status: {equals: 'published'}})
   assert.equal(SiteArticles.versions.drafts, true)
   assert.equal(SiteArticleMedia.access.read(), true)
+})
+test('Hebrew categories do not invalidate the application GraphQL schema', async () => {
+  const config = await buildConfig({secret: 'owned-loopback-schema-fixture-0123456789',
+    db: postgresAdapter({pool: {connectionString: 'postgres://fixture:fixture@127.0.0.1:55991/fixture'}}),
+    collections: [SiteArticles, SiteArticleMedia], typescript: {autoGenerate: false}})
+  const {schema} = configToSchema(config)
+  assert.doesNotThrow(() => assertValidSchema(schema))
+  assert.equal(SiteArticles.graphQL, false)
 })
 test('editor updates permanently opt uploads out of immutable seed recovery', () => {
   const hook = SiteArticleMedia.hooks.beforeChange[0]
