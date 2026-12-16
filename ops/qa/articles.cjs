@@ -28,7 +28,7 @@ const source=JSON.parse(fs.readFileSync(path.join(root,'index.json'),'utf8')).po
    for(const id of [5007,4564,4961]){
     assert.equal((await page.goto(base+'/articles/'+id,{waitUntil:'networkidle',timeout:60000})).status(),200)
     const item=source.find(s=>s.wordpress_id===id),html=fs.readFileSync(path.join(root,item.path,'source.html'),'utf8')
-    const expected=await page.evaluate(html=>{const d=new DOMParser().parseFromString(html,'text/html');d.querySelectorAll('style,script').forEach(n=>n.remove());return d.body.textContent},html)
+    const expected=await page.evaluate(html=>{const d=document.createElement('div');d.innerHTML=html;d.querySelectorAll('style,script').forEach(n=>n.remove());return d.textContent},html)
     assert.equal(await page.locator('.article-body').textContent(),expected,'Character-for-character text '+id)
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),(process.env.SITE_CANONICAL_ORIGIN||base)+'/articles/'+id)
     assert.ok(await page.locator('meta[property="og:image"]').getAttribute('content'))
