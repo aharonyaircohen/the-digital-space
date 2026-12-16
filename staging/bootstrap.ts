@@ -2,7 +2,6 @@
 import { getPayload, type Payload } from 'payload'
 import config from '../payload.config'
 import { isRenderStaging } from './environment'
-import {seedSite} from '../site/seed'
 import { bootstrapSyntheticCourses } from './bootstrap-synthetic-courses'
 
 const ownerEmail = 'demo-admin@example.invalid'
@@ -37,7 +36,6 @@ try {
   await ensureUser(payload, ownerEmail, 'admin', adminPassword)
   const learner = await ensureUser(payload, learnerEmail, 'learner', viewerPassword)
   await bootstrapSyntheticCourses(payload, learner.id, process.env.PAYLOAD_MEDIA_DIR as string)
-  await seedSite(payload)
   console.log('Staging bootstrap ready: synthetic document and video courses and pre-created roles.')
 } catch (error) {
   console.error('Staging bootstrap failed; HTTP listener will not start.', error instanceof Error ? error.name : 'Error')
