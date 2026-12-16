@@ -2,16 +2,26 @@
 // Read-only systems acceptance: never submit forms or follow external links.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const {chromium} = require('/srv/ops/qa/node_modules/playwright')
-const {chromiumLaunchOptions} = require('/srv/ops/qa/browser-launch.cjs')
-const {headerFailures} = require('/srv/ops/qa/site-shell.cjs')
-const {allowRequest, imageFailures} = require('/srv/ops/qa/site-home-policy.cjs')
+const {chromiumLaunchOptions} = require('./browser-launch.cjs')
+const {headerFailures} = require('./site-shell.cjs')
+const {allowRequest, imageFailures} = require('./site-home-policy.cjs')
 const base = process.env.BASE_URL || 'https://course-hub-private-preview.onrender.com'
 const out = process.env.OUT_DIR
 const phase = process.env.PHASE || 'after'
-assert.ok(out, 'OUT_DIR required')
-assert.equal(base, 'https://course-hub-private-preview.onrender.com')
+function shellState(document = globalThis.document, innerWidth = globalThis.innerWidth) {
+        const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), l = h?.querySelector('#learner-brand')
+        const rect = n => n?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
+        return {headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
+          breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent),
+          logoLoaded: Boolean(l?.querySelector('img')?.complete && l?.querySelector('img')?.naturalWidth > 0),
+          logoHref: l?.getAttribute('href'), logoX: rect(l).x, logoY: rect(l).y, containerX: rect(c).x, containerWidth: rect(c).width, headerHeight: rect(h).height,
+          overflow: document.documentElement.scrollWidth > innerWidth, controlsOutside: false, duplicateCourses: false,
+          mast: Boolean(document.querySelector('header.mast')), innerMenu: Boolean(document.querySelector('main > nav[aria-label="ניווט ראשי"]'))}
+}
 async function run() {
+  assert.ok(out, 'OUT_DIR required')
+  assert.equal(base, 'https://course-hub-private-preview.onrender.com')
+  const {chromium} = require('/srv/ops/qa/node_modules/playwright')
   fs.mkdirSync(out, {recursive: true})
   const browser = await chromium.launch(chromiumLaunchOptions())
   const report = []
@@ -30,15 +40,7 @@ async function run() {
       await page.waitForFunction(() => [...document.images].every(i => i.complete), {timeout: 30000})
       assert.equal(await page.locator('main').count(), 1)
       assert.equal(await page.locator('h1').count(), 1)
-      const state = await page.evaluate(() => {
-        const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), l = h?.querySelector('#learner-brand')
-        const rect = n => n?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
-        return {headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
-          breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent),
-          logoHref: l?.getAttribute('href'), logoX: rect(l).x, logoY: rect(l).y, containerX: rect(c).x, containerWidth: rect(c).width, headerHeight: rect(h).height,
-          overflow: document.documentElement.scrollWidth > innerWidth, controlsOutside: false, duplicateCourses: false,
-          mast: Boolean(document.querySelector('header.mast')), innerMenu: Boolean(document.querySelector('main > nav[aria-label="ניווט ראשי"]'))}
-      })
+      const state = await page.evaluate(shellState)
       assert.deepEqual(headerFailures(state), [])
       if (phase === 'after') {
         assert.deepEqual(await page.locator('main > section').evaluateAll(ns => ns.map(n => n.id)), ['systems', 'guides', 'explore'])
@@ -64,4 +66,5 @@ async function run() {
     console.log(JSON.stringify({ok: true, report}))
   } finally {await browser.close()}
 }
-run().catch(e => {console.error(e.message); process.exitCode = 1})
+module.exports = {shellState}
+if (require.main === module) run().catch(e => {console.error(e.message); process.exitCode = 1})
