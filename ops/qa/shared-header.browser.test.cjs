@@ -16,7 +16,8 @@ test('existing mandatory helpers exercise the real shared header menus', {timeou
   })
   const tokens = require('node:fs').readFileSync(path.join(root, 'app/tokens.css'), 'utf8')
   const server = http.createServer((req, res) => {
-    if (req.url === '/fixture.js') {res.setHeader('Content-Type','text/javascript'); res.end(built.outputFiles[0].contents)}
+    if (req.url === '/courses/masa-banishima/mark.svg') {res.setHeader('Content-Type', 'image/svg+xml'); res.end(require('node:fs').readFileSync(path.join(root, 'public/courses/masa-banishima/mark.svg')))}
+    else if (req.url === '/fixture.js') {res.setHeader('Content-Type','text/javascript'); res.end(built.outputFiles[0].contents)}
     else {res.setHeader('Content-Type','text/html'); res.end('<html dir="rtl"><style>' + tokens + '</style><body><div id="root"></div><script src="/fixture.js"></script></body></html>')}
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -29,6 +30,8 @@ test('existing mandatory helpers exercise the real shared header menus', {timeou
       await page.waitForFunction(() => document.querySelector('button[aria-label="ערכת צבעים"]')?.disabled === false)
       assert.equal(await page.locator('[data-site-header]').count(), 1)
       assert.equal(await page.locator('#learner-brand').getAttribute('href'), '/')
+      await page.locator('#learner-brand img').evaluate(async image => {await image.decode()})
+      assert.equal(await page.locator('#learner-brand img').evaluate(image => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0), true)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       for (const button of await page.locator('[data-site-header] button:visible').all()) {
         assert.ok(await button.getAttribute('aria-label'))

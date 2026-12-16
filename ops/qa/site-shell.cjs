@@ -11,6 +11,7 @@ function headerFailures(state, reference) {
   const failures = []
   if (state.headers !== 1 || state.footers !== 1 || state.breadcrumbs !== 1) failures.push('shell-landmarks')
   if (state.logoHref !== '/') failures.push('logo-home')
+  if (!state.logoLoaded) failures.push('logo-image-not-loaded')
   if (!state.currentBreadcrumb) failures.push('breadcrumb-label')
   if (state.overflow || state.headerHeight !== 77 || state.controlsOutside) failures.push('header-single-row')
   if (state.duplicateCourses) failures.push('duplicate-courses')
@@ -63,6 +64,7 @@ async function snapshot(page) {
     return {
       headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
       breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent?.trim()),
+      logoLoaded: Boolean(logo?.querySelector('img')?.complete && logo?.querySelector('img')?.naturalWidth > 0),
       logoHref: logo?.getAttribute('href'), logoX: lr.x, logoY: lr.y, containerX: cr.x, containerWidth: cr.width, headerHeight: hr.height,
       overflow: document.documentElement.scrollWidth > innerWidth,
       controlsOutside: controls.some(node => {const r = rect(node); return r.x < 0 || r.right > innerWidth || r.top < hr.top || r.bottom > hr.bottom}),
@@ -215,6 +217,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
           budget(); await page.setViewportSize({width, height: 900}); await page.evaluate(() => scrollTo(0, 0))
           await page.locator('[data-site-breadcrumbs] [aria-current="page"]').waitFor()
           await page.evaluate(async () => {await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))})
+          await page.locator('#learner-brand img').evaluate(async image => {await image.decode()})
           const state = await snapshot(page), key = signedIn + ':' + width
           const reference = report.pages.find(entry => entry.key === key)?.state
           const failures = headerFailures(state, reference)

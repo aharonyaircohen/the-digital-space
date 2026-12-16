@@ -4,10 +4,10 @@ import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 const require = createRequire(import.meta.url)
 const {headerFailures, forbidden, publicPath, learnerPath, shardFor, mergeShardReports} = require('../ops/qa/site-shell.cjs')
-const good = {headers: 1, footers: 1, breadcrumbs: 1, logoHref: '/', currentBreadcrumb: true, headerHeight: 77, logoX: 1000, logoY: 0, containerX: 40, containerWidth: 1200}
+const good = {logoLoaded: true, headers: 1, footers: 1, breadcrumbs: 1, logoHref: '/', currentBreadcrumb: true, headerHeight: 77, logoX: 1000, logoY: 0, containerX: 40, containerWidth: 1200}
 test('all-pages gate rejects missing shells, learner logo regression and changed header geometry', () => {
   assert.deepEqual(headerFailures(good, good), [])
-  for (const [key, value, reason] of [['headers', 2, 'shell-landmarks'], ['footers', 0, 'shell-landmarks'], ['breadcrumbs', 0, 'shell-landmarks'], ['logoHref', '/learn', 'logo-home'], ['currentBreadcrumb', false, 'breadcrumb-label'], ['overflow', true, 'header-single-row'], ['controlsOutside', true, 'header-single-row'], ['duplicateCourses', true, 'duplicate-courses'], ['mast', true, 'duplicate-navigation'], ['innerMenu', true, 'duplicate-navigation'], ['logoX', 990, 'header-geometry-logoX'], ['containerWidth', 1000, 'header-geometry-containerWidth']]) {
+  for (const [key, value, reason] of [['logoLoaded', false, 'logo-image-not-loaded'], ['headers', 2, 'shell-landmarks'], ['footers', 0, 'shell-landmarks'], ['breadcrumbs', 0, 'shell-landmarks'], ['logoHref', '/learn', 'logo-home'], ['currentBreadcrumb', false, 'breadcrumb-label'], ['overflow', true, 'header-single-row'], ['controlsOutside', true, 'header-single-row'], ['duplicateCourses', true, 'duplicate-courses'], ['mast', true, 'duplicate-navigation'], ['innerMenu', true, 'duplicate-navigation'], ['logoX', 990, 'header-geometry-logoX'], ['containerWidth', 1000, 'header-geometry-containerWidth']]) {
     assert.ok(headerFailures({...good, [key]: value}, good).includes(reason), key)
   }
 })
