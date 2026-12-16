@@ -1,0 +1,323 @@
+{
+  "posts": [
+    {
+      "wordpress_id": 5007,
+      "title": "מיתוס: “מים מזוקקים לא קיימים בטבע”",
+      "slug": "no-distilled-water-in-nature-myth",
+      "status": "publish",
+      "published_at": "2025-10-18 16:12:46",
+      "path": "posts/5007-no-distilled-water-in-nature-myth",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/snow-water.jpg"
+    },
+    {
+      "wordpress_id": 4961,
+      "title": "מלח שולחן מול מלח ים: האם יש כאן אפקט ממכר?",
+      "slug": "is-table-salt-addicting",
+      "status": "publish",
+      "published_at": "2025-10-04 16:03:04",
+      "path": "posts/4961-is-table-salt-addicting",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/table-salt-vs-sea-salt.jpg"
+    },
+    {
+      "wordpress_id": 4667,
+      "title": "הנפש - הנפשת התודעה ל-2 קטבים",
+      "slug": "the-soul-the-embodiment-of-consciousness-into-two-poles",
+      "status": "publish",
+      "published_at": "2025-09-23 22:22:17",
+      "path": "posts/4667-the-soul-the-embodiment-of-consciousness-into-two-poles",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_o3jt2xo3jt2xo3jt.jpg"
+    },
+    {
+      "wordpress_id": 4661,
+      "title": "הילד הפנימי כמחשב רגשי שמבקש הורה",
+      "slug": "the-inner-child-as-an-emotional-computer-in-search-of-a-parent",
+      "status": "publish",
+      "published_at": "2025-09-23 17:42:44",
+      "path": "posts/4661-the-inner-child-as-an-emotional-computer-in-search-of-a-parent",
+      "media_count": 2,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_k31306k31306k313.jpg"
+    },
+    {
+      "wordpress_id": 4655,
+      "title": "הגוף כמחשב הידרופילי ביו־אלקטרי",
+      "slug": "the-body-as-a-bio-electro-hydrophilic-computer",
+      "status": "publish",
+      "published_at": "2025-09-23 16:51:24",
+      "path": "posts/4655-the-body-as-a-bio-electro-hydrophilic-computer",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_ab0ptaab0ptaab0p.jpg"
+    },
+    {
+      "wordpress_id": 4650,
+      "title": "האני כמחשב - ארבע שכבות של מערכת התודעה האנושית",
+      "slug": "the-self-as-a-computer-four-layers-of-the-human-system-of-consciousness",
+      "status": "publish",
+      "published_at": "2025-09-23 16:08:42",
+      "path": "posts/4650-the-self-as-a-computer-four-layers-of-the-human-system-of-consciousness",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_axrtaoaxrtaoaxrt.jpg"
+    },
+    {
+      "wordpress_id": 4645,
+      "title": "המוח כמחשב, והשקט ככפתור סגירת משימות",
+      "slug": "the-brain-as-a-computer-and-quiet-as-the-end-task-button",
+      "status": "publish",
+      "published_at": "2025-09-23 15:24:19",
+      "path": "posts/4645-the-brain-as-a-computer-and-quiet-as-the-end-task-button",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Screenshot-2025-09-23-at-15.23.24.jpg"
+    },
+    {
+      "wordpress_id": 4641,
+      "title": "עץ הצללים כמבנה נוירופלסטי",
+      "slug": "inner-shadow-tree-andneuroplasticity",
+      "status": "publish",
+      "published_at": "2025-09-23 14:51:17",
+      "path": "posts/4641-inner-shadow-tree-andneuroplasticity",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Screenshot-2025-09-23-at-14.49.32.jpg"
+    },
+    {
+      "wordpress_id": 4635,
+      "title": "מהו עץ הצללים ?",
+      "slug": "inner-shadows-tree",
+      "status": "publish",
+      "published_at": "2025-09-23 13:38:16",
+      "path": "posts/4635-inner-shadows-tree",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/the-tree-of-shadows.jpg"
+    },
+    {
+      "wordpress_id": 4622,
+      "title": "הדממה הפנימית – החיוניות הנולדת מכיבוי התודעה האנושית",
+      "slug": "inner-silence-and-vitality",
+      "status": "publish",
+      "published_at": "2025-09-21 16:30:46",
+      "path": "posts/4622-inner-silence-and-vitality",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/inner-silence-and-vitality.jpg"
+    },
+    {
+      "wordpress_id": 4604,
+      "title": "זאוליט - מינרל הפלא לניקוי מתכות ורעלים מהגוף",
+      "slug": "what-is-liquid-zeolite",
+      "status": "publish",
+      "published_at": "2025-09-19 19:57:38",
+      "path": "posts/4604-what-is-liquid-zeolite",
+      "media_count": 2,
+      "video_link_count": 0,
+      "featured_media_path": "media/liquid-zeolite-with-DHQ.jpeg"
+    },
+    {
+      "wordpress_id": 4564,
+      "title": "",
+      "slug": "4564",
+      "status": "publish",
+      "published_at": "2025-09-16 09:40:56",
+      "path": "posts/4564-4564",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Screenshot-2025-09-16-at-9.40.12.png"
+    },
+    {
+      "wordpress_id": 4536,
+      "title": "שתיית מים מזוקקים? ניקוי עמוק או פירוק הגוף?",
+      "slug": "drinking-distilled-water-cleansing-or-breaking",
+      "status": "publish",
+      "published_at": "2025-09-14 12:51:02",
+      "path": "posts/4536-drinking-distilled-water-cleansing-or-breaking",
+      "media_count": 5,
+      "video_link_count": 0,
+      "featured_media_path": "media/Screenshot-2025-09-14-at-12.48.50.png"
+    },
+    {
+      "wordpress_id": 4522,
+      "title": "סינון מים - מדוע אוסמוזה ומדוע ימה",
+      "slug": "water-filtration-why-ro-and-why-yama",
+      "status": "publish",
+      "published_at": "2025-09-11 15:40:45",
+      "path": "posts/4522-water-filtration-why-ro-and-why-yama",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_6zy3hj6zy3hj6zy3.png"
+    },
+    {
+      "wordpress_id": 4512,
+      "title": "נחושת ותכונותיה",
+      "slug": "copper-qualities",
+      "status": "publish",
+      "published_at": "2025-09-10 14:00:40",
+      "path": "posts/4512-copper-qualities",
+      "media_count": 3,
+      "video_link_count": 0,
+      "featured_media_path": "media/Gemini_Generated_Image_mki3atmki3atmki3.png"
+    },
+    {
+      "wordpress_id": 4482,
+      "title": "השקט הפנימי – האם הוא ניתן להשגה?",
+      "slug": "achieving-inner-peace",
+      "status": "publish",
+      "published_at": "2025-09-02 12:21:11",
+      "path": "posts/4482-achieving-inner-peace",
+      "media_count": 2,
+      "video_link_count": 0,
+      "featured_media_path": "media/Screenshot-2025-09-01-at-17.34.49.png"
+    },
+    {
+      "wordpress_id": 4478,
+      "title": "תורת המראות",
+      "slug": "the-mirrors-of-perception",
+      "status": "publish",
+      "published_at": "2025-09-01 17:13:14",
+      "path": "posts/4478-the-mirrors-of-perception",
+      "media_count": 2,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-Sep-1-2025-04_28_48-PM.png"
+    },
+    {
+      "wordpress_id": 4363,
+      "title": "מים בסיסיים חזקים: מה הסיכון למערכת העיכול?",
+      "slug": "strong-alkalinity-gut-health",
+      "status": "publish",
+      "published_at": "2025-08-18 09:31:10",
+      "path": "posts/4363-strong-alkalinity-gut-health",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-Aug-18-2025-09_30_10-AM.png"
+    },
+    {
+      "wordpress_id": 4359,
+      "title": "☕ מיתוס שקית התה וה\"חדירה לתאים\"",
+      "slug": "black-tea-absorption-test-myth",
+      "status": "publish",
+      "published_at": "2025-08-18 09:18:30",
+      "path": "posts/4359-black-tea-absorption-test-myth",
+      "media_count": 1,
+      "video_link_count": 1,
+      "featured_media_path": "media/ChatGPT-Image-Aug-18-2025-09_17_12-AM.png"
+    },
+    {
+      "wordpress_id": 4340,
+      "title": "מיתוס המיקרו קלסטרינג",
+      "slug": "microclusters-myth",
+      "status": "publish",
+      "published_at": "2025-08-18 09:13:46",
+      "path": "posts/4340-microclusters-myth",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-Aug-18-2025-09_03_22-AM.png"
+    },
+    {
+      "wordpress_id": 4328,
+      "title": "מיתוס המים הבסיסיים",
+      "slug": "the-ph-myth",
+      "status": "publish",
+      "published_at": "2025-08-18 08:45:34",
+      "path": "posts/4328-the-ph-myth",
+      "media_count": 3,
+      "video_link_count": 5,
+      "featured_media_path": "media/alkaline-water-ph.jpg"
+    },
+    {
+      "wordpress_id": 3910,
+      "title": "שיטת מַיִם מַרְוִים",
+      "slug": "hydrating-waters-method",
+      "status": "publish",
+      "published_at": "2025-07-27 19:14:29",
+      "path": "posts/3910-hydrating-waters-method",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Empty-Water-Template.jpg"
+    },
+    {
+      "wordpress_id": 3247,
+      "title": "איך לייצר וורטקס במים - בקלות ובבית",
+      "slug": "how-to-vortex-water-at-home",
+      "status": "publish",
+      "published_at": "2025-06-23 12:38:57",
+      "path": "posts/3247-how-to-vortex-water-at-home",
+      "media_count": 2,
+      "video_link_count": 1,
+      "featured_media_path": "media/Screenshot-2025-05-25-at-9.43.58.png"
+    },
+    {
+      "wordpress_id": 3081,
+      "title": "תקציר - מהי התייבשות כרונית?",
+      "slug": "intro-to-chronic-dehydration",
+      "status": "publish",
+      "published_at": "2025-06-18 14:05:22",
+      "path": "posts/3081-intro-to-chronic-dehydration",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Add-a-heading.jpg"
+    },
+    {
+      "wordpress_id": 1642,
+      "title": "מה משמעות תנועת הוורטקס במערכת ימה ובמים בכלל",
+      "slug": "why-vortexing-water",
+      "status": "publish",
+      "published_at": "2025-05-21 11:01:06",
+      "path": "posts/1642-why-vortexing-water",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/May-21-2025-11_03_21-AM.png"
+    },
+    {
+      "wordpress_id": 1592,
+      "title": "שליטה מול ביטחון: איך נראית גמילה מהצורך לשלוט?",
+      "slug": "control-vs-security",
+      "status": "publish",
+      "published_at": "2025-05-16 15:38:07",
+      "path": "posts/1592-control-vs-security",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-May-16-2025-03_41_55-PM.png"
+    },
+    {
+      "wordpress_id": 1584,
+      "title": "פחות אוכל, יותר חיים",
+      "slug": "%d7%a4%d7%97%d7%95%d7%aa-%d7%90%d7%95%d7%9b%d7%9c-%d7%99%d7%95%d7%aa%d7%a8-%d7%97%d7%99%d7%99%d7%9d",
+      "status": "publish",
+      "published_at": "2025-05-15 19:34:19",
+      "path": "posts/1584-פחות-אוכל-יותר-חיים",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-May-15-2025-07_33_11-PM.png"
+    },
+    {
+      "wordpress_id": 1551,
+      "title": "מהי בצורת תאית",
+      "slug": "what-is-cellular-drought",
+      "status": "publish",
+      "published_at": "2025-05-14 14:06:52",
+      "path": "posts/1551-what-is-cellular-drought",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/ChatGPT-Image-May-15-2025-07_45_44-PM.png"
+    },
+    {
+      "wordpress_id": 1176,
+      "title": "למה אכילה מודעת משפרת את העיכול",
+      "slug": "%d7%9c%d7%9e%d7%94-%d7%90%d7%9b%d7%99%d7%9c%d7%94-%d7%9e%d7%95%d7%93%d7%a2%d7%aa-%d7%9e%d7%a9%d7%a4%d7%a8%d7%aa-%d7%90%d7%aa-%d7%94%d7%a2%d7%99%d7%9b%d7%95%d7%9c",
+      "status": "publish",
+      "published_at": "2025-04-28 10:04:40",
+      "path": "posts/1176-למה-אכילה-מודעת-משפרת-את-העיכול",
+      "media_count": 1,
+      "video_link_count": 0,
+      "featured_media_path": "media/Why-Mindful-Eating-Improves-Digestion.png"
+    }
+  ]
+}

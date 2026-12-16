@@ -1,3 +1,4 @@
+import {seedArticles} from './articles-seed.ts'
 import {deploySeedEnvironment} from '../deployment/seed-environment.ts'
 import {seedJourney} from './journey.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
@@ -110,6 +111,7 @@ export async function seedSite(payload: Payload, authorization: boolean | 'deplo
   else if (appEnvironment() !== 'staging' && !(authorization && appEnvironment() === 'local'
     && new URL(process.env.DATABASE_URL || '').hostname === '127.0.0.1')) throw new Error('Site seed is staging-only')
   await seedJourney(payload)
+  await seedArticles(payload)
   // Chief-approved catalog-only offerings: create once under stable new slugs.
   // Existing courses, including hidden draft course4, are never updated.
   for (const [index, catalog] of catalogMetadataSeed.entries()) {
