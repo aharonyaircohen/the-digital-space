@@ -18,10 +18,10 @@ No merge to main, prod deployment/env edit, Brevo setting change or email send i
   it must migrate first, use the same authored content, preserve existing data, and prove
   idempotency. Do not bypass the guard by lying about `APP_ENV`, call staging bootstrap in prod,
   or deploy new pages with empty CMS tables. This doc PR implements no seed-code change.
-- **Restored-staging rehearsal did not run.** The read-only staging `pg_dump` connection failed.
-  The staging DB's IP allowlist is empty. No allowlist change was attempted; stop here for DB
-  access remediation by its owner. No successful dump, local restore, migration execution or
-  seed execution can be claimed. Log: `/root/kod-157/dryrun.log`.
+- **Current-staging rehearsal passed; older-schema rehearsal remains unverified.** kod-157c restored
+  staging PG17 locally, ran the ledger-managed forward runner (36 already applied, zero pending),
+  then CMS seed twice with no second-run table/sequence changes. This does not prove applying the
+  five release migrations to a representative main/production-ledger snapshot. See evidence below.
 - **Sending-off requirement is not currently satisfied in production.** A read-only configuration
   check found production sending would be enabled; staging sending is disabled. No setting was
   changed and no worker was run. Aharon must approve resolving production's existing state before
@@ -196,37 +196,35 @@ Migrations are ledger-managed forward steps, not generally SQL-idempotent standa
 
 ### Staging dump dry-run evidence
 
-**kod-157b follow-up, 16 December 2026: BLOCKED (environment/access).** Read-only Render
-API inspection reconfirmed PostgreSQL 17 and an empty staging `ipAllowList`. The prior dump
-failed at connection, before any migration or seed; no migration/seed bug was demonstrated.
-Per the task's stop condition, this follow-up stopped database work without changing the
-allowlist or attempting an access workaround. No dump, local DB or container was created in
-this follow-up, so there was nothing to clean up. Migrations: **not run**; seed and second-run
-idempotency: **not run**. Evidence: `/root/kod-157b/db-access.json` and
-`/root/kod-157b/dryrun.log`. The restored-staging rehearsal remains a release blocker.
+**kod-157c follow-up, 16 December 2026: PASS for the current staging snapshot.** Source code:
+`3b5638474df7956771cc1ddccba8edd181907e15`. Under Chief's exact temporary-access approval,
+the staging DB allowlist was verified empty, only `187.7.73.77/32` was added through Render's API,
+and an exit trap was registered before any access change. The entry was removed immediately after
+the read-only dump; a fresh API GET verified an empty list again. No production DB/config was changed.
 
-Read-only Render env inspection in this follow-up found `EMAIL_SENDING_ENABLED` **on** for
-production web (`tdspace`) and outbox (`tdspace-outbox`), and **off** for staging.
-The earlier DONE phrase “production sending-off blocked (existing enabled)” means the
-sending-off prerequisite failed because production's existing flag was on. It does not mean
-that sending itself was blocked, and does not prove that any email was actually sent.
-No production setting was changed.
+The cached PG17 image first failed restore on `pg_attver`; a fresh `postgres:17.12-alpine` client/server
+then restored the unchanged custom-format snapshot successfully. Earlier Docker bridge DNS failures
+were resolved with host networking for the dump client. Every failed attempt also removed/verified
+the allowlist and cleaned its owned artifacts. No source dump contents were printed or copied out of
+`/root/kod-157c`. Successful dump SHA-256:
+`fb82a7bd95be3a9d0523c24cd33d33c22cb8650042f264f03186252573c63501`.
 
-The staging source was `course-hub-private-preview-db`, PostgreSQL 17. The only attempted database
-operation was `pg_dump` with PG17 tools, a custom dump, default read-only transactions, bounded
-connect/statement/lock timeouts and secrets passed through a protected env file. Connection failed
-(exit 1). The source was not modified. No local PostgreSQL DB was created; no migrations or seeds ran.
-The partial dump and private connection files created by this run were removed only after matching
-recorded device/inode; the owned stopped client container was removed after matching its recorded ID.
-Do not treat a fresh empty-DB proof or previous job's staging tests as this missing rehearsal.
+The forward migration runner checked the actual ledger against registry order: **36 applied,
+zero pending**, no unknown names or dev-push batch. Thus it passed as a no-op; it did not replay the
+five release migrations against an older schema. Schema push and all Payload onInit hooks were
+disabled, and the CMS seed ran only in explicit owned-loopback local mode with sending/integrations
+disabled. Both sequential seed calls passed. First seed changed no tables in this already seeded
+snapshot; the second left **all 48 table hashes and all sequence values unchanged**. Existing users,
+non-catalog courses, enrollments, lessons/progress, surveys, coupons, email sends and domain events
+retained their hashes. Required published home/water/catalog, menus, manual article and journey
+records were present. This does not test creating missing CMS content from production's older state.
 
-Once source access is authorized without an allowlist edit by this task, repeat in a new bounded job:
-PG17 dump → owned local PG17 cluster wholly under that job directory → restore → record ledger and
-protected-data hashes → forward migrations in registry order → `seedSite(payload, true)` under
-explicit owned-loopback mode → verify → repeat seed and prove no changes → drop only that job's DB
-and inode-verified dump. A fully migrated staging snapshot may have zero pending migrations: report
-that explicitly; it does not exercise applying those five against main's older schema. A separate
-representative main-ledger restore rehearsal is needed for that stronger claim.
+The dump, private libpq file and both temporary containers/database were deleted after device/inode
+or full container-ID/ownership verification. Logs: `/root/kod-157c/dryrun.log`; final allowlist read:
+`/root/kod-157c/allowlist-final.json`. Real staging data, main, prod sending and Brevo were untouched.
+Production sending's previously observed live state remains on; it was not disabled by this task.
+A supported production seed runner remains **unavailable / BLOCKED**, as explained in section 4.
+A representative older-ledger restore/migrate/create-seed rehearsal remains required before release.
 
 ## 3. Production variables and services (names only)
 
@@ -250,6 +248,131 @@ Blueprint into the production workspace. Both production web and worker were obs
 deployed from main with autodeploy off; that observation is not permission to deploy either.
 After an approved worker rollout, require a fresh heartbeat and authenticated `/api/health/deep` 200,
 with the intended sending-disabled state; no manual worker run in this task.
+
+### tdspace-outbox: inspect backlog, controlled rollout and kill switch
+
+**Future approval procedure only.** Production web/outbox sending is currently on; preserve that
+live state during this task. No worker run, send, configuration change or Brevo change is authorized
+here. Before a future worker deployment/enablement, Aharon must approve the exact SHA, recipient
+scope, backlog disposition, observation window and emergency stop. The existing cron runs every
+five minutes; a web deploy alone does not update it.
+
+There are two independent paths in `integrations/run-worker.ts`: `workOutbox` handles
+`domain_events` (Brevo contact/event sync and Grow payment approvals), then `workEmails` computes
+course-email candidates from templates/enrollments and tracks attempts in `email_sends`.
+An empty `domain_events` queue does not mean no learner emails are due. Never run
+`npm run outbox:work` just to inspect the queue: it processes integrations and writes a heartbeat.
+
+With approved read-only DB access and injected libpq credentials, run the following in a bounded
+`psql -X -v ON_ERROR_STOP=1` session. It emits aggregate counts/types/ages only; do not select
+payloads, recipients, message content, provider IDs or idempotency keys into shared evidence.
+Keep the transaction open only for these queries:
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL lock_timeout = '3s';
+-- Unprocessed integrations, future retries and dead events requiring review.
+SELECT type, status,
+       CASE WHEN created_at < now() - interval '24 hours' THEN 'over_24h'
+            WHEN created_at < now() - interval '1 hour' THEN '1h_to_24h'
+            ELSE 'under_1h' END AS age,
+       count(*) AS queued,
+       count(*) FILTER (WHERE status IN ('pending','failed')
+                         AND next_attempt_at <= now()) AS runnable_now,
+       max(now() - created_at) AS oldest
+FROM domain_events WHERE processed_at IS NULL OR status = 'dead'
+GROUP BY type, status, age ORDER BY type, status, age;
+
+-- Persisted delivery attempts, including uncertain or exhausted deliveries.
+SELECT t.key AS template_type, s.status, count(*) AS attempts,
+       max(now() - s.created_at) AS oldest,
+       count(*) FILTER (WHERE s.delivery_uncertain) AS uncertain
+FROM email_sends s JOIN course_emails t ON t.id = s.course_email_id
+GROUP BY t.key, s.status ORDER BY t.key, s.status;
+
+-- Conservative backlog: includes never-attempted enrollment/template pairs.
+-- An upper bound, not an exact due/send count: includes future/closed windows,
+-- suppressed/held emails, retry delays and recipients outside EMAIL_ALLOWLIST.
+SELECT t.key AS template_type, t.trigger, count(*) AS candidate_upper_bound,
+       max(now() - e.created_at) AS oldest_enrollment,
+       count(*) FILTER (WHERE s.id IS NULL) AS never_attempted
+FROM course_emails t JOIN courses c ON c.id = t.course_id
+JOIN enrollments e ON e.course_id = c.id
+JOIN users u ON u.id = e.user_id
+LEFT JOIN email_sends s ON s.course_email_id = t.id AND s.user_id = e.user_id
+WHERE t.status = 'approved' AND c.state = 'published'
+  AND e.revoked_at IS NULL AND e.emails_unsubscribed_at IS NULL
+  AND u.role = 'learner' AND NOT u.disabled
+  AND (s.id IS NULL OR (s.status = 'failed' AND s.attempts < 3))
+GROUP BY t.key, t.trigger ORDER BY t.key, t.trigger;
+
+-- Each count should be zero. Do not expose the grouped keys/identities.
+SELECT 'event_idempotency' AS check_name, count(*) AS duplicate_groups
+FROM (SELECT idempotency_key FROM domain_events
+      GROUP BY idempotency_key HAVING count(*) > 1) d
+UNION ALL
+SELECT 'email_template_user', count(*)
+FROM (SELECT course_email_id, user_id FROM email_sends
+      GROUP BY course_email_id, user_id HAVING count(*) > 1) d
+UNION ALL
+SELECT 'email_idempotency', count(*)
+FROM (SELECT idempotency_key FROM email_sends
+      GROUP BY idempotency_key HAVING count(*) > 1) d;
+
+-- Logical duplicates can exist despite distinct unique keys: review before rollout.
+SELECT 'same_event_payload' AS check_name, count(*) AS review_groups
+FROM (SELECT type, user_id, course_id, payload::text FROM domain_events
+      WHERE processed_at IS NULL OR status = 'dead'
+      GROUP BY type, user_id, course_id, payload::text HAVING count(*) > 1) d
+UNION ALL
+SELECT 'same_template_address', count(*)
+FROM (SELECT s.course_email_id, normalize_email_address(u.email)
+      FROM email_sends s JOIN users u ON u.id = s.user_id
+      GROUP BY s.course_email_id, normalize_email_address(u.email)
+      HAVING count(DISTINCT s.user_id) > 1) d;
+ROLLBACK;
+```
+
+Verify the existing unique constraints/indexes on `domain_events.idempotency_key` and
+`email_sends(course_email_id,user_id)`. `email_sends.idempotency_key` has a non-null generated UUID
+default but no unique constraint; its duplicate query is an anomaly check, not an enforced guarantee.
+Investigate any duplicate or uncertain group before enabling. The SQL is inventory, not delivery authorization or proof of
+provider non-delivery. Aharon decides which dated items may drain and which should be marked stale
+or held, with exact IDs retained privately and a reviewed mutation plan. There is no generic stale
+status shared by these tables. Do not delete/requeue a backlog, bulk-retry skipped integrations or
+release `unknown`/uncertain sends as cleanup. Confirm prior delivery with the owner before any resend;
+provider deduplication is time-limited (30 minutes; code uses a 25-minute unconfirmed retry window).
+Enrollment-trigger templates without `not_before`/`send_until` can catch up old enrollments indefinitely.
+
+The course-email path supports `EMAIL_PROVIDER=log` with `EMAIL_SENDING_ENABLED=true`: it computes
+and renders candidates without contacting the provider or recording delivery attempts. It still
+requires the normal valid URL/link-secret configuration. It is **not a dry-run flag for the whole
+worker**: integrations run first and the heartbeat is written. Use an independently reviewed,
+isolated course-email-only rehearsal against a restored snapshot; do not run the full CLI against
+prod as a preview. `EMAIL_ALLOWLIST` can restrict course recipients for a future approved limited
+live observation, but does not restrict integrations. Fixed caps are 200 course candidates and 10
+integration events per invocation, not a configurable one-email canary. Dry course candidates do not
+decrement the live-send budget, so a log run can report more than 200 across templates. No whole-job
+dry-run or configurable single-send mode exists. Capture transport is staging/local only.
+
+After an approved backlog decision and matching web/worker SHA, start with that isolated dry proof,
+then a separately approved recipient allowlist/window if live observation is authorized. Watch the
+first cron invocation: template-level `course_emails_run` counts, `email_job_heartbeats` freshness/status,
+new `email_sends` statuses, uncertain/stuck rows and owner-confirmed provider delivery/duplicate results.
+Stop on unexpected old recipients, duplicate/uncertain sends, elevated failures or a stale heartbeat;
+inspect counts again before widening. Never write recipient addresses or tokens to shared logs.
+
+**Fast kill switch (requires production approval):** set `EMAIL_SENDING_ENABLED=false` on
+`tdspace-outbox` and restart/redeploy so the next process reads it; course sends stop on subsequent
+runs. Admin test sends are independently gated by
+`EMAIL_TEST_SEND_ENABLED=false` on `tdspace`; include that flag only if the approved incident scope
+requires stopping admin test sends too. These flags do not stop `workOutbox` integration deliveries. For a full worker stop,
+suspend the Render cron service `tdspace-outbox` and cancel any active run under the approved incident
+plan; confirm no next scheduled invocation starts. Pausing future schedules alone does not cancel an
+active run. Already accepted provider requests cannot be recalled, and interrupted `sending` rows
+may require uncertain-delivery reconciliation. Do not change Brevo configuration or the protected
+backup cron. No kill switch or service stop was executed by this task.
 
 ## 4. Initial CMS content — must precede public cutover
 
@@ -428,5 +551,5 @@ package; any sending enablement, Brevo edits or unapproved data deletion remains
 Task evidence lives in `/root/kod-157`: snapshot/tree and PR-membership inventory, hotfix diff,
 read-only names/safety/link audit, `dryrun.log`, independent review, CI/gate and final report.
 The documentation may be independently CLEAN while production remains HOLD. No passage here
-asserts that the blocked migration/seed rehearsal, production backup, frozen-link audit or release
-execution has passed.
+asserts that the older-schema migration/seed rehearsal, production backup, frozen-link audit or
+release execution has passed. The current-staging result is recorded separately above.
