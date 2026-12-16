@@ -5,7 +5,7 @@ import type {SiteArticle} from '../payload-types'
 import {SiteHeader} from '../app/(learner)/_components/site-header'
 import {loadSiteMenu, sitePayload} from './data'
 import {ContentMenu} from './renderer'
-import {articleHTML, articleTopics, readArticles} from './articles'
+import {articleHTML, articleTopics, readArticles, validArticleSourceId} from './articles'
 import {notFound} from 'next/navigation'
 import './site.css'
 import './articles.css'
@@ -39,7 +39,7 @@ export async function ArticleList({topic}: {topic?: string}) {
   </ArticleFrame>
 }
 export async function loadArticle(id: string) {
-  if (!/^[1-9]\d{0,9}$/.test(id)) return null
+  if (!validArticleSourceId(Number(id)) || String(Number(id)) !== id) return null
   return (await (await sitePayload()).find({collection: 'site-articles', overrideAccess: false, draft: false,
     limit: 1, depth: 1, where: {sourceId: {equals: Number(id)}}})).docs[0] || null
 }

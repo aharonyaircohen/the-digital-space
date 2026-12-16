@@ -4,9 +4,15 @@ import {mediaDirectory} from '../staging/environment.ts'
 import sanitize from 'sanitize-html'
 
 export const articleTopics = ['מים', 'תודעה', 'תזונה', 'בריאות'] as const
+export function validArticleSourceId(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 9_999_999_999
+}
 export const SiteArticleMedia: CollectionConfig = {
   slug: 'site-article-media', admin: {useAsTitle: 'sourceKey'},
   access: {read: () => true, create: siteAdmin, update: siteAdmin, delete: () => false},
+  // An edited upload becomes editor-owned, including replacement file bytes.
+  // Never recover it from the immutable seed after an ephemeral-disk restart.
+  hooks: {beforeChange: [({data, operation}) => operation === 'update' ? {...data, sourceHash: null} : data]},
   upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
     modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); return headers}},
   fields: [{name: 'sourceKey', type: 'text', unique: true, required: true},
@@ -17,8 +23,11 @@ export const SiteArticles: CollectionConfig = {
   versions: {drafts: true, maxPerDoc: 30},
   access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
   fields: [
-    {name: 'sourceId', type: 'number', required: true, unique: true, min: 1,
+    {name: 'sourceId', type: 'number', required: true, unique: true, min: 1, max: 9_999_999_999,
+      validate: (value: unknown) => validArticleSourceId(value) ? true : 'Use a positive integer of at most ten digits.',
       hooks: {beforeChange: [({value, originalDoc}) => {
+        // Save draft skips validation; permanent routing must hold there too.
+        if (!validArticleSourceId(value)) throw new Error('Invalid permanent article identity')
         if (originalDoc?.sourceId && originalDoc.sourceId !== value) throw new Error('Permanent article identity cannot change')
         return value
       }]}},

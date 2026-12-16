@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {Window} from 'happy-dom'
 import {articleSource, topicForPost} from '../site/articles-source.ts'
-import {articleHTML, readArticles, SiteArticles, SiteArticleMedia} from '../site/articles.ts'
+import {articleHTML, readArticles, SiteArticles, SiteArticleMedia, validArticleSourceId} from '../site/articles.ts'
 import {seedArticles} from '../site/articles-seed.ts'
 
 const sources = articleSource()
@@ -59,6 +59,22 @@ test('native draft/publish and admin-only writing use the shared access boundary
   assert.deepEqual(SiteArticles.access.read({req: {}}), {_status: {equals: 'published'}})
   assert.equal(SiteArticles.versions.drafts, true)
   assert.equal(SiteArticleMedia.access.read(), true)
+})
+test('editor updates permanently opt uploads out of immutable seed recovery', () => {
+  const hook = SiteArticleMedia.hooks.beforeChange[0]
+  const data = {sourceKey: 'fixture', sourceHash: 'original-hash', filename: 'replacement.png'}
+  assert.equal(hook({data, operation: 'update'}).sourceHash, null)
+  assert.equal(hook({data, operation: 'create'}).sourceHash, 'original-hash')
+})
+test('permanent identities match public route constraints even when saving drafts', () => {
+  const field = SiteArticles.fields.find(f => f.name === 'sourceId')
+  for (const id of [1.5, 0, -1, 10_000_000_000, NaN, undefined]) {
+    assert.equal(validArticleSourceId(id), false)
+    assert.notEqual(field.validate(id), true)
+    assert.throws(() => field.hooks.beforeChange[0]({value: id}), /Invalid/)
+  }
+  for (const id of [1, 4564, 9_999_999_999]) assert.equal(field.validate(id), true)
+  assert.throws(() => field.hooks.beforeChange[0]({value: 2, originalDoc: {sourceId: 1}}), /cannot change/)
 })
 test('public listing always honors published-only access and category selection', async () => {
   let query
