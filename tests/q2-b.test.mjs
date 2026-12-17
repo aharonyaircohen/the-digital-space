@@ -94,7 +94,7 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
   assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#2c4537;[^}]*--marketing-details-end:#15231d;/)
   assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#f0eadc;[^}]*--marketing-details-end:#efe9db;/)
   // Unrelated focus rings and the global paper token stay exactly as they were.
-  assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:4px\}/)
+  assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:var\(--r-sm\)\}/)
   assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#b06a3d;/)
   assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#b06a3d;/)
   assert.match(tokensCss, /--paper:#efe9db; --paper-2:#f7f2e7/)

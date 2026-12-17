@@ -1,15 +1,16 @@
-import {systemViewer} from '../content/visibility'
+import {BuildShaMeta} from './build-sha-meta'
+import {primaryMenuLinks} from '../site/navigation'
+import {SiteChrome} from './(learner)/_components/site-shell'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Button from '@mui/material/Button'
-import Stack from '@mui/material/Stack'
+import {NotFoundContent} from './(learner)/_components/not-found-content'
 import './tokens.css'
 import { ThemeInitScript } from './_theme/theme-init-script'
 import { hasSessionCredentials } from './(learner)/_components/learner-credentials'
 import { readLearnerAuth } from './(learner)/_components/learner-data'
 import { isSignedInLearner } from './(learner)/_components/learner-role'
 import { LearnerTheme } from './(learner)/_components/learner-theme'
-import { PageHeading, PortalFrame } from './(learner)/_components/portal-frame'
+import { PortalFrame } from './(learner)/_components/portal-frame'
 
 export const metadata: Metadata = {
   title: 'העמוד לא נמצא',
@@ -37,17 +38,16 @@ export default async function GlobalNotFound() {
   const signedIn = isSignedInLearner(user)
   return <html lang="he" dir="rtl" suppressHydrationWarning>
     <head>
+      <BuildShaMeta />
       <ThemeInitScript />
     </head>
     <body>
       <LearnerTheme>
-        <PortalFrame signedIn={signedIn} centered visibilityViewer={systemViewer}>
-          <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
-          <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button href="/" variant="contained" sx={{ minHeight: 44 }}>לעמוד הבית</Button>
-            {signedIn && <Button href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</Button>}
-          </Stack>
+        <SiteChrome signedIn={signedIn} links={primaryMenuLinks} breadcrumbLinks={primaryMenuLinks}>
+        <PortalFrame centered wide>
+          <NotFoundContent title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." href="/" label="לעמוד הבית" signedIn={signedIn}/>
         </PortalFrame>
+        </SiteChrome>
       </LearnerTheme>
     </body>
   </html>

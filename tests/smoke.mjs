@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
+import {buildSystemsPage} from '../site/systems.ts'
+import {buildSiteHome} from '../site/home.ts'
 import { minimalPDF } from './fixture-pdf.mjs'
 import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
 
@@ -46,7 +48,7 @@ assert.match(await adminPage.text(), /לוח מחוונים/)
 const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
 // Exercise the migration on empty owned CMS tables before populating content.
 execFileSync('npm', ['exec', '--', 'payload', 'run', 'tests/site-foundation-db.ts'], {stdio: 'inherit', timeout: 45000})
-for (const data of [homeSeed, waterSeed, catalogSeed]) await make('/api/site-pages', data)
+for (const data of [buildSiteHome(homeSeed, catalogSeed), homeSeed, waterSeed, catalogSeed, buildSystemsPage(homeSeed, catalogSeed, systemSeeds[0].title)]) await make('/api/site-pages', data)
 for (const data of menuSeeds) await make('/api/site-menus', data)
 for (const data of systemSeeds) await make('/api/site-systems', data)
 const learnerUser = (await make('/api/users', {email: learnerEmail, name: 'Smoke learner', password: learnerPassword, role: 'learner'})).doc
@@ -242,7 +244,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 
 // The portal home now serves public navigation instead of redirecting guests.
 for (const [path, title] of [
-  ['/', 'לנשום עמוק.'], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
+  ['/', homeSeed.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
   ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
 ]) {
   const response = await fetch(root + path, { redirect: 'manual' })
@@ -252,8 +254,23 @@ for (const [path, title] of [
   for (const href of ['/courses/masa-banishima', '/water', '/systems']) {
     assert.ok(html.includes('href="' + href + '"'), path + ' site navigation ' + href)
   }
+  if (path === '/') {
+    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles', 'about']) {
+      assert.ok(html.includes('id="' + anchor + '"'), 'rebuilt homepage section ' + anchor)
+    }
+  }
   if (path === '/water') assert.ok(html.includes('מים מרווים'))
-  if (path === '/systems') assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
+  if (path === '/systems') {
+    assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
+    for (const anchor of ['systems', 'guides', 'explore']) assert.ok(html.includes('id="' + anchor + '"'), 'systems CMS section ' + anchor)
+    assert.match(html, /class="site-card-photo"><img[^>]+src=/, 'guide has an image card')
+    assert.ok(html.includes('href="/courses"'), 'systems links to courses')
+  }
+  if (path === '/systems/manual-ro-vortex') {
+    const canonicals = [...html.matchAll(/<link\b(?=[^>]*\brel="canonical")[^>]*>/g)]
+    assert.equal(canonicals.length, 1, 'manual has exactly one canonical')
+    assert.ok(canonicals[0][0].includes('href="' + new URL(path, process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech').href + '"'), 'manual canonical uses the configured origin')
+  }
 }
 
 assert.equal((await fetch(root + '/missing-cms-' + suffix)).status, 404, 'missing CMS page is a real 404')

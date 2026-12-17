@@ -1,11 +1,9 @@
-import { LearnerLink } from '../_components/learner-link'
-import {loadSiteSystems, loadSiteMenu} from '../../../site/data'
-import { PageHeading, PortalFrame } from '../_components/portal-frame'
+import {ContentPage} from '../../../site/renderer'
+import {pageMetadata} from '../../../site/seo'
 
-export const metadata = { title: 'מערכות' }
+export const dynamic = 'force-dynamic'
+export async function generateMetadata() { return pageMetadata('/systems') }
 
 export default async function Page() {
-  const [systems, menu] = await Promise.all([loadSiteSystems(), loadSiteMenu('primary')])
-  const title = menu?.links.find(link => link.href === '/systems')?.label || ''
-  return <PortalFrame publicPreview><PageHeading title={title} /><>{systems.filter(system => system.href).map(system => <LearnerLink key={system.id} href={system.href!} sx={{ color: 'var(--on-night)', display: 'inline-flex', minHeight: 44, alignItems: 'center' }}>{system.title}</LearnerLink>)}</></PortalFrame>
+  return <ContentPage path="/systems"/>
 }

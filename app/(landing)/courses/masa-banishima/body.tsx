@@ -1,13 +1,14 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
-import {LandingExperience} from './_components/experience'
 import {LandingNav} from './_components/LandingNav'
+import {LandingExperience} from './_components/experience'
 import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
 
+import type {ReactNode} from 'react'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy}: {copy: JourneyCopy}) {
+export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: ReactNode}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible()
   // Evaluated at render (build and ISR), never cached in a module-level constant.
@@ -16,10 +17,10 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
-    <a className="skip" href="#main">{copy.skipLink}</a>
+    <a className="skip" href="#learner-main">{copy.skipLink}</a>
       <span id="top" />
-      <LandingNav />
-      <main id="main" tabIndex={-1}>
+      <LandingNav/>
+      <main id="learner-main" tabIndex={-1}>
         <section className="hero" aria-labelledby="title">
           <div className="frame hero-body">
             <div className="hero-copy">
@@ -160,6 +161,7 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
           </div>
         </section>
 
+        {overview}
         <section className="details" id="details" aria-labelledby="details-title">
           <div className="frame close-grid">
             <div data-reveal><p className="label"><span className="pin"></span>{copy.detailsEyebrow}</p><h2 id="details-title">{copy.detailsTitleFirst}<em>{copy.detailsTitleSecond}</em></h2><p>{copy.detailsBody}</p></div>
@@ -189,6 +191,6 @@ export function JourneyBody({copy}: {copy: JourneyCopy}) {
           </div>
         </section>
       </main>
-      <footer className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />{copy.footerName}</a><small>{copy.footerSafety}</small><a className="backtop" href="#top">{copy.footerTopLabel}<span aria-hidden="true">{copy.footerTopArrow}</span></a></div></footer>
+      <div className="footer"><div className="frame"><a className="brand" href="#top"><img src="/courses/masa-banishima/mark.svg" width="30" height="30" alt="" />{copy.footerName}</a><small>{copy.footerSafety}</small><a className="backtop" href="#top">{copy.footerTopLabel}<span aria-hidden="true">{copy.footerTopArrow}</span></a></div></div>
   </>
 }

@@ -1059,3 +1059,45 @@ without whitespace/Unicode normalization. Public guide names are masked in
 screenshots. Unit tests independently compare complete rendered legacy/CMS HTML
 in all 16 flag branches; the CI-owned DB proof checks native draft/publish and
 permissions. No email, registration or protected Course mutations are needed.
+
+### Shared site shell gate
+
+Both fixed staging wrappers run `site-shell.cjs` before their existing checks.
+The VPS CLI reads the root-only `staging-u3-email` / `staging-u3-password` files into
+the environment, with explicit `SHELL_TEST_USER_EMAIL` / `SHELL_TEST_USER_PASSWORD` overrides;
+the test refuses any staging identity except learner3. The password must be read
+from the root-only staging-u3 password file without output. This read-only check
+crawls public sitemap/main links and reachable learner pages, exercises internal
+header/menu/footer links at 390/1280, checks shell geometry also at 320, and tests
+the click-only theme menu and persistence. It blocks mutations, external browser
+traffic and hidden course4 routes. `site-shell.json` lists unactivated external
+contact links and unrelated broken body links. See `docs/site-shell.md` for the
+boundary and fixture details. No course, survey or progress writes are allowed.
+
+Systems domain acceptance: `OUT_DIR=/root/kod-systems3/shots PHASE=after node /srv/ops/qa/site-systems.cjs`
+inside an owned staging lock. Use `PHASE=before` for the legacy screenshots.
+At 390/1280 it checks shell landmarks and overflow, ordered CMS sections, decoded
+images, and real native clicks to the manual guide, water and courses. Writes and
+external navigation are blocked. Run the existing all-pages site-shell crawl too.
+
+Article table regression (no database, writes, or external traffic):
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/article-tables.browser.test.cjs`.
+It renders all 29 immutable articles through the production sanitizer and CSS at
+320/390/1280 in light/dark, checks page and reading-column overflow, cell readability,
+local table scroll containers, keyboard scrolling, and the shared build meta marker.
+Optional `ARTICLE_TABLE_SHOTS=/absolute/path` captures table articles at 390/1280.
+CI runs this fixture independently of the application smoke build.
+
+### Masa dark mode and mobile course layout
+
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/masa-layout.browser.test.cjs`
+
+This read-only runner renders the real journey and CMS section components with approved seed copy, without a database or sending. It checks 320/390/1280 in light and dark: dark section/card surfaces, label contrast (4.5:1), chart contrast (3:1), readable mobile dimensions, adjacent CTA prices, FAQ interaction and no page overflow. `MASA_SHOTS` saves 390/1280 full-page captures. The hero retains the original resolution-independent 760×710 SVG, so no raster `srcset` is needed; it now renders at its intrinsic aspect ratio without an opacity mask. CI runs this alongside article table layout checks.
+
+### P3 polish regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/p3-polish.browser.test.cjs ops/qa/masa-layout.browser.test.cjs` renders the real components against read-only, loopback fixtures at 320/390/1280 in light and dark. It checks active desktop navigation, 12px photo credits, first-use-only home imagery, guest/learner 404 actions, mobile title punctuation, Journey font families and 44px targets. Set `P3_SHOTS` to save 390/1280 component screenshots. Home deduplication is a render-only projection: it keeps the first approved image with its credit and presents later cards with the existing icon/text design, without changing CMS records or the standalone catalog.
+
+### Routed learner 404 regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/learner-not-found.browser.test.cjs` renders the actual learner `not-found.tsx` boundary selected by catch-all misses such as `/nope-xyz`. It checks the existing learner wording, branded wayfinding, primary gold home action, 12px text, 44px targets and overflow at 320/390/1280 in both themes. Only the await-free PortalFrame async declaration is made synchronous in this loopback fixture, preserving its MUI markup alongside the real theme and header; no auth or data calls run. `P3_SHOTS` saves 390/1280 captures. CI runs this alongside the shared header P3 checks; the global 404 component alone does not cover catch-all misses.

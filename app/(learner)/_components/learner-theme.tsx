@@ -1,9 +1,16 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
 import { createTheme, ThemeProvider, useColorScheme, type StorageManager, type ThemeOptions } from '@mui/material/styles'
 import Box from '@mui/material/Box'
+import ClickAwayListener from '@mui/material/ClickAwayListener'
+import IconButton from '@mui/material/IconButton'
+import MenuList from '@mui/material/MenuList'
+import MenuItem from '@mui/material/MenuItem'
+import Paper from '@mui/material/Paper'
+import Popper from '@mui/material/Popper'
+import Tooltip from '@mui/material/Tooltip'
 import ButtonBase from '@mui/material/ButtonBase'
 import CssBaseline from '@mui/material/CssBaseline'
 import rtlPlugin from '@mui/stylis-plugin-rtl'
@@ -75,9 +82,16 @@ const sharedOptions: ThemeOptions = {
     h1: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h1)' },
     h2: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h2)' },
     h3: { fontFamily: 'var(--font-heading)', fontWeight: 500, lineHeight: 1.15, fontSize: 'var(--fs-h3)' },
-    h6: { fontFamily: 'var(--font-heading)', fontWeight: 500 },
+    h4: { fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500 },
+    h5: { fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500 },
+    h6: { fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500 },
+    subtitle1: { fontSize: 'var(--fs-control)' },
+    subtitle2: { fontSize: 'var(--fs-small)' },
+    body2: { fontSize: 'var(--fs-small)' },
+    caption: { fontSize: 'var(--fs-caption)' },
+    overline: { fontSize: 'var(--fs-caption)' },
     body1: { fontSize: 'var(--fs-body)', lineHeight: 1.75 },
-    button: { fontWeight: 700, textTransform: 'none', fontFamily: 'var(--font-body)' },
+    button: { fontSize: 'var(--fs-control)', fontWeight: 700, textTransform: 'none', fontFamily: 'var(--font-body)' },
   },
 }
 
@@ -85,14 +99,16 @@ const components: NonNullable<ThemeOptions['components']> = {
   MuiButton: {
     defaultProps: { disableElevation: true },
     styleOverrides: {
-      root: { minHeight: 44, borderRadius: 'var(--r-pill)', ...focusVisibleRing },
+      root: { minHeight: 'var(--target-min)', minWidth: 'var(--target-min)', borderRadius: 'var(--r-pill)', ...focusVisibleRing },
       contained: { backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
       outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
     },
   },
-  MuiIconButton: { styleOverrides: { root: focusVisibleRing } },
+  MuiIconButton: { styleOverrides: { root: { minWidth: 'var(--target-min)', minHeight: 'var(--target-min)', ...focusVisibleRing } } },
+  MuiLink: { styleOverrides: { root: { display: 'inline-flex', alignItems: 'center', minWidth: 'var(--target-min)', minHeight: 'var(--target-min)' } } },
   MuiButtonBase: { styleOverrides: { root: focusVisibleRing } },
-  MuiPaper: { styleOverrides: { root: paperSurfaceStyles } },
+  MuiPaper: { styleOverrides: { root: {...paperSurfaceStyles, borderRadius: 'var(--r-md)', '&:not(.MuiPaper-outlined)': {boxShadow: 'var(--sh-card)'}} } },
+  MuiTooltip: { styleOverrides: { tooltip: {fontSize: 'var(--fs-caption)', borderRadius: 'var(--r-sm)'} } },
   MuiCard: { styleOverrides: { root: paperSurfaceStyles } },
   MuiDrawer: { styleOverrides: { paper: paperSurfaceStyles } },
   MuiMenu: { styleOverrides: { paper: paperSurfaceStyles } },
@@ -454,5 +470,32 @@ export function ThemeModeSelect({ testIdPrefix = '' }: { testIdPrefix?: string }
 }
 
 export function LearnerThemeControl({ testIdPrefix }: { testIdPrefix?: string } = {}) {
-  return <ThemeModeSelect testIdPrefix={testIdPrefix} />
+  const {mode, setMode} = useColorScheme()
+  const hydrated = useHydrated()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const value = hydrated && isThemeChoice(mode) ? mode : 'system'
+  function close(restoreFocus = false) {
+    setAnchor(null)
+    if (restoreFocus) trigger.current?.focus()
+  }
+  return <ClickAwayListener onClickAway={() => close()}>
+    <Box sx={{display: 'inline-flex'}}>
+      <Tooltip title="ערכת צבעים"><IconButton ref={trigger} aria-label="ערכת צבעים" aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-controls={anchor ? 'site-theme-menu' : undefined}
+        disabled={!hydrated} onClick={event => setAnchor(anchor ? null : event.currentTarget)} sx={{width: 44, height: 44, color: 'inherit'}}>
+        <ColorModeIcon mode={value}/>
+      </IconButton></Tooltip>
+      <Popper open={Boolean(anchor)} anchorEl={anchor} placement="bottom-start" sx={{zIndex: 1400}}>
+        <Paper elevation={4}><MenuList id="site-theme-menu" aria-label="ערכת צבעים" autoFocusItem onKeyDown={event => {
+          if (event.key === 'Escape' || event.key === 'Tab') {event.preventDefault(); close(true)}
+        }}>
+          {modeChoices.map(choice => <MenuItem key={choice.value} role="menuitemradio" aria-checked={value === choice.value}
+            data-theme-mode={choice.value} data-testid={`${testIdPrefix ? testIdPrefix + '-' : ''}theme-mode-${choice.value}`}
+            onClick={() => {persistChoice(choice.value); setMode(choice.value); close(true)}} sx={{gap: 1, minHeight: 44}}>
+            <ColorModeIcon mode={choice.value}/>{choice.label}
+          </MenuItem>)}
+        </MenuList></Paper>
+      </Popper>
+    </Box>
+  </ClickAwayListener>
 }

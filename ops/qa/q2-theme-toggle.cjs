@@ -8,7 +8,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 const {
-  GROUP,
+  GROUP, hasThemeMenu, runThemeMenuKeyboard, clickMode: selectThemeMode,
   MODES,
   assertSnapshot,
   clickMode,
@@ -341,6 +341,8 @@ function Q2T_probeFrameEvidence() {
 // while snapshot assertions on pages claiming a visible control enforce
 // visibility separately. No radiogroup at all never satisfies this.
 function Q2T_probeThemeHydrated() {
+  const trigger = document.querySelector('button[aria-label="ערכת צבעים"][aria-haspopup="menu"]')
+  if (trigger) return !trigger.disabled
   const groups = [...document.querySelectorAll('[role="radiogroup"][aria-label="ערכת צבעים"]')]
   return groups.length > 0 && groups.every((g) => {
     const radios = [...g.querySelectorAll('[role="radio"]')]
@@ -620,6 +622,14 @@ async function Q2T_runThemeToggleCase({ browser, installNetworkGuard, record, no
     page.locator(`${GROUP}:visible [role="radio"][data-theme-mode="${mode}"]`).first()
 
   const runKeyboardFlow = async (page, widthCtx, osScheme) => {
+    if (await hasThemeMenu(page)) {
+      await runThemeMenuKeyboard(page)
+      const inverse = Q2T_inverse(osScheme)
+      await selectThemeMode(page, inverse)
+      await expectSnapshot(page, {mode: inverse, systemEffective: osScheme, explicit: true})
+      await page.keyboard.press('Escape')
+      return {detail: 'click-only second-click outside escape tab home end arrows enter space=true', finalMode: inverse, darkShot: await shot(page, Q2T_shotName(widthCtx.width, 'menu-keyboard'))}
+    }
     const detailParts = []
     // Entry: programmatically focus the checked radio as setup, then real Tab out/in.
     const checkedLocator = page.locator(`${GROUP}:visible [role="radio"][aria-checked="true"]`).first()

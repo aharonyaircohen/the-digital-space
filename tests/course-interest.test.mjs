@@ -137,10 +137,6 @@ async function loadInterestPage() {
   const renderToStaticMarkup = reactDomServer.renderToStaticMarkup ?? reactDomServer.default.renderToStaticMarkup
   assert.equal(typeof renderToStaticMarkup, 'function', 'react-dom/server should expose renderToStaticMarkup')
   const payloadUrl = interestPayloadStub()
-  const themeStubUrl = moduleUrl(`
-import React from '${reactUrl}'
-export const LearnerThemeControl = () => React.createElement('div', {'data-stub': 'LearnerThemeControl'})
-`)
   let source = read('../app/(landing)/courses/[slug]/interest/page.tsx')
   for (const [specifier, url] of [
     ['next/navigation', moduleUrl('export function notFound() { throw new Error("NEXT_NOT_FOUND") }')],
@@ -152,7 +148,6 @@ export const LearnerThemeControl = () => React.createElement('div', {'data-stub'
     ['../../../../../landing/interest-parse', new URL('../landing/interest-parse.ts', import.meta.url).href],
     ['../../../../../landing/marketing-opt-in', new URL('../landing/marketing-opt-in.ts', import.meta.url).href],
     ['../../../../../landing/site', new URL('../landing/site.ts', import.meta.url).href],
-    ['../../../../(learner)/_components/learner-theme', themeStubUrl],
   ]) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
     fileName: 'interest-page.tsx',

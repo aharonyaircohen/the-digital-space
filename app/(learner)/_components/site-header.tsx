@@ -1,122 +1,130 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Avatar from '@mui/material/Avatar'
-import Box from '@mui/material/Box'
+import {useEffect, useRef, useState, type MouseEvent} from 'react'
+import {usePathname, useSearchParams} from 'next/navigation'
+import Drawer from '@mui/material/Drawer'
+import Divider from '@mui/material/Divider'
 import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import {useTheme} from '@mui/material/styles'
+import Box from '@mui/material/Box'
 import Container from '@mui/material/Container'
 import IconButton from '@mui/material/IconButton'
 import Link from '@mui/material/Link'
+import Stack from '@mui/material/Stack'
+import Tooltip from '@mui/material/Tooltip'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
-import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
 import NextLink from 'next/link'
-import { accountNavLabel, accountPageHref } from './account-copy'
-import { avatarInitials, displayName, learnerBrandId, learnerDesktopCoursesId } from './learner-nav-identity'
-import { LearnerThemeControl } from './learner-theme'
-import { MobileLearnerNav } from './mobile-learner-nav'
-import { logoutLearner } from '../../../auth/learner-logout'
+import {accountNavLabel, accountPageHref} from './account-copy'
+import {learnerBrandId, learnerDesktopCoursesId, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal} from './learner-nav-identity'
+import {LearnerThemeControl} from './learner-theme'
+import {logoutLearner} from '../../../auth/learner-logout'
+import {primaryMenuLinks} from '../../../site/navigation'
 
-const mark = '/courses/masa-banishima/mark.svg'
+export type SiteHeaderUser = {name?: string | null; email?: string | null}
+export type SiteHeaderCourse = {id: number; title: string}
+export type SiteHeaderLink = {href: string; label: string}
 
-export type SiteHeaderUser = { name?: string | null; email?: string | null }
-export type SiteHeaderCourse = { id: number; title: string }
+function HeaderIcon({kind}: {kind: 'user' | 'menu'}) {
+  return <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    {kind === 'menu' ? <path d="M4 6h16M4 12h16M4 18h16"/> : <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>}
+  </svg>
+}
 
-export function SiteHeader({ signedIn = false, publicPreview = false, wide = false, courseLabel, sampleAvailable = false, user, courses = [] }: {
+/** Every public and learner frame uses this one fixed-width, single-row header. */
+export function SiteHeader({signedIn = false, sampleAvailable = false, courses = [], links = []}: {
   signedIn?: boolean; publicPreview?: boolean; wide?: boolean; courseLabel?: string
-  sampleAvailable?: boolean; user?: SiteHeaderUser; courses?: SiteHeaderCourse[]
+  sampleAvailable?: boolean; user?: SiteHeaderUser; courses?: SiteHeaderCourse[]; links?: SiteHeaderLink[]
 }) {
-  const [shrunk, setShrunk] = useState(false)
-  const [menu, setMenu] = useState<null | HTMLElement>(null)
+  const [navigation, setNavigation] = useState(false)
+  const pathname = usePathname()
+  const locationKey = pathname + '?' + useSearchParams().toString()
+  const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const previousPath = useRef(locationKey)
   useEffect(() => {
-    const onScroll = () => setShrunk(window.scrollY > 8)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
-  const brandHref = publicPreview ? '/' : '/learn'
-  const name = user ? displayName(user) : ''
+    if (desktop && navigation) {
+      moveFocusAfterBreakpointDismissal()
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Dismiss mobile modal at the shared header breakpoint.
+      setNavigation(false)
+    }
+  }, [desktop, navigation])
+  useEffect(() => {
+    if (previousPath.current !== locationKey) {
+      previousPath.current = locationKey
+      setNavigation(false)
+    }
+  }, [locationKey])
+  const isCurrent = (href: string) => pathname === href || (href !== '/' && href !== '/learn' && pathname.startsWith(href + '/'))
+  const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: 'var(--fs-body)', fontWeight: 500, borderRadius: 'var(--r-md)', whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
+  const desktopLink = {minHeight: 44, px: 1.25, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', position: 'relative', borderRadius: 'var(--r-sm)', textDecoration: 'none', transition: 'background-color .2s', '&:hover': {textDecoration: 'none', bgcolor: 'var(--night-2)'}, '&[aria-current="page"]': {color: 'var(--accent-text)', fontWeight: 700}, '&[aria-current="page"]::after': {content: '""', position: 'absolute', insetInline: '12px', bottom: 3, height: 3, borderRadius: 'var(--r-sm)', bgcolor: 'currentColor'}} as const
+  const [account, setAccount] = useState<HTMLElement | null>(null)
+  // Keep the published menu order while covering the shared navigation on older CMS menus and 404s.
+  const allLinks = [...links, ...primaryMenuLinks]
+  const primary = allLinks.filter((link, index) => allLinks.findIndex(other => other.href === link.href) === index)
+  const activePrimary = primary.filter(link => isCurrent(link.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href
+  const accountLabel = signedIn ? 'תפריט חשבון' : 'כניסה למערכת'
   async function logout() {
-    await logoutLearner(path => fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }))
+    await logoutLearner(path => fetch(path, {method: 'POST', credentials: 'same-origin', cache: 'no-store'}))
     window.location.replace('/login')
   }
-
   return <>
-    <Link href="#learner-main" sx={{
-      position: 'absolute', insetInlineStart: 12, top: -100, zIndex: 20, color: 'var(--ink)',
-      '&:focus-visible': { top: 8, bgcolor: 'var(--paper)', p: 1, zIndex: 20 },
-    }}>דילוג לתוכן</Link>
-    <Box component="header" id="learner-top" tabIndex={-1} sx={{
-      position: 'sticky', top: 0, zIndex: 8,
-      minHeight: shrunk ? 'var(--header-h-shrunk)' : 'var(--header-h)',
-      bgcolor: 'color-mix(in srgb, var(--night) 85%, transparent)',
-      backdropFilter: 'blur(12px)',
-      borderBottom: '1px solid var(--line)',
-      boxShadow: shrunk ? 'var(--sh-header)' : 'none',
-      transition: 'min-height var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease)',
-      '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-    }}>
-      <Container maxWidth={wide ? 'lg' : 'md'} sx={{ minHeight: 'inherit' }}>
-        <Stack direction="row" sx={{
-          minHeight: 'inherit', gap: { xs: 0.5, sm: 1.25 }, justifyContent: 'space-between', alignItems: 'center',
-          flexWrap: { xs: 'nowrap', sm: 'wrap' },
-        }}>
-          <Stack direction="row" sx={{ alignItems: 'center', gap: { xs: 0.5, sm: 1.25 }, minWidth: 0, flexShrink: 1 }}>
-            <Link id={learnerBrandId} component={NextLink} href={brandHref} underline="none" sx={{
-              minHeight: 44, minWidth: 0, flexShrink: 1, display: 'inline-flex', gap: { xs: 0.5, sm: 1 }, alignItems: 'center',
-              fontSize: { xs: '0.9rem', sm: 'inherit' }, color: 'var(--on-night)',
-              fontFamily: 'var(--font-heading)', fontWeight: 500, letterSpacing: '-0.015em',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              '&:focus-visible': { outline: '3px solid var(--focus)', outlineOffset: 2, borderRadius: 1 },
-            }}>
-              <Box component="img" src={mark} alt="" width={32} height={32} sx={{ display: 'block', flexShrink: 0 }} />
-              המרחב הדיגיטלי
-            </Link>
-            {courseLabel && <Typography component="span" sx={{
-              display: 'inline', color: 'var(--water)', fontWeight: 700,
-              fontSize: 'var(--fs-eyebrow)', letterSpacing: '0.12em', lineHeight: 1.2, maxWidth: { xs: 48, sm: 220 },
-              flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}>{courseLabel}</Typography>}
+    <Link href="#learner-main" sx={{position: 'absolute', top: -100, zIndex: 30, '&:focus-visible': {top: 8, bgcolor: 'var(--paper)', color: 'var(--ink)', p: 1}}}>דילוג לתוכן</Link>
+    <Box component="header" id="learner-top" data-site-header tabIndex={-1} sx={{position: 'sticky', top: 0, zIndex: 8, bgcolor: 'var(--night)', color: 'var(--on-night)', borderBottom: '1px solid var(--line)'}}>
+      <Container maxWidth="lg" data-site-header-container>
+        <Stack direction="row" sx={{height: 76, flexWrap: 'nowrap', alignItems: 'center', gap: {xs: 0, md: 1.5}}}>
+          <Link id={learnerBrandId} component={NextLink} href="/" underline="none" sx={{display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 44, flexShrink: 1, color: 'inherit', fontFamily: 'var(--font-heading)', fontSize: {xs: '1.1rem', sm: '1.5rem'}, fontWeight: 600, whiteSpace: 'nowrap'}}>
+            <Box component="img" src="/courses/masa-banishima/mark.svg" alt="" width={32} height={32} sx={{flexShrink: 0}}/>
+            <Box component="span" sx={{overflow: 'hidden', textOverflow: 'ellipsis'}}>המרחב הדיגיטלי</Box>
+          </Link>
+          <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{display: {xs: 'none', md: 'flex'}, gap: .5, alignItems: 'center', marginInlineStart: 'auto'}}>
+            {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>{link.label}</Link>)}
+            {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" aria-current={isCurrent('/learn') ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>הקורסים שלי</Link>}
           </Stack>
-          <Stack direction="row" sx={{ gap: { xs: 0.5, sm: 0.75 }, alignItems: 'center', marginInlineStart: 'auto', flexShrink: 0 }}>
-            <Link component={NextLink} href="/courses" underline="hover" sx={{minHeight: 44, px: 1, display: {xs: 'none', sm: 'flex'}, alignItems: 'center', color: 'var(--on-night)'}}>כל הקורסים</Link>
-            <LearnerThemeControl />
-            {signedIn && user && <>
-              <MobileLearnerNav sampleAvailable={sampleAvailable} user={user} courses={courses} />
-              <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{
-                display: { xs: 'none', sm: 'flex' }, gap: 0.5, alignItems: 'center',
-              }}>
-                <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" underline="hover" sx={{
-                  minHeight: 44, px: 1, display: 'flex', alignItems: 'center', color: 'var(--on-night)',
-                  '&:focus-visible': { outline: '3px solid var(--focus)', outlineOffset: 2, borderRadius: 1 },
-                }}>הקורסים שלי</Link>
-                <IconButton aria-label="תפריט חשבון" aria-haspopup="menu" aria-expanded={Boolean(menu)}
-                  onClick={event => setMenu(event.currentTarget)}
-                  sx={{ width: 44, height: 44, p: 0.25, color: 'var(--on-night)' }}>
-                  <Avatar sx={{
-                    width: 36, height: 36, bgcolor: 'var(--gold)', color: 'var(--on-gold)',
-                    fontFamily: 'var(--font-heading)', fontSize: '1rem',
-                  }}>{avatarInitials(user)}</Avatar>
-                </IconButton>
-                <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}
-                  anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                  transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                  slotProps={{ paper: { sx: { bgcolor: 'var(--paper)', color: 'var(--ink)', minWidth: 200, mt: 1 } } }}>
-                  <MenuItem disabled sx={{ opacity: '1 !important', whiteSpace: 'normal', fontWeight: 700 }}>{name || 'חשבון'}</MenuItem>
-                  <MenuItem component={NextLink} href="/learn" onClick={() => setMenu(null)}>הקורסים שלי</MenuItem>
-                  <MenuItem component={NextLink} href={accountPageHref} onClick={() => setMenu(null)}>{accountNavLabel}</MenuItem>
-                  <MenuItem onClick={() => { setMenu(null); void logout() }}>יציאה</MenuItem>
-                </Menu>
-              </Stack>
-            </>}
-            {!signedIn && <Button component={NextLink} href="/login?next=%2Flearn" sx={{
-              minHeight: 44, color: 'var(--on-night)', borderColor: 'var(--line)',
-            }}>כניסה ללימוד</Button>}
+          <Stack direction="row" sx={{alignItems: 'center', marginInlineStart: {xs: 'auto', md: 0}, flexShrink: 0}}>
+            <LearnerThemeControl/>
+            <Tooltip title={accountLabel}><IconButton aria-label={accountLabel} component={signedIn ? 'button' : NextLink} href={signedIn ? undefined : '/login?next=%2Flearn'} onClick={signedIn ? (event: MouseEvent<HTMLElement>) => setAccount(account ? null : event.currentTarget) : undefined} aria-haspopup={signedIn ? 'menu' : undefined} aria-expanded={signedIn ? Boolean(account) : undefined} sx={{width: 44, height: 44, color: 'inherit'}}><HeaderIcon kind="user"/></IconButton></Tooltip>
+            <Tooltip title="תפריט ניווט"><IconButton id={learnerMobileNavTriggerId} aria-label="תפריט ניווט" aria-haspopup="dialog" aria-controls="learner-mobile-nav" aria-expanded={navigation} onClick={() => setNavigation(true)} sx={{display: {xs: 'inline-flex', md: 'none'}, width: 44, height: 44, color: 'inherit'}}><HeaderIcon kind="menu"/></IconButton></Tooltip>
           </Stack>
         </Stack>
       </Container>
     </Box>
+    {/* The RTL theme flips anchor left to the physical right, matching the existing learner drawer. */}
+    <Drawer anchor="left" open={navigation && !desktop} onClose={() => setNavigation(false)}
+      transitionDuration={reduceMotion ? 0 : 250} ModalProps={{disableRestoreFocus: desktop}}
+      slotProps={{backdrop: {sx: {backgroundColor: 'color-mix(in srgb, var(--marketing-hero-mask) 50%, transparent)'}}, paper: {
+        id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'site-drawer-title', dir: 'rtl',
+        sx: {width: 'min(86vw, 360px)', height: '100dvh', maxHeight: '100%', boxSizing: 'border-box', p: 2, borderRadius: 0, borderInlineEnd: '1px solid var(--line-paper)', gap: 2},
+      }}}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 1}}>
+        <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Initial focus belongs on the close action inside this newly opened modal. */}
+        <Tooltip title="סגירת תפריט"><IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
+          <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </IconButton></Tooltip>
+      </Stack>
+      <Box sx={{minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 1, scrollPaddingBlock: '8px'}}>
+        <Stack component="nav" aria-label="ניווט ראשי" divider={<Divider/>}>
+          {primary.map(link => <Button key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{link.label}</Button>)}
+        </Stack>
+        {(signedIn || sampleAvailable) && <>
+          <Divider data-drawer-learner-divider sx={{my: 2}}/>
+          <Stack component="nav" aria-label="הקורסים שלי" sx={{gap: 0.5}}>
+            {signedIn && <Button component={NextLink} href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>הקורסים שלי</Button>}
+            {signedIn && courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrent(`/learn/${course.id}`) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={{...drawerRow, paddingInlineStart: 3, fontSize: 'var(--fs-control)'}}>{course.title}</Button>)}
+            {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>כניסה לדוגמת דממה חיה</Button>}
+            {signedIn && <Button component={NextLink} href={accountPageHref} aria-current={isCurrent(accountPageHref) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{accountNavLabel}</Button>}
+            {signedIn && <Button onClick={() => {setNavigation(false); void logout()}} sx={drawerRow}>יציאה</Button>}
+          </Stack>
+        </>}
+      </Box>
+    </Drawer>
+    <Menu anchorEl={account} open={Boolean(account)} onClose={() => setAccount(null)}>
+      <MenuItem component={NextLink} href="/learn" onClick={() => setAccount(null)}>הקורסים שלי</MenuItem>
+      <MenuItem component={NextLink} href={accountPageHref} onClick={() => setAccount(null)}>{accountNavLabel}</MenuItem>
+      <MenuItem onClick={() => {setAccount(null); void logout()}}>יציאה</MenuItem>
+    </Menu>
   </>
 }

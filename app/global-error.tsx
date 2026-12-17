@@ -1,5 +1,7 @@
 'use client'
 
+import {BuildShaMeta} from './build-sha-meta'
+
 import { useEffect } from 'react'
 import { captureException } from '@sentry/nextjs'
 import Box from '@mui/material/Box'
@@ -17,6 +19,7 @@ export default function GlobalError({error, reset}: {error: Error; reset: () => 
 
   return <html lang="he" dir="rtl" suppressHydrationWarning>
     <head>
+      <BuildShaMeta />
       <ThemeInitScript />
     </head>
     <body>

@@ -100,6 +100,11 @@ touch "$LOG_FILE"
 printf '%s\n' "[wrapper] target=$TARGET base_url=$BASE_URL out_dir=$OUT_DIR" | node "$qa_sanitizer" --text >> "$LOG_FILE"
 
 set +e
+if [[ "$TARGET" == staging ]]; then
+  timeout 600 node "$QA_ROOT/site-shell.cjs"
+  SHELL_EXIT=$?
+  if [[ "$SHELL_EXIT" != 0 ]]; then exit "$SHELL_EXIT"; fi
+fi
 node "$QA_ROOT/post-deploy-qa.cjs"
 NODE_EXIT=$?
 set -e

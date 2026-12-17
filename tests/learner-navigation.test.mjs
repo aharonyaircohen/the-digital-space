@@ -24,12 +24,12 @@ test('shared learner back and outline links navigate on the client', () => {
 test('header, mobile nav and footer use Next Link for in-app hrefs only', () => {
   const header = source('app/(learner)/_components/site-header.tsx')
   assert.match(header, /import NextLink from 'next\/link'/)
-  assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href=\{brandHref\}/)
+  assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href="\/"/)
   assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href="\/learn"/)
   assert.match(header, /<MenuItem component=\{NextLink\} href=\{accountPageHref\}/)
   assert.ok(header.includes('{accountNavLabel}'), 'the desktop avatar menu labels the account entry')
-  assert.match(header, /import \{ accountNavLabel, accountPageHref \} from '\.\/account-copy'/)
+  assert.match(header, /import \{\s*accountNavLabel, accountPageHref\s*\} from '\.\/account-copy'/)
   assert.doesNotMatch(header, /<MenuItem component="a" href="\/learn"/)
   assert.doesNotMatch(header, /<Link id=\{learnerDesktopCoursesId\} href=/)
   // Skip links and hash-only destinations stay plain anchors.
@@ -48,11 +48,24 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
 
   const footer = source('app/(learner)/_components/site-footer.tsx')
   assert.match(footer, /import \{ LearnerLink \} from '\.\/learner-link'/)
-  assert.match(footer, /<LearnerLink href="\/learn"/)
+  assert.match(footer, /<LearnerLink href="\/"/)
   assert.match(footer, /<Link href=\{help\}/)
   assert.doesNotMatch(footer, /import NextLink from 'next\/link'/)
   assert.doesNotMatch(footer, /component=\{NextLink\}/)
 })
+
+// The 404 delegates its actions to shared branded content using Next Link
+// directly, rather than passing a function through a MUI component prop.
+function assertNotFoundNavigation(page) {
+  assert.match(page, /import \{NotFoundContent\} from '\.\/_components\/not-found-content'/)
+  assert.match(page, /<NotFoundContent/)
+  assert.doesNotMatch(page, /component=\{|<a\b/)
+  const content = source('app/(learner)/_components/not-found-content.tsx')
+  assert.match(content, /import Link from 'next\/link'/)
+  assert.match(content, /<Link className="site-button" href=\{href\}>/)
+  assert.match(content, /<Link key=\{link.href\} href=\{link.href\}>/)
+  assert.doesNotMatch(content, /component=\{|<a\b/)
+}
 
 test('lesson prev/next and the other in-app learner buttons use Next Link', () => {
   const lesson = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
@@ -78,6 +91,8 @@ test('lesson prev/next and the other in-app learner buttons use Next Link', () =
       // error.tsx is a client component, keeps NextLink
       assert.match(text, /import NextLink from 'next\/link'/, file)
       assert.match(text, /component=\{NextLink\}/, file)
+    } else if (file === 'app/(learner)/not-found.tsx') {
+      assertNotFoundNavigation(text)
     } else {
       // Server Components use the learner-link wrapper
       assert.match(text, /import \{ (LearnerLink|LearnerButton) \} from/, file)
@@ -242,6 +257,10 @@ test('Server Components under app/(learner) do not pass NextLink as component pr
     // These files must not import NextLink or use component={NextLink}
     assert.doesNotMatch(text, /import NextLink from 'next\/link'/, file)
     assert.doesNotMatch(text, /component=\{NextLink\}/, file)
+    if (file === 'app/(learner)/not-found.tsx') {
+      assertNotFoundNavigation(text)
+      continue
+    }
     // They should use the learner-link wrapper instead
     assert.match(text, /import \{ Learner(Link|Button)(, Learner(Link|Button))? \} from/, file)
     assert.match(text, /<(LearnerLink|LearnerButton)/, file)

@@ -1,3 +1,4 @@
+import {SiteArticles, SiteArticleMedia} from './site/articles'
 import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
 import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
@@ -59,7 +60,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  collections: [SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({

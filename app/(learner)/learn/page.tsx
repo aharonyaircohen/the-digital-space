@@ -102,7 +102,7 @@ export default async function LearnPage({searchParams}: {searchParams: Promise<{
             const resumePositionSeconds = summary.complete ? 0 : continueTarget?.positionSeconds ?? 0
             const resumeLesson = summary.complete ? null : continueTarget?.lesson ?? null
             return <Card component="li" variant="outlined" key={course.id} sx={{
-              minWidth: 0, borderRadius: 2, display: 'flex', flexDirection: 'column',
+              minWidth: 0, borderRadius: 'var(--r-lg)', display: 'flex', flexDirection: 'column',
             }}>
               <Box aria-hidden sx={{
                 ...courseArt, height: { xs: 76, sm: single ? 124 : 88 }, opacity: 0.93,

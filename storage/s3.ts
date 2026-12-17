@@ -25,7 +25,7 @@ export function mediaStoragePlugin(storage: MediaStorage) {
     alwaysInsertFields: true,
     bucket: storage.kind === 'r2' ? storage.bucket : '',
     // The adapter streams through Payload's existing collection read access.
-    collections: { media: { signedDownloads: false } },
+    collections: { media: { signedDownloads: false }, 'site-article-media': {signedDownloads: false, prefix: 'articles'} },
     config: storage.kind === 'r2' ? r2ClientConfig(storage) : {},
   })
 }

@@ -124,19 +124,25 @@ test('theme palette reuses shared token colors instead of inventing new shades',
 
 test('header and mobile drawer both render the theme control', () => {
   const header = source(siteHeader)
-  assert.match(header, /import \{ LearnerThemeControl \} from '\.\/learner-theme'/)
-  assert.match(header, /<LearnerThemeControl \/>/)
+  assert.match(header, /import \{\s*LearnerThemeControl\s*\} from '\.\/learner-theme'/)
+  assert.match(header, /<LearnerThemeControl\s*\/>/)
 
   const nav = source(mobileNav)
-  assert.match(nav, /import \{ LearnerThemeControl \} from '\.\/learner-theme'/)
-  assert.match(nav, /<LearnerThemeControl \/>/)
+  assert.match(nav, /import \{\s*LearnerThemeControl\s*\} from '\.\/learner-theme'/)
+  assert.match(nav, /<LearnerThemeControl\s*\/>/)
 })
 
-test('private preview gating remains in portal-frame.tsx for sampleAvailable', () => {
+test('PortalFrame delegates chrome and retains its accessible body container', () => {
   const frame = source(portalFrame)
-  assert.match(frame, /import \{ learnerPrivatePreviewEnabled \} from '\.\/preview-config'/)
-  assert.match(frame, /const sampleAvailable = signedIn && learnerPrivatePreviewEnabled\(\(await headers\(\)\)\.get\('host'\)\)/)
-  assert.match(frame, /sampleAvailable=\{sampleAvailable\}/, 'sampleAvailable passed to SiteHeader')
+  assert.match(source('app/(learner)/layout.tsx'), /<SiteShell>/)
+  assert.match(frame, /component="main" id="learner-main" tabIndex=\{-1\}/)
+  assert.doesNotMatch(frame, /<SiteHeader|<SiteFooter|loadLearnerNav\(/)
+  const shell = source('app/(learner)/_components/site-shell.tsx')
+  assert.match(shell, /readLearnerAuth\(\)/)
+  assert.match(shell, /auth.user && auth.user.role === 'learner' && !auth.user.disabled/)
+  assert.match(shell, /signedIn \? await loadLearnerNav\(systemViewer\) : null/)
+  assert.match(shell, /<SiteChrome/); assert.match(shell, /<SiteHeader/)
+  assert.match(shell, /<SiteFooter\s*\/>/)
 })
 
 test('private preview gating remains in private-preview-access.ts', () => {

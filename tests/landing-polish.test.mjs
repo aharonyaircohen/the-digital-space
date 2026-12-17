@@ -66,7 +66,7 @@ test('Latin and digit font faces cover headings and body without an Arial first 
   }
 
   const headingStack = designCss.match(/--heading:([^;}]+)/)?.[1] ?? ''
-  assert.match(headingStack, /JourneySerif/, 'design.css headings should use JourneySerif')
+  assert.equal(headingStack, 'var(--font-heading)', 'landing headings consume the shared JourneySerif stack')
   assert.doesNotMatch(headingStack, /Arial/i, 'design.css heading stack should not fall back to Arial')
 
   const tokenHeadingStack = tokensCss.match(/--font-heading:([^;}]+)/)?.[1] ?? ''
@@ -74,7 +74,7 @@ test('Latin and digit font faces cover headings and body without an Arial first 
   assert.doesNotMatch(tokenHeadingStack, /Arial/i, 'tokens.css heading stack should not fall back to Arial')
 
   const bodyStack = designCss.match(/--text:([^;}]+)/)?.[1] ?? ''
-  assert.match(bodyStack, /JourneySans/, 'design.css body text should use JourneySans')
+  assert.equal(bodyStack, 'var(--font-body)', 'landing body consumes the shared JourneySans stack')
   assert.doesNotMatch(bodyStack, /Arial/i, 'design.css body stack should not fall back to Arial first')
 
   const tokenBodyStack = tokensCss.match(/--font-body:([^;}]+)/)?.[1] ?? ''

@@ -12,7 +12,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { createRoot, type Root } from 'react-dom/client'
 import { CheckMark } from '../app/(learner)/_components/lesson-card'
-import { LearnerTheme, LearnerThemeControl } from '../app/(learner)/_components/learner-theme'
+import { LearnerTheme, ThemeModeSelect } from '../app/(learner)/_components/learner-theme'
 
 const user = { name: 'מילגה לדוגמה', email: 'learner@example.com' }
 const courses = [
@@ -25,7 +25,7 @@ function Fixture() {
     <div data-testid="night-frame" style={{ background: 'var(--night)', color: 'var(--on-night)', padding: 24 }}>
       <Link href="#night" underline="hover" data-testid="night-link" sx={{ color: 'var(--on-night)' }}>קישור על הלילה</Link>
       <Button data-testid="night-button" variant="outlined">כפתור על הלילה</Button>
-      <Box data-testid="theme-control-shell" sx={{ display: 'inline-flex', my: 1 }}><LearnerThemeControl testIdPrefix="shell" /></Box>
+      <Box data-testid="theme-control-shell" sx={{ display: 'inline-flex', my: 1 }}><ThemeModeSelect testIdPrefix="shell" /></Box>
       <Card variant="outlined" data-testid="course-card">
         <CardContent>
           <ListItemButton selected data-testid="selected-lesson" sx={{
@@ -43,7 +43,7 @@ function Fixture() {
           <Typography data-testid="survey-progress" component="p" role="status" sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>נענו 0 מתוך 5</Typography>
           <Button data-testid="paper-text-button" variant="text">דילוג והמשך לקורס</Button>
           <Link href="#lesson" underline="hover" data-testid="paper-link">שיעור ראשון לדוגמה</Link>
-          <Box data-testid="theme-control-paper" sx={{ display: 'inline-flex', mt: 1 }}><LearnerThemeControl testIdPrefix="paper" /></Box>
+          <Box data-testid="theme-control-paper" sx={{ display: 'inline-flex', mt: 1 }}><ThemeModeSelect testIdPrefix="paper" /></Box>
         </CardContent>
       </Card>
       <Paper variant="outlined" data-testid="input-paper" sx={{ p: 2, mt: 2 }}>

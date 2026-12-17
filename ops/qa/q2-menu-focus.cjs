@@ -43,9 +43,8 @@ function Q2C_isForbiddenLearnPath(pathname) {
 
 async function Q2C_waitMenu(page, wantOpen) {
   await page.waitForFunction((open) => {
-    const panel = document.getElementById('mobile-nav-panel')
-    if (!panel) return false
-    const isOpen = !panel.hasAttribute('hidden')
+    const panel = document.getElementById('learner-mobile-nav')
+    const isOpen = !!panel && panel.getBoundingClientRect().width > 0
     if (isOpen !== open) return false
     if (open) {
       const active = document.activeElement
@@ -58,11 +57,11 @@ async function Q2C_waitMenu(page, wantOpen) {
 
 async function Q2C_focusState(page) {
   return page.evaluate(() => {
-    const panel = document.getElementById('mobile-nav-panel')
-    const trigger = document.querySelector('button[aria-controls="mobile-nav-panel"]')
+    const panel = document.getElementById('learner-mobile-nav')
+    const trigger = document.getElementById('learner-mobile-nav-trigger')
     const active = document.activeElement
     return {
-      open: !!panel && !panel.hasAttribute('hidden'),
+      open: !!panel && panel.getBoundingClientRect().width > 0,
       inPanel: !!panel && !!active && panel.contains(active),
       isTrigger: !!trigger && active === trigger,
       tag: active ? active.tagName : null,
@@ -129,10 +128,6 @@ async function Q2C_runMenuFocusCase({ record, note, screenshot, redact, installN
           if (!res || res.status() !== 200) {
             throw new Error(`landing page unavailable: status=${res ? res.status() : 'no-response'}`)
           }
-          if (await page.locator('#mobile-nav-panel').count() !== 1) {
-            throw new Error('landing nav panel missing')
-          }
-
           // Prove the selected theme is actually applied in the document (not just stored).
           const actualTheme = await page.evaluate(() => {
             const root = document.documentElement
@@ -146,7 +141,7 @@ async function Q2C_runMenuFocusCase({ record, note, screenshot, redact, installN
 
           let state
           if (width === 390) {
-            const trigger = page.getByRole('button', { name: /תפריט/ })
+            const trigger = page.locator('#learner-mobile-nav-trigger')
             await trigger.waitFor({ state: 'visible', timeout: 10000 })
 
             // Enter opens; Escape closes and returns focus to the trigger.
@@ -160,56 +155,28 @@ async function Q2C_runMenuFocusCase({ record, note, screenshot, redact, installN
             state = await Q2C_focusState(page)
             if (!state.isTrigger) throw new Error('Escape did not return focus to the menu trigger')
 
-            // Space opens; Tab traversal may stay in the panel or move to the
-            // trigger, but must never leave focus beneath the open panel.
+            // The modal drawer cycles Tab within all of its links and close control.
             await page.keyboard.press('Space')
             await Q2C_waitMenu(page, true)
-            await screenshot(page, path.join(outDir, `${tag}-space-open.png`))
-            let leftByTab = false
-            for (let step = 0; step < 8; step++) {
-              await page.keyboard.press('Tab')
-              state = await Q2C_focusState(page)
-              if (state.inPanel || state.isTrigger) {
-                if (!state.open) throw new Error(`Tab step ${step}: focus stayed in panel/trigger but menu closed`)
-              } else {
-                if (state.open) throw new Error(`Tab step ${step}: focus landed beneath the open panel`)
-                leftByTab = true
-                break
+            const items = page.locator('#learner-mobile-nav nav a[href]')
+            if (await items.count() < 2) throw Error('shared navigation drawer links missing')
+            for (const key of ['Tab', 'Shift+Tab']) {
+              for (let index = 0; index < await items.count() + 3; index++) {
+                await page.keyboard.press(key)
+                const focus = await Q2C_focusState(page)
+                if (!focus.open || !focus.inPanel) throw Error(key + ' escaped the navigation drawer')
               }
             }
-            if (!leftByTab) throw new Error('Tab traversal never produced an outside-focus transition')
-
-            // Shift+Tab from a panel child to the trigger keeps the menu open;
-            // the next Shift+Tab leaves it and closes without stealing focus.
-            await trigger.focus()
-            await page.keyboard.press('Enter')
-            await Q2C_waitMenu(page, true)
-            await page.keyboard.press('Shift+Tab')
-            state = await Q2C_focusState(page)
-            if (!state.isTrigger || !state.open) throw new Error('Shift+Tab from panel to trigger must keep the menu open')
-            await page.keyboard.press('Shift+Tab')
+            await page.locator('.MuiBackdrop-root').click({position: {x: 2, y: 2}, force: true})
             await Q2C_waitMenu(page, false)
-            state = await Q2C_focusState(page)
-            if (state.isTrigger || state.inPanel) throw new Error('outside focus close moved focus back into the menu')
+            if (!(await Q2C_focusState(page)).isTrigger) throw Error('backdrop did not restore trigger focus')
             const leftShot = await screenshot(page, path.join(outDir, `${tag}-focus-left.png`))
-
-            // Keyboard activation of the trigger closes and returns focus to it.
-            await trigger.focus()
-            await page.keyboard.press('Enter')
-            await Q2C_waitMenu(page, true)
-            await page.keyboard.press('Shift+Tab')
-            state = await Q2C_focusState(page)
-            if (!state.isTrigger || !state.open) throw new Error('trigger was not reachable by keyboard while open')
-            await page.keyboard.press('Enter')
-            await Q2C_waitMenu(page, false)
-            state = await Q2C_focusState(page)
-            if (!state.isTrigger) throw new Error('keyboard trigger close did not return focus to the trigger')
 
             record({
               scope,
               name: label,
               ok: true,
-              detail: `theme=${theme} doc-theme=${theme} width=390 enter=ok space=ok tab=ok shift-tab=ok escape=ok trigger-close=ok`,
+              detail: `theme=${theme} doc-theme=${theme} width=390 enter=ok space=ok tab=ok shift-tab=ok escape=ok backdrop=ok focus-trap=ok`,
               shot: leftShot,
             })
           } else {

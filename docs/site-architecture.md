@@ -40,3 +40,58 @@ The Chief's 15 December exception allows only exact approved legacy text in its
 original field; changed fields still pass the normal restricted-copy validator.
 Shared payment/configuration and frozen email copy in `landing/site.ts` retain
 their existing consumers; the journey's displayed price is seeded into CMS.
+
+## Articles
+
+`/articles` lists published SiteArticles; `?topic=` filters the four source topics.
+`/articles/<wordpress_id>` is the permanent article URL. Native Payload admin
+provides draft/publish and versions; anonymous readers cannot see pending drafts.
+The shared deploy seed inserts the 29 approved Hebrew posts and 42 public assets (40 images, two linked PDFs)
+once, preserving editor changes and drafts. Source HTML and metadata are retained
+in `content/articles`; SHA-256 and exact DOM-text comparisons freeze every word,
+space and line break. The source selection and topic mapping follow
+`digital-reality-me-web/scripts/posts.mjs`, including the 4564 title exception.
+Category totals: מים 13, תודעה 11, תזונה 3, בריאות 2.
+
+SiteArticleMedia uses the existing disk/R2 adapter in a separate public collection;
+protected course media access is unchanged. On ephemeral staging disk the seed
+restores only missing files whose stored source hash matches the bundled source.
+Any editor update clears recovery eligibility. It never replaces files or database content. HTML remains unchanged in storage;
+the public renderer removes executable markup and source styling while retaining
+all article text and safe formatting. Media references store stable upload IDs and resolve current URLs when rendering, so replacing an upload never requires overwriting article content.
+SEO and the sitemap read published CMS records. No runtime source-file fallback.
+
+Verification: `tests/articles.test.mjs`, native lifecycle proof in
+`tests/articles-db.ts`, source equality in `tests/site-content-db.ts`, and
+`ops/qa/articles.cjs` (list, all filters, three exact-text/SEO/image samples,
+390/1280 in both themes, zero WCAG axe violations).
+
+Articles use the native admin REST endpoints and Local API. Their source-language
+category values remain Hebrew; the article collection intentionally opts out of
+GraphQL because GraphQL enum identifiers require Latin identifier characters.
+A real schema-construction regression test protects the rest of the application
+GraphQL API from non-Latin article categories.
+
+The public brand footer is one icon-only navigation block (Instagram, Facebook,
+email and WhatsApp), with Hebrew aria-labels and 44px keyboard targets. It is
+shared with the learner footer, retaining existing learner safety copy.
+`ops/qa/brand-footer.cjs` verifies all four destinations, keyboard access, zero
+axe violations and 390/1280 light/dark screenshots without external clicks.
+The catalog QA uses authenticated header navigation instead of footer text links.
+
+The site home is a new insert-only Page at `/home`, read by the public `/`
+route (including SEO). `/home` redirects permanently to `/`; the sitemap emits
+only the canonical root. The original `/` CMS document remains untouched as
+an archive, including its editor drafts. A second insert-only Page at
+`/courses/masa-banishima/overview` holds the original published method, stages,
+survey and FAQ sections, with fresh nested IDs. These sections render inside
+the existing course main, before registration. Its source URL redirects to the
+course, and is omitted from the sitemap. No course or user rows are updated.
+
+Reusable cards sections may select live data through `note: source:courses`
+or `note: source:articles`. The renderer uses the same public Course catalog
+projection as `/courses`, or the latest three published articles by publication
+date and source ID. Other cards remain editor-authored. Labels and headings
+remain CMS data; new section types and schema changes are unnecessary.
+Home copy is reused from existing seeds; the existing label `מאמרים` is reused
+from the article index. New Hebrew copy/placeholders: **0**.

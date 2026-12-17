@@ -328,8 +328,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             onEnded={handleEnded}
             onPlaying={cancelAutoNextIfPending} />
           {autoNext && <Box role="dialog" aria-labelledby={`${uid}-auto-next`} sx={{
-            position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 2,
-            bgcolor: 'var(--paper)', color: 'var(--ink)', boxShadow: 3, display: 'grid', gap: 0.75,
+            position: 'absolute', insetInline: 8, bottom: 8, zIndex: 2, p: 1.5, borderRadius: 'var(--r-lg)',
+            bgcolor: 'var(--paper)', color: 'var(--ink)', boxShadow: 'var(--sh-card)', display: 'grid', gap: 0.75,
             '--mui-palette-text-primary': 'var(--ink)',
             '--mui-palette-text-secondary': 'var(--ink-muted)',
             '--focus': 'var(--focus-on-paper, var(--learner-paper-focus-fallback))',
@@ -340,7 +340,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             <Typography component="p" role="status" aria-live="polite" aria-atomic="true" variant="body2">
               השיעור הבא ייפתח בעוד {autoNextLeft} שניות
             </Typography>
-            <Box aria-hidden sx={{ height: 3, bgcolor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+            <Box aria-hidden sx={{ height: 3, bgcolor: 'divider', borderRadius: 'var(--r-lg)', overflow: 'hidden' }}>
               <Box sx={{
                 height: '100%', bgcolor: 'primary.main', width: `${(autoNextLeft / AUTO_NEXT_SECONDS) * 100}%`,
                 transition: reduceMotion ? 'none' : 'width 250ms linear',

@@ -1,3 +1,7 @@
+import {seedSystemsPage} from './systems.ts'
+import {seedSiteHome} from './home.ts'
+import {primaryMenuLinks} from './navigation.ts'
+import {seedArticles} from './articles-seed.ts'
 import {deploySeedEnvironment} from '../deployment/seed-environment.ts'
 import {seedJourney} from './journey.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
@@ -73,9 +77,7 @@ export const waterSeed: PageData = {
   ],
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
-  {key: 'primary', title: 'ניווט ראשי', _status: 'published', links: [
-    {label: 'כל הקורסים', href: '/courses'}, {label: 'נשימה', href: '/courses/masa-banishima'}, {label: 'מים', href: '/water'}, {label: 'מערכות', href: '/systems'},
-  ]},
+  {key: 'primary', title: 'ניווט ראשי', _status: 'published', links: primaryMenuLinks},
   {key: 'footer', title: 'להמשיך לגלות', _status: 'published', footerTitle: 'משחק היצירה',
     footerText: 'מרחב של חקירה, תרגול והתנסות עם אהרון כהן.\nעבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי.', copyright: '© אהרון כהן · משחק היצירה', links: [
       {label: 'המרחב הדיגיטלי', href: '/'}, {label: 'כל הקורסים', href: '/courses'},
@@ -110,6 +112,7 @@ export async function seedSite(payload: Payload, authorization: boolean | 'deplo
   else if (appEnvironment() !== 'staging' && !(authorization && appEnvironment() === 'local'
     && new URL(process.env.DATABASE_URL || '').hostname === '127.0.0.1')) throw new Error('Site seed is staging-only')
   await seedJourney(payload)
+  await seedArticles(payload)
   // Chief-approved catalog-only offerings: create once under stable new slugs.
   // Existing courses, including hidden draft course4, are never updated.
   for (const [index, catalog] of catalogMetadataSeed.entries()) {
@@ -122,6 +125,8 @@ export async function seedSite(payload: Payload, authorization: boolean | 'deplo
     const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
   }
+  await seedSiteHome(payload, homeSeed, catalogSeed)
+  await seedSystemsPage(payload, homeSeed, catalogSeed, systemSeeds[0].title)
   for (const data of systemSeeds) {
     const existing = await payload.find({collection: 'site-systems', overrideAccess: true, limit: 1, where: {slug: {equals: data.slug}}})
     if (!existing.totalDocs) await payload.create({collection: 'site-systems', overrideAccess: true, data})

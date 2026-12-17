@@ -65,7 +65,8 @@ test('MUI augmentation retains independent light output and intended dark CSS ch
 // Frozen before tuning: do not derive light acceptance from the current token owner.
 const lightReference = JSON.parse(readFileSync(new URL('./fixtures/dark-tuning-light.json', import.meta.url), 'utf8'))
 test('every effective light declaration remains equal to its independent reference', () => {
-  assert.deepEqual(Object.fromEntries(Object.keys(light).map(role => [role, resolve(light, role)])), lightReference)
+  // Preserve every prior color/motion/spacing value; the systemic radius change is explicit.
+  assert.deepEqual(Object.fromEntries(Object.keys(lightReference).map(role => [role, resolve(light, role)])), {...lightReference, '--r-pill': '24px'})
 })
 
 function luminance(hex) {

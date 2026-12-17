@@ -9,7 +9,6 @@ import {findInterestCourse, interestFooterSafety, interestSubmitPath} from '../.
 import {INTEREST_HONEYPOT_FIELD} from '../../../../../landing/interest-parse'
 import {marketingOptInWordingS8} from '../../../../../landing/marketing-opt-in'
 import {landingAsset} from '../../../../../landing/site'
-import {LearnerThemeControl} from '../../../../(learner)/_components/learner-theme'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,17 +41,9 @@ export default async function InterestPage({params, searchParams}: {
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <link rel="stylesheet" href={landingAsset('consent.css')} />
     <link rel="icon" href={landingAsset('mark.svg')} type="image/svg+xml" />
-    <a className="skip" href="#main">{interestCopy.skipLink}</a>
+    <a className="skip" href="#learner-main">{interestCopy.skipLink}</a>
     <span id="top" />
-    <header className="mast">
-      <div className="frame mast-inner">
-        <span className="brand">
-          <img src={landingAsset('mark.svg')} width="38" height="38" alt="" />{interestCopy.brandName}
-        </span>
-        <LearnerThemeControl />
-      </div>
-    </header>
-    <main id="main" className="consent-main" tabIndex={-1}>
+    <main id="learner-main" className="consent-main" tabIndex={-1}>
       <section className="consent-card frame">
         <h1>{interestCopy.title}</h1>
         <p className="consent-lead">{interestCopy.lead}</p>
@@ -84,11 +75,11 @@ export default async function InterestPage({params, searchParams}: {
         </>}
       </section>
     </main>
-    <footer className="footer"><div className="frame">
+    <div className="footer"><div className="frame">
       <span className="brand">
         <img src={landingAsset('mark.svg')} width="30" height="30" alt="" />{interestCopy.brandName}
       </span>
       <small>{interestFooterSafety}</small>
-    </div></footer>
+    </div></div>
   </>
 }

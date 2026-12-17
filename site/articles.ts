@@ -1,0 +1,93 @@
+import type {CollectionConfig, Payload} from 'payload'
+import {siteAdmin, publishedSiteRead} from './collections.ts'
+import {mediaDirectory} from '../staging/environment.ts'
+import sanitize from 'sanitize-html'
+
+export const articleTopics = ['מים', 'תודעה', 'תזונה', 'בריאות'] as const
+export function validArticleSourceId(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 9_999_999_999
+}
+export const SiteArticleMedia: CollectionConfig = {
+  slug: 'site-article-media', admin: {useAsTitle: 'sourceKey'},
+  access: {read: () => true, create: siteAdmin, update: siteAdmin, delete: () => false},
+  // An edited upload becomes editor-owned, including replacement file bytes.
+  // Never recover it from the immutable seed after an ephemeral-disk restart.
+  hooks: {beforeChange: [({data, operation}) => operation === 'update' ? {...data, sourceHash: null} : data]},
+  upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
+    modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); return headers}},
+  fields: [{name: 'sourceKey', type: 'text', unique: true, required: true},
+    {name: 'sourceHash', type: 'text', admin: {readOnly: true}}],
+}
+export const SiteArticles: CollectionConfig = {
+  slug: 'site-articles', admin: {useAsTitle: 'title', defaultColumns: ['title', 'topic', 'publishedAt', '_status']},
+  // This CMS uses REST/Local API. Keep source-language category values intact;
+  // GraphQL enum identifiers cannot represent Hebrew and must not break other APIs.
+  graphQL: false,
+  versions: {drafts: true, maxPerDoc: 30},
+  access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
+  fields: [
+    {name: 'sourceId', type: 'number', required: true, unique: true, min: 1, max: 9_999_999_999,
+      validate: (value: unknown) => validArticleSourceId(value) ? true : 'Use a positive integer of at most ten digits.',
+      hooks: {beforeChange: [({value, originalDoc}) => {
+        // Save draft skips validation; permanent routing must hold there too.
+        if (!validArticleSourceId(value)) throw new Error('Invalid permanent article identity')
+        if (originalDoc?.sourceId && originalDoc.sourceId !== value) throw new Error('Permanent article identity cannot change')
+        return value
+      }]}},
+    {name: 'title', type: 'text', required: true},
+    {name: 'topic', type: 'select', required: true, options: [...articleTopics]},
+    {name: 'publishedAt', type: 'date', required: true},
+    {name: 'body', type: 'textarea', required: true},
+    {name: 'hero', type: 'upload', relationTo: 'site-article-media'},
+    {name: 'assets', type: 'json', admin: {readOnly: true}},
+    {name: 'seo', type: 'group', fields: [{name: 'title', type: 'text'}, {name: 'description', type: 'textarea'}]},
+  ],
+}
+// The original HTML is stored byte-for-byte. Rendering removes executable markup
+// and source styling, while preserving all article text and safe structure.
+export function articleHTML(body: string, assets: Record<string, string> = {}) {
+  // Imported documents have their own heading ranks. Rebase the first rank to
+  // h2 under the page title and clamp later jumps without changing any text.
+  const ranks = [...body.matchAll(/<h([1-6])\b/gi)].map(match => Number(match[1]))
+  const baseRank = Math.min(...ranks)
+  let previousRank = 1
+  const heading = (tagName: string, attribs: Record<string, string>) => {
+    const rank = Math.min(6, previousRank + 1, Math.max(2, Number(tagName.slice(1)) - baseRank + 2))
+    previousRank = rank
+    return {tagName: `h${rank}`, attribs}
+  }
+  const html = sanitize(body, {
+    allowedTags: [...sanitize.defaults.allowedTags, 'img', 'figure', 'figcaption', 'section', 'h1', 'h2'],
+    allowedAttributes: {a: ['href', 'title'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
+      td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan', 'scope'], ol: ['start']},
+    allowedSchemes: ['https', 'http', 'mailto'], allowProtocolRelative: false,
+    transformTags: {
+      h1: heading, h2: heading, h3: heading, h4: heading, h5: heading, h6: heading,
+      img: (tagName, attribs) => ({tagName, attribs: {...attribs, src: assets[attribs.src] || attribs.src, alt: attribs.alt || ''}}),
+      a: (tagName, attribs) => ({tagName, attribs: {...attribs, href: assets[attribs.href] || attribs.href}}),
+    },
+  })
+  // Wrap only sanitized table tags; source bytes and all text stay untouched.
+  // The article heading labels each keyboard-scrollable region without new copy.
+  return html.replace(/<table\b/g, '<div class="article-table-scroll" role="region" aria-labelledby="article-title" tabindex="0"><table')
+    .replace(/<\/table>/g, '</table></div>')
+}
+export function articleDescription(body: string) {
+  return sanitize(body, {allowedTags: [], allowedAttributes: {}}).replace(/\s+/g, ' ').trim().slice(0, 180)
+}
+// Store stable media identities in the immutable import map. Replacement uploads
+// can change their URL; resolve current URLs without rewriting article content.
+export async function resolveArticleAssets(payload: Pick<Payload, 'find'>, value: unknown): Promise<Record<string, string>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const entries = Object.entries(value)
+  const ids = [...new Set(entries.map(([, id]) => id).filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0))]
+  if (!ids.length) return {}
+  const media = await payload.find({collection: 'site-article-media', overrideAccess: false, depth: 0,
+    pagination: false, where: {id: {in: ids}}})
+  const urls = new Map(media.docs.flatMap(m => m.url ? [[m.id, m.url] as const] : []))
+  return Object.fromEntries(entries.flatMap(([key, id]) => urls.has(id) ? [[key, urls.get(id)!]] : []))
+}
+export async function readArticles(payload: Pick<Payload, 'find'>, topic?: string, limit?: number) {
+  return (await payload.find({collection: 'site-articles', overrideAccess: false, draft: false, depth: 1,
+    ...(limit ? {limit} : {pagination: false}), sort: ['-publishedAt', '-sourceId'], ...(topic ? {where: {topic: {equals: topic}}} : {})})).docs
+}

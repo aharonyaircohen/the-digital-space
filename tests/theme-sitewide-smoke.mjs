@@ -97,10 +97,10 @@ export async function runThemeSitewideHttpSmoke() {
   assert.match(html, /<html[^>]*\blang="he"[^>]*\bdir="rtl"/i, 'full non-landing document (html lang/dir)')
   assert.match(html, /<body/i, 'full non-landing document has body')
 
-  // Shared radio group rendered.
-  assert.match(html, /role="radiogroup"[^>]*aria-label="ערכת צבעים"|aria-label="ערכת צבעים"[^>]*role="radiogroup"/, 'shared theme radio group present')
-  const radioCount = (html.match(/role="radio"/g) || []).length
-  assert.ok(radioCount >= 3, `expected at least 3 theme radios, got ${radioCount}`)
+  // The shared header renders one icon trigger; choices appear only after a click.
+  assert.match(html, /<button[^>]*aria-label="ערכת צבעים"[^>]*aria-haspopup="menu"/, 'shared click-only theme trigger present')
+  assert.equal((html.match(/<button[^>]*aria-label="ערכת צבעים"/g) || []).length, 1, 'one header theme trigger')
+  assert.equal((html.match(/role="radiogroup"/g) || []).length, 0, 'header has no three-button pill')
 
   // Prepaint script is in HEAD before body.
   const headMatch = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i)

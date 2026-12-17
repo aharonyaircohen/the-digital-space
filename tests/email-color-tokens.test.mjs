@@ -12,14 +12,14 @@ test('standalone and email consumers have an empty shared AST color allowance', 
     assert.deepEqual(rawComponentColors(read(file)), [], file)
 })
 
-test('all standalone response contracts and escaping equal actual base outside CSS', async () => {
+test('standalone response contracts and escaping equal base outside CSS and build identity', async () => {
   const before = await baseModule('unsubscribe-view', 'app/emails/unsubscribe/view.ts')
   for (const name of ['notFoundResponse', 'invalidResponse', 'confirmResponse', 'successResponse', 'alreadyResponse', 'errorResponse']) {
     const argument = '/emails/unsubscribe?u=synthetic&t=<>&"\''
     const old = before[name](argument), current = view[name](argument)
     assert.equal(current.status, old.status, name)
     assert.deepEqual([...current.headers], [...old.headers], name)
-    const stripCSS = html => html.replace(/<style>[\s\S]*?<\/style>/, '')
+    const stripCSS = html => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<meta name="build-sha" content="[^"]*">/, '')
     assert.equal(stripCSS(await current.text()), stripCSS(await old.text()), name)
   }
 })
@@ -43,7 +43,7 @@ test('standalone root and entire local cascade retain every independent base dec
   const root = css => Object.fromEntries(compile(css).filter(node => node.type === 'rule' && node.props.includes(':root'))
     .flatMap(node => node.children.filter(child => child.type === 'decl').map(child => [child.props, child.children])))
   const oldRoot = root(old), currentRoot = root(current)
-  for (const [key, value] of Object.entries(oldRoot)) assert.equal(currentRoot[key], value, key)
+  for (const [key, value] of Object.entries(oldRoot)) assert.equal(currentRoot[key], key === '--r-pill' ? 'var(--r-lg)' : value, key)
   assert.equal(current.slice(current.indexOf('[data-dark]'))
     .replaceAll('var(--unsubscribe-button-hover)', '#f6d09c')
     .replaceAll('var(--unsubscribe-button-outline)', '#a57c56'), old.slice(old.indexOf('[data-dark]')))

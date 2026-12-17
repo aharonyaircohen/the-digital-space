@@ -29,7 +29,7 @@ const titleStyles = {
 const actionStyles = {
   minHeight: 48,
   px: 3,
-  borderRadius: 20,
+  borderRadius: 'var(--r-lg)',
   alignSelf: 'flex-start',
   '&:focus-visible': { outlineColor: 'text.primary', outlineOffset: 4 },
 }
@@ -156,7 +156,7 @@ export function PublicCourseOverview({ course, continueLabel = "כניסה לל�
                   color: 'var(--ink)',
                   border: '1px solid',
                   borderColor: 'var(--line-paper)',
-                  borderRadius: 3,
+                  borderRadius: 'var(--r-lg)',
                   p: 2.5,
                   lineHeight: 1.65,
                   '&::marker': { color: 'primary.main', fontWeight: 700 },

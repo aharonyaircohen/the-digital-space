@@ -89,7 +89,8 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
           const response = await page.goto(ORIGIN + spec.route, {waitUntil: 'networkidle', timeout: 45000})
           assert.equal(response.status(), 200, 'page-status')
           assert.equal(new URL(page.url()).pathname, spec.route, 'page-route')
-          await page.locator('[role="radio"][data-theme-mode]:not([disabled])').first().waitFor()
+          await require('./theme-icon-only.cjs').waitForThemeReady(page)
+          if (await require('./theme-icon-only.cjs').hasThemeMenu(page)) await page.keyboard.press('Escape')
           assert.ok(await page.locator(`html[data-${theme}]`).count(), 'wrong-theme')
           // Give axe actual input text to measure; never submit the login form.
           if (spec.key === 'login') {
