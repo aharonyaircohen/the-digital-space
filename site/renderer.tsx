@@ -6,10 +6,10 @@ import {articlePreviewURL} from './article-preview'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath} from './home'
-import {courseOpeningRequest, waterRequestLabel} from './water-request'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
+import {courseOpeningRequest, waterRequestLabel} from './water-request'
 
 type Section = SitePage['sections'][number]
 function Paragraphs({text}: {text?: string | null}) {
