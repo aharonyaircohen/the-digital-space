@@ -158,3 +158,20 @@ test('each sanitized table has its own labelled keyboard-scroll container withou
     w.happyDOM.abort()
   }
 })
+
+test('all imported article outlines have one page title and no skipped heading levels', () => {
+  for (const source of sources) {
+    const w = new Window()
+    w.document.body.innerHTML = '<h1>Title</h1>' + articleHTML(source.html)
+    assert.equal(w.document.querySelectorAll('h1').length, 1, String(source.post.wordpress_id))
+    let previous = 1
+    for (const heading of w.document.querySelectorAll('h2,h3,h4,h5,h6')) {
+      const level = Number(heading.tagName.slice(1))
+      assert.ok(level <= previous + 1, `Ordered outline ${source.post.wordpress_id}`)
+      previous = level
+    }
+    w.happyDOM.abort()
+  }
+  assert.equal(articleHTML('<h3>A</h3><h6>B</h6><h1>C</h1>'), '<h2>A</h2><h3>B</h3><h2>C</h2>')
+  assert.equal(articleHTML('<p>No headings</p>'), '<p>No headings</p>')
+})

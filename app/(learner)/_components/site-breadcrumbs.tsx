@@ -27,10 +27,17 @@ export function SiteBreadcrumbs({links}: {links: SiteHeaderLink[]}) {
     .sort((a, b) => a.href.length - b.href.length)
   const current = links.find(link => link.href === pathname)?.label || (heading.path === pathname ? heading.text : '')
   return <Container maxWidth="lg" data-site-breadcrumbs sx={{py: 1.5}}>
-    <Breadcrumbs aria-label="דף הבית" separator=">" sx={{color: 'var(--on-night-muted)', fontSize: '0.875rem'}}>
+    <Breadcrumbs onFocusCapture={event => event.target.scrollIntoView({block: 'nearest', inline: 'nearest'})} aria-label="דף הבית" separator=">" maxItems={20} sx={{color: 'var(--on-night-muted)', fontSize: '0.875rem',
+      overflowX: 'auto', overscrollBehaviorX: 'contain', pb: 0.5,
+      '& .MuiBreadcrumbs-ol': {flexWrap: 'nowrap', width: 'max-content'},
+      '& .MuiBreadcrumbs-li': {flexShrink: 0, whiteSpace: 'nowrap', maxWidth: {xs: '65vw', sm: '32rem'}},
+      '& .MuiBreadcrumbs-separator': {flexShrink: 0},
+      '& .MuiBreadcrumbs-li > *': {display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 'inherit', lineHeight: '44px'},
+      '& a': {minHeight: 44},
+    }}>
       {pathname === '/' ? <Typography component="span" aria-current="page" sx={{fontSize: 'inherit'}}>דף הבית</Typography> : <Link component={NextLink} href="/" color="inherit">דף הבית</Link>}
-      {ancestors.map(link => <Link key={link.href} component={NextLink} href={link.href} color="inherit">{link.label}</Link>)}
-      {pathname !== '/' && current && <Typography component="span" aria-current="page" sx={{fontSize: 'inherit'}}>{current}</Typography>}
+      {ancestors.map(link => <Link key={link.href} component={NextLink} href={link.href} title={link.label} color="inherit">{link.label}</Link>)}
+      {pathname !== '/' && current && <Typography component="span" aria-current="page" title={current} sx={{fontSize: 'inherit'}}>{current}</Typography>}
     </Breadcrumbs>
   </Container>
 }

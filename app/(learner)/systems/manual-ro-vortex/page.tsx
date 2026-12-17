@@ -1,3 +1,4 @@
+import {readingTextStyles} from '../../_components/reading-text'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
@@ -28,7 +29,7 @@ export default async function ManualSystem() {
   if (!system?.article) notFound()
   const manualBlocks = parseManual(system.article)
   return <PortalFrame publicPreview>
-    <Box component="article" sx={{ maxWidth: '70ch', color: 'var(--on-night)', '& li': { mb: 1.5 }, '& ol, & ul': { paddingInlineStart: 3 } }}>
+    <Box component="article" sx={{ maxWidth: 'var(--reading)', marginInline: 'auto', ...readingTextStyles, color: 'var(--on-night)', '& li': { mb: 1.5 }, '& ol, & ul': { paddingInlineStart: 3 } }}>
       {manualBlocks.map((block, index) => {
         if (block.kind === 'title') return <PageHeading key={index} title={block.items[0]} />
         if (block.kind === 'heading') return <Typography key={index} component="h2" variant="h2" sx={{ mt: 4, mb: 2 }}>{block.items[0]}</Typography>

@@ -1,5 +1,6 @@
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
+import {readingTextStyles} from '../../../_components/reading-text'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -50,7 +51,7 @@ function LessonContent({
             p: { xs: 'var(--s-5)', sm: 'var(--s-6)' },
             maxWidth: 'var(--reading)', mx: 'auto',
             '& p:first-of-type': { mt: 0 },
-            '& p, & li': { lineHeight: 'var(--lh-body)' },
+            ...readingTextStyles,
             '& .payload-richtext': {
               color: 'var(--ink)',
               '& h1, & h2, & h3, & h4, & h5, & h6, & p, & li, & strong, & em': { color: 'inherit' },

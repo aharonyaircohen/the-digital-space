@@ -62,5 +62,5 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/article-browser" --no-save --no-audit --no-fund playwright@1.65.1
           node "$RUNNER_TEMP/article-browser/node_modules/playwright/cli.js" install --with-deps chromium
-      - name: Check article tables and masa at 320, 390 and 1280 in both themes
-        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs
+      - name: Check article tables, masa and editorial layouts in both themes
+        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs

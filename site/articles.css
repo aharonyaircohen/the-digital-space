@@ -4,10 +4,13 @@
 .article-topics a[aria-current]{font-weight:700;text-decoration:underline}
 .article-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:2rem;list-style:none;padding:0}
 .article-list a{display:block;color:inherit;text-decoration:none}
-.article-list img{width:100%;height:220px;object-fit:cover;border-radius:1rem}
+.article-list li{min-width:0}
+.article-list a{height:100%;padding:16px;border:1px solid var(--line);border-radius:var(--site-radius);background:var(--night-2)}
+.article-preview{aspect-ratio:8/5;overflow:hidden;border-radius:var(--r-md);background:var(--night)}
+.article-preview img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.75)}
 .article-list h2{font-size:1.35rem;line-height:1.5}
-.article-hero{display:block;width:100%;height:auto;max-height:36rem;object-fit:contain;margin-block:2rem}
-.article-body{line-height:1.9;overflow-wrap:anywhere;max-width:65rem;margin-inline:auto;min-width:0}
+.article-hero{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;margin-block:2rem;padding:clamp(12px,2vw,24px);border:1px solid var(--line);border-radius:var(--site-radius);background:var(--paper-2)}
+.article-body{text-align:start;line-height:1.9;overflow-wrap:anywhere;max-width:65rem;margin-inline:auto;min-width:0}
 .article-body img{max-width:100%;height:auto}
 /* Keep the reading column still; only each table scrolls, including in RTL. */
 .article-body figure:has(> .article-table-scroll){margin-inline:0}
@@ -18,3 +21,12 @@
 .article-body td,.article-body th{border:1px solid var(--line);padding:.85rem 1rem;min-width:9rem;max-width:24rem;vertical-align:top}
 .article-body a{text-decoration:underline}
 .article-body h1,.article-body h2,.article-body h3,.article-body h4{line-height:1.5}
+
+/* Editorial type follows the shared learner scale rather than marketing display sizes. */
+.site-content .article-main h1{font-size:var(--fs-h1);line-height:1.2;text-wrap:pretty}
+.site-content .article-body h2{font-size:var(--fs-h2)}
+.site-content .article-body h3{font-size:var(--fs-h3)}
+.article-body h4,.article-body h5,.article-body h6{font-family:var(--font-heading);font-size:var(--fs-body);font-weight:600;line-height:1.5}
+.article-body :is(h2,h3,h4,h5,h6){margin-block:2rem 1rem}
+.site-content .article-list h2{font-size:var(--fs-h3);line-height:1.5;margin-block:1rem .75rem}
+.article-body>img,.article-body figure>img{display:block;margin-inline:auto;border-radius:var(--r-md)}

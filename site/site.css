@@ -19,7 +19,15 @@
 .site-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}.site-course-card .site-card-photo{aspect-ratio:1.55}.site-course-card .site-card-content{padding:32px;gap:22px;display:flex;flex-direction:column;align-items:flex-start;flex:1}.site-course-card h2{font-size:clamp(30px,3vw,42px)}.site-course-card p{margin:0;color:var(--on-night-muted)}.site-course-card .site-button{margin-top:auto}.site-course-details{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:14px;color:var(--on-night-muted)}.site-course-status{padding:7px 13px;border:1px solid var(--line);border-radius:24px;color:var(--on-night)}.site-course-status-open{background:var(--gold);color:var(--on-gold);border-color:transparent}
 @media(max-width:700px){.site-catalog-grid{grid-template-columns:1fr;gap:24px}.site-course-card .site-card-content{padding:24px}.site-public-menu{gap:20px;flex-wrap:wrap;padding-block:10px}}
 /* The course remains in its site shell; moved CMS sections share brand tokens. */
-.course-overview{--site-radius:24px}.site-course-card h3{font-size:clamp(30px,3vw,42px)}
+.course-overview{--site-radius:24px}.site-course-card h2,.site-course-card h3{font-size:clamp(30px,3vw,42px)}
 /* A single CMS card uses the available width without becoming a narrow column. */
 .site-card-grid:has(> .site-card:only-child){grid-template-columns:1fr}
 @media(min-width:701px){.site-card-grid>.site-card:only-child{display:grid;grid-template-columns:1fr 1fr}.site-card-grid>.site-card:only-child .site-card-photo{aspect-ratio:auto;min-height:360px}.site-card-grid>.site-card:only-child .site-card-content{padding:40px}.site-card-grid>.site-card:only-child .site-card-photo img{position:absolute;inset:0}}
+
+/* Catalog is an intrinsic editorial spread, with a short finish before the footer. */
+.site-catalog{padding-block:clamp(32px,5vw,64px) 40px}
+.site-catalog .site-section-heading{margin-bottom:32px}
+.site-catalog-grid{align-items:stretch}
+.site-catalog .site-card-photo{aspect-ratio:16/9;flex-shrink:0}
+.site-catalog .site-card-photo img{position:absolute;inset:0}
+.site-catalog .site-card-content{gap:20px}

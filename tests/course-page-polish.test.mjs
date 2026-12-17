@@ -176,7 +176,8 @@ test('lesson reading and the video player use the shared type, spacing and radiu
   const lessonPage = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
   // The document body gets a comfortable measure and token line-height, not a magic 1.8.
   assert.match(lessonPage, /maxWidth: 'var\(--reading\)'/)
-  assert.match(lessonPage, /lineHeight: 'var\(--lh-body\)'/)
+  assert.match(lessonPage, /\.\.\.readingTextStyles/)
+  assert.match(source('app/(learner)/_components/reading-text.ts'), /lineHeight: 'var\(--lh-body\)'/)
   assert.doesNotMatch(lessonPage, /lineHeight: 1\.8/)
   assert.match(lessonPage, /var\(--s-[4-7]\)/)
 

@@ -2,7 +2,7 @@
 import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
 import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
-import {heroURL} from './article-pages'
+import {articlePreviewURL} from './article-preview'
 import {courseOverviewPath} from './home'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
@@ -89,7 +89,8 @@ export function SectionRenderer({section: s, path, notice, first = false}: {sect
     </div>
   </section>
 }
-function CatalogSection({section, entries, first}: {section: Section; entries: Awaited<ReturnType<typeof loadCatalogEntries>>; first: boolean}) {
+export function CatalogSection({section, entries, first}: {section: Section; entries: Awaited<ReturnType<typeof loadCatalogEntries>>; first: boolean}) {
+  const Heading = first ? 'h2' : 'h3'
   return <section id={section.anchor || undefined} className="site-section site-catalog">
     <div className="site-wrap">
       <SectionHeading section={section} first={first}/>
@@ -97,7 +98,7 @@ function CatalogSection({section, entries, first}: {section: Section; entries: A
         {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
         <div className="site-card-content">
           <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
-          <h3>{entry.title}</h3><Paragraphs text={entry.body}/>
+          <Heading>{entry.title}</Heading><Paragraphs text={entry.body}/>
           {entry.linkLabel && <a className="site-button" href={entry.href}>{entry.linkLabel}<span aria-hidden="true">↗</span></a>}
         </div>
       </article>)}</div>
@@ -119,7 +120,7 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
   const sections = page.sections
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
-      {sections.map((section, i) => section.type === 'cards' && (path === '/courses' || section.note === 'source:courses') ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section.type === 'cards' && section.note === 'source:articles' ? {...section, entries: articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: heroURL(a), imageAlt: ''}))} : section} path={path} first={i === 0}
+      {sections.map((section, i) => section.type === 'cards' && (path === '/courses' || section.note === 'source:courses') ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section.type === 'cards' && section.note === 'source:articles' ? {...section, entries: articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: articlePreviewURL(a.topic), imageAlt: ''}))} : section} path={path} first={i === 0}
         notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
     </main>
     <SiteMotion home={path === '/'}/>
