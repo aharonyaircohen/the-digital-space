@@ -25,7 +25,7 @@ function ValueCell({value, min, max, side}: {value: number | null; min: number; 
   const label = valueLabel(value)
   return <TableCell sx={{py: 1.5, verticalAlign: 'middle'}}>
     <Box sx={{display: 'flex', alignItems: 'center', gap: 1, minWidth: 0}}>
-      <Box aria-hidden="true" sx={{flex: '1 1 auto', minWidth: {xs: 40, sm: 72}, height: 12, borderRadius: 6, bgcolor: 'action.hover', overflow: 'hidden'}}>
+      <Box aria-hidden="true" sx={{flex: '1 1 auto', minWidth: {xs: 40, sm: 72}, height: 12, borderRadius: 'var(--r-lg)', bgcolor: 'action.hover', overflow: 'hidden'}}>
         {value !== null && <Box data-side={side} sx={{width: `${width}%`, height: '100%', bgcolor: side === 'opening' ? 'primary.light' : 'primary.main'}} />}
       </Box>
       <Typography component="span" sx={{minWidth: 24, textAlign: 'left', fontVariantNumeric: 'tabular-nums'}}>{label}</Typography>

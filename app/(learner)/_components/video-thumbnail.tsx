@@ -24,7 +24,7 @@ function ThumbnailImage({ src, width, responsive = false }: Omit<ThumbnailProps,
     width: responsive ? { xs: width * 0.7, sm: width } : width,
     height: responsive ? 'auto' : height,
     aspectRatio: '16 / 9', objectFit: 'cover', flex: '0 0 auto',
-    borderRadius: responsive ? 1 : 0.75, bgcolor: 'var(--paper-2)',
+    borderRadius: responsive ? 'var(--r-md)' : 'var(--r-sm)', bgcolor: 'var(--paper-2)',
   }
   return failed
     ? <Box component="span" aria-hidden="true" sx={{ ...sx, display: 'block' }} />

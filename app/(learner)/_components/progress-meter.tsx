@@ -10,6 +10,6 @@ export function ProgressMeter({summary}: {summary: ProgressSummary}) {
         : summary.total ? <>{summary.completed} מתוך {summary.total} שיעורים הושלמו · <bdi>{summary.percent}%</bdi></>
         : 'עדיין אין שיעורים שפורסמו'}
     </Typography>
-    <LinearProgress variant="determinate" value={summary.percent} aria-label="התקדמות בקורס" sx={{height: 8, borderRadius: 4}} />
+    <LinearProgress variant="determinate" value={summary.percent} aria-label="התקדמות בקורס" sx={{height: 8, borderRadius: 'var(--r-lg)'}} />
   </Box>
 }

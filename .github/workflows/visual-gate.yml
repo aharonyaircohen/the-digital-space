@@ -1,0 +1,56 @@
+name: Visual gate
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  # The approved staging reference must not change during a capture pair.
+  group: visual-approved-staging
+  cancel-in-progress: false
+jobs:
+  visual-baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NODE_OPTIONS: --max-old-space-size=1536
+      EMAIL_SENDING_ENABLED: 'false'
+      VISUAL_PR_ORIGIN: ${{ vars.VISUAL_PR_ORIGIN }}
+      VISUAL_LEARNER_EMAIL: ${{ secrets.VISUAL_LEARNER_EMAIL }}
+      VISUAL_LEARNER_PASSWORD: ${{ secrets.VISUAL_LEARNER_PASSWORD }}
+      VISUAL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      VISUAL_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Require an isolated preview of this PR and dedicated test login
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$VISUAL_PR_ORIGIN" || { echo 'BLOCKER: VISUAL_PR_ORIGIN is not configured'; exit 1; }
+          test -n "$VISUAL_LEARNER_EMAIL" && test -n "$VISUAL_LEARNER_PASSWORD" || { echo 'BLOCKER: dedicated learner credentials are not configured'; exit 1; }
+      - name: Install isolated pinned browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/visual-browser" --no-save --no-audit --no-fund playwright@1.65.1
+          node "$RUNNER_TEMP/visual-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Capture current approved staging, then compare the attested PR preview
+        env:
+          NODE_PATH: ${{ runner.temp }}/visual-browser/node_modules
+          VISUAL_BASELINE_DIR: ${{ runner.temp }}/visual-before
+          VISUAL_OUTPUT_DIR: ${{ runner.temp }}/visual-after
+        run: node ops/qa/log-sanitizer.cjs --run node ops/qa/visual-ci.cjs
+      - name: Retain masked before/after screenshots and manifests on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: visual-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/visual-before
+            ${{ runner.temp }}/visual-after
+          if-no-files-found: ignore
+          retention-days: 7

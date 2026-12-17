@@ -150,11 +150,31 @@
   --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px; --s-8:64px; --s-9:96px;
   --section-pad:clamp(56px,8vw,104px); --frame:1120px; --reading:68ch; --header-h:64px; --header-h-shrunk:56px;
   /* radius */
-  --r-sm:8px; --r-md:16px; --r-lg:24px; --r-pill:999px;
+  --r-sm:8px; --r-md:16px; --r-lg:24px; --r-pill:var(--r-lg);
   /* shadow */
   --sh-header:0 10px 30px -18px rgba(0,0,0,.5);
   --sh-card:0 24px 60px -28px rgba(0,0,0,.55);
   --sh-gold:0 18px 50px -24px rgba(241,184,117,.45);
+
+  /* Shared brand scale. Caption is the minimum readable text size. */
+  --fs-caption:.75rem; --fs-control:1rem; --fs-lead:1.125rem;
+  --fs-title:1.875rem; --fs-stat:2.5rem;
+  --fs-hero:clamp(3.75rem,7vw,6.25rem);
+  --fs-section:clamp(2.25rem,4.7vw,4rem);
+  --fs-feature:clamp(2.6rem,4.8vw,4.5rem);
+  --fs-card:clamp(1.875rem,3vw,2.625rem);
+  --target-min:44px;
+  /* Photography overlays stay legible in both themes. They are art roles,
+     independent of the shell surface, not alternate component palettes. */
+  --photo-heading:#fff7e9; --photo-accent:#f3c58d; --photo-copy:#f2eee4;
+  --photo-muted:#e3e5db; --photo-credit-ink:#fff; --photo-credit-surface:#10251cbd;
+  --photo-shade-strong:rgba(9,27,23,.91); --photo-shade-mid:rgba(9,27,23,.65);
+  --photo-shade-soft:rgba(9,27,23,.12); --photo-shade-base:rgba(9,27,23,.48);
+  --photo-shade-mobile:rgba(9,27,23,.88); --photo-shade-mobile-mid:rgba(9,27,23,.50);
+  --photo-shade-mobile-base:rgba(9,27,23,.7);
+  --photo-orbit-line:#fff4d63d; --photo-orbit-inner:#fff4d62a;
+  --sh-orbit:0 0 0 50px #fff4d60d,0 0 0 105px #fff4d607;
+  --sh-action:0 8px 24px #0002;
   /* motion */
   --ease:cubic-bezier(.2,.7,.2,1); --t-fast:200ms; --t-med:350ms;
 }

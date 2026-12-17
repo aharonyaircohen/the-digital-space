@@ -58,7 +58,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
     }
   }, [locationKey])
   const isCurrent = (href: string) => pathname === href || (href !== '/' && href !== '/learn' && pathname.startsWith(href + '/'))
-  const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: '1.05rem', fontWeight: 500, borderRadius: 1, whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
+  const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: 'var(--fs-body)', fontWeight: 500, borderRadius: 'var(--r-md)', whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
   const [account, setAccount] = useState<HTMLElement | null>(null)
   // Keep the published menu order while covering the shared navigation on older CMS menus and 404s.
   const allLinks = [...links, ...primaryMenuLinks]
@@ -98,7 +98,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
         sx: {width: 'min(86vw, 360px)', height: '100dvh', maxHeight: '100%', boxSizing: 'border-box', p: 2, borderRadius: 0, borderInlineEnd: '1px solid var(--line-paper)', gap: 2},
       }}}>
       <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 1}}>
-        <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: '1.5rem', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
+        <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Initial focus belongs on the close action inside this newly opened modal. */}
         <Tooltip title="סגירת תפריט"><IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
           <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -112,7 +112,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
           <Divider data-drawer-learner-divider sx={{my: 2}}/>
           <Stack component="nav" aria-label="הקורסים שלי" sx={{gap: 0.5}}>
             {signedIn && <Button component={NextLink} href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>הקורסים שלי</Button>}
-            {signedIn && courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrent(`/learn/${course.id}`) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={{...drawerRow, paddingInlineStart: 3, fontSize: '0.95rem'}}>{course.title}</Button>)}
+            {signedIn && courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrent(`/learn/${course.id}`) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={{...drawerRow, paddingInlineStart: 3, fontSize: 'var(--fs-control)'}}>{course.title}</Button>)}
             {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>כניסה לדוגמת דממה חיה</Button>}
             {signedIn && <Button component={NextLink} href={accountPageHref} aria-current={isCurrent(accountPageHref) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{accountNavLabel}</Button>}
             {signedIn && <Button onClick={() => {setNavigation(false); void logout()}} sx={drawerRow}>יציאה</Button>}

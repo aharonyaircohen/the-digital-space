@@ -144,7 +144,7 @@ export function MobileLearnerNav({ sampleAvailable, user, courses }: {
         sx: { width: 'min(320px, 92vw)', p: 2, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1.5 } } }}>
       <Stack direction="row" sx={{ flex: '0 0 auto', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-          <Avatar aria-hidden sx={{ width: 44, height: 44, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '1.1rem' }}>
+          <Avatar aria-hidden sx={{ width: 44, height: 44, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: 'var(--fs-lead)' }}>
             {avatarInitials(user)}
           </Avatar>
           <Stack sx={{ minWidth: 0 }}>
