@@ -6,6 +6,7 @@ import {articlePreviewURL} from './article-preview'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath, homeHeroForViewer} from './home'
+import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -126,7 +127,7 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
-        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : source
+        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
           return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
         }

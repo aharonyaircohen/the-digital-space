@@ -1,4 +1,5 @@
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
+import type {SitePage} from '../payload-types'
 
 type PageData = RequiredDataFromCollectionSlug<'site-pages'>
 
@@ -12,7 +13,7 @@ export function buildSystemsPage(home: PageData, catalog: PageData, manualTitle:
     sections: [
       {type: 'hero', anchor: 'systems', title: domain.title, body: domain.body,
         image: water.image, imageAlt: water.imageAlt, imageCredit: water.imageCredit,
-        primaryLabel: domain.linkLabel, primaryHref: '#guides',
+        primaryLabel: domain.linkLabel, primaryHref: domain.href,
         secondaryLabel: water.title, secondaryHref: '/water'},
       {type: 'cards', anchor: 'guides', title: 'מערכות ומדריכים', entries: [
         {title: manualTitle, body: domain.body, href: domain.href, linkLabel: domain.linkLabel,
@@ -29,4 +30,10 @@ export async function seedSystemsPage(payload: Payload, home: PageData, catalog:
   const existing = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1,
     where: {path: {equals: data.path}}})
   if (!existing.totalDocs) await payload.create({collection: 'site-pages', overrideAccess: true, data})
+}
+
+// Correct the legacy seeded action on read so existing CMS pages need no rewrite.
+export function systemsHeroAction(section: SitePage['sections'][number]) {
+  return section.type === 'hero' && section.primaryHref === '#guides'
+    ? {...section, primaryHref: '/systems/manual-ro-vortex'} : section
 }

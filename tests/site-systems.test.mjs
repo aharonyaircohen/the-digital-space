@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {buildSystemsPage, seedSystemsPage} from '../site/systems.ts'
+import {buildSystemsPage, seedSystemsPage, systemsHeroAction} from '../site/systems.ts'
 import {homeSeed, catalogSeed, systemSeeds} from '../site/seed.ts'
 import {validPublicImage, hasForbiddenCopy} from '../site/validation.ts'
 
 test('systems has CMS hero, image guide and links to both domains using existing copy/assets', () => {
   const page = buildSystemsPage(homeSeed, catalogSeed, systemSeeds[0].title)
   assert.equal(page.path, '/systems')
+  assert.equal(page.sections[0].primaryHref, '/systems/manual-ro-vortex')
   assert.deepEqual(page.sections.map(s => s.type), ['hero', 'cards', 'richText'])
   assert.equal(page.sections[1].entries[0].href, '/systems/manual-ro-vortex')
   assert.equal(page.sections[1].entries[0].title, systemSeeds[0].title)
@@ -35,4 +36,13 @@ test('site seed creates systems once and preserves editor drafts on repeated run
   await seedSystemsPage(payload, homeSeed, catalogSeed, systemSeeds[0].title)
   assert.equal(JSON.stringify([...rows]), before)
   assert.equal(writes.length, count)
+})
+
+test('legacy systems hero opens the manual without mutating CMS copy or unrelated links', () => {
+  const hero = {type: 'hero', primaryHref: '#guides', primaryLabel: 'לפתוח את המדריך'}
+  assert.deepEqual(systemsHeroAction(hero), {...hero, primaryHref: '/systems/manual-ro-vortex'})
+  assert.equal(hero.primaryHref, '#guides')
+  for (const section of [{...hero, type: 'richText'}, {...hero, primaryHref: '/custom-guide'}]) {
+    assert.equal(systemsHeroAction(section), section)
+  }
 })
