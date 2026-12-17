@@ -52,10 +52,14 @@ controls are excluded. Below-fold elements are checked. Offline browser tests
 prove failures at 11px/43px and acceptance at 12px/44px, both themes, including
 320px RTL component layouts.
 
-## Required repository configuration (currently blocked)
+## Held visual PR wiring (deferred; not active in this token PR)
 
-The `Visual gate / visual-baseline` check runs on every PR targeting develop,
-without path filtering or a skip-on-missing-secrets condition. Configure:
+The workflow and `visual-ci.cjs` orchestration are split into a separate draft
+`[HOLD]` PR targeting develop. They are not active in #294. All reusable capture,
+comparison, inventory and usability tests remain here; the existing
+`article-table-layout` CI job still enforces the 12px/44px component checks.
+The held workflow would run on every PR targeting develop without path filtering
+or a skip-on-missing-secrets condition. Its deferred configuration is:
 
 - Actions variable `VISUAL_PR_ORIGIN`: isolated HTTPS Render preview for the PR,
   named `course-hub-private-preview-pr-<number>[-suffix].onrender.com`. Its
@@ -69,7 +73,7 @@ without path filtering or a skip-on-missing-secrets condition. Configure:
   status alone cannot prevent an unprotected merge. At implementation time,
   develop was unprotected and no Actions variables or secrets were configured.
 
-Without these settings, the check is deliberately red. This PR neither deploys a
+Without these settings, the held check is deliberately red. This PR neither deploys a
 preview nor changes branch protection. Never point comparison at staging itself.
 The hosted runner uses a concurrency group; deployment SHA checks also reject a
 staging change during capture. VPS captures must additionally acquire
