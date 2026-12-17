@@ -202,6 +202,13 @@ class FakeRunner:
 
 class CleanupFixture(unittest.TestCase):
     def setUp(self):
+        # Config.now fixes planning time; apply-time safety checks independently
+        # read jerusalem_now. Keep both clocks on the fixture timeline so host
+        # backup hours cannot change outcomes. Race tests override this patch
+        # locally to retain coverage of entering the real backup window.
+        clock_patch = mock.patch.object(M, 'jerusalem_now', return_value=NOW)
+        clock_patch.start()
+        self.addCleanup(clock_patch.stop)
         # Sandbox git config blocks the file transport; enable it only for the
         # disposable fixture repos so the fake GitHub remote can be fetched.
         env_patch = mock.patch.dict(os.environ, {
@@ -1468,6 +1475,17 @@ class AccountingTests(CleanupFixture):
                 M.perform(cfg, decision, False)
         self.assertFalse(any(c[0] == 'df' or tuple(c) == decision.argv for c in runner.calls))
 
+
+
+class FixtureClockTests(CleanupFixture):
+    def test_apply_clock_matches_fixed_planning_clock(self):
+        self.assertEqual(M.jerusalem_now(), self.config().now)
+        self.assertFalse(M.in_window(M.jerusalem_now()))
+
+    def test_backup_window_override_restores_fixture_clock(self):
+        with mock.patch.object(M, 'jerusalem_now', return_value=WINDOW_NOW):
+            self.assertTrue(M.in_window(M.jerusalem_now()))
+        self.assertEqual(M.jerusalem_now(), NOW)
 
 
 class BoundedDescriptorTests(CleanupFixture):
