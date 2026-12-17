@@ -15,7 +15,7 @@ test('the global 404 carries the approved Hebrew copy and a Hebrew document titl
   assert.ok(page.includes('העמוד לא נמצא'), 'approved title')
   assert.ok(page.includes('ייתכן שהקישור שגוי או שהעמוד הועבר.'), 'approved body')
   assert.ok(page.includes('לעמוד הבית'), 'approved home label')
-  assert.ok(page.includes('לקורסים שלי'), 'approved my-courses label')
+  assert.ok(source('app/(learner)/_components/not-found-content.tsx').includes('לקורסים שלי'), 'approved my-courses label')
   assert.match(page, /title:\s*'העמוד לא נמצא'/, 'document title uses the approved wording')
   assert.match(page, /title="העמוד לא נמצא"/)
   assert.match(page, /subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר\."/)
@@ -23,11 +23,12 @@ test('the global 404 carries the approved Hebrew copy and a Hebrew document titl
 
 test('home always points to / and my-courses points to /learn only for a signed-in learner', () => {
   const page = source(globalNotFound)
-  // The home button is unconditional; the my-courses button is behind the auth predicate.
-  assert.match(page, /<Button href="\/"[^>]*>לעמוד הבית<\/Button>/)
-  assert.match(page, /\{signedIn && <Button href="\/learn"[^>]*>לקורסים שלי<\/Button>\}/)
+  const content = source('app/(learner)/_components/not-found-content.tsx')
+  assert.match(page, /<NotFoundContent[^>]*href="\/" label="לעמוד הבית" signedIn=\{signedIn\}/)
+  assert.match(content, /<Link className="site-button" href=\{href\}>\{label\}/)
+  assert.match(content, /\{signedIn && <Link className="site-button site-button-secondary" href="\/learn">לקורסים שלי<\/Link>\}/)
   assert.match(page, /const signedIn = isSignedInLearner\(user\)/)
-  assert.match(page, /minHeight: 44/)
+  assert.match(source('site/site.css'), /\.site-button\{[^}]*min-height:54px/)
   assert.doesNotMatch(page, /learnerSession/, 'not-found must not use the redirecting session helper')
   assert.match(source('app/(learner)/_components/learner-data.ts'), /export const readLearnerAuth = cache/)
 

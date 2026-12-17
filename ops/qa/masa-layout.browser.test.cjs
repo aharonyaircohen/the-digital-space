@@ -191,6 +191,11 @@ test(
             }
           })
           const label = `${width} ${theme}`
+          const fonts = await page.evaluate(() => [...document.querySelectorAll('body *')]
+            .filter(el => el.getBoundingClientRect().width && [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+            .map(el => getComputedStyle(el).fontFamily.split(',')[0].replaceAll('"', '')))
+          assert.ok(fonts.length > 100 && fonts.every(font => ['JourneySans', 'JourneySerif'].includes(font)), 'Journey fonts only ' + label)
+          assert.equal(await page.evaluate(() => document.fonts.check('16px JourneySans', 'נשימה 520 ₪') && document.fonts.check('24px JourneySerif', 'מסע 7')), true, 'self-hosted fonts loaded ' + label)
           const usability = await page.evaluate(inspectUsability)
           assert.deepEqual(usability.tapTargets, [], 'all links and controls >=44px ' + label)
           assert.equal(state.overflow, false, label)

@@ -39,3 +39,16 @@
 .site-content .article-list a{display:block}
 .site-consent{min-height:var(--target-min);align-items:center;cursor:pointer}
 [data-dark] .site-stats{--paper:var(--night-2);--paper-2:var(--night-3);--ink:var(--on-night);--ink-muted:var(--on-night-muted);--line-paper:var(--line);--marketing-results-label:var(--on-night-muted);--green:var(--water)}
+
+/* Error pages share the marketing CTA and a complete, responsive wayfinding panel. */
+.site-not-found{width:100%;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:var(--s-8);align-items:center;padding:var(--s-7);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--night-2)}
+.site-not-found-art{display:grid;place-items:center;gap:var(--s-5);aspect-ratio:1;border:1px solid var(--line);border-radius:50%;background:var(--night);color:var(--water)}
+.site-not-found-art>span{font:500 var(--fs-hero)/1 var(--font-heading)}
+.site-not-found-copy h1{font-size:var(--fs-h1);line-height:var(--lh-heading)}
+.site-not-found-copy>p{font-size:var(--fs-lead);color:var(--on-night-muted)}
+.site-not-found-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2) var(--s-5);border-top:1px solid var(--line);padding-top:var(--s-5);margin-top:var(--s-6)}
+.site-not-found-links a{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);min-height:var(--target-min);color:var(--on-night);font-size:var(--fs-small);text-decoration:none}
+.site-not-found-links a:hover{color:var(--accent-text)}
+@media(max-width:600px){.site-not-found{grid-template-columns:1fr;gap:var(--s-6);padding:var(--s-5)}.site-not-found-art{width:160px;margin-inline:auto}.site-not-found-art>span{font-size:var(--fs-hero)}.site-not-found-art img{width:40px;height:40px}.site-not-found-art{gap:var(--s-2);padding:var(--s-4)}}
+
+.site-image-credit,.site-card-photo small{line-height:1.5;font-weight:500}

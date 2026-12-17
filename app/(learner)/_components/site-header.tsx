@@ -59,6 +59,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
   }, [locationKey])
   const isCurrent = (href: string) => pathname === href || (href !== '/' && href !== '/learn' && pathname.startsWith(href + '/'))
   const drawerRow = {minHeight: 48, px: 1.5, py: 1, justifyContent: 'flex-start', textAlign: 'start', color: 'var(--ink)', fontSize: 'var(--fs-body)', fontWeight: 500, borderRadius: 'var(--r-md)', whiteSpace: 'normal', scrollMarginBlock: '8px', '&[aria-current="page"]': {bgcolor: 'var(--learner-lesson-selected-fallback)', fontWeight: 700, boxShadow: 'inset -3px 0 var(--green)'}, '&:hover': {bgcolor: 'var(--learner-lesson-selected-hover-fallback)'}} as const
+  const desktopLink = {minHeight: 44, px: 1.25, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', position: 'relative', borderRadius: 'var(--r-sm)', textDecoration: 'none', transition: 'background-color .2s', '&:hover': {textDecoration: 'none', bgcolor: 'var(--night-2)'}, '&[aria-current="page"]': {color: 'var(--accent-text)', fontWeight: 700}, '&[aria-current="page"]::after': {content: '""', position: 'absolute', insetInline: '12px', bottom: 3, height: 3, borderRadius: 'var(--r-sm)', bgcolor: 'currentColor'}} as const
   const [account, setAccount] = useState<HTMLElement | null>(null)
   // Keep the published menu order while covering the shared navigation on older CMS menus and 404s.
   const allLinks = [...links, ...primaryMenuLinks]
@@ -78,9 +79,9 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
             <Box component="img" src="/courses/masa-banishima/mark.svg" alt="" width={32} height={32} sx={{flexShrink: 0}}/>
             <Box component="span" sx={{overflow: 'hidden', textOverflow: 'ellipsis'}}>המרחב הדיגיטלי</Box>
           </Link>
-          <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{display: {xs: 'none', md: 'flex'}, gap: 2, alignItems: 'center', marginInlineStart: 'auto'}}>
-            {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} color="inherit" sx={{minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap'}}>{link.label}</Link>)}
-            {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" color="inherit" sx={{minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap'}}>הקורסים שלי</Link>}
+          <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{display: {xs: 'none', md: 'flex'}, gap: .5, alignItems: 'center', marginInlineStart: 'auto'}}>
+            {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>{link.label}</Link>)}
+            {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" aria-current={isCurrent('/learn') ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>הקורסים שלי</Link>}
           </Stack>
           <Stack direction="row" sx={{alignItems: 'center', marginInlineStart: {xs: 'auto', md: 0}, flexShrink: 0}}>
             <LearnerThemeControl/>
