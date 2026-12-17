@@ -109,13 +109,15 @@ test(
       )
     })
     await new Promise((r) => server.listen(0, '127.0.0.1', r))
-    const browser = await require('playwright').chromium.launch(
-      require('./browser-launch.cjs').chromiumLaunchOptions(),
-    )
+    let browser
     try {
-      const page = await browser.newPage({ reducedMotion: 'reduce' })
+      browser = await require('playwright').chromium.launch(
+        require('./browser-launch.cjs').chromiumLaunchOptions(),
+      )
+      const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' })
+      const origin = `http://127.0.0.1:${server.address().port}`
       await page.route('**/*', (r) =>
-        new URL(r.request().url()).hostname === '127.0.0.1'
+        new URL(r.request().url()).origin === origin && r.request().method() === 'GET'
           ? r.continue()
           : r.abort(),
       )
@@ -300,7 +302,7 @@ test(
         'PASS 3 widths × 2 themes: dark surfaces, labels, bars, report cards, adjacent price, full-size SVG, FAQ',
       )
     } finally {
-      await browser.close()
+      await browser?.close()
       await new Promise((r) => server.close(r))
     }
   },
