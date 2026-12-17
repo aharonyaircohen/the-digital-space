@@ -24,9 +24,11 @@ test('shared learner back and outline links navigate on the client', () => {
 test('header, mobile nav and footer use Next Link for in-app hrefs only', () => {
   const header = source('app/(learner)/_components/site-header.tsx')
   assert.match(header, /import NextLink from 'next\/link'/)
+  assert.match(source('site/learning-area.ts'), /href: '\/learn', label: 'הקורסים שלי'/)
+  assert.match(header, /import \{learningArea\} from '\.\.\/\.\.\/\.\.\/site\/learning-area'/)
   assert.match(header, /<Link id=\{learnerBrandId\} component=\{NextLink\} href="\/"/)
-  assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href="\/learn"/)
-  assert.match(header, /<MenuItem component=\{NextLink\} href="\/learn"/)
+  assert.match(header, /<Link id=\{learnerDesktopCoursesId\} component=\{NextLink\} href=\{learningArea.href\}/)
+  assert.match(header, /<MenuItem component=\{NextLink\} href=\{learningArea.href\}/)
   assert.match(header, /<MenuItem component=\{NextLink\} href=\{accountPageHref\}/)
   assert.ok(header.includes('{accountNavLabel}'), 'the desktop avatar menu labels the account entry')
   assert.match(header, /import \{\s*accountNavLabel, accountPageHref\s*\} from '\.\/account-copy'/)

@@ -1,3 +1,4 @@
+import {isSignedInLearner} from '../../../site/learning-area'
 import {systemViewer} from '../../../content/visibility'
 import {headers} from 'next/headers'
 import {learnerPrivatePreviewEnabled} from './preview-config'
@@ -12,7 +13,7 @@ import {accountNavLabel, accountPageHref} from './account-copy'
 /** Shared site chrome; callers retain only their page-body layout. */
 export async function SiteShell({children}: {children: ReactNode}) {
   const [menu, catalog, auth] = await Promise.all([loadSiteMenu('primary'), loadCatalogEntries(), readLearnerAuth()])
-  const signedIn = Boolean(auth.user && auth.user.role === 'learner' && !auth.user.disabled)
+  const signedIn = isSignedInLearner(auth.user)
   const sampleAvailable = signedIn && learnerPrivatePreviewEnabled((await headers()).get('host'))
   const learner = signedIn ? await loadLearnerNav(systemViewer) : null
   const links = menu?.links.map(({href, label}) => ({href, label})) ?? []

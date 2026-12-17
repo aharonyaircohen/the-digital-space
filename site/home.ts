@@ -1,3 +1,5 @@
+import {learningArea} from './learning-area.ts'
+import type {SitePage} from '../payload-types.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
 
 // A fresh CMS identity lets the insert-only seed preserve the original homepage
@@ -47,4 +49,11 @@ export async function seedSiteHome(payload: Payload, original: PageData, catalog
     const found = await payload.find({collection: 'site-pages', overrideAccess: true, limit: 1, where: {path: {equals: data.path}}})
     if (!found.totalDocs && data.sections.length) await payload.create({collection: 'site-pages', overrideAccess: true, data})
   }
+}
+
+/** Change only the home hero; the published catalogue action remains available. */
+export function homeHeroForViewer(section: SitePage['sections'][number], signedIn: boolean) {
+  if (!signedIn || section.type !== 'hero') return section
+  return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label,
+    secondaryHref: section.primaryHref, secondaryLabel: section.primaryLabel}
 }
