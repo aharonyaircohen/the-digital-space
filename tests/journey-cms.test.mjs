@@ -37,7 +37,19 @@ test('approved journey CMS body retains exact legacy content in all branches aft
     const actual=renderToStaticMarkup(createElement(journeyComponent(body,flags,'JourneyBody'),{copy:journeySeedCopy}))
     // After the explicit shell landmark substitutions, strict equality includes every text character, space, accessible
     // label, link and element; there is no trimming or Unicode normalization.
-    assert.equal(actual,expected,JSON.stringify(flags))
+    const summary = !open ? journeySeedCopy.faqClosedAnswer : dates
+      ? journeySeedCopy.faqAnnouncedPricePrefix + journeySeedCopy.priceLabel + journeySeedCopy.faqAnnouncedDate + (screening ? journeySeedCopy.faqAnnouncedScreening : journeySeedCopy.faqAnnouncedConsent)
+      : journeySeedCopy.faqUnannouncedPricePrefix + journeySeedCopy.priceLabel + journeySeedCopy.faqUnannouncedDate + (screening ? journeySeedCopy.faqUnannouncedScreening : journeySeedCopy.faqUnannouncedConsent)
+    const note = id => `<p class="registration-note" id="${id}">${summary}</p>`
+    for (const id of ['hero-registration-note', 'details-registration-note']) {
+      assert.equal(actual.includes(note(id)), open, JSON.stringify({flags, id}))
+      assert.equal(actual.includes(`aria-describedby="${id}"`), open)
+    }
+    // Remove only the two exact, asserted additions; retain the full legacy comparison.
+    const withoutNotes = actual.replace(note('hero-registration-note'), '')
+      .replace(note('details-registration-note'), `<p>${screening ? journeySeedCopy.detailsScreening : journeySeedCopy.detailsConsent}</p>`)
+      .replaceAll(/ aria-describedby="(?:hero|details)-registration-note"/g, '')
+    assert.equal(withoutNotes,expected,JSON.stringify(flags))
   }
 })
 
@@ -70,4 +82,11 @@ test('journey uses shared admin-only writing and published-only public access; n
   assert.match(route,/loadSiteJourney\('masa-banishima'\)/)
   assert.match(route,/if \(!journey\) notFound\(\)/)
   assert.doesNotMatch(route+body,/legacy\/|journey-copy\.json|journeySeedCopy/)
+})
+
+// An editor revision must reach both decision points without changing source files.
+test('signup notes use the current CMS values rather than copied seed strings', () => {
+  const copy = {...journeySeedCopy, faqUnannouncedDate: ' Editorial date. ', faqUnannouncedConsent: 'Editorial signup steps.'}
+  const html = renderToStaticMarkup(createElement(journeyComponent(body, {dates:false,intro:false,open:true,screening:false}, 'JourneyBody'), {copy}))
+  assert.equal(html.split(' Editorial date. Editorial signup steps.').length - 1, 3)
 })
