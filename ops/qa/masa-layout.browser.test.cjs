@@ -5,6 +5,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+const {inspectUsability} = require('./visual-pr-gate.cjs')
 function contrast(a, b) {
   const luminance = (color) =>
     color
@@ -33,7 +34,7 @@ test(
     const built = await require('esbuild').build({
       absWorkingDir: root,
       stdin: {
-        contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';import {SectionRenderer} from './site/renderer';import copy from './content/journey-copy.json';${seedData.replace('export const homeSeed: PageData', 'const homeSeed')}\nexport const html=renderToStaticMarkup(<JourneyBody copy={copy} overview={<div className="site-content course-overview">{homeSeed.sections.filter(s=>['method','how','results','questions'].includes(s.anchor)).map((s,i)=><SectionRenderer key={i} section={s} path="/courses/masa-banishima"/>)}</div>}/>);`,
+        contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import WelcomePage from './app/(landing)/courses/masa-banishima/welcome/page';import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';import {SectionRenderer} from './site/renderer';import copy from './content/journey-copy.json';${seedData.replace('export const homeSeed: PageData', 'const homeSeed')}\nexport const welcome=renderToStaticMarkup(<WelcomePage/>);export const html=renderToStaticMarkup(<JourneyBody copy={copy} overview={<div className="site-content course-overview">{homeSeed.sections.filter(s=>['method','how','results','questions'].includes(s.anchor)).map((s,i)=><SectionRenderer key={i} section={s} path="/courses/masa-banishima"/>)}</div>}/>);`,
         resolveDir: root,
         loader: 'tsx',
       },
@@ -48,6 +49,7 @@ test(
         {
           name: 'read-only',
           setup(b) {
+            b.onLoad({ filter: /auth\/google-config\.ts$/ }, () => ({contents: 'export const googleConfig=()=>null;', loader: 'js'}))
             b.onLoad({ filter: /site\/article-pages\.tsx$/ }, () => ({
               contents: 'export const heroURL=()=>undefined;',
               loader: 'js',
@@ -80,6 +82,7 @@ test(
       'app/tokens.css',
       'site/site.css',
       'public/courses/masa-banishima/design.css',
+      'public/courses/masa-banishima/consent.css',
     ]
       .map((p) => fs.readFileSync(path.join(root, p), 'utf8'))
       .join('\n')
@@ -102,7 +105,7 @@ test(
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(
-        `<html lang="he" dir="rtl"><head><style>${css}</style></head><body>${mod.exports.html}</body></html>`,
+        `<html lang="he" dir="rtl"><head><style>${css}</style></head><body>${req.url === '/welcome' ? mod.exports.welcome : mod.exports.html}</body></html>`,
       )
     })
     await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -188,6 +191,8 @@ test(
             }
           })
           const label = `${width} ${theme}`
+          const usability = await page.evaluate(inspectUsability)
+          assert.deepEqual(usability.tapTargets, [], 'all links and controls >=44px ' + label)
           assert.equal(state.overflow, false, label)
           assert.equal(state.prices.length, 2, 'both signup CTAs rendered ' + label)
           assert.equal(state.cards.length, 8, 'approved report rendered ' + label)
@@ -254,6 +259,21 @@ test(
         await page.locator('#faq details').first().getAttribute('open'),
         '',
       )
+      await page.goto(`http://127.0.0.1:${server.address().port}/welcome`)
+      await page.evaluate(() => document.fonts.ready)
+      for (const width of [320, 390, 1280]) for (const theme of ['light', 'dark']) {
+        await page.setViewportSize({width, height: 900})
+        await page.evaluate(t => {
+          document.documentElement.removeAttribute('data-light')
+          document.documentElement.removeAttribute('data-dark')
+          document.documentElement.setAttribute('data-' + t, '')
+        }, theme)
+        const state = await page.evaluate(inspectUsability)
+        assert.deepEqual(state.tapTargets, [], `welcome ${width} ${theme} targets`)
+        assert.equal(state.overflow, false, `welcome ${width} ${theme} overflow`)
+        assert.equal(await page.locator('.footer .brand').count(), 1)
+        if (process.env.MASA_SHOTS && width !== 320) await page.screenshot({path: path.join(process.env.MASA_SHOTS, `after-welcome-${width}-${theme}.png`), fullPage: true})
+      }
       console.log(
         'PASS 3 widths × 2 themes: dark surfaces, labels, bars, report cards, adjacent price, full-size SVG, FAQ',
       )

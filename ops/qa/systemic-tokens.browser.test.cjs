@@ -49,10 +49,17 @@ test('real RTL components consume shared tokens and usability gate catches 11px/
       const button = document.createElement('button');button.id = 'small-target';button.textContent = '+';button.style.cssText = 'box-sizing:border-box;width:43px;height:44px;padding:0';document.body.append(button)
       const hidden = document.createElement('button');hidden.hidden = true;hidden.textContent = 'Hidden';document.body.append(hidden)
     })
+    // Inline and footer anchors must be inspected even outside main and below the fold.
+    await page.evaluate(() => {
+      const footer = document.createElement('footer')
+      footer.style.marginTop = '1200px'
+      footer.innerHTML = '<a href="#existing" id="inline-target">Existing link</a><a href="#existing" id="footer-target" style="display:inline-flex;width:43px;height:44px">+</a>'
+      document.body.append(footer)
+    })
     const invalid = await page.evaluate(inspectUsability)
     assert.equal(invalid.tinyText.length, 1)
-    assert.equal(invalid.tapTargets.length, 1)
-    await page.evaluate(() => {document.querySelector('#tiny').style.fontSize = '12px';document.querySelector('#small-target').style.width = '44px'})
+    assert.equal(invalid.tapTargets.length, 3)
+    await page.evaluate(() => {document.querySelector('#tiny').style.fontSize = '12px';document.querySelector('#small-target').style.width = '44px';for (const el of document.querySelectorAll('#inline-target,#footer-target')) el.style.cssText = 'display:inline-flex;min-width:44px;min-height:44px'})
     const boundary = await page.evaluate(inspectUsability)
     assert.deepEqual(boundary.tinyText, [])
     assert.deepEqual(boundary.tapTargets, [])
