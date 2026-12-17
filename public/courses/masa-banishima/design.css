@@ -326,3 +326,7 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
 /* Inline anchors need a box for min-size to apply; include navigation and
    footer brands outside main so every consumer shares the same hit area. */
 #learner-main a[href],.nav a,.brand,.backtop{display:inline-flex;align-items:center;min-width:var(--target-min);min-height:var(--target-min)}
+
+/* Signup context stays outside the CTA/price row and follows the theme copy tokens. */
+.hero-copy>.registration-note,.status>.registration-note{font-size:var(--fs-small);line-height:1.65;max-width:48ch;margin-block:var(--s-3);color:var(--marketing-hero-copy)}
+.status>.registration-note{color:var(--marketing-details-status)}

@@ -200,6 +200,23 @@ test(
           assert.deepEqual(usability.tapTargets, [], 'all links and controls >=44px ' + label)
           assert.equal(state.overflow, false, label)
           assert.equal(state.prices.length, 2, 'both signup CTAs rendered ' + label)
+          const notes = page.locator('.registration-note')
+          assert.equal(await notes.count(), 2, 'both signup decisions explain date and next steps ' + label)
+          const faqText = await page.locator('#faq details').last().locator('p').textContent()
+          for (const id of ['hero-registration-note', 'details-registration-note']) {
+            const note = page.locator('#' + id)
+            assert.equal(await note.isVisible(), true, 'explanation visible with closed FAQ ' + label)
+            assert.equal(await note.textContent(), faqText, 'same published CMS wording ' + label)
+            assert.equal(await page.locator(`a[aria-describedby="${id}"]`).count(), 1)
+            const box = await note.boundingBox()
+            assert.ok(box.width > 0 && box.x >= 0 && box.x + box.width <= width, 'note wraps within viewport ' + label)
+          }
+          assert.ok(faqText.includes('המועד החדש יפורסם בקרוב'))
+          assert.ok(faqText.includes('לתשלום'))
+          if (process.env.UX1W_SHOTS && width !== 320) {
+            fs.mkdirSync(process.env.UX1W_SHOTS, {recursive: true})
+            await page.screenshot({path: path.join(process.env.UX1W_SHOTS, `masa-${width}-${theme}.png`), fullPage: true})
+          }
           assert.equal(state.cards.length, 8, 'approved report rendered ' + label)
           for (const p of state.prices) {
             assert.ok(

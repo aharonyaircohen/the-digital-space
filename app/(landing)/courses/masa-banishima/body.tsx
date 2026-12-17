@@ -14,6 +14,8 @@ export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: Rea
   // Evaluated at render (build and ISR), never cached in a module-level constant.
   const registrationOpen = isRegistrationOpen()
   const screeningEnabled = isScreeningEnabled()
+  // One published CMS explanation serves the FAQ and both signup decisions.
+  const registrationSummary = registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -32,7 +34,8 @@ export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: Rea
               <h1 id="title">{copy.heroTitle}</h1>
               <p className="hero-sub">{copy.heroSubtitle}</p>
               <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
-              {registrationOpen ? (screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath}>{copy.heroScreeningSignupLabel}<span aria-hidden="true">{copy.heroScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">{copy.heroConsentSignupLabel}<span aria-hidden="true">{copy.heroConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>) : null}
+              {registrationOpen ? (screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="hero-registration-note">{copy.heroScreeningSignupLabel}<span aria-hidden="true">{copy.heroScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="hero-registration-note">{copy.heroConsentSignupLabel}<span aria-hidden="true">{copy.heroConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>) : null}
+              {registrationOpen && <p className="registration-note" id="hero-registration-note">{registrationSummary}</p>}
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">{copy.heroIntroLabel}<span aria-hidden="true">{copy.heroIntroArrow}</span></a> : null}
             </div>
             <div className="hero-visual">
@@ -156,7 +159,7 @@ export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: Rea
               <details><summary>{copy.faqLiveQuestion}</summary><p>{copy.faqLiveAnswer}</p></details>
               <details><summary>{copy.faqFollowingDayQuestion}</summary><p>{copy.faqFollowingDayAnswer}</p></details>
               <details><summary>{copy.faqStopQuestion}</summary><p>{copy.faqStopAnswer}</p></details>
-              <details><summary>{copy.faqDatesQuestion}</summary><p>{registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>}</p></details>
+              <details><summary>{copy.faqDatesQuestion}</summary><p>{registrationSummary}</p></details>
             </div>
           </div>
         </section>
@@ -169,8 +172,8 @@ export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: Rea
               {registrationOpen ? (
                 <>
                   <span className="badge"><span className="pin"></span>{copy.detailsOpenBadge}</span>
-                  {screeningEnabled ? <p>{copy.detailsScreening}</p> : <p>{copy.detailsConsent}</p>}
-                  {screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath}>{copy.detailsScreeningSignupLabel}<span aria-hidden="true">{copy.detailsScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent">{copy.detailsConsentSignupLabel}<span aria-hidden="true">{copy.detailsConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>}
+                  <p className="registration-note" id="details-registration-note">{registrationSummary}</p>
+                  {screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="details-registration-note">{copy.detailsScreeningSignupLabel}<span aria-hidden="true">{copy.detailsScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="details-registration-note">{copy.detailsConsentSignupLabel}<span aria-hidden="true">{copy.detailsConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>}
                 </>
               ) : (
                 <>
