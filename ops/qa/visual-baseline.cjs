@@ -2204,3 +2204,14 @@ module.exports = {
   finalizeCaptures,
   runVisualBaselineCase,
 }
+
+// PR gate entrypoint. Legacy post-deploy imports remain backwards compatible.
+if (require.main === module) {
+  require('./visual-pr-gate.cjs').run({
+    mode: process.env.VISUAL_MODE, origin: process.env.VISUAL_ORIGIN,
+    expectedSha: process.env.VISUAL_EXPECTED_SHA, output: process.env.VISUAL_OUTPUT_DIR,
+    baseline: process.env.VISUAL_BASELINE_DIR, email: process.env.VISUAL_LEARNER_EMAIL,
+    password: process.env.VISUAL_LEARNER_PASSWORD,
+  }).then(result => { if (result.cells.some(cell => !cell.ok)) process.exitCode = 1 })
+    .catch(() => { sanitizer.safeConsole.error('FAIL visual baseline PR gate; inspect configuration and masked artifacts'); process.exitCode = 1 })
+}

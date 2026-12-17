@@ -25,18 +25,18 @@ import {
 } from './course-survey-form'
 
 const fieldId = (stage: Stage, index: number) => `survey-field-${stage}-${index}`
-const labelStyle = {color: 'var(--ink)', fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.5}
+const labelStyle = {color: 'var(--ink)', fontWeight: 700, fontSize: 'var(--fs-control)', lineHeight: 1.5}
 const fieldsetStyle = {border: 0, p: 0, m: 0, minWidth: 0}
 const focusRing = {
   '&.Mui-focusVisible, &:has(input:focus-visible)': {
-    outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: '3px', borderRadius: '22px',
+    outline: '3px solid var(--tds-focus-ring, var(--learner-focus-fallback))', outlineOffset: '3px', borderRadius: 'var(--r-lg)',
   },
 }
 
 function Pill({score, selected}: {score: number; selected: boolean}) {
   return <Box aria-hidden="true" sx={{
-    width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: '22px',
-    display: 'grid', placeItems: 'center', fontSize: '0.95rem', fontWeight: 700,
+    width: 44, height: 44, minWidth: 44, minHeight: 44, borderRadius: 'var(--r-lg)',
+    display: 'grid', placeItems: 'center', fontSize: 'var(--fs-control)', fontWeight: 700,
     border: '1px solid', borderColor: selected ? 'var(--gold)' : 'var(--line-paper)',
     bgcolor: selected ? 'var(--gold)' : 'var(--paper-2)',
     color: selected ? 'var(--on-gold)' : 'var(--ink)',
@@ -152,8 +152,8 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
     {copy.intro && <Typography sx={{mt: 1, whiteSpace: 'pre-wrap'}}>{copy.intro}</Typography>}
     <Stack component="form" spacing={2} onSubmit={submit} noValidate sx={{mt: 2}}>
       {progress.show && <Box>
-        <Typography component="p" role="status" sx={{fontSize: '0.875rem', color: 'var(--ink-muted)'}}>{progress.label}</Typography>
-        <LinearProgress variant="determinate" value={progress.percent} aria-label={progress.label} sx={{mt: 0.75, height: 8, borderRadius: 4}} />
+        <Typography component="p" role="status" sx={{fontSize: 'var(--fs-small)', color: 'var(--ink-muted)'}}>{progress.label}</Typography>
+        <LinearProgress variant="determinate" value={progress.percent} aria-label={progress.label} sx={{mt: 0.75, height: 8, borderRadius: 'var(--r-lg)'}} />
       </Box>}
       {missing.length > 0 && <Alert severity="error" tabIndex={-1} role="alert" sx={{'& ul': {m: 0, pr: 2}}}>
         <Typography component="p" sx={{fontWeight: 700}}>{surveySummaryHeading}</Typography>

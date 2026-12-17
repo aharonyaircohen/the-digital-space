@@ -1,6 +1,6 @@
 .article-main{padding-block:3rem 5rem;max-width:76rem}
 .article-topics{display:flex;flex-wrap:wrap;gap:1rem;margin-block:1.5rem 2rem}
-.article-topics a{display:inline-flex;align-items:center;min-height:44px;padding-inline:1rem;border:1px solid var(--line);border-radius:2rem}
+.article-topics a{display:inline-flex;align-items:center;min-height:44px;padding-inline:1rem;border:1px solid var(--line);border-radius:var(--r-lg)}
 .article-topics a[aria-current]{font-weight:700;text-decoration:underline}
 .article-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:2rem;list-style:none;padding:0}
 .article-list a{display:block;color:inherit;text-decoration:none}
@@ -8,13 +8,13 @@
 .article-list a{height:100%;padding:16px;border:1px solid var(--line);border-radius:var(--site-radius);background:var(--night-2)}
 .article-preview{aspect-ratio:8/5;overflow:hidden;border-radius:var(--r-md);background:var(--night)}
 .article-preview img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.75)}
-.article-list h2{font-size:1.35rem;line-height:1.5}
+.article-list h2{font-size:var(--fs-h3);line-height:1.5}
 .article-hero{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;margin-block:2rem;padding:clamp(12px,2vw,24px);border:1px solid var(--line);border-radius:var(--site-radius);background:var(--paper-2)}
 .article-body{text-align:start;line-height:1.9;overflow-wrap:anywhere;max-width:65rem;margin-inline:auto;min-width:0}
 .article-body img{max-width:100%;height:auto}
 /* Keep the reading column still; only each table scrolls, including in RTL. */
 .article-body figure:has(> .article-table-scroll){margin-inline:0}
-.article-table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;margin-block:1.5rem;border:1px solid var(--line);border-radius:1rem;background:var(--night-2)}
+.article-table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;margin-block:1.5rem;border:1px solid var(--line);border-radius:var(--r-md);background:var(--night-2)}
 .article-body table{border-collapse:collapse;width:max-content;min-width:100%;overflow-wrap:normal;word-break:normal}
 .article-body th{background:var(--night);text-align:start;font-weight:700}
 .article-body tbody tr:nth-child(even){background:var(--night)}

@@ -43,7 +43,7 @@ test('standalone root and entire local cascade retain every independent base dec
   const root = css => Object.fromEntries(compile(css).filter(node => node.type === 'rule' && node.props.includes(':root'))
     .flatMap(node => node.children.filter(child => child.type === 'decl').map(child => [child.props, child.children])))
   const oldRoot = root(old), currentRoot = root(current)
-  for (const [key, value] of Object.entries(oldRoot)) assert.equal(currentRoot[key], value, key)
+  for (const [key, value] of Object.entries(oldRoot)) assert.equal(currentRoot[key], key === '--r-pill' ? 'var(--r-lg)' : value, key)
   assert.equal(current.slice(current.indexOf('[data-dark]'))
     .replaceAll('var(--unsubscribe-button-hover)', '#f6d09c')
     .replaceAll('var(--unsubscribe-button-outline)', '#a57c56'), old.slice(old.indexOf('[data-dark]')))

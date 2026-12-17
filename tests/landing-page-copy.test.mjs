@@ -174,7 +174,7 @@ test('journey footnote uses small muted styling in both themes', () => {
   assert.ok(page.includes('<p className="journey-footnote">'), 'Footnote should use dedicated journey-footnote class')
   assert.match(
     css,
-    /\.journey-copy>p\.journey-footnote\{[^}]*font-size:\.8rem[^}]*color:var\(--marketing-journey-footnote\)/,
+    /\.journey-copy>p\.journey-footnote\{[^}]*font-size:var\(--fs-eyebrow\)[^}]*color:var\(--marketing-journey-footnote\)/,
     'Journey footnote should have small muted dark-theme styling',
   )
   assert.match(
