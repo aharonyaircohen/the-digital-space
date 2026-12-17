@@ -21,6 +21,7 @@ import {accountNavLabel, accountPageHref} from './account-copy'
 import {learnerBrandId, learnerDesktopCoursesId, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal} from './learner-nav-identity'
 import {LearnerThemeControl} from './learner-theme'
 import {logoutLearner} from '../../../auth/learner-logout'
+import {learningArea} from '../../../site/learning-area'
 import {primaryMenuLinks} from '../../../site/navigation'
 
 export type SiteHeaderUser = {name?: string | null; email?: string | null}
@@ -81,7 +82,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
           </Link>
           <Stack component="nav" aria-label="ניווט ראשי" direction="row" sx={{display: {xs: 'none', md: 'flex'}, gap: .5, alignItems: 'center', marginInlineStart: 'auto'}}>
             {primary.map(link => <Link key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>{link.label}</Link>)}
-            {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href="/learn" aria-current={isCurrent('/learn') ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>הקורסים שלי</Link>}
+            {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href={learningArea.href} aria-current={isCurrent('/learn') ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>{learningArea.label}</Link>}
           </Stack>
           <Stack direction="row" sx={{alignItems: 'center', marginInlineStart: {xs: 'auto', md: 0}, flexShrink: 0}}>
             <LearnerThemeControl/>
@@ -112,7 +113,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
         {(signedIn || sampleAvailable) && <>
           <Divider data-drawer-learner-divider sx={{my: 2}}/>
           <Stack component="nav" aria-label="הקורסים שלי" sx={{gap: 0.5}}>
-            {signedIn && <Button component={NextLink} href="/learn" aria-current={pathname === '/learn' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>הקורסים שלי</Button>}
+            {signedIn && <Button component={NextLink} href={learningArea.href} aria-current={pathname === '/learn' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{learningArea.label}</Button>}
             {signedIn && courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrent(`/learn/${course.id}`) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={{...drawerRow, paddingInlineStart: 3, fontSize: 'var(--fs-control)'}}>{course.title}</Button>)}
             {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>כניסה לדוגמת דממה חיה</Button>}
             {signedIn && <Button component={NextLink} href={accountPageHref} aria-current={isCurrent(accountPageHref) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{accountNavLabel}</Button>}
@@ -122,7 +123,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
       </Box>
     </Drawer>
     <Menu anchorEl={account} open={Boolean(account)} onClose={() => setAccount(null)}>
-      <MenuItem component={NextLink} href="/learn" onClick={() => setAccount(null)}>הקורסים שלי</MenuItem>
+      <MenuItem component={NextLink} href={learningArea.href} onClick={() => setAccount(null)}>{learningArea.label}</MenuItem>
       <MenuItem component={NextLink} href={accountPageHref} onClick={() => setAccount(null)}>{accountNavLabel}</MenuItem>
       <MenuItem onClick={() => {setAccount(null); void logout()}}>יציאה</MenuItem>
     </Menu>

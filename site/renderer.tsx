@@ -5,7 +5,7 @@ import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
 import {articlePreviewURL} from './article-preview'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
-import {courseOverviewPath} from './home'
+import {courseOverviewPath, homeHeroForViewer} from './home'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -115,7 +115,7 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
     {menu.links.map((link, i) => <a key={link.id || i} href={link.href}>{link.label}</a>)}
   </nav>
 }
-export async function ContentPage({path, search = {}}: {path: string; search?: {sent?: string; error?: string}}) {
+export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
   const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries() : []
@@ -124,7 +124,7 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
-        const section = path === '/' ? uniqueImage(source) : source
+        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
           return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
         }
