@@ -8,7 +8,9 @@ const source = file => readFileSync(new URL('../' + file, import.meta.url), 'utf
 test('home renders CMS content and navigation comes from the DB', () => {
   const page = source('app/(learner)/page.tsx')
   assert.match(page, /<ContentPage path="\/"/)
-  assert.doesNotMatch(page, /readLearnerAuth|redirect\(/)
+  assert.match(page, /await readLearnerAuth\(\)/)
+  assert.match(page, /signedIn=\{isSignedInLearner\(user\)\}/)
+  assert.doesNotMatch(page, /learnerSession|redirect\(/)
   const nav = source('app/(learner)/_components/site-nav.tsx')
   assert.match(nav, /loadSiteMenu\('primary'\)/)
   assert.doesNotMatch(nav, /label:|href: '/)
