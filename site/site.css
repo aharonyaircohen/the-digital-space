@@ -52,3 +52,6 @@
 @media(max-width:600px){.site-not-found{grid-template-columns:1fr;gap:var(--s-6);padding:var(--s-5)}.site-not-found-art{width:160px;margin-inline:auto}.site-not-found-art>span{font-size:var(--fs-hero)}.site-not-found-art img{width:40px;height:40px}.site-not-found-art{gap:var(--s-2);padding:var(--s-4)}}
 
 .site-image-credit,.site-card-photo small{line-height:1.5;font-weight:500}
+
+.site-course-action{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%}
+.site-course-action small{font-size:var(--fs-small);line-height:1.6;color:var(--on-night-muted)}
