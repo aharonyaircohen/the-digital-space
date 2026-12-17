@@ -30,8 +30,9 @@ test('home guest and learner actions retain RTL layout in both themes', {timeout
     res.end(`<html lang="he" dir="rtl"><style>${css}</style><body>${pages[req.url==='/learner'?'learner':'guest']}</body></html>`)
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-  const browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
+  let browser
   try {
+    browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
     const page=await browser.newPage({reducedMotion:'reduce',serviceWorkers:'block'})
     const origin=`http://127.0.0.1:${server.address().port}`
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin&&r.request().method()==='GET'?r.continue():r.abort())
@@ -53,5 +54,5 @@ test('home guest and learner actions retain RTL layout in both themes', {timeout
         if(process.env.UX1W_SHOTS&&width!==320){fs.mkdirSync(process.env.UX1W_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.UX1W_SHOTS,`home-${state}-${width}-${theme}.png`),fullPage:true})}
       }
     }
-  } finally {await browser.close();await new Promise(resolve=>server.close(resolve))}
+  } finally {await browser?.close();await new Promise(resolve=>server.close(resolve))}
 })
