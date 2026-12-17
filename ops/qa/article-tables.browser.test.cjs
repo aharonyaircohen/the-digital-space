@@ -39,6 +39,10 @@ test('all 29 articles stay within the page; mobile tables scroll locally with re
       await page.goto(`http://127.0.0.1:${server.address().port}/articles/${post.post.wordpress_id}`)
       await page.evaluate(() => document.fonts.ready)
       assert.equal(await page.locator('meta[name="build-sha"]').getAttribute('content'),sha)
+      assert.equal(await page.locator('h1').count(),1)
+      const ranks=await page.locator('.article-body :is(h1,h2,h3,h4,h5,h6)').evaluateAll(nodes=>nodes.map(n=>Number(n.tagName.slice(1))))
+      let previous=1
+      for(const rank of ranks){assert.ok(rank>=2&&rank<=previous+1,'ordered article outline '+post.post.wordpress_id);previous=rank}
       const count = await page.locator('table').count()
       tableCount += count
       for (const width of [320,390,1280]) for (const theme of ['light','dark']) {

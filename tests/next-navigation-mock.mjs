@@ -42,3 +42,6 @@ export function useParams() {
 export default function NextLink({ href, children, ...props }) {
   return createElement('a', { href, ...props }, children)
 }
+export function notFound() {
+  throw new Error('NEXT_NOT_FOUND')
+}

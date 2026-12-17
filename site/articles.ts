@@ -46,12 +46,23 @@ export const SiteArticles: CollectionConfig = {
 // The original HTML is stored byte-for-byte. Rendering removes executable markup
 // and source styling, while preserving all article text and safe structure.
 export function articleHTML(body: string, assets: Record<string, string> = {}) {
+  // Imported documents have their own heading ranks. Rebase the first rank to
+  // h2 under the page title and clamp later jumps without changing any text.
+  const ranks = [...body.matchAll(/<h([1-6])\b/gi)].map(match => Number(match[1]))
+  const baseRank = Math.min(...ranks)
+  let previousRank = 1
+  const heading = (tagName: string, attribs: Record<string, string>) => {
+    const rank = Math.min(6, previousRank + 1, Math.max(2, Number(tagName.slice(1)) - baseRank + 2))
+    previousRank = rank
+    return {tagName: `h${rank}`, attribs}
+  }
   const html = sanitize(body, {
     allowedTags: [...sanitize.defaults.allowedTags, 'img', 'figure', 'figcaption', 'section', 'h1', 'h2'],
     allowedAttributes: {a: ['href', 'title'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
       td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan', 'scope'], ol: ['start']},
     allowedSchemes: ['https', 'http', 'mailto'], allowProtocolRelative: false,
     transformTags: {
+      h1: heading, h2: heading, h3: heading, h4: heading, h5: heading, h6: heading,
       img: (tagName, attribs) => ({tagName, attribs: {...attribs, src: assets[attribs.src] || attribs.src, alt: attribs.alt || ''}}),
       a: (tagName, attribs) => ({tagName, attribs: {...attribs, href: assets[attribs.href] || attribs.href}}),
     },

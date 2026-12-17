@@ -5,6 +5,7 @@ import type {SiteArticle} from '../payload-types'
 import {sitePayload} from './data'
 import {articleHTML, articleTopics, readArticles, resolveArticleAssets, validArticleSourceId} from './articles'
 import {notFound} from 'next/navigation'
+import {articlePreviewURL} from './article-preview'
 import './site.css'
 import './articles.css'
 
@@ -25,13 +26,16 @@ export async function ArticleList({topic}: {topic?: string}) {
       <Link href="/articles" aria-current={!topic ? 'page' : undefined}>מאמרים</Link>
       {articleTopics.map(t => <Link key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</Link>)}
     </nav>
-    <ul className="article-list">{articles.map(a => <li key={a.id}>
+    <ArticleCards articles={articles}/>
+  </ArticleFrame>
+}
+export function ArticleCards({articles}: {articles: SiteArticle[]}) {
+  return <ul className="article-list">{articles.map(a => <li key={a.id}>
       <Link href={'/articles/' + a.sourceId}>
-        {heroURL(a) && <img src={heroURL(a)} alt="" width="320" height="220" loading="lazy"/>}
+        <div className="article-preview"><img src={articlePreviewURL(a.topic)} alt="" width="800" height="500" loading="lazy"/></div>
         <h2>{a.title}</h2><span>{a.topic}</span> · <time dateTime={a.publishedAt}>{a.publishedAt.slice(0, 10)}</time>
       </Link>
     </li>)}</ul>
-  </ArticleFrame>
 }
 export async function loadArticle(id: string) {
   if (!validArticleSourceId(Number(id)) || String(Number(id)) !== id) return null
