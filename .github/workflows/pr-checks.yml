@@ -15,8 +15,6 @@ jobs:
     timeout-minutes: 8
     env:
       NEXT_TELEMETRY_DISABLED: '1'
-      NODE_OPTIONS: --max-old-space-size=1536
-      EMAIL_SENDING_ENABLED: 'false'
     steps:
       - name: Check out the PR merge candidate without persisting credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -44,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           test -x "$PG_BIN/initdb"
-          export NODE_OPTIONS="--max-old-space-size=1536 --require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
           PROOF_EXTRA=tests/pilot-local-proof.mjs bash tests/run-local.sh
           HEALTH_TOKEN="$(openssl rand -hex 32)" WEBHOOK_SECRET="$(openssl rand -hex 32)" GROW_ENABLED=true PROOF_PG_PORT=55550 PROOF_APP_PORT=8950 PROOF_EXTRA=tests/google-db-proof.mjs bash tests/run-r2-smoke.sh
   article-table-layout:
