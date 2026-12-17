@@ -1093,3 +1093,7 @@ CI runs this fixture independently of the application smoke build.
 `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/masa-layout.browser.test.cjs`
 
 This read-only runner renders the real journey and CMS section components with approved seed copy, without a database or sending. It checks 320/390/1280 in light and dark: dark section/card surfaces, label contrast (4.5:1), chart contrast (3:1), readable mobile dimensions, adjacent CTA prices, FAQ interaction and no page overflow. `MASA_SHOTS` saves 390/1280 full-page captures. The hero retains the original resolution-independent 760×710 SVG, so no raster `srcset` is needed; it now renders at its intrinsic aspect ratio without an opacity mask. CI runs this alongside article table layout checks.
+
+### P3 polish regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/p3-polish.browser.test.cjs ops/qa/masa-layout.browser.test.cjs` renders the real components against read-only, loopback fixtures at 320/390/1280 in light and dark. It checks active desktop navigation, 12px photo credits, first-use-only home imagery, guest/learner 404 actions, mobile title punctuation, Journey font families and 44px targets. Set `P3_SHOTS` to save 390/1280 component screenshots. Home deduplication is a render-only projection: it keeps the first approved image with its credit and presents later cards with the existing icon/text design, without changing CMS records or the standalone catalog.

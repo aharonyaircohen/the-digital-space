@@ -3,15 +3,14 @@ import {primaryMenuLinks} from '../site/navigation'
 import {SiteChrome} from './(learner)/_components/site-shell'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Button from '@mui/material/Button'
-import Stack from '@mui/material/Stack'
+import {NotFoundContent} from './(learner)/_components/not-found-content'
 import './tokens.css'
 import { ThemeInitScript } from './_theme/theme-init-script'
 import { hasSessionCredentials } from './(learner)/_components/learner-credentials'
 import { readLearnerAuth } from './(learner)/_components/learner-data'
 import { isSignedInLearner } from './(learner)/_components/learner-role'
 import { LearnerTheme } from './(learner)/_components/learner-theme'
-import { PageHeading, PortalFrame } from './(learner)/_components/portal-frame'
+import { PortalFrame } from './(learner)/_components/portal-frame'
 
 export const metadata: Metadata = {
   title: 'העמוד לא נמצא',
@@ -45,12 +44,8 @@ export default async function GlobalNotFound() {
     <body>
       <LearnerTheme>
         <SiteChrome signedIn={signedIn} links={primaryMenuLinks} breadcrumbLinks={primaryMenuLinks}>
-        <PortalFrame centered>
-          <PageHeading title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." />
-          <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button href="/" variant="contained" sx={{ minHeight: 44 }}>לעמוד הבית</Button>
-            {signedIn && <Button href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</Button>}
-          </Stack>
+        <PortalFrame centered wide>
+          <NotFoundContent title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." href="/" label="לעמוד הבית" signedIn={signedIn}/>
         </PortalFrame>
         </SiteChrome>
       </LearnerTheme>

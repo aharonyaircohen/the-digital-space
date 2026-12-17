@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import {ArticleTitle} from './article-title'
 /* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
 import type {SiteArticle} from '../payload-types'
@@ -33,7 +34,7 @@ export function ArticleCards({articles}: {articles: SiteArticle[]}) {
   return <ul className="article-list">{articles.map(a => <li key={a.id}>
       <Link href={'/articles/' + a.sourceId}>
         <div className="article-preview"><img src={articlePreviewURL(a.topic)} alt="" width="800" height="500" loading="lazy"/></div>
-        <h2>{a.title}</h2><span>{a.topic}</span> · <time dateTime={a.publishedAt}>{a.publishedAt.slice(0, 10)}</time>
+        <h2><ArticleTitle title={a.title}/></h2><span>{a.topic}</span> · <time dateTime={a.publishedAt}>{a.publishedAt.slice(0, 10)}</time>
       </Link>
     </li>)}</ul>
 }
@@ -46,7 +47,7 @@ export async function ArticleBody({article}: {article: SiteArticle}) {
   const assets = await resolveArticleAssets(await sitePayload(), article.assets)
   return <article>
     <header><Link href={'/articles?topic=' + encodeURIComponent(article.topic)}>{article.topic}</Link>
-      <h1 id="article-title">{article.title}</h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
+      <h1 id="article-title"><ArticleTitle title={article.title}/></h1><time dateTime={article.publishedAt}>{article.publishedAt.slice(0, 10)}</time>
     </header>
     {heroURL(article) && <img className="article-hero" src={heroURL(article)} alt="" width="1200" height="700"/>}
     <div className="article-body" dangerouslySetInnerHTML={{__html: articleHTML(article.body, assets)}}/>

@@ -3,6 +3,8 @@ import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
 import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
 import {articlePreviewURL} from './article-preview'
+import {ArticleTitle} from './article-title'
+import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath} from './home'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
@@ -70,10 +72,10 @@ export function SectionRenderer({section: s, path, notice, first = false}: {sect
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className="site-card" key={e.id || i}>
         {e.image && <div className="site-card-photo"><img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content"><div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>
-          <h3>{e.title}</h3><Paragraphs text={e.body}/>{e.href && <a href={e.href}>{e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
+          <h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href}>{e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}
       {s.type === 'steps' && <ol className="site-step-grid">{s.entries?.map((e, i) => <li key={e.id || i}>
-        <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3>{e.title}</h3><Paragraphs text={e.body}/>
+        <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>
       </li>)}</ol>}
       {s.type === 'stats' && <><div className="site-stat-grid">{s.entries?.map((e, i) => <article className="site-stat" key={e.id || i}>
         <h3>{e.title}</h3><div className="site-stat-values"><div><small>{s.primaryLabel}</small><span>{e.before}</span></div><span className="site-stat-arrow" aria-hidden="true">←</span><div><small>{s.secondaryLabel}</small><strong>{e.after}</strong></div></div>
@@ -97,6 +99,7 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
       <div className="site-catalog-grid">{entries.map(entry => <article className="site-card site-course-card" key={entry.href}>
         {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
         <div className="site-card-content">
+          {!entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
           <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
           <Heading>{entry.title}</Heading><Paragraphs text={entry.body}/>
           {entry.linkLabel && <a className="site-button" href={entry.href}>{entry.linkLabel}<span aria-hidden="true">↗</span></a>}
@@ -117,11 +120,20 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
   if (!page) notFound()
   const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries() : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
-  const sections = page.sections
+  const uniqueImage = uniqueHomeImages()
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
-      {sections.map((section, i) => section.type === 'cards' && (path === '/courses' || section.note === 'source:courses') ? <CatalogSection key={section.id || i} section={section} entries={catalog} first={i === 0}/> : <SectionRenderer key={section.id || i} section={section.type === 'cards' && section.note === 'source:articles' ? {...section, entries: articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: articlePreviewURL(a.topic), imageAlt: ''}))} : section} path={path} first={i === 0}
-        notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>)}
+      {page.sections.map((source, i) => {
+        const section = path === '/' ? uniqueImage(source) : source
+        if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
+          return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
+        }
+        const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
+          ? articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: articlePreviewURL(a.topic), imageAlt: ''}))
+          : section.entries
+        return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0}
+          notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>
+      })}
     </main>
     <SiteMotion home={path === '/'}/>
   </div></>
