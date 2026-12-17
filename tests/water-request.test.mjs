@@ -48,3 +48,33 @@ test('focused request refuses tampered scope, missing copy and disabled signup w
   assert.equal(await submitSiteInterest(d.payload,{...d.input,honeypot:'bot'}),'stored')
   assert.deepEqual(d.writes,[])
 })
+
+test('real HTTP POST route forwards the focused request and redirects without sending',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {createRequire}=await import('node:module')
+  const {default:ts}=await import('typescript')
+  const {boundedSiteForm,siteRequestOrigin}=await import('../site/form.ts')
+  const {parseInterestForm}=await import('../landing/interest-parse.ts')
+  const {validPagePath}=await import('../site/validation.ts')
+  const require=createRequire(import.meta.url),d=fixture(),mod={exports:{}}
+  const code=ts.transpileModule(readFileSync(new URL('../app/site/updates/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText
+  const load=path=>path==='payload'?{getPayload:async()=>d.payload}:path==='@payload-config'?{default:{}}
+    :path.includes('site/form')?{boundedSiteForm,siteRequestOrigin}:path.includes('interest-parse')?{parseInterestForm}
+    :path.includes('coupon-rate')?{clientIpFromHeaders:()=>d.input.ip}:path.includes('site/interest')?{submitSiteInterest}
+    :path.includes('site/validation')?{validPagePath}:require(path)
+  new Function('require','module','exports',code)(load,mod,mod.exports)
+  const origin='http://127.0.0.1:8977'
+  for(const marketingOptIn of [false,true]){
+    const body=new URLSearchParams({name:d.input.name,email:d.input.email,path:'/water',section:d.input.section,request:courseOpeningRequest})
+    if(marketingOptIn)body.set('marketing','on')
+    const response=await mod.exports.POST(new Request(origin+'/site/updates',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body}))
+    assert.equal(response.status,303)
+    assert.match(response.headers.get('location'),/^\/water\?sent=water-2#updates-water-2$/)
+    assert.equal(d.writes.at(-1).source,courseOpeningSource)
+    assert.equal(d.writes.at(-1).marketingOptIn,marketingOptIn)
+  }
+  const count=d.writes.length
+  const response=await mod.exports.POST(new Request(origin+'/site/updates',{method:'POST',headers:{origin:'https://foreign.example.invalid','content-type':'application/x-www-form-urlencoded'},body:'request=course_opening'}))
+  assert.equal(response.status,400)
+  assert.equal(d.writes.length,count)
+})

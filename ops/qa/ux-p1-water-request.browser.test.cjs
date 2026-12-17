@@ -26,10 +26,11 @@ test('water request payload and optional marketing stay separate in both themes'
     res.setHeader('Content-Type','text/html; charset=utf-8');res.end(`<html lang="he" dir="rtl"><style>${css}</style><body>${html}</body></html>`)
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-  const browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
+  let browser
   const stored=[]
   const payload={find:async()=>({docs:[doc]}),create:async({data})=>{stored.push(data)},db:{pool:{connect:async()=>({query:async()=>({rows:[{count:'0'}]}),release(){}})}}}
   try {
+    browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
     const page=await browser.newPage({reducedMotion:'reduce',serviceWorkers:'block'})
     const origin=`http://127.0.0.1:${server.address().port}`
     let body
@@ -69,5 +70,5 @@ test('water request payload and optional marketing stay separate in both themes'
       assert.equal(stored.at(-1).slug,'site-water')
     }
     assert.equal(stored.length,12)
-  }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
 })
