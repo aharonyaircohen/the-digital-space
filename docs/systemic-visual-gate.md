@@ -52,14 +52,14 @@ controls are excluded. Below-fold elements are checked. Offline browser tests
 prove failures at 11px/43px and acceptance at 12px/44px, both themes, including
 320px RTL component layouts.
 
-## Held visual PR wiring (deferred; not active in this token PR)
+## Required repository configuration (live acceptance blocked)
 
-The workflow and `visual-ci.cjs` orchestration are split into a separate draft
-`[HOLD]` PR targeting develop. They are not active in #294. All reusable capture,
-comparison, inventory and usability tests remain here; the existing
-`article-table-layout` CI job still enforces the 12px/44px component checks.
-The held workflow would run on every PR targeting develop without path filtering
-or a skip-on-missing-secrets condition. Its deferred configuration is:
+PR #294 restores `.github/workflows/visual-gate.yml` and `ops/qa/visual-ci.cjs`.
+The `Visual gate / visual-baseline` check runs on every PR targeting develop,
+without path filtering or a skip-on-missing-secrets condition. Draft #295 remains
+held; it is no longer needed for this wiring. Regression tests exercise serial
+reference/candidate orchestration, configuration rejection before login, capture
+failure propagation and the unconditional workflow. Configure:
 
 - Actions variable `VISUAL_PR_ORIGIN`: isolated HTTPS Render preview for the PR,
   named `course-hub-private-preview-pr-<number>[-suffix].onrender.com`. Its
@@ -71,9 +71,10 @@ or a skip-on-missing-secrets condition. Its deferred configuration is:
   `EMAIL_SENDING_ENABLED=false` does not configure a remote service.
 - Require `visual-baseline` in develop's branch protection/ruleset. A workflow
   status alone cannot prevent an unprotected merge. At implementation time,
-  develop was unprotected and no Actions variables or secrets were configured.
+  develop had no required status checks in its ruleset, and no Actions variables
+  or secrets were configured. The workflow alone does not enforce the merge gate.
 
-Without these settings, the held check is deliberately red. This PR neither deploys a
+Without these settings, the check is deliberately red. This PR neither deploys a
 preview nor changes branch protection. Never point comparison at staging itself.
 The hosted runner uses a concurrency group; deployment SHA checks also reject a
 staging change during capture. VPS captures must additionally acquire
