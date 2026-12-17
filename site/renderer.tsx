@@ -6,6 +6,7 @@ import {articlePreviewURL} from './article-preview'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath} from './home'
+import {courseOpeningRequest, waterRequestLabel} from './water-request'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -37,25 +38,26 @@ function SectionHeading({section: s, first = false}: {section: Section; first?: 
     <Heading>{s.title}</Heading><Paragraphs text={s.body}/>
   </div>
 }
-function Signup({section: s, path, notice}: {section: Section; path: string; notice?: 'sent' | 'error'}) {
+function Signup({section: s, path, notice, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; requestLabel?: string | null}) {
   const form = s.signup
   if (!form?.enabled || !form.nameLabel || !form.emailLabel || !form.consentLabel || !form.submitLabel) return null
   const id = s.id || s.anchor || 'form'
   return <div id={'updates-' + id} className="site-signup">
     {notice && <p className="site-form-notice" role="status">{notice === 'sent' ? form.successMessage : form.errorMessage}</p>}
     <form action="/site/updates" method="post">
+      {requestLabel && <input type="hidden" name="request" value={courseOpeningRequest}/>}
       <input type="hidden" name="path" value={path}/><input type="hidden" name="section" value={s.id || ''}/>
       <div className="site-form-fields">
         <label htmlFor={id + '-name'}>{form.nameLabel}<input id={id + '-name'} name="name" autoComplete="name" required maxLength={120}/></label>
         <label htmlFor={id + '-email'}>{form.emailLabel}<input id={id + '-email'} name="email" type="email" dir="ltr" autoComplete="email" required maxLength={160}/></label>
       </div>
       <div className="site-honeypot" aria-hidden="true"><input tabIndex={-1} autoComplete="off" name="website" aria-label="website"/></div>
-      <label className="site-consent"><input type="checkbox" name="marketing" required/>{form.consentLabel}</label>
-      <button className="site-button" type="submit">{form.submitLabel}<span aria-hidden="true">↗</span></button>
+      <label className="site-consent"><input type="checkbox" name="marketing" required={!requestLabel}/>{form.consentLabel}</label>
+      <button className="site-button" type="submit">{requestLabel || form.submitLabel}<span aria-hidden="true">↗</span></button>
     </form>
   </div>
 }
-export function SectionRenderer({section: s, path, notice, first = false}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean}) {
+export function SectionRenderer({section: s, path, notice, first = false, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean; requestLabel?: string | null}) {
   if (s.type === 'hero') return <section id={s.anchor || undefined} className="site-hero" aria-labelledby={'title-' + s.id}>
     {s.image && <img className="site-hero-image" src={s.image} alt={s.imageAlt || ''} fetchPriority="high" width="1800" height="1100"/>}
     <div className="site-hero-shade"/><div className="site-hero-orbit" aria-hidden="true"/>
@@ -68,7 +70,7 @@ export function SectionRenderer({section: s, path, notice, first = false}: {sect
   </section>
   return <section id={s.anchor || undefined} className={'site-section site-' + s.type} data-site-reveal>
     <div className="site-wrap">
-      <SectionHeading section={s} first={first}/>
+      <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className="site-card" key={e.id || i}>
         {e.image && <div className="site-card-photo"><img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content"><div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>
@@ -86,7 +88,7 @@ export function SectionRenderer({section: s, path, notice, first = false}: {sect
         {s.imageAlt && <figure className="site-portrait">{s.image ? <img src={s.image} alt={s.imageAlt} width="500" height="600" loading="lazy"/> : <div className="site-portrait-art" aria-hidden="true"><div/><span/></div>}<figcaption>{s.imageAlt}</figcaption></figure>}
         {s.note && <p className="site-pullquote">{s.note}</p>}<Actions section={s}/>
       </>}
-      {s.type === 'cta' && <Signup section={s} path={path} notice={notice}/>}
+      {s.type === 'cta' && <Signup section={s} path={path} notice={notice} requestLabel={requestLabel}/>}
       {s.type !== 'richText' && s.type !== 'stats' && <Actions section={s}/>}
     </div>
   </section>
@@ -131,7 +133,7 @@ export async function ContentPage({path, search = {}}: {path: string; search?: {
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
           ? articles.map(a => ({title: a.title, body: a.topic, href: '/articles/' + a.sourceId, linkLabel: a.title, image: articlePreviewURL(a.topic), imageAlt: ''}))
           : section.entries
-        return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0}
+        return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
           notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>
       })}
     </main>

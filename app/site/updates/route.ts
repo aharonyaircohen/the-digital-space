@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (parsed.ok) {
     try {
       const payload = await getPayload({config})
-      stored = await submitSiteInterest(payload, {...parsed.value, path, section, ip: clientIpFromHeaders(request.headers)}) === 'stored'
+      stored = await submitSiteInterest(payload, {...parsed.value, path, section, ip: clientIpFromHeaders(request.headers), request: String(form.get('request') || '')}) === 'stored'
     } catch { /* Generic feedback contains no submitted personal data. */ }
   }
   const back = new URL(path, origin)
