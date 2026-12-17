@@ -1097,3 +1097,7 @@ This read-only runner renders the real journey and CMS section components with a
 ### P3 polish regression
 
 `NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/p3-polish.browser.test.cjs ops/qa/masa-layout.browser.test.cjs` renders the real components against read-only, loopback fixtures at 320/390/1280 in light and dark. It checks active desktop navigation, 12px photo credits, first-use-only home imagery, guest/learner 404 actions, mobile title punctuation, Journey font families and 44px targets. Set `P3_SHOTS` to save 390/1280 component screenshots. Home deduplication is a render-only projection: it keeps the first approved image with its credit and presents later cards with the existing icon/text design, without changing CMS records or the standalone catalog.
+
+### Routed learner 404 regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/learner-not-found.browser.test.cjs` renders the actual learner `not-found.tsx` boundary selected by catch-all misses such as `/nope-xyz`. It checks the existing learner wording, branded wayfinding, primary gold home action, 12px text, 44px targets and overflow at 320/390/1280 in both themes. Only the await-free PortalFrame async declaration is made synchronous in this loopback fixture, preserving its MUI markup alongside the real theme and header; no auth or data calls run. `P3_SHOTS` saves 390/1280 captures. CI runs this alongside the shared header P3 checks; the global 404 component alone does not cover catch-all misses.

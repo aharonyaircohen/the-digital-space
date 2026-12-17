@@ -54,6 +54,19 @@ test('header, mobile nav and footer use Next Link for in-app hrefs only', () => 
   assert.doesNotMatch(footer, /component=\{NextLink\}/)
 })
 
+// The 404 delegates its actions to shared branded content using Next Link
+// directly, rather than passing a function through a MUI component prop.
+function assertNotFoundNavigation(page) {
+  assert.match(page, /import \{NotFoundContent\} from '\.\/_components\/not-found-content'/)
+  assert.match(page, /<NotFoundContent/)
+  assert.doesNotMatch(page, /component=\{|<a\b/)
+  const content = source('app/(learner)/_components/not-found-content.tsx')
+  assert.match(content, /import Link from 'next\/link'/)
+  assert.match(content, /<Link className="site-button" href=\{href\}>/)
+  assert.match(content, /<Link key=\{link.href\} href=\{link.href\}>/)
+  assert.doesNotMatch(content, /component=\{|<a\b/)
+}
+
 test('lesson prev/next and the other in-app learner buttons use Next Link', () => {
   const lesson = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
   assert.match(lesson, /import \{ LearnerButton \} from '\.\.\/\.\.\/\.\.\/_components\/learner-link'/)
@@ -78,6 +91,8 @@ test('lesson prev/next and the other in-app learner buttons use Next Link', () =
       // error.tsx is a client component, keeps NextLink
       assert.match(text, /import NextLink from 'next\/link'/, file)
       assert.match(text, /component=\{NextLink\}/, file)
+    } else if (file === 'app/(learner)/not-found.tsx') {
+      assertNotFoundNavigation(text)
     } else {
       // Server Components use the learner-link wrapper
       assert.match(text, /import \{ (LearnerLink|LearnerButton) \} from/, file)
@@ -242,6 +257,10 @@ test('Server Components under app/(learner) do not pass NextLink as component pr
     // These files must not import NextLink or use component={NextLink}
     assert.doesNotMatch(text, /import NextLink from 'next\/link'/, file)
     assert.doesNotMatch(text, /component=\{NextLink\}/, file)
+    if (file === 'app/(learner)/not-found.tsx') {
+      assertNotFoundNavigation(text)
+      continue
+    }
     // They should use the learner-link wrapper instead
     assert.match(text, /import \{ Learner(Link|Button)(, Learner(Link|Button))? \} from/, file)
     assert.match(text, /<(LearnerLink|LearnerButton)/, file)

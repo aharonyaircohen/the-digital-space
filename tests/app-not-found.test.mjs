@@ -134,15 +134,16 @@ test('the global 404 leaves Payload admin layouts untouched', () => {
   assert.match(payloadLayout, /import '@payloadcms\/next\/css'/)
 })
 
-test('the learner route-group not-found keeps its original wording', () => {
-  assert.equal(source('app/(learner)/not-found.tsx'), `import { PageHeading, PortalFrame } from './_components/portal-frame'
-import { LearnerButton } from './_components/learner-link'
-
-export default function NotFound() {
-  return <PortalFrame>
-    <PageHeading title="העמוד אינו זמין" subtitle="ייתכן שהקישור השתנה או שאין לך גישה לתוכן." />
-    <LearnerButton href="/learn" variant="outlined" sx={{ minHeight: 44 }}>לקורסים שלי</LearnerButton>
-  </PortalFrame>
-}
-`)
+test('the learner route-group not-found reuses the branded 404 content with learner wording', () => {
+  const page = source('app/(learner)/not-found.tsx')
+  assert.match(page, /import \{NotFoundContent\} from '\.\/_components\/not-found-content'/)
+  assert.match(page, /import \{PortalFrame\} from '\.\/_components\/portal-frame'/)
+  assert.match(page, /<PortalFrame centered wide>/)
+  assert.match(page, /<NotFoundContent[\s\S]*\/>/)
+  assert.match(page, /title="העמוד אינו זמין"/, 'learner title is preserved')
+  assert.match(page, /subtitle="ייתכן שהקישור השתנה או שאין לך גישה לתוכן\."/, 'learner access wording is preserved')
+  assert.match(page, /href="\/"/)
+  assert.match(page, /label="לעמוד הבית"/, 'primary gold CTA stays the home action')
+  assert.doesNotMatch(page, /LearnerButton|PageHeading|variant="outlined"/, 'no sparse outlined CTA')
+  assert.doesNotMatch(page, /hasSessionCredentials|readLearnerAuth|optionalLearnerUser|signedIn=/, 'no duplicate auth logic')
 })
