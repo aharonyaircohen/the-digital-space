@@ -323,4 +323,6 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
 
 /* Native landing controls consume the same target token as the shared shell. */
 #learner-main :is(a[href],button,summary,input:not([type=hidden]),select,textarea){min-width:var(--target-min);min-height:var(--target-min)}
-.mast .brand{min-height:var(--target-min)}
+/* Inline anchors need a box for min-size to apply; include navigation and
+   footer brands outside main so every consumer shares the same hit area. */
+#learner-main a[href],.nav a,.brand,.backtop{display:inline-flex;align-items:center;min-width:var(--target-min);min-height:var(--target-min)}
