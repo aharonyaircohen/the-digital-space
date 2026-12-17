@@ -1087,3 +1087,9 @@ It renders all 29 immutable articles through the production sanitizer and CSS at
 local table scroll containers, keyboard scrolling, and the shared build meta marker.
 Optional `ARTICLE_TABLE_SHOTS=/absolute/path` captures table articles at 390/1280.
 CI runs this fixture independently of the application smoke build.
+
+### Masa dark mode and mobile course layout
+
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/masa-layout.browser.test.cjs`
+
+This read-only runner renders the real journey and CMS section components with approved seed copy, without a database or sending. It checks 320/390/1280 in light and dark: dark section/card surfaces, label contrast (4.5:1), chart contrast (3:1), readable mobile dimensions, adjacent CTA prices, FAQ interaction and no page overflow. `MASA_SHOTS` saves 390/1280 full-page captures. The hero retains the original resolution-independent 760×710 SVG, so no raster `srcset` is needed; it now renders at its intrinsic aspect ratio without an opacity mask. CI runs this alongside article table layout checks.

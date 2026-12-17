@@ -328,11 +328,11 @@ test('signup CTA and price stay together as one layout unit', () => {
   assert.equal(page.split('<span className="save-spot-with-price">').length - 1, 2, 'Both signup CTAs should have the price wrapper')
   assert.match(
     css,
-    /\.save-spot-with-price\{[^}]*display:inline-flex[^}]*flex-wrap:wrap[^}]*align-items:center[^}]*gap:[^}]*max-width:100%[^}]*vertical-align:middle/,
-    'Price wrapper should be an inline-flex unit that keeps the CTA and price together and may wrap internally on narrow screens',
+    /\.save-spot-with-price\{[^}]*display:inline-flex[^}]*flex-wrap:nowrap[^}]*align-items:center[^}]*gap:[^}]*max-width:100%[^}]*vertical-align:middle/,
+    'Price wrapper should be an inline-flex unit that keeps the CTA and price together without detaching the price on narrow screens',
   )
   assert.match(css, /\.cta-price\{[^}]*white-space:nowrap/, 'Price text should not split across lines')
-  assert.match(css, /\.hero-copy>\.save-spot-with-price\{margin-inline-start:\.75rem\}/, 'Hero margin should move to the wrapper')
+  assert.match(css, /\.hero-copy>\.save-spot-with-price\{margin-inline-start:0;[^}]*display:flex;[^}]*width:fit-content\}/, 'Hero margin should move to the wrapper')
   assert.match(css, /\.status>\.save-spot-with-price\{margin-block-end:1\.2rem\}/, 'Status margin should move to the wrapper')
   assert.ok(
     css.includes('.hero-copy>.save-spot-with-price{margin-inline-start:0;margin-block-start:.7rem}'),
