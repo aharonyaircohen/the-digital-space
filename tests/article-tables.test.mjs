@@ -45,3 +45,37 @@ test('header labels cannot inject markup or attributes', () => {
     assert.match(w.document.querySelector('tbody td').getAttribute('data-label'), /onmouseover="bad/)
   } finally {w.happyDOM.abort()}
 })
+
+
+test('ambiguous and explicit non-column header scopes keep their original associations', () => {
+  const secondHeader = '<tr><th scope="col">A2</th><th scope="col">B2</th><th scope="col">C2</th><th scope="col">D2</th></tr>'
+  for (const source of [
+    table.replaceAll('scope="col"', 'scope="row"'),
+    table.replaceAll('scope="col"', 'scope="rowgroup"'),
+    table.replace('</thead>', secondHeader + '</thead>'),
+    table.replace('<td>0</td>', '<th scope="col">0</th>'),
+  ]) {
+    const html = articleHTML(source)
+    assert.ok(!html.includes('article-table-fit'))
+    assert.ok(!html.includes('data-label='))
+    const w = new Window()
+    try {
+      w.document.body.innerHTML = source
+      const scopes = [...w.document.querySelectorAll('th')].map(th => th.getAttribute('scope'))
+      w.document.body.innerHTML = html
+      assert.deepEqual([...w.document.querySelectorAll('th')].map(th => th.getAttribute('scope')), scopes)
+    } finally {w.happyDOM.abort()}
+  }
+})
+
+test('a single row header in the first body column retains its scope and role', () => {
+  const w = new Window()
+  try {
+    w.document.body.innerHTML = articleHTML(table.replace('<td>0</td>', '<th scope="row">0</th>'))
+    assert.ok(w.document.querySelector('.article-table-fit'))
+    const th = w.document.querySelector('tbody th')
+    assert.equal(th.getAttribute('scope'), 'row')
+    assert.equal(th.getAttribute('role'), 'rowheader')
+    assert.equal(th.dataset.label, 'שם')
+  } finally {w.happyDOM.abort()}
+})
