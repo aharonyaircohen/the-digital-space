@@ -61,6 +61,7 @@ export function lifecycleChange(slug: string): CollectionBeforeChangeHook {
       if (slug === 'lessons') data.state = 'draft'
       if (slug === 'courses') {data.interestFormOpen = false; data.registrationPaused = true}
     }
+    if (slug === 'courses' && originalDoc?.registrationPaused && data.registrationPaused !== false) data.registrationPaused = true
     if (slug === 'courses' && data.registrationPaused === false && originalDoc?.registrationPaused && (!enabledAdmin(req) || hasArchive)) throw new APIError('Administrator required to reopen registration.', 403)
     if (mediaSlugs.has(slug) && operation === 'update' && originalDoc) {
       for (const key of ['sourceHash', 'sourceKey']) if (Object.hasOwn(data, key) && data[key] !== originalDoc[key]) throw new APIError('Retained source identity is immutable.', 409)

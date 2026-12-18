@@ -52,6 +52,7 @@ try {
     await assert.rejects(payload.update({collection: 'site-articles', id: article.id, user, data: {_status: 'published'}}), /Archived media/)
     await db.query('UPDATE site_article_media SET archived_at=NULL WHERE id=$1', [media.id])
     assert.equal((await db.query('SELECT unlisted FROM site_article_media WHERE id=$1',[media.id])).rows[0].unlisted,true)
+    for (const value of [false,null]) await assert.rejects(db.query('UPDATE site_article_media SET unlisted=$1 WHERE id=$2',[value,media.id]),/explicit published reuse|not-null/)
     const response = await handleEndpoints({config: await config, request: new Request(`http://127.0.0.1/admin/api/site-article-media/file/${media.filename}`)})
     assert.ok([403,404].includes(response.status))
     await db.query("UPDATE site_articles SET _status='published' WHERE id=$1", [article.id])

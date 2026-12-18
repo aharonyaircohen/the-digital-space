@@ -62,7 +62,7 @@ BEGIN
    IF TG_OP='UPDATE' AND EXISTS (SELECT 1 FROM unnest(ARRAY['filename','prefix','_object_key','source_key','source_hash']) k WHERE d->k IS DISTINCT FROM previous->k) THEN
      RAISE EXCEPTION 'Retained upload identity is immutable' USING ERRCODE='23514';
    END IF;
-   IF coalesce((previous->>'unlisted')::boolean,false) AND NOT NEW.unlisted AND pg_trigger_depth() < 2 THEN RAISE EXCEPTION 'Unlisted media requires explicit published reuse' USING ERRCODE='23514'; END IF;
+   IF coalesce((previous->>'unlisted')::boolean,false) AND NEW.unlisted IS NOT TRUE AND pg_trigger_depth() < 2 THEN RAISE EXCEPTION 'Unlisted media requires explicit published reuse' USING ERRCODE='23514'; END IF;
    IF previous->>'archived_at' IS NOT NULL AND d->>'archived_at' IS NULL THEN NEW.unlisted := true; d := to_jsonb(NEW); END IF;
    IF d->>'archived_at' IS NOT NULL THEN
      ${documents.map(table => `FOR r IN SELECT cms_document('${table}',to_jsonb(c)) doc FROM "${table}" c WHERE c.${['courses','lessons'].includes(table) ? 'state' : '_status'}='published' AND c.archived_at IS NULL LOOP
