@@ -56,3 +56,14 @@ identity and task TMPDIR). Corrective tests create a dedicated restricted runtim
 role, verify DML/DDL denial and unchanged bytes, and never probe live data.
 Parent-owned docs/CMS-PHASE1-QA.md and ops/qa runners cover the separate browser
 acceptance step. Pixel inspection belongs to Kody/Chief after kod-cms-p1-stg.
+
+The disposable `tests/google-db-proof.mjs` harness follows this boundary too:
+owner connections migrate/bootstrap and run backup restoration; independently
+created restricted roles run the application proofs. It verifies owner rejection
+and runtime acceptance before each migrated proof database is used. Email-copy
+failure-injection triggers use a separate owner pool only for fixture DDL, gated
+to the same loopback proof database; endpoint operations keep the runtime pool.
+No deployed grants or application startup checks are relaxed by this setup.
+Historical preview down/up checks now run on `preview_migration_proof`, which
+asserts no response rows exist. Runtime preview tests retain both skipped and
+answered evidence with separate learners instead of deleting a response.

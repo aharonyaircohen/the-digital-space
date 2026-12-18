@@ -1,5 +1,6 @@
 import {enabledAdmin} from './admin.ts'
 import {randomUUID} from 'node:crypto'
+import {isDeepStrictEqual} from 'node:util'
 import {APIError, type CollectionConfig, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type Where} from 'payload'
 
 export const activeContent: Where = {archivedAt: {exists: false}}
@@ -11,11 +12,21 @@ export const denyContentDelete = () => {throw new APIError('Retained content can
 
 // Runs before Payload generates files or invokes deleteAssociatedFiles. Replacements
 // are new upload records, explicitly selected by the editor; old IDs/bytes survive.
-export const immutableUpload: CollectionBeforeOperationHook = ({args, operation}) => {
+export const immutableUpload: CollectionBeforeOperationHook = async ({args, collection, operation}) => {
   const req = args.req
   const data = 'data' in args ? args.data as Record<string, unknown> | undefined : undefined
-  if (operation === 'update' && (req?.file || req?.query?.uploadEdits || ['filename', 'prefix', '_objectKey', 'sizes', 'url'].some(key => data && Object.hasOwn(data, key)))) {
-    throw new APIError('Create a new upload and select it to replace retained media.', 400)
+  if (operation === 'update') {
+    const reject = (): never => {throw new APIError('Create a new upload and select it to replace retained media.', 400)}
+    if (req?.file || req?.query?.uploadEdits) reject()
+    const keys = ['filename', 'prefix', '_objectKey', 'sizes', 'url'].filter(key => data && Object.hasOwn(data, key))
+    if (keys.length) {
+      // The S3 adapter echoes the saved document after upload. Accept only an
+      // identical, single-record metadata echo; the context flag grants no bypass.
+      const id = 'id' in args ? args.id : undefined
+      if (!req?.context?.skipCloudStorage || (typeof id !== 'string' && typeof id !== 'number')) reject()
+      const stored = await req!.payload.findByID({collection: collection.slug, id: id as string | number, req, depth: 0}) as unknown as Record<string, unknown>
+      if (keys.some(key => !isDeepStrictEqual(data![key], stored[key]))) reject()
+    }
   }
   if (operation === 'create' && req?.file) req.file.name = `${randomUUID()}-${req.file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
   return args

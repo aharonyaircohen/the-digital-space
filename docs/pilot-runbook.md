@@ -9,3 +9,12 @@
 7. **ייבוא והקצאת קורסים**. ייצאו מ-Smoove קובץ CSV עם מזהה איש קשר, אימייל ושם פרטי. פתחו ניהול לומדים, העלו את הקובץ, אשרו שהמערכת זיהתה את התבנית ומפו רק את הרשימות הרצויות ל-slug של קורס קיים. בדקו את התצוגה המקדימה לפני האישור. למי שטרם שויך לקורס, הקצו הרשמה ידנית.
 8. **תרגול ב-staging**. הריצו `npm run pilot:seed` עם הגדרות staging. אם המסד מכיל רשומות שאינן חלק מהפיילוט, ודאו שזה המסד המיועד והגדירו `PILOT_SEED_CONFIRM` לשם המדויק של מסד הנתונים המחובר, ללא רווחים לפני השם או אחריו. הפקודה יוצרת קורס וסקר לדוגמה, שני שיעורים, PDF פרטי ושני לומדים סינתטיים ב-`example.invalid`. כתובות אלה אינן חשבונות Google. לבדיקת כניסה בפועל השתמשו בחשבון הבדיקה שהוגדר בשלב 3. הריצו `PILOT_BASE_URL=https://<staging-host> PILOT_WEBHOOK_EXPECT=enabled npm run pilot:smoke` כשה-webhook מוגדר, או הציבו `disabled` כשהוא כבוי. הבדיקה בודקת את דף הכניסה, מצב השירות, חסימת PDF ובקשה לא חתומה בלבד. אם שיניתם את נתיב הקובץ, הגדירו `PILOT_MEDIA_PATH` לפי התוצאה של ה-seed.
 9. **אישור יציאה לפיילוט**. בדקו חשבון מנהל וחשבון לומד רשום, כניסה וקבלת סקר, פתיחת שיעור ו-PDF, השלמת קורס וסקר סיום, דוח מנהל, ותור מסירה ללא שגיאות לא פתורות. תעדו מי אחראי לטפל בהתראות ולבצע שחזור.
+
+## Immutable fixture media
+
+`pilot:seed` returns the stored `mediaPath`; always pass that value as
+`PILOT_MEDIA_PATH` when running `pilot:smoke`. New uploads have UUID-prefixed
+filenames, while existing legacy fixture keys remain reusable. Both pilot and
+synthetic-course seeders retain the media ID/key on repeat runs. Existing disk
+and R2 bytes must match the synthetic fixture; a mismatch, ambiguous identity,
+archived record or unlisted record stops the seed without replacing that object.
