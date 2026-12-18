@@ -191,7 +191,7 @@ try {
   await db.query(`REVOKE UPDATE,DELETE,TRUNCATE ON article_media_bytes FROM ${runtimeRole}`)
   await db.query(`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${runtimeRole}`)
   const runtimeURL = new URL(url.href)
-  runtimeURL.username = 'cms_corrective_runtime'
+  runtimeURL.username = runtimeRole
   runtimeURL.password = 'fixture'
   const runtime=new Pool({connectionString: runtimeURL.href})
   try {
