@@ -124,7 +124,7 @@ test('theme palette reuses shared token colors instead of inventing new shades',
 
 test('header and mobile drawer both render the theme control', () => {
   const header = source(siteHeader)
-  assert.match(header, /import \{\s*LearnerThemeControl\s*\} from '\.\/learner-theme'/)
+  assert.match(header, /import \{\s*LearnerThemeControl, ThemeModeSelect\s*\} from '\.\/learner-theme'/)
   assert.match(header, /<LearnerThemeControl\s*\/>/)
 
   const nav = source(mobileNav)
