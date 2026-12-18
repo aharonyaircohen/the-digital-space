@@ -1101,3 +1101,14 @@ This read-only runner renders the real journey and CMS section components with a
 ### Routed learner 404 regression
 
 `NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/learner-not-found.browser.test.cjs` renders the actual learner `not-found.tsx` boundary selected by catch-all misses such as `/nope-xyz`. It checks the existing learner wording, branded wayfinding, primary gold home action, 12px text, 44px targets and overflow at 320/390/1280 in both themes. Only the await-free PortalFrame async declaration is made synchronous in this loopback fixture, preserving its MUI markup alongside the real theme and header; no auth or data calls run. `P3_SHOTS` saves 390/1280 captures. CI runs this alongside the shared header P3 checks; the global 404 component alone does not cover catch-all misses.
+
+## Home article thumbnails
+
+`NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/home-article-thumbnails.browser.test.cjs`
+
+This isolated runner renders the real home ContentPage with CMS fixtures and the
+production CSS. It checks populated hero media, absent/unresolved hero fallback,
+repeated fallback images, compact 4:3 geometry, RTL placement, article links, and
+horizontal overflow at 390/1280 in light/dark. All requests are local or fulfilled
+with deterministic image fixtures; no database, email, or staging writes occur.
+Set `HOME_THUMB_SHOTS` to save four screenshots. PR checks run the same case.
