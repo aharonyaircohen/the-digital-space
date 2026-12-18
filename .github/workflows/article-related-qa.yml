@@ -1,0 +1,42 @@
+name: Article related QA
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: article-related-qa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NODE_OPTIONS: --max-old-space-size=1536
+      EMAIL_SENDING_ENABLED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      APP_ENV: local
+      PAYLOAD_LOCAL_BENCHMARK: '1'
+      # Fixture-only values for the isolated build; no database or mail is contacted.
+      DATABASE_URL: postgres://fixture:fixture@127.0.0.1:55991/fixture
+      PAYLOAD_SECRET: fixture-only-value-not-a-real-secret
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Install isolated browser and axe
+        run: |
+          npm install --prefix "$RUNNER_TEMP/article-related-browser" --no-save --no-audit --no-fund playwright@1.65.1 axe-core@4.11.0
+          node "$RUNNER_TEMP/article-related-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Build with the capped heap and mail disabled
+        run: npm run build
+      - name: Unit tests
+        run: NODE_PATH="$RUNNER_TEMP/article-related-browser/node_modules" node --test tests/article-related.test.mjs
+      - name: Browser tests (axe via require.resolve, AXE_PATH optional)
+        run: NODE_PATH="$RUNNER_TEMP/article-related-browser/node_modules" node --test --test-concurrency=1 ops/qa/ux-article-related.browser.test.cjs

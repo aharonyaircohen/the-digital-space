@@ -3,9 +3,11 @@ import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
 import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
 import {articlePreviewURL} from './article-preview'
+import {CatalogAction} from './catalog-action'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath, homeHeroForViewer} from './home'
+import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
@@ -104,7 +106,7 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
           {!entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
           <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
           <Heading>{entry.title}</Heading><Paragraphs text={entry.body}/>
-          {entry.linkLabel && <a className="site-button" href={entry.href}>{entry.linkLabel}<span aria-hidden="true">↗</span></a>}
+          {entry.linkLabel && <CatalogAction href={entry.href} label={entry.linkLabel} upcoming={entry.status === 'upcoming'}/>}
         </div>
       </article>)}</div>
       <Actions section={section}/>
@@ -126,7 +128,7 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
   return <><div className="site-content">
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
-        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : source
+        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
           return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
         }

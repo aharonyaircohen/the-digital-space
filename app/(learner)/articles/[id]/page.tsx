@@ -1,6 +1,7 @@
 import type {Metadata} from 'next'
 import {notFound} from 'next/navigation'
 import {ArticleBody, ArticleFrame, heroURL, loadArticle} from '../../../../site/article-pages'
+import {ArticleContinuation} from '../../../../site/article-continuation'
 import {siteOrigin} from '../../../../site/seo'
 import {appEnvironment} from '../../../../staging/environment'
 export const dynamic = 'force-dynamic'
@@ -19,5 +20,5 @@ export async function generateMetadata({params}: Props): Promise<Metadata> {
 export default async function Page({params}: Props) {
   const a = await loadArticle((await params).id)
   if (!a) notFound()
-  return <ArticleFrame><ArticleBody article={a}/></ArticleFrame>
+  return <ArticleFrame><ArticleBody article={a}/><ArticleContinuation article={a}/></ArticleFrame>
 }

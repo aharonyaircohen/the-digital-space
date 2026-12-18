@@ -1,0 +1,7 @@
+# Article title search
+
+The index loads published previews through the existing access boundary and passes only card fields to a client component. The shared card renderer now lives in a client-safe module and remains re-exported from article-pages for existing callers. Titles and selected category are filtered together before server rendering and after input. Input retains typed spaces; matching and the address use the trimmed query.
+
+The q and topic parameters survive reload, category changes and browser history. Typing replaces the current entry; choosing a category pushes an entry. Repeated query keys resolve to the first value, and an unknown category still returns 404. Count changes use a polite atomic status; empty results retain a keyboard reset that returns focus to the labelled search field.
+
+Unit tests cover URL handling, matching, SSR cards and empty intersections/catalogues. Browser regression uses all 29 imported article previews and the actual hydrated search/cards with production styles. It checks multiword typing, category/query/history/reload, empty reset, actual keyboard link navigation, RTL and no overflow at320/390/1280 in light/dark, and axe with zero serious/critical. Set UX3W_SHOTS for390/1280 evidence. Image requests use local fixture responses; no external services or data writes. Live staging and raster review remain separate from this fixture proof. The dedicated workflow runs the browser regression and capped production build.
