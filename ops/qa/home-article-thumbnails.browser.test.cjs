@@ -68,6 +68,13 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/1
         fs.mkdirSync(process.env.HOME_THUMB_SHOTS, {recursive: true})
         await page.screenshot({path: path.join(process.env.HOME_THUMB_SHOTS, `home-thumbnails-${width}-${theme}.png`), fullPage: true})
       }
+      // A homepage with only one published article keeps the same compact layout.
+      await cards.evaluateAll(nodes => nodes.slice(1).forEach(n => n.remove()))
+      const singleImage = await cards.first().locator('img').boundingBox()
+      assert.ok(Math.abs(singleImage.width / singleImage.height - 4 / 3) < 0.02)
+      assert.ok(singleImage.width <= 100 && singleImage.height < 80)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+
     }
   } finally {await browser?.close(); await new Promise(resolve => server.close(resolve))}
 })

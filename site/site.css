@@ -65,3 +65,8 @@
 .site-article-card p{font-size:var(--fs-small);margin-top:var(--s-2)}
 .site-article-card .site-card-content>a{font-size:var(--fs-small);gap:var(--s-2);max-width:100%;overflow-wrap:anywhere}
 @media(min-width:601px) and (max-width:1000px){.site-article-card{flex-direction:column}}
+/* The generic single-card promotion must not enlarge an article thumbnail. */
+.site-card-grid>.site-article-card:only-child{display:flex;flex-direction:row}
+.site-card-grid>.site-article-card:only-child .site-card-photo{aspect-ratio:4/3;min-height:0}
+.site-card-grid>.site-article-card:only-child .site-card-photo img{position:static}
+.site-card-grid>.site-article-card:only-child .site-card-content{padding:0}
