@@ -60,9 +60,9 @@ test('native draft/publish and admin-only writing use the shared access boundary
     assert.equal(c.access.create({req: {user: {role: 'admin'}}}), true)
     assert.equal(c.access.delete(), false)
   }
-  assert.deepEqual(SiteArticles.access.read({req: {}}), {_status: {equals: 'published'}})
+  assert.deepEqual(SiteArticles.access.read({req: {}}), {and: [{_status: {equals: 'published'}}, {archivedAt: {exists: false}}]})
   assert.equal(SiteArticles.versions.drafts, true)
-  assert.equal(SiteArticleMedia.access.read(), true)
+  assert.deepEqual(SiteArticleMedia.access.read({req: {}}), {and: [{archivedAt: {exists: false}}, {unlisted: {not_equals: true}}]})
 })
 test('Hebrew categories do not invalidate the application GraphQL schema', async () => {
   const config = await buildConfig({secret: 'owned-loopback-schema-fixture-0123456789',
@@ -72,11 +72,13 @@ test('Hebrew categories do not invalidate the application GraphQL schema', async
   assert.doesNotThrow(() => assertValidSchema(schema))
   assert.equal(SiteArticles.graphQL, false)
 })
-test('editor updates permanently opt uploads out of immutable seed recovery', () => {
+test('metadata updates preserve immutable seed recovery identity', async () => {
   const hook = SiteArticleMedia.hooks.beforeChange[0]
-  const data = {sourceKey: 'fixture', sourceHash: 'original-hash', filename: 'replacement.png'}
-  assert.equal(hook({data, operation: 'update'}).sourceHash, null)
-  assert.equal(hook({data, operation: 'create'}).sourceHash, 'original-hash')
+  const originalDoc = {id: 42, sourceKey: 'fixture', sourceHash: 'original-hash', filename: 'original.png'}
+  const data = await hook({data: {archiveReason: 'Fixture'}, originalDoc, operation: 'update', req: {payload: {}}})
+  assert.notEqual(data.sourceHash, null)
+  assert.equal(originalDoc.sourceHash, 'original-hash')
+  await assert.rejects(hook({data: {sourceHash: null}, originalDoc, operation: 'update', req: {payload: {}}}), /immutable/)
 })
 test('stable imported media IDs resolve replacement image/PDF URLs without updating article data', async () => {
   const assets = {'./media/source.pdf': 42, './media/source.png': 43}

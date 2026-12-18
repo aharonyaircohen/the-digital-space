@@ -14,7 +14,7 @@ test('catalog display is independent of course publication with safe projection'
  assert.equal(query.depth,0)
  assert.equal(query.pagination,false)
  assert.deepEqual(query.select,{catalog:true})
- assert.deepEqual(query.where,{'catalog.display':{in:['open','comingSoon']}})
+ assert.deepEqual(query.where,{and: [{'catalog.display':{in:['open','comingSoon']}}, {archivedAt: {exists: false}}]})
  assert.equal(entries.length,2)
  assert.deepEqual(entries.map(c=>c.status),['open','upcoming'])
  assert.equal(entries[0].formatLabel,'7 ערבים חיים · אונליין')

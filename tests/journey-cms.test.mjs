@@ -76,7 +76,7 @@ test('journey uses shared admin-only writing and published-only public access; n
   assert.equal(SiteJourneys.access.update({req:{user:{role:'learner'}}}),false)
   assert.equal(SiteJourneys.access.update({req:{user:{role:'admin',disabled:true}}}),false)
   assert.equal(SiteJourneys.access.update({req:{user:{role:'admin',disabled:false}}}),true)
-  assert.deepEqual(SiteJourneys.access.read({req:{user:null}}),{_status:{equals:'published'}})
+  assert.deepEqual(SiteJourneys.access.read({req:{user:null}}),{and:[{_status:{equals:'published'}},{archivedAt:{exists:false}}]})
   assert.equal(SiteJourneys.access.delete(),false)
   const route=readFileSync(new URL('../app/(landing)/courses/masa-banishima/page.tsx',import.meta.url),'utf8')
   assert.match(route,/loadSiteJourney\('masa-banishima'\)/)

@@ -1,10 +1,12 @@
+import {enabledAdmin} from '../cms/admin.ts'
+import {protectContent, publishedContent} from '../cms/lifecycle.ts'
 import {APIError, type Access, type CollectionConfig, type Field, type TextField, type TextareaField} from 'payload'
 import {decodeJourneyCopy, validJourneyCopy} from './journey.ts'
 import {validManualArticle} from '../content/manual-system.ts'
 import {hasForbiddenCopy, sectionTypes, validPagePath, validPublicImage, validSiteLink} from './validation.ts'
 
-export const siteAdmin: Access = ({req}) => req.user?.role === 'admin' && !req.user.disabled
-export const publishedSiteRead: Access = args => siteAdmin(args) ? true : {_status: {equals: 'published'}}
+export const siteAdmin: Access = ({req}) => enabledAdmin(req)
+export const publishedSiteRead: Access = args => siteAdmin(args) ? true : publishedContent
 const access = {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, delete: () => false, readVersions: siteAdmin}
 const text = (name: string, required = false): Field => ({name, type: 'text', required})
 const link = (name: string): TextField => ({name, type: 'text', validate: validSiteLink})
@@ -90,3 +92,5 @@ export const SiteJourneys: CollectionConfig = {
       hooks: {beforeChange: [({value}) => decodeJourneyCopy(value)]}},
   ],
 }
+
+for (const collection of [SitePages, SiteMenus, SiteSystems, SiteJourneys]) protectContent(collection)

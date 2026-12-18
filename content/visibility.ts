@@ -12,6 +12,7 @@ import type { Where } from 'payload'
 export type ContentDescriptor = Readonly<{
   /** Stable kind name (for diagnostics/tests); behavior is driven by fields below. */
   kind: string
+  excludeArchived?: boolean
   /** Payload/logical field name holding publication state. */
   stateField: string
   /** SQL column name holding publication state. */
@@ -42,6 +43,7 @@ export const courseContent: ContentDescriptor = {
 /** Lesson: published/draft state plus optional publishAt schedule. */
 export const lessonContent: ContentDescriptor = {
   kind: 'lesson',
+  excludeArchived: true,
   stateField: 'state',
   stateColumn: 'state',
   publishAtField: 'publishAt',
@@ -111,6 +113,7 @@ export function contentIsVisible(
   at: Date,
   viewer: Viewer,
 ): boolean {
+  if (descriptor.excludeArchived && readField(row, 'archivedAt', 'archived_at')) return false
   const state = readField(row, descriptor.stateField, descriptor.stateColumn)
   if (state === 'draft') return ownsPreview(descriptor, row, viewer)
   if (!isPublishedState(state)) return false
@@ -123,6 +126,11 @@ export function contentIsVisible(
 
 /** Payload Where for publication visibility. Shape is driven by the descriptor. */
 export function visibilityWhere(descriptor: ContentDescriptor, now: Date, viewer: Viewer): Where {
+  const publication = publicationWhere(descriptor, now, viewer)
+  return descriptor.excludeArchived ? {and: [{archivedAt: {exists: false}}, ...publication.and ?? [publication]]} : publication
+}
+
+function publicationWhere(descriptor: ContentDescriptor, now: Date, viewer: Viewer): Where {
   const baseline = baselineWhere(descriptor, now)
   const ids = previewIds(viewer)
   return ids.length ? {or: [baseline, {and: [
@@ -199,7 +207,12 @@ export type VisibilitySqlOptions = Readonly<{
  * The explicit viewer supplies the authoritative preview scope. Baseline contexts
  * never append bindings; learner preview uses the shared query parameter array.
  */
-export function visibilitySql(
+export function visibilitySql(descriptor: ContentDescriptor, options: VisibilitySqlOptions, viewer: Viewer): string {
+  const publication = publicationSql(descriptor, options, viewer)
+  return descriptor.excludeArchived ? `${assertIdent(options.alias, 'alias')}.archived_at IS NULL AND (${publication})` : publication
+}
+
+function publicationSql(
   descriptor: ContentDescriptor,
   options: VisibilitySqlOptions,
   viewer: Viewer,

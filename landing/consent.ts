@@ -14,7 +14,7 @@ export async function recordConsentAndPaymentUrl(fields: ConsentFields, screenin
     overrideAccess: true,
     depth: 0,
     limit: 1,
-    where: {slug: {equals: landingSlug}},
+    where: {and: [{slug: {equals: landingSlug}}, {archivedAt: {exists: false}}, {registrationPaused: {not_equals: true}} ]},
     select: {growPageUrl: true},
   })
   const course = courses.docs[0]

@@ -1,3 +1,5 @@
+import {enabledAdmin} from '../cms/admin.ts'
+import {protectContent} from '../cms/lifecycle.ts'
 import { catalogFields } from '../site/collections'
 import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
@@ -16,7 +18,7 @@ import { consentTimestamp, externalIdKeys, normalizeStudentEmail, studentSources
 import { assertTestLoginEligible, testLoginContext } from '../auth/test-login-guard'
 
 const admin = ({req}: {req: PayloadRequest}) => isAdmin(req)
-const isAdmin = (req: PayloadRequest) => (req.user as {role?: string} | null)?.role === 'admin'
+const isAdmin = enabledAdmin
 
 async function readableCourses(req: PayloadRequest): Promise<(string | number)[]> {
   if (!req.user) return []
@@ -31,7 +33,7 @@ async function readableCourses(req: PayloadRequest): Promise<(string | number)[]
 
 const courseRead: Access = async ({req}) => {
   if (isAdmin(req)) return true
-  if (!req.user) return false
+  if (req.user?.role !== 'learner' || req.user.disabled) return false
   const ids = await readableCourses(req)
   if (!ids.length) return false
   const viewer = await learnerViewer(req.payload.db.pool, req.user.id)
@@ -61,7 +63,7 @@ const mediaRead: Access = async ({req}) => {
   `, parameters)
   const ids = rows.map(row => row.id).filter((id): id is number | string => id !== null && id !== undefined)
   // An enrolled learner with no released attachments should get an empty list, not 403.
-  return {id: {in: ids.length ? ids : [0]}}
+  return {and: [{id: {in: ids.length ? ids : [0]}}, {archivedAt: {exists: false}}, {unlisted: {not_equals: true}}]} as import('payload').Where
 }
 
 export const Users: CollectionConfig = {
@@ -334,3 +336,5 @@ export const Media: CollectionConfig = {
   },
   fields: [{name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true}],
 }
+
+for (const collection of [Courses, Lessons, Media]) protectContent(collection)

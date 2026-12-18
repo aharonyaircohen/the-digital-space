@@ -52,17 +52,17 @@ export const articleDatabaseAdapter = (directory: string): Adapter => () => ({
     if (!safeFilename(file.filename)) throw new Error('Invalid article filename')
     const bytes = file.tempFilePath ? await readFile(file.tempFilePath) : file.buffer
     await (await database(req, true)).execute(sql`INSERT INTO article_media_bytes (filename, bytes)
-      VALUES (${file.filename}, ${bytes}) ON CONFLICT (filename) DO UPDATE SET bytes = EXCLUDED.bytes`)
+      VALUES (${file.filename}, ${bytes}) ON CONFLICT (filename) DO NOTHING`)
   },
-  async handleDelete({req, filename}) {
-    await (await database(req, true)).execute(sql`DELETE FROM article_media_bytes WHERE filename = ${filename}`)
+  async handleDelete() {
+    // Retained immutable bytes: adapter cleanup must never purge history.
   },
   async staticHandler(req, {doc, headers, params: {filename}}) {
     if (!safeFilename(filename)) return new Response(null, {status: 404})
     // Payload omits doc when the read access result is the boolean true.
     doc ??= (await req.payload.find({collection: 'site-article-media', overrideAccess: false, req,
       depth: 0, limit: 1, where: {filename: {equals: filename}}})).docs[0]
-    if (!doc) return new Response(null, {status: 404})
+    if (!doc || ((doc as Record<string, unknown>).archivedAt || (doc as Record<string, unknown>).unlisted)) return new Response(null, {status: 404})
     const record = doc as Record<string, unknown> & {id: number | string}
     const db = await database(req)
     const result = await db.execute(sql`SELECT bytes FROM article_media_bytes WHERE filename = ${filename}`)

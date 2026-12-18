@@ -1,5 +1,5 @@
 import {cloudStoragePlugin} from '@payloadcms/plugin-cloud-storage'
-import {articleDatabaseAdapter} from './article-bytes'
+import {articleDatabaseAdapter} from './article-bytes.ts'
 import type { S3ClientConfig } from '@aws-sdk/client-s3'
 import { s3Storage } from '@payloadcms/storage-s3'
 import type { readMediaStorage } from '../staging/environment'

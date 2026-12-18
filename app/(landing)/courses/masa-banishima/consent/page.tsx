@@ -1,3 +1,4 @@
+import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 /* eslint-disable @next/next/no-img-element */
 import {headers} from 'next/headers'
 import {redirect} from 'next/navigation'
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
   const {error} = await searchParams
   // Read on every request; awaiting searchParams keeps this route dynamic.
-  if (!isRegistrationOpen()) {
+  if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {
     return <>
       <link rel="stylesheet" href={landingAsset('design.css')} />
       <link rel="stylesheet" href={landingAsset('consent.css')} />

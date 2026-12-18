@@ -311,7 +311,7 @@ test('findInterestCourse only returns a course when that course flag is on', asy
   assert.deepEqual(open, {id: 3, slug: 'water', title: 'Water'})
   assert.equal(calls.length, 3)
   assert.equal(calls[2].overrideAccess, true)
-  assert.deepEqual(calls[2].where, {slug: {equals: 'water'}})
+  assert.deepEqual(calls[2].where, {and: [{slug: {equals: 'water'}}, {archivedAt: {exists: false}}, {registrationPaused: {not_equals: true}}]})
 })
 
 test('a valid submit stores evidence with the S8 wording and never writes users, enrollments, emails or events', async () => {

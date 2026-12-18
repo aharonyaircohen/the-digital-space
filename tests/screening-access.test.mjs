@@ -49,7 +49,7 @@ function replaceSpecifier(source, specifier, url) {
 
 async function loadTs(path, replacements) {
   const ts = await import('typescript')
-  let source = read(path)
+  let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
   for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
     fileName: path,

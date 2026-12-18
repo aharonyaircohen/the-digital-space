@@ -138,13 +138,14 @@ function formatViolations(violations) {
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
 
-  {
-    file: 'site/collections.ts',
-    kind: 'payload-state-equals-published',
-    lineIncludes: "export const publishedSiteRead:",
-    lineIncludesAlso: "_status: {equals: 'published'}",
-    reason: 'Public CMS publication owner; independent of learner courses and scheduled lessons.',
-  },
+  {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'export const publishedContent:', reason: 'Shared public editorial lifecycle owner.'},
+  {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'where: {and: [{[collection', reason: 'Write guard: retain published media references.'},
+  {file: 'cms/protections.ts', kind: 'sql-state-published', lineIncludes: 'FOR r IN SELECT cms_document', reason: 'Database media archive reference write guard.'},
+  {file: 'cms/lifecycle.ts', kind: 'js-state-published-compare', lineIncludes: 'const publishing =', reason: 'Publication write invariant; validates unchanged draft references.'},
+  ...["published := d->>", 'old_published :=', "WHEN (b->>"].map(lineIncludes => ({file: 'cms/protections.ts', kind: 'sql-state-published', lineIncludes, reason: 'Transactional lifecycle reference and audit writer; not learner visibility.'})),
+  {file: 'cms/lifecycle.ts', kind: 'js-state-published-compare', lineIncludes: "merged.state ===", reason: 'Publication write invariant for course/lesson references.'},
+  ...["OR d->>", "OR previous->>", "OR b->>"].map(lineIncludes => ({file: 'cms/protections.ts', kind: 'sql-state-published', lineIncludes, reason: 'SQL reference and audit writer state column.'})),
+  {file: 'cms/public-routes.ts', kind: 'js-state-published-compare', lineIncludes: "doc._status !== 'published'", reason: 'Public editorial destination projection; independent of learner release.'},
   // content/visibility.ts — OWNER module (canonical decision forms only).
   {
     file: 'content/visibility.ts',

@@ -46,7 +46,7 @@ export async function findInterestCourse(
     overrideAccess: true,
     depth: 0,
     limit: 1,
-    where: {slug: {equals: normalized}},
+    where: {and: [{slug: {equals: normalized}}, {archivedAt: {exists: false}}, {registrationPaused: {not_equals: true}} ]},
     select: {interestFormOpen: true, title: true, slug: true},
   })
   const course = result.docs[0] as {
@@ -103,7 +103,7 @@ export async function submitInterest(
   const gate = await inTransaction(deps.pool, async db => {
     await lockInterestKeys(db, input.ip, input.email)
     const course = await db.query<CourseGateRow>(
-      'SELECT id FROM courses WHERE slug = $1 AND interest_form_open = true LIMIT 1 FOR SHARE',
+      'SELECT id FROM courses WHERE slug = $1 AND archived_at IS NULL AND registration_paused = false AND interest_form_open = true LIMIT 1 FOR SHARE',
       [input.slug],
     )
     const courseId = course.rows[0]?.id
