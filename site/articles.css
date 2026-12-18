@@ -32,3 +32,6 @@
 .article-body>img,.article-body figure>img{display:block;margin-inline:auto;border-radius:var(--r-md)}
 
 .article-title-ending{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+
+.article-byline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-block:12px 0;font-size:var(--fs-small);line-height:1.6;color:var(--on-night-muted)}
+.article-byline time{display:inline-block}
