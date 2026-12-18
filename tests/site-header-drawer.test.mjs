@@ -68,3 +68,19 @@ test('guest drawer offers existing login and registration routes, preview, and i
     assert.equal(group.querySelectorAll('[tabindex="0"]').length,1)
   }finally{await view.close()}
 })
+
+test('drawer close action keeps its accessible name without a tooltip on focus or hover',async()=>{
+  const view=await setup(false,{})
+  try{
+    const close=view.document.querySelector('#learner-mobile-nav button[aria-label="סגירת תפריט"]')
+    assert.ok(close)
+    assert.equal(close.hasAttribute('title'),false)
+    assert.equal(close.hasAttribute('data-mui-internal-clone-element'),false)
+    close.focus()
+    close.dispatchEvent(new window.MouseEvent('mouseover',{bubbles:true}))
+    await new Promise(resolve=>setTimeout(resolve,200))
+    assert.equal(view.document.querySelector('[role="tooltip"]'),null)
+    close.click()
+    await waitFor(()=>!view.document.getElementById('learner-mobile-nav'))
+  }finally{await view.close()}
+})
