@@ -19,7 +19,7 @@ test('water request payload and optional marketing stay separate in both themes'
     }}]})
   const mod={exports:{}};new Function('module','exports','require',built.outputFiles[0].text)(mod,mod.exports,require)
   const html=await mod.exports.html(),doc=mod.exports.loadSitePage()
-  const css=['app/tokens.css','site/site.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const css=['app/tokens.css','site/site.css', 'site/article-image.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
   const server=http.createServer((req,res)=>{
     const font=/^\/courses\/masa-banishima\/(fonts\/journey-(?:sans|serif)(?:-latin)?\.woff2)$/.exec(req.url)
     if(font){res.setHeader('Content-Type','font/woff2');res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima',font[1])));return}

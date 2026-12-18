@@ -23,7 +23,7 @@ test('uploaded article hero and 11-row RTL table fit desktop/mobile in both them
   const mod = {exports: {}}
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require)
   const [detail, list] = await mod.exports.render([article, {...article, id: 31, sourceId: 5009, title: 'Fallback', hero: null}])
-  const css = ['app/tokens.css', 'site/site.css', 'site/articles.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
+  const css = ['app/tokens.css', 'site/site.css', 'site/article-image.css', 'site/articles.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
   const server = http.createServer((req, res) => {
     if (req.url === '/hero.svg') {
       res.setHeader('content-type', 'image/svg+xml')
@@ -65,6 +65,16 @@ test('uploaded article hero and 11-row RTL table fit desktop/mobile in both them
             const fallbackBox = await fallback.locator('..').boundingBox()
             assert.ok(Math.abs(fallbackBox.width / fallbackBox.height - 1.6) < .01, label)
           } else {
+            const hero = page.locator('.article-image-hero')
+            await hero.locator('img').evaluate(img => img.decode())
+            const frame = await hero.evaluate(el => {
+              const box = el.getBoundingClientRect(), style = getComputedStyle(el)
+              return {ratio: box.width / box.height, display: style.display, overflow: style.overflow, fit: getComputedStyle(el.querySelector('img')).objectFit}
+            })
+            assert.ok(Math.abs(frame.ratio - 16 / 9) < .02, label)
+            assert.equal(frame.display, 'flex', label)
+            assert.equal(frame.overflow, 'hidden', label)
+            assert.equal(frame.fit, 'contain', label)
             const metrics = await page.locator('.article-table-scroll').evaluate(el => ({scroll: el.scrollWidth, client: el.clientWidth, direction: getComputedStyle(el.querySelector('table')).direction, rows: el.querySelectorAll('tr').length, cells: [...el.querySelectorAll('tbody td')].map(c => ({width: c.getBoundingClientRect().width, scroll: c.scrollWidth, client: c.clientWidth, font: parseFloat(getComputedStyle(c).fontSize), label: c.dataset.label, before: getComputedStyle(c, '::before').content, text: c.textContent, display: getComputedStyle(c).display}))}))
             assert.ok(metrics.scroll <= metrics.client, label)
             assert.equal(metrics.direction, 'rtl', label)

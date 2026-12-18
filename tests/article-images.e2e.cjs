@@ -46,11 +46,17 @@ async function main() {
       if(state==='error') await page.getByText('Error',{exact:true}).click()
       if(state==='recovered') await page.getByText('Recover',{exact:true}).click()
       await page.waitForFunction(error=>[...document.querySelectorAll('.article-image')].length===2 && [...document.querySelectorAll('.article-image')].every(e=>error ? e.dataset.imageState==='error' && !e.querySelector('img') : e.querySelector('img')?.naturalWidth>0),state==='error')
-      const measurements=await page.evaluate(()=>({rtl:document.documentElement.dir,theme:document.documentElement.hasAttribute('data-dark')?'dark':'light',overflow:document.documentElement.scrollWidth>innerWidth,frames:[...document.querySelectorAll('.article-image')].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,state:e.dataset.imageState,fit:e.querySelector('img')&&getComputedStyle(e.querySelector('img')).objectFit}})}))
+      const measurements=await page.evaluate(()=>({rtl:document.documentElement.dir,theme:document.documentElement.hasAttribute('data-dark')?'dark':'light',overflow:document.documentElement.scrollWidth>innerWidth,frames:[...document.querySelectorAll('.article-image')].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,state:e.dataset.imageState,display:getComputedStyle(e).display,overflow:getComputedStyle(e).overflow,background:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color,fallback:e.querySelector('svg')?{width:e.querySelector('svg').getBoundingClientRect().width,height:e.querySelector('svg').getBoundingClientRect().height,hidden:e.querySelector('svg').getAttribute('aria-hidden'),stroke:getComputedStyle(e.querySelector('svg')).stroke}:null,fit:e.querySelector('img')&&getComputedStyle(e.querySelector('img')).objectFit}})}))
       assert.equal(measurements.rtl,'rtl');assert.equal(measurements.theme,theme);assert.equal(measurements.overflow,false)
       assert.equal(measurements.frames[0].width,96);assert.equal(measurements.frames[0].height,72)
       assert.ok(Math.abs(measurements.frames[1].width/measurements.frames[1].height-16/9)<0.02)
-      if(state!=='error') assert.equal(measurements.frames[1].fit,'contain')
+      for(const frame of measurements.frames) {
+        assert.equal(frame.display,'flex');assert.equal(frame.overflow,'hidden')
+        assert.notEqual(frame.background,'rgba(0, 0, 0, 0)')
+        if(state==='error') assert.deepEqual(frame.fallback,{width:48,height:48,hidden:'true',stroke:frame.color})
+        else assert.equal(frame.fallback,null)
+      }
+      if(state!=='error') {assert.equal(measurements.frames[0].fit,'cover');assert.equal(measurements.frames[1].fit,'contain')}
       const screenshot=`${width}-${theme}-${state}.png`
       await page.screenshot({path:path.join(output,screenshot),fullPage:true})
       results.push({width,theme,state,status:response.status(),fixture:true,screenshot,...measurements})

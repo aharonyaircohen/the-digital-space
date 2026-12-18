@@ -80,7 +80,7 @@ test(
     )
     const css = [
       'app/tokens.css',
-      'site/site.css',
+      'site/site.css', 'site/article-image.css',
       'public/courses/masa-banishima/design.css',
       'public/courses/masa-banishima/consent.css',
     ]
