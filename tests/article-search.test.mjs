@@ -79,7 +79,7 @@ test('client search renders a labelled input, a polite live count and accessible
     assert.equal(label.textContent, 'חיפוש לפי כותרת')
     assert.equal(label.getAttribute('for'), input.getAttribute('id'))
     const count = window.document.querySelector('.article-search-count')
-    assert.equal(count.textContent.trim(), '2 מאמרים')
+    assert.equal(count.textContent.trim(), 'מאמרים: 2')
     assert.equal(count.getAttribute('role'), 'status')
     assert.equal(count.getAttribute('aria-live'), 'polite')
     assert.equal(window.document.querySelectorAll('.article-search-reset').length, 0)
@@ -91,7 +91,7 @@ test('no results shows the exact reset affordance with a zero count', () => {
   const window = parse(mod.exports.html({articles, topics, initialQuery: 'לא קיים'}))
   try {
     const count = window.document.querySelector('.article-search-count')
-    assert.equal(count.textContent.trim(), '0 מאמרים')
+    assert.equal(count.textContent.trim(), 'מאמרים: 0')
     assert.equal(window.document.querySelector('.article-search input').value, 'לא קיים')
     const reset = window.document.querySelector('.article-search-reset')
     assert.equal(reset.getAttribute('type'), 'button')
@@ -105,7 +105,7 @@ test('SSR filters actual cards by both title and category before hydration', () 
   try {
     assert.equal(window.document.querySelectorAll('.article-list li').length,1)
     assert.equal(window.document.querySelector('.article-list a').getAttribute('href'),'/articles/1001')
-    assert.equal(window.document.querySelector('.article-search-count').textContent,'1 מאמרים')
+    assert.equal(window.document.querySelector('.article-search-count').textContent,'מאמרים: 1')
     for (const link of window.document.querySelectorAll('.article-topics a')) {
       assert.equal(new URL(link.getAttribute('href'),'http://fixture.local').searchParams.get('q'),'פנימי')
     }
@@ -116,7 +116,7 @@ test('empty category intersection and empty published catalogue both have an emp
     const window=parse(mod.exports.html(props))
     try {
       assert.equal(window.document.querySelectorAll('.article-list li').length,0)
-      assert.equal(window.document.querySelector('.article-search-count').textContent,'0 מאמרים')
+      assert.equal(window.document.querySelector('.article-search-count').textContent,'מאמרים: 0')
       assert.equal(window.document.querySelector('.article-search-empty').textContent,'לא נמצאו מאמרים')
     } finally {window.happyDOM.abort()}
   }

@@ -37,7 +37,7 @@ test('title search, category intersection, URL history, keyboard reset and axe i
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin&&r.request().method()==='GET'?r.continue():r.request().resourceType()==='image'?r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#596a58"/></svg>'}):r.abort())
     const input=page.getByRole('searchbox',{name:'חיפוש לפי כותרת'})
     const cards=page.locator('.article-list li')
-    const count=async n=>{await page.waitForFunction(n=>document.querySelectorAll('.article-list li').length===n,n);assert.equal(await page.locator('[role=status]').textContent(),`${n} מאמרים`)}
+    const count=async n=>{await page.waitForFunction(n=>document.querySelectorAll('.article-list li').length===n,n);assert.equal(await page.locator('[role=status]').textContent(),`מאמרים: ${n}`)}
     await page.goto(origin+'/articles')
     await count(29)
     // Real typing must preserve the separating space and match only article titles.

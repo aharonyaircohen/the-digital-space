@@ -49,7 +49,7 @@ export function ArticleSearch({articles, topics, initialQuery = '', initialTopic
         <label htmlFor={inputId}>חיפוש לפי כותרת</label>
         <input ref={inputRef} id={inputId} type="search" value={query} autoComplete="off" onChange={event => update(event.target.value)}/>
       </div>
-      <p className="article-search-count" role="status" aria-live="polite" aria-atomic="true">{filtered.length} מאמרים</p>
+      <p className="article-search-count" role="status" aria-live="polite" aria-atomic="true">מאמרים: {filtered.length}</p>
       {query !== '' && <button type="button" className="article-search-reset" onClick={reset}>ניקוי החיפוש</button>}
       <ArticleCards articles={filtered}/>
       {filtered.length === 0 && <p className="article-search-empty">לא נמצאו מאמרים</p>}
