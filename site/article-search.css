@@ -1,0 +1,8 @@
+.article-search{margin-block:1.5rem 2rem}
+.article-search-field{display:flex;flex-direction:column;gap:.5rem;max-width:32rem}
+.article-search-field label{font-weight:600}
+.article-search-field input{min-height:44px;width:100%;padding:.6rem .75rem;border:1px solid var(--line);border-radius:var(--r-md);background:var(--night-2);color:inherit;font:inherit}
+.article-search-count{margin:1rem 0 .5rem;font-size:var(--fs-small);color:var(--on-night-muted)}
+.article-search-reset{min-height:44px;margin-block:.25rem 1rem;padding-inline:.85rem;border:1px solid var(--line);border-radius:var(--r-md);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.article-search-empty{margin-block:1rem;font-weight:600}
+.article-search-field input:focus-visible,.article-search-reset:focus-visible{outline:2px solid currentColor;outline-offset:2px}
