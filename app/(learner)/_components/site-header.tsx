@@ -103,9 +103,9 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, user = {}
       <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 1}}>
         <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Initial focus belongs on the close action inside this newly opened modal. */}
-        <Tooltip title="סגירת תפריט"><IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
+        <IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0, '&:focus:not(:focus-visible)': {outline: 'none', boxShadow: 'none'}, '&:focus-visible': {outline: '3px solid var(--focus)', outlineOffset: '3px'}}}>
           <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </IconButton></Tooltip>
+        </IconButton>
       </Stack>
       <Box data-drawer-scroll sx={{flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 1, scrollPaddingBlock: '8px'}}>
         {signedIn ? <Stack data-drawer-profile direction="row" sx={{alignItems: 'center', gap: 1.5, p: 1.5, mb: 2, border: '1px solid var(--line-paper)', borderRadius: 'var(--r-md)'}}>
