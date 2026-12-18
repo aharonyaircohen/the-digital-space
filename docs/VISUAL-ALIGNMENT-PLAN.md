@@ -7,107 +7,122 @@ feature branches into `develop`, with independent review; this PR changes docs o
 
 ## Audit result and confidence
 
-On 18 December 2026, the read-only staging matrix covered five requested URLs,
-390×844 and 1280×900, requesting light and dark: **0/20 usable site cells**. Every
-initial document response was HTTP 503 with a Render application-loading title.
-All 20 full-page PNGs show hosting interstitials. They must not be used as approved
-visual baselines, evidence of RTL/theme correctness or evidence of product defects.
-No 502 occurred. The runner implements 60-second waits with three retries for 502;
-requests were serial and page navigations spaced by at least 3.1 seconds, under an
-exclusive PID/job/UUID lock with ownership-checked exit/signal release. No deploy,
-login, form submission, data update or external contact action was performed.
+On 18 December 2026 the read-only staging audit covered `/`, `/articles`,
+`/articles/5008`, `/courses` and `/systems`, at 390×844 and 1280×900 in explicit
+light/dark. The first pass encountered Render HTTP 503 loading documents. A later
+read-only probe succeeded; no deploy or service change was initiated. The final
+matrix rendered **20/20 HTTP 200 website cells**, all RTL and correctly resolved
+light/dark, attesting `x-build-sha: 486e85cd32c89032c07ff6527627dc0022d10c00`.
+The source baseline is the same `develop` commit.
 
-Source inspection uses develop commit `486e85cd32c89032c07ff6527627dc0022d10c00`.
-A separate local browser fixture measures the real production CSS and local fonts,
-with representative markup, at both widths/themes. It does not render real CMS pages,
-the shared MUI shell or article 5008. Source risks and fixture observations below are
-not confirmed live visual defects. A successful staging re-audit must identify the
-actual small 390px gaps before any pixel-changing implementation begins.
+The audit found a real image-delivery failure plus compact-card rhythm and table
+presentation opportunities, detailed below. No page-level horizontal overflow or
+sub-44px visible actionable targets appeared in the matrix. Focused checks on home
+and article 5008 in both widths/themes also found no visible text below 12px or
+undersized effective targets. This does not claim exhaustive accessibility/contrast
+certification, signed-in coverage or a clean product sign-off: the failed image is
+visible audit debt and prevents a fully decoded-image visual acceptance.
+
+All browser work was signed-out and read-only, with fresh contexts, real local/remote
+fonts, lazy-image scrolling and masked screenshots. The final runner allows same-origin
+GET/HEAD and the existing Unsplash image host; mutations and other origins are blocked.
+Image decode errors are recorded and the broken layout is captured instead of hidden.
+Each run acquired `/srv/codex/staging.lock` exclusively with PID/job/UUID and released
+only its matching inode/token in an exit/signal trap. Navigations were ≥3.1 seconds
+apart. No 502 occurred; the runner includes the prescribed 60-second waits and up to
+three retries for 502. No login, submit, playback, external contact or deployment.
 
 Evidence lives outside Git in `/srv/codex/projects/kod-design-spec-work/`:
 
 | Artifact | Meaning |
 | --- | --- |
-| `audit.json`, `audit-status.json`, `audit-run.log` | Failed live cells, HTTP statuses and measured interstitial DOM; no deployed build attestation |
-| `shots/home-390-light.png` and matching route/width/theme names | Staging failure evidence; five routes × two widths × two requested schemes |
-| `source-dom-measurements.json`, `shots/fixture-css-*.png` | Four isolated CSS fixture cells; explicitly not staging screenshots |
-| `css-source-findings.json` | Ten identical light-theme mappings across token and journey styles |
-| `rules-change.diff` | Append-only four-role rule change, outside the application repository |
+| `audit.json`, `audit-status.json`, `audit-run.log` | Final 20 website cells: HTTP, requested/resolved scheme, RTL, build SHA and DOM/CSS measurements |
+| `shots/home-390-light.png` and matching route/width/theme names | Twenty final full-page website captures, including the observed broken-image state |
+| `detail-audit.json`, `detail-status.json`, `shots/detail-*.png` | Eight focused home/article cells: actual HTTP 500 media response, real card insets/margins, table scroll/focus, typography/targets and focused section captures |
+| `shots/nav-390-light.png`, `shots/nav-390-dark.png` | Live mobile navigation captures |
+| `initial-audit.json`, `initial-audit-status.json`, `shots/initial-*.png` | Initial 503 hosting evidence, explicitly not website baselines |
+| `source-dom-measurements.json`, `shots/fixture-css-*.png` | Four isolated production-CSS fixture cells, separately labelled |
+| `css-source-findings.json`, `rules-change.diff` | Recomputed theme duplication; append-only four-role rule change outside the repository |
 
 ## Findings and traceability
 
-| ID | Evidence / observation | Practical implication / confidence |
+| ID | Concrete evidence / observation | Impact and confidence |
 | --- | --- | --- |
-| A0 | All five staging routes return 503 in every requested cell. | Critical evidence blocker. Actual mobile alignment, typography, touch targets, nav, cards and article tables remain unverified. Confirmed hosting response; no website defect inferred. |
-| A1 | `site/site.css`: 20px mobile gutters; `site-section` padding 65px mobile / 100px desktop. Fixture confirms 350px frame at 390px and 1200px at 1280px. `app/tokens.css` declares `--frame:1120px`, `--section-pad:clamp(56px,8vw,104px)`; journey CSS declares frame 1220px; shell uses MUI `lg`. | Multiple layout owners can create cross-page alignment/spacing drift. Preserve current variants pending real screenshot comparison; do not globally substitute token dimensions. Source + fixture confirmed, live mismatch unverified. |
-| A2 | Tokens declare `--header-h:64px` / shrunk 56px, while `SiteHeader` fixes its shared row to 76px. | Potential sticky offset/scroll alignment inconsistency for consumers. Inventory actual uses before retiring legacy roles. Source confirmed; no observed header collision. |
-| A3 | Ten identical `[data-light]` variable assignments appear in `app/tokens.css` and `public/courses/masa-banishima/design.css`. | Duplicate theme authority can diverge; consolidate only with computed-style/cascade parity in both schemes. Source confirmed. |
-| A4 | Native public `.site-button`, journey `.button` and MUI buttons own separate padding/gap/density rules. Current public heights 52px mobile / 54px desktop; journey 52px; shared minimum target 44px. | Shared action semantics need one contract and explicit densities. Preserve approved silhouettes; no current undersized-target defect demonstrated. Source confirmed. |
-| A5 | Home `.site-article-card` has 96×72px 4:3 thumb, 16px inset/gap and a 204px content column in the 390px fixture. Index `.article-preview` is 8:5; fixture preview 316×197.5px. `docs/p2-editorial-layout.md` previously describes homepage previews together with the 8:5 variant. | Narrow title column needs real long-title/CTA/punctuation verification. Codify compact/list variants and correct the ambiguous design authority. Ratios are intentional contracts, not grounds to resize every thumbnail. Source + fixture confirmed; live wrap defect unverified. |
-| A6 | Article table cells have 144px minimum width and local overflow wrapper. Fixture produces 581px table inside 350px region at 390px, without page overflow. `.site-content` uses `overflow:clip`. | Validate local RTL scrolling, keyboard focus and discoverability on article 5008; clipped descendants can evade root overflow tests. Wide table is expected, not a defect. Fixture confirmed; real article content/table interaction unverified. |
-| A7 | Article frame uses 48/80px padding, reading body max 65rem, versus shared 68ch reading role; multiple explicit margins/gaps remain outside the spacing tokens. | Name editorial/marketing contexts and consolidate ownership without silently changing measure or rhythm. Source confirmed; no justification for narrowing the current reading column yet. |
-| A8 | Existing theme doc deliberately keeps paper cards warm in dark mode; `.site-stats` has its own dark remapping. Article/hero/photo palettes differ intentionally. | Prevent false-positive “dark mode fixes” and broad palette replacements. Recheck composited contrast after any migration. Source confirmed; staging colors unverified. |
+| L1 — missing article art | The same-origin `/admin/api/site-article-media/file/aca-kabbalah-5008.png` returns **HTTP 500** in focused home/article captures. `naturalWidth=0`. At 390px it leaves a 96×72px broken thumbnail in the first homepage article card and a 350×197px empty/broken paper hero on article 5008. At 1280px the hero frame is 1200×675px. Present in both themes and widths. | Confirmed live defect. The small missing thumbnail makes the mobile feed look unfinished; the desktop hero creates a much larger empty block. Restore the approved asset/delivery path, not a replacement visual identity. Screens: `home-390-light`, `articles-5008-390-dark`, `articles-5008-1280-light`. |
+| L2 — compact article rhythm | Live home cards at 390px: 350px card, 16px inset/gap, 96×72px thumb, 204px copy column, 20px/24px two-line title. Metadata keeps generic `.site-card p` bottom margin **26px**; action repeats the full title and is **66px** tall with 16px top padding. Total card height **207px**. The first desktop card is also 207px high, with a 238px copy column. | Confirmed geometry and a polish opportunity, not clipped content or a failed target. A small preview carries a disproportionately tall action/metadata stack and repeated text. Give the compact variant its own consistent spacing contract; preserve approved copy and full labels. Screens: `detail-home-articles-390-light`, `detail-home-articles-1280-dark`. |
+| L3 — dense table discovery | Live article 5008 at 390px: **1326px** table inside a **350px** scroll region, with **978px** internal scroll extent (wrapper border explains the difference). First header about 173px, other columns 384px. Region is labelled, focusable and keyboard-scrollable: ArrowLeft changes scrollLeft **0 → −40** while retaining focus. Desktop still has 288px local scroll extent. | Working containment, not page overflow. At mobile only the first column and part of the second are initially visible. Refine the affordance/edge treatment so hidden comparison columns are discoverable; do not shrink Hebrew table copy, stack away semantic relationships or change article text. Screens: `detail-table-390-light`, `detail-table-1280-dark`. |
+| A1 — frame/section ownership | Live public frame is 350px/20px gutters at 390px, 1200px/40px gutters at 1280px. Section padding is 65px/100px. Tokens declare `--frame:1120px`, `--section-pad:clamp(56px,8vw,104px)`; journey frame is 1220px; shell uses MUI `lg`. | Multiple layout authorities are a confirmed source-maintenance issue, not proof every frame should match. Name contextual variants before consolidation; preserve current per-context geometry unless PM approves a measured alignment change. |
+| A2 — legacy header size roles | Source `--header-h:64px` / shrunk 56px versus actual shared 76px header row (77px outer box including border). | Inventory sticky-offset consumers before retiring stale roles. Source risk; no live header overlap observed. |
+| A3 — duplicate theme authority | Ten identical `[data-light]` variable assignments appear in `app/tokens.css` and `public/courses/masa-banishima/design.css`. | Recomputed source duplication. Consolidate only with computed-style/cascade parity in both schemes; retain independent artwork and `.site-stats` dark variant. |
+| A4 — parallel action styles | Native public `.site-button`, journey `.button` and MUI buttons own separate padding/gap/density rules. Current public minimum heights 52px mobile / 54px desktop; journey 52px; shared minimum target 44px. | Unify semantic roles and explicit densities. Preserve approved silhouettes; the audit does not show undersized targets. |
+| A5 — thumbnail variant ambiguity | Home is 4:3 at 96×72px, index preview is 8:5 (316×197.5px at 390px), article hero is 16:9 contain. Existing `docs/p2-editorial-layout.md` previously describes homepage previews alongside the 8:5 variant. | Clarify the authoritative compact/list/hero contracts and share compatible implementation, not one forced ratio. Source and live geometry agree. |
+| A6 — reading rhythm ownership | Article frame uses 48/80px padding and body max 65rem, versus shared 68ch reading role; multiple explicit margins/gaps remain outside spacing tokens. `.site-content` uses overflow clipping. | Name editorial/marketing contexts; consolidate without silently changing measure. Inspect descendant clipping in addition to root scroll width; decorative orbits and local table overflow are intentional. |
 
-## P0 — restore evidence, then fix only confirmed critical 390px polish
+The shared mobile drawer already works: physical-right box x=54.61px, width=335.39px,
+height=844px at 390px; rows are 48px, focus enters the panel, body scrolling locks,
+and Escape returns focus to the trigger in both themes. Preserve this behavior rather
+than inventing a navigation redesign. All final page roots had zero horizontal overflow;
+known offscreen nodes were decorative hero orbits and the contained article table.
 
-**PM / UX + Executing Engineer; Security Manager validates the read-only boundary.**
+## P0 — critical 390px finish and reliable image delivery
 
-1. A0: re-run the five-route matrix when staging responds normally, without initiating
-   a deployment or changing Render settings. Capture build SHA, actual theme/RTL,
-   loaded fonts/images and final route status. If the service remains unavailable,
-   leave the audit blocked and report it; never substitute fixture PNGs for staging.
-2. A1/A2/A5: examine real 390px header/brand/actions, left/right content edges,
-   heading line breaks, metadata/CTA wrapping and section transitions; compare each
-   with its 1280px counterpart in both schemes. Record selector, bounding boxes,
-   computed font/line-height/insets and before screenshot per confirmed defect.
-3. A4/A6: test all effective touch targets (≥44×44px, checkbox label included), visible
-   focus, drawer scroll/focus return, clipping and table scrolling on `/articles/5008`.
-   Separate decorative overflow and local table overflow from cropped content.
-4. Fix confirmed critical defects in small spec-driven PRs: for example a measured
-   cropped label, overlapping action or inaccessible scroll region. Choose the shared
-   component owner, preserve typography/palette/content and add a reproducing
-   unit/E2E regression plus new real before/after captures. These examples are an
-   acceptance checklist, **not findings claimed by this blocked audit**.
+**PM / UX + Executing Engineer; Architect owns the shared solution.**
 
-Exit: 20/20 usable cells; route/status/build/theme assertions pass; no actionable text
-clipped, no unintended page overflow, legible real Hebrew wraps, ≥12px minimum visible
-text and ≥44px effective targets. PM records actual top mobile gaps or explicitly
-records none. A still-blocked route prevents claiming the audit is complete.
+1. L1: diagnose the HTTP 500 public article-media response read-only first. Restore
+   delivery of the already-approved 5008 image; do not replace its identity, bypass
+   access control or modify unrelated/protected media. Keep home and article hero
+   resolution consistent. Add a brand-consistent thumbnail fallback for unavailable
+   image responses while retaining intended aspect ratio and original article art.
+   Any content/data operation outside authorized implementation scope needs its own
+   authorization; this plan is not permission to change staging data.
+2. Add a regression for media-response/decoded-image readiness at both usages, plus
+   missing-image fallback behavior. Verify 390/1280 light/dark screenshots with fonts
+   and images fully decoded. A saved broken-image PNG proves the finding, not success.
+3. Re-run the five-route read-only matrix after the fix; preserve zero page overflow,
+   ≥44px targets, ≥12px minimum text, working drawer and local RTL table scrolling.
+   Hosting failures must be recorded and retried within the bounded audit budget,
+   not misclassified as usable theme cells.
 
-## P1 — consolidate CSS, tokens and component ownership
+Exit: approved asset returns successfully and decodes at both usages in all four
+width/theme combinations; no blank hero/thumbnail or layout jump; CI, regression,
+PM screenshot acceptance and mandatory independent security review pass.
 
-**Architect + Executing Engineer; PM checks pixel preservation.**
+## P1 — component rhythm and CSS/token ownership
+
+**Architect + Executing Engineer; PM checks the same visual identity.**
 
 | Work item | Findings | Implementation / acceptance |
 | --- | --- | --- |
-| Name frame/section/header variants | A1, A2, A7 | Inventory consumers, distinguish public/editorial/journey/MUI frames and sticky offsets, then introduce semantic aliases. Preserve measured per-context widths and heights; remove obsolete roles only after usage checks. |
-| Single theme mapping owner | A3, A8 | Remove duplicated light-shell assignments from journey stylesheet, preserve intentional art/stats exceptions. Compare computed tokens/surfaces and first paint across landing and non-landing roots; existing theme persistence tests pass. |
-| Shared actions and card primitives | A4, A5 | Reuse existing renderer, `ArticleCards`, shared image selection and MUI adapter. Name compact/list/course variants, share compatible state/spacing rules. Avoid one universal card that destroys the existing layouts. Preserve 4:3 / 8:5 / 16:9 semantics. |
-| Editorial/table ownership | A6, A7 | Retain sanitized source, heading rebasing, punctuation protection, local scrolling and original diagrams. Reuse the table wrapper/reading-text rules. Include keyboard RTL, long labels and nested clipped-content checks. |
-| Spacing/type migration | A1, A4, A7 | Move repeated offsets to named semantic roles backed by the existing scale; keep documented optical/contextual exceptions. No blanket “round all values” change. Demonstrate visual equivalence for behavior-neutral refactors. |
+| Compact-card rhythm contract | L2, A5 | Own metadata/action spacing in the compact variant instead of inheriting the generic 26px bottom margin. Compare a scale-aligned inset/gap revision against real 390px long titles. Retain the 96×72 thumb, 20px title, readable full approved action text, ≥44px target and no clipping. Record intended pixel change; do not add another route-specific tail override. |
+| Frame/section/header variants | A1, A2, A6 | Inventory consumers, distinguish public/editorial/journey/MUI frames and sticky offsets, then introduce semantic aliases. Preserve measured per-context widths/heights in a behavior-neutral cleanup; any visible adjustment is an explicit polish item. |
+| Single theme mapping owner | A3 | Remove duplicated light-shell assignments from journey stylesheet, preserve intentional art/stats exceptions. Compare computed tokens/surfaces and first paint across landing and non-landing roots; existing persistence/parity tests pass. |
+| Shared actions and card primitives | A4, A5 | Extend renderer, `ArticleCards`, shared image selection and MUI adapter. Name compact/list/course variants and share compatible state/spacing rules. Avoid one universal card; preserve 4:3 / 8:5 / 16:9 semantics. |
+| Editorial/table ownership | L3, A6 | Retain sanitized source, rebased headings, punctuation protection, labelled focusable scroll wrapper and original diagrams. Reuse shared reading rules; include keyboard RTL, long labels and descendant-clipping checks. |
+| Spacing migration | L2, A1, A4, A6 | Move repeated offsets to semantic roles backed by the existing scale, with documented optical/contextual exceptions. No blanket “round all values” change. Demonstrate visual equivalence for behavior-neutral refactors. |
 
-Exit: one canonical color/theme source, documented layout/component variants, no new
-per-route patch layers, no accidental visual changes, relevant tests and PR CI green,
-real 390/1280 light/dark RTL verification and independent security review CLEAN.
+Exit: one canonical color/theme source, documented layout/component variants, compact
+card rhythm accepted at 390/1280, no patch layers or accidental visual changes, relevant
+unit/E2E and CI green, real RTL light/dark captures and independent security CLEAN.
 
 ## P2 — fine polish after foundations are stable
 
 **PM / UX owns the small-detail backlog; Architect prevents drift.**
 
-- A1/A5/A7: use the recovered live audit to tune optical alignment, caption/meta
-  baselines, title-to-body rhythm and card/action spacing only where a screenshot
-  shows a concrete inconsistency. Preserve approved hero composition and readable
-  article measure; do not shorten the hero merely because it exceeds one viewport.
-- A5/A6: refine thumbnail crop consistency and table-scroll discoverability without
-  changing scientific figures, source text or essential reading order. Reuse approved
-  labels; any new Hebrew copy needs its separate authorization.
-- A4/A8: reconcile hover/focus/reduced-motion details across native/MUI surfaces,
-  verify paper and photo contrast in both schemes, and check empty/filtered states
-  on local fixtures before safe staging reads. Inventory footer contacts without clicks.
+- L3: test a subtle existing-palette overflow affordance/edge treatment and focus state
+  for the table's 978px mobile scroll extent. Preserve current semantic region, native
+  table and working ArrowLeft behavior. Reuse approved labels; no new Hebrew copy
+  is authorized here. Do not treat the wide table as broken page overflow.
+- L2/A5/A6: tune caption/meta baselines, title-to-body rhythm and card/action alignment
+  only where a measured before/after shows improvement. Keep the 60px mobile marketing
+  hero role distinct from the 32px editorial h1; preserve hero composition and reading
+  measure rather than shrinking either to imitate another template.
+- A4/A3: reconcile hover/focus/reduced-motion details across native/MUI surfaces;
+  verify paper/photo contrast in both schemes and local empty/filtered fixtures.
+  Preserve existing drawer geometry/focus and inventory footer contacts without clicks.
 
-Exit: every polish item has a measured before/after, spec reference, PM acceptance,
+Exit: each small polish item has a measured before/after, spec reference, PM acceptance,
 relevant regressions, real capture matrix and no identity/content/behavior regression.
-Do not treat this list as approval for a wider redesign.
+This list is not approval for a wider redesign.
 
 ## Delivery and gates
 

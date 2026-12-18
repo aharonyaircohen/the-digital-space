@@ -12,22 +12,30 @@ interaction and maintainable implementation. It does not mean replacing the bran
 
 ## Evidence and limits
 
-The signed-out staging audit requested `/`, `/articles`, `/articles/5008`, `/courses`
-and `/systems`, at 390×844 and 1280×900, requesting light and dark in fresh contexts.
-All 20 initial document responses were **HTTP 503**, titled **Render - Application
-loading**. These are hosting interstitials, not website screenshots. They provide no
-valid evidence of deployed RTL, theme rendering, typography, wrapping or touch targets.
-There was no 502 response to exercise the prescribed 60-second retry path.
+The signed-out staging audit covered `/`, `/articles`, `/articles/5008`, `/courses`
+and `/systems`, at 390×844 and 1280×900, in explicit light and dark fresh contexts.
+After an initial HTTP 503 hosting-loading pass, staging recovered without intervention.
+The final matrix rendered **20/20 HTTP 200 website cells**, all `dir=rtl`, with resolved
+scheme matching the requested scheme and `x-build-sha` matching the source baseline.
+No page-level horizontal overflow or sub-44px visible actionable targets were measured.
+This is an audit, not a clean product visual sign-off: article 5008's image request
+returns HTTP 500, affecting its hero and the homepage thumbnail in both schemes/widths.
+Image readiness failures are recorded rather than hidden or treated as successful decode.
 
-Evidence is retained in the job folder `/srv/codex/projects/kod-design-spec-work/`:
-`audit.json`, `audit-status.json`, `audit-run.log`, and `shots/<route>-<width>-<theme>.png`.
-The latter document the failed staging cells only. `source-dom-measurements.json` and
-`shots/fixture-css-*.png` are a separate isolated production-CSS fixture, not a deployed
-page or a claim that CMS content was rendered. The fixture loads real local fonts and
-production styles with representative markup; it verifies numerical contracts below.
-No visual defect in the live site is asserted without successful page evidence.
-The staged build SHA could not be established; the source baseline is not an attested
-deployment baseline. The live audit remains an explicit release blocker.
+Evidence is retained in `/srv/codex/projects/kod-design-spec-work/`: `audit.json`,
+`audit-status.json`, `audit-run.log`, and `shots/<route>-<width>-<theme>.png` contain the
+final live matrix. `detail-audit.json` adds actual media-response statuses, card rhythm,
+RTL table keyboard scrolling, minimum text/target checks and drawer focus/geometry;
+`shots/detail-*.png` shows the relevant live sections. `shots/nav-390-*.png` contains
+mobile drawers. `initial-audit.json`, `initial-audit-status.json`, `initial-audit-run.log`
+and `shots/initial-*.png` retain the first failed hosting pass and are not baselines.
+
+`source-dom-measurements.json` and `shots/fixture-css-*.png` separately measure an
+isolated production-CSS fixture with local fonts and representative markup. They are
+not deployed pages. Live media/spacing findings and source-only architecture risks
+are distinguished in [VISUAL-ALIGNMENT-PLAN.md](VISUAL-ALIGNMENT-PLAN.md). The audit
+captures current behavior, including defects; it does not approve pixel changes or
+replace independent PM visual acceptance of a future implementation.
 
 Existing specialized documents explain behavior and history. This document is the
 single design authority; retain their compatible behavior, tests and security rules.
@@ -141,8 +149,8 @@ point, not a mandate to replace every offset in a single large change.
 | Cards / grids | Usual 24px gap; catalog desktop 32px, mobile 24px |
 | Card insets | General mobile 24px; compact home article 16px; catalog mobile 24px |
 
-The isolated CSS fixture measured these gutters and section/frame paddings in both
-schemes. It did not render the real shell or CMS page. The 1120px token, 1200px public
+The live matrix and isolated CSS fixture measured these public gutters and section/
+frame paddings in both schemes. The fixture itself did not render the real shell or CMS page. The 1120px token, 1200px public
 wrapper, 1220px legacy marketing frame and MUI `lg` container represent source drift
 or intentional contexts requiring an ownership decision. Name explicit frame variants
 before consolidation; preserve current per-context geometry until a measured polish
@@ -167,10 +175,10 @@ composition. Extend the existing components before adding another implementation
 | Mobile navigation / `SiteHeader` Drawer | Physical right-side RTL drawer, `min(86vw,360px)` width, `100dvh`; at 390px width is 335.4px. 48px wrapping rows, 44px close button, current-page state and grouped links. Trap focus; Escape/backdrop close; return focus; lock body scroll without shifting header. Dismiss on route/query or desktop transition. 250ms motion, zero for reduced motion. |
 | Hero / `SectionView` in `site/renderer.tsx` | Preserve photograph, shade, copy hierarchy and actions. Current minimum heights: 710px mobile / 720px desktop; mobile copy padding 65/75px, desktop 85/90px. Treat these as audit candidates, not an instruction to shrink the hero. All text/CTAs must fit intrinsically without credit overlap; mobile actions stack in the existing style. |
 | General cards / shared renderer | Token surface/border/radius, consistent inset and bottom action alignment. Whole cards are not new nested interactive targets. Keep single-card promotion as a named variant; do not enlarge compact article thumbs through generic selectors. |
-| Home article cards / renderer compact variant | Existing 96×72px (4:3) thumb, 16px inset and gap, `--fs-h3` title. At 390px the fixture yields a 204px content column. Preserve readable wrapping and punctuation with long real titles. At 601–1000px the current variant stacks; verify boundary behavior before refactoring. |
+| Home article cards / renderer compact variant | Existing 96×72px (4:3) thumb, 16px inset and gap, `--fs-h3` title. At 390px the fixture yields a 204px content column. Live cards are 207px high: the metadata inherits a 26px bottom margin, and the repeated-title action takes 66px. Polish this density at the compact variant owner while preserving readable wrapping, approved labels and punctuation. At 601–1000px the current variant stacks; verify boundary behavior before refactoring. |
 | Article listing / `ArticleCards` | Existing 8:5 preview, cover fit, muted photography, 16px inner radius and 24px outer card radius. 16px inset, 20px title with 1.5 line-height, wrapping metadata. Shared topic-image selection, stable link semantics. This is intentionally distinct from the compact home 4:3 thumbnail. |
-| Article hero / `ArticleBody` | 16:9 paper frame, contain fit and 12–24px inset; preserve full scientific figures and original color. Do not apply cover crop or desaturation to body diagrams. Resolve live public assets through the existing renderer. |
-| Tables / article renderer + `.article-table-scroll` | Native table semantics, scoped scroll region, logical-start headers, top-aligned cells, consistent 13.6px/16px cell padding and token borders. Current cell minimum 144px; horizontal scrolling belongs to the wrapper. Label/focus the scroll region using existing approved copy, preserve RTL keyboard usability and an understandable scroll affordance. Fixture: 581px table inside 350px wrapper at 390px; no page overflow. This is expected containment, not a live defect. |
+| Article hero / `ArticleBody` | 16:9 paper frame, contain fit and 12–24px inset; preserve full scientific figures and original color. Do not apply cover crop or desaturation to body diagrams. Resolve live public assets through the existing renderer. Treat the observed HTTP 500 image response as a P0 delivery defect; restore the approved image, with a robust brand-consistent fallback for unavailable thumbnails, without changing protected-media access. |
+| Tables / article renderer + `.article-table-scroll` | Native table semantics, scoped scroll region, logical-start headers, top-aligned cells, consistent 13.6px/16px cell padding and token borders. Current cell minimum 144px; horizontal scrolling belongs to the wrapper. Label/focus the scroll region using existing approved copy, preserve RTL keyboard usability and an understandable scroll affordance. Fixture: 581px table inside 350px wrapper at 390px; no page overflow. Live article 5008 has a 1326px table in a 350px region, with 978px internal scroll extent (288px desktop). ArrowLeft moved scrollLeft from 0 to −40 with region focus retained. Preserve this working containment while making discoverability clearer; page overflow is not the defect. |
 | Forms / existing signup and article search | Visible associated labels; inherit correct surface/ink; text inputs ≥16px font and ≥44px target; signup fields currently 52px high. Single mobile column, contextual help/errors associated to fields, stable status space. Checkbox label is the effective ≥44px hit area; native glyph size alone is not a failure. Never submit real forms during visual QA. |
 | Buttons / native `.site-button`, journey `.button`, MUI adapter | Shared semantic intent and tokens, with existing contextual density (public 52px mobile / 54px desktop; journey 52px). Minimum effective target 44×44px; full labels wrap, icon spacing remains clear. Use link for navigation and button for action. Preserve loading, disabled, hover and keyboard-focus states. Consolidation must retain contrast on both shell and paper. |
 | Empty/error states / `ArticleSearch`, not-found components | Preserve existing approved copy, search reset/recovery action and semantic status. Reuse typography, border, surface and spacing roles; no invented Hebrew or placeholder content. Test empty/filtered/long-query states on a local fixture. |
