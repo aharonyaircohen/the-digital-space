@@ -1,3 +1,4 @@
+import {protectContent, publicMedia} from '../cms/lifecycle.ts'
 import type {CollectionConfig, Payload} from 'payload'
 import {siteAdmin, publishedSiteRead} from './collections.ts'
 import {mediaDirectory} from '../staging/environment.ts'
@@ -10,12 +11,9 @@ export function validArticleSourceId(value: unknown) {
 }
 export const SiteArticleMedia: CollectionConfig = {
   slug: 'site-article-media', admin: {useAsTitle: 'sourceKey'},
-  access: {read: () => true, create: siteAdmin, update: siteAdmin, delete: () => false},
-  // An edited upload becomes editor-owned, including replacement file bytes.
-  // Never recover it from the immutable seed after an ephemeral-disk restart.
-  hooks: {beforeChange: [({data, operation}) => operation === 'update' ? {...data, sourceHash: null} : data]},
+  access: {read: args => siteAdmin(args) ? true : publicMedia, create: siteAdmin, update: siteAdmin, delete: () => false},
   upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
-    modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); return headers}},
+    modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); headers.set('Cache-Control', 'no-store'); return headers}},
   fields: [{name: 'sourceKey', type: 'text', unique: true, required: true},
     {name: 'sourceHash', type: 'text', admin: {readOnly: true}}],
 }
@@ -92,3 +90,5 @@ export async function readArticles(payload: Pick<Payload, 'find'>, topic?: strin
   return (await payload.find({collection: 'site-articles', overrideAccess: false, draft: false, depth: 1,
     ...(limit ? {limit} : {pagination: false}), sort: ['-publishedAt', '-sourceId'], ...(topic ? {where: {topic: {equals: topic}}} : {})})).docs
 }
+
+for (const collection of [SiteArticles, SiteArticleMedia]) protectContent(collection)

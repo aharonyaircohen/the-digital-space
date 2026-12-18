@@ -4,7 +4,7 @@ import type {Payload} from 'payload'
 // public metadata only. Display explicitly publishes catalog copy, never lessons.
 export async function readCatalogEntries(payload: Pick<Payload, 'find'>) {
   const result = await payload.find({collection: 'courses', overrideAccess: true, depth: 0, pagination: false,
-    where: {'catalog.display': {in: ['open', 'comingSoon']}},
+    where: {and: [{'catalog.display': {in: ['open', 'comingSoon']}}, {archivedAt: {exists: false}}]},
     select: {catalog: true}, sort: 'id'})
   return result.docs.flatMap(course => {
     const c = course.catalog

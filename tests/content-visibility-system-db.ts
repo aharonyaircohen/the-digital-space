@@ -297,7 +297,7 @@ try {
   const client = await realPool.connect()
   try {
     await client.query('BEGIN')
-    await client.query('CREATE TEMP TABLE _kodvis_clock_probe (state text, publish_at timestamptz) ON COMMIT DROP')
+    await client.query('CREATE TEMP TABLE _kodvis_clock_probe (state text, publish_at timestamptz, archived_at timestamptz) ON COMMIT DROP')
     await client.query("INSERT INTO _kodvis_clock_probe(state, publish_at) VALUES ('published', clock_timestamp() + interval '300 milliseconds')")
     await delay(600)
     const { rows: nowRows } = await client.query(`SELECT (${nowSql}) AS released FROM _kodvis_clock_probe l`)

@@ -1,3 +1,4 @@
+import * as cmsLifecycle from './20261218_160000_cms_lifecycle'
 import * as articleBytes from './20261218_120000_article_bytes'
 import * as migration_20261216_120553_articles from './20261216_120553_articles';
 import * as journeyCopy from './20261215_220000_journey_copy'
@@ -206,4 +207,5 @@ export const migrations = [
   {up: journeyCopy.up, down: journeyCopy.down, name: '20261215_220000_journey_copy'},
   {up: migration_20261216_120553_articles.up, down: migration_20261216_120553_articles.down, name: '20261216_120553_articles'},
   {up: articleBytes.up, down: articleBytes.down, name: '20261218_120000_article_bytes'},
+  {up: cmsLifecycle.up, down: cmsLifecycle.down, name: '20261218_160000_cms_lifecycle'},
 ];

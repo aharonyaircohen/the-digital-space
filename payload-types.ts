@@ -192,6 +192,9 @@ export interface SiteArticle {
     title?: string | null;
     description?: string | null;
   };
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -204,6 +207,10 @@ export interface SiteArticleMedia {
   id: number;
   sourceKey: string;
   sourceHash?: string | null;
+  unlisted?: boolean | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
   prefix?: string | null;
   _objectKey?: string | null;
   updatedAt: string;
@@ -217,126 +224,6 @@ export interface SiteArticleMedia {
   height?: number | null;
   focalX?: number | null;
   focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-pages".
- */
-export interface SitePage {
-  id: number;
-  title: string;
-  path: string;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
-  sections: {
-    type: 'hero' | 'cards' | 'steps' | 'stats' | 'faq' | 'cta' | 'richText';
-    anchor?: string | null;
-    eyebrow?: string | null;
-    title: string;
-    body?: string | null;
-    image?: string | null;
-    imageAlt?: string | null;
-    imageCredit?: string | null;
-    primaryLabel?: string | null;
-    primaryHref?: string | null;
-    secondaryLabel?: string | null;
-    secondaryHref?: string | null;
-    note?: string | null;
-    entries?:
-      | {
-          title: string;
-          body?: string | null;
-          href?: string | null;
-          linkLabel?: string | null;
-          image?: string | null;
-          imageAlt?: string | null;
-          imageCredit?: string | null;
-          icon?: string | null;
-          before?: number | null;
-          after?: number | null;
-          id?: string | null;
-        }[]
-      | null;
-    signup?: {
-      enabled?: boolean | null;
-      topic?: ('space' | 'water') | null;
-      nameLabel?: string | null;
-      emailLabel?: string | null;
-      consentLabel?: string | null;
-      submitLabel?: string | null;
-      successMessage?: string | null;
-      errorMessage?: string | null;
-    };
-    id?: string | null;
-  }[];
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-menus".
- */
-export interface SiteMenu {
-  id: number;
-  title: string;
-  key: string;
-  links: {
-    label: string;
-    href: string;
-    id?: string | null;
-  }[];
-  footerTitle?: string | null;
-  footerText?: string | null;
-  copyright?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-systems".
- */
-export interface SiteSystem {
-  id: number;
-  title: string;
-  slug: string;
-  description?: string | null;
-  article?: string | null;
-  image?: string | null;
-  imageAlt?: string | null;
-  href?: string | null;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-journeys".
- */
-export interface SiteJourney {
-  id: number;
-  slug: 'masa-banishima';
-  copy:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -392,6 +279,138 @@ export interface User {
     | null;
   password?: string | null;
   collection: 'users';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-pages".
+ */
+export interface SitePage {
+  id: number;
+  title: string;
+  path: string;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  sections: {
+    type: 'hero' | 'cards' | 'steps' | 'stats' | 'faq' | 'cta' | 'richText';
+    anchor?: string | null;
+    eyebrow?: string | null;
+    title: string;
+    body?: string | null;
+    image?: string | null;
+    imageAlt?: string | null;
+    imageCredit?: string | null;
+    primaryLabel?: string | null;
+    primaryHref?: string | null;
+    secondaryLabel?: string | null;
+    secondaryHref?: string | null;
+    note?: string | null;
+    entries?:
+      | {
+          title: string;
+          body?: string | null;
+          href?: string | null;
+          linkLabel?: string | null;
+          image?: string | null;
+          imageAlt?: string | null;
+          imageCredit?: string | null;
+          icon?: string | null;
+          before?: number | null;
+          after?: number | null;
+          id?: string | null;
+        }[]
+      | null;
+    signup?: {
+      enabled?: boolean | null;
+      topic?: ('space' | 'water') | null;
+      nameLabel?: string | null;
+      emailLabel?: string | null;
+      consentLabel?: string | null;
+      submitLabel?: string | null;
+      successMessage?: string | null;
+      errorMessage?: string | null;
+    };
+    id?: string | null;
+  }[];
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-menus".
+ */
+export interface SiteMenu {
+  id: number;
+  title: string;
+  key: string;
+  links: {
+    label: string;
+    href: string;
+    id?: string | null;
+  }[];
+  footerTitle?: string | null;
+  footerText?: string | null;
+  copyright?: string | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-systems".
+ */
+export interface SiteSystem {
+  id: number;
+  title: string;
+  slug: string;
+  description?: string | null;
+  article?: string | null;
+  image?: string | null;
+  imageAlt?: string | null;
+  href?: string | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys".
+ */
+export interface SiteJourney {
+  id: number;
+  slug: 'masa-banishima';
+  copy:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -471,6 +490,10 @@ export interface Course {
   growPageUrl?: string | null;
   growExpectedSum?: number | null;
   growPageId?: string | null;
+  registrationPaused?: boolean | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -521,6 +544,9 @@ export interface Lesson {
    * קובץ עזר אופציונלי לקורס טקסט בלבד.
    */
   attachment?: (number | null) | Media;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -531,6 +557,10 @@ export interface Lesson {
 export interface Media {
   id: number;
   course: number | Course;
+  unlisted?: boolean | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
   prefix?: string | null;
   _objectKey?: string | null;
   updatedAt: string;
@@ -1151,6 +1181,9 @@ export interface SiteArticlesSelect<T extends boolean = true> {
         title?: T;
         description?: T;
       };
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1162,6 +1195,10 @@ export interface SiteArticlesSelect<T extends boolean = true> {
 export interface SiteArticleMediaSelect<T extends boolean = true> {
   sourceKey?: T;
   sourceHash?: T;
+  unlisted?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   prefix?: T;
   _objectKey?: T;
   updatedAt?: T;
@@ -1235,6 +1272,9 @@ export interface SitePagesSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1256,6 +1296,9 @@ export interface SiteMenusSelect<T extends boolean = true> {
   footerTitle?: T;
   footerText?: T;
   copyright?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1279,6 +1322,9 @@ export interface SiteSystemsSelect<T extends boolean = true> {
         description?: T;
         image?: T;
       };
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1290,6 +1336,9 @@ export interface SiteSystemsSelect<T extends boolean = true> {
 export interface SiteJourneysSelect<T extends boolean = true> {
   slug?: T;
   copy?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1384,6 +1433,10 @@ export interface CoursesSelect<T extends boolean = true> {
   growPageUrl?: T;
   growExpectedSum?: T;
   growPageId?: T;
+  registrationPaused?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1401,6 +1454,9 @@ export interface LessonsSelect<T extends boolean = true> {
   durationSeconds?: T;
   body?: T;
   attachment?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1423,6 +1479,10 @@ export interface EnrollmentsSelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   course?: T;
+  unlisted?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
   prefix?: T;
   _objectKey?: T;
   updatedAt?: T;

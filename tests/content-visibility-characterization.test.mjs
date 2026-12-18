@@ -102,6 +102,7 @@ test('learnerReleasedWhere: emitted Where shape and storable timestamp states', 
   // Pin the emitted Where shape (the contract collection access relies on).
   assert.deepEqual(lessonWhere, {
     and: [
+      {archivedAt: {exists: false}},
       { state: { equals: 'published' } },
       { or: [
         { publishAt: { exists: false } },
@@ -168,6 +169,6 @@ test('learnerReleasedWhere: emitted Where shape and storable timestamp states', 
 test('visibilitySql released lesson contract (central builder, now() clock)', () => {
   assert.equal(
     visibilitySql(lessonContent, { alias: 'l', clock: 'now()', parameters: [] }, systemViewer),
-    `l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now())`,
+    `l.archived_at IS NULL AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now()))`,
   )
 })

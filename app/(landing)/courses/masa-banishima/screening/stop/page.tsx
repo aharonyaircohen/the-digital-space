@@ -1,3 +1,4 @@
+import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
 import type {Metadata} from 'next'
 import {redirect} from 'next/navigation'
 import {coursePageHref, helpEmail, helpMailto} from '../../../../../(learner)/_components/auth-notices'
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 }
 
 export default async function ScreeningStopPage() {
-  if (!isRegistrationOpen()) redirect(landingPath)
+  if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) redirect(landingPath)
   if (!isScreeningEnabled()) redirect(landingPath)
 
   const config = readScreeningConfig()

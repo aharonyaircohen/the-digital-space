@@ -75,7 +75,7 @@ export async function redeemFullDiscountCoupon(
       }
 
       const course = await db.query<{id: number}>(
-        'SELECT id FROM courses WHERE slug=$1 LIMIT 1 FOR SHARE',
+        'SELECT id FROM courses WHERE slug=$1 AND archived_at IS NULL AND registration_paused = false LIMIT 1 FOR SHARE',
         [landingSlug],
       )
       const courseId = course.rows[0]?.id

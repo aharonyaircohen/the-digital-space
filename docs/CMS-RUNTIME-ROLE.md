@@ -1,0 +1,69 @@
+# Phase 1 database operational prerequisite
+
+Migrations and runtime need separate database principals. This change does not
+alter deployment secrets, provision live roles, or authorize a rollout. Existing
+staging/production runtime privileges remain unverified. A separately authorized
+staging rollout must establish the following before starting the application.
+
+Run migrations through the separately privileged migration connection/process.
+The migration owner owns content tables, byte retention, audit tables and trigger
+functions. The runtime principal must not be a superuser, CREATEROLE, CREATEDB,
+replication or BYPASSRLS role, own database/schema/tables/functions, belong to an
+owner/elevated role (including NOINHERIT memberships), or have schema CREATE or
+TRUNCATE capability. Do not give runtime the migration credential or owner role.
+The existing deployment migration process must receive the privileged connection
+separately; this PR does not configure that infrastructure. The insert-if-missing
+seed process must then use the restricted runtime connection: its ordinary
+Payload initialization intentionally rejects the privileged owner connection.
+The current combined deployment script/secret setup is not a verified rollout
+configuration for this new role boundary.
+
+Grant runtime CONNECT, schema USAGE, required sequence USAGE, and ordinary
+application table SELECT/INSERT/UPDATE/DELETE as needed. Exclude
+cms_lifecycle_audit from all direct write grants, and article_media_bytes from
+UPDATE/DELETE/TRUNCATE. Byte INSERT and SELECT remain available for retained
+uploads and legacy backfill. Audit INSERT is solely through the owner-owned
+SECURITY DEFINER trigger with a fixed search_path. Do not expose the audit table
+as a Payload collection. Audit stores SHA-256 row hashes and restricted lifecycle
+state, not public content/PII snapshots. Every SQL writer produces actor evidence;
+Payload writes pin the admin ID transactionally, SQL-only writes record the
+session database principal. Event UUIDs identify individual operations.
+
+Non-local application startup fails closed via assertRestrictedRuntime if these
+capabilities or required guards are unsafe/missing. The application does not
+repair grants at startup. ENABLE ALWAYS cannot prevent an owner from disabling a
+trigger; separation of ownership and runtime is the relevant security boundary.
+Internal Payload versions remain prunable and are not lifecycle audit evidence.
+The additive migration has a no-op down; rollback switches readers, retaining
+objects and evidence.
+
+All reference/publication/archive writes take one transaction advisory lock.
+The SQL reference predicate covers persisted hero/attachment relationships,
+article assets JSON and serialized body/URLs/catalog image fields, plus page
+sections and entries folded into page documents. The application uses the same
+reference representations before saving, while SQL is authoritative for ordering.
+Matching filenames within serialized content is intentionally conservative and
+can reject an archive when a filename appears in prose. This favors retention.
+Restored objects remain unlisted until a deliberate published-reference write;
+SQL changes their listing state in the same transaction. Private R2 delivery
+must continue through Payload access checks, with no public bucket or CDN bypass.
+Previously cached/public provider objects and bucket expiration settings require
+separate authorized rollout evidence; no bucket/config changes are made here.
+
+Run tests/cms-lifecycle.integration.ts then tests/cms-corrective.integration.ts
+against an owned disposable database only (the scripts enforce loopback database
+identity and task TMPDIR). Corrective tests create a dedicated restricted runtime
+role, verify DML/DDL denial and unchanged bytes, and never probe live data.
+Parent-owned docs/CMS-PHASE1-QA.md and ops/qa runners cover the separate browser
+acceptance step. Pixel inspection belongs to Kody/Chief after kod-cms-p1-stg.
+
+The disposable `tests/google-db-proof.mjs` harness follows this boundary too:
+owner connections migrate/bootstrap and run backup restoration; independently
+created restricted roles run the application proofs. It verifies owner rejection
+and runtime acceptance before each migrated proof database is used. Email-copy
+failure-injection triggers use a separate owner pool only for fixture DDL, gated
+to the same loopback proof database; endpoint operations keep the runtime pool.
+No deployed grants or application startup checks are relaxed by this setup.
+Historical preview down/up checks now run on `preview_migration_proof`, which
+asserts no response rows exist. Runtime preview tests retain both skipped and
+answered evidence with separate learners instead of deleting a response.

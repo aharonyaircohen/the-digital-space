@@ -1,6 +1,5 @@
+import { copySyntheticDiskMedia, findSyntheticMedia, isSyntheticFilename } from './synthetic-media'
 // Shared with disposable local integration tests. The hosted entry retains its own Render gate.
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import { S3Client } from '@aws-sdk/client-s3'
 import { createLocalReq, type Payload } from 'payload'
 import { appEnvironment, readMediaStorage } from './environment'
@@ -44,18 +43,15 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
     course ??= await payload.create({req, collection: 'courses', data: {
       title, state: 'draft', format: 'document', description: 'תוכן סינתטי לבדיקת מערכת בלבד. לא תוכן קורס אמיתי.',
     }})
-    if (storage.kind === 'disk') await mkdir(mediaDir, {recursive: true, mode: 0o700})
-    let media = (await payload.find({req, collection: 'media', where: {and: [
-      {filename: {equals: filename}}, {course: {equals: course.id}},
-    ]}, limit: 1})).docs[0]
+    let media = await findSyntheticMedia(payload, course.id, filename, req)
     if (media) {
       if (storage.kind === 'disk') {
-        await writeFile(path.join(mediaDir, filename), syntheticPdf, {mode: 0o600})
+        await copySyntheticDiskMedia(mediaDir, media.filename!, syntheticPdf)
       } else {
         const client = new S3Client(r2ClientConfig(storage))
         try {
           await copyMediaObject(client, {
-            bucket: storage.bucket, key: filename, size: syntheticPdf.length, contentType: 'application/pdf',
+            bucket: storage.bucket, key: media.filename!, size: syntheticPdf.length, contentType: 'application/pdf',
           }, syntheticPdf)
         } finally {
           client.destroy()
@@ -65,7 +61,7 @@ export async function bootstrapSyntheticCourses(payload: Payload, learnerId: num
       media = await payload.create({req, collection: 'media', data: {course: course.id},
         file: {name: filename, data: syntheticPdf, size: syntheticPdf.length, mimetype: 'application/pdf'},
       })
-      if (media.filename !== filename) throw new Error('Unexpected synthetic fixture filename')
+      if (!isSyntheticFilename(media.filename, filename)) throw new Error('Unexpected synthetic fixture filename')
     }
     for (const [position, lessonTitle, body] of [
       [10, 'פתיחת הפרק', 'טקסט בדיקה סינתטי לשיעור הראשון.'],

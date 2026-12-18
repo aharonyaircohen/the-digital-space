@@ -100,6 +100,7 @@ test('visibilityWhere: lesson shape is preserved exactly and evaluates storable 
 
   assert.deepEqual(where, {
     and: [
+      {archivedAt: {exists: false}},
       { state: { equals: 'published' } },
       { or: [
         { publishAt: { exists: false } },
@@ -142,17 +143,17 @@ test('visibilitySql: released form matches existing strings and clock variants',
   // Exact released lesson now() SQL contract (same string as legacy releasedToLearnersSql).
   assert.equal(
     visibilitySql(lessonContent, { alias: 'l', clock: 'now()', parameters: [] }, viewer),
-    "l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now())",
+    "l.archived_at IS NULL AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now()))",
   )
   // clock_timestamp() variant (used by email worker SQL).
   assert.equal(
     visibilitySql(lessonContent, { alias: 'l', clock: 'clock_timestamp()', parameters: [] }, viewer),
-    "l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock_timestamp())",
+    "l.archived_at IS NULL AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock_timestamp()))",
   )
   // CTE clock.t variant (used by progress snapshot).
   assert.equal(
     visibilitySql(lessonContent, { alias: 'l', clock: { cte: 'clock', column: 't' }, parameters: [] }, viewer),
-    "l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock.t)",
+    "l.archived_at IS NULL AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= clock.t))",
   )
   // Default clock is now().
   assert.equal(
@@ -167,13 +168,13 @@ test('visibilitySql: three forms from one canonical rule', () => {
   const released = visibilitySql(lessonContent, { alias: 'future', clock: { cte: 'clock', column: 't' }, form: 'released', parameters: [] }, viewer)
   const scheduled = visibilitySql(lessonContent, { alias: 'future', clock: { cte: 'clock', column: 't' }, form: 'scheduled', parameters: [] }, viewer)
 
-  assert.equal(stateOnly, "future.state = 'published'")
-  assert.equal(released, "future.state = 'published' AND (future.publish_at IS NULL OR future.publish_at <= clock.t)")
-  assert.equal(scheduled, "future.state = 'published' AND future.publish_at IS NOT NULL AND future.publish_at > clock.t")
+  assert.equal(stateOnly, "future.archived_at IS NULL AND (future.state = 'published')")
+  assert.equal(released, "future.archived_at IS NULL AND (future.state = 'published' AND (future.publish_at IS NULL OR future.publish_at <= clock.t))")
+  assert.equal(scheduled, "future.archived_at IS NULL AND (future.state = 'published' AND future.publish_at IS NOT NULL AND future.publish_at > clock.t)")
 
   // Same canonical state expression is the prefix of every form.
   for (const fragment of [stateOnly, released, scheduled]) {
-    assert.ok(fragment.startsWith(stateOnly), `expected "${fragment}" to start with canonical state predicate`)
+    assert.ok(fragment.startsWith("future.archived_at IS NULL AND (future.state = 'published'"), `expected "${fragment}" to start with canonical state predicate`)
   }
 })
 
@@ -226,7 +227,7 @@ test('visibilitySql: shared bind-values array is required, untouched, and output
   const parameters = [42, 'keep-me', { nested: true }]
 
   const lessonSql = visibilitySql(lessonContent, { alias: 'l', clock: 'now()', parameters }, viewer)
-  assert.equal(lessonSql, "l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now())")
+  assert.equal(lessonSql, "l.archived_at IS NULL AND (l.state = 'published' AND (l.publish_at IS NULL OR l.publish_at <= now()))")
 
   const courseSql = visibilitySql(courseContent, { alias: 'c', form: 'released', parameters }, viewer)
   assert.equal(courseSql, "c.state = 'published'")
@@ -275,6 +276,7 @@ test('databaseNow preserves query-time clock behavior', async () => {
 test('third content kind can be added by descriptor only (no switch)', () => {
   const article = {
     kind: 'article',
+    excludeArchived: true,
     stateField: 'state',
     stateColumn: 'state',
     publishAtField: 'publishAt',
@@ -289,6 +291,6 @@ test('third content kind can be added by descriptor only (no switch)', () => {
   assert.deepEqual(visibilityWhere(article, AT, viewer), visibilityWhere(lessonContent, AT, viewer))
   assert.equal(
     visibilitySql(article, { alias: 'a', clock: 'now()', parameters: [] }, viewer),
-    "a.state = 'published' AND (a.publish_at IS NULL OR a.publish_at <= now())",
+    "a.archived_at IS NULL AND (a.state = 'published' AND (a.publish_at IS NULL OR a.publish_at <= now()))",
   )
 })

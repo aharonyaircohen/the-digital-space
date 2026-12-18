@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
+import { copySyntheticDiskMedia, findSyntheticMedia, isSyntheticFilename } from './synthetic-media'
 import { S3Client } from '@aws-sdk/client-s3'
 import type { Payload } from 'payload'
 import { inTransaction } from '../database/transaction'
@@ -33,20 +32,18 @@ export async function seedPilotFixture(payload: Payload) {
       slug, title, format:'document', state:'draft', surveyEnabled:true,
       description:'תוכן בדיקה בלבד, ללא מידע אמיתי.',
     }})
-    let media = (await payload.find({collection:'media', where:{filename:{equals:filename}}, depth:0, limit:1})).docs[0]
-    if (media && media.course !== course.id) throw new Error('Pilot media filename is already in use')
+    let media = await findSyntheticMedia(payload, course.id, filename)
     const storage = readMediaStorage()
     if (!media) {
       media = await payload.create({collection:'media', data:{course:course.id},
         file:{name:filename, data:syntheticPdf, size:syntheticPdf.length, mimetype:'application/pdf'}})
-      if (media.filename !== filename) throw new Error('Pilot media filename is already in use')
+      if (!isSyntheticFilename(media.filename, filename)) throw new Error('Pilot media identity is already in use')
     } else if (storage.kind === 'disk') {
-      await mkdir(storage.directory,{recursive:true,mode:0o700})
-      await writeFile(path.join(storage.directory,filename),syntheticPdf,{mode:0o600})
+      await copySyntheticDiskMedia(storage.directory, media.filename!, syntheticPdf)
     } else {
       const client = new S3Client(r2ClientConfig(storage))
       try {
-        await copyMediaObject(client, {bucket:storage.bucket,key:filename,size:syntheticPdf.length,contentType:'application/pdf'},syntheticPdf)
+        await copyMediaObject(client, {bucket:storage.bucket,key:media.filename!,size:syntheticPdf.length,contentType:'application/pdf'},syntheticPdf)
       } finally { client.destroy() }
     }
     for (const [position, lesson] of [[10,'שיעור היכרות לפיילוט'],[20,'שיעור תרגול לפיילוט']] as const) {
@@ -61,6 +58,6 @@ export async function seedPilotFixture(payload: Payload) {
       await enrollStudent(payload.db.pool, {email:`pilot-learner-${n}@example.invalid`, name:`לומד פיילוט ${n}`,
         courseIds:[course.id],source:'manual'})
     }
-    return {courseId:course.id, mediaPath:'/api/media/file/' + encodeURIComponent(filename)}
+    return {courseId:course.id, mediaPath:'/api/media/file/' + encodeURIComponent(media.filename!)}
   })
 }

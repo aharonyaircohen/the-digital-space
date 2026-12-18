@@ -1,3 +1,4 @@
+import {publicPathIsVisible} from '../cms/public-routes'
 import {homeContentPath, courseOverviewPath} from '../site/home'
 import {readArticles} from '../site/articles'
 import type {MetadataRoute} from 'next'
@@ -19,5 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const path = '/articles/' + article.sourceId
     paths.set(path, {url: new URL(path, siteOrigin()).href, lastModified: article.updatedAt})
   }
-  return [...paths.values()]
+  const entries = [...paths.entries()]
+  const visible = await Promise.all(entries.map(([path]) => publicPathIsVisible(payload, path)))
+  return entries.filter((_, index) => visible[index]).map(([, entry]) => entry)
 }

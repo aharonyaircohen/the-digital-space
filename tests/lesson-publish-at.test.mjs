@@ -32,6 +32,7 @@ test('drafts stay hidden even when publishAt is in the past', () => {
 test('learner access predicate uses the supplied database clock', () => {
   assert.deepEqual(learnerReleasedWhere(at), {
     and: [
+      {archivedAt: {exists: false}},
       { state: { equals: 'published' } },
       { or: [
         { publishAt: { exists: false } },

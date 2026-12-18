@@ -1,9 +1,10 @@
+import {publicPathIsVisible} from '../../../cms/public-routes'
 import {isSignedInLearner} from '../../../site/learning-area'
 import {systemViewer} from '../../../content/visibility'
 import {headers} from 'next/headers'
 import {learnerPrivatePreviewEnabled} from './preview-config'
 import type {ComponentProps, ReactNode} from 'react'
-import {loadCatalogEntries, loadSiteMenu} from '../../../site/data'
+import {loadCatalogEntries, loadSiteMenu, sitePayload} from '../../../site/data'
 import {loadLearnerNav, readLearnerAuth} from './learner-data'
 import {SiteHeader} from './site-header'
 import {SiteFooter} from './site-footer'
@@ -21,7 +22,7 @@ export async function SiteShell({children}: {children: ReactNode}) {
     {href: '/courses', label: 'קורסים'},
     ...links.filter(link => !['/courses', '/courses/masa-banishima'].includes(link.href)),
     ...catalog.filter(entry => entry.href.split('#')[0] !== '/courses/masa-banishima').map(entry => ({href: entry.href.split('#')[0], label: entry.title})),
-    {href: '/courses/masa-banishima', label: 'מסע בנשימה'},
+    ...(await publicPathIsVisible(await sitePayload(), '/courses/masa-banishima') ? [{href: '/courses/masa-banishima', label: 'מסע בנשימה'}] : []),
     {href: '/learn', label: 'הקורסים שלי'},
     {href: accountPageHref, label: accountNavLabel},
     ...(learner?.courses.map(course => ({href: `/learn/${course.id}`, label: course.title})) ?? []),

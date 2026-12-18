@@ -74,9 +74,18 @@ try {
 
   await payload.update({collection: 'users', id: actor.id, data: {disabled: true}})
   assert.equal(await run(first.id, 'undo'), null)
-  await payload.delete({collection: 'lessons', id: second.id})
-  assert.equal((await db.query('SELECT 1 FROM lesson_progress WHERE lesson_id=$1', [second.id])).rowCount, 0)
-  console.log('PASS PostgreSQL progress access, concurrent completion, once-ever events across undo and new publishing, and cascade cleanup.')
+  const retainedProgress = (await db.query('SELECT * FROM lesson_progress WHERE lesson_id=$1', [second.id])).rows
+  const retainedEvents = await events()
+  await assert.rejects(payload.delete({collection: 'lessons', id: second.id}), /Retained content/)
+  await assert.rejects(db.query('DELETE FROM lessons WHERE id=$1', [second.id]), /Retained content/)
+  const admin = (await payload.find({collection:'users',where:{and:[{role:{equals:'admin'}},{disabled:{not_equals:true}}]},limit:1})).docs[0]
+  assert.ok(admin)
+  const archived = await payload.update({collection: 'lessons', id: second.id, user:admin, overrideAccess:false, data: {archivedAt:new Date().toISOString()}})
+  assert.equal(archived.state,'draft')
+  assert.deepEqual((await db.query('SELECT * FROM lesson_progress WHERE lesson_id=$1', [second.id])).rows, retainedProgress)
+  assert.deepEqual(await events(), retainedEvents)
+  assert.ok((await payload.findByID({collection:'lessons',id:second.id})).archivedAt)
+  console.log('PASS PostgreSQL progress access, concurrent completion, once-ever events across undo/new publishing, delete denial and lossless lesson archive.')
 } finally {
   await payload.destroy()
 }

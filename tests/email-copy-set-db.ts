@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import pg from 'pg'
 import { getPayload } from 'payload'
 import config from '../payload.config'
 import { copyCourseEmailsConfirm, copyCourseEmailsPreview } from '../emails/endpoints'
@@ -6,6 +7,14 @@ import { copyCourseEmailsConfirm, copyCourseEmailsPreview } from '../emails/endp
 // Synthetic courses and templates only. No learners, no addresses and no sends.
 const payload = await getPayload({config})
 const db = payload.db.pool
+// Failure-injection DDL is fixture maintenance; endpoint DML remains restricted.
+const ownerURL = process.env.PROOF_OWNER_DATABASE_URL && new URL(process.env.PROOF_OWNER_DATABASE_URL)
+const runtimeURL = new URL(process.env.DATABASE_URL!)
+if (ownerURL && (ownerURL.hostname !== '127.0.0.1' || ownerURL.pathname !== '/google_learner_proof' ||
+    ownerURL.hostname !== runtimeURL.hostname || ownerURL.port !== runtimeURL.port || ownerURL.pathname !== runtimeURL.pathname)) {
+  throw new Error('Failure injection requires the owned loopback proof database')
+}
+const ddl = ownerURL ? new pg.Pool({connectionString:ownerURL.href}) : db
 const origin = 'https://test.example.invalid'
 const admin = {id: 1, role: 'admin', disabled: false}
 
@@ -321,22 +330,22 @@ try {
   const rollbackBody = {sourceCourseId: String(rollbackSource.id), targetCourseId: String(rollbackTarget.id), shiftDays: 0}
   const rollbackPlan = await previewJson(rollbackBody)
   assert.equal(rollbackPlan.created.length, 2)
-  await db.query(`CREATE OR REPLACE FUNCTION s7_fail_second_insert() RETURNS trigger AS $$
+  await ddl.query(`CREATE OR REPLACE FUNCTION s7_fail_second_insert() RETURNS trigger AS $$
 BEGIN
   IF NEW.course_id = ${Number(rollbackTarget.id)} AND NEW.key = 'b-second' THEN
     RAISE EXCEPTION 'synthetic second insert failure';
   END IF;
   RETURN NEW;
 END $$ LANGUAGE plpgsql`)
-  await db.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
-  await db.query('CREATE TRIGGER s7_fail_second_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_fail_second_insert()')
+  await ddl.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
+  await ddl.query('CREATE TRIGGER s7_fail_second_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_fail_second_insert()')
   try {
     await assert.rejects(confirmPlan(rollbackBody, rollbackPlan), (error: unknown) =>
       /synthetic second insert failure/.test(errorChain(error)))
     assert.equal((await emailsFor(rollbackTarget.id)).length, 0)
   } finally {
-    await db.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
-    await db.query('DROP FUNCTION IF EXISTS s7_fail_second_insert()')
+    await ddl.query('DROP TRIGGER IF EXISTS s7_fail_second_insert ON course_emails')
+    await ddl.query('DROP FUNCTION IF EXISTS s7_fail_second_insert()')
   }
 
   // Two simultaneous confirms with one digest: the loser becomes a clean skip,
@@ -374,15 +383,15 @@ END $$ LANGUAGE plpgsql`)
   const blocker = await db.connect()
   let triggerInstalled = false
   try {
-    await db.query(`CREATE OR REPLACE FUNCTION s7_hold_first_insert() RETURNS trigger AS $$
+    await ddl.query(`CREATE OR REPLACE FUNCTION s7_hold_first_insert() RETURNS trigger AS $$
 BEGIN
   IF NEW.course_id = ${Number(midTarget.id)} AND NEW.key = 'aaa-blocked' THEN
     PERFORM pg_advisory_xact_lock(${lockId});
   END IF;
   RETURN NEW;
 END $$ LANGUAGE plpgsql`)
-    await db.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
-    await db.query('CREATE TRIGGER s7_hold_first_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_hold_first_insert()')
+    await ddl.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
+    await ddl.query('CREATE TRIGGER s7_hold_first_insert BEFORE INSERT ON course_emails FOR EACH ROW EXECUTE FUNCTION s7_hold_first_insert()')
     triggerInstalled = true
     await blocker.query('SELECT pg_advisory_lock($1)', [lockId])
     const pending = assert.rejects(confirmPlan(midBody, midPlan), (error: unknown) => {
@@ -418,8 +427,8 @@ END $$ LANGUAGE plpgsql`)
     assert.equal(await sendsFor(midSource.id, midTarget.id), 0)
   } finally {
     if (triggerInstalled) {
-      await db.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
-      await db.query('DROP FUNCTION IF EXISTS s7_hold_first_insert()')
+      await ddl.query('DROP TRIGGER IF EXISTS s7_hold_first_insert ON course_emails')
+      await ddl.query('DROP FUNCTION IF EXISTS s7_hold_first_insert()')
     }
     await blocker.query('SELECT pg_advisory_unlock($1)', [lockId])
     blocker.release()
@@ -436,5 +445,6 @@ END $$ LANGUAGE plpgsql`)
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   console.log('PASS email set copy: transactional drafts only, idempotent replay, partial-conflict rejection, stale-plan rejection, DST-safe shifts, body markers, skipped keys, preview without writes and admin/origin checks.')
 } finally {
+  if (ddl !== db) await ddl.end()
   await payload.destroy()
 }
