@@ -58,7 +58,7 @@
 
 /* Home article previews stay compact, including when articles share a cover. */
 .site-article-card{display:flex;flex-direction:row;align-items:flex-start;gap:var(--s-4);padding:var(--s-4);min-width:0}
-.site-article-card .site-card-photo{flex:0 0 96px;width:96px;aspect-ratio:4/3;overflow:hidden;border-radius:var(--r-sm);background:var(--paper-2)}
+.site-article-card .site-card-photo{flex:none;width:96px;aspect-ratio:4/3;overflow:hidden;border-radius:var(--r-sm);background:var(--paper-2)}
 .site-article-card .site-card-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 .site-article-card .site-card-content{padding:0;min-width:0;overflow-wrap:anywhere;flex:1}
 .site-article-card h3{font-size:var(--fs-h3)}

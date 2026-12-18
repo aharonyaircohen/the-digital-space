@@ -1109,6 +1109,6 @@ This read-only runner renders the real journey and CMS section components with a
 This isolated runner renders the real home ContentPage with CMS fixtures and the
 production CSS. It checks populated hero media, absent/unresolved hero fallback,
 repeated fallback images, compact 4:3 geometry, RTL placement, article links, and
-horizontal overflow at 390/1280 in light/dark. All requests are local or fulfilled
+horizontal overflow at 390/768/1280 in light/dark. All requests are local or fulfilled
 with deterministic image fixtures; no database, email, or staging writes occur.
-Set `HOME_THUMB_SHOTS` to save four screenshots. PR checks run the same case.
+Set `HOME_THUMB_SHOTS` to save six screenshots. PR checks run the same case.

@@ -6,7 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
 
-test('home articles render hero and repeated fallback thumbnails in RTL at 390/1280, light/dark', {timeout: 90000}, async () => {
+test('home articles render hero and repeated fallback thumbnails in RTL at 390/768/1280, light/dark', {timeout: 90000}, async () => {
   const root = path.resolve(__dirname, '../..')
   const built = await require('esbuild').build({absWorkingDir: root,
     stdin: {contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ContentPage} from './site/renderer';export async function html(){return renderToStaticMarkup(await ContentPage({path:'/'}))}`, resolveDir: root, loader: 'tsx'},
@@ -41,7 +41,7 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/1
       if (new URL(r.request().url()).hostname === 'images.unsplash.com') return r.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#7e9c85"/></svg>'})
       return new URL(r.request().url()).origin === origin && r.request().method() === 'GET' ? r.continue() : r.abort()
     })
-    for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
+    for (const width of [390, 768, 1280]) for (const theme of ['light', 'dark']) {
       await page.setViewportSize({width, height: 900})
       await page.goto(origin)
       await page.evaluate(t => document.documentElement.setAttribute('data-' + t, ''), theme)
@@ -60,7 +60,8 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/1
         const box = await image.boundingBox(), title = await card.locator('h3').boundingBox()
         assert.ok(Math.abs(box.width / box.height - 4 / 3) < 0.02)
         assert.ok(box.width <= 100 && box.width >= 80)
-        assert.ok(box.x >= title.x + title.width, 'thumbnail sits to the right of title in RTL')
+        if (width === 768) assert.ok(box.y + box.height <= title.y, 'tablet thumbnail sits above title')
+        else assert.ok(box.x >= title.x + title.width, 'thumbnail sits to the right of title in RTL')
         assert.ok(title.width > 80)
         assert.ok(await card.locator('a').getAttribute('href'))
       }
