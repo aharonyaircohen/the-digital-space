@@ -1102,6 +1102,10 @@ This read-only runner renders the real journey and CMS section components with a
 
 `NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/learner-not-found.browser.test.cjs` renders the actual learner `not-found.tsx` boundary selected by catch-all misses such as `/nope-xyz`. It checks the existing learner wording, branded wayfinding, primary gold home action, 12px text, 44px targets and overflow at 320/390/1280 in both themes. Only the await-free PortalFrame async declaration is made synchronous in this loopback fixture, preserving its MUI markup alongside the real theme and header; no auth or data calls run. `P3_SHOTS` saves 390/1280 captures. CI runs this alongside the shared header P3 checks; the global 404 component alone does not cover catch-all misses.
 
+### Article hero 404 + hydration regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/article-hero-404.browser.test.cjs` server-renders the real `ArticleImage` hero, then hydrates it in a loopback fixture whose image URL returns a real HTTP 404. It asserts the server markup still contains the `<img>`, that hydration replaces it with the existing decorative brand motif (no new copy), and that the 16:9 paper frame, RTL, theme and zero horizontal overflow survive at 390/1280 in light/dark. Only same-origin GETs are allowed; off-origin and write requests are aborted, and no staging, CMS or mail service is contacted. Set `P0_HERO_SHOTS` to save the four full-page screenshots.
+
 ## Home article thumbnails
 
 `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/home-article-thumbnails.browser.test.cjs`
