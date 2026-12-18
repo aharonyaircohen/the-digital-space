@@ -12,7 +12,8 @@ concurrency:
 jobs:
   typecheck-and-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    # Two HTTP smoke environments, migrated DB proofs and lifecycle checks exceed eight minutes cold.
+    timeout-minutes: 12
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
