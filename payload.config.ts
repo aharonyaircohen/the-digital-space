@@ -1,3 +1,4 @@
+import {articleBytes} from './storage/article-bytes'
 import {SiteArticles, SiteArticleMedia} from './site/articles'
 import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
 import { he } from '@payloadcms/translations/languages/he'
@@ -96,6 +97,7 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
+      schema.tables.article_media_bytes = articleBytes
       extendTable({
         table: schema.tables.users,
         extraConfig: table => ({

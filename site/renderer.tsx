@@ -1,3 +1,5 @@
+import {ArticleImage} from './article-image'
+import './article-image.css'
 /* eslint-disable @next/next/no-img-element */
 import type {CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
@@ -74,7 +76,7 @@ export function SectionRenderer({section: s, path, notice, first = false, reques
     <div className="site-wrap">
       <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} key={e.id || i}>
-        {e.image && <div className="site-card-photo"><img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
+        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content">{s.note !== 'source:articles' && <div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>}
           <h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href}>{e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}

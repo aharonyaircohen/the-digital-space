@@ -1,10 +1,11 @@
+import {ArticleImage} from './article-image'
+import './article-image.css'
 import Link from 'next/link'
 import {ArticleByline} from './article-byline'
 import {ArticleTitle} from './article-title'
 import {articleCardData} from './article-card-data'
 import {ArticleSearch} from './article-search'
 import type {SearchParams} from './article-search-state'
-/* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
 import type {SiteArticle} from '../payload-types'
 import {sitePayload} from './data'
@@ -43,7 +44,7 @@ export async function ArticleBody({article}: {article: SiteArticle}) {
       <h1 id="article-title"><ArticleTitle title={article.title}/></h1>
       <ArticleByline updatedAt={article.updatedAt}/>
     </header>
-    {heroURL(article) && <img className="article-hero" src={heroURL(article)} alt="" width="1200" height="700"/>}
+    {heroURL(article) && <ArticleImage src={heroURL(article)!} variant="hero"/>}
     <div className="article-body" dangerouslySetInnerHTML={{__html: articleHTML(article.body, assets)}}/>
   </article>
 }
