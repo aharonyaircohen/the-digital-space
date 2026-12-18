@@ -139,6 +139,10 @@ try {
   const {POST:consentPOST}=await import('../app/(landing)/courses/masa-banishima/consent/submit/route.ts')
   const {POST:screeningPOST}=await import('../app/(landing)/courses/masa-banishima/screening/submit/route.ts')
   const existingLegacy=(await payload.find({collection:'courses',where:{slug:{equals:'masa-banishima'}},limit:1})).docs[0]
+  if (!existingLegacy) {
+    assert.equal(await legacyCheckoutIsActive(), true, 'Missing legacy configuration preserves marketing and form rendering')
+    assert.equal((await recordConsentAndPaymentUrl({firstName:'Fixture',lastName:'Learner',email:`missing-${stamp}@example.test`,phone:null,scholarshipCode:null,marketingOptIn:false})).ok, false, 'Missing course cannot produce a payment URL')
+  }
   const legacy=existingLegacy ?? await payload.create({collection:'courses',user,data:{title:'Fixture',slug:'masa-banishima',format:'document',state:'draft'}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{archivedAt:null}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{registrationPaused:false}})
