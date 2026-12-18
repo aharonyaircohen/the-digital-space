@@ -6,7 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
 
-test('all 29 articles stay within the page; mobile tables scroll locally with readable cells', {timeout: 120000}, async () => {
+test('all 29 articles stay within the page; four-column tables fit and complex tables scroll locally', {timeout: 120000}, async () => {
   const root = path.resolve(__dirname, '../..')
   const {articleSource} = await import('../../site/articles-source.ts')
   const {articleHTML} = await import('../../site/articles.ts')
@@ -47,15 +47,15 @@ test('all 29 articles stay within the page; mobile tables scroll locally with re
       tableCount += count
       for (const width of [320,390,1280]) for (const theme of ['light','dark']) {
         await page.setViewportSize({width,height:900})
-        await page.evaluate(theme => document.documentElement.dataset.theme = theme,theme)
+        await page.evaluate(theme => {document.documentElement.removeAttribute('data-' + (theme === 'light' ? 'dark' : 'light'));document.documentElement.setAttribute('data-' + theme, '')},theme)
         const state = await page.evaluate(() => ({
           width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth,
           body: document.querySelector('.article-body').getBoundingClientRect().width,
           bodyScroll: document.querySelector('.article-body').scrollWidth,
           tables: [...document.querySelectorAll('table')].map(t => ({
-            parent: t.parentElement.className, client: t.parentElement.clientWidth, scroll: t.parentElement.scrollWidth,
+            fit: t.classList.contains('article-table-fit'), parent: t.parentElement.className, client: t.parentElement.clientWidth, scroll: t.parentElement.scrollWidth,
             width: t.getBoundingClientRect().width,
-            cells: [...t.querySelectorAll('td,th')].map(c => ({width:c.getBoundingClientRect().width, wrap:getComputedStyle(c).overflowWrap})),
+            cells: [...t.querySelectorAll('tbody td,tbody th')].map(c => ({width:c.getBoundingClientRect().width, wrap:getComputedStyle(c).overflowWrap})),
           })),
         }))
         const label = `${post.post.wordpress_id} ${width} ${theme}`
@@ -64,7 +64,10 @@ test('all 29 articles stay within the page; mobile tables scroll locally with re
         for (const t of state.tables) {
           assert.equal(t.parent,'article-table-scroll',label)
           assert.ok(t.client <= state.body + 1,label)
-          assert.ok(t.cells.every(c => c.width >= 143 && c.wrap === 'normal'),'readable cells ' + label)
+          if (t.fit) {
+            assert.ok(t.scroll <= t.client, 'four-column fit ' + label)
+            assert.ok(t.cells.every(c => c.width >= (width <= 600 ? t.client - 2 : 143) && c.wrap === 'anywhere'), 'readable responsive cells ' + label)
+          } else assert.ok(t.cells.every(c => c.width >= 143 && c.wrap === 'normal'), 'readable complex cells ' + label)
           if (t.width > t.client + 1) assert.ok(t.scroll > t.client,'local overflow ' + label)
         }
         if (count && process.env.ARTICLE_TABLE_SHOTS && [390,1280].includes(width)) {
@@ -81,7 +84,7 @@ test('all 29 articles stay within the page; mobile tables scroll locally with re
     await page.keyboard.press('ArrowLeft')
     await page.waitForFunction(() => Math.abs(document.querySelector('.article-table-scroll').scrollLeft) > 0)
     assert.equal(await page.evaluate(() => scrollX),0)
-    console.log(`PASS 29 articles × 3 widths × 2 themes; ${tableCount} tables; keyboard scrolling; build meta`)
+    console.log(`PASS 29 articles × 3 widths × 2 themes; ${tableCount} tables; responsive fit; build meta`)
     await page.close()
   } finally {await browser.close();await new Promise(resolve => server.close(resolve))}
 })

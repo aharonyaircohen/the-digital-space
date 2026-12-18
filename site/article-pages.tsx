@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import {ArticleByline} from './article-byline'
 import {ArticleTitle} from './article-title'
+import {articleCardData} from './article-card-data'
 import {ArticleSearch} from './article-search'
 import type {SearchParams} from './article-search-state'
 /* eslint-disable @next/next/no-img-element */
@@ -23,7 +24,7 @@ export async function ArticleFrame({children}: {children: ReactNode}) {
 export async function ArticleList({topic, q = '', params}: {topic?: string; q?: string; params?: SearchParams}) {
   if (topic && !articleTopics.includes(topic as typeof articleTopics[number])) notFound()
   const articles = await readArticles(await sitePayload())
-  const previews = articles.map(({id, sourceId, title, topic, publishedAt}) => ({id, sourceId, title, topic, publishedAt}))
+  const previews = articles.map(articleCardData)
   return <ArticleFrame>
     <h1>מאמרים</h1>
     <ArticleSearch key={JSON.stringify([topic, q])} articles={previews} topics={articleTopics} initialQuery={q} initialTopic={topic} params={params}/>

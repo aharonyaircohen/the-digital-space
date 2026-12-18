@@ -2,6 +2,7 @@ import type {CollectionConfig, Payload} from 'payload'
 import {siteAdmin, publishedSiteRead} from './collections.ts'
 import {mediaDirectory} from '../staging/environment.ts'
 import sanitize from 'sanitize-html'
+import {responsiveArticleTables} from './article-tables.ts'
 
 export const articleTopics = ['מים', 'תודעה', 'תזונה', 'בריאות'] as const
 export function validArticleSourceId(value: unknown) {
@@ -69,7 +70,7 @@ export function articleHTML(body: string, assets: Record<string, string> = {}) {
   })
   // Wrap only sanitized table tags; source bytes and all text stay untouched.
   // The article heading labels each keyboard-scrollable region without new copy.
-  return html.replace(/<table\b/g, '<div class="article-table-scroll" role="region" aria-labelledby="article-title" tabindex="0"><table')
+  return responsiveArticleTables(html).replace(/<table\b/g, '<div class="article-table-scroll" role="region" aria-labelledby="article-title" tabindex="0"><table')
     .replace(/<\/table>/g, '</table></div>')
 }
 export function articleDescription(body: string) {
