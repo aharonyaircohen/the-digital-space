@@ -1,3 +1,4 @@
+import * as articleBytes from './20261218_120000_article_bytes'
 import * as migration_20261216_120553_articles from './20261216_120553_articles';
 import * as journeyCopy from './20261215_220000_journey_copy'
 import * as systemArticle from './20261215_210000_system_article'
@@ -204,4 +205,5 @@ export const migrations = [
   {up: systemArticle.up, down: systemArticle.down, name: '20261215_210000_system_article'},
   {up: journeyCopy.up, down: journeyCopy.down, name: '20261215_220000_journey_copy'},
   {up: migration_20261216_120553_articles.up, down: migration_20261216_120553_articles.down, name: '20261216_120553_articles'},
+  {up: articleBytes.up, down: articleBytes.down, name: '20261218_120000_article_bytes'},
 ];

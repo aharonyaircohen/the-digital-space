@@ -1,3 +1,5 @@
+import {cloudStoragePlugin} from '@payloadcms/plugin-cloud-storage'
+import {articleDatabaseAdapter} from './article-bytes'
 import type { S3ClientConfig } from '@aws-sdk/client-s3'
 import { s3Storage } from '@payloadcms/storage-s3'
 import type { readMediaStorage } from '../staging/environment'
@@ -20,7 +22,7 @@ export function r2ClientConfig(storage: R2Storage): S3ClientConfig {
 }
 
 export function mediaStoragePlugin(storage: MediaStorage) {
-  return s3Storage({
+  const r2 = s3Storage({
     enabled: storage.kind === 'r2',
     alwaysInsertFields: true,
     bucket: storage.kind === 'r2' ? storage.bucket : '',
@@ -28,4 +30,7 @@ export function mediaStoragePlugin(storage: MediaStorage) {
     collections: { media: { signedDownloads: false }, 'site-article-media': {signedDownloads: false, prefix: 'articles'} },
     config: storage.kind === 'r2' ? r2ClientConfig(storage) : {},
   })
+  if (storage.kind === 'r2') return r2
+  const database = cloudStoragePlugin({collections: {'site-article-media': {adapter: articleDatabaseAdapter(storage.directory)}}})
+  return async (config: Parameters<typeof r2>[0]) => database(await r2(config))
 }

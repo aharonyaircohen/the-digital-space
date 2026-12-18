@@ -17,7 +17,7 @@ test('upcoming catalog action is secondary with a no-date note in both themes', 
     plugins:[{name:'read-only-cms',setup(b){b.onLoad({filter:/site\/data\.ts$/},()=>({contents:'export const loadCatalogEntries=()=>[];export const loadLatestArticles=()=>[];export const loadSitePage=()=>null;',loader:'js'}));b.onLoad({filter:/site\/motion\.tsx$/},()=>({contents:'export const SiteMotion=()=>null;',loader:'js'}))}}]})
   const mod={exports:{}}
   new Function('module','exports','require',built.outputFiles[0].text)(mod,mod.exports,require)
-  const css = ['app/tokens.css','site/site.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const css = ['app/tokens.css','site/site.css', 'site/article-image.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
   const server = http.createServer((req,res)=>{
     const font=/^\/courses\/masa-banishima\/fonts\/(journey-(?:serif|sans)(?:-latin)?\.woff2)$/.exec(req.url)
     if(font){res.setHeader('Content-Type','font/woff2');res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima/fonts',font[1])))}
