@@ -1,3 +1,4 @@
+import {up as lifecycleUp} from '../migrations/20261218_160000_cms_lifecycle'
 import assert from 'node:assert/strict'
 import type {Payload} from 'payload'
 import type {User} from '../payload-types'
@@ -11,6 +12,7 @@ export async function proveArticleMigration(payload: Payload) {
   const args = {db: payload.db.drizzle, payload} as Parameters<typeof up>[0]
   await down(args)
   await up(args)
+  await lifecycleUp(args)
   console.log('PASS article additive migration down/up on empty owned fixtures')
 }
 export async function proveArticleCMS(payload: Payload, admin: User) {
@@ -35,10 +37,15 @@ export async function proveArticleCMS(payload: Payload, admin: User) {
   const file = (name: string) => ({data: image, name, size: image.length, mimetype: 'image/png'})
   const asset = await payload.create({collection: 'site-article-media', overrideAccess: false, user: admin,
     data: {sourceKey: 'owned-editor-upload-proof', sourceHash: 'seed-hash'}, file: file('owned-original.png')})
-  const replacement = await payload.update({collection: 'site-article-media', id: asset.id, overrideAccess: false,
-    user: admin, data: {}, file: file('owned-replacement.png')})
-  assert.equal(replacement.sourceHash, null, 'Replacing a file disables seed recovery of original bytes')
-  assert.equal((await resolveArticleAssets(payload, {'./media/fixture.png': asset.id}))['./media/fixture.png'], replacement.url,
-    'Imported references resolve the replacement upload URL through the stable media identity')
+  await assert.rejects(payload.update({collection: 'site-article-media', id: asset.id, overrideAccess: false,
+    user: admin, data: {}, file: file('owned-replacement.png')}), /new upload/)
+  const replacement = await payload.create({collection: 'site-article-media', overrideAccess: false, user: admin,
+    data: {sourceKey: 'owned-editor-replacement-proof'}, file: file('owned-replacement.png')})
+  assert.notEqual(replacement.filename, asset.filename, 'Replacement uses a new immutable key')
+  assert.equal((await payload.findByID({collection: 'site-article-media', id: asset.id})).sourceHash, 'seed-hash',
+    'Retained original preserves seed recovery provenance')
+  const resolved = await resolveArticleAssets(payload, {'./media/original.png': asset.id, './media/replacement.png': replacement.id})
+  assert.equal(resolved['./media/original.png'], asset.url)
+  assert.equal(resolved['./media/replacement.png'], replacement.url)
   console.log('PASS article CMS native draft/publication, pending draft isolation, access denial')
 }
