@@ -1,13 +1,14 @@
 import Link from 'next/link'
 import {ArticleByline} from './article-byline'
 import {ArticleTitle} from './article-title'
+import {ArticleSearch} from './article-search'
+import type {SearchParams} from './article-search-state'
 /* eslint-disable @next/next/no-img-element */
 import type {ReactNode} from 'react'
 import type {SiteArticle} from '../payload-types'
 import {sitePayload} from './data'
 import {articleHTML, articleTopics, readArticles, resolveArticleAssets, validArticleSourceId} from './articles'
 import {notFound} from 'next/navigation'
-import {articlePreviewURL} from './article-preview'
 import './site.css'
 import './articles.css'
 
@@ -19,26 +20,16 @@ export async function ArticleFrame({children}: {children: ReactNode}) {
     <main id="learner-main" tabIndex={-1} className="site-wrap article-main">{children}</main>
   </div>
 }
-export async function ArticleList({topic}: {topic?: string}) {
+export async function ArticleList({topic, q = '', params}: {topic?: string; q?: string; params?: SearchParams}) {
   if (topic && !articleTopics.includes(topic as typeof articleTopics[number])) notFound()
-  const articles = await readArticles(await sitePayload(), topic)
+  const articles = await readArticles(await sitePayload())
+  const previews = articles.map(({id, sourceId, title, topic, publishedAt}) => ({id, sourceId, title, topic, publishedAt}))
   return <ArticleFrame>
     <h1>מאמרים</h1>
-    <nav className="article-topics" aria-label="מאמרים">
-      <Link href="/articles" aria-current={!topic ? 'page' : undefined}>מאמרים</Link>
-      {articleTopics.map(t => <Link key={t} href={'/articles?topic=' + encodeURIComponent(t)} aria-current={topic === t ? 'page' : undefined}>{t}</Link>)}
-    </nav>
-    <ArticleCards articles={articles}/>
+    <ArticleSearch key={JSON.stringify([topic, q])} articles={previews} topics={articleTopics} initialQuery={q} initialTopic={topic} params={params}/>
   </ArticleFrame>
 }
-export function ArticleCards({articles}: {articles: SiteArticle[]}) {
-  return <ul className="article-list">{articles.map(a => <li key={a.id}>
-      <Link href={'/articles/' + a.sourceId}>
-        <div className="article-preview"><img src={articlePreviewURL(a.topic)} alt="" width="800" height="500" loading="lazy"/></div>
-        <h2><ArticleTitle title={a.title}/></h2><span>{a.topic}</span> · <time dateTime={a.publishedAt}>{a.publishedAt.slice(0, 10)}</time>
-      </Link>
-    </li>)}</ul>
-}
+export {ArticleCards} from './article-cards'
 export async function loadArticle(id: string) {
   if (!validArticleSourceId(Number(id)) || String(Number(id)) !== id) return null
   return (await (await sitePayload()).find({collection: 'site-articles', overrideAccess: false, draft: false,
