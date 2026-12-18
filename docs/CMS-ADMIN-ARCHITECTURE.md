@@ -56,10 +56,15 @@ Keep Payload `_status: draft|published` for existing versioned collections and
 `state: draft|published` on courses/lessons. Archive is orthogonal, never an
 invented third Payload `_status`. Media have archive metadata without exposing
 arbitrary public drafts. Archive stores existing publication state; restoring
-clears archive metadata but forces content to draft (media restore stays
+clears archive metadata and forces site editorial content to draft; courses retain
+their learner-release state, and lessons stay unpublished until explicitly released
+(media restore stays
 unlisted until explicitly reused). Restoring does not reopen checkout or
 reactivate survey assignments automatically. IDs, paths, slugs, references,
-versions, response history and payment records are retained.
+versions, response history and payment records are retained. Course archive/restore
+never changes learner-release `state`: marketing lifecycle is independent, so an
+ordinary enrolled learner retains published course, attachment and progress
+access through both transitions. Explicit lesson unpublication remains separate.
 
 Enforce `delete: () => false`, a shared `beforeDelete` guard even for Local API
 `overrideAccess`, and removal of delete controls. Add database BEFORE DELETE
@@ -73,8 +78,9 @@ separate approved operation, outside this content workflow.
 
 Public queries require published AND `archivedAt IS NULL`. Apply this in shared
 access helpers and SQL visibility, direct-by-ID routes, site search, related
-articles, sitemap, navigation and catalog projections. Admin previews require
-explicit capability, authentication, and no shared cache. Archived public pages
+articles, sitemap, navigation and catalog projections. Draft previews require
+existing explicit capability and authentication, including authorized enrolled
+learner preview under the current visibility policy; never shared-cache them. Archived public pages
 return 404 and leave sitemap/search; no automatic redirects or slug reuse.
 Archive of a course hides marketing and closes new checkout while preserving
 existing enrolled learners' access under the existing enrollment policy.
@@ -101,7 +107,7 @@ Payload document versions alone are insufficient for response evidence.
 | `surveys` | `id`, immutable unique `slug`, `title`, `archivedAt/By/Reason`, nullable `currentRevision` relationship, Payload drafts. Admin CRUD except delete. |
 | `survey-revisions` | `survey` required FK; integer `revision` >= 1; `status: draft|published`; `title`, `intro`, `thanks`, `submitLabel`; `questions` validated structured JSON using existing scale/choice/text schema plus stable `questionId` and optional explicit `comparisonKey`; `schemaHash`, `publishedAt`, `publishedBy`, nullable `legacySnapshotKey`. Unique `(survey,revision)` and unique non-null legacy key. |
 | `survey-assignments` | immutable unique `key`; required `survey`, pinned published `revision`; `targetType: course|lesson|standalone`; nullable `course`, `lesson`, `standaloneSlug`; `stage: before|after|custom`; `enabled` default false; `required` default true; nullable `opensAt`, `closesAt`; `audience: enrolled|authenticated`; archive metadata. |
-| `survey-responses` additions | required-after-backfill `assignment`, `revision`, `definitionHash`, `submittedAt` nullable for skips, `status: submitted|skipped`, immutable `contextSnapshot`; retain `id`, `user`, legacy `course`, `stage`, `questions`, `answers`, `preview`, timestamps byte-for-byte. `course` becomes nullable for standalone; add uniqueness `(user,assignment)` after reconciliation. |
+| `survey-responses` additions | required-after-backfill `assignment`, `revision`, `definitionHash`, `submittedAt` nullable for skips, `status: submitted|skipped`, immutable `contextSnapshot`, server-only `legacyCourseStage` boolean default false; expand response `stage` enum to `before|after|custom`; retain `id`, `user`, legacy `course`, `stage`, `questions`, `answers`, `preview`, timestamps byte-for-byte. `course` becomes nullable for standalone; add uniqueness `(user,assignment)` after reconciliation. |
 
 Assignment CHECKs: course target requires course only; lesson requires lesson
 and its course, verified server-side; standalone requires unique standaloneSlug
@@ -175,7 +181,16 @@ public logs. Learners can read their own answers only through scoped endpoints.
 7. Under a bounded write fence or transactional dual-write service, catch up
    inserts, validate references, then switch reads/writes behind one flag. Keep
    old `(user,course,stage)` uniqueness as a partial unique index for non-null
-   legacy course before/after rows; add `(user,assignment)` uniqueness. Remove
+   legacy course before/after rows; add `(user,assignment)` uniqueness. Persist
+   `legacyCourseStage=true` only on migrated responses and writes through the
+   legacy-compatible course before/after assignment service. The exact retained
+   unique-index predicate is `WHERE legacy_course_stage IS TRUE AND course_id IS
+   NOT NULL AND stage IN ('before','after')`; all lesson, standalone and custom
+   responses set false. Lesson responses retain their owning course for reports
+   and use their assigned stage; standalone uses null course; custom uses the new
+   custom enum. Neither context nor absence of a course infers legacy eligibility.
+   Test one migrated course-before response plus two distinct lesson-before
+   assignments in that course, allowing all three and rejecting per-assignment replay. Remove
    survey-response FK cascades in `payload.config.ts` and migrations; use RESTRICT
    for survey/revision/assignment/user/course evidence relationships.
 8. Leave embedded fields read-only and preserve their columns. Rollback switches
@@ -258,7 +273,24 @@ errors. Historical callbacks without an intent use the course's migrated offer
 and existing review rules; record verification version and evaluated threshold
 on payments. Do not retroactively reevaluate settled payments after price edits.
 An expired intent with a valid paid receipt is retained for review; no silent loss
-or auto-enrollment. Registration closure blocks new intents, not reconciliation
+or auto-enrollment. Add server-owned `commerce.verificationPolicy: legacyGrandfathered|intentRequired`,
+`intentRequiredAt` and immutable policy-history rows (course, effective timestamp,
+commercial revision, policy, expected page/price and consent/screening provenance).
+New courses default intentRequired; only a reviewed migration manifest may mark
+an existing course legacyGrandfathered. Switching to intentRequired is irreversible
+in ordinary Admin and never inferred from missing metadata. Under intentRequired,
+a missing/ambiguous reference always means review even with valid token/page/sum.
+For late legacy payments, automatic reconciliation is allowed only for a previously
+persisted inbox received before the cutover or a receipt whose provider-verified
+transaction timestamp and page identity match the recorded grandfathered interval.
+A browser/client-supplied timestamp is insufficient; if the provider cannot prove
+this classification, retain the receipt for explicit audited review. Pin the
+applicable legacy threshold/page and available consent/screening evidence to the
+policy-history revision; unknown evidence stays unknown, never backfilled as approval.
+Existing grandfathered mode remains an explicit bounded compatibility policy;
+new generic checkout cannot select it. Test valid-token/page/sum missing-reference
+receipts after cutover cannot enroll, and eligible late legacy receipts reconcile.
+Registration closure blocks new intents, not reconciliation
 of previously accepted legitimate payments. Coupon redemptions retain their own
 transactional eligibility, course scoping and evidence; no lowering a global
 expected price to accommodate one coupon. Browser welcome/redirect never proves
@@ -361,10 +393,10 @@ such splits retain the phase's gates and dependency order.
 
 | Phase | Scope / dependency | Required exit evidence |
 | --- | --- | --- |
-| **1 — lifecycle foundation (ready now)** | Shared archive fields/helpers/actions, denied delete plus hook/DB guard, public read/SQL filters, media reference guard and immutable replacement keys across the collections in decision 1. Expand migration only, no automatic archive of existing rows. Depends only on this spec. | Admin/public/disabled/preview permission tests; REST/Local API/direct-SQL delete denial; archive/restore and references; existing enrolled access; published-vs-draft cache/search/sitemap checks; replacement bytes retained. |
-| 2 — standalone survey model and migration | New survey/revision/assignment tables, response references, dry-run manifest/backfill/compatibility adapter; remove response FK cascades; retain legacy UI/readers until parity passes. Depends on 1. | All-row hash/count parity, skip/preview/test/inherited/divergent fixtures, idempotency, concurrent-submit cutover, rollback rehearsal. |
+| **1 — lifecycle foundation (ready now)** | Shared archive fields/helpers/actions, denied delete plus hook/DB guard, public read/SQL filters, media reference guard and immutable replacement keys across the collections in decision 1. Expand migration only, no automatic archive of existing rows. Depends only on this spec. | Admin/public/disabled/preview permission tests; REST/Local API/direct-SQL delete denial; archive/restore and references; existing enrolled and authorized-preview course/lesson/attachment/progress access through archive and restore; published-vs-draft cache/search/sitemap checks; replacement bytes retained. |
+| 2 — standalone survey model and migration | New survey/revision/assignment tables, response references, dry-run manifest/backfill/compatibility adapter; remove response FK cascades; retain legacy UI/readers until parity passes. Depends on 1. | All-row hash/count parity, skip/preview/test/inherited/divergent fixtures, idempotency, course-plus-multiple-lesson assignment uniqueness, concurrent-submit cutover, rollback rehearsal. |
 | 3 — survey Admin and runtime | Relationship pickers, immutable revision fork/publish, generic learner route, scoped submission/report/export services, compatibility event/report adapter. Depends on 2. | Version/stale/rebind race tests, authorization/IDOR, CSV injection, existing report and gating parity, standalone/lesson fixtures. |
-| 4 — offering and generic checkout | Course commerce/schedule/landing model, resolver, intents, dynamic landing/consent/screening/payment routes, Grow verification adaptation, three-way price reconciliation. Depends on 1; shares survey primitives only where needed, no forced survey completion. | New synthetic course needs no code; price parity, schedules/DST/closure races, provider correlation proof, wrong sum/page/course, duplicate/late/refund/disabled-user/coupon regressions, consent snapshots and rollback. |
+| 4 — offering and generic checkout | Course commerce/schedule/landing model, resolver, intents, dynamic landing/consent/screening/payment routes, Grow verification adaptation, three-way price reconciliation. Depends on 1; shares survey primitives only where needed, no forced survey completion. | New synthetic course needs no code; price parity, schedules/DST/closure races, provider correlation proof, wrong sum/page/course, missing-reference downgrade denial, grandfathered late receipts, duplicate/refund/disabled-user/coupon regressions, consent snapshots and rollback. |
 | 5 — settings and approved copy | Versioned settings and consent-policy revisions, seed/override migration, footer/social/interest/SEO/WhatsApp editing; replace runtime constant consumers, unify footer ownership. Depends on 4's landing contract. | Exact copy/snapshot parity, unpublished/placeholder block, approval checks, public projections, cache invalidation; new approved consent applies only to new intents. |
 | 6 — media and article authoring | Shared upload/external reference fields and R2 pickers, alt/credit, source-ID sequence, Lexical authoring and explicit legacy conversion. Depends on 1 and 5's shared projections. | Concurrent IDs/import collisions, rich-text XSS/table/RTL/accessibility, alt publication guard, signature/MIME/reference/replacement tests and lossless conversion fixtures. |
 
