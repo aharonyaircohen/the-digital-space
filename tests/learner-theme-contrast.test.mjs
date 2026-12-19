@@ -71,15 +71,15 @@ function resolveColor(styles, value, root = rootStyles()) {
 }
 
 function inkColors(styles) {
-  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#161f3a')
-  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#4c5675')
+  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#181538')
+  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#544d75')
   return { ink, muted }
 }
 
 function isInkFamily(color, styles) {
   const { ink, muted } = inkColors(styles)
   const value = resolveColor(styles, color)
-  assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--gold') || '#f0b972').toLowerCase(), `${color} should not be gold`)
+  assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--gold') || '#f4c37d').toLowerCase(), `${color} should not be gold`)
   const againstInk = contrast(value, ink)
   const againstMuted = contrast(value, muted)
   assert.ok(againstInk < 1.05 || againstMuted < 1.05, `${value} should be ink or ink-muted (ink ${ink}, muted ${muted})`)
@@ -334,9 +334,9 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
 
     const paper = document.querySelector('[data-testid="input-paper"]')
     const paperStyles = computed(paper)
-    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#2a4d9c')
+    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#4b44b8')
     const inheritedFocus = resolveColor(paperStyles, cssVar(paperStyles, '--focus'))
-    const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f0b972')
+    const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f4c37d')
     assert.equal(inheritedFocus.toLowerCase(), focusOnPaper.toLowerCase())
     assert.equal(inheritedFocus.toLowerCase(), gold.toLowerCase())
 
@@ -373,7 +373,7 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     const disabledRoot = field(document, 'input-disabled')
     const disabledColor = computed(disabledRoot).color
     isInkFamily(disabledColor, paperStyles)
-    assert.notEqual(resolveColor(paperStyles, disabledColor).toLowerCase(), resolveColor(paperStyles, cssVar(paperStyles, '--on-night') || '#f4f3ef').toLowerCase())
+    assert.notEqual(resolveColor(paperStyles, disabledColor).toLowerCase(), resolveColor(paperStyles, cssVar(paperStyles, '--on-night') || '#f6f4fa').toLowerCase())
 
     const paperLinkFocus = document.querySelector('[data-testid="paper-link"]')
     const paperButtonFocus = document.querySelector('[data-testid="paper-text-button"]')
@@ -386,7 +386,7 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     assert.match(styleText, /:focus-visible[^{]*\{[^}]*var\(--focus\)/, 'night and paper focus rings share var(--focus)')
     assert.match(styleText, /Mui-focusVisible[^{]*\{[^}]*var\(--focus\)/, 'Mui-focusVisible restates var(--focus) on buttons')
 
-    const focus = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#2a4d9c')
+    const focus = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#4b44b8')
     const paperRing = computed(paperButtonFocus)
     assert.notEqual(paperRing.outlineStyle, 'none', `paper button outline-style is ${paperRing.outlineStyle}`)
     assert.ok(paperRing.outlineStyle && paperRing.outlineStyle !== '', 'paper button has an outline-style')
@@ -604,8 +604,8 @@ test('theme control text, selected state and 3px focus ring contrast on shell an
   try {
     const computed = element => window.getComputedStyle(element)
     const expectations = {
-      dark: { surface: '#151e38', text: '#f4f3ef', ring: '#f0b972', selectedBg: '#f0b972', selectedInk: '#1a140a' },
-      light: { surface: '#f3f1ec', text: '#161f3a', ring: '#2a4d9c', selectedBg: '#2a4d9c', selectedInk: '#f4f3ef' },
+      dark: { surface: '#171638', text: '#f6f4fa', ring: '#f4c37d', selectedBg: '#f4c37d', selectedInk: '#1a1309' },
+      light: { surface: '#f3f0f7', text: '#181538', ring: '#4b44b8', selectedBg: '#4b44b8', selectedInk: '#f6f4fa' },
     }
 
     for (const mode of ['dark', 'light']) {

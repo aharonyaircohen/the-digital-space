@@ -4,12 +4,12 @@
  */
 type EmailColorRole = 'link' | 'button' | 'onButton' | 'background' | 'surface' | 'text' | 'divider' | 'muted'
 export const emailColors = {
-  link: '#2a4d9c',
-  button: '#2a4d9c',
-  onButton: '#f4f3ef',
-  background: '#f3f1ec',
-  surface: '#faf9f5',
-  text: '#161f3a',
-  divider: '#d8d8e2',
-  muted: '#4c5675',
+  link: '#4b44b8',
+  button: '#4b44b8',
+  onButton: '#f6f4fa',
+  background: '#f3f0f7',
+  surface: '#fdfcff',
+  text: '#181538',
+  divider: '#ddd6eb',
+  muted: '#544d75',
 } as const satisfies Record<EmailColorRole, `#${string}`>

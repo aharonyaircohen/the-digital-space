@@ -16,7 +16,7 @@ PR 3 migrates practice stage/background/border, swatch SVG currentColor/circle f
 
 The allowlist shrinks by eight declarations. The QA entrypoint additionally runs `chi9-practice-fixture.html` through the same comparator: stage, SVG paths/circle, shared guide/FAQ/results/generic labels and pins at both widths/themes, live theme switching, hover and keyboard focus. Exact computed values/geometry/PNG equality is supplementary synthetic evidence; the actual-page privacy gap remains.
 
-Cycle 4 moves journey gradient/heading/copy/footnote and ribbon stroke/marker/number colors to independent semantic roles with explicit dark/light mappings. Light gradient middle/end alias the paper surface; light heading aliases green as before. Ribbon active stroke remains its own #f0b46b in both themes, distinct from shell gold. Marker stroke still inherits night/paper, with SVG geometry, animation and cascade unchanged. Separate copy/footnote/number roles preserve their different dark mappings despite identical light colors.
+Cycle 4 moves journey gradient/heading/copy/footnote and ribbon stroke/marker/number colors to independent semantic roles with explicit dark/light mappings. Light gradient middle/end alias the paper surface; light heading aliases green as before. Ribbon active stroke remains its own #f4c37d in both themes, distinct from shell gold. Marker stroke still inherits night/paper, with SVG geometry, animation and cascade unchanged. Separate copy/footnote/number roles preserve their different dark mappings despite identical light colors.
 
 The offline entrypoint also compares a synthetic journey/ribbon fixture at both widths/themes, including SVG strokes/fills, numbered ribbon, footnote specificity, link hover/focus and live theme switching. Exact computed values/geometry/PNG comparisons supplement the unresolved actual-page privacy gap.
 
@@ -28,7 +28,7 @@ Cycle 6: details gradient/heading/copy/status, sharing field/status/action/Whats
 
 Offline details/share/footer QA compares input focus, action hover/focus, SVG currentColor, footer/backtop and live theme switching at 390/1280 in both themes, with all prior fixtures retained. Actual-page screenshot privacy gap remains; synthetic evidence does not establish full-page coverage.
 
-Cycle 7: remaining navigation, global heading emphasis, actions, focus and consent/error literals move to explicit default/light marketing roles; the design allowlist is now empty. Navigation container copy and mobile link copy are independent because only the mobile rule is remapped in light mode. Global heading emphasis remains constant outside the hero. The marketing line alpha (.22) remains independent of the shell line (.18); global focus remains #b06a3d in both themes and hero/details overrides keep precedence. Primary and welcome actions share the same action ink/hover role. Consent light-only declarations retain their positions; consent.css still loads after design.css and keeps its existing overrides.
+Cycle 7: remaining navigation, global heading emphasis, actions, focus and consent/error literals move to explicit default/light marketing roles; the design allowlist is now empty. Navigation container copy and mobile link copy are independent because only the mobile rule is remapped in light mode. Global heading emphasis remains constant outside the hero. Marketing and shell line alphas are both .22 but remain independent roles; global focus remains #b06a3d in both themes and hero/details overrides keep precedence. Primary and welcome actions share the same action ink/hover role. Consent light-only declarations retain their positions; consent.css still loads after design.css and keeps its existing overrides.
 
 Offline chrome/state QA runs the same fixture with design.css alone and with consent.css appended in production order. It covers navigation, primary/secondary/welcome actions, error/lead, input/checkbox keyboard focus, checked/disabled controls, SVG currentColor, hover and live theme switching at 390/1280 dark/light. Actual-page screenshot privacy gap remains; synthetic evidence does not establish full-page coverage.
 
@@ -92,10 +92,10 @@ It does not import this page's marketing/root token stylesheet.
 
 ## Dark shell tuning
 
-Explicit `[data-dark]` roles set the approved Midnight Indigo shell to `#0b1021`,
-`#151e38` and `#060914`; cream text and gold links/focus remain readable. The
+Explicit `[data-dark]` roles set the approved Cosmic Amethyst shell to `#090c1c`,
+`#171638` and `#060713`; lilac text and gold links/focus remain readable. The
 numeric MUI background seed follows the effective dark CSS mapping. Root defaults
 now match the explicit dark shell for standalone email embedding; the light
 declaration reference and every light MUI seed are fixed independently in tests.
 Paper reading surfaces and illustration palettes retain their existing roles in
-indigo/cream; no consumer override is needed.
+indigo/amethyst; no consumer override is needed.

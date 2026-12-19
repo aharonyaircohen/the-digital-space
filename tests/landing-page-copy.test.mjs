@@ -182,8 +182,8 @@ test('journey footnote uses small muted styling in both themes', () => {
     /\[data-light\] \.journey-copy>p\.journey-footnote\{[^}]*color:var\(--marketing-journey-footnote\)/,
     'Journey footnote should have muted light-theme color',
   )
-  assert.match(tokens, /:root\{[^}]*--marketing-journey-footnote:#c1cce6;/, 'Dark footnote token preserves its exact color')
-  assert.match(tokens, /\[data-light\]\{[^}]*--marketing-journey-footnote:#4c5675;/, 'Light footnote token preserves its exact color')
+  assert.match(tokens, /:root\{[^}]*--marketing-journey-footnote:#d8d0ee;/, 'Dark footnote token preserves its exact color')
+  assert.match(tokens, /\[data-light\]\{[^}]*--marketing-journey-footnote:#544d75;/, 'Light footnote token preserves its exact color')
 })
 
 test('journey copy paragraphs are wrapped in one journey-copy div', () => {
