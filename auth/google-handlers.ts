@@ -1,5 +1,5 @@
 import type { JWTPayload } from 'jose'
-import { googleCallbackPath, googleRegistrationPath, learnerReturn, type GoogleConfig } from './google-config.ts'
+import { googleCallbackPath, googleRegistrationPath, isCourseRegistrationPath, learnerReturn, type GoogleConfig } from './google-config.ts'
 import {
   attemptLifetime,
   deniedLifetime,
@@ -111,7 +111,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
         if (next === '/learn' && isRegistrationOpen() && !await db.canReadAnyCourse(learner.id)) {
           next = googleRegistrationPath
         }
-        const canAccess = next === googleRegistrationPath || next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
+        const canAccess = isCourseRegistrationPath(next) || next === '/learn' || await db.canReadCourse(learner.id, Number(next.split('/')[2]))
         deps.audit(canAccess ? 'login_ok' : 'login_no_access', req)
         return redirect(cfg.origin + (canAccess ? next : '/learn?notice=no_access'), [
           expiredAttempt, secureCookie(googleSessionCookie, learner.session, sessionLifetime),
