@@ -6,7 +6,7 @@ import shell from '../ops/qa/site-shell.cjs'
 
 test('systems browser state detects loaded and broken header logo with current shell gate', () => {
   const {document} = new Window()
-  document.body.innerHTML = '<header data-site-header><div data-site-header-container><a id="learner-brand" href="/"><img></a></div></header><nav data-site-breadcrumbs><span aria-current="page">Systems</span></nav><footer data-site-footer></footer>'
+  document.body.innerHTML = '<header data-site-header><div data-site-header-container><a id="learner-brand" href="/"><img></a></div></header><footer data-site-footer></footer>'
   document.querySelector('header').getBoundingClientRect = () => ({x: 0, y: 0, width: 1280, height: 77})
   const image = document.querySelector('img')
   Object.defineProperty(image, 'complete', {value: true, configurable: true})

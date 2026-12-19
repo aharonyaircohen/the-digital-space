@@ -12,7 +12,7 @@ function shellState(document = globalThis.document, innerWidth = globalThis.inne
         const h = document.querySelector('[data-site-header]'), c = h?.querySelector('[data-site-header-container]'), l = h?.querySelector('#learner-brand')
         const rect = n => n?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
         return {headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
-          breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent),
+          breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, expectedBreadcrumbs: 0, currentBreadcrumb: false,
           logoLoaded: Boolean(l?.querySelector('img')?.complete && l?.querySelector('img')?.naturalWidth > 0),
           logoHref: l?.getAttribute('href'), logoX: rect(l).x, logoY: rect(l).y, containerX: rect(c).x, containerWidth: rect(c).width, headerHeight: rect(h).height,
           overflow: document.documentElement.scrollWidth > innerWidth, controlsOutside: false, duplicateCourses: false,

@@ -46,3 +46,9 @@ test('shards assign each source identity once and aggregation refuses missing co
   second.otherBrokenLinks.push({route: '/broken', status: 404})
   assert.equal(mergeShardReports([first, second], 2).ok, false)
 })
+
+test('shell gate accepts intentionally absent top-level breadcrumbs but rejects clutter', () => {
+  const top = {...good, expectedBreadcrumbs: 0, breadcrumbs: 0, currentBreadcrumb: false}
+  assert.deepEqual(headerFailures(top), [])
+  assert.ok(headerFailures({...top, breadcrumbs: 1}).includes('shell-landmarks'))
+})

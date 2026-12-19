@@ -1141,3 +1141,13 @@ Complement it with the existing real learner theme, selected lesson, mobile
 drawer, header and systemic component browser checks. Historical B2 source
 fixtures remain frozen; email content/escaping comparisons allow only the
 explicitly approved numeric color substitutions.
+
+### Global footer and minimal breadcrumbs
+
+`BASE_URL=http://127.0.0.1:8876 OUT_DIR=/absolute/evidence PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node ops/qa/footer-breadcrumbs.cjs`
+checks the real locally seeded Home, courses, articles, login, Masa landing and
+a discovered article detail at 390px/1280px in light/dark RTL. It requires a single aligned desktop
+footer row, centered mobile stack, 44px focusable links, no overflow, no global
+breathwork disclaimer, the visible retained Masa disclaimer, no top-level crumbs,
+and one parent link on details. Saves top/bottom screenshots and geometry JSON.
+Only loopback GET/HEAD requests are allowed; no login or form submission.
