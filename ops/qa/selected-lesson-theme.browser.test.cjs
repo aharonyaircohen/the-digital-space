@@ -11,10 +11,10 @@ test('video checks sample direct text, duration, chips, hover and missing target
       const page = await browser.newPage({viewport: {width, height: 500}})
       await page.route('**/*', route => route.abort())
       const fixture = async extra => page.setContent(`<style>
-        body {padding:30px;background:#101b18;color:white}
-        button {display:block;margin:20px;padding:20px;background:#101b18;color:white;transition:background-color 150ms linear}
-        .Mui-selected:hover {background:#14231d}
-        .duration {color:#b9c7b9}
+        body {padding:30px;background:#0b1021;color:white}
+        button {display:block;margin:20px;padding:20px;background:#0b1021;color:white;transition:background-color 150ms linear}
+        .Mui-selected:hover {background:#151e38}
+        .duration {color:#adb6cf}
         .chip {background:rgba(255,255,255,.1);color:white}
         @media(max-width:899px){.Mui-selected{display:none}}
         ${extra || ''}

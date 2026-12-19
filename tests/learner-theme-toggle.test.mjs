@@ -53,8 +53,8 @@ test('body colors stay on shared tokens in both schemes, with no dark-only basel
   const css = source(tokens)
   assert.match(css, /\[data-light\]\{[\s\S]*?color-scheme:light;[\s\S]*?--night:var\(--paper\);[\s\S]*?--on-night:var\(--ink\)/)
   assert.match(css, /\[data-light\]\{[\s\S]*?--focus:var\(--focus-on-paper\);[\s\S]*?--tds-focus-ring:var\(--focus-on-paper\)/)
-  assert.match(css, /\[data-light\]\{[\s\S]*?--accent-text:var\(--terra\);[\s\S]*?--link-accent:var\(--terra\)/)
-  assert.match(css, /:root\{[\s\S]*?--gold:#f1b875; --on-gold:#1a140a;/)
+  assert.match(css, /\[data-light\]\{[\s\S]*?--accent-text:var\(--link-accent-paper\);[\s\S]*?--link-accent:var\(--link-accent-paper\)/)
+  assert.match(css, /:root\{[\s\S]*?--gold:#f0b972; --on-gold:#1a140a;/)
 })
 
 test('storage adapter is a raw-value StorageManager factory that persists only the mode key', () => {
@@ -158,7 +158,7 @@ test('theme toggle keeps AA text and 3:1 border/selected contrast in light and d
   assert.match(theme, /bgcolor: 'var\(--paper\)', color: 'var\(--ink\)'/, 'light toggle text on paper')
   assert.match(theme, /borderColor: 'var\(--line-paper-ui\)'/, 'light toggle border uses paper UI line')
   assert.match(theme, /'\[data-dark\] &': \{[\s\S]*?borderColor: 'var\(--on-night-muted\)', bgcolor: 'var\(--night-2\)', color: 'var\(--on-night\)'/, 'dark toggle text on night surface')
-  assert.match(theme, /bgcolor: 'var\(--terra\)', color: 'var\(--paper\)'/, 'light selected indicator')
+  assert.match(theme, /bgcolor: 'var\(--link-accent-paper\)', color: 'var\(--on-link-accent\)'/, 'light selected indicator')
   assert.match(theme, /bgcolor: 'var\(--gold\)', color: 'var\(--on-gold\)'/, 'dark selected indicator')
 
   const lightText = contrast(token('ink'), token('paper'))
@@ -171,11 +171,11 @@ test('theme toggle keeps AA text and 3:1 border/selected contrast in light and d
   assert.ok(lightBorder >= 3, `light toggle border is ${lightBorder.toFixed(2)}:1`)
   assert.ok(darkBorder >= 3, `dark toggle border is ${darkBorder.toFixed(2)}:1`)
 
-  const lightSelected = contrast(token('terra'), token('paper'))
+  const lightSelected = contrast(token('link-accent-paper'), token('paper'))
   const darkSelected = contrast(token('gold'), token('night-2'))
   assert.ok(lightSelected >= 3, `light selected indicator is ${lightSelected.toFixed(2)}:1`)
   assert.ok(darkSelected >= 3, `dark selected indicator is ${darkSelected.toFixed(2)}:1`)
-  assert.ok(contrast(token('paper'), token('terra')) >= 4.5, 'light selected text on terra')
+  assert.ok(contrast(token('on-link-accent'), token('link-accent-paper')) >= 4.5, 'light selected text on indigo')
   assert.ok(contrast(token('on-gold'), token('gold')) >= 4.5, 'dark selected text on gold')
 })
 
@@ -208,12 +208,12 @@ test('theme surfaces keep their focus ring at 3:1 in both schemes', () => {
 })
 
 test('lesson token defaults have AA contrast with ink text in both schemes', () => {
-  const ink = token('ink') // #182b24
-  const lessonBadge = '#e3eeeb'
-  const lessonSelected = '#deeee3'
-  const lessonSelectedHover = '#d4e9da'
-  const lessonDisabled = '#e4ece7'
-  const lessonDisabledInk = '#41635b'
+  const ink = token('ink') // #161f3a
+  const lessonBadge = '#e6ebf7'
+  const lessonSelected = '#dfe6f5'
+  const lessonSelectedHover = '#d3ddf2'
+  const lessonDisabled = '#e3e7f0'
+  const lessonDisabledInk = '#4c5675'
 
   const ratios = {
     badge: contrast(ink, lessonBadge),
@@ -229,8 +229,8 @@ test('lesson token defaults have AA contrast with ink text in both schemes', () 
 })
 
 test('paper focus ring has 3:1 contrast against selected lesson row', () => {
-  const focusOnPaper = token('focus-on-paper') // #8c482b
-  const lessonSelected = '#deeee3'
+  const focusOnPaper = token('focus-on-paper') // #2a4d9c
+  const lessonSelected = '#dfe6f5'
   const ratio = contrast(focusOnPaper, lessonSelected)
   assert.ok(ratio >= 3, `paper focus ring vs selected row is ${ratio.toFixed(2)}:1, expected >= 3:1`)
 })
@@ -245,7 +245,7 @@ test('no background.paper or background.default in video-course.tsx and course-s
 
 test('nightSurface sets a theme-aware shell focus ring with >=3:1 contrast in both modes', () => {
   const card = source(authCard)
-  // Legit contract update: night/shell surfaces follow the active scheme (gold on dark, terra on light)
+  // Legit contract update: night/shell surfaces follow the active scheme (gold on dark, indigo on light)
   // via --focus-on-shell so the ring is readable on the mapped shell background in either mode.
   assert.match(card, /export const nightSurface = \{[\s\S]*?'--focus':\s*'var\(--focus-on-shell\)'/, 'nightSurface uses the shared shell focus token')
   assert.match(card, /export const nightSurface = \{[\s\S]*?'--tds-focus-ring':\s*'var\(--focus-on-shell\)'/, 'nightSurface exposes the shell focus ring token')

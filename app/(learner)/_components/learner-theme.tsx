@@ -432,7 +432,7 @@ export function ThemeModeSelect({ testIdPrefix = '' }: { testIdPrefix?: string }
         '--tds-focus-ring': 'var(--gold)',
       },
       '& [role="radio"][aria-checked="true"]': {
-        bgcolor: 'var(--terra)', color: 'var(--paper)',
+        bgcolor: 'var(--link-accent-paper)', color: 'var(--on-link-accent)',
       },
       '[data-dark] & [role="radio"][aria-checked="true"]': {
         bgcolor: 'var(--gold)', color: 'var(--on-gold)',

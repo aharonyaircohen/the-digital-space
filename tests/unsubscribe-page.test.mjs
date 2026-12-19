@@ -70,11 +70,11 @@ test('light-theme links, the help mailto and the secondary button keep WCAG AA c
     const secondaryHover = declarationsFor(css, `${prefix} .button.secondary:hover`)
 
     for (const [name, body] of [['a', link], ['.help a', helpLink], ['a:hover', linkHover], ['.help a:hover', helpHover]]) {
-      assert.match(body, /color:var\(--(?:terra|ink)\)/, `${mode}: ${name} uses readable link text`)
+      assert.match(body, /color:var\(--(?:link-accent|ink)\)/, `${mode}: ${name} uses readable link text`)
       assert.doesNotMatch(body, /color:var\(--gold\)/, `${mode}: ${name} never uses gold text on cream`)
     }
     assert.match(focus, /outline-color:var\(--focus-on-paper\)/, `${mode}: focus ring uses the paper-safe token`)
-    assert.match(secondary, /color:var\(--(?:terra|ink)\)/, `${mode}: secondary button text is readable`)
+    assert.match(secondary, /color:var\(--(?:link-accent|ink)\)/, `${mode}: secondary button text is readable`)
     assert.doesNotMatch(secondary, /color:var\(--gold\)/, `${mode}: secondary button never uses gold text`)
     assert.match(secondaryHover, /background:var\(--gold\)/, `${mode}: secondary hover keeps the gold fill`)
     assert.match(secondaryHover, /color:var\(--(?:on-gold|ink)\)/, `${mode}: secondary hover uses readable text on gold`)

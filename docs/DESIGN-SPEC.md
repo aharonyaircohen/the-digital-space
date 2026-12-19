@@ -4,11 +4,14 @@ Status: binding implementation contract for preserving the existing website iden
 Owner: Architect, with PM / UX approval and independent Security Manager review.
 Source baseline: `develop` at `486e85cd32c89032c07ff6527627dc0022d10c00`, 18 December 2026.
 
-This is polish and infrastructure work, **not a redesign**. Preserve the forest/night
-and warm paper palette, gold actions, Hebrew serif headings, quiet sans-serif copy,
-nature photography, tone, content, information architecture and existing component
-silhouettes. Industrial-standard means precise alignment, legible rhythm, reliable
-interaction and maintainable implementation. It does not mean replacing the brand.
+This is polish and infrastructure work, **not a redesign**. The approved palette
+shift is from forest/night and warm paper to **Midnight Indigo + Cream** on
+`develop`/`staging` only: indigo night surfaces, cream paper, gold actions and
+warm semantic errors remain, alongside Hebrew serif headings, quiet sans-serif
+copy, nature photography, tone, content, information architecture and existing
+component silhouettes. Industrial-standard means precise alignment, legible
+rhythm, reliable interaction and maintainable implementation. It does not mean
+replacing the brand beyond the approved color shift.
 
 ## Evidence and limits
 
@@ -53,30 +56,34 @@ parity tests. The following are current values, not proposed replacements.
 
 | Role / token | Explicit dark | Light |
 | --- | --- | --- |
-| Shell `--night` | `#0b1511` | `--paper` = `#efe9db` |
-| Raised shell `--night-2` | `#14231d` | `--paper-2` = `#f7f2e7` |
-| Deep shell `--night-3` | `#07100c` | `--paper` |
-| Shell text `--on-night` | `#f6eddc` | `--ink` = `#182b24` |
-| Muted shell `--on-night-muted` | `#b9c7b9` | `--ink-muted` = `#4d625a` |
-| Shell border `--line` | `rgba(195,218,201,.18)` | `--line-paper` = `#dcd4c2` |
-| Paper / raised paper | `#efe9db` / `#f7f2e7` | Same |
-| Paper text / muted | `#182b24` / `#4d625a` | Same |
-| Paper control border `--line-paper-ui` | `#766e5f` | Same |
-| Primary fill / text | `--gold` = `#f1b875` / `--on-gold` = `#1a140a` | Same |
-| Shell accent / link | `--gold` | `--terra` = `#8c482b` |
-| Water accent `--water` | `#9dbba7` | `--green` = `#395c4d` |
-| Focus on shell | `--gold` | `--focus-on-paper` = `#8c482b` |
+| Shell `--night` | `#0b1021` | `--paper` = `#f3f1ec` |
+| Raised shell `--night-2` | `#151e38` | `--paper-2` = `#faf9f5` |
+| Deep shell `--night-3` | `#060914` | `--paper` |
+| Shell text `--on-night` | `#f4f3ef` | `--ink` = `#161f3a` |
+| Muted shell `--on-night-muted` | `#adb6cf` | `--ink-muted` = `#4c5675` |
+| Shell border `--line` | `rgba(184,196,232,.18)` | `--line-paper` = `#d8d8e2` |
+| Shell hover / edge / tint | `--night-hover` = `#1b2546`, `--night-edge` = `rgba(184,196,232,.28)`, `--night-tint` = `rgba(126,165,217,.12)` | Paper/ink equivalents |
+| Paper / raised paper | `#f3f1ec` / `#faf9f5` | Same |
+| Paper text / muted | `#161f3a` / `#4c5675` | Same |
+| Paper control border `--line-paper-ui` | `#6b728c` (4.22:1 on paper) | Same |
+| Primary fill / text | `--gold` = `#f0b972` / `--on-gold` = `#1a140a` | Same |
+| Shell accent / link | `--gold` | `--link-accent-paper` = `#2a4d9c` (7.05:1 on paper) |
+| Water accent `--water` | `#7ea5d9` | `--water-on-paper` = `#24467f` (8.24:1 on paper) |
+| Focus on shell | `--gold` | `--focus-on-paper` = `#2a4d9c` |
+| Semantic error / warm state | `--terra` = `#8c482b` | Same (warm accessible hue) |
 
-The unqualified root's legacy night values (`#101b18`, `#1a2924`, `#0b1511`)
-are bootstrap fallbacks; explicit `[data-dark]` values above are the intended dark
-shell. Preserve cookie-authoritative prepaint and `system | light | dark` persistence;
-never infer the active mode from a photograph or a warm paper card.
+The unqualified root and explicit `[data-dark]` now share the same Midnight
+Indigo shell values; explicit `[data-dark]` is authoritative for standalone
+embedding. Preserve cookie-authoritative prepaint and `system | light | dark`
+persistence; never infer the active mode from a photograph or a cream paper card.
 
-Paper components deliberately keep paper/ink contrast in dark mode. The existing
+Marketing paper sections keep paper/ink contrast in dark mode; learner MUI cards and drawers remap their local paper/ink/focus roles to the active night shell. The existing
 `.site-stats` dark override is a documented variant: it maps paper to raised/deep
-night and ink to shell text. Preserve this exception. Photo overlays and marketing
-art have independent `--photo-*` and `--marketing-*` roles; never mass-remap them
-with shell colors. Gold remains a fill; readable light-shell links use terra.
+night and ink to shell text. Preserve this exception. Marketing art keeps its
+independent `--marketing-*` roles, now expressed in indigo/cream rather than
+olive/forest; photography keeps its own legible `--photo-*` cream copy over indigo
+shades. Gold remains a fill; readable light-shell links, MUI primary and focus use
+indigo. Semantic errors retain the warm accessible terra hue.
 
 Use a 1px token border. Decorative dividers are not substitutes for readable control
 boundaries. Verify normal text contrast ≥4.5:1, large text ≥3:1 and essential control
@@ -89,7 +96,7 @@ opacity and gradients; assess copy over the worst visible portion of a photograp
 | Compatibility `--r-pill` | Alias to `--r-lg`, not a new unlimited-pill style |
 | Header shadow | `--sh-header:0 10px 30px -18px rgba(0,0,0,.5)` |
 | Card shadow | `--sh-card:0 24px 60px -28px rgba(0,0,0,.55)` |
-| Gold shadow | `--sh-gold:0 18px 50px -24px rgba(241,184,117,.45)` |
+| Gold shadow | `--sh-gold:0 18px 50px -24px rgba(240,185,114,.45)` |
 | Action shadow | `--sh-action:0 8px 24px #0002` |
 
 Keep circular icons/orbits and the existing portrait silhouette as art exceptions.

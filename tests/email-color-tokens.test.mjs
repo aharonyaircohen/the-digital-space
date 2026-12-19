@@ -24,17 +24,22 @@ test('standalone response contracts and escaping equal base outside CSS and buil
   }
 })
 
-test('email HTML, text and subject exactly equal actual base across optional, URL and escaping variants', async () => {
+test('email markup, text and subject equal the historical base outside approved palette values', async () => {
   const before = await baseModule('email-render', 'emails/render.ts')
   const vars = {firstName: '<נועה & "\'>', courseTitle: 'קורס & <נשימה>', courseUrl: 'https://example.invalid/course?a=1&b=2', unsubscribeUrl: 'https://example.invalid/emails/unsubscribe?u=synthetic&t=a&b="<>'}
   for (const body of ['', 'שלום {{firstName}},\nשורה\n\nפסקה', 'https://example.invalid/a?b=1&c=2. וגם http://example.invalid/x!', '<script> & " \' {{courseTitle}} {{unknown}}'])
     for (const [ctaLabel, ctaUrl] of [[undefined, undefined], [null, null], ['', ''], ['  ', ' https://example.invalid '], ['כאן <&"\'>', '{{courseUrl}}'], ['שם', 'javascript:alert(1)'], ['שם', 'http://example.invalid/a?q="<&'], ['', 'https://example.invalid'], ['שם', null]]) {
       const content = {subject: ' היי {{firstName}} , {{courseTitle}}\n ', body, ctaLabel, ctaUrl}
-      assert.deepEqual(renderEmail(content, vars), before.renderEmail(content, vars))
+      const old = before.renderEmail(content, vars)
+      // Preserve the frozen original renderer; only these approved numeric paints may differ.
+      const replacements = {'#5b4bb7':'#2a4d9c', '#ffffff':'#faf9f5', '#f6f4fb':'#f3f1ec', '#222':'#161f3a', '#e5e1f0':'#d8d8e2', '#777':'#4c5675'}
+      old.html = old.html.replace(/color:#ffffff/g, 'color:#f4f3ef')
+        .replace(/#[\da-f]+/gi, color => replacements[color] || color)
+      assert.deepEqual(renderEmail(content, vars), old)
     }
 })
 
-test('standalone root and entire local cascade retain every independent base declaration', async () => {
+test('standalone typography, layout and local cascade preserve the historical base outside approved palette mappings', async () => {
   const { compile } = await import('stylis')
   const { embeddedEmailTokens } = await import('../scripts/embed-email-tokens.mjs')
   const before = await baseModule('unsubscribe-view', 'app/emails/unsubscribe/view.ts')
@@ -43,10 +48,18 @@ test('standalone root and entire local cascade retain every independent base dec
   const root = css => Object.fromEntries(compile(css).filter(node => node.type === 'rule' && node.props.includes(':root'))
     .flatMap(node => node.children.filter(child => child.type === 'decl').map(child => [child.props, child.children])))
   const oldRoot = root(old), currentRoot = root(current)
-  for (const [key, value] of Object.entries(oldRoot)) assert.equal(currentRoot[key], key === '--r-pill' ? 'var(--r-lg)' : value, key)
+  for (const [key, value] of Object.entries(oldRoot)) {
+    if (!/#|rgba?\(/.test(value)) assert.equal(currentRoot[key], key === '--r-pill' ? 'var(--r-lg)' : value, key)
+  }
+  const approvedCascade = old.slice(old.indexOf('[data-dark]'))
+    .replaceAll('--water:var(--green)', '--water:var(--water-on-paper)')
+    .replaceAll('--accent-text:var(--terra)', '--accent-text:var(--link-accent-paper)')
+    .replaceAll('--link-accent:var(--terra)', '--link-accent:var(--link-accent-paper)')
+    .replace('a:hover{color:var(--terra)}', 'a:hover{color:var(--on-night)}')
+    .replaceAll('var(--terra)', 'var(--link-accent)')
   assert.equal(current.slice(current.indexOf('[data-dark]'))
     .replaceAll('var(--unsubscribe-button-hover)', '#f6d09c')
-    .replaceAll('var(--unsubscribe-button-outline)', '#a57c56'), old.slice(old.indexOf('[data-dark]')))
+    .replaceAll('var(--unsubscribe-button-outline)', '#a57c56'), approvedCascade)
   assert.equal(read('app/email-page-tokens.generated.ts'), embeddedEmailTokens(read('app/tokens.css')))
   assert.throws(() => embeddedEmailTokens(':root{--bad:</style>}'), /Unsafe/)
   assert.doesNotMatch(read('app/emails/unsubscribe/view.ts'), /readFile|node:fs|fetch\(/)
@@ -55,8 +68,8 @@ test('standalone root and entire local cascade retain every independent base dec
 test('numeric email adapter matches independent base values and shared semantic roles', async () => {
   const { emailColors } = await import('../emails/color-tokens.ts')
   const { compile } = await import('stylis')
-  // Literal source paints at 8738c107, independent of both migrated owners.
-  assert.deepEqual(emailColors, {link:'#5b4bb7', button:'#5b4bb7', onButton:'#ffffff', background:'#f6f4fb', surface:'#ffffff', text:'#222', divider:'#e5e1f0', muted:'#777'})
+  // Approved Midnight Indigo + Cream baseline, independent of both migrated owners.
+  assert.deepEqual(emailColors, {link:'#2a4d9c', button:'#2a4d9c', onButton:'#f4f3ef', background:'#f3f1ec', surface:'#faf9f5', text:'#161f3a', divider:'#d8d8e2', muted:'#4c5675'})
   const tokens = Object.fromEntries(compile(read('app/tokens.css')).find(node => node.type === 'rule' && node.props.includes(':root'))
     .children.filter(node => node.type === 'decl').map(node => [node.props, node.children]))
   function resolve(key, seen = new Set()) {
@@ -68,4 +81,20 @@ test('numeric email adapter matches independent base values and shared semantic 
     assert.equal(resolve('--email-' + role.replace(/[A-Z]/g, ch => '-' + ch.toLowerCase())), value, role)
   assert.equal(resolve('--unsubscribe-button-hover'), '#f6d09c')
   assert.equal(resolve('--unsubscribe-button-outline'), '#a57c56')
+
+  const luminance = hex => {
+    const rgb = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255)
+      .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+  }
+  const ratio = (a, b) => {
+    const [lo, hi] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  for (const surface of [emailColors.background, emailColors.surface]) {
+    for (const ink of [emailColors.text, emailColors.muted, emailColors.link]) {
+      assert.ok(ratio(ink, surface) >= 4.5, `${ink} on ${surface} is ${ratio(ink, surface).toFixed(2)}`)
+    }
+  }
+  assert.ok(ratio(emailColors.onButton, emailColors.button) >= 4.5, 'button label on indigo fill')
 })
