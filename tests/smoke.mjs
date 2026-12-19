@@ -226,7 +226,7 @@ for (const [path, title] of [['/login', 'כניסה ללימוד'], ['/purchase/
   assert.match(html, new RegExp(title))
   assert.match(html, /mailto:the\.digital\.reality\.space@gmail\.com/)
   assert.match(html, /חזרה לדף הקורס/)
-  assert.match(html, /עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי/)
+  assert.doesNotMatch(html, /עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי/, 'general auth pages omit breathwork disclaimer')
 }
 const noticePage = await query('/login?notice=google_denied')
 assert.equal(noticePage.status, 200)

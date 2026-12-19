@@ -202,7 +202,7 @@ composition. Extend the existing components before adding another implementation
 | Forms / existing signup and article search | Visible associated labels; inherit correct surface/ink; text inputs ≥16px font and ≥44px target; signup fields currently 52px high. Single mobile column, contextual help/errors associated to fields, stable status space. Checkbox label is the effective ≥44px hit area; native glyph size alone is not a failure. Never submit real forms during visual QA. |
 | Buttons / native `.site-button`, journey `.button`, MUI adapter | Shared semantic intent and tokens, with existing contextual density (public 52px mobile / 54px desktop; journey 52px). Minimum effective target 44×44px; full labels wrap, icon spacing remains clear. Use link for navigation and button for action. Preserve loading, disabled, hover and keyboard-focus states. Consolidation must retain contrast on both shell and paper. |
 | Empty/error states / `ArticleSearch`, not-found components | Preserve existing approved copy, search reset/recovery action and semantic status. Reuse typography, border, surface and spacing roles; no invented Hebrew or placeholder content. Test empty/filtered/long-query states on a local fixture. |
-| Footer / `SiteFooter`, `BrandFooter` | Preserve the current icon-only social/contact navigation and learner safety copy; 44×44 targets, 12px minimum metadata, RTL wrapping and visible focus. Inventory external/mail/WhatsApp destinations without activating them. Legacy `.site-footer` styling does not authorize restoring an obsolete footer. |
+| Footer / `SiteFooter`, `BrandFooter` | Keep brand, help/contact and icon-only social navigation in one aligned RTL row at desktop widths (1280px), with a centered stack on mobile (390px); 44×44 targets and visible focus. Breathwork safety copy belongs on breathwork pages, never the global platform footer. Inventory external/mail/WhatsApp destinations without activating them. Legacy `.site-footer` styling does not authorize restoring an obsolete footer. |
 
 ## Architecture and implementation contracts
 
@@ -282,3 +282,9 @@ The existing Cosmic acceptance suite also checks the unchanged logo geometry,
 hero layers and exact per-theme gold gradients. These offline checks supplement
 the local route matrix and independent visual/security review; they do not replace
 those gates or authorize deployment.
+
+### Public navigation context
+
+Top-level pages (including Home, courses, articles and login) have no breadcrumbs.
+Nested pages use one subtle nearest-parent back-link with an existing navigation
+label; do not repeat the current heading or introduce a horizontally scrolling trail.

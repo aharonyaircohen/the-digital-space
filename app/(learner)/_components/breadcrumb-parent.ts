@@ -1,0 +1,9 @@
+type BreadcrumbLink = {href: string; label: string}
+
+/** Top-level pages need no trail; nested pages only need their nearest known parent. */
+export function breadcrumbParent(pathname: string, links: BreadcrumbLink[]): BreadcrumbLink | null {
+  const path = pathname.replace(/\/+$/, '')
+  if (path.split('/').filter(Boolean).length < 2) return null
+  return links.filter(link => link.href !== '/' && path.startsWith(link.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0] ?? null
+}

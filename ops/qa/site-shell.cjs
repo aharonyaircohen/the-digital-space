@@ -10,10 +10,10 @@ const publicPath = pathname => ['/login', '/login/test', '/purchase/thanks'].inc
 const learnerPath = pathname => !forbidden(pathname) && (/^\/learn(?:\/|$)/u.test(pathname) || pathname === '/account')
 function headerFailures(state, reference) {
   const failures = []
-  if (state.headers !== 1 || state.footers !== 1 || state.breadcrumbs !== 1) failures.push('shell-landmarks')
+  if (state.headers !== 1 || state.footers !== 1 || state.breadcrumbs !== (state.expectedBreadcrumbs ?? 1)) failures.push('shell-landmarks')
   if (state.logoHref !== '/') failures.push('logo-home')
   if (!state.logoLoaded) failures.push('logo-image-not-loaded')
-  if (!state.currentBreadcrumb) failures.push('breadcrumb-label')
+  if ((state.expectedBreadcrumbs ?? 1) > 0 && !state.currentBreadcrumb) failures.push('breadcrumb-label')
   if (state.overflow || state.headerHeight !== 77 || state.controlsOutside) failures.push('header-single-row')
   if (state.duplicateCourses) failures.push('duplicate-courses')
   if (state.mast || state.innerMenu) failures.push('duplicate-navigation')
@@ -65,7 +65,9 @@ async function snapshot(page) {
     const controls = [...(h?.querySelectorAll('button,a') || [])].filter(visible)
     return {
       headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
-      breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent?.trim()),
+      breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length,
+      expectedBreadcrumbs: /^\/(?:courses|articles|learn|systems)\/[^/]/.test(location.pathname) ? 1 : 0,
+      currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] a')?.textContent?.trim()),
       logoLoaded: Boolean(logo?.querySelector('img')?.complete && logo?.querySelector('img')?.naturalWidth > 0),
       logoHref: logo?.getAttribute('href'), logoX: lr.x, logoY: lr.y, containerX: cr.x, containerWidth: cr.width, headerHeight: hr.height,
       overflow: document.documentElement.scrollWidth > innerWidth,
@@ -217,7 +219,7 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
         if (!selected(route, signedIn)) continue
         for (const width of [320, 390, 1280]) {
           budget(); await page.setViewportSize({width, height: 900}); await page.evaluate(() => scrollTo(0, 0))
-          await page.locator('[data-site-breadcrumbs] [aria-current="page"]').waitFor()
+          await page.locator('main h1').first().waitFor()
           const state = await snapshot(page), key = signedIn + ':' + width
           const reference = report.pages.find(entry => entry.key === key)?.state
           const failures = headerFailures(state, reference)
