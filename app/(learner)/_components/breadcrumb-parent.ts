@@ -4,6 +4,10 @@ type BreadcrumbLink = {href: string; label: string}
 export function breadcrumbParent(pathname: string, links: BreadcrumbLink[]): BreadcrumbLink | null {
   const path = pathname.replace(/\/+$/, '')
   if (path.split('/').filter(Boolean).length < 2) return null
+  // Article navigation must not depend on the configurable primary menu.
+  if (/^\/articles\/[^/]+$/.test(path)) {
+    return links.find(link => link.href === '/articles') ?? {href: '/articles', label: 'מאמרים'}
+  }
   return links.filter(link => link.href !== '/' && path.startsWith(link.href + '/'))
     .sort((a, b) => b.href.length - a.href.length)[0] ?? null
 }

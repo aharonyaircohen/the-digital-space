@@ -21,3 +21,14 @@ test('breathwork disclaimer remains course-specific and not in global chrome', (
   assert.match(source('app/(landing)/courses/masa-banishima/body.tsx'), /copy.footerSafety/)
   assert.match(source('content/journey-copy.json'), /עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי/)
 })
+
+test('article detail keeps the Articles parent when the primary menu omits it', () => {
+  const parent = {href: '/articles', label: 'מאמרים'}
+  for (const path of ['/articles/5008', '/articles/5008/', '/articles/hebrew-slug']) {
+    assert.deepEqual(breadcrumbParent(path, []), parent)
+    assert.deepEqual(breadcrumbParent(path, [{href: '/', label: 'בית'}, {href: '/courses', label: 'קורסים'}]), parent)
+  }
+  assert.deepEqual(breadcrumbParent('/articles/5008', [{href: '/articles/5008', label: 'Current article'}]), parent)
+  assert.equal(breadcrumbParent('/articles-other/5008', []), null)
+  assert.equal(breadcrumbParent('/articles/', []), null)
+})
