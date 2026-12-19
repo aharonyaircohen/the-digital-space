@@ -192,5 +192,5 @@ test('pages and shared components wire the card, notices, contact and next steps
   assert.match(learnPage, /<AccessNoticeCard><LogoutButton reauthenticate \/><\/AccessNoticeCard>/)
   assert.doesNotMatch(learnPage, /kind="access"/)
 
-  assert.match(source('app/(learner)/_components/site-footer.tsx'), /\{safetyNotice\}/)
+  assert.doesNotMatch(source('app/(learner)/_components/site-footer.tsx'), /safetyNotice/)
 })
