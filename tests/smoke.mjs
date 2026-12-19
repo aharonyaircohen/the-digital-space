@@ -4,6 +4,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
 import {buildSystemsPage} from '../site/systems.ts'
 import {buildSiteHome} from '../site/home.ts'
+import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import { minimalPDF } from './fixture-pdf.mjs'
 import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
 
@@ -247,7 +248,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 
 // The portal home now serves public navigation instead of redirecting guests.
 for (const [path, title] of [
-  ['/', homeSeed.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
+  ['/', homeCopy.hero.title], ['/about', aboutCopy.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
   ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
 ]) {
   const response = await fetch(root + path, { redirect: 'manual' })
@@ -258,9 +259,18 @@ for (const [path, title] of [
     assert.ok(html.includes('href="' + href + '"'), path + ' site navigation ' + href)
   }
   if (path === '/') {
-    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles', 'about']) {
+    assert.ok(html.includes('href="/about"'))
+    assert.ok(!html.includes('id="about"'))
+    assert.ok(!html.includes('נעים להכיר'))
+    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles']) {
       assert.ok(html.includes('id="' + anchor + '"'), 'rebuilt homepage section ' + anchor)
     }
+  }
+  if (path === '/about') {
+    assert.ok(html.includes('איך אנחנו נושמים וכמה אנחנו רוויים'))
+    assert.ok(html.includes('href="mailto:' + aboutCopy.email + '"'))
+    assert.ok(html.includes('data-site-breadcrumbs'))
+    assert.ok(html.includes('property="og:url"'))
   }
   if (path === '/water') assert.ok(html.includes('מים מרווים'))
   if (path === '/systems') {

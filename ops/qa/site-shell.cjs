@@ -66,7 +66,7 @@ async function snapshot(page) {
     return {
       headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
       breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length,
-      expectedBreadcrumbs: /^\/(?:courses|articles|learn|systems)\/[^/]/.test(location.pathname) ? 1 : 0,
+      expectedBreadcrumbs: location.pathname.replace(/\/+$/, '') === '/about' || /^\/(?:courses|articles|learn|systems)\/[^/]/.test(location.pathname) ? 1 : 0,
       currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] a')?.textContent?.trim()),
       logoLoaded: Boolean(logo?.querySelector('img')?.complete && logo?.querySelector('img')?.naturalWidth > 0),
       logoHref: logo?.getAttribute('href'), logoX: lr.x, logoY: lr.y, containerX: cr.x, containerWidth: cr.width, headerHeight: hr.height,

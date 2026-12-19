@@ -1,7 +1,7 @@
 // Brand pages from the approved 2026-12-17 staging audit. Read-only navigation.
 'use strict'
 const PUBLIC = [
-  ['home', '/'], ['courses', '/courses'], ['masa', '/courses/masa-banishima'],
+  ['home', '/'], ['about', '/about'], ['courses', '/courses'], ['masa', '/courses/masa-banishima'],
   ['water', '/water'], ['systems', '/systems'], ['systems-manual', '/systems/manual-ro-vortex'],
   ['articles', '/articles'], ...[5007, 4961, 4667, 1592, 1176].map(id => ['article-' + id, '/articles/' + id]),
   ['login', '/login'], ['login-test', '/login/test'], ['notfound', '/nope-xyz'],
@@ -33,6 +33,7 @@ function matrix() {
 // Every page.tsx template is accounted for. A new template fails the contract
 // until its real route or an explicit environment restriction is added here.
 const ROUTE_COVERAGE = {
+  '(learner)/about/page.tsx': 'about',
   '(learner)/page.tsx': 'home', '(learner)/home/page.tsx': 'home-alias',
   '(learner)/[...sitePath]/page.tsx': 'courses',
   '(learner)/water/page.tsx': 'water', '(learner)/systems/page.tsx': 'systems',

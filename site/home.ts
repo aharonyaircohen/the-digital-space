@@ -1,3 +1,4 @@
+import {homeCopy} from './home-about-copy.ts'
 import {learningArea} from './learning-area.ts'
 import type {SitePage} from '../payload-types.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
@@ -20,8 +21,7 @@ type PageData = RequiredDataFromCollectionSlug<'site-pages'>
 export function buildSiteHome(original: PageData, catalog: PageData): PageData {
   const hero = original.sections.find(s => s.type === 'hero')!
   const domains = original.sections.find(s => s.anchor === 'explore')!
-  const about = original.sections.find(s => s.anchor === 'about')!
-  return {
+  return approvedHomePage({
     title: original.title, path: homeContentPath, _status: 'published',
     seo: {...original.seo, description: hero.body},
     sections: [
@@ -30,9 +30,8 @@ export function buildSiteHome(original: PageData, catalog: PageData): PageData {
       {...domains, entries: domains.entries?.map(e => e.icon === 'system' ? {...e, href: '/systems'} : e)},
       {...catalog.sections[0], anchor: 'catalog', note: 'source:courses', primaryLabel: domains.primaryLabel, primaryHref: '/courses'},
       {type: 'cards', anchor: 'latest-articles', title: 'מאמרים', note: 'source:articles', primaryLabel: 'מאמרים', primaryHref: '/articles'},
-      {...about, body: about.body?.split('\n')[0], imageAlt: null, image: null},
     ],
-  }
+  })
 }
 
 export async function seedSiteHome(payload: Payload, original: PageData, catalog: PageData) {
@@ -51,9 +50,35 @@ export async function seedSiteHome(payload: Payload, original: PageData, catalog
   }
 }
 
-/** Change only the home hero; the published catalogue action remains available. */
+/** Signed-in learners keep their learning action and the approved About destination. */
 export function homeHeroForViewer(section: SitePage['sections'][number], signedIn: boolean) {
   if (!signedIn || section.type !== 'hero') return section
-  return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label,
-    secondaryHref: section.primaryHref, secondaryLabel: section.primaryLabel}
+  return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label}
+}
+
+/** Public projection also updates previously seeded CMS documents without changing drafts. */
+export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
+  return {...page, seo: {...page.seo, description: homeCopy.hero.body},
+    sections: page.sections.filter(section => section.anchor !== 'about').map(section => {
+      if (section.type === 'hero') return {...section, ...homeCopy.hero,
+        primaryHref: '/courses', secondaryHref: '/about'}
+      if (section.anchor === 'explore') return {...section, title: homeCopy.explore.title, body: homeCopy.explore.body,
+        entries: section.entries?.map(entry => {
+          const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
+          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel} : entry
+        })}
+      if (section.anchor === 'catalog') return {...section, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
+      return section
+    }),
+  }
+}
+
+/** Keep offering visibility, pricing/status, destinations and images owned by the catalog. */
+export function homeCatalogEntries<T extends {href: string; body: string}>(entries: T[]): T[] {
+  return entries.map(entry => {
+    const path = entry.href.split(/[?#]/)[0]
+    const body = path === '/courses/masa-banishima' ? homeCopy.catalog.breath
+      : path === '/water' ? homeCopy.catalog.water : null
+    return body ? {...entry, body} : entry
+  })
 }

@@ -6,11 +6,11 @@ import ts from 'typescript'
 import {homeHeroForViewer} from '../site/home.ts'
 import {learningArea, isSignedInLearner} from '../site/learning-area.ts'
 
-const hero = {type:'hero', primaryHref:'/courses', primaryLabel:'הקורסים במרחב', secondaryHref:'#explore', secondaryLabel:'Explore'}
-test('home guests keep exact CMS actions; enabled learners get shared learning action and secondary catalogue', () => {
+const hero = {type:'hero', primaryHref:'/courses', primaryLabel:'הקורסים במרחב', secondaryHref:'/about', secondaryLabel:'מי אני'}
+test('home guests keep exact CMS actions; enabled learners get shared learning action and secondary About action', () => {
   assert.equal(homeHeroForViewer(hero, false), hero)
   const before = structuredClone(hero)
-  assert.deepEqual(homeHeroForViewer(hero, true), {...hero, primaryHref:learningArea.href, primaryLabel:learningArea.label, secondaryHref:hero.primaryHref, secondaryLabel:hero.primaryLabel})
+  assert.deepEqual(homeHeroForViewer(hero, true), {...hero, primaryHref:learningArea.href, primaryLabel:learningArea.label})
   assert.deepEqual(hero, before, 'CMS data is never mutated')
   const other = {...hero, type:'richText'}
   assert.equal(homeHeroForViewer(other, true), other)
