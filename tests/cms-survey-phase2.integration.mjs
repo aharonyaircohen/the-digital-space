@@ -187,6 +187,31 @@ try {
   await cutover(pool,{oldWritersRetired:true})
   assert.deepEqual((await pool.query('SELECT to_jsonb(r) AS row FROM survey_responses r ORDER BY id')).rows,beforeRollback)
   ok('concurrent exact old-app write/cutover, required references, skip mirror, lossless rollback and recutover')
+  const {rows:[created]}=await pool.query("INSERT INTO courses(title,survey_enabled,survey_closing_enabled,survey_required) VALUES('Post-cutover SQL fixture',true,true,true) RETURNING id")
+  const placements=async()=>(await pool.query('SELECT to_jsonb(a) AS row FROM survey_assignments a WHERE course_id=$1 ORDER BY stage',[created.id])).rows
+  const provisioned=await placements()
+  assert.equal(provisioned.length,2)
+  await pool.query('SELECT cms_survey_sync_course($1)',[created.id])
+  assert.deepEqual(await placements(),provisioned)
+  await insertLegacyResponse(pool,{userId:1,courseId:created.id,stage:'before',questions:q,answers:[3,'new course'],preview:false})
+  assert.equal((await parity(pool)).unmatched,0)
+  await rollback(pool)
+  assert.deepEqual(await placements(),provisioned)
+  await cutover(pool,{oldWritersRetired:true})
+  assert.deepEqual(await placements(),provisioned)
+  // Fail the second placement: neither the course nor first-stage writes commit.
+  const atomic=await pool.connect()
+  let failedId
+  try {
+    await atomic.query('BEGIN')
+    failedId=(await atomic.query("SELECT nextval(pg_get_serial_sequence('courses','id'))::int AS id")).rows[0].id
+    await atomic.query("INSERT INTO surveys(slug,title,legacy_identity) VALUES($1,'Unrelated fixture','not-legacy')",[`legacy-course-${failedId}-after`])
+    await assert.rejects(atomic.query("INSERT INTO courses(id,title) VALUES($1,'Atomic provisioning fixture')",[failedId]),{code:'P0002'})
+  } finally {await atomic.query('ROLLBACK');atomic.release()}
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM courses WHERE id=$1',[failedId])).rows[0].n,0)
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM survey_assignments WHERE course_id=$1',[failedId])).rows[0].n,0)
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM surveys WHERE slug LIKE $1',[`legacy-course-${failedId}-%`])).rows[0].n,0)
+  ok('post-cutover SQL course provisioning is atomic, idempotent and rollback-safe')
   assert.equal(canonical({b:[],a:null}),canonical({a:null,b:[]}))
   console.log(`PASS ${groups.length} behavioral PostgreSQL acceptance groups`)
 } finally {await pool.end()}

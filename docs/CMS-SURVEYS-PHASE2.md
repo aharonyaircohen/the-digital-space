@@ -156,3 +156,15 @@ the same database in two separate processes with one course and two lesson respo
 rejects duplicate placements/revision numbers, checks SQL NOT NULL and compares all
 response evidence after each restart. SQL source loading uses native filesystem
 paths, including when Next replaces the global URL implementation.
+
+Courses created through the retained Admin after cutover atomically provision both
+legacy compatibility placements in an AFTER INSERT database trigger. The existing
+course statement fence serializes provisioning with cutover. Provisioning reuses
+the migration resolver for defaults, closing-question inheritance and envelopes;
+in independent mode sync fills missing placements without changing existing pinned
+assignments or revisions. Disabled stages are provisioned too. Failed provisioning
+rolls back course creation. Submitted responses keep legacy provenance so retained
+lesson gates and selector rollback resolve them unchanged. The runtime proof creates
+and publishes a new course after cutover, verifies enrollment and required-survey
+checks, submits both stages, checks replay/event uniqueness and lesson access, and
+compares the retained assignments and evidence through rollback and restarts.

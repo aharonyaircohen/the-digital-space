@@ -165,10 +165,13 @@ CREATE FUNCTION cms_survey_sync_course(cid integer) RETURNS void LANGUAGE plpgsq
 DECLARE c courses%ROWTYPE; st text; sid integer; rid integer; raw jsonb; env jsonb; source jsonb; embedded jsonb; fallback jsonb;
 BEGIN
  PERFORM pg_advisory_xact_lock(724021,2);
- IF (SELECT mode='independent' FROM survey_migration_state WHERE id=1) THEN RETURN; END IF;
  SELECT * INTO STRICT c FROM courses WHERE id=cid;
  SELECT jsonb_object_agg(key,value) INTO source FROM jsonb_each(to_jsonb(c)) WHERE key LIKE 'survey_%';
  FOREACH st IN ARRAY ARRAY['before','after'] LOOP
+  -- Independent definitions are pinned. Provision only missing compatibility placements.
+  IF (SELECT mode='independent' FROM survey_migration_state WHERE id=1) AND EXISTS(
+   SELECT 1 FROM survey_assignments WHERE key='legacy-course-' || cid || '-' || st
+  ) THEN CONTINUE; END IF;
   INSERT INTO surveys(slug,title,_status,legacy_identity) VALUES('legacy-course-' || cid || '-' || st,c.title,'published','legacy-course-' || cid || '-' || st) ON CONFLICT(slug) DO NOTHING;
   SELECT id INTO STRICT sid FROM surveys WHERE slug='legacy-course-' || cid || '-' || st AND legacy_identity=slug;
   SELECT r.questions INTO raw FROM survey_responses r JOIN users u ON u.id=r.user_id
@@ -194,6 +197,16 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Legacy assignment identity collision'; END IF;
  END LOOP;
 END $$;
+-- The statement fence serializes INSERT with cutover; AFTER INSERT sees all
+-- course defaults and provisions both stages in the same course transaction.
+CREATE FUNCTION cms_survey_provision_course() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF (SELECT mode='independent' FROM survey_migration_state WHERE id=1) THEN
+  PERFORM cms_survey_sync_course(NEW.id);
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER cms_survey_provision_course AFTER INSERT ON courses FOR EACH ROW EXECUTE FUNCTION cms_survey_provision_course();
 CREATE FUNCTION cms_survey_response_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE a survey_assignments%ROWTYPE; r survey_revisions%ROWTYPE; original jsonb; rid integer;
 BEGIN
