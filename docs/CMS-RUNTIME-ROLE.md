@@ -5,10 +5,10 @@ alter deployment secrets, provision live roles, or authorize a rollout. Existing
 staging/production runtime privileges remain unverified. A separately authorized
 staging rollout must establish the following before starting the application.
 
-## Operator prerequisite: two connections, never one
+## Staging prerequisite: two connections, never one
 
-Provision the restricted runtime role and its grants separately, out of band,
-before starting the application. This change does **not** alter live roles,
+For staging, provision the restricted runtime role and its grants separately,
+out of band, before starting the application. This change does **not** alter live roles,
 secrets or deploys; existing staging/production runtime privileges remain
 unverified. Set:
 
@@ -20,14 +20,19 @@ unverified. Set:
   by the deployment migration child, injected as that child's `DATABASE_URL`
   and removed from its environment afterwards.
 
-Deployment validates both before any mutation: both must be nonempty postgres
+The staging deployment validates both before any mutation: both must be nonempty postgres
 URLs targeting the same database, host and port, but with **different parsed
 usernames**. Connection identity overrides and startup role options in query
-parameters are rejected; ordinary TLS parameters remain supported. Startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
-listener, so no startup process can inherit owner credentials. The seed uses
-the restricted `DATABASE_URL` and runs its normal `onInit` guard; only the
-separate migration runner disables `onInit` for DDL. Do not point the runtime
+parameters are rejected; ordinary TLS parameters remain supported. Staging startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
+listener, so no staging application process inherits owner credentials. The seed uses
+the restricted `DATABASE_URL` and runs its normal `onInit` guard; the separate
+staging migration runner disables `onInit` for DDL. Do not point the runtime
 URL at the owner connection to "repair" grants, and do not relax the guards.
+
+This fix is scoped to staging. The production blueprint, start command and
+existing production migration/privileged seed behavior are unchanged. Production
+has not adopted these new environment variables or credential-removal guarantees;
+its role separation and rollout configuration remain a separate prerequisite.
 
 Run migrations through the separately privileged migration connection/process.
 The migration owner owns content tables, byte retention, audit tables and trigger
