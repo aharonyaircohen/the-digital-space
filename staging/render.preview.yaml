@@ -19,7 +19,12 @@ services:
         value: "1"
       - key: PAYLOAD_MEDIA_DIR
         value: /tmp/course-hub-staging-media
+      # Restricted application runtime connection, provisioned and set by the
+      # operator (see docs/CMS-RUNTIME-ROLE.md); never the managed owner URL.
       - key: DATABASE_URL
+        sync: false
+      # Managed owner connection, used only by the deployment migration child.
+      - key: MIGRATION_DATABASE_URL
         fromDatabase:
           name: course-hub-private-preview-db
           property: connectionString

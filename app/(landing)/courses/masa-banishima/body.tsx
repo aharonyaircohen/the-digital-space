@@ -8,11 +8,11 @@ import type {ReactNode} from 'react'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy, overview}: {copy: JourneyCopy; overview?: ReactNode}) {
+export function JourneyBody({copy, overview, checkoutActive = true}: {copy: JourneyCopy; overview?: ReactNode; checkoutActive?: boolean}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible()
   // Evaluated at render (build and ISR), never cached in a module-level constant.
-  const registrationOpen = isRegistrationOpen()
+  const registrationOpen = isRegistrationOpen() && checkoutActive
   const screeningEnabled = isScreeningEnabled()
   // One published CMS explanation serves the FAQ and both signup decisions.
   const registrationSummary = registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>

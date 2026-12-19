@@ -7,7 +7,7 @@ import {validPagePath, validSiteLink, validPublicImage, hasForbiddenCopy, forbid
 test('public CMS access only exposes published documents; disabled admins cannot edit', () => {
   for (const user of [null, {role: 'learner'}, {role: 'admin', disabled: true}]) {
     assert.equal(siteAdmin({req: {user}}), false)
-    assert.deepEqual(publishedSiteRead({req: {user}}), {_status: {equals: 'published'}})
+    assert.deepEqual(publishedSiteRead({req: {user}}), {and: [{_status: {equals: 'published'}}, {archivedAt: {exists: false}}]})
   }
   assert.equal(siteAdmin({req: {user: {role: 'admin'}}}), true)
   assert.equal(publishedSiteRead({req: {user: {role: 'admin'}}}), true)

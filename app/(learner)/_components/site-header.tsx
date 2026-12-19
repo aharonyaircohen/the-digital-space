@@ -2,6 +2,7 @@
 
 import {useEffect, useRef, useState, type MouseEvent} from 'react'
 import {usePathname, useSearchParams} from 'next/navigation'
+import Avatar from '@mui/material/Avatar'
 import Drawer from '@mui/material/Drawer'
 import Divider from '@mui/material/Divider'
 import Button from '@mui/material/Button'
@@ -18,8 +19,8 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import NextLink from 'next/link'
 import {accountNavLabel, accountPageHref} from './account-copy'
-import {learnerBrandId, learnerDesktopCoursesId, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal} from './learner-nav-identity'
-import {LearnerThemeControl} from './learner-theme'
+import {avatarInitials, displayName, learnerBrandId, learnerDesktopCoursesId, learnerMobileNavTriggerId, moveFocusAfterBreakpointDismissal} from './learner-nav-identity'
+import {LearnerThemeControl, ThemeModeSelect} from './learner-theme'
 import {logoutLearner} from '../../../auth/learner-logout'
 import {learningArea} from '../../../site/learning-area'
 import {primaryMenuLinks} from '../../../site/navigation'
@@ -35,7 +36,7 @@ function HeaderIcon({kind}: {kind: 'user' | 'menu'}) {
 }
 
 /** Every public and learner frame uses this one fixed-width, single-row header. */
-export function SiteHeader({signedIn = false, sampleAvailable = false, courses = [], links = []}: {
+export function SiteHeader({signedIn = false, sampleAvailable = false, user = {}, courses = [], links = []}: {
   signedIn?: boolean; publicPreview?: boolean; wide?: boolean; courseLabel?: string
   sampleAvailable?: boolean; user?: SiteHeaderUser; courses?: SiteHeaderCourse[]; links?: SiteHeaderLink[]
 }) {
@@ -85,8 +86,8 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
             {signedIn && <Link id={learnerDesktopCoursesId} component={NextLink} href={learningArea.href} aria-current={isCurrent('/learn') ? 'page' : undefined} color="inherit" underline="none" sx={desktopLink}>{learningArea.label}</Link>}
           </Stack>
           <Stack direction="row" sx={{alignItems: 'center', marginInlineStart: {xs: 'auto', md: 0}, flexShrink: 0}}>
-            <LearnerThemeControl/>
-            <Tooltip title={accountLabel}><IconButton aria-label={accountLabel} component={signedIn ? 'button' : NextLink} href={signedIn ? undefined : '/login?next=%2Flearn'} onClick={signedIn ? (event: MouseEvent<HTMLElement>) => setAccount(account ? null : event.currentTarget) : undefined} aria-haspopup={signedIn ? 'menu' : undefined} aria-expanded={signedIn ? Boolean(account) : undefined} sx={{width: 44, height: 44, color: 'inherit'}}><HeaderIcon kind="user"/></IconButton></Tooltip>
+            <Box sx={{display: {xs: 'none', md: 'flex'}}}><LearnerThemeControl/></Box>
+            <Tooltip title={accountLabel}><IconButton aria-label={accountLabel} component={signedIn ? 'button' : NextLink} href={signedIn ? undefined : '/login?next=%2Flearn'} onClick={signedIn ? (event: MouseEvent<HTMLElement>) => setAccount(account ? null : event.currentTarget) : undefined} aria-haspopup={signedIn ? 'menu' : undefined} aria-expanded={signedIn ? Boolean(account) : undefined} sx={{display: {xs: 'none', md: 'inline-flex'}, width: 44, height: 44, color: 'inherit'}}><HeaderIcon kind="user"/></IconButton></Tooltip>
             <Tooltip title="תפריט ניווט"><IconButton id={learnerMobileNavTriggerId} aria-label="תפריט ניווט" aria-haspopup="dialog" aria-controls="learner-mobile-nav" aria-expanded={navigation} onClick={() => setNavigation(true)} sx={{display: {xs: 'inline-flex', md: 'none'}, width: 44, height: 44, color: 'inherit'}}><HeaderIcon kind="menu"/></IconButton></Tooltip>
           </Stack>
         </Stack>
@@ -97,17 +98,27 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
       transitionDuration={reduceMotion ? 0 : 250} ModalProps={{disableRestoreFocus: desktop}}
       slotProps={{backdrop: {sx: {backgroundColor: 'color-mix(in srgb, var(--marketing-hero-mask) 50%, transparent)'}}, paper: {
         id: 'learner-mobile-nav', role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'site-drawer-title', dir: 'rtl',
-        sx: {width: 'min(86vw, 360px)', height: '100dvh', maxHeight: '100%', boxSizing: 'border-box', p: 2, borderRadius: 0, borderInlineEnd: '1px solid var(--line-paper)', gap: 2},
+        sx: {width: 'min(86vw, 360px)', height: '100dvh', maxHeight: '100%', boxSizing: 'border-box', p: 2, borderRadius: 0, borderInlineEnd: '1px solid var(--line-paper)', boxShadow: 'var(--sh-card)', gap: 2},
       }}}>
       <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, gap: 1}}>
         <Typography id="site-drawer-title" component="h2" sx={{fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 600}}>המרחב הדיגיטלי</Typography>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus -- Initial focus belongs on the close action inside this newly opened modal. */}
-        <Tooltip title="סגירת תפריט"><IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0}}>
+        <IconButton autoFocus aria-label="סגירת תפריט" onClick={() => setNavigation(false)} sx={{width: 44, height: 44, flexShrink: 0, '&:focus:not(:focus-visible)': {outline: 'none', boxShadow: 'none'}, '&:focus-visible': {outline: '3px solid var(--focus)', outlineOffset: '3px'}}}>
           <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </IconButton></Tooltip>
+        </IconButton>
       </Stack>
-      <Box sx={{minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 1, scrollPaddingBlock: '8px'}}>
-        <Stack component="nav" aria-label="ניווט ראשי" divider={<Divider/>}>
+      <Box data-drawer-scroll sx={{flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 1, scrollPaddingBlock: '8px'}}>
+        {signedIn ? <Stack data-drawer-profile direction="row" sx={{alignItems: 'center', gap: 1.5, p: 1.5, mb: 2, border: '1px solid var(--line-paper)', borderRadius: 'var(--r-md)'}}>
+          <Avatar aria-hidden sx={{width: 44, height: 44, flexShrink: 0, bgcolor: 'var(--gold)', color: 'var(--on-gold)'}}>{avatarInitials(user)}</Avatar>
+          <Box sx={{minWidth: 0}}>
+            <Typography sx={{fontWeight: 700, overflowWrap: 'anywhere'}}>{displayName(user) || accountNavLabel}</Typography>
+            {user.email?.trim() && <Typography component="div" dir="ltr" sx={{fontSize: 'var(--fs-small)', color: 'var(--ink-muted)', overflowWrap: 'anywhere', textAlign: 'start'}}>{user.email.trim()}</Typography>}
+          </Box>
+        </Stack> : <Stack data-drawer-auth sx={{gap: 1, mb: 2}}>
+          <Button component={NextLink} href="/login?next=%2Flearn" variant="outlined" onClick={() => setNavigation(false)} sx={{minHeight: 48}}>כניסה למערכת</Button>
+          <Button component={NextLink} href="/courses/masa-banishima" variant="contained" onClick={() => setNavigation(false)} sx={{minHeight: 48, whiteSpace: 'normal'}}>לפרטים ולהרשמה</Button>
+        </Stack>}
+        <Stack component="nav" aria-label="ניווט ראשי" sx={{gap: .5}}>
           {primary.map(link => <Button key={link.href} component={NextLink} href={link.href} aria-current={activePrimary === link.href ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{link.label}</Button>)}
         </Stack>
         {(signedIn || sampleAvailable) && <>
@@ -116,10 +127,16 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, courses =
             {signedIn && <Button component={NextLink} href={learningArea.href} aria-current={pathname === '/learn' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{learningArea.label}</Button>}
             {signedIn && courses.map(course => <Button key={course.id} component={NextLink} href={`/learn/${course.id}`} aria-current={isCurrent(`/learn/${course.id}`) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={{...drawerRow, paddingInlineStart: 3, fontSize: 'var(--fs-control)'}}>{course.title}</Button>)}
             {sampleAvailable && <Button component={NextLink} href="/learn/preview" aria-current={pathname === '/learn/preview' ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>כניסה לדוגמת דממה חיה</Button>}
-            {signedIn && <Button component={NextLink} href={accountPageHref} aria-current={isCurrent(accountPageHref) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{accountNavLabel}</Button>}
-            {signedIn && <Button onClick={() => {setNavigation(false); void logout()}} sx={drawerRow}>יציאה</Button>}
           </Stack>
         </>}
+        {signedIn && <Stack component="nav" aria-label={accountNavLabel} sx={{mt: 2, pt: 2, borderTop: '1px solid var(--line-paper)', gap: .5}}>
+          <Button component={NextLink} href={accountPageHref} aria-current={isCurrent(accountPageHref) ? 'page' : undefined} onClick={() => setNavigation(false)} sx={drawerRow}>{accountNavLabel}</Button>
+          <Button onClick={() => {setNavigation(false); void logout()}} sx={drawerRow}>יציאה</Button>
+        </Stack>}
+        <Stack component="section" aria-labelledby="site-drawer-theme-title" sx={{mt: 2, pt: 2, pb: 1, gap: 1.5, borderTop: '1px solid var(--line-paper)', alignItems: 'flex-start'}}>
+          <Typography id="site-drawer-theme-title" component="h3" sx={{fontSize: 'var(--fs-small)', fontWeight: 700, color: 'var(--ink-muted)'}}>ערכת צבעים</Typography>
+          <ThemeModeSelect testIdPrefix="drawer"/>
+        </Stack>
       </Box>
     </Drawer>
     <Menu anchorEl={account} open={Boolean(account)} onClose={() => setAccount(null)}>

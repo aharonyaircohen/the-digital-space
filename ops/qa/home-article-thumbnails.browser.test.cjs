@@ -25,7 +25,7 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
   const mod = {exports: {}}
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require)
   const html = await mod.exports.html()
-  const css = ['app/tokens.css', 'site/site.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
+  const css = ['app/tokens.css', 'site/site.css', 'site/article-image.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
   const server = http.createServer((req, res) => {
     if (req.url === '/hero.svg') {res.setHeader('Content-Type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#648c99"/></svg>'); return}
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -57,6 +57,11 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
         await image.evaluate(i => i.decode())
         assert.equal(await image.getAttribute('alt'), '')
         assert.equal(await image.evaluate(i => getComputedStyle(i).objectFit), 'cover')
+        const frame = await card.locator('.article-image-compact').evaluate(el => {
+          const box = el.getBoundingClientRect(), style = getComputedStyle(el)
+          return {width: box.width, height: box.height, display: style.display, overflow: style.overflow}
+        })
+        assert.deepEqual(frame, {width: 96, height: 72, display: 'flex', overflow: 'hidden'})
         const box = await image.boundingBox(), title = await card.locator('h3').boundingBox()
         assert.ok(Math.abs(box.width / box.height - 4 / 3) < 0.02)
         assert.ok(box.width <= 100 && box.width >= 80)

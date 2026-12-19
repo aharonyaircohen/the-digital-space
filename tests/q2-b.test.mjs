@@ -17,14 +17,14 @@ const readme = source('ops/qa/README.md')
 
 // Recorded from the real rendered artwork and the real landing details gradient.
 const ARTWORK_SAMPLES = [
-  [19, 58, 53], [20, 62, 56], [48, 90, 78], [20, 63, 57], [19, 61, 56], [21, 64, 59], [50, 92, 82],
-  [21, 65, 59], [20, 64, 58], [21, 66, 60], [19, 60, 55], [20, 61, 56], [20, 62, 57], [20, 63, 58],
+  [16, 25, 54], [45, 59, 92], [18, 30, 64], [46, 63, 100], [21, 34, 73],
+  [49, 66, 107], [24, 38, 82], [51, 69, 115], [26, 43, 92], [53, 73, 123]
 ]
 const DARK_DETAILS_SAMPLES = [
-  [33, 53, 42], [37, 58, 47], [40, 63, 50], [43, 67, 54], [42, 66, 52], [34, 55, 44],
+  [36, 47, 85], [32, 43, 79], [29, 39, 72], [25, 35, 66], [22, 31, 59], [18, 27, 53],
 ]
 const LIGHT_DETAILS_SAMPLES = [
-  [240, 234, 220], [239, 233, 219], [240, 234, 220], [239, 233, 219], [240, 234, 220], [239, 233, 219],
+  [238, 236, 246], [239, 237, 244], [240, 238, 242], [241, 239, 240], [242, 240, 238], [243, 241, 236],
 ]
 
 function hexToRgb(hex) {
@@ -54,7 +54,7 @@ function contrast(a, b) {
 
 test('gold focus ring clears 4.25:1 against every recorded artwork sample', () => {
   const gold = hexToRgb(tokenHex(tokensCss, '--gold'))
-  assert.deepEqual(gold, [241, 184, 117])
+  assert.deepEqual(gold, [240, 185, 114])
   for (const sample of ARTWORK_SAMPLES) {
     const ratio = contrast(gold, sample)
     assert.ok(ratio >= 4.25, `gold vs [${sample}] was ${ratio.toFixed(3)}`)
@@ -81,23 +81,23 @@ test('gold focus ring clears 4.25:1 against every recorded artwork sample', () =
 
 test('gold clears 6.05:1 on dark details; light details keeps the contextual paper token', () => {
   const gold = hexToRgb(tokenHex(tokensCss, '--gold'))
-  const terra = hexToRgb(tokenHex(tokensCss, '--focus-on-paper'))
-  assert.deepEqual(terra, [140, 72, 43])
+  const focus = hexToRgb(tokenHex(tokensCss, '--focus-on-paper'))
+  assert.deepEqual(focus, [42, 77, 156])
   for (const sample of DARK_DETAILS_SAMPLES) {
     assert.ok(contrast(gold, sample) >= 6.05, `gold vs dark details [${sample}]`)
   }
   for (const sample of LIGHT_DETAILS_SAMPLES) {
-    assert.ok(contrast(terra, sample) >= 4.5, `contextual focus vs light details [${sample}]`)
+    assert.ok(contrast(focus, sample) >= 4.5, `contextual focus vs light details [${sample}]`)
   }
   assert.match(designCss, /\.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
   assert.match(designCss, /\[data-light\] \.details\{[^}]*radial-gradient\(ellipse at 14% 80%,var\(--marketing-details-start\),var\(--marketing-details-end\) 68%\)/)
-  assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#2c4537;[^}]*--marketing-details-end:#15231d;/)
-  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#f0eadc;[^}]*--marketing-details-end:#efe9db;/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-details-start:#242f55;[^}]*--marketing-details-end:#121b35;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-details-start:#eeecf6;[^}]*--marketing-details-end:var\(--paper\);/)
   // Unrelated focus rings and the global paper token stay exactly as they were.
   assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:var\(--r-sm\)\}/)
-  assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#b06a3d;/)
-  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#b06a3d;/)
-  assert.match(tokensCss, /--paper:#efe9db; --paper-2:#f7f2e7/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#f0b972;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#2a4d9c;/)
+  assert.match(tokensCss, /--paper:#f3f1ec; --paper-2:#faf9f5/)
   assert.doesNotMatch(designCss, /:focus-visible\{outline-color:var\(--gold\)/)
 })
 
@@ -105,7 +105,7 @@ test('landing details scope the token and keep share controls clear of neighbors
   assert.match(designCss, /\.details :focus-visible\{outline-color:var\(--focus\);?\}/)
   assert.match(designCss, /\.details \.share-action:focus-visible\{outline-offset:3px\}/)
   // No global rewrite: other sections retain the independent global outline color.
-  assert.doesNotMatch(designCss, /^\.details[^{]*\{[^}]*outline:2px solid #f1b875/m)
+  assert.doesNotMatch(designCss, /^\.details[^{]*\{[^}]*outline:2px solid #f0b972/m)
 })
 
 test('only the inactive play button remaps the ring tokens; the paper dialog keeps its own', () => {
@@ -121,7 +121,7 @@ test('only the inactive play button remaps the ring tokens; the paper dialog kee
   assert.doesNotMatch(autoNext, /var\(--gold\)/)
 
   // Global tokens are untouched: other controls keep their existing contextual ring.
-  assert.match(tokensCss, /--focus:#f1b875; --focus-on-paper:#8c482b; --focus-on-shell:var\(--gold\); --tds-focus-ring:var\(--focus\)/)
+  assert.match(tokensCss, /--focus:#f0b972; --focus-on-paper:#2a4d9c; --focus-on-shell:var\(--gold\); --tds-focus-ring:var\(--focus\)/)
   assert.match(tokensCss, /\[data-light\]\{[\s\S]*?--focus:var\(--focus-on-paper\); --focus-on-shell:var\(--focus-on-paper\); --tds-focus-ring:var\(--focus-on-paper\)/)
 })
 

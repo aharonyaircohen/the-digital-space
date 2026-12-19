@@ -6,37 +6,37 @@
   /* Numeric MUI compatibility roles; see learner-mui-tokens.ts and its parity test. */
   --learner-mui-primary:var(--gold);
   --learner-mui-on-primary:var(--on-gold);
-  --learner-mui-primary-dark:#d49a58;
+  --learner-mui-primary-dark:#c98f49;
   --learner-mui-error:#e08a6a;
 
   /* Learner control fallbacks stay behind local tds overrides in both schemes. */
-  --learner-focus-fallback:#936513;
-  --learner-paper-focus-fallback:#8c482b;
-  --learner-lesson-selected-fallback:#deeee3;
-  --learner-lesson-selected-hover-fallback:#d4e9da;
-  --learner-lesson-disabled-fallback:#e4ece7;
-  --learner-lesson-disabled-ink-fallback:#41635b;
-  --learner-lesson-badge-fallback:#e3eeeb;
-  --learner-watch-start:#254847;
-  --learner-watch-end:#142a2a;
-  --learner-watch-ring:#87a9a0;
-  --learner-watch-ring-near:#87a9a01a;
-  --learner-watch-ring-far:#87a9a010;
+  --learner-focus-fallback:#f0b972;
+  --learner-paper-focus-fallback:#2a4d9c;
+  --learner-lesson-selected-fallback:#dfe6f5;
+  --learner-lesson-selected-hover-fallback:#d3ddf2;
+  --learner-lesson-disabled-fallback:#e3e7f0;
+  --learner-lesson-disabled-ink-fallback:#4c5675;
+  --learner-lesson-badge-fallback:#e6ebf7;
+  --learner-watch-start:#111a35;
+  --learner-watch-end:#1b274c;
+  --learner-watch-ring:#9db6e3;
+  --learner-watch-ring-near:#9db6e31a;
+  --learner-watch-ring-far:#9db6e310;
 
   /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
-  --learner-ripple-surface:#153b36;
-  --learner-ripple-line:#a8d3b242;
-  --learner-ripple-start:#102e2a;
-  --learner-ripple-end:#184f48;
-  --learner-stillness-surface:#152427;
-  --learner-stillness-sky-start:#5c493f;
-  --learner-stillness-sky-mid:#313d3c;
-  --learner-stillness-sky-end:#122225;
+  --learner-ripple-surface:#142046;
+  --learner-ripple-line:#a8cbff30;
+  --learner-ripple-start:#101936;
+  --learner-ripple-end:#1a2b5c;
+  --learner-stillness-surface:#141d3b;
+  --learner-stillness-sky-start:#3b426e;
+  --learner-stillness-sky-mid:#272f59;
+  --learner-stillness-sky-end:#101832;
   --learner-stillness-halo-start:#f4bd80;
   --learner-stillness-halo-end:#efaa71;
   --learner-stillness-sun-start:#ffe1a8;
   --learner-stillness-sun-end:#d18b62;
-  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-water:#141e3e;
   --learner-stillness-star:#f9d4a1;
   --learner-stillness-rim-1:#f5cf9b;
   --learner-stillness-rim-2:#ecc08e;
@@ -46,94 +46,97 @@
   --learner-stillness-rim-6:#9e665d;
   --learner-stillness-rim-7:#855650;
   --learner-stillness-rim-8:#694842;
-  --learner-video-placeholder:#153b36;
+  --learner-video-placeholder:#142046;
 
   /* Standalone unsubscribe state roles; email numeric adapter parity is tested. */
   --unsubscribe-button-hover:#f6d09c;
   --unsubscribe-button-outline:var(--marketing-action-outline);
-  --email-link:#5b4bb7;
+  --email-link:#2a4d9c;
   --email-button:var(--email-link);
-  --email-on-button:#ffffff;
-  --email-background:#f6f4fb;
-  --email-surface:var(--email-on-button);
-  --email-text:#222;
-  --email-divider:#e5e1f0;
-  --email-muted:#777;
+  --email-on-button:#f4f3ef;
+  --email-background:#f3f1ec;
+  --email-surface:#faf9f5;
+  --email-text:#161f3a;
+  --email-divider:#d8d8e2;
+  --email-muted:#4c5675;
 
-  /* color: night shell */
-  --night:#101b18; --night-2:#1a2924; --night-3:#0b1511;
-  --on-night:#f6eddc; --on-night-muted:#b9c7b9; --line:rgba(195,218,201,.18);
+  /* color: night shell (explicit Midnight Indigo + Cream) */
+  --night:#0b1021; --night-2:#151e38; --night-3:#060914;
+  --on-night:#f4f3ef; --on-night-muted:#adb6cf; --line:rgba(184,196,232,.18);
+  /* Aligned indigo hover/surface/edge roles for shell depth and controls. */
+  --control-border:var(--on-night-muted);
+  --night-hover:#1b2546; --night-edge:rgba(184,196,232,.28); --night-tint:rgba(126,165,217,.12);
   /* color: paper surfaces */
-  --paper:#efe9db; --paper-2:#f7f2e7; --ink:#182b24; --ink-muted:#4d625a; --line-paper:#dcd4c2; --line-paper-ui:#766e5f;
-  /* accents */
-  --gold:#f1b875; --on-gold:#1a140a; --water:#9dbba7; --green:#395c4d; --terra:#8c482b;
-  /* gold stays a fill color; links on a light shell use a readable accent instead */
+  --paper:#f3f1ec; --paper-2:#faf9f5; --ink:#161f3a; --ink-muted:#4c5675; --line-paper:#d8d8e2; --line-paper-ui:#6b728c;
+  /* accents: gold remains a fill; readable light links/focus are indigo. */
+  --gold:#f0b972; --on-gold:#1a140a; --water:#7ea5d9; --water-on-paper:#24467f; --green:#24467f; --terra:#8c482b;
+  --link-accent-paper:#2a4d9c; --on-link-accent:#f4f3ef;
   --accent-text:var(--gold); --link-accent:var(--gold);
-  --focus:#f1b875; --focus-on-paper:#8c482b; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
-  /* Marketing hero roles: preserve its independent gradient, copy and art palette. */
-  --marketing-hero-start:#21372d; --marketing-hero-mid:#14221d; --marketing-hero-end:#101b18;
-  --marketing-hero-heading:#c9d9bf; --marketing-hero-questions:#d5ddd3; --marketing-hero-copy:#c3cec2;
-  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
+  --focus:#f0b972; --focus-on-paper:#2a4d9c; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
+  /* Marketing hero roles: independent indigo gradient and legible cream copy. */
+  --marketing-hero-start:#1b2545; --marketing-hero-mid:#111a33; --marketing-hero-end:#0b1021;
+  --marketing-hero-heading:#cdd8f2; --marketing-hero-questions:#d8e0f3; --marketing-hero-copy:#c6d0e8;
+  --marketing-hero-art-border:rgba(184,196,232,.13); --marketing-hero-mask:#000;
   /* Evidence and results keep independent palettes; shared marker rules retain their cascade in design.css. */
-  --marketing-evidence-border:#789184;
-  --marketing-evidence-copy:#c3cec2;
-  --marketing-results-surface:#f0eadc;
-  --marketing-results-label:#3c6250;
+  --marketing-evidence-border:#8494c4;
+  --marketing-evidence-copy:#c6d0e8;
+  --marketing-results-surface:#eeedf7;
+  --marketing-results-label:#3d4f86;
   --marketing-results-pin:#a05a37;
-  --marketing-results-heading:#213a30;
-  --marketing-results-copy:#365447;
-  --marketing-results-group-surface:#f7f3ea;
-  --marketing-results-group-border:#b7bdad;
-  --marketing-results-note:#3f554a;
-  --marketing-results-legend:#304b3f;
+  --marketing-results-heading:#1b2545;
+  --marketing-results-copy:#33436f;
+  --marketing-results-group-surface:#f7f6fb;
+  --marketing-results-group-border:#c3c8dc;
+  --marketing-results-note:#3e4b70;
+  --marketing-results-legend:#2f3c66;
   --marketing-results-opening:#986348;
-  --marketing-results-ending:#416753;
-  --marketing-results-divider:#c6c9bf;
-  --marketing-results-track:#e0e3d9;
-  --marketing-results-value:#29463a;
+  --marketing-results-ending:#3d5386;
+  --marketing-results-divider:#c8cce0;
+  --marketing-results-track:#e0e3ef;
+  --marketing-results-value:#26325d;
   --marketing-results-source-hover:#843e2b;
   /* Paper-section markers share their role; practice art keeps its own palette. */
-  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
-  --marketing-practice-stage:#20332a; --marketing-practice-border:#51685a;
-  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
+  --marketing-paper-label:#3d4f86; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:#1b2545; --marketing-practice-border:#5a6a9d;
+  --marketing-practice-art:#c5d2f0; --marketing-practice-art-accent:#e0ae76;
   /* Journey gradient and ribbon roles are independent of hero/art and shell gold. */
-  --marketing-journey-start:#22382d; --marketing-journey-mid:#15251f; --marketing-journey-end:#101b18;
-  --marketing-journey-heading:#b8cdb0; --marketing-journey-copy:#cfdbcd; --marketing-journey-footnote:#bfcbbd;
-  --marketing-ribbon-muted:#668373; --marketing-ribbon-line:#f0b46b;
-  --marketing-ribbon-marker:#d6c5a3; --marketing-ribbon-numbers:#c9d8ca;
+  --marketing-journey-start:#1c2647; --marketing-journey-mid:#121b35; --marketing-journey-end:#0b1021;
+  --marketing-journey-heading:#c4d2f0; --marketing-journey-copy:#d2dcf0; --marketing-journey-footnote:#c1cce6;
+  --marketing-ribbon-muted:#8493c2; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#d6c5a3; --marketing-ribbon-numbers:#c9d8ea;
   /* Guide and FAQ keep independent paper palettes in both shell themes. */
-  --marketing-guide-surface:#dce5d7;
-  --marketing-guide-note:#3d5649;
-  --marketing-guide-marker-border:#759183;
-  --marketing-guide-marker-ink:#294839;
-  --marketing-faq-surface:#f5efe2;
-  --marketing-faq-divider:#a8b4a6;
-  --marketing-faq-answer:#3d5146;
+  --marketing-guide-surface:#dfe4f3;
+  --marketing-guide-note:#3a4770;
+  --marketing-guide-marker-border:#8494c4;
+  --marketing-guide-marker-ink:#243363;
+  --marketing-faq-surface:#f2f0f8;
+  --marketing-faq-divider:#abb3cf;
+  --marketing-faq-answer:#3b4668;
   /* Details, sharing and footer retain their independent palettes and state colors. */
-  --marketing-details-start:#2c4537;
-  --marketing-details-end:#15231d;
-  --marketing-details-heading:#c3d8b1;
-  --marketing-details-copy:#ced9cc;
-  --marketing-details-status:#d3ddd3;
-  --marketing-share-field-surface:#111d17;
-  --marketing-share-field-border:#728877;
-  --marketing-share-status:#c5dbbc;
-  --marketing-footer-surface:#0d1814;
-  --marketing-footer-copy:#bfcbbd;
-  --marketing-footer-backtop:#d9daca;
-  --marketing-share-border:#789184;
-  --marketing-share-copy:#e5eee2;
-  --marketing-share-whatsapp-ink:#16251d;
-  --marketing-share-whatsapp-fill:#c3dfbe;
-  --marketing-share-hover-ink:#17241d;
-  --marketing-share-hover-fill:#e7dfce;
+  --marketing-details-start:#242f55;
+  --marketing-details-end:#121b35;
+  --marketing-details-heading:#c3d2ef;
+  --marketing-details-copy:#ced8ee;
+  --marketing-details-status:#d3dcef;
+  --marketing-share-field-surface:#111a33;
+  --marketing-share-field-border:#6b78a9;
+  --marketing-share-status:#c5d7ef;
+  --marketing-footer-surface:#0a0f20;
+  --marketing-footer-copy:#c1cce6;
+  --marketing-footer-backtop:#d9dcf0;
+  --marketing-share-border:#8494c4;
+  --marketing-share-copy:#e5eaf6;
+  --marketing-share-whatsapp-ink:#16203f;
+  --marketing-share-whatsapp-fill:#c5d5f4;
+  --marketing-share-hover-ink:#172147;
+  --marketing-share-hover-fill:#e7e9f8;
   /* Marketing chrome/state roles preserve their independent palette and cascade. */
-  --marketing-line:rgba(195,218,201,.22);
-  --marketing-focus:#b06a3d;
-  --marketing-nav-copy:#d5ddd3;
-  --marketing-mobile-nav-copy:#d5ddd3;
-  --marketing-heading-emphasis:#c9d9bf;
-  --marketing-action-ink:#181c16;
+  --marketing-line:rgba(184,196,232,.22);
+  --marketing-focus:#f0b972;
+  --marketing-nav-copy:#d8e0f3;
+  --marketing-mobile-nav-copy:#d8e0f3;
+  --marketing-heading-emphasis:#cdd8f2;
+  --marketing-action-ink:#161f3a;
   --marketing-action-hover:#f6d09c;
   --marketing-action-outline:#a57c56;
   --marketing-consent-lead:var(--on-night-muted);
@@ -154,7 +157,7 @@
   /* shadow */
   --sh-header:0 10px 30px -18px rgba(0,0,0,.5);
   --sh-card:0 24px 60px -28px rgba(0,0,0,.55);
-  --sh-gold:0 18px 50px -24px rgba(241,184,117,.45);
+  --sh-gold:0 18px 50px -24px rgba(240,185,114,.45);
 
   /* Shared brand scale. Caption is the minimum readable text size. */
   --fs-caption:.75rem; --fs-control:1rem; --fs-lead:1.125rem;
@@ -167,11 +170,11 @@
   /* Photography overlays stay legible in both themes. They are art roles,
      independent of the shell surface, not alternate component palettes. */
   --photo-heading:#fff7e9; --photo-accent:#f3c58d; --photo-copy:#f2eee4;
-  --photo-muted:#e3e5db; --photo-credit-ink:#fff; --photo-credit-surface:#10251cbd;
-  --photo-shade-strong:rgba(9,27,23,.91); --photo-shade-mid:rgba(9,27,23,.65);
-  --photo-shade-soft:rgba(9,27,23,.12); --photo-shade-base:rgba(9,27,23,.48);
-  --photo-shade-mobile:rgba(9,27,23,.88); --photo-shade-mobile-mid:rgba(9,27,23,.50);
-  --photo-shade-mobile-base:rgba(9,27,23,.7);
+  --photo-muted:#e3e5db; --photo-credit-ink:#fff; --photo-credit-surface:#0b1021bd;
+  --photo-shade-strong:rgba(6,9,20,.91); --photo-shade-mid:rgba(6,9,20,.65);
+  --photo-shade-soft:rgba(6,9,20,.12); --photo-shade-base:rgba(6,9,20,.48);
+  --photo-shade-mobile:rgba(6,9,20,.88); --photo-shade-mobile-mid:rgba(6,9,20,.50);
+  --photo-shade-mobile-base:rgba(6,9,20,.7);
   --photo-orbit-line:#fff4d63d; --photo-orbit-inner:#fff4d62a;
   --sh-orbit:0 0 0 50px #fff4d60d,0 0 0 105px #fff4d607;
   --sh-action:0 8px 24px #0002;
@@ -180,40 +183,41 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
-  /* MUI light primary/error use terra; contrast stays warm cream, not light shell ink. */
-  --learner-mui-primary:var(--terra);
-  --learner-mui-on-primary:#f6eddc;
-  --learner-mui-primary-dark:#d49a58;
+  --control-border:var(--line-paper-ui);
+  /* MUI light primary/focus use the indigo link accent; errors keep the warm accessible hue. */
+  --learner-mui-primary:#2a4d9c;
+  --learner-mui-on-primary:#f4f3ef;
+  --learner-mui-primary-dark:#24467f;
   --learner-mui-error:var(--terra);
 
   /* Learner control fallbacks stay behind local tds overrides in both schemes. */
-  --learner-focus-fallback:#936513;
-  --learner-paper-focus-fallback:#8c482b;
-  --learner-lesson-selected-fallback:#deeee3;
-  --learner-lesson-selected-hover-fallback:#d4e9da;
-  --learner-lesson-disabled-fallback:#e4ece7;
-  --learner-lesson-disabled-ink-fallback:#41635b;
-  --learner-lesson-badge-fallback:#e3eeeb;
-  --learner-watch-start:#254847;
-  --learner-watch-end:#142a2a;
-  --learner-watch-ring:#87a9a0;
-  --learner-watch-ring-near:#87a9a01a;
-  --learner-watch-ring-far:#87a9a010;
+  --learner-focus-fallback:#f0b972;
+  --learner-paper-focus-fallback:#2a4d9c;
+  --learner-lesson-selected-fallback:#dfe6f5;
+  --learner-lesson-selected-hover-fallback:#d3ddf2;
+  --learner-lesson-disabled-fallback:#e3e7f0;
+  --learner-lesson-disabled-ink-fallback:#4c5675;
+  --learner-lesson-badge-fallback:#e6ebf7;
+  --learner-watch-start:#111a35;
+  --learner-watch-end:#1b274c;
+  --learner-watch-ring:#9db6e3;
+  --learner-watch-ring-near:#9db6e31a;
+  --learner-watch-ring-far:#9db6e310;
 
   /* Learner artwork keeps its palette in both themes; alpha and SVG opacity compose unchanged. */
-  --learner-ripple-surface:#153b36;
-  --learner-ripple-line:#a8d3b242;
-  --learner-ripple-start:#102e2a;
-  --learner-ripple-end:#184f48;
-  --learner-stillness-surface:#152427;
-  --learner-stillness-sky-start:#5c493f;
-  --learner-stillness-sky-mid:#313d3c;
-  --learner-stillness-sky-end:#122225;
+  --learner-ripple-surface:#142046;
+  --learner-ripple-line:#a8cbff30;
+  --learner-ripple-start:#101936;
+  --learner-ripple-end:#1a2b5c;
+  --learner-stillness-surface:#141d3b;
+  --learner-stillness-sky-start:#3b426e;
+  --learner-stillness-sky-mid:#272f59;
+  --learner-stillness-sky-end:#101832;
   --learner-stillness-halo-start:#f4bd80;
   --learner-stillness-halo-end:#efaa71;
   --learner-stillness-sun-start:#ffe1a8;
   --learner-stillness-sun-end:#d18b62;
-  --learner-stillness-water:#1d2a2b;
+  --learner-stillness-water:#141e3e;
   --learner-stillness-star:#f9d4a1;
   --learner-stillness-rim-1:#f5cf9b;
   --learner-stillness-rim-2:#ecc08e;
@@ -223,92 +227,93 @@
   --learner-stillness-rim-6:#9e665d;
   --learner-stillness-rim-7:#855650;
   --learner-stillness-rim-8:#694842;
-  --learner-video-placeholder:#153b36;
+  --learner-video-placeholder:#142046;
 
-  /* Marketing chrome/state roles preserve their independent palette and cascade. */
+  /* Marketing chrome/state roles keep their independent indigo paper palette. */
   --marketing-line:var(--line-paper);
-  --marketing-focus:#b06a3d;
+  --marketing-focus:#2a4d9c;
   --marketing-nav-copy:#d5ddd3;
   --marketing-mobile-nav-copy:var(--ink-muted);
-  --marketing-heading-emphasis:#c9d9bf;
-  --marketing-action-ink:#181c16;
+  --marketing-heading-emphasis:#cdd8f2;
+  --marketing-action-ink:#161f3a;
   --marketing-action-hover:#f6d09c;
   --marketing-action-outline:#a57c56;
-  --marketing-consent-lead:#3d5649;
+  --marketing-consent-lead:#4c5675;
   --marketing-error-surface:#fdeaea;
   --marketing-error-ink:#8c482b;
   --marketing-error-border:#a57c56;
 
   /* Details, sharing and footer retain their independent palettes and state colors. */
-  --marketing-details-start:#f0eadc;
-  --marketing-details-end:#efe9db;
-  --marketing-details-heading:#3d5649;
-  --marketing-details-copy:#3d5649;
-  --marketing-details-status:#3d5649;
+  --marketing-details-start:#eeecf6;
+  --marketing-details-end:var(--paper);
+  --marketing-details-heading:#2a4d9c;
+  --marketing-details-copy:#4c5675;
+  --marketing-details-status:#4c5675;
   --marketing-share-field-surface:var(--paper);
   --marketing-share-field-border:var(--line-paper-ui);
   --marketing-share-status:var(--ink);
-  --marketing-footer-surface:#dce5d7;
-  --marketing-footer-copy:#3d5649;
-  --marketing-footer-backtop:#3d5649;
+  --marketing-footer-surface:#dfe5f3;
+  --marketing-footer-copy:#4c5675;
+  --marketing-footer-backtop:#2a4d9c;
   --marketing-share-border:var(--line-paper-ui);
-  --marketing-share-copy:#3d5649;
-  --marketing-share-whatsapp-ink:#16251d;
-  --marketing-share-whatsapp-fill:#c3dfbe;
-  --marketing-share-hover-ink:#17241d;
-  --marketing-share-hover-fill:#e7dfce;
+  --marketing-share-copy:#4c5675;
+  --marketing-share-whatsapp-ink:#16203f;
+  --marketing-share-whatsapp-fill:#c5d5f4;
+  --marketing-share-hover-ink:#172147;
+  --marketing-share-hover-fill:#e7e9f8;
 
   /* Guide and FAQ keep independent paper palettes in both shell themes. */
-  --marketing-guide-surface:#dce5d7;
-  --marketing-guide-note:#3d5649;
-  --marketing-guide-marker-border:#759183;
-  --marketing-guide-marker-ink:#294839;
-  --marketing-faq-surface:#f5efe2;
-  --marketing-faq-divider:#a8b4a6;
-  --marketing-faq-answer:#3d5146;
+  --marketing-guide-surface:#dfe5f3;
+  --marketing-guide-note:#4c5675;
+  --marketing-guide-marker-border:#8494c4;
+  --marketing-guide-marker-ink:#243363;
+  --marketing-faq-surface:#f5f4fa;
+  --marketing-faq-divider:#aeb7d2;
+  --marketing-faq-answer:#3b4668;
 
-  /* Journey paper/green aliases retain the established light surface/heading roles. */
-  --marketing-journey-start:#f0eadc; --marketing-journey-mid:var(--paper); --marketing-journey-end:var(--paper);
-  --marketing-journey-heading:var(--green); --marketing-journey-copy:#3d5649; --marketing-journey-footnote:#3d5649;
-  --marketing-ribbon-muted:#a0c8b0; --marketing-ribbon-line:#f0b46b;
-  --marketing-ribbon-marker:#e0ae76; --marketing-ribbon-numbers:#3d5649;
+  /* Journey paper/indigo aliases retain the established light surface/heading roles. */
+  --marketing-journey-start:#eeecf6; --marketing-journey-mid:var(--paper); --marketing-journey-end:var(--paper);
+  --marketing-journey-heading:var(--link-accent-paper); --marketing-journey-copy:#4c5675; --marketing-journey-footnote:#4c5675;
+  --marketing-ribbon-muted:#a9b9df; --marketing-ribbon-line:#f0b46b;
+  --marketing-ribbon-marker:#e0ae76; --marketing-ribbon-numbers:#4c5675;
 
   /* Paper-section markers share their role; practice art keeps its own palette. */
-  --marketing-paper-label:#426554; --marketing-paper-pin:#a05a37;
-  --marketing-practice-stage:var(--paper); --marketing-practice-border:#51685a;
-  --marketing-practice-art:#c1cfa6; --marketing-practice-art-accent:#e0ae76;
+  --marketing-paper-label:#3d4f86; --marketing-paper-pin:#a05a37;
+  --marketing-practice-stage:var(--paper); --marketing-practice-border:#5a6a9d;
+  --marketing-practice-art:#c5d2f0; --marketing-practice-art-accent:#e0ae76;
   /* Explicit results mappings include roles whose colors are constant across themes. */
-  --marketing-evidence-border:#789184;
-  --marketing-evidence-copy:#c3cec2;
-  --marketing-results-surface:#f5efe2;
-  --marketing-results-label:#3c6250;
+  --marketing-evidence-border:#8494c4;
+  --marketing-evidence-copy:#c6d0e8;
+  --marketing-results-surface:#f5f4fa;
+  --marketing-results-label:#3d4f86;
   --marketing-results-pin:#a05a37;
-  --marketing-results-heading:#213a30;
-  --marketing-results-copy:#365447;
-  --marketing-results-group-surface:#fdfaf3;
-  --marketing-results-group-border:#c6c9bf;
-  --marketing-results-note:#3f554a;
-  --marketing-results-legend:#304b3f;
+  --marketing-results-heading:#1b2545;
+  --marketing-results-copy:#33436f;
+  --marketing-results-group-surface:#faf9f5;
+  --marketing-results-group-border:#c3c8dc;
+  --marketing-results-note:#3e4b70;
+  --marketing-results-legend:#2f3c66;
   --marketing-results-opening:#986348;
-  --marketing-results-ending:#416753;
-  --marketing-results-divider:#c6c9bf;
-  --marketing-results-track:#e0e3d9;
-  --marketing-results-value:#29463a;
+  --marketing-results-ending:#3d5386;
+  --marketing-results-divider:#c8cce0;
+  --marketing-results-track:#e0e3ef;
+  --marketing-results-value:#26325d;
   --marketing-results-source-hover:#843e2b;
   /* The art border and opacity mask deliberately do not change with the shell. */
-  --marketing-hero-start:#f0eadc; --marketing-hero-mid:var(--paper); --marketing-hero-end:var(--paper);
-  --marketing-hero-heading:var(--green); --marketing-hero-questions:var(--ink-muted); --marketing-hero-copy:#3d5649;
-  --marketing-hero-art-border:rgba(211,224,198,.13); --marketing-hero-mask:#000;
+  --marketing-hero-start:#eeecf6; --marketing-hero-mid:var(--paper); --marketing-hero-end:var(--paper);
+  --marketing-hero-heading:var(--link-accent-paper); --marketing-hero-questions:var(--ink-muted); --marketing-hero-copy:#4c5675;
+  --marketing-hero-art-border:rgba(184,196,232,.13); --marketing-hero-mask:#000;
   color-scheme:light;
   --night:var(--paper); --night-2:var(--paper-2); --night-3:var(--paper);
   --on-night:var(--ink); --on-night-muted:var(--ink-muted); --line:var(--line-paper);
   --dark:var(--paper-2); --darker:var(--paper); --soft:var(--ink-muted); --pale:var(--ink);
-  --water:var(--green);
+  --water:var(--water-on-paper);
   --focus:var(--focus-on-paper); --focus-on-shell:var(--focus-on-paper); --tds-focus-ring:var(--focus-on-paper);
-  --accent-text:var(--terra); --link-accent:var(--terra);
+  --accent-text:var(--link-accent-paper); --link-accent:var(--link-accent-paper);
 }
 /* Explicit dark paint keeps standalone email embedding and all light roles stable. */
 [data-dark]{
   color-scheme:dark;
-  --night:#0b1511; --night-2:#14231d; --night-3:#07100c;
+  --night:#0b1021; --night-2:#151e38; --night-3:#060914;
+  --night-hover:#1b2546; --night-edge:rgba(184,196,232,.28); --night-tint:rgba(126,165,217,.12);
 }

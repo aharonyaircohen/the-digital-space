@@ -1,3 +1,4 @@
+import {up as lifecycleUp} from '../migrations/20261218_160000_cms_lifecycle'
 import {proveArticleCMS, proveArticleMigration} from './articles-db'
 import {proveJourneyCMS} from './journey-cms-db'
 import assert from 'node:assert/strict'
@@ -20,6 +21,7 @@ try {
   await down(args)
   await up(args)
   await articleUp(args)
+  await lifecycleUp(args)
   const admin = (await payload.find({collection: 'users', overrideAccess: true, limit: 1, where: {role: {equals: 'admin'}}})).docs[0]
   assert.ok(admin)
   await proveJourneyCMS(payload, admin)

@@ -18,6 +18,9 @@ const learnerPassword = passwords()
 
 async function query(path, {method = 'GET', json, token, form} = {}) {
   const headers = new Headers()
+  // Synchronous migration proofs outlive Next's idle keep-alive timeout. Each
+  // fixture request uses a fresh socket so the next POST cannot reuse a closed one.
+  headers.set('connection', 'close')
   if (json !== undefined) headers.set('content-type', 'application/json')
   if (token) headers.set('authorization', 'JWT ' + token)
   return fetch(root + path, { method, headers, body: form || (json === undefined ? undefined : JSON.stringify(json)) })

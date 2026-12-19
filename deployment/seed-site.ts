@@ -1,26 +1,42 @@
 // Shared post-migration CMS runner for Render staging and production.
 import type {Payload, SanitizedConfig} from 'payload'
 import {deploySeedEnvironment} from './seed-environment.ts'
+import {UnsafeCmsRuntimeError} from '../cms/runtime-role.ts'
 
 let payload: Payload | undefined
+let phase = 'authorization'
+function fail(error: unknown) {
+  // Only application-owned labels cross the logging boundary. Never print an
+  // exception message, stack, DB detail, URL, or editor content here.
+  const reason = error instanceof UnsafeCmsRuntimeError ? 'unsafe-runtime' : 'unavailable'
+  console.error(`[site-seed] failed; deployment halted phase=${phase} reason=${reason}`)
+  process.exitCode = 1
+}
 try {
-  deploySeedEnvironment()
+  const mode = deploySeedEnvironment()
+  phase = 'payload-import'
   const {getPayload} = await import('payload')
+  phase = 'config-import'
   const {default: config} = await import('../payload.config')
-  const {seedSite} = await import('../site/seed')
   const loaded = await config
+  phase = 'seed-import'
+  const {seedSite} = await import('../site/seed')
   // Keep DB details/content out of deployment logs, including failure paths.
   const logger = {destination: {write() {}}, options: {level: 'silent'}} as unknown as SanitizedConfig['logger']
-  payload = await getPayload({config: {...loaded, logger}, disableOnInit: true})
+  // Staging seeds use the restricted runtime connection and its normal onInit.
+  // Production keeps its existing privileged seed contract; no rollout change.
+  phase = 'payload-init'
+  payload = await getPayload({config: {...loaded, logger}, ...(mode === 'production' ? {disableOnInit: true} : {})})
+  phase = 'content-seed'
   await seedSite(payload, 'deploy')
   console.log('[site-seed] insert-if-missing complete')
-} catch {
-  console.error('[site-seed] failed; deployment halted')
-  process.exitCode = 1
+} catch (error) {
+  fail(error)
 } finally {
   if (payload) {
+    phase = 'cleanup'
     const pool = payload.db.pool
-    await payload.destroy()
-    await pool.end()
+    try { await payload.destroy() } catch (error) { fail(error) }
+    try { await pool.end() } catch (error) { fail(error) }
   }
 }

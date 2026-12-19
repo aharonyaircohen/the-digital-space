@@ -19,7 +19,7 @@ test('every article shows author and stored last-update date below the title in 
   new Function('module','exports','require',built.outputFiles[0].text)(mod,mod.exports,require)
   const pages=new Map()
   for(const post of posts)pages.set('/articles/'+post.post.wordpress_id,await mod.exports.html({title:post.title,topic:post.topic,body:post.html,publishedAt:'2020-01-02T03:04:05.000Z',updatedAt:'2026-12-16T10:20:30.000Z'}))
-  const css=['app/tokens.css','site/site.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const css=['app/tokens.css','site/site.css', 'site/article-image.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
   const server=http.createServer((req,res)=>{
     const font=/^\/courses\/masa-banishima\/(fonts\/journey-(?:sans|serif)(?:-latin)?\.woff2)$/.exec(req.url)
     if(font){res.setHeader('Content-Type','font/woff2');res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima',font[1])));return}

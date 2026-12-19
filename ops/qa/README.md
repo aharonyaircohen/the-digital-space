@@ -1102,6 +1102,10 @@ This read-only runner renders the real journey and CMS section components with a
 
 `NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/learner-not-found.browser.test.cjs` renders the actual learner `not-found.tsx` boundary selected by catch-all misses such as `/nope-xyz`. It checks the existing learner wording, branded wayfinding, primary gold home action, 12px text, 44px targets and overflow at 320/390/1280 in both themes. Only the await-free PortalFrame async declaration is made synchronous in this loopback fixture, preserving its MUI markup alongside the real theme and header; no auth or data calls run. `P3_SHOTS` saves 390/1280 captures. CI runs this alongside the shared header P3 checks; the global 404 component alone does not cover catch-all misses.
 
+### Article hero 404 + hydration regression
+
+`NODE_PATH=/path/to/playwright/node_modules node --test ops/qa/article-hero-404.browser.test.cjs` server-renders the real `ArticleImage` hero, then hydrates it in a loopback fixture whose image URL returns a real HTTP 404. It asserts the server markup still contains the `<img>`, that hydration replaces it with the existing decorative brand motif (no new copy), and that the 16:9 paper frame, RTL, theme and zero horizontal overflow survive at 390/1280 in light/dark. Only same-origin GETs are allowed; off-origin and write requests are aborted, and no staging, CMS or mail service is contacted. Set `P0_HERO_SHOTS` to save the four full-page screenshots.
+
 ## Home article thumbnails
 
 `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test ops/qa/home-article-thumbnails.browser.test.cjs`
@@ -1112,3 +1116,28 @@ repeated fallback images, compact 4:3 geometry, RTL placement, article links, an
 horizontal overflow at 390/768/1280 in light/dark. All requests are local or fulfilled
 with deterministic image fixtures; no database, email, or staging writes occur.
 Set `HOME_THUMB_SHOTS` to save six screenshots. PR checks run the same case.
+
+### Midnight Indigo + Cream palette acceptance
+
+The approved palette change targets a feature PR into `develop`; this runner does
+not merge, deploy, submit forms, send email, or access an application database.
+Run the versioned `midnight-palette.browser.test.cjs` with the existing isolated
+Playwright installation and Node 24.22.3:
+
+```bash
+NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+PALETTE_REPO=/absolute/repo PALETTE_SHOTS=/absolute/job/shots \
+node --test /srv/ops/qa/midnight-palette.browser.test.cjs
+```
+
+Install only this reviewed new runner in `/srv/ops/qa` alongside the existing
+`browser-launch.cjs` and `visual-baseline-masking.cjs`. Screenshots use the shared
+masking helper, including a required email mask on standalone unsubscribe pages. The repository path is explicit when running the installed
+copy. Each case checks 390px/1280px, light/dark and RTL, saves a screenshot, and
+aborts every network request. It checks actual browser colors for shell/paper
+copy, links, water, control boundaries, keyboard focus, marketing FAQ toggling,
+and the real standalone unsubscribe renderer without submitting its form.
+Complement it with the existing real learner theme, selected lesson, mobile
+drawer, header and systemic component browser checks. Historical B2 source
+fixtures remain frozen; email content/escaping comparisons allow only the
+explicitly approved numeric color substitutions.

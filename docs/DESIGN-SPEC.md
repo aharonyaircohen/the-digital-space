@@ -1,0 +1,253 @@
+# Binding website design specification
+
+Status: binding implementation contract for preserving the existing website identity.
+Owner: Architect, with PM / UX approval and independent Security Manager review.
+Source baseline: `develop` at `486e85cd32c89032c07ff6527627dc0022d10c00`, 18 December 2026.
+
+This is polish and infrastructure work, **not a redesign**. The approved palette
+shift is from forest/night and warm paper to **Midnight Indigo + Cream** on
+`develop`/`staging` only: indigo night surfaces, cream paper, gold actions and
+warm semantic errors remain, alongside Hebrew serif headings, quiet sans-serif
+copy, nature photography, tone, content, information architecture and existing
+component silhouettes. Industrial-standard means precise alignment, legible
+rhythm, reliable interaction and maintainable implementation. It does not mean
+replacing the brand beyond the approved color shift.
+
+## Evidence and limits
+
+The signed-out staging audit covered `/`, `/articles`, `/articles/5008`, `/courses`
+and `/systems`, at 390×844 and 1280×900, in explicit light and dark fresh contexts.
+After an initial HTTP 503 hosting-loading pass, staging recovered without intervention.
+The final matrix rendered **20/20 HTTP 200 website cells**, all `dir=rtl`, with resolved
+scheme matching the requested scheme and `x-build-sha` matching the source baseline.
+No page-level horizontal overflow or sub-44px visible actionable targets were measured.
+This is an audit, not a clean product visual sign-off: article 5008's image request
+returns HTTP 500, affecting its hero and the homepage thumbnail in both schemes/widths.
+Image readiness failures are recorded rather than hidden or treated as successful decode.
+
+Evidence is retained in `/srv/codex/projects/kod-design-spec-work/`: `audit.json`,
+`audit-status.json`, `audit-run.log`, and `shots/<route>-<width>-<theme>.png` contain the
+final live matrix. `detail-audit.json` adds actual media-response statuses, card rhythm,
+RTL table keyboard scrolling, minimum text/target checks and drawer focus/geometry;
+`shots/detail-*.png` shows the relevant live sections. `shots/nav-390-*.png` contains
+mobile drawers. `initial-audit.json`, `initial-audit-status.json`, `initial-audit-run.log`
+and `shots/initial-*.png` retain the first failed hosting pass and are not baselines.
+
+`source-dom-measurements.json` and `shots/fixture-css-*.png` separately measure an
+isolated production-CSS fixture with local fonts and representative markup. They are
+not deployed pages. Live media/spacing findings and source-only architecture risks
+are distinguished in [VISUAL-ALIGNMENT-PLAN.md](VISUAL-ALIGNMENT-PLAN.md). The audit
+captures current behavior, including defects; it does not approve pixel changes or
+replace independent PM visual acceptance of a future implementation.
+
+Existing specialized documents explain behavior and history. This document is the
+single design authority; retain their compatible behavior, tests and security rules.
+Use `docs/theme.md`, `docs/site-shell.md`, `docs/p2-editorial-layout.md` and
+`docs/systemic-visual-gate.md` as implementation references. Do not copy their values
+into parallel token systems. No runtime, deployment or CI configuration changes are
+introduced by this documentation PR.
+
+## Color, surfaces, borders and elevation
+
+`app/tokens.css` is the canonical token owner. Consume semantic custom properties,
+including through MUI adapters; never duplicate a palette in component `sx` or route
+CSS. Existing numeric MUI adapters may remain where required by the framework, with
+parity tests. The following are current values, not proposed replacements.
+
+| Role / token | Explicit dark | Light |
+| --- | --- | --- |
+| Shell `--night` | `#0b1021` | `--paper` = `#f3f1ec` |
+| Raised shell `--night-2` | `#151e38` | `--paper-2` = `#faf9f5` |
+| Deep shell `--night-3` | `#060914` | `--paper` |
+| Shell text `--on-night` | `#f4f3ef` | `--ink` = `#161f3a` |
+| Muted shell `--on-night-muted` | `#adb6cf` | `--ink-muted` = `#4c5675` |
+| Shell border `--line` | `rgba(184,196,232,.18)` | `--line-paper` = `#d8d8e2` |
+| Shell hover / edge / tint | `--night-hover` = `#1b2546`, `--night-edge` = `rgba(184,196,232,.28)`, `--night-tint` = `rgba(126,165,217,.12)` | Paper/ink equivalents |
+| Paper / raised paper | `#f3f1ec` / `#faf9f5` | Same |
+| Paper text / muted | `#161f3a` / `#4c5675` | Same |
+| Native shell control border `--control-border` | `--on-night-muted` | `--line-paper-ui` |
+| Paper control border `--line-paper-ui` | `#6b728c` (4.22:1 on paper) | Same |
+| Primary fill / text | `--gold` = `#f0b972` / `--on-gold` = `#1a140a` | Same |
+| Shell accent / link | `--gold` | `--link-accent-paper` = `#2a4d9c` (7.05:1 on paper) |
+| Water accent `--water` | `#7ea5d9` | `--water-on-paper` = `#24467f` (8.24:1 on paper) |
+| Focus on shell | `--gold` | `--focus-on-paper` = `#2a4d9c` |
+| Semantic error / warm state | `--terra` = `#8c482b` | Same (warm accessible hue) |
+
+The unqualified root and explicit `[data-dark]` now share the same Midnight
+Indigo shell values; explicit `[data-dark]` is authoritative for standalone
+embedding. Preserve cookie-authoritative prepaint and `system | light | dark`
+persistence; never infer the active mode from a photograph or a cream paper card.
+
+Paper roles define the cream palette. Learner MUI cards/drawers and marketing guide/FAQ/results remap to night surfaces and shell copy in dark mode. The existing
+`.site-stats` dark override is a documented variant: it maps paper to raised/deep
+night and ink to shell text. Preserve this exception. Marketing art keeps its
+independent `--marketing-*` roles, now expressed in indigo/cream rather than
+olive/forest; photography keeps its own legible `--photo-*` cream copy over indigo
+shades. Gold remains a fill; readable light-shell links, MUI primary and focus use
+indigo. Semantic errors retain the warm accessible terra hue.
+
+Use a 1px token border. Decorative dividers are not substitutes for readable control
+boundaries. Verify normal text contrast ≥4.5:1, large text ≥3:1 and essential control
+and focus contrast ≥3:1 against the actual composited background. Preserve artwork
+opacity and gradients; assess copy over the worst visible portion of a photograph.
+
+| Shape / elevation | Existing contract |
+| --- | --- |
+| Small / medium / large radius | `--r-sm:8px`, `--r-md:16px`, `--r-lg:24px` |
+| Compatibility `--r-pill` | Alias to `--r-lg`, not a new unlimited-pill style |
+| Header shadow | `--sh-header:0 10px 30px -18px rgba(0,0,0,.5)` |
+| Card shadow | `--sh-card:0 24px 60px -28px rgba(0,0,0,.55)` |
+| Gold shadow | `--sh-gold:0 18px 50px -24px rgba(240,185,114,.45)` |
+| Action shadow | `--sh-action:0 8px 24px #0002` |
+
+Keep circular icons/orbits and the existing portrait silhouette as art exceptions.
+Use elevation for the existing interaction or surface hierarchy, not every card.
+
+## Hebrew typography and RTL
+
+Document roots are `lang="he" dir="rtl"`. Use `--font-heading`:
+`JourneySerif, "Frank Ruhl Libre", Georgia, serif`; body uses `--font-body`:
+`JourneySans, "Heebo", "Assistant", "Segoe UI", sans-serif`. Serve the existing
+Hebrew and Latin WOFF2 subsets; wait for font readiness before measuring or capturing.
+
+Values below assume the existing 16px root. Preserve user zoom; never force a smaller
+root to make a mobile layout fit.
+
+| Role | Token / size | Line-height contract |
+| --- | --- | --- |
+| Caption / metadata minimum | `--fs-caption:.75rem` (12px) | ≥1.5 for credits; never below 12px |
+| Eyebrow / small | `--fs-eyebrow:.8rem`, `--fs-small:.875rem` | ≥1.5 for wrapping metadata |
+| Control / body / lead | `--fs-control:1rem`, `--fs-body:1.0625rem`, `--fs-lead:1.125rem` | Body `--lh-body:1.75`; site prose 1.8; article prose 1.9 |
+| Editorial h3 | `--fs-h3:1.25rem` | 1.5 in article/list contexts |
+| Editorial h2 | `--fs-h2:clamp(1.6rem,3vw,2.2rem)` | 1.5 in article body |
+| Editorial h1 | `--fs-h1:clamp(2rem,4vw,3rem)` | 1.2 in article frame |
+| Card title / statistic | `--fs-title:1.875rem`, `--fs-stat:2.5rem` | 1.2, preserving existing card hierarchy |
+| Marketing hero | `--fs-hero:clamp(3.75rem,7vw,6.25rem)` | 1.04 in `.site-hero` |
+| Marketing section | `--fs-section:clamp(2.25rem,4.7vw,4rem)` | 1.13; current mobile section heading is 40px |
+| Feature / course card | `--fs-feature:clamp(2.6rem,4.8vw,4.5rem)`, `--fs-card:clamp(1.875rem,3vw,2.625rem)` | Preserve respective component context |
+
+These contextual roles are intentional, not permission for per-page font patches.
+The existing general `--lh-heading:1.15` remains a fallback. Marketing title tracking
+is currently −.035em; do not extend it to body copy or tighten Hebrew to fit a row.
+
+Use one page h1; section h2; card h3 under a section, or h2 on standalone lists.
+Rebase imported article headings without changing source text. Preserve approved
+line breaks; protect closing punctuation with the shared `ArticleTitle` behavior.
+Body/list text aligns to logical start, including imported centered formatting.
+Use logical margin/padding/border/inset. Isolate dates, URLs and numerical runs with
+`bdi` or `dir="ltr"` only where appropriate. Preserve DOM reading order; do not
+reverse the document to imitate RTL. Keep full accessible labels when truncating
+breadcrumb text; do not ellipsize article titles or essential action labels.
+
+## Mobile-first spacing and layout
+
+Design and verify at **390px first**, then **1280px**. Retain 320px stress and 768px
+transition checks for shared components. Existing source rhythm is the starting
+point, not a mandate to replace every offset in a single large change.
+
+| Scale | Existing token values |
+| --- | --- |
+| `--s-1` through `--s-9` | 4, 8, 12, 16, 24, 32, 48, 64, 96px |
+| General section role | `--section-pad:clamp(56px,8vw,104px)` |
+| Shared frame / reading roles | `--frame:1120px`, `--reading:68ch` |
+| Actual public `.site-wrap` | 390px: 350px wide, 20px gutters; 1280px: 1200px wide, 40px gutters |
+| Current public sections | 65px block padding at ≤600px; 100px desktop |
+| Article frame | 48px top / 80px bottom; current max-width 76rem |
+| Article body | Current max-width 65rem; do not silently replace with 68ch |
+| Cards / grids | Usual 24px gap; catalog desktop 32px, mobile 24px |
+| Card insets | General mobile 24px; compact home article 16px; catalog mobile 24px |
+
+The live matrix and isolated CSS fixture measured these public gutters and section/
+frame paddings in both schemes. The fixture itself did not render the real shell or CMS page. The 1120px token, 1200px public
+wrapper, 1220px legacy marketing frame and MUI `lg` container represent source drift
+or intentional contexts requiring an ownership decision. Name explicit frame variants
+before consolidation; preserve current per-context geometry until a measured polish
+change is approved. Do not force them all to 1120px as an incidental refactor.
+
+Use intrinsic height, `min-width:0`, wrapping actions and `minmax(0,1fr)` grids.
+At 390px use one catalog/card column; existing two-column stats/steps are allowed
+only when all labels and values remain readable. Preserve the catalog's 40px finish
+before the footer. Do not reduce type, crop text or hide overflow to mask defects.
+`overflow:clip` on `.site-content` requires descendant checks: a non-overflowing root
+alone does not prove that content is visible. Distinguish decorative clipped orbits
+and intentionally scrollable tables from cropped copy.
+
+## Unified component contracts
+
+A shared contract permits documented variants; it does not require identical page
+composition. Extend the existing components before adding another implementation.
+
+| Component / existing owner | Binding contract |
+| --- | --- |
+| Header / `SiteHeader`, `SiteShell` | One shared sticky header, 76px single row, MUI `lg` container; 44×44 icon actions. Desktop nav at the existing MUI `md` breakpoint. Brand stays legible at 390px; mobile row contains only brand and navigation trigger. Desktop account controls and theme popover stay unchanged. Preserve active longest-route semantics and skip link. Legacy 64/56px header tokens must not override this shell accidentally. |
+| Mobile navigation / `SiteHeader` Drawer | Physical right-side RTL drawer, `min(86vw,360px)` width, `100dvh`; at 390px width is 335.4px. 48px wrapping rows, 44px close button, current-page state and grouped links. Show signed-in identity with shared display-name/initial helpers and isolated, wrapping email; render profile data as text only. Separate public navigation, learner links, account/signout and theme sections. Signed-out users receive the existing login destination and approved registration CTA to the course details page (never bypass registration gates). Use the existing inline theme radio group inside the modal, with persisted system/light/dark choice; all content beneath the fixed drawer heading shares a focus-padded scrollport. Consume semantic paper/ink/border/elevation tokens in both schemes. Trap focus; Escape/backdrop close; return focus; lock body scroll without shifting header. Dismiss on route/query or desktop transition. 250ms motion, zero for reduced motion. |
+| Hero / `SectionView` in `site/renderer.tsx` | Preserve photograph, shade, copy hierarchy and actions. Current minimum heights: 710px mobile / 720px desktop; mobile copy padding 65/75px, desktop 85/90px. Treat these as audit candidates, not an instruction to shrink the hero. All text/CTAs must fit intrinsically without credit overlap; mobile actions stack in the existing style. |
+| General cards / shared renderer | Token surface/border/radius, consistent inset and bottom action alignment. Whole cards are not new nested interactive targets. Keep single-card promotion as a named variant; do not enlarge compact article thumbs through generic selectors. |
+| Home article cards / renderer compact variant | Existing 96×72px (4:3) thumb, 16px inset and gap, `--fs-h3` title. At 390px the fixture yields a 204px content column. Live cards are 207px high: the metadata inherits a 26px bottom margin, and the repeated-title action takes 66px. Polish this density at the compact variant owner while preserving readable wrapping, approved labels and punctuation. At 601–1000px the current variant stacks; verify boundary behavior before refactoring. |
+| Article listing / `ArticleCards` | Existing 8:5 preview, cover fit, muted photography, 16px inner radius and 24px outer card radius. 16px inset, 20px title with 1.5 line-height, wrapping metadata. Shared topic-image selection, stable link semantics. This is intentionally distinct from the compact home 4:3 thumbnail. |
+| Article hero / `ArticleBody` | 16:9 paper frame, contain fit and 12–24px inset; preserve full scientific figures and original color. Do not apply cover crop or desaturation to body diagrams. Resolve live public assets through the existing renderer. Treat the observed HTTP 500 image response as a P0 delivery defect; restore the approved image, with a robust brand-consistent fallback for unavailable thumbnails, without changing protected-media access. A 404, zero-width or already-completed broken hero uses the same decorative paper/ink motif in the unchanged 16:9 frame, with no new copy. |
+| Tables / article renderer + `.article-table-scroll` | Native table semantics, scoped scroll region, logical-start headers, top-aligned cells, consistent 13.6px/16px cell padding and token borders. Current cell minimum 144px; horizontal scrolling belongs to the wrapper. Label/focus the scroll region using existing approved copy, preserve RTL keyboard usability and an understandable scroll affordance. Fixture: 581px table inside 350px wrapper at 390px; no page overflow. Live article 5008 has a 1326px table in a 350px region, with 978px internal scroll extent (288px desktop). ArrowLeft moved scrollLeft from 0 to −40 with region focus retained. Preserve this working containment while making discoverability clearer; page overflow is not the defect. |
+| Forms / existing signup and article search | Visible associated labels; inherit correct surface/ink; text inputs ≥16px font and ≥44px target; signup fields currently 52px high. Single mobile column, contextual help/errors associated to fields, stable status space. Checkbox label is the effective ≥44px hit area; native glyph size alone is not a failure. Never submit real forms during visual QA. |
+| Buttons / native `.site-button`, journey `.button`, MUI adapter | Shared semantic intent and tokens, with existing contextual density (public 52px mobile / 54px desktop; journey 52px). Minimum effective target 44×44px; full labels wrap, icon spacing remains clear. Use link for navigation and button for action. Preserve loading, disabled, hover and keyboard-focus states. Consolidation must retain contrast on both shell and paper. |
+| Empty/error states / `ArticleSearch`, not-found components | Preserve existing approved copy, search reset/recovery action and semantic status. Reuse typography, border, surface and spacing roles; no invented Hebrew or placeholder content. Test empty/filtered/long-query states on a local fixture. |
+| Footer / `SiteFooter`, `BrandFooter` | Preserve the current icon-only social/contact navigation and learner safety copy; 44×44 targets, 12px minimum metadata, RTL wrapping and visible focus. Inventory external/mail/WhatsApp destinations without activating them. Legacy `.site-footer` styling does not authorize restoring an obsolete footer. |
+
+## Architecture and implementation contracts
+
+1. Tokens live once in `app/tokens.css`; component styles consume them. Remove the
+   ten duplicate light-theme mappings in journey CSS only after cascade parity is
+   demonstrated. Keep independent art roles and intentional contextual overrides.
+2. Separate foundations, shared shell, component variants and editorial content.
+   Avoid route-specific specificity escalation, global element patches and repeated
+   `!important`. Document exceptions at the owning component.
+3. Consolidate common card/image metadata and action rendering only where semantics
+   match. The compact/list/hero aspect ratios are distinct named variants, not bugs
+   to erase. Preserve source text, URL contracts and public/private projections.
+4. Name frame, section, action and reading variants before migrating hardcoded
+   offsets onto the 4px rhythm. Add an exception only with source and visual evidence;
+   never round existing geometry during a behavior-neutral cleanup.
+5. MUI remains an adapter to the same semantic roles, including portal paper and focus.
+   Preserve theme prepaint, RTL stylis behavior, modality and accessible names.
+6. Each polish PR maps to a finding, names affected contracts, records before/after
+   evidence and adds meaningful regression coverage. No piecemeal CSS tail patches.
+
+## Four-role gates and QA
+
+| Role | Required evidence before the next gate |
+| --- | --- |
+| PM / UX | Mobile-first hierarchy and small-detail review; preserve identity; real screenshots of 390px and 1280px, light/dark, RTL; explicit acceptance for intended pixel changes. |
+| Architect | Validate this single specification, token ownership, Hebrew type/spacing and component boundaries; confirm contextual exceptions and migration plan. |
+| Executing Engineer | Spec-driven implementation, relevant unit and E2E regressions, local checks and real browser verification; record commit/build identity and limitations. Writer does not self-approve. |
+| Security Manager | Mandatory independent pre-merge review of the exact candidate commit; record reviewer, scope and CLEAN/blocking verdict. Review safe rendering, access boundaries, links, input handling, secrets and unintended writes/deployment changes. No merge without this gate. |
+
+For each affected route, capture 390×844 and 1280×900 in explicit light/dark with
+`dir=rtl`, loaded fonts and decoded images after lazy-load scrolling. Record final
+URL/status, resolved theme, build SHA and viewport. Test long Hebrew headings,
+metadata, mixed-direction numbers, keyboard focus, touch targets, theme persistence,
+mobile drawer, table scroll and empty states. Use 320/768 stress widths where needed.
+Capture real screenshots and inspect both pixels and DOM geometry; a passing fixture
+or a saved screenshot alone is not a visual sign-off. Mask names, emails, inputs and
+sensitive data before saving. Keep screenshots outside the source PR.
+
+Acquire `/srv/codex/staging.lock` exclusively with PID/job/UUID; refuse an existing
+lock and release only the matching inode/token in an exit/signal trap. Space page
+navigations by ≥3 seconds; on 502 wait 60 seconds and retry at most three times.
+Bound the audit to about 10 minutes. Record 503/loading/error documents as failures,
+not usable theme cells. Use signed-out reads for these five routes; block mutations,
+never trigger playback, submit forms, change data or activate contact links.
+
+Run relevant existing unit/E2E suites, lint/typecheck and required PR CI. The current
+`article-table-layout` job is active. The broader pixel-comparison workflow described
+in `docs/systemic-visual-gate.md` is held/deferred; this specification does not claim
+it is active or configure it. A future valid comparison needs an independently
+approved reference and a distinct candidate with attested SHAs; never overwrite a
+reference to accept a difference. Mandatory independent review and security approval
+still apply even if CI is green.
+
+Feature branches and PRs target `develop`. This task leaves the PR unmerged. Never
+touch `main`, production (`gameofcreation.tech`), trigger Render deployment or change
+`autoDeploy: no`. Never commit `NEW-STRINGS.md`. No new UI copy is authorized here.
+Before any bot sends an email/message outside the team, buys, publishes or deletes,
+stop for approval unless the brief explicitly states Aharon approved that specific
+action; pass the same rule to every delegated bot. Opening this requested docs PR
+into `develop` is authorized and is not publishing.

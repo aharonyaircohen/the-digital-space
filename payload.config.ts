@@ -1,3 +1,7 @@
+import {lifecycleAudit} from './cms/audit'
+import {assertRestrictedRuntime} from './cms/runtime-role'
+import {retentionSQL} from './cms/protections'
+import {articleBytes} from './storage/article-bytes'
 import {SiteArticles, SiteArticleMedia} from './site/articles'
 import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
 import { he } from '@payloadcms/translations/languages/he'
@@ -41,10 +45,14 @@ export default buildConfig({
   secret,
   logger: payloadLogger,
   onInit: async payload => {
+    if (mode !== 'local') await assertRestrictedRuntime(payload.db.pool)
     applyPasswordSessionPolicy(payload)
     // Schema-push local databases never run migrations, so bootstrap the SQL function and
     // dispatch-lock trigger there. Staging/production get both from the migration.
-    if (mode === 'local') await ensureEmailSuppressionSql(payload.db.pool)
+    if (mode === 'local') {
+      await ensureEmailSuppressionSql(payload.db.pool)
+      await payload.db.pool.query(retentionSQL)
+    }
   },
   ...(serverURL ? { serverURL, csrf: [serverURL] } : {}),
   routes: { api: '/admin/api' },
@@ -96,6 +104,8 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
+      schema.tables.article_media_bytes = articleBytes
+      schema.tables.cms_lifecycle_audit = lifecycleAudit
       extendTable({
         table: schema.tables.users,
         extraConfig: table => ({

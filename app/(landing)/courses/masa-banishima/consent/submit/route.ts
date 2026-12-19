@@ -1,3 +1,4 @@
+import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
 import {getPayload} from 'payload'
 import config from '@payload-config'
 import {parseConsentForm, recordConsentAndPaymentUrl} from '../../../../../../landing/consent'
@@ -19,7 +20,7 @@ function screeningRedirect() {
 export async function POST(request: Request) {
   // Close the gate before reading the body, touching the database, redeeming a
   // scholarship/coupon or recording consent and a Grow payment URL.
-  if (!isRegistrationOpen()) {
+  if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {
     return new Response(null, {status: 303, headers: {Location: consentPath, 'Cache-Control': 'no-store'}})
   }
 

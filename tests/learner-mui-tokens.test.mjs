@@ -41,17 +41,17 @@ test('numeric MUI seeds exactly match the semantic CSS role in each scheme', () 
 })
 
 test('MUI augmentation retains independent light output and intended dark CSS channels', () => {
-  // Independent pre-migration inputs; includes omitted light dark/light shades.
+  // Independent approved Midnight Indigo + Cream inputs; includes omitted light shades.
   const original = {
     light: { palette: {
-      primary: { main: '#8c482b', contrastText: '#f6eddc' },
-      background: { default: '#efe9db', paper: '#efe9db' },
-      text: { primary: '#182b24', secondary: '#4d625a' }, divider: '#dcd4c2', error: { main: '#8c482b' },
+      primary: { main: '#2a4d9c', contrastText: '#f4f3ef' },
+      background: { default: '#f3f1ec', paper: '#f3f1ec' },
+      text: { primary: '#161f3a', secondary: '#4c5675' }, divider: '#d8d8e2', error: { main: '#8c482b' },
     } },
     dark: { palette: {
-      primary: { main: '#f1b875', dark: '#d49a58', contrastText: '#1a140a' },
-      background: { default: '#0b1511', paper: '#efe9db' },
-      text: { primary: '#f6eddc', secondary: '#b9c7b9' }, divider: 'rgba(195,218,201,.18)', error: { main: '#e08a6a' },
+      primary: { main: '#f0b972', dark: '#c98f49', contrastText: '#1a140a' },
+      background: { default: '#0b1021', paper: '#f3f1ec' },
+      text: { primary: '#f4f3ef', secondary: '#adb6cf' }, divider: 'rgba(184,196,232,.18)', error: { main: '#e08a6a' },
     } },
   }
   const build = colorSchemes => createTheme({ cssVariables: { colorSchemeSelector: 'data' }, colorSchemes })
@@ -62,10 +62,10 @@ test('MUI augmentation retains independent light output and intended dark CSS ch
   assert.deepEqual(after.generateStyleSheets(), before.generateStyleSheets())
 })
 
-// Frozen before tuning: do not derive light acceptance from the current token owner.
-const lightReference = JSON.parse(readFileSync(new URL('./fixtures/dark-tuning-light.json', import.meta.url), 'utf8'))
+// Frozen at the approved palette shift: do not derive light acceptance from the current token owner.
+const lightReference = JSON.parse(readFileSync(new URL('./fixtures/midnight-indigo-cream-light.json', import.meta.url), 'utf8'))
 test('every effective light declaration remains equal to its independent reference', () => {
-  // Preserve every prior color/motion/spacing value; the systemic radius change is explicit.
+  // Preserve every palette/motion/spacing value; the systemic radius change is explicit.
   assert.deepEqual(Object.fromEntries(Object.keys(lightReference).map(role => [role, resolve(light, role)])), {...lightReference, '--r-pill': '24px'})
 })
 
@@ -81,4 +81,25 @@ test('dark shell text, muted copy, links and focus have AA contrast at each dept
       assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, `${ink} on ${surface}`)
     }
   }
+})
+
+test('light indigo links, focus and secondary water accent meet WCAG on paper', () => {
+  assert.equal(resolve(light, '--link-accent').toLowerCase(), '#2a4d9c')
+  assert.equal(resolve(light, '--focus-on-paper').toLowerCase(), '#2a4d9c')
+  assert.equal(resolve(light, '--learner-mui-primary').toLowerCase(), '#2a4d9c')
+  assert.equal(resolve(light, '--water').toLowerCase(), '#24467f')
+  for (const surface of ['--paper', '--paper-2']) {
+    const bg = luminance(resolve(light, surface))
+    for (const ink of ['--link-accent', '--focus-on-paper', '--water', '--ink', '--ink-muted']) {
+      const fg = luminance(resolve(light, ink))
+      assert.ok((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5, `${ink} on ${surface}`)
+    }
+    const border = luminance(resolve(light, '--line-paper-ui'))
+    assert.ok((Math.max(border, bg) + 0.05) / (Math.min(border, bg) + 0.05) >= 3,
+      `--line-paper-ui on ${surface}`)
+  }
+  const onPrimary = luminance(resolve(light, '--learner-mui-on-primary'))
+  const primary = luminance(resolve(light, '--learner-mui-primary'))
+  assert.ok((Math.max(onPrimary, primary) + 0.05) / (Math.min(onPrimary, primary) + 0.05) >= 4.5,
+    'light MUI contrastText on indigo primary')
 })

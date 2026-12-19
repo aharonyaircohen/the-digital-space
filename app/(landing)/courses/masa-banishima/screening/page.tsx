@@ -1,3 +1,4 @@
+import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 import type {Metadata} from 'next'
 import {redirect} from 'next/navigation'
 import {landingPath, landingTitle, isRegistrationOpen, isScreeningEnabled, readScreeningConfig, screeningSubmitPath} from '../../../../../landing/site'
@@ -26,7 +27,7 @@ export default async function ScreeningPage({searchParams}: {searchParams: Promi
   const {error} = await searchParams
 
   // Registration being closed keeps priority over the screening switch.
-  if (!isRegistrationOpen()) {
+  if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {
     return <ScreeningShell title="לפני התשלום">
       <h1 id="screening-title">ההרשמה למחזור הבא תיפתח בקרוב</h1>
       <p className="consent-lead">ההרשמה למחזור הבא תיפתח בקרוב. המועד החדש יפורסם בקרוב.</p>

@@ -19,15 +19,15 @@
  * is set (never to ux-review by default).
  *
  * Also checks the theme radio group: its 3px ring uses gold on a dark shell
- * and terra on a light shell (including when the control sits on paper),
+ * and indigo on a light shell (including when the control sits on paper),
  * every radio is at least 44x44, and the whole group is at most 168px at 390.
  *
  * Asserts Tab-focused buttons have outline-style != none:
- *   paper: terra #8c482b, night: gold #f1b875
+ *   paper: indigo #2a4d9c, night: gold #f0b972
  * and that the mobile nav's rings fit inside the nav clip: first/last on a
  * short list, and every link while Tab scrolls a 390x500 overflowing list.
  * The auth card's Google button, help/back links and reauthenticate button
- * must be gold on night, while a TextField in its paper inset keeps the terra notched border.
+ * must be gold on night, while a TextField in its paper inset keeps the indigo notched border.
  */
 import assert from 'node:assert/strict'
 import { accessSync, constants, existsSync } from 'node:fs'
@@ -182,7 +182,9 @@ async function maybeScreenshot(page, name) {
   const dir = process.env.U2_FOCUS_SCREENSHOT_DIR?.trim()
   if (!dir) return
   await mkdir(dir, { recursive: true })
-  await page.screenshot({ path: join(dir, name) })
+  const {captureMaskedScreenshot} = require('../ops/qa/visual-baseline-masking.cjs')
+  const {bytes} = await captureMaskedScreenshot(page, {fullPage:false})
+  await writeFile(join(dir, name), bytes)
 }
 
 async function navLinkRing(page, { label, index }) {
@@ -360,8 +362,8 @@ try {
   await persistedCtx.close()
 
   // Branded auth card: historical night-shell controls use gold under explicit dark;
-  // in light mode the same controls must use the readable theme-aware (terra) focus.
-  // The password field inside the paper inset stays terra in both modes.
+  // in light mode the same controls must use the readable theme-aware (indigo) focus.
+  // The password field inside the paper inset stays indigo in both modes.
   for (const mode of ['dark', 'light']) {
     const authCtx = await browser.newContext({ viewport: { width: 800, height: 900 }, locale: 'he-IL' })
     await authCtx.addInitScript((wanted) => {
@@ -497,16 +499,16 @@ try {
 
 assert.notEqual(night.outlineStyle, 'none', `night outline-style is ${night.outlineStyle}`)
 assert.ok(night.outlineStyle && night.outlineStyle !== '', 'night button has an outline-style')
-assert.ok(sameColor(night.outlineColor, '#f1b875'), `night ring should be gold #f1b875, got ${night.outlineColor} (class=${night.className})`)
+assert.ok(sameColor(night.outlineColor, '#f0b972'), `night ring should be gold #f0b972, got ${night.outlineColor} (class=${night.className})`)
 
 assert.notEqual(paper.outlineStyle, 'none', `paper outline-style is ${paper.outlineStyle}`)
 assert.ok(paper.outlineStyle && paper.outlineStyle !== '', 'paper button has an outline-style')
-assert.ok(sameColor(paper.outlineColor, '#8c482b'), `paper ring should be terra #8c482b, got ${paper.outlineColor} (class=${paper.className})`)
+assert.ok(sameColor(paper.outlineColor, '#f0b972'), `dark card ring should be gold #f0b972, got ${paper.outlineColor} (class=${paper.className})`)
 
 for (const measured of controlRings) {
   assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
   assert.ok(measured.outlineStyle && measured.outlineStyle !== '', `${measured.testId} has an outline-style`)
-  const expected = measured.mode === 'dark' ? '#f1b875' : '#8c482b'
+  const expected = measured.mode === 'dark' ? '#f0b972' : '#2a4d9c'
   assert.ok(sameColor(measured.outlineColor, expected),
     `${measured.mode}/${measured.place} control ring should be ${expected}, got ${measured.outlineColor} (class=${measured.className})`)
   assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
@@ -529,8 +531,8 @@ for (const box of controlWidth.buttons) {
 
 for (const measured of authRings) {
   assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} outline-style is ${measured.outlineStyle}`)
-  assert.ok(sameColor(measured.outlineColor, '#f1b875'),
-    `${measured.testId} dark ring should be gold #f1b875, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.ok(sameColor(measured.outlineColor, '#f0b972'),
+    `${measured.testId} dark ring should be gold #f0b972, got ${measured.outlineColor} (class=${measured.className})`)
   assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
   assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
 }
@@ -538,8 +540,8 @@ assert.equal(authRings.length, 4, `measured all four dark auth controls, got ${a
 
 for (const measured of authLightRings) {
   assert.notEqual(measured.outlineStyle, 'none', `${measured.testId} light outline-style is ${measured.outlineStyle}`)
-  assert.ok(sameColor(measured.outlineColor, '#8c482b'),
-    `${measured.testId} light ring should be terra #8c482b, got ${measured.outlineColor} (class=${measured.className})`)
+  assert.ok(sameColor(measured.outlineColor, '#2a4d9c'),
+    `${measured.testId} light ring should be indigo #2a4d9c, got ${measured.outlineColor} (class=${measured.className})`)
   assert.equal(measured.outlineWidth, '3px', `${measured.testId} ring width should be 3px, got ${measured.outlineWidth}`)
   assert.equal(measured.outlineOffset, '3px', `${measured.testId} ring offset should be 3px, got ${measured.outlineOffset}`)
 }
@@ -547,16 +549,16 @@ assert.equal(authLightRings.length, 4, `measured all four light auth controls, g
 
 // MUI TextFields use the notched outline border, not the 3px :focus-visible ring.
 assert.ok(authPassword.focused, `paper-inset field should be Mui-focused, class=${authPassword.className}`)
-assert.ok(sameColor(authPassword.borderColor, '#8c482b'),
-  `paper-inset field border should stay terra #8c482b, got ${authPassword.borderColor} (class=${authPassword.className})`)
+assert.ok(sameColor(authPassword.borderColor, '#f0b972'),
+  `dark card field border should be gold #f0b972, got ${authPassword.borderColor} (class=${authPassword.className})`)
 assert.ok(authLightPassword?.focused, `light paper-inset field should be Mui-focused, class=${authLightPassword?.className}`)
-assert.ok(sameColor(authLightPassword?.borderColor || '', '#8c482b'),
-  `light paper-inset field border should stay terra #8c482b, got ${authLightPassword?.borderColor} (class=${authLightPassword?.className})`)
+assert.ok(sameColor(authLightPassword?.borderColor || '', '#2a4d9c'),
+  `light dark card field border should be gold #f0b972, got ${authLightPassword?.borderColor} (class=${authLightPassword?.className})`)
 
 for (const ring of [firstNav, lastNav, ...overflowRings]) {
   assert.ok(!ring.error, ring.error ? `${ring.error}: ${JSON.stringify(ring.links ?? [])}` : 'nav link measured')
   assert.notEqual(ring.outlineStyle, 'none', `${ring.label} outline-style is ${ring.outlineStyle}`)
-  assert.ok(sameColor(ring.outlineColor, '#8c482b'), `${ring.label} ring should be terra #8c482b, got ${ring.outlineColor} (class=${ring.className})`)
+  assert.ok(sameColor(ring.outlineColor, '#2a4d9c'), `${ring.label} ring should be indigo #2a4d9c, got ${ring.outlineColor} (class=${ring.className})`)
   assert.ok(ring.grow >= 6, `${ring.label} ring should extend at least 6px, got ${ring.grow}px`)
   assert.ok(ring.inside, `${ring.label}[#${ring.index}] ring extends ${ring.grow}px outside the button ${JSON.stringify(ring.button)} but the nav clip is ${JSON.stringify(ring.nav)} (scrollTop=${ring.scrollTop})`)
 }

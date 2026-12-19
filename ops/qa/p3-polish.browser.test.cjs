@@ -18,7 +18,7 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
   const mod={exports:{}};new Function('module','exports','require',serverBuild.outputFiles[0].text)(mod,mod.exports,require)
   const homeHTML=await mod.exports.home()
   const built=await require('esbuild').build({absWorkingDir:root,stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {LearnerTheme} from './app/(learner)/_components/learner-theme';import {SiteHeader} from './app/(learner)/_components/site-header';import {NotFoundContent} from './app/(learner)/_components/not-found-content';import {ArticleTitle} from './site/article-title';globalThis.__U2_PATHNAME='/courses/masa-banishima';const view=new URLSearchParams(location.search).get('view');createRoot(document.getElementById('root')).render(<LearnerTheme><SiteHeader/>{view==='home'?<div dangerouslySetInnerHTML={{__html:${JSON.stringify(homeHTML)}}}/>:view.startsWith('404')?<main id="learner-main" style={{padding:24}}><NotFoundContent title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." href="/" label="לעמוד הבית" signedIn={view==='404-signed'}/></main>:<main id="learner-main" className="site-content"><div className="site-wrap article-main">{${JSON.stringify([title,'סיום ״','בדיקה (סיום)!','ללא סימן'])}.map((title,i)=><h1 key={i}><ArticleTitle title={title}/></h1>)}</div></main>}</LearnerTheme>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'browser',jsx:'automatic',loader:{'.css':'empty'},alias:{'next/navigation':path.join(root,'tests/next-navigation-mock.mjs'),'next/link':path.join(root,'tests/next-navigation-mock.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
-  const css=['app/tokens.css','site/site.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const css=['app/tokens.css','site/site.css', 'site/article-image.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
   const server=http.createServer((req,res)=>{
     const asset=/^\/courses\/masa-banishima\/(mark\.svg|fonts\/journey-(?:serif|sans)(?:-latin)?\.woff2)$/.exec(req.url)
     if(asset){res.setHeader('Content-Type',asset[1].endsWith('svg')?'image/svg+xml':'font/woff2');res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima',asset[1])))}
@@ -65,7 +65,7 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
           assert.equal(await page.locator('.site-not-found .site-button[href="/learn"]').count(),view==='404-signed'?1:0,label+' authenticated course action')
           assert.equal(await page.locator('.site-not-found .site-button').first().getAttribute('href'),'/')
           assert.equal(await page.locator('.site-not-found-links a').count(),5,label+' complete wayfinding')
-          assert.equal(await page.locator('.site-not-found .site-button').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(241, 184, 117)',label+' primary gold CTA')
+          assert.equal(await page.locator('.site-not-found .site-button').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 185, 114)',label+' primary gold CTA')
         }
         if(view==='article'){
           assert.equal(await page.locator('.article-main h1').first().textContent(),title,label+' unchanged copy')

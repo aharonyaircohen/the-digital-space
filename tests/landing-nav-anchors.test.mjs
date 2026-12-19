@@ -160,7 +160,7 @@ test('the 1000px media query hides the desktop mast theme control', () => {
 })
 
 test('light-mode text accents use a darker token instead of --gold', () => {
-  const darkTokens = /var\(--terra\)|var\(--focus-on-paper\)/
+  const darkTokens = /var\(--link-accent-paper\)|var\(--focus-on-paper\)/
   const lightRules = topLevelRules(designCss).filter((rule) => rule.selector.includes('[data-light]'))
   const accents = [
     '.mast-cta',
@@ -186,8 +186,8 @@ test('light-mode text accents use a darker token instead of --gold', () => {
   // Filled buttons keep the light gold background.
   assert.match(designCss, /\[data-light\] \.welcome-whatsapp \.button\{background:var\(--gold\);color:var\(--marketing-action-ink\)\}/)
   const tokensCss = read('../app/tokens.css')
-  assert.match(tokensCss, /:root\{[^}]*--marketing-action-ink:#181c16;/)
-  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-action-ink:#181c16;/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-action-ink:#161f3a;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-action-ink:#161f3a;/)
 })
 
 test('local section links remain available without a breakpoint menu', () => {

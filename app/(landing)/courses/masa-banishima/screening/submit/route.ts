@@ -1,3 +1,4 @@
+import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
 import {NextResponse} from 'next/server'
 import {readWebhookBody} from '../../../../../../integrations/webhook-body'
 import {parseScreeningAnswers, recordScreeningOutcome} from '../../../../../../landing/screening'
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
   const env = process.env
 
   // Registration being closed keeps priority and must not read the body.
-  if (!isRegistrationOpen(env)) {
+  if (!isRegistrationOpen(env) || !await legacyCheckoutIsActive()) {
     return redirectTo(consentPath)
   }
 

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type {SiteArticle} from '../payload-types'
+import {articleCardData} from './article-card-data'
 import {ArticleCards} from './article-pages'
 import {loadRelatedArticles} from './article-related'
 import {sitePayload} from './data'
@@ -15,7 +16,7 @@ export async function ArticleContinuation({article}: {article: SiteArticle}) {
     </nav>
     {related.length > 0 && <div className="article-continuation-related">
       <p className="article-continuation-label">מאמרים נוספים</p>
-      <ArticleCards articles={related}/>
+      <ArticleCards articles={related.map(articleCardData)}/>
     </div>}
   </section>
 }

@@ -104,7 +104,7 @@ test('consent page keeps metadata and the open form, and shows a form-free close
   assert.ok(componentStart !== -1)
   const searchParamsIndex = consentPage.indexOf('const {error} = await searchParams')
   assert.ok(searchParamsIndex > componentStart)
-  const guardIndex = consentPage.indexOf('if (!isRegistrationOpen()) {', componentStart)
+  const guardIndex = consentPage.indexOf('if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {', componentStart)
   assert.ok(guardIndex > searchParamsIndex, 'the switch is read per request, after awaiting searchParams')
   const closedStart = consentPage.indexOf('return <>', guardIndex)
   const openStart = consentPage.indexOf('return <>', closedStart + 1)
@@ -124,7 +124,7 @@ test('consent page keeps metadata and the open form, and shows a form-free close
 test('submit route guards before parsing, DB access, coupon redemption and consent recording', () => {
   const postStart = submitRoute.indexOf('export async function POST(')
   assert.ok(postStart !== -1)
-  const guard = submitRoute.indexOf('if (!isRegistrationOpen()) {', postStart)
+  const guard = submitRoute.indexOf('if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {', postStart)
   assert.ok(guard > postStart, 'closed guard must be the first statement in POST')
   assert.match(submitRoute, /new Response\(null, \{status: 303, headers: \{Location: consentPath, 'Cache-Control': 'no-store'\}\}\)/)
 
@@ -156,6 +156,7 @@ export function isScreeningEnabled() { return false }
   const source = `
 import {consentPath, isRegistrationOpen} from '${siteUrl}'
 import {isScreeningEnabled, screeningPath} from '${screeningConfigUrl}'
+export const legacyCheckoutIsActive = async () => true
 export const calls = []
 export function getPayload() { calls.push('getPayload'); throw new Error('unexpected DB access') }
 export const config = {}
@@ -231,7 +232,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   }
 
   const load = async (path, replacements) => {
-    let source = read(path)
+    let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,
@@ -262,7 +263,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   ])
 
   return {
-    landing: () => renderToStaticMarkup(landing.JourneyBody({copy:journeySeedCopy})),
+    landing: (checkoutActive = true) => renderToStaticMarkup(landing.JourneyBody({copy:journeySeedCopy, checkoutActive})),
     consent: async () => renderToStaticMarkup(await consent.default({searchParams: Promise.resolve({})})),
   }
 }
@@ -343,4 +344,13 @@ test('real consent page routes signed-out Google visitors and prefills only an e
   process.env.REGISTRATION_OPEN = 'false'
   const closed = await renderPages({googleConfigured: true})
   assert.match(await closed.consent(), /ההרשמה למחזור הבא תיפתח בקרוב/)
+})
+
+test('restored paused course shows closed registration even with the global switch open', async t => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => {if (previous === undefined) delete process.env.REGISTRATION_OPEN; else process.env.REGISTRATION_OPEN = previous})
+  process.env.REGISTRATION_OPEN = 'true'
+  const pages = await renderPages()
+  assert.doesNotMatch(pages.landing(false), /href="\/courses\/masa-banishima\/consent"/)
+  assert.match(pages.landing(true), /href="\/courses\/masa-banishima\/consent"/)
 })

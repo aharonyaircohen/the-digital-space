@@ -1,3 +1,4 @@
+import {up as lifecycleUp} from '../migrations/20261218_160000_cms_lifecycle'
 import assert from 'node:assert/strict'
 import type {Payload} from 'payload'
 import type {User} from '../payload-types'
@@ -9,6 +10,7 @@ export async function proveJourneyCMS(payload: Payload, admin: User) {
   assert.equal((await payload.count({collection: 'site-journeys'})).totalDocs, 0, 'Owned empty fixture only')
   await down(args)
   await up(args)
+  await lifecycleUp(args)
   await seedJourney(payload)
   const journey = (await payload.find({collection: 'site-journeys'})).docs[0]
   assert.deepEqual(journey.copy, journeySeedCopy)
