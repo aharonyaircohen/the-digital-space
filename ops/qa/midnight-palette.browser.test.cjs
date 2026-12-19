@@ -9,6 +9,7 @@ const {pathToFileURL} = require('node:url')
 const root = path.resolve(process.env.PALETTE_REPO || path.join(__dirname, '../..'))
 const {chromium} = require('playwright')
 const {chromiumLaunchOptions} = require('./browser-launch.cjs')
+const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 const tokens = read('app/tokens.css')
 const output = process.env.PALETTE_SHOTS
@@ -52,7 +53,8 @@ async function matrix(name, html, css, verify) {
         assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
         if (output) {
           fs.mkdirSync(output, {recursive:true})
-          await page.screenshot({path:path.join(output, `${name}-${width}-${theme}.png`), fullPage:true})
+          const {bytes} = await captureMaskedScreenshot(page, {fullPage:true, emailRequired:name === 'unsubscribe'})
+          fs.writeFileSync(path.join(output, `${name}-${width}-${theme}.png`), bytes)
         }
       } finally {await context.close()}
     }

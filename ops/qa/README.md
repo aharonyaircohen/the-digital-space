@@ -1131,7 +1131,8 @@ node --test /srv/ops/qa/midnight-palette.browser.test.cjs
 ```
 
 Install only this reviewed new runner in `/srv/ops/qa` alongside the existing
-`browser-launch.cjs`. The repository path is explicit when running the installed
+`browser-launch.cjs` and `visual-baseline-masking.cjs`. Screenshots use the shared
+masking helper, including a required email mask on standalone unsubscribe pages. The repository path is explicit when running the installed
 copy. Each case checks 390px/1280px, light/dark and RTL, saves a screenshot, and
 aborts every network request. It checks actual browser colors for shell/paper
 copy, links, water, control boundaries, keyboard focus, marketing FAQ toggling,

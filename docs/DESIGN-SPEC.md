@@ -78,7 +78,7 @@ Indigo shell values; explicit `[data-dark]` is authoritative for standalone
 embedding. Preserve cookie-authoritative prepaint and `system | light | dark`
 persistence; never infer the active mode from a photograph or a cream paper card.
 
-Marketing paper sections keep paper/ink contrast in dark mode; learner MUI cards and drawers remap their local paper/ink/focus roles to the active night shell. The existing
+Paper roles define the cream palette. Learner MUI cards/drawers and marketing guide/FAQ/results remap to night surfaces and shell copy in dark mode. The existing
 `.site-stats` dark override is a documented variant: it maps paper to raised/deep
 night and ink to shell text. Preserve this exception. Marketing art keeps its
 independent `--marketing-*` roles, now expressed in indigo/cream rather than

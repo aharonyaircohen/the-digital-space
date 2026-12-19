@@ -182,7 +182,9 @@ async function maybeScreenshot(page, name) {
   const dir = process.env.U2_FOCUS_SCREENSHOT_DIR?.trim()
   if (!dir) return
   await mkdir(dir, { recursive: true })
-  await page.screenshot({ path: join(dir, name) })
+  const {captureMaskedScreenshot} = require('../ops/qa/visual-baseline-masking.cjs')
+  const {bytes} = await captureMaskedScreenshot(page, {fullPage:false})
+  await writeFile(join(dir, name), bytes)
 }
 
 async function navLinkRing(page, { label, index }) {
