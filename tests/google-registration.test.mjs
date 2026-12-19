@@ -50,15 +50,16 @@ test('closed registration, invalid claims and unsafe existing identities never p
   }
 })
 
-test('only the exact consent return path is accepted', () => {
+test('only canonical relative course consent return paths are accepted', () => {
   assert.equal(learnerReturn(consent), consent)
+  assert.equal(learnerReturn('/courses/another-course/consent'), '/courses/another-course/consent')
   for (const path of [consent + '/', consent + '?x=1', consent + '#x', consent + '\n',
     '//example.invalid' + consent, 'https://example.invalid' + consent, consent.replace('/consent', '/%63onsent')]) {
     assert.equal(learnerReturn(path), '/learn')
   }
 })
 
-for (const [entry, next] of [['login-first', '/learn'], ['course-first', consent]]) {
+for (const [entry, next] of [['login-first', '/learn'], ['course-first', consent], ['another-course-first', '/courses/another-course/consent']]) {
   test(entry + ': callback resolves an actual fresh identity and returns registration without course access', async t => {
     const prior = process.env.REGISTRATION_OPEN
     process.env.REGISTRATION_OPEN = 'true'
@@ -90,7 +91,7 @@ for (const [entry, next] of [['login-first', '/learn'], ['course-first', consent
     const callback = await handlers.callback(new Request(origin + '/auth/google/callback?' + new URLSearchParams({state: oauth.searchParams.get('state'), code: 'fixture'}), {
       headers: {cookie: start.headers.getSetCookie()[0].split(';')[0]},
     }))
-    assert.equal(callback.headers.get('location'), origin + consent)
+    assert.equal(callback.headers.get('location'), origin + (next === '/learn' ? consent : next))
     assert.equal(db.creates(), 1)
     assert.ok(callback.headers.getSetCookie().some(c => c.startsWith('__Host-tds-google-session=synthetic-session;')))
   })

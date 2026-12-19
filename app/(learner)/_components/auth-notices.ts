@@ -1,3 +1,5 @@
+import { googleRegistrationPath, isCourseRegistrationPath, learnerReturn } from '../../../auth/learner-return.ts'
+
 export const helpEmail = 'the.digital.reality.space@gmail.com'
 export const helpMailto = 'mailto:' + helpEmail
 export const coursePageHref = '/courses/masa-banishima'
@@ -12,6 +14,11 @@ export const authCopy = {
   backToCourse: 'חזרה לדף הקורס',
   helpLabel: 'עזרה ויצירת קשר:',
   loginTitle: 'כניסה ללימוד',
+  registrationTitle: 'הרשמה לקורס',
+  masaRegistrationTitle: 'הרשמה ל־מסע בנשימה',
+  registrationSubtitle: 'ברוכים הבאים! גם אם זו ההרשמה הראשונה שלכם, נכנסים כאן עם Google כדי ליצור חשבון לומד ולהמשיך ישירות לאישור והסכמה ולתשלום.',
+  registrationStepsLabel: 'שלבי ההרשמה',
+  registrationSteps: ['1. כניסה', '2. אישור והסכמה', '3. תשלום'],
   loginGoogleSubtitle: 'יש לבחור את החשבון שאליו נשלחה ההזמנה לקורס.',
   loginPasswordSubtitle: 'יש להשתמש בפרטי הכניסה שקיבלת מהצוות.',
   googleUnavailable: 'הכניסה עם Google אינה זמינה כרגע.',
@@ -59,11 +66,15 @@ export function loginView({
   google,
   passwordAllowed,
   maskedEmail,
-}: {notice?: string; google: boolean; passwordAllowed: boolean; maskedEmail?: string | null}) {
+  next,
+}: {next?: unknown; notice?: string; google: boolean; passwordAllowed: boolean; maskedEmail?: string | null}) {
   const unavailable = !google && !passwordAllowed
+  const destination = learnerReturn(next)
+  const registration = isCourseRegistrationPath(destination)
   return {
-    title: notice === 'google_denied' ? authCopy.googleDeniedTitle : authCopy.loginTitle,
-    subtitle: google ? authCopy.loginGoogleSubtitle : passwordAllowed ? authCopy.loginPasswordSubtitle : null,
+    registration,
+    title: registration ? (destination === googleRegistrationPath ? authCopy.masaRegistrationTitle : authCopy.registrationTitle) : notice === 'google_denied' ? authCopy.googleDeniedTitle : authCopy.loginTitle,
+    subtitle: registration ? authCopy.registrationSubtitle : google ? authCopy.loginGoogleSubtitle : passwordAllowed ? authCopy.loginPasswordSubtitle : null,
     notice: loginNotice(notice, maskedEmail),
     google,
     password: passwordAllowed,
