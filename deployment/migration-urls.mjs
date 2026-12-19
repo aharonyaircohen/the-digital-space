@@ -1,7 +1,7 @@
 // Deployment-only credential boundary check. The runtime (DATABASE_URL) and the
-// owner migration connection (MIGRATION_DATABASE_URL) must target the same
-// database/host/port but use different roles. Errors are fixed, sanitized
-// strings: no URL, host, username or password is ever echoed to deploy logs.
+// explicit owner connection (MIGRATION_DATABASE_URL) must target the same
+// database/host/port but use different roles. An absent override uses DATABASE_URL.
+// Errors are sanitized: no URL, host, username or password is echoed to deploy logs.
 
 const POSTGRES = new Set(['postgres:', 'postgresql:'])
 // node-postgres query parameters can override URL authority credentials/targets
@@ -42,12 +42,13 @@ export function parsePostgresUrl(value, name) {
 export function assertMigrationUrls(env = process.env) {
   const runtimeRaw = typeof env.DATABASE_URL === 'string' ? env.DATABASE_URL.trim() : ''
   const migrationRaw = typeof env.MIGRATION_DATABASE_URL === 'string' ? env.MIGRATION_DATABASE_URL.trim() : ''
+  // Bootstrap still requires its own runtime connection; never promote the owner URL.
   if (!runtimeRaw) throw new Error('DATABASE_URL is required')
-  if (!migrationRaw) throw new Error('MIGRATION_DATABASE_URL is required')
-
   const runtime = parsePostgresUrl(runtimeRaw, 'DATABASE_URL')
-  const migration = parsePostgresUrl(migrationRaw, 'MIGRATION_DATABASE_URL')
 
+  // A missing migration override reuses the validated runtime connection.
+  if (!migrationRaw) return runtimeRaw
+  const migration = parsePostgresUrl(migrationRaw, 'MIGRATION_DATABASE_URL')
   if (runtime.hostname !== migration.hostname || runtime.port !== migration.port
     || runtime.database !== migration.database) {
     throw new Error('Migration and runtime URLs must target the same database, host and port')
@@ -55,4 +56,5 @@ export function assertMigrationUrls(env = process.env) {
   if (runtime.username === migration.username) {
     throw new Error('Migration and runtime URLs must use different roles')
   }
+  return migrationRaw
 }

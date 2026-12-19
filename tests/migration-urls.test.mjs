@@ -16,9 +16,29 @@ test('accepts matching host/port/database with distinct roles', () => {
 
 test('rejects missing credentials before any mutation', () => {
   assert.throws(() => assertMigrationUrls({MIGRATION_DATABASE_URL: owner}), /DATABASE_URL is required/)
-  assert.throws(() => assertMigrationUrls({DATABASE_URL: runtime}), /MIGRATION_DATABASE_URL is required/)
   assert.throws(() => assertMigrationUrls({DATABASE_URL: '   ', MIGRATION_DATABASE_URL: owner}), /DATABASE_URL is required/)
 })
+
+test('explicit migration URL takes precedence and trims surrounding whitespace', () => {
+  assert.equal(assertMigrationUrls({DATABASE_URL: runtime, MIGRATION_DATABASE_URL: ` \t${owner}\n`}), owner)
+})
+
+for (const migration of [undefined, '', ' \t\n']) {
+  test(`migration override ${JSON.stringify(migration)} falls back to the validated runtime URL`, () => {
+    assert.equal(assertMigrationUrls({DATABASE_URL: ` ${runtime} `, MIGRATION_DATABASE_URL: migration}), runtime)
+    for (const invalid of ['not a url', runtime + '?options=private-sentinel']) {
+      assert.throws(() => assertMigrationUrls({DATABASE_URL: invalid, MIGRATION_DATABASE_URL: migration}),
+        /DATABASE_URL must/)
+    }
+  })
+}
+
+for (const blank of [undefined, '', ' \t\n']) {
+  test(`both credentials ${JSON.stringify(blank)} fail cleanly`, () => {
+    assert.throws(() => assertMigrationUrls({DATABASE_URL: blank, MIGRATION_DATABASE_URL: blank}),
+      {message: 'DATABASE_URL is required'})
+  })
+}
 
 test('rejects the same role on both connections', () => {
   assert.throws(() => assertMigrationUrls({DATABASE_URL: runtime, MIGRATION_DATABASE_URL: runtime}), /different roles/)
@@ -53,7 +73,6 @@ test('error messages never carry URLs, hosts, usernames or passwords', () => {
   const cases = [
     {DATABASE_URL: sentinelRuntime, MIGRATION_DATABASE_URL: sentinelOwner},
     {DATABASE_URL: sentinelRuntime, MIGRATION_DATABASE_URL: sentinelRuntime},
-    {DATABASE_URL: sentinelRuntime},
   ]
   for (const env of cases) {
     assert.throws(() => assertMigrationUrls(env), error => {
