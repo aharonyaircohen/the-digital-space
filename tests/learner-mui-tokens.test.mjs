@@ -41,17 +41,17 @@ test('numeric MUI seeds exactly match the semantic CSS role in each scheme', () 
 })
 
 test('MUI augmentation retains independent light output and intended dark CSS channels', () => {
-  // Independent approved Midnight Indigo + Cream inputs; includes omitted light shades.
+  // Independent approved Cosmic Amethyst inputs; includes omitted light shades.
   const original = {
     light: { palette: {
-      primary: { main: '#2a4d9c', contrastText: '#f4f3ef' },
-      background: { default: '#f3f1ec', paper: '#f3f1ec' },
-      text: { primary: '#161f3a', secondary: '#4c5675' }, divider: '#d8d8e2', error: { main: '#8c482b' },
+      primary: { main: '#4b44b8', contrastText: '#f6f4fa' },
+      background: { default: '#f3f0f7', paper: '#f3f0f7' },
+      text: { primary: '#181538', secondary: '#544d75' }, divider: '#ddd6eb', error: { main: '#8c482b' },
     } },
     dark: { palette: {
-      primary: { main: '#f0b972', dark: '#c98f49', contrastText: '#1a140a' },
-      background: { default: '#0b1021', paper: '#f3f1ec' },
-      text: { primary: '#f4f3ef', secondary: '#adb6cf' }, divider: 'rgba(184,196,232,.18)', error: { main: '#e08a6a' },
+      primary: { main: '#f4c37d', dark: '#c98a3f', contrastText: '#1a1309' },
+      background: { default: '#090c1c', paper: '#f3f0f7' },
+      text: { primary: '#f6f4fa', secondary: '#b9b3d6' }, divider: 'rgba(196,163,255,.22)', error: { main: '#e08a6a' },
     } },
   }
   const build = colorSchemes => createTheme({ cssVariables: { colorSchemeSelector: 'data' }, colorSchemes })
@@ -84,10 +84,10 @@ test('dark shell text, muted copy, links and focus have AA contrast at each dept
 })
 
 test('light indigo links, focus and secondary water accent meet WCAG on paper', () => {
-  assert.equal(resolve(light, '--link-accent').toLowerCase(), '#2a4d9c')
-  assert.equal(resolve(light, '--focus-on-paper').toLowerCase(), '#2a4d9c')
-  assert.equal(resolve(light, '--learner-mui-primary').toLowerCase(), '#2a4d9c')
-  assert.equal(resolve(light, '--water').toLowerCase(), '#24467f')
+  assert.equal(resolve(light, '--link-accent').toLowerCase(), '#4b44b8')
+  assert.equal(resolve(light, '--focus-on-paper').toLowerCase(), '#4b44b8')
+  assert.equal(resolve(light, '--learner-mui-primary').toLowerCase(), '#4b44b8')
+  assert.equal(resolve(light, '--water').toLowerCase(), '#6d3fd1')
   for (const surface of ['--paper', '--paper-2']) {
     const bg = luminance(resolve(light, surface))
     for (const ink of ['--link-accent', '--focus-on-paper', '--water', '--ink', '--ink-muted']) {

@@ -45,7 +45,7 @@ test('the active learner 404 boundary renders the branded gold CTA with learner 
       assert.equal(await page.locator('.site-not-found .site-button').count(),1,label+' one primary action')
       const primary=page.locator('.site-not-found .site-button').first()
       assert.equal(await primary.getAttribute('href'),'/',label+' home CTA')
-      assert.equal(await primary.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 185, 114)',label+' primary gold CTA')
+      assert.equal(await primary.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(244, 195, 125)',label+' primary gold CTA')
       assert.equal(await page.locator('.site-not-found .site-button[href="/learn"]').count(),0,label+' no auth-specific action without a session')
       assert.equal(await page.locator('.site-not-found-links a').count(),5,label+' complete wayfinding')
       assert.equal(await page.locator('.MuiButton-outlined').count(),0,label+' no old sparse outlined CTA')

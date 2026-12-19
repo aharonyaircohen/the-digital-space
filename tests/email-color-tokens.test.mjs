@@ -32,8 +32,8 @@ test('email markup, text and subject equal the historical base outside approved 
       const content = {subject: ' היי {{firstName}} , {{courseTitle}}\n ', body, ctaLabel, ctaUrl}
       const old = before.renderEmail(content, vars)
       // Preserve the frozen original renderer; only these approved numeric paints may differ.
-      const replacements = {'#5b4bb7':'#2a4d9c', '#ffffff':'#faf9f5', '#f6f4fb':'#f3f1ec', '#222':'#161f3a', '#e5e1f0':'#d8d8e2', '#777':'#4c5675'}
-      old.html = old.html.replace(/color:#ffffff/g, 'color:#f4f3ef')
+      const replacements = {'#5b4bb7':'#4b44b8', '#ffffff':'#fdfcff', '#f6f4fb':'#f3f0f7', '#222':'#181538', '#e5e1f0':'#ddd6eb', '#777':'#544d75'}
+      old.html = old.html.replace(/color:#ffffff/g, 'color:#f6f4fa')
         .replace(/#[\da-f]+/gi, color => replacements[color] || color)
       assert.deepEqual(renderEmail(content, vars), old)
     }
@@ -57,9 +57,11 @@ test('standalone typography, layout and local cascade preserve the historical ba
     .replaceAll('--link-accent:var(--terra)', '--link-accent:var(--link-accent-paper)')
     .replace('a:hover{color:var(--terra)}', 'a:hover{color:var(--on-night)}')
     .replaceAll('var(--terra)', 'var(--link-accent)')
+    .replaceAll('#f6d09c', '#f8d6a2')
+    .replaceAll('#a57c56', '#b98a52')
   assert.equal(current.slice(current.indexOf('[data-dark]'))
-    .replaceAll('var(--unsubscribe-button-hover)', '#f6d09c')
-    .replaceAll('var(--unsubscribe-button-outline)', '#a57c56'), approvedCascade)
+    .replaceAll('var(--unsubscribe-button-hover)', '#f8d6a2')
+    .replaceAll('var(--unsubscribe-button-outline)', '#b98a52'), approvedCascade)
   assert.equal(read('app/email-page-tokens.generated.ts'), embeddedEmailTokens(read('app/tokens.css')))
   assert.throws(() => embeddedEmailTokens(':root{--bad:</style>}'), /Unsafe/)
   assert.doesNotMatch(read('app/emails/unsubscribe/view.ts'), /readFile|node:fs|fetch\(/)
@@ -68,8 +70,8 @@ test('standalone typography, layout and local cascade preserve the historical ba
 test('numeric email adapter matches independent base values and shared semantic roles', async () => {
   const { emailColors } = await import('../emails/color-tokens.ts')
   const { compile } = await import('stylis')
-  // Approved Midnight Indigo + Cream baseline, independent of both migrated owners.
-  assert.deepEqual(emailColors, {link:'#2a4d9c', button:'#2a4d9c', onButton:'#f4f3ef', background:'#f3f1ec', surface:'#faf9f5', text:'#161f3a', divider:'#d8d8e2', muted:'#4c5675'})
+  // Approved Cosmic Amethyst baseline, independent of both migrated owners.
+  assert.deepEqual(emailColors, {link:'#4b44b8', button:'#4b44b8', onButton:'#f6f4fa', background:'#f3f0f7', surface:'#fdfcff', text:'#181538', divider:'#ddd6eb', muted:'#544d75'})
   const tokens = Object.fromEntries(compile(read('app/tokens.css')).find(node => node.type === 'rule' && node.props.includes(':root'))
     .children.filter(node => node.type === 'decl').map(node => [node.props, node.children]))
   function resolve(key, seen = new Set()) {
@@ -79,8 +81,8 @@ test('numeric email adapter matches independent base values and shared semantic 
   }
   for (const [role, value] of Object.entries(emailColors))
     assert.equal(resolve('--email-' + role.replace(/[A-Z]/g, ch => '-' + ch.toLowerCase())), value, role)
-  assert.equal(resolve('--unsubscribe-button-hover'), '#f6d09c')
-  assert.equal(resolve('--unsubscribe-button-outline'), '#a57c56')
+  assert.equal(resolve('--unsubscribe-button-hover'), '#f8d6a2')
+  assert.equal(resolve('--unsubscribe-button-outline'), '#b98a52')
 
   const luminance = hex => {
     const rgb = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255)

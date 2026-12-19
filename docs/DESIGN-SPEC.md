@@ -5,8 +5,8 @@ Owner: Architect, with PM / UX approval and independent Security Manager review.
 Source baseline: `develop` at `486e85cd32c89032c07ff6527627dc0022d10c00`, 18 December 2026.
 
 This is polish and infrastructure work, **not a redesign**. The approved palette
-shift is from forest/night and warm paper to **Midnight Indigo + Cream** on
-`develop`/`staging` only: indigo night surfaces, cream paper, gold actions and
+shift is from forest/night and warm paper to **Cosmic Amethyst** on
+`develop`/`staging` only: indigo night surfaces, amethyst paper, gold actions and
 warm semantic errors remain, alongside Hebrew serif headings, quiet sans-serif
 copy, nature photography, tone, content, information architecture and existing
 component silhouettes. Industrial-standard means precise alignment, legible
@@ -56,33 +56,42 @@ parity tests. The following are current values, not proposed replacements.
 
 | Role / token | Explicit dark | Light |
 | --- | --- | --- |
-| Shell `--night` | `#0b1021` | `--paper` = `#f3f1ec` |
-| Raised shell `--night-2` | `#151e38` | `--paper-2` = `#faf9f5` |
-| Deep shell `--night-3` | `#060914` | `--paper` |
-| Shell text `--on-night` | `#f4f3ef` | `--ink` = `#161f3a` |
-| Muted shell `--on-night-muted` | `#adb6cf` | `--ink-muted` = `#4c5675` |
-| Shell border `--line` | `rgba(184,196,232,.18)` | `--line-paper` = `#d8d8e2` |
-| Shell hover / edge / tint | `--night-hover` = `#1b2546`, `--night-edge` = `rgba(184,196,232,.28)`, `--night-tint` = `rgba(126,165,217,.12)` | Paper/ink equivalents |
-| Paper / raised paper | `#f3f1ec` / `#faf9f5` | Same |
-| Paper text / muted | `#161f3a` / `#4c5675` | Same |
+| Shell `--night` | `#090c1c` | `--paper` = `#f3f0f7` |
+| Raised shell `--night-2` | `#171638` | `--paper-2` = `#fdfcff` |
+| Deep shell `--night-3` | `#060713` | `--paper` |
+| Shell text `--on-night` | `#f6f4fa` | `--ink` = `#181538` |
+| Muted shell `--on-night-muted` | `#b9b3d6` | `--ink-muted` = `#544d75` |
+| Shell border `--line` | `rgba(196,163,255,.22)` | `--line-paper` = `#ddd6eb` |
+| Shell hover / edge / tint | `--night-hover` = `#241a52`, `--night-edge` = `rgba(196,163,255,.28)`, `--night-tint` = `rgba(155,93,229,.12)` | Paper/ink equivalents |
+| Paper / raised paper | `#f3f0f7` / `#fdfcff` | Same |
+| Paper text / muted | `#181538` / `#544d75` | Same |
 | Native shell control border `--control-border` | `--on-night-muted` | `--line-paper-ui` |
-| Paper control border `--line-paper-ui` | `#6b728c` (4.22:1 on paper) | Same |
-| Primary fill / text | `--gold` = `#f0b972` / `--on-gold` = `#1a140a` | Same |
-| Shell accent / link | `--gold` | `--link-accent-paper` = `#2a4d9c` (7.05:1 on paper) |
-| Water accent `--water` | `#7ea5d9` | `--water-on-paper` = `#24467f` (8.24:1 on paper) |
-| Focus on shell | `--gold` | `--focus-on-paper` = `#2a4d9c` |
+| Paper control border `--line-paper-ui` | `#706794` (4.59:1 on paper) | Same |
+| Primary fill / text | `--gold` = `#f4c37d` / `--on-gold` = `#1a1309` (11.35:1) | Same |
+| Shell accent / link | `--gold` (11.98:1 on shell) | `--link-accent-paper` = `#4b44b8` (6.61:1 on paper) |
+| Water accent `--water` | `#c4a3ff` (9.28:1 on shell) | `--water-on-paper` = `#6d3fd1` (5.67:1 on paper) |
+| Focus on shell | `--gold` | `--focus-on-paper` = `#4b44b8` |
 | Semantic error / warm state | `--terra` = `#8c482b` | Same (warm accessible hue) |
 
-The unqualified root and explicit `[data-dark]` now share the same Midnight
-Indigo shell values; explicit `[data-dark]` is authoritative for standalone
+The unqualified root and explicit `[data-dark]` now share the same Cosmic Amethyst
+shell values; explicit `[data-dark]` is authoritative for standalone
 embedding. Preserve cookie-authoritative prepaint and `system | light | dark`
-persistence; never infer the active mode from a photograph or a cream paper card.
+persistence; never infer the active mode from a photograph or an amethyst paper card.
 
-Paper roles define the cream palette. Learner MUI cards/drawers and marketing guide/FAQ/results remap to night surfaces and shell copy in dark mode. The existing
+Shared gradients are declared once in `app/tokens.css` and consumed by the dark
+hero shell (`design.css .hero`) and the home hero photo overlay (`site/site.css
+.site-hero-shade`): amber glow `rgba(244,195,125,.20)` at 80%/15%, violet glow
+`rgba(155,93,229,.44)` at 16%/12%, over `linear-gradient(135deg,#090c1c 0%,
+#1f154a 50%,#371a66 100%)`. Primary CTA buttons use the subtle gold
+`linear-gradient(135deg,#f6ca87 0%,#e19749 100%)`. Accent roles are indigo link
+`#4b44b8`, violet light `#6d3fd1` and violet dark `#c4a3ff`. All text/control
+pairs remain ≥4.5:1 (text) and ≥3:1 (UI) in both schemes.
+
+Paper roles define the amethyst paper palette. Learner MUI cards/drawers and marketing guide/FAQ/results remap to night surfaces and shell copy in dark mode. The existing
 `.site-stats` dark override is a documented variant: it maps paper to raised/deep
 night and ink to shell text. Preserve this exception. Marketing art keeps its
-independent `--marketing-*` roles, now expressed in indigo/cream rather than
-olive/forest; photography keeps its own legible `--photo-*` cream copy over indigo
+independent `--marketing-*` roles, now expressed in indigo/amethyst rather than
+olive/forest; photography keeps its own legible `--photo-*` lilac copy over indigo
 shades. Gold remains a fill; readable light-shell links, MUI primary and focus use
 indigo. Semantic errors retain the warm accessible terra hue.
 
@@ -97,7 +106,7 @@ opacity and gradients; assess copy over the worst visible portion of a photograp
 | Compatibility `--r-pill` | Alias to `--r-lg`, not a new unlimited-pill style |
 | Header shadow | `--sh-header:0 10px 30px -18px rgba(0,0,0,.5)` |
 | Card shadow | `--sh-card:0 24px 60px -28px rgba(0,0,0,.55)` |
-| Gold shadow | `--sh-gold:0 18px 50px -24px rgba(240,185,114,.45)` |
+| Gold shadow | `--sh-gold:0 18px 50px -24px rgba(244,195,125,.45)` |
 | Action shadow | `--sh-action:0 8px 24px #0002` |
 
 Keep circular icons/orbits and the existing portrait silhouette as art exceptions.

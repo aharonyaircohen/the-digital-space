@@ -42,7 +42,7 @@ test('real RTL components consume shared tokens and usability gate catches 11px/
       }
       const radii = await page.locator('.site-card, .site-button, .site-stat').evaluateAll(elements => elements.map(el => getComputedStyle(el).borderRadius))
       assert.ok(radii.every(radius => ['8px', '16px', '24px'].includes(radius)), `${width} ${theme} radii`)
-      if (theme === 'dark') assert.equal(await page.locator('.site-stat').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(6, 9, 20)')
+      if (theme === 'dark') assert.equal(await page.locator('.site-stat').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(6, 7, 19)')
     }
     await page.evaluate(() => {
       const text = document.createElement('span');text.id = 'tiny';text.textContent = 'Regression';text.style.fontSize = '11px';document.body.append(text)

@@ -7,19 +7,19 @@ import type { ThemeOptions } from '@mui/material/styles'
 export const learnerMuiColorSchemes = {
   light: {
     palette: {
-      primary: { main: '#2a4d9c', contrastText: '#f4f3ef' },
-      background: { default: '#f3f1ec', paper: '#f3f1ec' },
-      text: { primary: '#161f3a', secondary: '#4c5675' },
-      divider: '#d8d8e2',
+      primary: { main: '#4b44b8', contrastText: '#f6f4fa' },
+      background: { default: '#f3f0f7', paper: '#f3f0f7' },
+      text: { primary: '#181538', secondary: '#544d75' },
+      divider: '#ddd6eb',
       error: { main: '#8c482b' },
     },
   },
   dark: {
     palette: {
-      primary: { main: '#f0b972', dark: '#c98f49', contrastText: '#1a140a' },
-      background: { default: '#0b1021', paper: '#f3f1ec' },
-      text: { primary: '#f4f3ef', secondary: '#adb6cf' },
-      divider: 'rgba(184,196,232,.18)',
+      primary: { main: '#f4c37d', dark: '#c98a3f', contrastText: '#1a1309' },
+      background: { default: '#090c1c', paper: '#f3f0f7' },
+      text: { primary: '#f6f4fa', secondary: '#b9b3d6' },
+      divider: 'rgba(196,163,255,.22)',
       error: { main: '#e08a6a' },
     },
   },

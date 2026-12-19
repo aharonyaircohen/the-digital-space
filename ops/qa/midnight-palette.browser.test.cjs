@@ -61,11 +61,11 @@ async function matrix(name, html, css, verify) {
   } finally {await browser.close()}
 }
 
-test('Midnight shell, cream paper, text, water, border and keyboard focus at 390/1280 RTL', {timeout:60000}, async () => {
+test('Cosmic Amethyst shell and lilac paper, text, water, border and keyboard focus at 390/1280 RTL', {timeout:60000}, async () => {
   const html = '<main class="site-content"><section class="site-card"><h1>Sample</h1><p>Sample</p><a id="shell-link" href="#paper" style="color:var(--link-accent)">Link</a><span id="water" style="color:var(--water)">Water</span></section><section id="paper" style="background:var(--paper);color:var(--ink);padding:24px"><p id="muted" style="color:var(--ink-muted)">Sample</p><a id="paper-link" href="#paper" style="color:var(--link-accent-paper)">Link</a><input aria-label="Sample" style="border:1px solid var(--line-paper-ui);background:var(--paper);color:var(--ink)"></section><section class="site-signup"><div class="site-form-fields"><label>Sample<input id="signup" aria-label="Sample"></label></div><label class="site-consent"><input id="consent" type="checkbox" checked>Sample</label></section></main>'
   await matrix('shell', html, read('site/site.css'), async (page, theme) => {
     const shell = await page.locator('.site-content').evaluate(el => getComputedStyle(el).backgroundColor)
-    assert.equal(shell, theme === 'dark' ? 'rgb(11, 16, 33)' : 'rgb(243, 241, 236)')
+    assert.equal(shell, theme === 'dark' ? 'rgb(9, 12, 28)' : 'rgb(243, 240, 247)')
     for (const selector of ['.site-card h1','.site-card p','#shell-link','#water','#paper','#muted','#paper-link']) await check(page, selector)
     await check(page, 'input', 3, 'borderTopColor')
     await check(page, '#signup', 3, 'borderTopColor')

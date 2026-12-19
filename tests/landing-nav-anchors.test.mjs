@@ -184,10 +184,10 @@ test('light-mode text accents use a darker token instead of --gold', () => {
     }
   }
   // Filled buttons keep the light gold background.
-  assert.match(designCss, /\[data-light\] \.welcome-whatsapp \.button\{background:var\(--gold\);color:var\(--marketing-action-ink\)\}/)
+  assert.match(designCss, /\[data-light\] \.welcome-whatsapp \.button\{background-color:var\(--gold\);background-image:var\(--cta-gradient\);color:var\(--marketing-action-ink\)\}/)
   const tokensCss = read('../app/tokens.css')
-  assert.match(tokensCss, /:root\{[^}]*--marketing-action-ink:#161f3a;/)
-  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-action-ink:#161f3a;/)
+  assert.match(tokensCss, /:root\{[^}]*--marketing-action-ink:#1a1309;/)
+  assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-action-ink:#1a1309;/)
 })
 
 test('local section links remain available without a breakpoint menu', () => {

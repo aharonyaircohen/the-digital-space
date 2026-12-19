@@ -263,7 +263,7 @@ test(
             const rgb = s.bg.match(/[\d.]+/g)?.map(Number)
             if (rgb && rgb[3] !== 0 && theme === 'dark')
               assert.ok(
-                Math.max(...rgb.slice(0, 3)) < 90,
+                contrast('rgb(255, 255, 255)', s.bg) >= 7,
                 'dark surface ' + s.name + ' ' + s.bg,
               )
           }
