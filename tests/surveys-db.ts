@@ -264,8 +264,8 @@ try {
     await writer.query('BEGIN')
     // Match submitSurvey's course row lock and keep the first response uncommitted.
     await writer.query('SELECT id FROM courses WHERE id=$1 FOR NO KEY UPDATE', [race.id])
-    await writer.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers)
-      VALUES ($1,$2,'before',$3,$4)`, [optional.id, race.id, JSON.stringify(questions), '[2,""]'])
+    await writer.query(`INSERT INTO survey_responses(legacy_course_stage,user_id,course_id,stage,questions,answers)
+      VALUES (true,$1,$2,'before',$3,$4)`, [optional.id, race.id, JSON.stringify(questions), '[2,""]'])
     const queuedEdit = assert.rejects(
       editor.query("UPDATE courses SET survey_questions='[]' WHERE id=$1", [race.id]), lockError,
     )
@@ -360,7 +360,7 @@ try {
     courseIds: [noSurveyCourse.id]})).studentId!, role: 'learner'}
 
   // Insert a test user answer directly via SQL (stage 'before', answers non-null)
-  await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers) VALUES ($1,$2,'before',$3,$4)`,
+  await db.query(`INSERT INTO survey_responses(legacy_course_stage,user_id,course_id,stage,questions,answers) VALUES (true,$1,$2,'before',$3,$4)`,
     [otherTestLearner.id, noSurveyCourse.id, JSON.stringify(questions), JSON.stringify([5, 'test'])])
 
   // The normal enrolled learner with no responses should still get the course from readableLessonCourses
@@ -435,7 +435,7 @@ try {
     assert.ok(readable3.includes(c3.id))
     // Locked (real response exists) + both draft: follow existing readableLessonCourses rules.
     const locker = {id: (await enrollStudent(db, {email: 'case3-locker@example.invalid', name: 'case3-locker', source: 'manual', courseIds: [c3.id]})).studentId!, role: 'learner'}
-    await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers) VALUES ($1,$2,'before',$3,$4)`,
+    await db.query(`INSERT INTO survey_responses(legacy_course_stage,user_id,course_id,stage,questions,answers) VALUES (true,$1,$2,'before',$3,$4)`,
       [locker.id, c3.id, JSON.stringify(questions), JSON.stringify([5, 'x'])])
     const readable3Locked = await readableLessonCourses(db, a3.id)
     assert.equal(readable3Locked.includes(c3.id), false)

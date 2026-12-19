@@ -27,12 +27,12 @@ survey_report_counts AS (
     SELECT sr.course_id, sr.user_id
     FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id AND u.role = 'learner' AND NOT u.test_user
-    WHERE sr.answers IS NOT NULL AND NOT sr.preview AND sr.stage IN ('before', 'after')
+    WHERE sr.legacy_course_stage AND sr.answers IS NOT NULL AND NOT sr.preview AND sr.stage IN ('before', 'after')
       AND ($1::integer IS NULL OR sr.course_id = $1)
   ) eligible
   LEFT JOIN survey_responses b
-    ON b.user_id = eligible.user_id AND b.course_id = eligible.course_id AND b.stage = 'before' AND NOT b.preview
+    ON b.legacy_course_stage AND b.user_id = eligible.user_id AND b.course_id = eligible.course_id AND b.stage = 'before' AND NOT b.preview
   LEFT JOIN survey_responses a
-    ON a.user_id = eligible.user_id AND a.course_id = eligible.course_id AND a.stage = 'after' AND NOT a.preview
+    ON a.legacy_course_stage AND a.user_id = eligible.user_id AND a.course_id = eligible.course_id AND a.stage = 'after' AND NOT a.preview
   GROUP BY eligible.course_id
 )`
