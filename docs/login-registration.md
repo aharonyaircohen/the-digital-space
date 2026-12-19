@@ -27,3 +27,15 @@ registration and hostile destinations at 390px/1280px in light/dark, RTL, no
 horizontal overflow, 44px card targets and minimum 4.5:1 text contrast.
 Set `REGGATE_SHOTS` for screenshots and `REGGATE_RESULTS` for measurements.
 The standalone `/srv/ops/qa` entry uses `REGGATE_REPO` to locate a checkout.
+
+Shared runner command (use an absolute checkout path):
+
+```sh
+REGGATE_REPO=/absolute/path/to/checkout \
+NODE_PATH=/srv/ops/qa/node_modules \
+PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+node --test /srv/ops/qa/login-registration.cjs
+```
+
+The shared entry loads this checkout's maintained regression rather than copying
+its implementation. It makes no application or provider writes.
