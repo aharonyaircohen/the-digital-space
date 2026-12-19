@@ -61,26 +61,32 @@
   --email-muted:#544d75;
 
   /* color: night shell (explicit Cosmic Amethyst) */
-  --night:#090c1c; --night-2:#171638; --night-3:#060713;
-  --on-night:#f6f4fa; --on-night-muted:#b9b3d6; --line:rgba(196,163,255,.22);
+  --night:#090c1c; --night-2:#16153a; --night-3:#060713;
+  --on-night:#f6f4fa; --on-night-muted:#b9b3d6; --line:rgba(196,163,255,.28);
   /* Aligned indigo hover/surface/edge roles for shell depth and controls. */
   --control-border:var(--on-night-muted);
   --night-hover:#241a52; --night-edge:rgba(196,163,255,.28); --night-tint:rgba(155,93,229,.12);
+  /* Semantic enrichment: text variants remain AA on the alternating band too. */
+  --section-band:#0f1129; --feature-surface:#0f1129;
+  --feature-raised:#16153a; --feature-ink:#f6f4fa; --feature-muted:#b9b3d6; --feature-line:rgba(196,163,255,.28); --feature-gold:#fbbf24; --feature-accent:#c4a3ff;
+  --teal:#2dd4bf; --teal-text:#2dd4bf; --teal-on-band:#2dd4bf; --sapphire:#60a5fa; --sapphire-bright:#60a5fa; --sapphire-text:#60a5fa; --sapphire-on-band:#60a5fa;
+  --amethyst:#c4a3ff; --amethyst-bright:#c4a3ff;
+  --card-highlight:radial-gradient(ellipse at 50% 0%,rgba(196,163,255,.08),transparent 65%);
   /* color: paper surfaces */
-  --paper:#f3f0f7; --paper-2:#fdfcff; --ink:#181538; --ink-muted:#544d75; --line-paper:#ddd6eb; --line-paper-ui:#706794;
+  --paper:#ede8f6; --paper-2:#ffffff; --ink:#141033; --ink-muted:#474069; --line-paper:#d3c8e8; --line-paper-ui:#706794;
   /* accents: gold remains a fill; readable light links/focus are indigo. */
-  --gold:#f4c37d; --on-gold:#1a1309; --water:#c4a3ff; --water-on-paper:#6d3fd1; --green:#6d3fd1; --terra:#8c482b;
-  --link-accent-paper:#4b44b8; --on-link-accent:#f6f4fa;
+  --gold:#fbbf24; --on-gold:#181004; --water:#c4a3ff; --water-on-paper:#6d28d9; --green:#6d28d9; --terra:#8c482b;
+  --link-accent-paper:#6d28d9; --on-link-accent:#f6f4fa;
   --accent-text:var(--gold); --link-accent:var(--gold);
-  --focus:#f4c37d; --focus-on-paper:#4b44b8; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
+  --focus:#fbbf24; --focus-on-paper:#6d28d9; --focus-on-shell:var(--gold); --tds-focus-ring:var(--focus);
   /* Cosmic Amethyst shared gradients. Dark hero shells and the home hero overlay
      compose the same amber/violet glow over a deep indigo-to-amethyst base. */
   --hero-glow-gold:rgba(244,195,125,.20); --hero-glow-violet:rgba(155,93,229,.44);
   --hero-deep-1:#090c1c; --hero-deep-2:#1f154a; --hero-deep-3:#371a66;
   --hero-gradient:radial-gradient(ellipse at 80% 15%,var(--hero-glow-gold),transparent 46%),radial-gradient(ellipse at 16% 12%,var(--hero-glow-violet),transparent 58%),linear-gradient(135deg,var(--hero-deep-1) 0%,var(--hero-deep-2) 50%,var(--hero-deep-3) 100%);
-  --cta-gradient:linear-gradient(135deg,#f6ca87 0%,#e19749 100%);
-  --cta-gradient-start:#f6ca87; --cta-gradient-end:#e19749;
-  --violet-accent-light:#6d3fd1; --violet-accent-dark:#c4a3ff; --indigo-link:#4b44b8;
+  --cta-gradient:linear-gradient(135deg,#fbbf24 0%,#e08e36 100%);
+  --cta-gradient-start:#fbbf24; --cta-gradient-end:#e08e36;
+  --violet-accent-light:#6d28d9; --violet-accent-dark:#c4a3ff; --indigo-link:#4b44b8;
   /* Marketing hero roles: independent indigo gradient and legible lilac copy. */
   --marketing-hero-start:#2a1b5e; --marketing-hero-mid:#140f30; --marketing-hero-end:#090c1c;
   --marketing-hero-heading:#e2d4ff; --marketing-hero-questions:#e8dff8; --marketing-hero-copy:#d9d0f0;
@@ -97,8 +103,8 @@
   --marketing-results-group-border:#d3c9e9;
   --marketing-results-note:#4e4080;
   --marketing-results-legend:#3f3276;
-  --marketing-results-opening:#a97042;
-  --marketing-results-ending:#4d3f96;
+  --marketing-results-opening:var(--sapphire-text);
+  --marketing-results-ending:var(--teal-text);
   --marketing-results-divider:#d8d0ea;
   --marketing-results-track:#e8e2f4;
   --marketing-results-value:#2a1f5c;
@@ -144,7 +150,7 @@
   --marketing-nav-copy:#e8dff8;
   --marketing-mobile-nav-copy:#e8dff8;
   --marketing-heading-emphasis:#e2d4ff;
-  --marketing-action-ink:#1a1309;
+  --marketing-action-ink:var(--on-gold);
   --marketing-action-hover:#f8d6a2;
   --marketing-action-outline:#b98a52;
   --marketing-consent-lead:var(--on-night-muted);
@@ -191,9 +197,18 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  --gold:#f59e0b;
+  --cta-gradient:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);
+  --cta-gradient-start:#f59e0b; --cta-gradient-end:#d97706;
+  --section-band:#e2daf1;
+  --teal:#0d9488; --teal-text:#0f766e; --teal-on-band:#0b625c; --sapphire:#2563eb; --sapphire-bright:#3b82f6; --sapphire-text:#1d4ed8; --sapphire-on-band:#1d4ed8;
+  --amethyst:#6d28d9; --amethyst-bright:#7c3aed;
+  --card-highlight:none;
+  --sh-card:0 16px 40px -16px rgba(62,35,110,.28);
+
   --control-border:var(--line-paper-ui);
   /* MUI light primary/focus use the indigo link accent; errors keep the warm accessible hue. */
-  --learner-mui-primary:#4b44b8;
+  --learner-mui-primary:#6d28d9;
   --learner-mui-on-primary:#f6f4fa;
   --learner-mui-primary-dark:#3a3496;
   --learner-mui-error:var(--terra);
@@ -243,7 +258,7 @@
   --marketing-nav-copy:#e6dcf2;
   --marketing-mobile-nav-copy:var(--ink-muted);
   --marketing-heading-emphasis:#e2d4ff;
-  --marketing-action-ink:#1a1309;
+  --marketing-action-ink:var(--on-gold);
   --marketing-action-hover:#f8d6a2;
   --marketing-action-outline:#b98a52;
   --marketing-consent-lead:#544d75;
@@ -301,8 +316,8 @@
   --marketing-results-group-border:#d3c9e9;
   --marketing-results-note:#4e4080;
   --marketing-results-legend:#3f3276;
-  --marketing-results-opening:#a97042;
-  --marketing-results-ending:#4d3f96;
+  --marketing-results-opening:var(--sapphire-text);
+  --marketing-results-ending:var(--teal-text);
   --marketing-results-divider:#d8d0ea;
   --marketing-results-track:#e8e2f4;
   --marketing-results-value:#2a1f5c;
@@ -322,6 +337,6 @@
 /* Explicit dark paint keeps standalone email embedding and all light roles stable. */
 [data-dark]{
   color-scheme:dark;
-  --night:#090c1c; --night-2:#171638; --night-3:#060713;
+  --night:#090c1c; --night-2:#16153a; --night-3:#060713;
   --night-hover:#241a52; --night-edge:rgba(196,163,255,.28); --night-tint:rgba(155,93,229,.12);
 }

@@ -71,8 +71,8 @@ function resolveColor(styles, value, root = rootStyles()) {
 }
 
 function inkColors(styles) {
-  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#181538')
-  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#544d75')
+  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#141033')
+  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#474069')
   return { ink, muted }
 }
 
@@ -334,7 +334,7 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
 
     const paper = document.querySelector('[data-testid="input-paper"]')
     const paperStyles = computed(paper)
-    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#4b44b8')
+    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#6d28d9')
     const inheritedFocus = resolveColor(paperStyles, cssVar(paperStyles, '--focus'))
     const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f4c37d')
     assert.equal(inheritedFocus.toLowerCase(), focusOnPaper.toLowerCase())
@@ -386,7 +386,7 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     assert.match(styleText, /:focus-visible[^{]*\{[^}]*var\(--focus\)/, 'night and paper focus rings share var(--focus)')
     assert.match(styleText, /Mui-focusVisible[^{]*\{[^}]*var\(--focus\)/, 'Mui-focusVisible restates var(--focus) on buttons')
 
-    const focus = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#4b44b8')
+    const focus = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#6d28d9')
     const paperRing = computed(paperButtonFocus)
     assert.notEqual(paperRing.outlineStyle, 'none', `paper button outline-style is ${paperRing.outlineStyle}`)
     assert.ok(paperRing.outlineStyle && paperRing.outlineStyle !== '', 'paper button has an outline-style')
@@ -604,8 +604,8 @@ test('theme control text, selected state and 3px focus ring contrast on shell an
   try {
     const computed = element => window.getComputedStyle(element)
     const expectations = {
-      dark: { surface: '#171638', text: '#f6f4fa', ring: '#f4c37d', selectedBg: '#f4c37d', selectedInk: '#1a1309' },
-      light: { surface: '#f3f0f7', text: '#181538', ring: '#4b44b8', selectedBg: '#4b44b8', selectedInk: '#f6f4fa' },
+      dark: { surface: '#16153a', text: '#f6f4fa', ring: '#fbbf24', selectedBg: '#fbbf24', selectedInk: '#181004' },
+      light: { surface: '#ede8f6', text: '#141033', ring: '#6d28d9', selectedBg: '#6d28d9', selectedInk: '#f6f4fa' },
     }
 
     for (const mode of ['dark', 'light']) {

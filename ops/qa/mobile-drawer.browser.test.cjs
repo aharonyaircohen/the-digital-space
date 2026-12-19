@@ -47,7 +47,7 @@ test('shared mobile drawer: right edge, modal focus, dismissal and scroll restor
   await page.evaluate(()=>document.fonts.ready)
   if(process.env.DRAWER_SHOTS){fs.mkdirSync(process.env.DRAWER_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.DRAWER_SHOTS,`drawer-390-${mode}-${signedIn?'in':'out'}.png`)})}
   const close=await panel.getByRole('button',{name:'סגירת תפריט'}).boundingBox();assert.equal(close.width,44);assert.equal(close.height,44)
-  const surface=await panel.evaluate(n=>getComputedStyle(n).backgroundColor);assert.equal(surface,mode==='dark'?'rgb(23, 22, 56)':'rgb(243, 240, 247)')
+  const surface=await panel.evaluate(n=>getComputedStyle(n).backgroundColor);assert.equal(surface,mode==='dark'?'rgb(22, 21, 58)':'rgb(255, 255, 255)')
   const backdrop=await page.locator('.MuiBackdrop-root').evaluate(n=>getComputedStyle(n).backgroundColor);assert.match(backdrop,/0\.5/)
   assert.equal(await panel.locator('[aria-current="page"]').getAttribute('href'),'/water');assert.equal(await panel.locator('nav').first().locator('a[href]').count(),5)
   assert.equal(await panel.locator('[data-drawer-learner-divider]').count(),signedIn?1:0)
