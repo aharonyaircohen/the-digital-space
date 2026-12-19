@@ -13,10 +13,14 @@ export async function ensureLocalSurveySchema(pool: Pool) {
     await db.query('SELECT pg_advisory_xact_lock(724021,2)')
     await db.query('INSERT INTO survey_migration_state(id,default_questions,default_envelopes) VALUES(1,$1,$2) ON CONFLICT DO NOTHING', [JSON.stringify(defaultQuestions), JSON.stringify(defaultEnvelope)])
     const {rows: [installed]} = await db.query("SELECT to_regprocedure('cms_survey_hash(jsonb)') IS NOT NULL AS ready")
+    const source = await readSurveySQL('phase2.sql')
     if (!installed.ready) {
-      const source = await readSurveySQL('phase2.sql')
       await db.query(source.slice(source.indexOf('CREATE FUNCTION cms_survey_hash')))
     }
+    // Existing local databases already have the expansion marker. Upgrade the
+    // resolver and INSERT trigger under the same fence without replaying expansion.
+    await db.query(source.slice(source.indexOf('CREATE OR REPLACE FUNCTION cms_survey_sync_course'),
+      source.indexOf('CREATE FUNCTION cms_survey_response_guard')))
     // Schema push can remove SQL-managed indexes; reconcile them on every boot.
     await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_number ON survey_revisions(survey_id,revision)')
     await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_identity ON survey_revisions(id,survey_id)')

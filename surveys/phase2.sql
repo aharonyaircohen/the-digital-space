@@ -161,7 +161,7 @@ BEGIN
  cms_survey_hash(jsonb_build_array(raw,envelope,provenance)),now(),identity) RETURNING id INTO rid;
  RETURN rid;
 END $$;
-CREATE FUNCTION cms_survey_sync_course(cid integer) RETURNS void LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION cms_survey_sync_course(cid integer) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE c courses%ROWTYPE; st text; sid integer; rid integer; raw jsonb; env jsonb; source jsonb; embedded jsonb; fallback jsonb;
 BEGIN
  PERFORM pg_advisory_xact_lock(724021,2);
@@ -199,14 +199,18 @@ BEGIN
 END $$;
 -- The statement fence serializes INSERT with cutover; AFTER INSERT sees all
 -- course defaults and provisions both stages in the same course transaction.
-CREATE FUNCTION cms_survey_provision_course() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION cms_survey_provision_course() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF (SELECT mode='independent' FROM survey_migration_state WHERE id=1) THEN
   PERFORM cms_survey_sync_course(NEW.id);
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER cms_survey_provision_course AFTER INSERT ON courses FOR EACH ROW EXECUTE FUNCTION cms_survey_provision_course();
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='courses'::regclass AND tgname='cms_survey_provision_course') THEN
+  CREATE TRIGGER cms_survey_provision_course AFTER INSERT ON courses FOR EACH ROW EXECUTE FUNCTION cms_survey_provision_course();
+ END IF;
+END $$;
 CREATE FUNCTION cms_survey_response_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE a survey_assignments%ROWTYPE; r survey_revisions%ROWTYPE; original jsonb; rid integer;
 BEGIN

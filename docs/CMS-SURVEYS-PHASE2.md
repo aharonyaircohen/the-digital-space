@@ -168,3 +168,9 @@ lesson gates and selector rollback resolve them unchanged. The runtime proof cre
 and publishes a new course after cutover, verifies enrollment and required-survey
 checks, submits both stages, checks replay/event uniqueness and lesson access, and
 compares the retained assignments and evidence through rollback and restarts.
+
+Local startup transactionally reconciles the provisioning resolver and INSERT
+trigger on every boot under the migration fence, including databases where the
+Phase2 expansion marker already exists. It never replays expansion. The restart
+proof installs the previous resolver and removes its owned fixture trigger before
+reopening Payload; new-course submission/gating then works with retained evidence.

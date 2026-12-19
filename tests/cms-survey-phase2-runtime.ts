@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {getPayload} from 'payload'
 import config from '../payload.config.ts'
 import {defaultQuestions} from '../surveys/domain.ts'
@@ -135,5 +136,14 @@ try {
  await rollback(db)
  const restartProof=await parity(db)
  await db.query("INSERT INTO survey_migration_audit(operation,checkpoint,epoch,proof) SELECT 'restart-fixture',checkpoint,epoch,$1 FROM survey_migration_state WHERE id=1",[JSON.stringify(restartProof)])
+ // Model the previously installed Phase2 resolver before a process upgrade.
+ // These are only this invocation's disposable fixture functions/triggers.
+ await db.query('BEGIN')
+ try {
+  await db.query('DROP TRIGGER cms_survey_provision_course ON courses')
+  const oldResolver=await readFile('tests/fixtures/cms-survey-pre-provisioning.sql','utf8')
+  await db.query(oldResolver.replace('CREATE FUNCTION','CREATE OR REPLACE FUNCTION'))
+  await db.query('COMMIT')
+ } catch(error) {await db.query('ROLLBACK');throw error}
  console.log('PASS actual Payload schema, legacy UI shape/report/comparison/gating parity, concurrent authorized submits/cutover, test-user event exclusion, idempotent event keys and rollback')
 } finally {await payload.destroy()}
