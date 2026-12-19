@@ -1,60 +1,48 @@
-# Phase 1 database operational prerequisite
+# CMS runtime database role
 
-Migrations and runtime need separate database principals. This change does not
-alter deployment secrets, provision live roles, or authorize a rollout. Existing
-staging/production runtime privileges remain unverified. A separately authorized
-staging rollout must establish the following before starting the application.
+## Startup enforcement modes
 
-## Staging credentials and migration fallback
+The runtime capability guard runs during normal non-local Payload `onInit`,
+including site-seed, bootstrap and HTTP startup. By default, when
+`ENFORCE_RESTRICTED_DB_ROLE` is unset or anything other than the literal string
+`true`, a managed owner or privileged database connection emits a static warning
+and startup proceeds. This supports Render Managed Postgres owner connections
+without making role separation a bootstrap prerequisite. Values such as `TRUE`,
+`1` and whitespace-padded `true` do not enable strict mode.
 
-For staging, provision the restricted runtime role and its grants separately,
-out of band, before starting the application. This change does **not** alter live roles,
-secrets or deploys; existing staging/production runtime privileges remain
-unverified. Set:
+Set `ENFORCE_RESTRICTED_DB_ROLE=true` to require a restricted application role.
+In that mode the existing capability query and typed `UnsafeCmsRuntimeError`
+refusal remain: owner/elevated connections stop before site-seed writes,
+bootstrap or the HTTP listener. Restricted roles pass silently in both modes.
+Missing query evidence and database query failures still fail startup in both
+modes; warning mode does not suppress connection or migration errors.
 
-- `DATABASE_URL` to the **restricted application runtime** connection (the role
-  described below). It is the only database URL the application, seed and
-  bootstrap processes ever see.
-- `MIGRATION_DATABASE_URL` to the **managed owner** connection (the Render
-  `fromDatabase` connection string in the staging blueprints). It is used only
-  by the deployment migration child, injected as that child's `DATABASE_URL`
-  and removed from its environment afterwards.
+App/Payload no-hard-delete, retained-archive, publication/reference, immutable
+media and access enforcement remain strict in both modes. The capability query,
+SQL retention triggers and lifecycle audit are unchanged. Warning mode does not
+provide the database privilege isolation of a restricted role: an owner can
+alter or disable SQL guards. The application never repairs grants at startup.
+This change does not provision live roles, alter secrets or authorize a rollout.
 
-The staging deployment validates both before any mutation: nonblank
-`MIGRATION_DATABASE_URL` wins; unset/empty/whitespace falls back to trimmed
-`DATABASE_URL`. Both must target the same database, host and port. When two
-nonblank URLs are provided they must use different parsed usernames; fallback
-to `DATABASE_URL` permits the shared role since it is the same connection.
-The fallback does not grant DDL privileges: pending migrations still need an
-appropriately privileged connection. Connection identity overrides and startup
-role options in query parameters are rejected; ordinary TLS parameters remain
-supported. A missing runtime URL still fails before mutations, even when an
-explicit migration URL exists.
+## Migration credentials and strict mode
 
-Staging startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
-listener, so no staging application process inherits owner credentials. The seed
-uses the restricted `DATABASE_URL` and runs its normal `onInit` guard; the
-separate staging migration runner disables `onInit` for DDL. Do not point the
-runtime URL at the owner connection to "repair" grants, and do not relax the
-guards.
+`DATABASE_URL` is the application/seed/bootstrap connection.
+`MIGRATION_DATABASE_URL`, when provided, is injected only into the deployment
+migration child as its `DATABASE_URL` and removed before seed/bootstrap/listener.
+A nonblank override wins; unset/empty/whitespace falls back to trimmed
+`DATABASE_URL`. Both URLs must target the same database, host and port. Explicit
+nonblank URLs must use different parsed usernames; fallback permits a shared
+role. Pending DDL still requires an appropriately privileged connection.
+Connection identity overrides and startup role query options are rejected;
+ordinary TLS parameters remain supported. Runtime `DATABASE_URL` is required
+before any mutation, including when a migration override exists.
 
-This fix is scoped to staging. The production blueprint, start command and
-existing production migration/privileged seed behavior are unchanged. Production
-has not adopted these new environment variables or credential-removal guarantees;
-its role separation and rollout configuration remain a separate prerequisite.
-
-Run migrations through the separately privileged migration connection/process.
-The migration owner owns content tables, byte retention, audit tables and trigger
-functions. The runtime principal must not be a superuser, CREATEROLE, CREATEDB,
+For strict mode, provision a separate restricted runtime role and its grants out
+of band. The migration owner owns content tables, byte retention, audit tables
+and trigger functions. Runtime must not be a superuser, CREATEROLE, CREATEDB,
 replication or BYPASSRLS role, own database/schema/tables/functions, belong to an
 owner/elevated role (including NOINHERIT memberships), or have schema CREATE or
-TRUNCATE capability. Do not give runtime the migration credential or owner role.
-The existing deployment migration process must receive the privileged connection
-separately; this PR does not configure that infrastructure. The insert-if-missing
-seed process must then use the restricted runtime connection: its ordinary
-Payload initialization intentionally rejects the privileged owner connection.
-The current combined deployment script/secret setup is not a verified rollout
-configuration for this new role boundary.
+TRUNCATE capability. Keep privileged credentials in the migration process.
 
 Grant runtime CONNECT, schema USAGE, required sequence USAGE, and ordinary
 application table SELECT/INSERT/UPDATE/DELETE as needed. Exclude
@@ -66,14 +54,11 @@ as a Payload collection. Audit stores SHA-256 row hashes and restricted lifecycl
 state, not public content/PII snapshots. Every SQL writer produces actor evidence;
 Payload writes pin the admin ID transactionally, SQL-only writes record the
 session database principal. Event UUIDs identify individual operations.
-
-Non-local application startup fails closed via assertRestrictedRuntime if these
-capabilities or required guards are unsafe/missing. The application does not
-repair grants at startup. ENABLE ALWAYS cannot prevent an owner from disabling a
-trigger; separation of ownership and runtime is the relevant security boundary.
 Internal Payload versions remain prunable and are not lifecycle audit evidence.
 The additive migration has a no-op down; rollback switches readers, retaining
 objects and evidence.
+
+## Retained content
 
 All reference/publication/archive writes take one transaction advisory lock.
 The SQL reference predicate covers persisted hero/attachment relationships,
@@ -88,32 +73,34 @@ must continue through Payload access checks, with no public bucket or CDN bypass
 Previously cached/public provider objects and bucket expiration settings require
 separate authorized rollout evidence; no bucket/config changes are made here.
 
+## Verification and diagnostics
+
 Run tests/cms-lifecycle.integration.ts then tests/cms-corrective.integration.ts
 against an owned disposable database only (the scripts enforce loopback database
-identity and task TMPDIR). Corrective tests create a dedicated restricted runtime
-role, verify DML/DDL denial and unchanged bytes, and never probe live data.
-Parent-owned docs/CMS-PHASE1-QA.md and ops/qa runners cover the separate browser
-acceptance step. Pixel inspection belongs to Kody/Chief after kod-cms-p1-stg.
+identity and task TMPDIR). Corrective tests explicitly enable strict mode,
+create a restricted role, verify DML/DDL denial and unchanged bytes, and never
+probe live data. The disposable tests/google-db-proof.mjs harness explicitly
+uses strict mode for owner rejection and restricted-runtime acceptance too.
+Owner connections migrate/bootstrap and run backup restoration; independently
+created restricted roles run application proofs. Fixture DDL uses a separate
+owner pool gated to the same loopback database. No deployed grants change.
 
-The disposable `tests/google-db-proof.mjs` harness follows this boundary too:
-owner connections migrate/bootstrap and run backup restoration; independently
-created restricted roles run the application proofs. It verifies owner rejection
-and runtime acceptance before each migrated proof database is used. Email-copy
-failure-injection triggers use a separate owner pool only for fixture DDL, gated
-to the same loopback proof database; endpoint operations keep the runtime pool.
-No deployed grants or application startup checks are relaxed by this setup.
-Historical preview down/up checks now run on `preview_migration_proof`, which
-asserts no response rows exist. Runtime preview tests retain both skipped and
-answered evidence with separate learners instead of deleting a response.
+`tests/run-staging-startup-proof.sh` exercises real migration, seed and bootstrap
+entry points against a fresh owned database. Run it as an unprivileged user in a
+network-isolated PostgreSQL 16 container with Node 24.22.3, the repository and
+dependencies mounted, `PG_BIN` set, an owned writable `TMPDIR`, and
+`--add-host=dpg-bootstrapproof-a:127.0.0.1`. It verifies strict owner rejection,
+restricted-role acceptance and repeated HTTP readiness with retained rows, plus
+default managed-owner startup. The final Next executable is a small controlled
+HTTP listener; the separate disk/R2 smoke suite covers actual Next HTTP.
+Fixtures are disposable and retained for inspection; never target deployed data.
 
-`tests/run-staging-startup-proof.sh` exercises the real staging migration, seed
-and bootstrap entry points against a fresh owned database. Run it as an
-unprivileged user in a network-isolated PostgreSQL 16 container with Node
-24.22.3, the repository/dependencies mounted, `PG_BIN` set, an owned writable
-`TMPDIR`, and `--add-host=dpg-bootstrapproof-a:127.0.0.1`. It verifies owner
-rejection, restricted-role acceptance and HTTP readiness after real bootstrap.
-Only the final Next executable is replaced by a small HTTP listener that checks
-its environment; the ordinary disk/R2 smoke suite separately covers Next HTTP.
-The script creates only disposable fixtures, disables email sending, retains
-fixture files for inspection and stops its own processes. It must never target
-a deployed database or use live credentials.
+The shared site-seed runner preserves static phase/reason diagnostics without
+printing exception messages, stacks, connection strings or content. Strict mode
+role rejection reports `phase=payload-init reason=unsafe-runtime`; other failures
+report their phase and `reason=unavailable`. Cleanup failures stay sanitized and
+fail startup. The historical PR #323 seed failure came from using a managed owner
+under the formerly unconditional role guard. Default warning mode now permits
+that configuration; strict-mode deployments still require role separation.
+Insert-if-missing seeding remains unchanged and preserves editor drafts,
+archived seed keys, versions, lifecycle audit and retained media bytes on restart.

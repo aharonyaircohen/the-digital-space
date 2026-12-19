@@ -5,6 +5,9 @@ import pg from 'pg'
 import assert from 'node:assert/strict'
 import {assertRestrictedRuntime} from '../cms/runtime-role.ts'
 
+// These disposable database proofs exercise the opt-in strict role boundary.
+process.env.ENFORCE_RESTRICTED_DB_ROLE = 'true'
+
 // The dev-smoke DB uses schema push. Test OAuth against committed migrations,
 // which also provision the raw session tables that schema push does not manage.
 const database = new URL(process.env.DATABASE_URL)

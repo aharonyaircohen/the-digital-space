@@ -3,6 +3,9 @@ import {getPayload, handleEndpoints} from 'payload'
 import {Pool} from 'pg'
 import config from '../payload.config.ts'
 import {assertRestrictedRuntime} from '../cms/runtime-role.ts'
+
+// These disposable database proofs exercise the opt-in strict role boundary.
+process.env.ENFORCE_RESTRICTED_DB_ROLE = 'true'
 import {protectedTables} from '../cms/protections.ts'
 import {legacyArticleBytes} from '../storage/article-bytes.ts'
 import {articleSource, sourceFile} from '../site/articles-source.ts'

@@ -51,6 +51,14 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
           TMPDIR: ${{ runner.temp }}/cms-phase1-proof/job
         run: timeout 180 bash tests/run-cms-lifecycle.sh
+      - name: Verify repeated staging startup with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: /tmp/cms-startup-proof-${{ github.run_id }}
+        run: |
+          mkdir -p "$TMPDIR"
+          echo '127.0.0.1 dpg-bootstrapproof-a' | sudo tee -a /etc/hosts >/dev/null
+          timeout 180 bash tests/run-staging-startup-proof.sh
   article-table-layout:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

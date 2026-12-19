@@ -49,13 +49,18 @@ test('seed creates every missing CMS object once; second run writes nothing', as
   assert.equal(db.writes.length, 83)
 })
 
-for (const status of ['published', 'draft']) {
+for (const status of ['published', 'draft', 'archived']) {
   test(`existing ${status} content is never overwritten, including missing legacy fields`, async t => {
     staging(t)
     const db = database()
     await seedSite(db.payload)
     for (const {collection, data} of db.rows) {
-      data._status = status
+      data._status = status === 'archived' ? 'published' : status
+      if (status === 'archived') {
+        data.archivedAt = '2026-12-18T12:00:00.000Z'
+        data.archivedBy = 42
+        data.archiveReason = 'Retained editor fixture'
+      }
       data.title = 'Editor-owned fixture'
       // Each of these deliberately triggers an old seed backfill branch.
       if (collection === 'site-pages' && data.path === '/') {
