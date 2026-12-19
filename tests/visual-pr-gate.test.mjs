@@ -11,10 +11,10 @@ const {allowedBrowserRequest, comparePng, originFor, validateManifest, run} = re
 const {encodePngForTest, STAGING_ORIGIN} = require('../ops/qa/visual-baseline.cjs')
 const png = (delta = 0) => encodePngForTest({width: 2, height: 2, colorAt: (x, y) => [x * 100 + delta, y * 100, 0]})
 
-test('all 23 audited screens plus 8 remaining brand templates have unique cells at 390/768/1280 in light/dark', () => {
+test('all 23 audited screens plus 9 remaining brand templates have unique cells at 390/768/1280 in light/dark', () => {
   const cells = matrix()
-  assert.equal(PAGES.length, 31)
-  assert.equal(cells.length, 186)
+  assert.equal(PAGES.length, 32)
+  assert.equal(cells.length, 192)
   assert.equal(new Set(cells.map(c => c.file)).size, cells.length)
   for (const page of PAGES) {
     const group = cells.filter(c => c.key === page.key)

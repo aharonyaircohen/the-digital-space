@@ -14,7 +14,7 @@ test('home guest and learner actions retain RTL layout in both themes', {timeout
     stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import Home from './app/(learner)/page';import {learningArea} from './site/learning-area';import {setUser} from './app/(learner)/_components/learner-data';export {learningArea};export async function html(signedIn){setUser(signedIn?{role:'learner'}:null);const route=await Home({searchParams:Promise.resolve({})});return renderToStaticMarkup(await route.type(route.props));}`, resolveDir:root,loader:'tsx'},
     bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic',loader:{'.css':'empty'},logLevel:'silent',
     plugins:[{name:'read-only-fixture',setup(b){
-      b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`${data}\nexport const loadSitePage=()=>({...homeSeed,sections:[{...homeSeed.sections[0],primaryHref:'/courses',primaryLabel:'הקורסים במרחב',secondaryHref:'#explore',secondaryLabel:'Explore'}]});export const loadCatalogEntries=()=>[];export const loadLatestArticles=()=>[];`,loader:'ts'}))
+      b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`${data}\nexport const loadSitePage=()=>({...homeSeed,sections:[{...homeSeed.sections[0],primaryHref:'/courses',primaryLabel:'הקורסים במרחב',secondaryHref:'/about',secondaryLabel:'מי אני'}]});export const loadCatalogEntries=()=>[];export const loadLatestArticles=()=>[];`,loader:'ts'}))
       b.onLoad({filter:/learner-data\.ts$/},()=>({contents:'let user=null;export const setUser=value=>{user=value};export const readLearnerAuth=async()=>({user});',loader:'js'}))
       b.onLoad({filter:/site\/seo\.ts$/},()=>({contents:'export const pageMetadata=()=>({});',loader:'js'}))
       b.onLoad({filter:/site\/motion\.tsx$/},()=>({contents:'export const SiteMotion=()=>null;',loader:'js'}))
@@ -47,7 +47,7 @@ test('home guest and learner actions retain RTL layout in both themes', {timeout
         assert.equal(await actions.first().getAttribute('href'),state==='learner'?mod.exports.learningArea.href:'/courses')
         assert.equal(await actions.first().getAttribute('class'),'site-button')
         assert.equal((await actions.first().textContent()).replace('↗',''),state==='learner'?mod.exports.learningArea.label:'הקורסים במרחב')
-        assert.equal(await actions.last().getAttribute('href'),state==='learner'?'/courses':'#explore')
+        assert.equal(await actions.last().getAttribute('href'),'/about')
         assert.equal(await actions.last().getAttribute('class'),'site-button site-button-secondary')
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
         for(const a of await actions.all()){const box=await a.boundingBox();assert.ok(box.height>=44&&box.width>=44&&box.x>=0&&box.x+box.width<=width)}

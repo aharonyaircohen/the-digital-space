@@ -46,7 +46,7 @@ async function run() {
         assert.deepEqual(headerFailures(s, references[width]), [])
         references[width] ||= s
         if (phase === 'after' && name === 'home') {
-          assert.deepEqual(await page.locator('main > section').evaluateAll(ns => ns.map(n => n.id)), ['space', 'explore', 'catalog', 'latest-articles', 'about'])
+          assert.deepEqual(await page.locator('main > section').evaluateAll(ns => ns.map(n => n.id)), ['space', 'explore', 'catalog', 'latest-articles'])
           assert.equal(await page.locator('#explore .site-card').count(), 3)
           assert.ok(await page.locator('#catalog .site-course-card').count() > 0)
           assert.equal(await page.locator('#latest-articles .site-card').count(), 3)

@@ -1,4 +1,5 @@
 import type {Metadata} from 'next'
+import type {SitePage} from '../payload-types'
 import {loadSitePage} from './data'
 import {appEnvironment} from '../staging/environment'
 export function siteOrigin() {
@@ -7,6 +8,10 @@ export function siteOrigin() {
 export async function pageMetadata(path: string): Promise<Metadata> {
   const page = await loadSitePage(path)
   if (!page) return {robots: {index: false, follow: false}}
+  return metadataForPage(page, path)
+}
+
+export function metadataForPage(page: Pick<SitePage, 'title' | 'seo'>, path: string): Metadata {
   const title = page.seo?.title || page.title
   const description = page.seo?.description || undefined
   const url = new URL(path, siteOrigin()).href
