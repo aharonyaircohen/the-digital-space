@@ -290,8 +290,8 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
   --marketing-results-copy:var(--on-night-muted);
   --marketing-results-note:var(--on-night-muted);
   --marketing-results-legend:var(--on-night);
-  --marketing-results-opening:var(--gold);
-  --marketing-results-ending:var(--water);
+  --marketing-results-opening:var(--sapphire-text);
+  --marketing-results-ending:var(--teal-text);
   --marketing-results-divider:var(--line);
   --marketing-results-track:var(--night-3);
   --marketing-results-value:var(--on-night);

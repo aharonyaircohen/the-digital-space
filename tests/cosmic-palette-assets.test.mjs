@@ -31,18 +31,18 @@ function geometry(file) {
 
 test('Option 2 Cosmic Amethyst shell, paper and accent tokens are canonical', () => {
   for (const [name, value] of Object.entries({
-    '--night': '#090c1c', '--night-2': '#171638', '--night-3': '#060713',
+    '--night': '#090c1c', '--night-2': '#16153a', '--night-3': '#060713',
     '--on-night': '#f6f4fa', '--on-night-muted': '#b9b3d6',
-    '--paper': '#f3f0f7', '--paper-2': '#fdfcff', '--ink': '#181538',
-    '--ink-muted': '#544d75', '--line-paper': '#ddd6eb', '--line-paper-ui': '#706794',
-    '--gold': '#f4c37d', '--on-gold': '#1a1309',
-    '--violet-accent-light': '#6d3fd1', '--violet-accent-dark': '#c4a3ff',
-    '--water': '#c4a3ff', '--water-on-paper': '#6d3fd1',
-    '--marketing-action-ink': '#1a1309', '--indigo-link': '#4b44b8', '--link-accent-paper': '#4b44b8',
+    '--paper': '#ede8f6', '--paper-2': '#ffffff', '--ink': '#141033',
+    '--ink-muted': '#474069', '--line-paper': '#d3c8e8', '--line-paper-ui': '#706794',
+    '--gold': '#fbbf24', '--on-gold': '#181004',
+    '--violet-accent-light': '#6d28d9', '--violet-accent-dark': '#c4a3ff',
+    '--water': '#c4a3ff', '--water-on-paper': '#6d28d9',
+    '--marketing-action-ink': 'var(--on-gold)', '--indigo-link': '#4b44b8', '--link-accent-paper': '#6d28d9',
   })) assert.equal(declaration(name), value, name)
-  assert.equal(declaration('--line'), 'rgba(196,163,255,.22)')
+  assert.equal(declaration('--line'), 'rgba(196,163,255,.28)')
   assert.equal(declaration('--night', '[data-dark]'), '#090c1c')
-  assert.equal(declaration('--night-2', '[data-dark]'), '#171638')
+  assert.equal(declaration('--night-2', '[data-dark]'), '#16153a')
 })
 
 test('shared hero and gold CTA gradients are declared once and consumed', () => {
@@ -51,7 +51,7 @@ test('shared hero and gold CTA gradients are declared once and consumed', () => 
   assert.match(declaration('--hero-gradient'), /linear-gradient\(135deg,var\(--hero-deep-1\) 0%,var\(--hero-deep-2\) 50%,var\(--hero-deep-3\) 100%\)/)
   assert.equal(declaration('--hero-glow-gold'), 'rgba(244,195,125,.20)')
   assert.equal(declaration('--hero-glow-violet'), 'rgba(155,93,229,.44)')
-  assert.equal(declaration('--cta-gradient'), 'linear-gradient(135deg,#f6ca87 0%,#e19749 100%)')
+  assert.equal(declaration('--cta-gradient'), 'linear-gradient(135deg,#fbbf24 0%,#e08e36 100%)')
   const design = read('public/courses/masa-banishima/design.css')
   const site = read('site/site.css')
   assert.match(design, /\.hero\{[^}]*background:var\(--hero-gradient\)/)
@@ -63,24 +63,24 @@ test('shared hero and gold CTA gradients are declared once and consumed', () => 
   assert.match(site, /\.site-button\{[^}]*background-color:var\(--gold\);background-image:var\(--cta-gradient\);color:var\(--on-gold\)!important/)
   assert.match(site, /\.site-button-secondary\{background:transparent/)
   // Filled CTA ink stays readable at both ends of the gold gradient.
-  assert.ok(contrast('#1a1309', '#f6ca87') >= 4.5)
-  assert.ok(contrast('#1a1309', '#e19749') >= 4.5)
+  assert.ok(contrast('#181004', '#fbbf24') >= 4.5)
+  assert.ok(contrast('#181004', '#e08e36') >= 4.5)
 })
 
 test('Cosmic Amethyst text and control pairs meet WCAG AA in both schemes', () => {
   const pairs = [
     ['#f6f4fa', '#090c1c'], ['#b9b3d6', '#090c1c'],
-    ['#f6f4fa', '#171638'], ['#b9b3d6', '#171638'],
+    ['#f6f4fa', '#16153a'], ['#b9b3d6', '#16153a'],
     ['#f6f4fa', '#060713'], ['#b9b3d6', '#060713'],
-    ['#f4c37d', '#090c1c'], ['#1a1309', '#f4c37d'],
-    ['#c4a3ff', '#090c1c'], ['#6d3fd1', '#f3f0f7'],
-    ['#181538', '#f3f0f7'], ['#544d75', '#f3f0f7'],
-    ['#4b44b8', '#f3f0f7'], ['#4b44b8', '#fdfcff'],
+    ['#fbbf24', '#090c1c'], ['#181004', '#fbbf24'],
+    ['#c4a3ff', '#090c1c'], ['#6d28d9', '#ede8f6'],
+    ['#141033', '#ede8f6'], ['#474069', '#ede8f6'],
+    ['#4b44b8', '#ede8f6'], ['#4b44b8', '#ffffff'],
     ['#f6f4fa', '#4b44b8'],
   ]
   for (const [fg, bg] of pairs)
     assert.ok(contrast(fg, bg) >= 4.5, `${fg} on ${bg} is ${contrast(fg, bg).toFixed(2)}:1`)
-  for (const bg of ['#f3f0f7', '#fdfcff'])
+  for (const bg of ['#ede8f6', '#ffffff'])
     assert.ok(contrast('#706794', bg) >= 3, `#706794 border on ${bg}`)
 })
 

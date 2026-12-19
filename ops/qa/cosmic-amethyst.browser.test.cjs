@@ -94,8 +94,8 @@ test('marketing dark hero uses the shared gradient and light hero keeps its over
     } else {
       // The [data-light] override intentionally keeps the independent radial hero.
       assert.ok(image.includes('rgb(236, 231, 246)'), `light hero start: ${image}`)
-      assert.ok(image.includes('rgb(243, 240, 247)'), `light hero mid: ${image}`)
-      assert.ok(image.includes('rgb(243, 240, 247)'), `light hero end: ${image}`)
+      assert.ok(image.includes('rgb(237, 232, 246)'), `light hero mid: ${image}`)
+      assert.ok(image.includes('rgb(237, 232, 246)'), `light hero end: ${image}`)
       assert.doesNotMatch(image, /135deg/)
     }
   })
@@ -108,13 +108,13 @@ test('filled CTAs use the gold gradient with on-gold text at both endpoints', {t
       const s = getComputedStyle(el)
       return {color: s.color, fill: s.backgroundColor, image: s.backgroundImage}
     })
-    assert.equal(cta.fill, 'rgb(244, 195, 125)', `${width}/${theme}: gold base`)
-    assert.equal(cta.color, 'rgb(26, 19, 9)', `${width}/${theme}: --on-gold text`)
+    assert.equal(cta.fill, theme === 'light' ? 'rgb(245, 158, 11)' : 'rgb(251, 191, 36)', `${width}/${theme}: gold base`)
+    assert.equal(cta.color, 'rgb(24, 16, 4)', `${width}/${theme}: --on-gold text`)
     assert.equal((cta.image.match(/gradient\(/g) || []).length, 1)
     assert.ok(cta.image.includes('135deg'), `${width}/${theme}: CTA gradient angle`)
-    assert.ok(cta.image.includes('rgb(246, 202, 135) 0%'), `${width}/${theme}: CTA start`)
-    assert.ok(cta.image.includes('rgb(225, 151, 73) 100%'), `${width}/${theme}: CTA end`)
-    for (const endpoint of ['rgb(246, 202, 135)', 'rgb(225, 151, 73)'])
+    assert.ok(cta.image.includes((theme === 'light' ? 'rgb(245, 158, 11) 0%' : 'rgb(251, 191, 36) 0%')), `${width}/${theme}: CTA start`)
+    assert.ok(cta.image.includes((theme === 'light' ? 'rgb(217, 119, 6) 100%' : 'rgb(224, 142, 54) 100%')), `${width}/${theme}: CTA end`)
+    for (const endpoint of (theme === 'light' ? ['rgb(245, 158, 11)', 'rgb(217, 119, 6)'] : ['rgb(251, 191, 36)', 'rgb(224, 142, 54)']))
       assert.ok(contrast(cta.color, endpoint) >= 4.5, `${width}/${theme}: ${cta.color} on ${endpoint}`)
     const secondary = await page.locator('#secondary').evaluate(el => {
       const s = getComputedStyle(el)
@@ -193,15 +193,15 @@ test('refreshed brand assets render at 390/1280 in light and dark RTL', {timeout
 
 
 test('marketing primary CTAs use the same accessible gold paint', {timeout: 60000}, async () => {
-  await matrix('marketing-cta', '<a class="button primary" href="#sample">Sample</a>', read('public/courses/masa-banishima/design.css'), async page => {
+  await matrix('marketing-cta', '<a class="button primary" href="#sample">Sample</a>', read('public/courses/masa-banishima/design.css'), async (page, theme) => {
     const paint = await page.locator('.primary').evaluate(el => {
       const style = getComputedStyle(el)
       return {color: style.color, image: style.backgroundImage}
     })
-    assert.equal(paint.color, 'rgb(26, 19, 9)')
-    assert.ok(paint.image.includes('rgb(246, 202, 135) 0%'))
-    assert.ok(paint.image.includes('rgb(225, 151, 73) 100%'))
-    for (const endpoint of ['rgb(246, 202, 135)', 'rgb(225, 151, 73)'])
+    assert.equal(paint.color, 'rgb(24, 16, 4)')
+    assert.ok(paint.image.includes((theme === 'light' ? 'rgb(245, 158, 11) 0%' : 'rgb(251, 191, 36) 0%')))
+    assert.ok(paint.image.includes((theme === 'light' ? 'rgb(217, 119, 6) 100%' : 'rgb(224, 142, 54) 100%')))
+    for (const endpoint of (theme === 'light' ? ['rgb(245, 158, 11)', 'rgb(217, 119, 6)'] : ['rgb(251, 191, 36)', 'rgb(224, 142, 54)']))
       assert.ok(contrast(paint.color, endpoint) >= 4.5)
   })
 })
