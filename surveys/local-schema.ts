@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises'
+import {readSurveySQL} from './sql-source.mjs'
 import {pgTable, integer, boolean, jsonb, text, timestamp, bigserial} from 'drizzle-orm/pg-core'
 import type {Pool} from '../database/transaction'
 import {defaultQuestions, defaultEnvelope} from './domain'
@@ -14,14 +14,14 @@ export async function ensureLocalSurveySchema(pool: Pool) {
     await db.query('INSERT INTO survey_migration_state(id,default_questions,default_envelopes) VALUES(1,$1,$2) ON CONFLICT DO NOTHING', [JSON.stringify(defaultQuestions), JSON.stringify(defaultEnvelope)])
     const {rows: [installed]} = await db.query("SELECT to_regprocedure('cms_survey_hash(jsonb)') IS NOT NULL AS ready")
     if (!installed.ready) {
-      const source = await readFile(new URL('./phase2.sql', import.meta.url), 'utf8')
+      const source = await readSurveySQL('phase2.sql')
       await db.query(source.slice(source.indexOf('CREATE FUNCTION cms_survey_hash')))
       await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_number ON survey_revisions(survey_id,revision)')
       await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_identity ON survey_revisions(id,survey_id)')
       await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_course_stage ON survey_assignments(course_id,stage) WHERE target_type='course' AND stage IN ('before','after') AND archived_at IS NULL")
       await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_lesson_stage ON survey_assignments(lesson_id,stage) WHERE target_type='lesson' AND stage IN ('before','after') AND archived_at IS NULL")
     }
-    await db.query(await readFile(new URL('./constraints.sql', import.meta.url), 'utf8'))
+    await db.query(await readSurveySQL('constraints.sql'))
     await db.query('COMMIT')
   } catch (error) {await db.query('ROLLBACK'); throw error} finally {db.release()}
 }
