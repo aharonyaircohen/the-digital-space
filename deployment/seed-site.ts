@@ -11,7 +11,9 @@ try {
   const loaded = await config
   // Keep DB details/content out of deployment logs, including failure paths.
   const logger = {destination: {write() {}}, options: {level: 'silent'}} as unknown as SanitizedConfig['logger']
-  payload = await getPayload({config: {...loaded, logger}, disableOnInit: true})
+  // Seed runs on the restricted runtime connection, so its normal onInit
+  // (including assertRestrictedRuntime) must run rather than be disabled.
+  payload = await getPayload({config: {...loaded, logger}})
   await seedSite(payload, 'deploy')
   console.log('[site-seed] insert-if-missing complete')
 } catch {

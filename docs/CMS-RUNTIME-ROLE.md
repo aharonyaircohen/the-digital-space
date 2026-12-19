@@ -5,6 +5,30 @@ alter deployment secrets, provision live roles, or authorize a rollout. Existing
 staging/production runtime privileges remain unverified. A separately authorized
 staging rollout must establish the following before starting the application.
 
+## Operator prerequisite: two connections, never one
+
+Provision the restricted runtime role and its grants separately, out of band,
+before starting the application. This change does **not** alter live roles,
+secrets or deploys; existing staging/production runtime privileges remain
+unverified. Set:
+
+- `DATABASE_URL` to the **restricted application runtime** connection (the role
+  described below). It is the only database URL the application, seed and
+  bootstrap processes ever see.
+- `MIGRATION_DATABASE_URL` to the **managed owner** connection (the Render
+  `fromDatabase` connection string in the staging blueprints). It is used only
+  by the deployment migration child, injected as that child's `DATABASE_URL`
+  and removed from its environment afterwards.
+
+Deployment validates both before any mutation: both must be nonempty postgres
+URLs targeting the same database, host and port, but with **different parsed
+usernames**. Connection identity overrides and startup role options in query
+parameters are rejected; ordinary TLS parameters remain supported. Startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
+listener, so no startup process can inherit owner credentials. The seed uses
+the restricted `DATABASE_URL` and runs its normal `onInit` guard; only the
+separate migration runner disables `onInit` for DDL. Do not point the runtime
+URL at the owner connection to "repair" grants, and do not relax the guards.
+
 Run migrations through the separately privileged migration connection/process.
 The migration owner owns content tables, byte retention, audit tables and trigger
 functions. The runtime principal must not be a superuser, CREATEROLE, CREATEDB,
@@ -67,3 +91,15 @@ No deployed grants or application startup checks are relaxed by this setup.
 Historical preview down/up checks now run on `preview_migration_proof`, which
 asserts no response rows exist. Runtime preview tests retain both skipped and
 answered evidence with separate learners instead of deleting a response.
+
+`tests/run-staging-startup-proof.sh` exercises the real staging migration, seed
+and bootstrap entry points against a fresh owned database. Run it as an
+unprivileged user in a network-isolated PostgreSQL 16 container with Node
+24.22.3, the repository/dependencies mounted, `PG_BIN` set, an owned writable
+`TMPDIR`, and `--add-host=dpg-bootstrapproof-a:127.0.0.1`. It verifies owner
+rejection, restricted-role acceptance and HTTP readiness after real bootstrap.
+Only the final Next executable is replaced by a small HTTP listener that checks
+its environment; the ordinary disk/R2 smoke suite separately covers Next HTTP.
+The script creates only disposable fixtures, disables email sending, retains
+fixture files for inspection and stops its own processes. It must never target
+a deployed database or use live credentials.
