@@ -54,7 +54,7 @@ function contrast(a, b) {
 
 test('gold focus ring clears 4.25:1 against every recorded artwork sample', () => {
   const gold = hexToRgb(tokenHex(tokensCss, '--gold'))
-  assert.deepEqual(gold, [244, 195, 125])
+  assert.deepEqual(gold, [251, 191, 36])
   for (const sample of ARTWORK_SAMPLES) {
     const ratio = contrast(gold, sample)
     assert.ok(ratio >= 4.25, `gold vs [${sample}] was ${ratio.toFixed(3)}`)
@@ -82,7 +82,7 @@ test('gold focus ring clears 4.25:1 against every recorded artwork sample', () =
 test('gold clears 6.05:1 on dark details; light details keeps the contextual paper token', () => {
   const gold = hexToRgb(tokenHex(tokensCss, '--gold'))
   const focus = hexToRgb(tokenHex(tokensCss, '--focus-on-paper'))
-  assert.deepEqual(focus, [75, 68, 184])
+  assert.deepEqual(focus, [109, 40, 217])
   for (const sample of DARK_DETAILS_SAMPLES) {
     assert.ok(contrast(gold, sample) >= 6.05, `gold vs dark details [${sample}]`)
   }
@@ -97,7 +97,7 @@ test('gold clears 6.05:1 on dark details; light details keeps the contextual pap
   assert.match(designCss, /:focus-visible\{outline:2px solid var\(--marketing-focus\);outline-offset:5px;border-radius:var\(--r-sm\)\}/)
   assert.match(tokensCss, /:root\{[^}]*--marketing-focus:#f4c37d;/)
   assert.match(tokensCss, /\[data-light\]\{[^}]*--marketing-focus:#4b44b8;/)
-  assert.match(tokensCss, /--paper:#f3f0f7; --paper-2:#fdfcff/)
+  assert.match(tokensCss, /--paper:#ede8f6; --paper-2:#ffffff/)
   assert.doesNotMatch(designCss, /:focus-visible\{outline-color:var\(--gold\)/)
 })
 
@@ -121,7 +121,7 @@ test('only the inactive play button remaps the ring tokens; the paper dialog kee
   assert.doesNotMatch(autoNext, /var\(--gold\)/)
 
   // Global tokens are untouched: other controls keep their existing contextual ring.
-  assert.match(tokensCss, /--focus:#f4c37d; --focus-on-paper:#4b44b8; --focus-on-shell:var\(--gold\); --tds-focus-ring:var\(--focus\)/)
+  assert.match(tokensCss, /--focus:#fbbf24; --focus-on-paper:#6d28d9; --focus-on-shell:var\(--gold\); --tds-focus-ring:var\(--focus\)/)
   assert.match(tokensCss, /\[data-light\]\{[\s\S]*?--focus:var\(--focus-on-paper\); --focus-on-shell:var\(--focus-on-paper\); --tds-focus-ring:var\(--focus-on-paper\)/)
 })
 

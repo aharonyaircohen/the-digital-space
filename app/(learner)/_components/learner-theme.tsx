@@ -36,13 +36,14 @@ const focusVisibleRing = {
 
 /** Paper in light mode; remap the same semantic roles to the dark shell. */
 const paperSurfaceStyles = {
-  backgroundColor: 'var(--paper)',
+  backgroundColor: 'var(--paper-2)',
   color: 'var(--ink)',
-  backgroundImage: 'none',
+  backgroundImage: 'var(--card-highlight)',
   colorScheme: 'light',
   borderColor: 'var(--line-paper)',
   '[data-dark] &': {
     '--paper': 'var(--night-2)',
+    '--paper-2': 'var(--night-2)',
     '--ink': 'var(--on-night)',
     '--ink-muted': 'var(--on-night-muted)',
     '--line-paper': 'var(--line)',
@@ -100,7 +101,7 @@ const components: NonNullable<ThemeOptions['components']> = {
     defaultProps: { disableElevation: true },
     styleOverrides: {
       root: { minHeight: 'var(--target-min)', minWidth: 'var(--target-min)', borderRadius: 'var(--r-pill)', ...focusVisibleRing },
-      contained: { backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
+      contained: { backgroundImage: 'var(--cta-gradient)', backgroundColor: 'var(--gold)', color: 'var(--on-gold)', '&:hover': { backgroundColor: 'var(--gold)' } },
       outlined: { borderColor: 'var(--line)', color: 'var(--on-night)' },
     },
   },
