@@ -52,51 +52,54 @@ introduced by this documentation PR.
 `app/tokens.css` is the canonical token owner. Consume semantic custom properties,
 including through MUI adapters; never duplicate a palette in component `sx` or route
 CSS. Existing numeric MUI adapters may remain where required by the framework, with
-parity tests. The following are current values, not proposed replacements.
+parity tests. The following are the approved Cosmic Amethyst enrichment values (December 2026).
 
 | Role / token | Explicit dark | Light |
 | --- | --- | --- |
-| Shell `--night` | `#090c1c` | `--paper` = `#f3f0f7` |
-| Raised shell `--night-2` | `#171638` | `--paper-2` = `#fdfcff` |
+| Canvas `--night` | `#090c1c` | `--paper` = `#ede8f6` |
+| Raised card `--night-2` | `#16153a` | `--paper-2` = `#ffffff` |
 | Deep shell `--night-3` | `#060713` | `--paper` |
-| Shell text `--on-night` | `#f6f4fa` | `--ink` = `#181538` |
-| Muted shell `--on-night-muted` | `#b9b3d6` | `--ink-muted` = `#544d75` |
-| Shell border `--line` | `rgba(196,163,255,.22)` | `--line-paper` = `#ddd6eb` |
-| Shell hover / edge / tint | `--night-hover` = `#241a52`, `--night-edge` = `rgba(196,163,255,.28)`, `--night-tint` = `rgba(155,93,229,.12)` | Paper/ink equivalents |
-| Paper / raised paper | `#f3f0f7` / `#fdfcff` | Same |
-| Paper text / muted | `#181538` / `#544d75` | Same |
-| Native shell control border `--control-border` | `--on-night-muted` | `--line-paper-ui` |
-| Paper control border `--line-paper-ui` | `#706794` (4.59:1 on paper) | Same |
-| Primary fill / text | `--gold` = `#f4c37d` / `--on-gold` = `#1a1309` (11.35:1) | Same |
-| Shell accent / link | `--gold` (11.98:1 on shell) | `--link-accent-paper` = `#4b44b8` (6.61:1 on paper) |
-| Water accent `--water` | `#c4a3ff` (9.28:1 on shell) | `--water-on-paper` = `#6d3fd1` (5.67:1 on paper) |
-| Focus on shell | `--gold` | `--focus-on-paper` = `#4b44b8` |
-| Semantic error / warm state | `--terra` = `#8c482b` | Same (warm accessible hue) |
+| Alternating `--section-band` | `#0f1129` | `#e2daf1` |
+| Shell text / muted | `#f6f4fa` / `#b9b3d6` | `--ink` = `#141033` / `--ink-muted` = `#474069` |
+| Card border | `rgba(196,163,255,.28)` | `--line-paper` = `#d3c8e8` |
+| Paper control border `--line-paper-ui` | `#706794` on paper | Same |
+| Gold fill `--gold` / text `--on-gold` | `#fbbf24` / `#181004` | `#f59e0b` / `#181004` |
+| Amethyst `--amethyst` / bright decoration | `#c4a3ff` | `#6d28d9` / `#7c3aed` |
+| Ocean Teal `--teal` / `--teal-text` | `#2dd4bf` | `#0d9488` decoration / `#0f766e` text |
+| Sapphire `--sapphire` / bright decoration | `#60a5fa` | `#2563eb` / `#3b82f6`; text `#1d4ed8` also clears lavender canvas |
+| Cool text on alternating band | Teal / Sapphire as above | `--teal-on-band:#0b625c` / `--sapphire-on-band:#1d4ed8` |
+| Paper link / focus | `--link-accent-paper`, `--focus-on-paper`: `#6d28d9` | Same |
+| Semantic error `--terra` | `#8c482b` | Same |
 
-The unqualified root and explicit `[data-dark]` now share the same Cosmic Amethyst
-shell values; explicit `[data-dark]` is authoritative for standalone
-embedding. Preserve cookie-authoritative prepaint and `system | light | dark`
-persistence; never infer the active mode from a photograph or an amethyst paper card.
+Primary CTA paint is exactly `linear-gradient(135deg,#f59e0b 0%,#d97706 100%)`
+in light and `linear-gradient(135deg,#fbbf24 0%,#e08e36 100%)` in dark, with
+`#181004` text meeting 4.5:1 at both endpoints. Gold remains a fill on light
+surfaces; light links and focus use saturated amethyst.
 
-Shared gradients are declared once in `app/tokens.css` and consumed by the dark
-hero shell (`design.css .hero`) and the home hero photo overlay (`site/site.css
-.site-hero-shade`): amber glow `rgba(244,195,125,.20)` at 80%/15%, violet glow
-`rgba(155,93,229,.44)` at 16%/12%, over `linear-gradient(135deg,#090c1c 0%,
-#1f154a 50%,#371a66 100%)`. Primary CTA buttons use the subtle gold
-`linear-gradient(135deg,#f6ca87 0%,#e19749 100%)`. Accent roles are indigo link
-`#4b44b8`, violet light `#6d3fd1` and violet dark `#c4a3ff`. All text/control
-pairs remain ≥4.5:1 (text) and ≥3:1 (UI) in both schemes.
+Shared hero gradients, photographs, logo geometry, typography, spacing and grids
+remain unchanged. Preserve cookie-authoritative prepaint and `system | light | dark`
+persistence. Independent email and artwork roles retain their existing paints.
+The generated standalone email token embed must be refreshed when canonical CSS
+changes; the numeric email adapter remains unchanged.
 
-Paper roles define the amethyst paper palette. Learner MUI cards/drawers and marketing guide/FAQ/results remap to night surfaces and shell copy in dark mode. The existing
-`.site-stats` dark override is a documented variant: it maps paper to raised/deep
-night and ink to shell text. Preserve this exception. Marketing art keeps its
-independent `--marketing-*` roles, now expressed in indigo/amethyst rather than
-olive/forest; photography keeps its own legible `--photo-*` lilac copy over indigo
-shades. Gold remains a fill; readable light-shell links, MUI primary and focus use
-indigo. Semantic errors retain the warm accessible terra hue.
+Alternating section bands use zero additional selector specificity so a rich dark
+about/closing variant wins in both odd and even positions. These feature bands use
+`--feature-*` roles and **locally rebind** shell text, muted text, link, accent,
+water, border, native-control and focus aliases. Inherited aliases from a light
+ancestor have already resolved: changing the background alone is insufficient.
+Raised cards consume a subtle radial `--card-highlight` in dark and a noticeable
+soft `--sh-card` in light. Stats use raised cards on a deep band in dark.
+
+The existing domain card heading is the pill; do not duplicate or invent copy.
+`data-domain=breath|water|system` maps respectively to Amethyst, Ocean Teal and
+Sapphire. Its icon badge, heading pill and subtle top edge consume the same
+semantic signature, with decorative and text colors kept separate. Article topic
+links alternate teal/sapphire; stats and survey-result charts consume cool series
+roles without changing labels or values. Cool text on a lavender band uses the
+darker band variants; `#0d9488` is reserved for decoration in light.
 
 Use a 1px token border. Decorative dividers are not substitutes for readable control
-boundaries. Verify normal text contrast ≥4.5:1, large text ≥3:1 and essential control
+boundaries. Verify all text and button-label contrast ≥4.5:1, and essential control
 and focus contrast ≥3:1 against the actual composited background. Preserve artwork
 opacity and gradients; assess copy over the worst visible portion of a photograph.
 
@@ -105,7 +108,7 @@ opacity and gradients; assess copy over the worst visible portion of a photograp
 | Small / medium / large radius | `--r-sm:8px`, `--r-md:16px`, `--r-lg:24px` |
 | Compatibility `--r-pill` | Alias to `--r-lg`, not a new unlimited-pill style |
 | Header shadow | `--sh-header:0 10px 30px -18px rgba(0,0,0,.5)` |
-| Card shadow | `--sh-card:0 24px 60px -28px rgba(0,0,0,.55)` |
+| Card shadow | Dark `--sh-card:0 24px 60px -28px rgba(0,0,0,.55)`; light `0 16px 40px -16px rgba(62,35,110,.28)` |
 | Gold shadow | `--sh-gold:0 18px 50px -24px rgba(244,195,125,.45)` |
 | Action shadow | `--sh-action:0 8px 24px #0002` |
 
@@ -260,3 +263,22 @@ Before any bot sends an email/message outside the team, buys, publishes or delet
 stop for approval unless the brief explicitly states Aharon approved that specific
 action; pass the same rule to every delegated bot. Opening this requested docs PR
 into `develop` is authorized and is not publishing.
+
+### Cosmic enrichment acceptance
+
+`tests/cosmic-enrichment.test.mjs` verifies independent approved cool-role values
+and AA contrast across canvas, cards, alternating bands, feature bands and both
+CTA endpoints. The frozen effective-light fixture is deliberately migrated for
+this approved enrichment; independent email/art values remain intact.
+
+Run `PALETTE_REPO=/path/to/checkout bash ops/qa/cosmic-enrichment.sh` with the
+shared Playwright installation/cache. `cosmic-enrichment.browser.test.cjs` renders
+the actual `SectionRenderer` with inert data/navigation adapters and local fonts.
+It checks 390px/1280px in both themes, feature bands in both odd/even positions,
+local focus aliases, domain headings/badges, cool chart and article-topic colors,
+text contrast and horizontal overflow. Editorial and unknown-icon cards must not
+acquire domain styling. Set `COSMIC_SHOTS` outside the checkout for masked captures.
+The existing Cosmic acceptance suite also checks the unchanged logo geometry,
+hero layers and exact per-theme gold gradients. These offline checks supplement
+the local route matrix and independent visual/security review; they do not replace
+those gates or authorize deployment.

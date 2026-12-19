@@ -25,7 +25,7 @@ export function journeyComponent(source, flags, name) {
   return evaluated.exports[name]
 }
 
-test('approved journey CMS body retains exact legacy content in all branches after shell landmark changes', () => {
+test('approved journey CMS body retains exact legacy content in all branches after shell landmark and approved hero changes', () => {
   assert.equal(createHash('sha256').update(legacy).digest('hex'), '4993df1744fa36045bd59636a23a052d00bef07af712f2de4f1e1cdc04411563')
   for (const dates of [false,true]) for (const intro of [false,true]) for (const open of [false,true]) for (const screening of [false,true]) {
     const flags={dates,intro,open,screening}
@@ -34,8 +34,9 @@ test('approved journey CMS body retains exact legacy content in all branches aft
       .replace('id="main"', 'id="learner-main"')
       .replace('<footer class="footer">', '<div class="footer">')
       .replace('</footer>', '</div>')
+      .replaceAll('/courses/masa-banishima/hero.svg', '/courses/masa-banishima/hero.webp')
     const actual=renderToStaticMarkup(createElement(journeyComponent(body,flags,'JourneyBody'),{copy:journeySeedCopy}))
-    // After the explicit shell landmark substitutions, strict equality includes every text character, space, accessible
+    // After the explicit shell landmark and approved hero asset substitutions, strict equality includes every text character, space, accessible
     // label, link and element; there is no trimming or Unicode normalization.
     const summary = !open ? journeySeedCopy.faqClosedAnswer : dates
       ? journeySeedCopy.faqAnnouncedPricePrefix + journeySeedCopy.priceLabel + journeySeedCopy.faqAnnouncedDate + (screening ? journeySeedCopy.faqAnnouncedScreening : journeySeedCopy.faqAnnouncedConsent)

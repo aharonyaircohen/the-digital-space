@@ -54,7 +54,7 @@ test('body colors stay on shared tokens in both schemes, with no dark-only basel
   assert.match(css, /\[data-light\]\{[\s\S]*?color-scheme:light;[\s\S]*?--night:var\(--paper\);[\s\S]*?--on-night:var\(--ink\)/)
   assert.match(css, /\[data-light\]\{[\s\S]*?--focus:var\(--focus-on-paper\);[\s\S]*?--tds-focus-ring:var\(--focus-on-paper\)/)
   assert.match(css, /\[data-light\]\{[\s\S]*?--accent-text:var\(--link-accent-paper\);[\s\S]*?--link-accent:var\(--link-accent-paper\)/)
-  assert.match(css, /:root\{[\s\S]*?--gold:#f4c37d; --on-gold:#1a1309;/)
+  assert.match(css, /:root\{[\s\S]*?--gold:#fbbf24; --on-gold:#181004;/)
 })
 
 test('storage adapter is a raw-value StorageManager factory that persists only the mode key', () => {
@@ -208,12 +208,12 @@ test('theme surfaces keep their focus ring at 3:1 in both schemes', () => {
 })
 
 test('lesson token defaults have AA contrast with ink text in both schemes', () => {
-  const ink = token('ink') // #181538
+  const ink = token('ink') // #141033
   const lessonBadge = '#ece7f8'
   const lessonSelected = '#e7e1f6'
   const lessonSelectedHover = '#ddd5f2'
   const lessonDisabled = '#e8e4f2'
-  const lessonDisabledInk = '#544d75'
+  const lessonDisabledInk = '#474069'
 
   const ratios = {
     badge: contrast(ink, lessonBadge),
@@ -229,7 +229,7 @@ test('lesson token defaults have AA contrast with ink text in both schemes', () 
 })
 
 test('paper focus ring has 3:1 contrast against selected lesson row', () => {
-  const focusOnPaper = token('focus-on-paper') // #4b44b8
+  const focusOnPaper = token('focus-on-paper') // #6d28d9
   const lessonSelected = '#e7e1f6'
   const ratio = contrast(focusOnPaper, lessonSelected)
   assert.ok(ratio >= 3, `paper focus ring vs selected row is ${ratio.toFixed(2)}:1, expected >= 3:1`)

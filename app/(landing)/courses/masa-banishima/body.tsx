@@ -41,7 +41,7 @@ export function JourneyBody({copy, overview, checkoutActive = true}: {copy: Jour
             <div className="hero-visual">
               <figure className="hero-art" aria-hidden="true">
                 <div className="hero-orbit" data-drift>
-                  <img src="/courses/masa-banishima/hero.svg" width="760" height="710" alt="" fetchPriority="high" />
+                  <img src="/courses/masa-banishima/hero.webp" width="760" height="710" alt="" fetchPriority="high" />
                 </div>
               </figure>
             </div>
