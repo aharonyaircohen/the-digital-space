@@ -21,7 +21,7 @@ function contrast(a, b) {
 }
 
 test(
-  'masa surfaces, mobile charts, CTA price and intrinsic vector stay readable in both themes',
+  'masa surfaces, mobile charts, CTA price and intrinsic hero image stay readable in both themes',
   { timeout: 90000 },
   async () => {
     const root = path.resolve(__dirname, '../..')
@@ -88,13 +88,13 @@ test(
       .join('\n')
     const server = http.createServer((req, res) => {
       const asset =
-        /^\/courses\/masa-banishima\/(hero\.svg|mark\.svg|fonts\/journey-(?:sans|serif)(?:-latin)?\.woff2)$/.exec(
+        /^\/courses\/masa-banishima\/(hero\.webp|mark\.svg|fonts\/journey-(?:sans|serif)(?:-latin)?\.woff2)$/.exec(
           req.url,
         )
       if (asset) {
         res.setHeader(
           'Content-Type',
-          asset[1].endsWith('svg') ? 'image/svg+xml' : 'font/woff2',
+          asset[1].endsWith('webp') ? 'image/webp' : asset[1].endsWith('svg') ? 'image/svg+xml' : 'font/woff2',
         )
         res.end(
           fs.readFileSync(
@@ -123,6 +123,7 @@ test(
       )
       await page.goto(`http://127.0.0.1:${server.address().port}`)
       await page.evaluate(() => document.fonts.ready)
+      await page.locator('.hero-art img').evaluate(img => img.decode())
       for (const width of [320, 390, 1280])
         for (const theme of ['light', 'dark']) {
           await page.setViewportSize({ width, height: 900 })
@@ -181,6 +182,15 @@ test(
                 box(e),
               ),
               hero: {
+                naturalWidth: document.querySelector('.hero-art img').naturalWidth,
+                naturalHeight: document.querySelector('.hero-art img').naturalHeight,
+                widthAttr: document.querySelector('.hero-art img').getAttribute('width'),
+                heightAttr: document.querySelector('.hero-art img').getAttribute('height'),
+                priority: document.querySelector('.hero-art img').fetchPriority,
+                radius: getComputedStyle(document.querySelector('.hero-orbit')).borderRadius,
+                overflow: getComputedStyle(document.querySelector('.hero-orbit')).overflow,
+                border: getComputedStyle(document.querySelector('.hero-orbit')).borderTopWidth,
+                display: getComputedStyle(document.querySelector('.hero-art img')).display,
                 ...box(document.querySelector('.hero-art img')),
                 opacity: getComputedStyle(document.querySelector('.hero-art'))
                   .opacity,
@@ -252,7 +262,16 @@ test(
               state.cards.every((b) => b.width >= width - 80),
               'full-width report cards ' + label,
             )
-          assert.equal(state.hero.src, '/courses/masa-banishima/hero.svg')
+          assert.equal(state.hero.src, '/courses/masa-banishima/hero.webp')
+          assert.equal(state.hero.naturalWidth, 1520)
+          assert.equal(state.hero.naturalHeight, 1420)
+          assert.equal(state.hero.widthAttr, '760')
+          assert.equal(state.hero.heightAttr, '710')
+          assert.equal(state.hero.priority, 'high')
+          assert.equal(state.hero.radius, '16px')
+          assert.equal(state.hero.overflow, 'hidden')
+          assert.equal(state.hero.border, '1px')
+          assert.equal(state.hero.display, 'block')
           assert.equal(state.hero.opacity, '1')
           assert.equal(state.hero.mask, 'none')
           assert.ok(
@@ -299,7 +318,7 @@ test(
         if (process.env.MASA_SHOTS && width !== 320) await page.screenshot({path: path.join(process.env.MASA_SHOTS, `after-welcome-${width}-${theme}.png`), fullPage: true})
       }
       console.log(
-        'PASS 3 widths × 2 themes: dark surfaces, labels, bars, report cards, adjacent price, full-size SVG, FAQ',
+        'PASS 3 widths × 2 themes: dark surfaces, labels, bars, report cards, adjacent price, full-size WebP, FAQ',
       )
     } finally {
       await browser?.close()
