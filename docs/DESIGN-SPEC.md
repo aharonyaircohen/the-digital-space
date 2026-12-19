@@ -65,6 +65,7 @@ parity tests. The following are current values, not proposed replacements.
 | Shell hover / edge / tint | `--night-hover` = `#1b2546`, `--night-edge` = `rgba(184,196,232,.28)`, `--night-tint` = `rgba(126,165,217,.12)` | Paper/ink equivalents |
 | Paper / raised paper | `#f3f1ec` / `#faf9f5` | Same |
 | Paper text / muted | `#161f3a` / `#4c5675` | Same |
+| Native shell control border `--control-border` | `--on-night-muted` | `--line-paper-ui` |
 | Paper control border `--line-paper-ui` | `#6b728c` (4.22:1 on paper) | Same |
 | Primary fill / text | `--gold` = `#f0b972` / `--on-gold` = `#1a140a` | Same |
 | Shell accent / link | `--gold` | `--link-accent-paper` = `#2a4d9c` (7.05:1 on paper) |

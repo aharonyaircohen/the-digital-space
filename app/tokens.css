@@ -64,6 +64,7 @@
   --night:#0b1021; --night-2:#151e38; --night-3:#060914;
   --on-night:#f4f3ef; --on-night-muted:#adb6cf; --line:rgba(184,196,232,.18);
   /* Aligned indigo hover/surface/edge roles for shell depth and controls. */
+  --control-border:var(--on-night-muted);
   --night-hover:#1b2546; --night-edge:rgba(184,196,232,.28); --night-tint:rgba(126,165,217,.12);
   /* color: paper surfaces */
   --paper:#f3f1ec; --paper-2:#faf9f5; --ink:#161f3a; --ink-muted:#4c5675; --line-paper:#d8d8e2; --line-paper-ui:#6b728c;
@@ -182,6 +183,7 @@
 }
 /* Shared shell mapping. Landing's design.css repeats it, but learner pages only load tokens.css. */
 [data-light]{
+  --control-border:var(--line-paper-ui);
   /* MUI light primary/focus use the indigo link accent; errors keep the warm accessible hue. */
   --learner-mui-primary:#2a4d9c;
   --learner-mui-on-primary:#f4f3ef;

@@ -60,12 +60,14 @@ async function matrix(name, html, css, verify) {
 }
 
 test('Midnight shell, cream paper, text, water, border and keyboard focus at 390/1280 RTL', {timeout:60000}, async () => {
-  const html = '<main class="site-content"><section class="site-card"><h1>Sample</h1><p>Sample</p><a id="shell-link" href="#paper" style="color:var(--link-accent)">Link</a><span id="water" style="color:var(--water)">Water</span></section><section id="paper" style="background:var(--paper);color:var(--ink);padding:24px"><p id="muted" style="color:var(--ink-muted)">Sample</p><a id="paper-link" href="#paper" style="color:var(--link-accent-paper)">Link</a><input aria-label="Sample" style="border:1px solid var(--line-paper-ui);background:var(--paper);color:var(--ink)"></section></main>'
+  const html = '<main class="site-content"><section class="site-card"><h1>Sample</h1><p>Sample</p><a id="shell-link" href="#paper" style="color:var(--link-accent)">Link</a><span id="water" style="color:var(--water)">Water</span></section><section id="paper" style="background:var(--paper);color:var(--ink);padding:24px"><p id="muted" style="color:var(--ink-muted)">Sample</p><a id="paper-link" href="#paper" style="color:var(--link-accent-paper)">Link</a><input aria-label="Sample" style="border:1px solid var(--line-paper-ui);background:var(--paper);color:var(--ink)"></section><section class="site-signup"><div class="site-form-fields"><label>Sample<input id="signup" aria-label="Sample"></label></div><label class="site-consent"><input id="consent" type="checkbox" checked>Sample</label></section></main>'
   await matrix('shell', html, read('site/site.css'), async (page, theme) => {
     const shell = await page.locator('.site-content').evaluate(el => getComputedStyle(el).backgroundColor)
     assert.equal(shell, theme === 'dark' ? 'rgb(11, 16, 33)' : 'rgb(243, 241, 236)')
     for (const selector of ['.site-card h1','.site-card p','#shell-link','#water','#paper','#muted','#paper-link']) await check(page, selector)
     await check(page, 'input', 3, 'borderTopColor')
+    await check(page, '#signup', 3, 'borderTopColor')
+    await check(page, '#consent', 3, 'accentColor')
     await page.keyboard.press('Tab')
     assert.equal(await page.locator('#shell-link').evaluate(el => el.matches(':focus-visible')), true)
     await check(page, '#shell-link', 3, 'outlineColor')
@@ -83,6 +85,11 @@ test('marketing sections retain text and focus contrast in both active shells', 
       assert.equal(await page.locator(selector).first().evaluate(el => el.matches(':focus-visible')), true)
       await check(page, selector, 3, 'outlineColor')
     }
+    const selection = await page.locator('.guide h2').evaluate(el => {
+      const style = getComputedStyle(el, '::selection')
+      return {color:style.color, fill:style.backgroundColor}
+    })
+    assert.ok(contrast(selection.color, selection.fill) >= 4.5, 'selected text remains readable')
     const summary = page.locator('.faq summary').first()
     await summary.focus()
     await page.keyboard.press('Enter')

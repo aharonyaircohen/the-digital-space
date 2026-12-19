@@ -10,9 +10,9 @@
 }
 .consent-form input:focus-visible{outline:2px solid var(--gold);outline-offset:var(--s-1)}
 .consent-safety{display:flex;align-items:flex-start;gap:var(--s-3);font-weight:400;line-height:var(--lh-body);padding:var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--dark)}
-.consent-safety input{flex:none;width:var(--s-5);height:var(--s-5);margin-block-start:var(--s-1);accent-color:var(--gold)}
+.consent-safety input{flex:none;width:var(--s-5);height:var(--s-5);margin-block-start:var(--s-1);accent-color:var(--focus-on-shell)}
 .consent-marketing{display:flex;align-items:flex-start;gap:var(--s-3);font-weight:400;line-height:var(--lh-body);min-height:44px;min-width:44px;padding:var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--dark);cursor:pointer}
-.consent-marketing input{flex:none;width:var(--s-5);height:var(--s-5);margin-block-start:var(--s-1);accent-color:var(--gold)}
+.consent-marketing input{flex:none;width:var(--s-5);height:var(--s-5);margin-block-start:var(--s-1);accent-color:var(--focus-on-shell)}
 .consent-form input[type=checkbox]:focus-visible{outline:2px solid var(--gold);outline-offset:var(--s-1)}
 .consent-optional{font-weight:400;font-size:var(--fs-small);color:var(--on-night-muted)}
 .consent-form .button{justify-self:start;margin-block-start:var(--s-1)}
