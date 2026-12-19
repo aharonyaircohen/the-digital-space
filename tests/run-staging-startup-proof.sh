@@ -30,6 +30,15 @@ node --import tsx staging/migrate-render.ts
 node --input-type=module -e '
 import assert from "node:assert/strict"; import pg from "pg"; import {assertRestrictedRuntime} from "./cms/runtime-role.ts";
 const client=new pg.Client({connectionString:process.env.DATABASE_URL}); await client.connect(); try {await assert.rejects(assertRestrictedRuntime(client),/Unsafe CMS runtime/);console.log("PASS real staging owner capability is rejected")} finally{await client.end()}'
+# Exercise the exact shared runner too: the same owner configuration that
+# migrates successfully must stop before seed writes or HTTP startup.
+set +e
+timeout -k 2s 30s node --import tsx deployment/seed-site.ts > "$scratch/owner-seed.log" 2>&1
+owner_exit=$?
+set -e
+[[ "$owner_exit" == 1 ]] || { cat "$scratch/owner-seed.log"; exit 1; }
+grep -Fx '[site-seed] failed; deployment halted phase=payload-init reason=unsafe-runtime' "$scratch/owner-seed.log"
+echo 'PASS actual seed runner rejects owner credentials without weakening onInit'
 "$PG_BIN/psql" -h 127.0.0.1 -p 55475 -U cms_owner -d bootstrap_startup -v ON_ERROR_STOP=1 > "$scratch/grants.log" <<'SQL'
 CREATE ROLE cms_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -68,16 +77,50 @@ SH
 chmod 755 "$fixture/node_modules/.bin/tsx" "$fixture/node_modules/.bin/next"
 cd "$fixture"
 export PORT=8965
-bash staging/start-render.sh > "$scratch/startup.log" 2>&1 &
-app_pid=$!
-for i in {1..90}; do
- if ! kill -0 "$app_pid" 2>/dev/null; then cat "$scratch/startup.log"; exit 1; fi
- if node --input-type=module -e 'try{const r=await fetch("http://127.0.0.1:8965/healthz");if(await r.text()!=="BOOTSTRAP_HTTP_READY")process.exit(1)}catch{process.exit(1)}'; then
-  cat "$scratch/startup.log"
-  echo 'PASS actual staging start-render -> owner migrations -> restricted seed/onInit -> real bootstrap -> isolated HTTP listener'
-  exit 0
- fi
- sleep 1
+for run in 1 2; do
+  bash staging/start-render.sh > "$scratch/startup-$run.log" 2>&1 &
+  app_pid=$!
+  ready=0
+  for i in {1..90}; do
+    if ! kill -0 "$app_pid" 2>/dev/null; then cat "$scratch/startup-$run.log"; exit 1; fi
+    if node --input-type=module -e 'try{const r=await fetch("http://127.0.0.1:8965/healthz");if(await r.text()!=="BOOTSTRAP_HTTP_READY")process.exit(1)}catch{process.exit(1)}'; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+  cat "$scratch/startup-$run.log"
+  [[ "$ready" == 1 ]] || exit 1
+  echo "PASS actual staging startup run $run -> migrations -> restricted seed/onInit -> bootstrap -> isolated HTTP listener"
+  kill "$app_pid"; wait "$app_pid" || true
+  app_pid=
+  # The first run made real migrated fixtures. Retain one archived seed key and
+  # one editor draft before restarting; the second run must preserve both.
+  (
+    cd "$PROOF_REPO"
+    node --input-type=module - "$run" "$scratch" <<'JS'
+import assert from 'node:assert/strict'
+import {writeFile, readFile} from 'node:fs/promises'
+import pg from 'pg'
+const [run, scratch] = process.argv.slice(2)
+const client = new pg.Client({connectionString: process.env.DATABASE_URL})
+await client.connect()
+try {
+  if (run === '1') {
+    assert.equal((await client.query("UPDATE site_journeys SET archived_at=now(), archive_reason='Retained startup fixture' WHERE slug='masa-banishima'")).rowCount, 1)
+    assert.equal((await client.query("UPDATE site_pages SET _status='draft', title='Editor startup fixture' WHERE path='/water'")).rowCount, 1)
+  }
+  const {rows: tables} = await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name")
+  const snapshot = {}
+  for (const {table_name: table} of tables) {
+    const identifier = '"' + table.replaceAll('"', '""') + '"'
+    snapshot[table] = (await client.query(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb) AS rows FROM ${identifier} t`)).rows[0].rows
+  }
+  const serialized = JSON.stringify(snapshot)
+  if (run === '1') await writeFile(scratch + '/retained-rows.json', serialized, {mode:0o600})
+  else assert.equal(serialized, await readFile(scratch + '/retained-rows.json', 'utf8'), 'repeat startup must preserve all existing rows, versions, retained bytes and audit events')
+} finally { await client.end() }
+JS
+  )
 done
-cat "$scratch/startup.log"
-exit 1
+echo 'PASS repeated startup preserves existing migrated data, editor drafts, archived seed keys, versions, audit and retained bytes'

@@ -117,3 +117,31 @@ its environment; the ordinary disk/R2 smoke suite separately covers Next HTTP.
 The script creates only disposable fixtures, disables email sending, retains
 fixture files for inspection and stops its own processes. It must never target
 a deployed database or use live credentials.
+
+### Diagnosing a post-migration seed failure
+
+Successful owner migrations do not prove that the application credential is safe.
+With no migration override, the fallback intentionally permits migrations using
+`DATABASE_URL`; an owner connection still fails the staging seed's normal
+`onInit` guard. The seed now reports
+`phase=payload-init reason=unsafe-runtime` for that rejection. Other errors
+report only their startup phase and `reason=unavailable`, with no exception
+messages, stacks, connection strings or content. Cleanup failures also remain
+sanitized and fail startup.
+
+For the failed staging deploy after PR #322, read-only Render configuration
+inspection confirmed that `DATABASE_URL` matched the managed owner credential
+and `MIGRATION_DATABASE_URL` was absent. This is a role-configuration prerequisite,
+not an insert-if-missing defect. Provision the restricted runtime role and its
+grants out of band, set `DATABASE_URL` to that role, and retain the managed owner
+connection only in `MIGRATION_DATABASE_URL`. This change does not provision roles,
+change live configuration or deploy; those prerequisites must be completed before
+a subsequent authorized startup. Never skip `onInit` or weaken retained-content
+guards to make an owner connection start.
+
+The startup proof now also checks the actual shared runner rejects owner
+credentials, then starts twice with the restricted runtime against the same
+migrated database. Before restarting it retains an archived journey seed key and
+an edited draft page, and compares every public table afterwards, including
+versions, lifecycle audit and retained media bytes. The final listener remains
+a test substitute; the disk/R2 smoke suite covers the real Next listener.

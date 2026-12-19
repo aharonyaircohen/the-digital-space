@@ -1,5 +1,12 @@
 import type {Pool} from 'pg'
 
+/** Allows startup to identify this guard without logging arbitrary DB errors. */
+export class UnsafeCmsRuntimeError extends Error {
+  constructor() {
+    super('Unsafe CMS runtime database capability; configure a separate restricted runtime role and privileged migration connection.')
+  }
+}
+
 /** Migrations must run separately as the owner. Never repair deployment grants at
  * application startup: an unsafe runtime connection fails closed. */
 export async function assertRestrictedRuntime(pool: Pick<Pool, 'query'>) {
@@ -20,5 +27,5 @@ export async function assertRestrictedRuntime(pool: Pick<Pool, 'query'>) {
        ('site_articles','site_pages','site_menus','site_systems','site_journeys','courses','lessons','media','site_article_media')
        AND (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid=c.oid AND t.tgname IN ('cms_retained_truncate','cms_retained_delete','cms_retained_write','cms_audit_event') AND t.tgenabled IN ('O','A')) <> 4) AS missing_guards
   `)
-  if (!result.rows[0] || Object.values(result.rows[0]).some(Boolean)) throw new Error('Unsafe CMS runtime database capability; configure a separate restricted runtime role and privileged migration connection.')
+  if (!result.rows[0] || Object.values(result.rows[0]).some(Boolean)) throw new UnsafeCmsRuntimeError()
 }
