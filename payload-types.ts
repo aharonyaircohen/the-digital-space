@@ -80,6 +80,9 @@ export interface Config {
     media: Media;
     'lesson-progress': LessonProgress;
     'domain-events': DomainEvent;
+    surveys: Survey;
+    'survey-revisions': SurveyRevision;
+    'survey-assignments': SurveyAssignment;
     'survey-responses': SurveyResponse;
     'webhook-inbox': WebhookInbox;
     payments: Payment;
@@ -114,6 +117,9 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     'lesson-progress': LessonProgressSelect<false> | LessonProgressSelect<true>;
     'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
+    surveys: SurveysSelect<false> | SurveysSelect<true>;
+    'survey-revisions': SurveyRevisionsSelect<false> | SurveyRevisionsSelect<true>;
+    'survey-assignments': SurveyAssignmentsSelect<false> | SurveyAssignmentsSelect<true>;
     'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
@@ -640,13 +646,118 @@ export interface DomainEvent {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys".
+ */
+export interface Survey {
+  id: number;
+  slug: string;
+  title: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  currentRevision?: (number | null) | SurveyRevision;
+  legacyIdentity?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions".
+ */
+export interface SurveyRevision {
+  id: number;
+  survey: number | Survey;
+  revision: number;
+  status: string;
+  title?: string | null;
+  intro?: string | null;
+  thanks?: string | null;
+  submitLabel?: string | null;
+  questions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  rawQuestions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  envelopeProvenance: string;
+  schemaHash: string;
+  publishedAt?: string | null;
+  publishedBy?: (number | null) | User;
+  legacySnapshotKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-assignments".
+ */
+export interface SurveyAssignment {
+  id: number;
+  key: string;
+  survey: number | Survey;
+  revision: number | SurveyRevision;
+  targetType: string;
+  course?: (number | null) | Course;
+  lesson?: (number | null) | Lesson;
+  standaloneSlug?: string | null;
+  stage: string;
+  enabled: boolean;
+  required: boolean;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  audience: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  legacySource?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "survey-responses".
  */
 export interface SurveyResponse {
   id: number;
   user: number | User;
-  course: number | Course;
-  stage: 'before' | 'after';
+  course?: (number | null) | Course;
+  stage: 'before' | 'after' | 'custom';
+  assignment?: (number | null) | SurveyAssignment;
+  revision?: (number | null) | SurveyRevision;
+  definitionHash?: string | null;
+  submittedAt?: string | null;
+  status?: string | null;
+  contextSnapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  legacyCourseStage: boolean;
   questions:
     | {
         [k: string]: unknown;
@@ -1064,6 +1175,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'domain-events';
         value: number | DomainEvent;
+      } | null)
+    | ({
+        relationTo: 'surveys';
+        value: number | Survey;
+      } | null)
+    | ({
+        relationTo: 'survey-revisions';
+        value: number | SurveyRevision;
+      } | null)
+    | ({
+        relationTo: 'survey-assignments';
+        value: number | SurveyAssignment;
       } | null)
     | ({
         relationTo: 'survey-responses';
@@ -1533,12 +1656,82 @@ export interface DomainEventsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys_select".
+ */
+export interface SurveysSelect<T extends boolean = true> {
+  slug?: T;
+  title?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
+  currentRevision?: T;
+  legacyIdentity?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions_select".
+ */
+export interface SurveyRevisionsSelect<T extends boolean = true> {
+  survey?: T;
+  revision?: T;
+  status?: T;
+  title?: T;
+  intro?: T;
+  thanks?: T;
+  submitLabel?: T;
+  questions?: T;
+  rawQuestions?: T;
+  envelopeProvenance?: T;
+  schemaHash?: T;
+  publishedAt?: T;
+  publishedBy?: T;
+  legacySnapshotKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-assignments_select".
+ */
+export interface SurveyAssignmentsSelect<T extends boolean = true> {
+  key?: T;
+  survey?: T;
+  revision?: T;
+  targetType?: T;
+  course?: T;
+  lesson?: T;
+  standaloneSlug?: T;
+  stage?: T;
+  enabled?: T;
+  required?: T;
+  opensAt?: T;
+  closesAt?: T;
+  audience?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
+  legacySource?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "survey-responses_select".
  */
 export interface SurveyResponsesSelect<T extends boolean = true> {
   user?: T;
   course?: T;
   stage?: T;
+  assignment?: T;
+  revision?: T;
+  definitionHash?: T;
+  submittedAt?: T;
+  status?: T;
+  contextSnapshot?: T;
+  legacyCourseStage?: T;
   questions?: T;
   answers?: T;
   preview?: T;

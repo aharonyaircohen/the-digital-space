@@ -1,3 +1,4 @@
+import { insertLegacyResponse, surveyFence } from './phase2.mjs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { APIError, type PayloadRequest } from 'payload'
@@ -17,7 +18,7 @@ type Survey = {
   survey_before_submit_label: string | null; survey_after_title: string | null; survey_after_intro: string | null
   survey_after_thanks: string | null; survey_after_submit_label: string | null
 }
-const configuration = `
+const legacyConfiguration = `
   SELECT c.survey_enabled, c.survey_closing_enabled, c.survey_required,
     COALESCE(first_before.questions, c.survey_questions) AS before_questions,
     COALESCE(first_after.questions, COALESCE(NULLIF(c.survey_questions_after, '[]'::jsonb), c.survey_questions)) AS after_questions,
@@ -28,16 +29,28 @@ const configuration = `
   LEFT JOIN LATERAL (
     SELECT sr.questions FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id
-    WHERE sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
+    WHERE sr.legacy_course_stage AND sr.course_id=c.id AND sr.stage='before' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
     ORDER BY sr.id LIMIT 1
   ) first_before ON true
   LEFT JOIN LATERAL (
     SELECT sr.questions FROM survey_responses sr
     JOIN users u ON u.id = sr.user_id
-    WHERE sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
+    WHERE sr.legacy_course_stage AND sr.course_id=c.id AND sr.stage='after' AND sr.answers IS NOT NULL AND NOT sr.preview AND NOT u.test_user
     ORDER BY sr.id LIMIT 1
   ) first_after ON true
   WHERE c.id=$1`
+
+const configuration = `
+ SELECT legacy.* FROM (${legacyConfiguration}) legacy
+ WHERE (SELECT mode FROM survey_migration_state WHERE id=1)='legacy'
+ UNION ALL
+ SELECT b.enabled AS survey_enabled,a.enabled AS survey_closing_enabled,b.required AS survey_required,
+   br.raw_questions AS before_questions,ar.raw_questions AS after_questions,
+   EXISTS(SELECT 1 FROM survey_responses r JOIN users u ON u.id=r.user_id WHERE r.course_id=$1 AND r.legacy_course_stage AND r.answers IS NOT NULL AND NOT r.preview AND NOT u.test_user) AS locked,
+   br.title,br.intro,br.thanks,br.submit_label,ar.title,ar.intro,ar.thanks,ar.submit_label
+ FROM survey_assignments b JOIN survey_assignments a ON a.key='legacy-course-' || $1::text || '-after'
+ JOIN survey_revisions br ON br.id=b.revision_id JOIN survey_revisions ar ON ar.id=a.revision_id
+ WHERE b.key='legacy-course-' || $1::text || '-before' AND (SELECT mode FROM survey_migration_state WHERE id=1)='independent'`
 
 export function version(questions: Question[]) {
   return createHash('sha256').update(JSON.stringify(questions.map(q => {
@@ -65,8 +78,8 @@ type Reader = Pick<Pool, 'query'>
 async function learnerState(db: Reader, userId: number, courseId: number) {
   const {rows: [row]} = await db.query<Survey & {before_resolved: boolean; after_submitted: boolean}>(`
     SELECT s.*,
-      EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='before') AS before_resolved,
-      EXISTS(SELECT 1 FROM survey_responses WHERE user_id=$2 AND course_id=$1 AND stage='after') AS after_submitted
+      EXISTS(SELECT 1 FROM survey_responses WHERE legacy_course_stage AND user_id=$2 AND course_id=$1 AND stage='before') AS before_resolved,
+      EXISTS(SELECT 1 FROM survey_responses WHERE legacy_course_stage AND user_id=$2 AND course_id=$1 AND stage='after') AS after_submitted
     FROM (${configuration}) s`, [courseId, userId])
   const openingActive = row?.survey_enabled === true
   const closingActive = row?.survey_closing_enabled === true
@@ -86,8 +99,11 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
   courseId: number, stage: Stage, input: {skip: boolean; answers: unknown; version: unknown}) {
   if (!surveyLearner(actor)) return 'forbidden'
   return inTransaction(pool, async db => {
+    await db.query("SET LOCAL lock_timeout='8s'")
+    await db.query("SET LOCAL statement_timeout='30s'")
+    await db.query(surveyFence)
     await db.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [actor.id, courseId])
-    const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
+    const active = await db.query("SELECT test_user FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [actor.id])
     if (!active.rowCount) return 'forbidden'
     const viewer = await learnerViewer(db, actor.id)
     const grantParameters = [actor.id, courseId]
@@ -104,10 +120,8 @@ export async function submitSurvey(pool: Pool, actor: {id: number; role: string;
     const answers = input.skip ? null : readAnswers(questions, input.answers)
     if (!input.skip && answers === null) return 'invalid'
 
-    const inserted = await db.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview)
-      VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (user_id,course_id,stage) DO NOTHING`,
-    [actor.id, courseId, stage, JSON.stringify(questions), answers && JSON.stringify(answers), !grant.rows[0].baseline])
-    if (inserted.rowCount && answers && grant.rows[0].baseline) {
+    const inserted = await insertLegacyResponse(db, {userId: actor.id, courseId, stage, questions, answers, preview: !grant.rows[0].baseline})
+    if (inserted.rowCount && answers && grant.rows[0].baseline && !active.rows[0].test_user) {
       const {type, key} = surveyEvent(stage, actor.id, courseId)
       await db.query(`INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload)
         VALUES ($1,$2,$3,$4,'{}'::jsonb) ON CONFLICT (idempotency_key) DO NOTHING`, [type, actor.id, courseId, key])
@@ -122,12 +136,12 @@ export async function readableLessonCourses(db: Reader, userId: number) {
   const {rows} = await db.query<{id: number}>(`
     SELECT c.id FROM enrollments e JOIN courses c ON c.id=e.course_id
     WHERE e.revoked_at IS NULL AND e.user_id=$1 AND ${visibilitySql(courseContent, {alias: 'c', parameters}, viewer)} AND (
-      EXISTS (SELECT 1 FROM survey_responses r WHERE r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
+      EXISTS (SELECT 1 FROM survey_responses r WHERE r.legacy_course_stage AND r.user_id=$1 AND r.course_id=c.id AND r.stage='before')
       OR (c.survey_enabled IS NOT TRUE AND NOT (
         c.survey_closing_enabled IS NOT TRUE AND EXISTS (
           SELECT 1 FROM survey_responses r
           JOIN users u ON u.id = r.user_id
-          WHERE r.course_id=c.id AND r.answers IS NOT NULL AND NOT r.preview AND NOT u.test_user
+          WHERE r.legacy_course_stage AND r.course_id=c.id AND r.answers IS NOT NULL AND NOT r.preview AND NOT u.test_user
         )
       ))
     )`, parameters)
@@ -183,8 +197,8 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
     const {rows} = await db.query<ReportRow>(`
       SELECT u.name, u.email, b.answers AS before, a.answers AS after
       FROM users u
-      LEFT JOIN survey_responses b ON b.user_id=u.id AND b.course_id=$1 AND b.stage='before' AND NOT b.preview
-      LEFT JOIN survey_responses a ON a.user_id=u.id AND a.course_id=$1 AND a.stage='after' AND NOT a.preview
+      LEFT JOIN survey_responses b ON b.legacy_course_stage AND b.user_id=u.id AND b.course_id=$1 AND b.stage='before' AND NOT b.preview
+      LEFT JOIN survey_responses a ON a.legacy_course_stage AND a.user_id=u.id AND a.course_id=$1 AND a.stage='after' AND NOT a.preview
       WHERE u.role='learner' AND ${surveyReportEligiblePredicate('$1')}
       ORDER BY u.name, u.email, u.id`, [courseId])
     return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows}
@@ -197,7 +211,7 @@ export async function readLearnerSurveyComparison(
   if (!actor || !surveyLearner(actor)) return null
   const userId = actor.id
   return inTransaction(pool, async db => {
-    const active = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [userId])
+    const active = await db.query("SELECT test_user FROM users WHERE id=$1 AND role='learner' AND NOT disabled FOR SHARE", [userId])
     if (!active.rowCount) return null
     const viewer = await learnerViewer(db, userId)
     const grantParameters = [userId, courseId]
@@ -210,7 +224,7 @@ export async function readLearnerSurveyComparison(
     // Own data only: every response row is filtered by the authenticated user id.
     const {rows} = await db.query<{stage: Stage; questions: Question[] | null; answers: Answer[] | null}>(`
       SELECT stage, questions, answers FROM survey_responses
-      WHERE user_id=$1 AND course_id=$2 AND stage IN ('before','after')`, [userId, courseId])
+      WHERE legacy_course_stage AND user_id=$1 AND course_id=$2 AND stage IN ('before','after')`, [userId, courseId])
     const before = rows.find(row => row.stage === 'before') ?? null
     const after = rows.find(row => row.stage === 'after') ?? null
     if (!after) return null

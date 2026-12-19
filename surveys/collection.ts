@@ -6,11 +6,18 @@ export const SurveyResponses: CollectionConfig = {
   slug: 'survey-responses',
   admin: {hidden: true},
   access: {create: deny, read: deny, update: deny, delete: deny},
-  indexes: [{fields: ['user', 'course', 'stage'], unique: true}],
+  indexes: [{fields: ['user', 'assignment'], unique: true}],
   fields: [
     {name: 'user', type: 'relationship', relationTo: 'users', required: true},
-    {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
-    {name: 'stage', type: 'select', options: ['before', 'after'], required: true},
+    {name: 'course', type: 'relationship', relationTo: 'courses', index: true},
+    {name: 'stage', type: 'select', options: ['before', 'after', 'custom'], required: true},
+    {name: 'assignment', type: 'relationship', relationTo: 'survey-assignments'},
+    {name: 'revision', type: 'relationship', relationTo: 'survey-revisions'},
+    {name: 'definitionHash', type: 'text'},
+    {name: 'submittedAt', type: 'date'},
+    {name: 'status', type: 'text'},
+    {name: 'contextSnapshot', type: 'json'},
+    {name: 'legacyCourseStage', type: 'checkbox', required: true, defaultValue: false, admin: {hidden: true}},
     {name: 'questions', type: 'json', required: true},
     {name: 'answers', type: 'json'},
     // Server-only provenance: preview answers never freeze or enter baseline reports.
@@ -30,7 +37,7 @@ export const surveyCourseFields: Field[] = [
     admin: {description: 'כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.'}},
   {name: 'surveyRequired', type: 'checkbox', label: 'חובה לפני תחילת הקורס', defaultValue: true,
     admin: {description: 'אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.'}},
-  // Later cleanup may drop the unused surveyAfterOpensAt column; keep DB values and do not use it in runtime logic.
+  // Retained legacy provenance; runtime intentionally ignores this date.
   {name: 'surveyAfterOpensAt', type: 'date', label: 'פתיחת סקר הסיום לכל הלומדים',
     admin: {hidden: true, readOnly: true, date: {pickerAppearance: 'dayAndTime'}}},
   {name: 'surveyBeforeTitle', type: 'text', label: 'כותרת סקר הפתיחה', maxLength: 120},
