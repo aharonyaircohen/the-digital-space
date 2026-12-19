@@ -252,7 +252,7 @@ test('focus evaluator: good ring passes; lost focus, bad tabstop, thin/invisible
       { mode: 'dark', tabIndex: 0 },
     ],
     focusVisible: true, outlineStyle: 'solid', outlineWidth: 3,
-    outlineColor: 'rgb(240, 185, 114)', surfaceColor: 'rgb(21, 30, 56)',
+    outlineColor: 'rgb(244, 195, 125)', surfaceColor: 'rgb(23, 22, 56)',
   }
   const ok = q2t.Q2T_evaluateFocus(good)
   assert.equal(ok.ok, true, JSON.stringify(ok.problems))
@@ -265,7 +265,7 @@ test('focus evaluator: good ring passes; lost focus, bad tabstop, thin/invisible
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, focusVisible: false }).problems.includes('focus-visible'))
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineWidth: 1 }).problems.includes('focus-outline'))
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineStyle: 'none' }).problems.includes('focus-outline'))
-  assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(21, 30, 56)' }).problems.includes('focus-contrast'))
+  assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(23, 22, 56)' }).problems.includes('focus-contrast'))
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'currentColor' }).problems.includes('focus-contrast'))
   // Transparent and faint-alpha outlines composite over the surface; they
   // must not be measured as opaque black (contrast 21 against white).
@@ -296,8 +296,8 @@ test('stored-state evaluator for the landing segment requires store/paint agreem
 test('contrast helper matches known WCAG pairs', () => {
   assert.equal(q2t.Q2T_contrastRatio('#000000', '#ffffff'), 21)
   assert.equal(q2t.Q2T_contrastRatio('#ffffff', '#ffffff'), 1)
-  assert.ok(q2t.Q2T_contrastRatio('rgb(240, 185, 114)', 'rgb(21, 30, 56)') >= 3)
-  assert.ok(q2t.Q2T_contrastRatio('rgb(42, 77, 156)', 'rgb(243, 241, 236)') >= 3)
+  assert.ok(q2t.Q2T_contrastRatio('rgb(244, 195, 125)', 'rgb(23, 22, 56)') >= 3)
+  assert.ok(q2t.Q2T_contrastRatio('rgb(75, 68, 184)', 'rgb(243, 240, 247)') >= 3)
   // Alpha is composited over the backdrop, never discarded: transparent
   // paints the backdrop itself, so its contrast is 1 (not 21, not null).
   assert.equal(q2t.Q2T_contrastRatio('transparent', '#ffffff'), 1)

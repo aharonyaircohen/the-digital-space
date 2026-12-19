@@ -20,9 +20,9 @@ test('tokens.css defines the shared U2 custom properties', () => {
   ]) {
     assert.match(tokens, new RegExp(name.replace(/-/g, '\\-') + '\\s*:'))
   }
-  assert.match(tokens, /--night:\s*#0b1021/)
-  assert.match(tokens, /--paper:\s*#f3f1ec/)
-  assert.match(tokens, /--gold:\s*#f0b972/)
+  assert.match(tokens, /--night:\s*#090c1c/)
+  assert.match(tokens, /--paper:\s*#f3f0f7/)
+  assert.match(tokens, /--gold:\s*#f4c37d/)
   assert.match(tokens, /--header-h:\s*64px/)
   assert.match(tokens, /--frame:\s*1120px/)
 })
@@ -34,7 +34,7 @@ test('design.css consumes tokens and keeps landing-specific metrics', () => {
   assert.match(design, /--frame:\s*1220px/)
   assert.match(design, /--mast-height:\s*76px/)
   assert.match(design, /--line:\s*var\(--marketing-line\)/)
-  assert.match(tokens, /:root\{[^}]*--marketing-line:rgba\(184,196,232,\.22\);/)
+  assert.match(tokens, /:root\{[^}]*--marketing-line:rgba\(196,163,255,\.22\);/)
   assert.match(tokens, /\[data-light\]\{[^}]*--marketing-line:var\(--line-paper\);/)
   assert.doesNotMatch(design, /--frame:\s*1120px/)
   assert.doesNotMatch(design, /--mast-height:\s*64px/)
@@ -52,26 +52,26 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-test('explicit [data-dark] matches the approved Midnight Indigo shell exactly', () => {
+test('explicit [data-dark] matches the approved Cosmic Amethyst shell exactly', () => {
   const dark = tokens.match(/\[data-dark\]\{([\s\S]*?)\}/)[1]
   for (const [name, value] of Object.entries({
-    '--night': '#0b1021', '--night-2': '#151e38', '--night-3': '#060914',
-    '--night-hover': '#1b2546',
+    '--night': '#090c1c', '--night-2': '#171638', '--night-3': '#060713',
+    '--night-hover': '#241a52',
   })) assert.match(dark, new RegExp(`${name}:\\s*${value.replace(/[#.]/g, '\\$&')}`), name)
-  assert.match(dark, /--night-edge:rgba\(184,196,232,\.28\)/)
+  assert.match(dark, /--night-edge:rgba\(196,163,255,\.28\)/)
 })
 
 test('shared token pairs meet WCAG AA contrast (4.5:1)', () => {
   const pairs = [
-    ['#f4f3ef', '#0b1021'], ['#adb6cf', '#0b1021'],
-    ['#f4f3ef', '#151e38'], ['#adb6cf', '#151e38'],
-    ['#f4f3ef', '#060914'], ['#adb6cf', '#060914'],
-    ['#f0b972', '#0b1021'], ['#1a140a', '#f0b972'],
-    ['#7ea5d9', '#0b1021'], ['#7ea5d9', '#151e38'], ['#7ea5d9', '#060914'],
-    ['#161f3a', '#f3f1ec'], ['#161f3a', '#faf9f5'],
-    ['#4c5675', '#f3f1ec'], ['#4c5675', '#faf9f5'],
-    ['#2a4d9c', '#f3f1ec'], ['#2a4d9c', '#faf9f5'], ['#24467f', '#f3f1ec'],
-    ['#f4f3ef', '#2a4d9c'],
+    ['#f6f4fa', '#090c1c'], ['#b9b3d6', '#090c1c'],
+    ['#f6f4fa', '#171638'], ['#b9b3d6', '#171638'],
+    ['#f6f4fa', '#060713'], ['#b9b3d6', '#060713'],
+    ['#f4c37d', '#090c1c'], ['#1a1309', '#f4c37d'],
+    ['#c4a3ff', '#090c1c'], ['#c4a3ff', '#171638'], ['#c4a3ff', '#060713'],
+    ['#181538', '#f3f0f7'], ['#181538', '#fdfcff'],
+    ['#544d75', '#f3f0f7'], ['#544d75', '#fdfcff'],
+    ['#4b44b8', '#f3f0f7'], ['#4b44b8', '#fdfcff'], ['#6d3fd1', '#f3f0f7'],
+    ['#f6f4fa', '#4b44b8'],
   ]
   for (const [a, b] of pairs) {
     assert.ok(contrast(a, b) >= 4.5, `${a} on ${b} is ${contrast(a, b).toFixed(2)}`)
@@ -79,14 +79,14 @@ test('shared token pairs meet WCAG AA contrast (4.5:1)', () => {
 })
 
 test('light link/focus and paper control border meet their WCAG thresholds', () => {
-  for (const [a, b] of [['#6b728c', '#f3f1ec'], ['#6b728c', '#faf9f5'], ['#f0b972', '#0b1021']]) {
+  for (const [a, b] of [['#706794', '#f3f0f7'], ['#706794', '#fdfcff'], ['#f4c37d', '#090c1c']]) {
     assert.ok(contrast(a, b) >= 3, `${a} on ${b} is ${contrast(a, b).toFixed(2)}`)
   }
-  assert.ok(contrast('#2a4d9c', '#f3f1ec') >= 4.5, 'light link/focus is AA text on paper')
-  assert.match(tokens, /--line-paper-ui:\s*#6b728c/)
-  assert.match(tokens, /--focus-on-paper:\s*#2a4d9c/)
-  assert.match(tokens, /--link-accent-paper:\s*#2a4d9c/)
-  assert.match(tokens, /--focus:\s*#f0b972/)
+  assert.ok(contrast('#4b44b8', '#f3f0f7') >= 4.5, 'light link/focus is AA text on paper')
+  assert.match(tokens, /--line-paper-ui:\s*#706794/)
+  assert.match(tokens, /--focus-on-paper:\s*#4b44b8/)
+  assert.match(tokens, /--link-accent-paper:\s*#4b44b8/)
+  assert.match(tokens, /--focus:\s*#f4c37d/)
   assert.match(tokens, /--focus-on-shell:\s*var\(--gold\)/)
   assert.match(tokens, /\[data-light\]\{[\s\S]*?--focus-on-shell:var\(--focus-on-paper\)/)
   assert.match(tokens, /\[data-light\]\{[\s\S]*?--water:var\(--water-on-paper\)/)

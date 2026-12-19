@@ -65,7 +65,7 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
           assert.equal(await page.locator('.site-not-found .site-button[href="/learn"]').count(),view==='404-signed'?1:0,label+' authenticated course action')
           assert.equal(await page.locator('.site-not-found .site-button').first().getAttribute('href'),'/')
           assert.equal(await page.locator('.site-not-found-links a').count(),5,label+' complete wayfinding')
-          assert.equal(await page.locator('.site-not-found .site-button').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(240, 185, 114)',label+' primary gold CTA')
+          assert.equal(await page.locator('.site-not-found .site-button').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(244, 195, 125)',label+' primary gold CTA')
         }
         if(view==='article'){
           assert.equal(await page.locator('.article-main h1').first().textContent(),title,label+' unchanged copy')
