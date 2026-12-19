@@ -32,10 +32,10 @@ test('component guard permits semantic references, SVG resources, comments and i
 // Fixed fallback values are deliberately independent of shell remapping.
 test('learner control fallback and watch roles retain both explicit theme mappings', () => {
   const css = readFileSync(new URL('../app/tokens.css', import.meta.url), 'utf8')
-  const expected = {'focus-fallback':'#936513', 'paper-focus-fallback':'#8c482b',
-    'lesson-selected-fallback':'#deeee3', 'lesson-selected-hover-fallback':'#d4e9da',
-    'lesson-disabled-fallback':'#e4ece7', 'lesson-disabled-ink-fallback':'#41635b', 'lesson-badge-fallback':'#e3eeeb',
-    'watch-start':'#254847', 'watch-end':'#142a2a', 'watch-ring':'#87a9a0', 'watch-ring-near':'#87a9a01a', 'watch-ring-far':'#87a9a010'}
+  const expected = {'focus-fallback':'#f0b972', 'paper-focus-fallback':'#2a4d9c',
+    'lesson-selected-fallback':'#dfe6f5', 'lesson-selected-hover-fallback':'#d3ddf2',
+    'lesson-disabled-fallback':'#e3e7f0', 'lesson-disabled-ink-fallback':'#4c5675', 'lesson-badge-fallback':'#e6ebf7',
+    'watch-start':'#111a35', 'watch-end':'#1b274c', 'watch-ring':'#9db6e3', 'watch-ring-near':'#9db6e31a', 'watch-ring-far':'#9db6e310'}
   for (const section of [css.split('[data-light]')[0], css.split('[data-light]')[1]]) {
     for (const [role, value] of Object.entries(expected)) assert.ok(section.includes(`--learner-${role}:${value};`), role)
   }

@@ -71,15 +71,15 @@ function resolveColor(styles, value, root = rootStyles()) {
 }
 
 function inkColors(styles) {
-  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#182b24')
-  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#4d625a')
+  const ink = resolveColor(styles, cssVar(styles, '--ink') || '#161f3a')
+  const muted = resolveColor(styles, cssVar(styles, '--ink-muted') || '#4c5675')
   return { ink, muted }
 }
 
 function isInkFamily(color, styles) {
   const { ink, muted } = inkColors(styles)
   const value = resolveColor(styles, color)
-  assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--gold') || '#f1b875').toLowerCase(), `${color} should not be gold`)
+  assert.notEqual(value.toLowerCase(), resolveColor(styles, cssVar(styles, '--gold') || '#f0b972').toLowerCase(), `${color} should not be gold`)
   const againstInk = contrast(value, ink)
   const againstMuted = contrast(value, muted)
   assert.ok(againstInk < 1.05 || againstMuted < 1.05, `${value} should be ink or ink-muted (ink ${ink}, muted ${muted})`)
@@ -289,7 +289,7 @@ function outline(el) {
 
 test('dark surfaces render themed text and AA / 3:1 control states', async () => {
   // These historical night-frame focus assertions need an explicit dark choice:
-  // with no choice the shell follows the OS and the night ring becomes terra.
+  // with no choice the shell follows the OS and the paper ring is indigo.
   const { window, document, unmount } = await setup({ cookie: 'tdspace-theme=dark', storage: 'dark' })
   try {
     const computed = el => window.getComputedStyle(el)
@@ -334,9 +334,9 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
 
     const paper = document.querySelector('[data-testid="input-paper"]')
     const paperStyles = computed(paper)
-    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#8c482b')
+    const focusOnPaper = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#2a4d9c')
     const inheritedFocus = resolveColor(paperStyles, cssVar(paperStyles, '--focus'))
-    const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f1b875')
+    const gold = resolveColor(paperStyles, cssVar(paperStyles, '--gold') || '#f0b972')
     assert.equal(inheritedFocus.toLowerCase(), focusOnPaper.toLowerCase())
     assert.equal(inheritedFocus.toLowerCase(), gold.toLowerCase())
 
@@ -373,7 +373,7 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     const disabledRoot = field(document, 'input-disabled')
     const disabledColor = computed(disabledRoot).color
     isInkFamily(disabledColor, paperStyles)
-    assert.notEqual(resolveColor(paperStyles, disabledColor).toLowerCase(), resolveColor(paperStyles, cssVar(paperStyles, '--on-night') || '#f6eddc').toLowerCase())
+    assert.notEqual(resolveColor(paperStyles, disabledColor).toLowerCase(), resolveColor(paperStyles, cssVar(paperStyles, '--on-night') || '#f4f3ef').toLowerCase())
 
     const paperLinkFocus = document.querySelector('[data-testid="paper-link"]')
     const paperButtonFocus = document.querySelector('[data-testid="paper-text-button"]')
@@ -386,12 +386,12 @@ test('dark surfaces render themed text and AA / 3:1 control states', async () =>
     assert.match(styleText, /:focus-visible[^{]*\{[^}]*var\(--focus\)/, 'night and paper focus rings share var(--focus)')
     assert.match(styleText, /Mui-focusVisible[^{]*\{[^}]*var\(--focus\)/, 'Mui-focusVisible restates var(--focus) on buttons')
 
-    const terra = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#8c482b')
+    const focus = resolveColor(paperStyles, cssVar(paperStyles, '--focus-on-paper') || '#2a4d9c')
     const paperRing = computed(paperButtonFocus)
     assert.notEqual(paperRing.outlineStyle, 'none', `paper button outline-style is ${paperRing.outlineStyle}`)
     assert.ok(paperRing.outlineStyle && paperRing.outlineStyle !== '', 'paper button has an outline-style')
     const paperRingColor = resolveColor(paperStyles, paperRing.outlineColor)
-    assert.equal(paperRingColor.toLowerCase(), terra.toLowerCase(), `paper button ring is terra (got ${paperRingColor})`)
+    assert.equal(paperRingColor.toLowerCase(), focus.toLowerCase(), `paper button ring is indigo (got ${paperRingColor})`)
     const paperRingContrast = contrast(paperRingColor, paperBg)
     assert.ok(paperRingContrast >= 3, `paper button ring ${paperRingColor} on ${paperBg} is ${paperRingContrast.toFixed(2)}:1`)
 
@@ -604,8 +604,8 @@ test('theme control text, selected state and 3px focus ring contrast on shell an
   try {
     const computed = element => window.getComputedStyle(element)
     const expectations = {
-      dark: { surface: '#14231d', text: '#f6eddc', ring: '#f1b875', selectedBg: '#f1b875', selectedInk: '#1a140a' },
-      light: { surface: '#efe9db', text: '#182b24', ring: '#8c482b', selectedBg: '#8c482b', selectedInk: '#efe9db' },
+      dark: { surface: '#151e38', text: '#f4f3ef', ring: '#f0b972', selectedBg: '#f0b972', selectedInk: '#1a140a' },
+      light: { surface: '#f3f1ec', text: '#161f3a', ring: '#2a4d9c', selectedBg: '#2a4d9c', selectedInk: '#f4f3ef' },
     }
 
     for (const mode of ['dark', 'light']) {

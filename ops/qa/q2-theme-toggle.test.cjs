@@ -527,8 +527,8 @@ class FakePage {
       focusVisible: this.scenario.focusVisible ?? inside,
       outlineStyle: this.scenario.outlineStyle ?? 'solid',
       outlineWidth: this.scenario.outlineWidth ?? 3,
-      outlineColor: this.scenario.outlineColor ?? (this.effective() === 'dark' ? 'rgb(241, 184, 117)' : 'rgb(140, 72, 43)'),
-      surfaceColor: this.scenario.surfaceColor ?? (this.effective() === 'dark' ? 'rgb(20, 35, 29)' : 'rgb(239, 233, 219)'),
+      outlineColor: this.scenario.outlineColor ?? (this.effective() === 'dark' ? 'rgb(240, 185, 114)' : 'rgb(42, 77, 156)'),
+      surfaceColor: this.scenario.surfaceColor ?? (this.effective() === 'dark' ? 'rgb(21, 30, 56)' : 'rgb(243, 241, 236)'),
       groupCount: 1,
     }
   }
@@ -835,11 +835,11 @@ test('focus evaluator rejects lost focus and low ring contrast', () => {
     insideGroup: true, activeMode: 'system', checkedMode: 'system',
     tabStops: [{ mode: 'system', tabIndex: 0 }, { mode: 'light', tabIndex: -1 }, { mode: 'dark', tabIndex: -1 }],
     focusVisible: true, outlineStyle: 'solid', outlineWidth: 3,
-    outlineColor: 'rgb(140, 72, 43)', surfaceColor: 'rgb(239, 233, 219)',
+    outlineColor: 'rgb(42, 77, 156)', surfaceColor: 'rgb(243, 241, 236)',
   }
   assert.equal(q2t.Q2T_evaluateFocus(good).ok, true)
   assert.ok(q2t.Q2T_evaluateFocus({ ...good, insideGroup: false, activeMode: null }).problems.includes('focus-lost'))
-  const low = q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(239, 233, 219)' })
+  const low = q2t.Q2T_evaluateFocus({ ...good, outlineColor: 'rgb(243, 241, 236)' })
   assert.ok(low.problems.includes('focus-contrast'), JSON.stringify(low))
   // Transparent / faint-alpha outlines must not pass as opaque black.
   const transparent = q2t.Q2T_evaluateFocus({

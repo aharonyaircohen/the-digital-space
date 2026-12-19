@@ -92,9 +92,10 @@ It does not import this page's marketing/root token stylesheet.
 
 ## Dark shell tuning
 
-Explicit `[data-dark]` roles deepen the shell to `#0b1511`, `#14231d` and
-`#07100c`; cream text and gold links/focus remain unchanged. The numeric MUI
-background seed follows the effective dark CSS mapping. The legacy root defaults
-remain for standalone email embedding; the light declaration reference and every
-light MUI seed are fixed independently in tests. Paper reading surfaces and
-illustration palettes retain their existing roles. No consumer override is needed.
+Explicit `[data-dark]` roles set the approved Midnight Indigo shell to `#0b1021`,
+`#151e38` and `#060914`; cream text and gold links/focus remain readable. The
+numeric MUI background seed follows the effective dark CSS mapping. Root defaults
+now match the explicit dark shell for standalone email embedding; the light
+declaration reference and every light MUI seed are fixed independently in tests.
+Paper reading surfaces and illustration palettes retain their existing roles in
+indigo/cream; no consumer override is needed.
