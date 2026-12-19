@@ -18,7 +18,7 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
         export const loadLatestArticles=async()=>[
           {sourceId:1,title:'Hero article',topic:'מים',hero:{url:'/hero.svg',mimeType:'image/svg+xml'}},
           {sourceId:2,title:'Fallback article',topic:'מים',hero:null},
-          {sourceId:3,title:'Long article '+ 'LongTitle'.repeat(20),topic:'מים',hero:12}
+          {sourceId:3,title:'כותרת מאמר ארוכה בעברית '+ 'מילים מלאות 2026 '.repeat(12),topic:'מים',hero:12}
         ];`, loader: 'js'}))
       b.onLoad({filter: /site\/motion\.tsx$/}, () => ({contents: 'export const SiteMotion=()=>null', loader: 'js'}))
     }}]})
@@ -26,6 +26,7 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require)
   const html = await mod.exports.html()
   const css = ['app/tokens.css', 'site/site.css', 'site/article-image.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
+    .replace(/url\(\/courses\/masa-banishima\/fonts\/([^)]*)\)/g, (_, name) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'public/courses/masa-banishima/fonts', name)).toString('base64')})`)
   const server = http.createServer((req, res) => {
     if (req.url === '/hero.svg') {res.setHeader('Content-Type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#648c99"/></svg>'); return}
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -45,6 +46,7 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
       await page.setViewportSize({width, height: 900})
       await page.goto(origin)
       await page.evaluate(t => document.documentElement.setAttribute('data-' + t, ''), theme)
+      await page.evaluate(() => document.fonts.ready)
       const cards = page.locator('#latest-articles .site-article-card')
       assert.equal(await cards.count(), 3)
       assert.equal(await cards.nth(0).locator('img').getAttribute('src'), '/hero.svg')
@@ -68,7 +70,19 @@ test('home articles render hero and repeated fallback thumbnails in RTL at 390/7
         if (width === 768) assert.ok(box.y + box.height <= title.y, 'tablet thumbnail sits above title')
         else assert.ok(box.x >= title.x + title.width, 'thumbnail sits to the right of title in RTL')
         assert.ok(title.width > 80)
-        assert.ok(await card.locator('a').getAttribute('href'))
+        const action = card.locator('a')
+        assert.ok(await action.getAttribute('href'))
+        const headline = await card.locator('h3').textContent()
+        assert.equal((await action.innerText()).replace('↗', '').trim(), 'לקריאה')
+        assert.equal(await action.getAttribute('aria-label'), 'לקריאה: ' + headline)
+        const target = await action.boundingBox()
+        assert.ok(target.height >= 44 && target.width >= 44, '44px article action')
+        assert.equal(await card.locator('p').evaluate(p => getComputedStyle(p).marginBottom), '8px')
+        const headlineBox = await card.locator('h3').evaluate(h => ({scrollHeight: h.scrollHeight, height: h.clientHeight, scrollWidth: h.scrollWidth, width: h.clientWidth, overflow: getComputedStyle(h).overflow, clamp: getComputedStyle(h).webkitLineClamp}))
+        assert.ok(headlineBox.scrollWidth <= headlineBox.width && headlineBox.overflow === 'visible' && headlineBox.clamp === 'none', 'full headline wraps without clipping: ' + JSON.stringify(headlineBox))
+        await action.focus()
+        assert.equal(await action.evaluate(a => a === document.activeElement), true)
+
       }
       if (process.env.HOME_THUMB_SHOTS) {
         fs.mkdirSync(process.env.HOME_THUMB_SHOTS, {recursive: true})
