@@ -137,6 +137,8 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
+  {file:'surveys/phase2.mjs',kind:'sql-state-published',lineIncludes:"OR v.status<>'published'",reason:'Migration parity verifies immutable published response evidence, not learner visibility.'},
+  ...["to_jsonb(OLD)->>'status'", 'IF NOT EXISTS(SELECT 1 FROM survey_revisions', 'IF a.survey_id<>r.survey_id', 'IF r.survey_id<>a.survey_id'].map(lineIncludes => ({file: 'surveys/phase2.sql', kind: 'sql-state-published', lineIncludes, reason: 'Immutable survey evidence and assignment write validation; not content visibility.'})),
 
   {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'export const publishedContent:', reason: 'Shared public editorial lifecycle owner.'},
   {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'where: {and: [{[collection', reason: 'Write guard: retain published media references.'},

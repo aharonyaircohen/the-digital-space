@@ -51,6 +51,12 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
           TMPDIR: ${{ runner.temp }}/cms-phase1-proof/job
         run: timeout 180 bash tests/run-cms-lifecycle.sh
+      - name: Verify survey Phase 2 migration with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: ${{ runner.temp }}/cms-phase2-proof/job
+          EMAIL_SENDING_ENABLED: 'false'
+        run: timeout 180 bash tests/run-cms-survey-phase2.sh
       - name: Verify repeated staging startup with disposable PostgreSQL
         env:
           PG_BIN: /usr/lib/postgresql/16/bin

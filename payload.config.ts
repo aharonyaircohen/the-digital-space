@@ -1,3 +1,5 @@
+import { Surveys, SurveyRevisions, SurveyAssignments } from './surveys/model'
+import { ensureLocalSurveySchema, surveyInternalTables } from './surveys/local-schema'
 import {lifecycleAudit} from './cms/audit'
 import {assertRestrictedRuntime} from './cms/runtime-role'
 import {retentionSQL} from './cms/protections'
@@ -51,6 +53,7 @@ export default buildConfig({
     // dispatch-lock trigger there. Staging/production get both from the migration.
     if (mode === 'local') {
       await ensureEmailSuppressionSql(payload.db.pool)
+      await ensureLocalSurveySchema(payload.db.pool)
       await payload.db.pool.query(retentionSQL)
     }
   },
@@ -68,7 +71,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  collections: [SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -80,8 +83,15 @@ export default buildConfig({
         if (column.reference) column.reference.onDelete = 'cascade'
       }
       for (const column of Object.values(adapter.rawTables.survey_responses.columns)) {
-        if (column.reference) column.reference.onDelete = 'cascade'
+        if (column.reference) column.reference.onDelete = 'restrict'
       }
+      for (const name of ['surveys','survey_revisions','survey_assignments']) {
+        for (const column of Object.values(adapter.rawTables[name].columns)) {
+          if (column.reference) column.reference.onDelete = 'restrict'
+        }
+      }
+      const revisions = adapter.rawTables.survey_revisions.columns
+      revisions.revision = {...revisions.revision, type: 'integer'}
       // Field reads are admin-only (therefore optional in API types), while the
       // persisted capability is always false or true, matching its migration.
       adapter.rawTables.users.columns.canPreviewDrafts = {
@@ -104,8 +114,10 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
+      Object.assign(schema.tables, surveyInternalTables)
       schema.tables.article_media_bytes = articleBytes
       schema.tables.cms_lifecycle_audit = lifecycleAudit
+      extendTable({table: schema.tables.survey_responses, extraConfig: table => ({legacyCourseStage: uniqueIndex('user_course_stage_idx').on(table.user,table.course,table.stage)})})
       extendTable({
         table: schema.tables.users,
         extraConfig: table => ({
