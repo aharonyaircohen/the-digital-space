@@ -5,7 +5,7 @@ alter deployment secrets, provision live roles, or authorize a rollout. Existing
 staging/production runtime privileges remain unverified. A separately authorized
 staging rollout must establish the following before starting the application.
 
-## Staging prerequisite: two connections, never one
+## Staging credentials and migration fallback
 
 For staging, provision the restricted runtime role and its grants separately,
 out of band, before starting the application. This change does **not** alter live roles,
@@ -20,14 +20,23 @@ unverified. Set:
   by the deployment migration child, injected as that child's `DATABASE_URL`
   and removed from its environment afterwards.
 
-The staging deployment validates both before any mutation: both must be nonempty postgres
-URLs targeting the same database, host and port, but with **different parsed
-usernames**. Connection identity overrides and startup role options in query
-parameters are rejected; ordinary TLS parameters remain supported. Staging startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
-listener, so no staging application process inherits owner credentials. The seed uses
-the restricted `DATABASE_URL` and runs its normal `onInit` guard; the separate
-staging migration runner disables `onInit` for DDL. Do not point the runtime
-URL at the owner connection to "repair" grants, and do not relax the guards.
+The staging deployment validates both before any mutation: nonblank
+`MIGRATION_DATABASE_URL` wins; unset/empty/whitespace falls back to trimmed
+`DATABASE_URL`. Both must target the same database, host and port. When two
+nonblank URLs are provided they must use different parsed usernames; fallback
+to `DATABASE_URL` permits the shared role since it is the same connection.
+The fallback does not grant DDL privileges: pending migrations still need an
+appropriately privileged connection. Connection identity overrides and startup
+role options in query parameters are rejected; ordinary TLS parameters remain
+supported. A missing runtime URL still fails before mutations, even when an
+explicit migration URL exists.
+
+Staging startup removes `MIGRATION_DATABASE_URL` before bootstrap and the
+listener, so no staging application process inherits owner credentials. The seed
+uses the restricted `DATABASE_URL` and runs its normal `onInit` guard; the
+separate staging migration runner disables `onInit` for DDL. Do not point the
+runtime URL at the owner connection to "repair" grants, and do not relax the
+guards.
 
 This fix is scoped to staging. The production blueprint, start command and
 existing production migration/privileged seed behavior are unchanged. Production
