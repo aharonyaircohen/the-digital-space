@@ -141,8 +141,16 @@ test('shared runner rejects local environment before Payload initialization', ()
   assert.doesNotMatch(result.stdout, /insert-if-missing complete/)
 })
 
-for (const mode of ['staging', 'production']) for (const failure of ['', 'migration', 'seed']) {
-  test(`${mode} deployment orders migrations and seed; failure=${failure || 'none'}`, () => {
+// The runtime URL is restricted; the owner URL differs only by role. Mocks
+// verify staging processes see exactly their permitted credentials: the
+// migration child gets the owner URL as DATABASE_URL with MIGRATION_DATABASE_URL
+// removed, while seed/bootstrap/listener get only the restricted runtime URL.
+// Production retains its existing single-owner migration/seed contract.
+const runtimeUrl = 'postgresql://runtime:runtimesecret@127.0.0.1:5432/appdb'
+const ownerUrl = 'postgresql://owner:ownersecret@127.0.0.1:5432/appdb'
+
+for (const mode of ['staging', 'production']) for (const failure of mode === 'staging' ? ['', 'migration', 'seed', 'bootstrap'] : ['', 'migration', 'seed']) {
+  test(`${mode} deployment preserves its credential contract and orders migrations/seed; failure=${failure || 'none'}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-startup-'))
     mkdirSync(join(dir, 'node_modules/.bin'), {recursive: true})
     mkdirSync(join(dir, 'bin'))
@@ -150,9 +158,11 @@ for (const mode of ['staging', 'production']) for (const failure of ['', 'migrat
     writeFileSync(join(dir, 'deployment/migrate-deploy.sh'), readFileSync(new URL('../deployment/migrate-deploy.sh', import.meta.url)))
     writeFileSync(join(dir, 'start.sh'), readFileSync(new URL('../staging/start-render.sh', import.meta.url)))
     const trace = join(dir, 'trace')
+    const check = (stage, expected) => `echo ${stage} >> "$TRACE"; [ "$DATABASE_URL" = "${expected}" ] && [ -z "\${MIGRATION_DATABASE_URL:-}" ] || echo BAD-${stage} >> "$TRACE";`
     writeFileSync(join(dir, 'bin/node'), `#!/bin/sh
 case "$*" in
-  *migrate-render.ts*) echo migration >> "$TRACE"; [ "$FAILURE" != migration ]; exit $?;;
+  *migration-urls.mjs*) echo validate >> "$TRACE"; [ -n "$DATABASE_URL" ] && [ -n "$MIGRATION_DATABASE_URL" ] || { echo BAD-validate >> "$TRACE"; exit 1; }; exit 0;;
+  *migrate-render.ts*) ${check('migration', '$OWNER_URL')} [ "$FAILURE" != migration ]; exit $?;;
   *deploySeedEnvironment*) echo "$APP_ENV";;
   *) exit 0;;
 esac
@@ -160,25 +170,43 @@ esac
     writeFileSync(join(dir, 'bin/npm'), `#!/bin/sh
 case "$*" in
   'run migrate:deploy') exec bash deployment/migrate-deploy.sh;;
-  'run migrate') echo migration >> "$TRACE"; [ "$FAILURE" != migration ]; exit $?;;
+  'run migrate') ${check('migration', '$OWNER_URL')} [ "$FAILURE" != migration ]; exit $?;;
 esac
 exit 2
 `, {mode: 0o700})
     writeFileSync(join(dir, 'node_modules/.bin/tsx'), `#!/bin/sh
 case "$*" in
-  *seed-site.ts*) echo seed >> "$TRACE"; [ "$FAILURE" != seed ]; exit $?;;
-  *bootstrap.ts*) echo bootstrap >> "$TRACE"; exit 0;;
+  *seed-site.ts*) ${check('seed', '$SEED_URL')} [ "$FAILURE" != seed ]; exit $?;;
+  *bootstrap.ts*) ${check('bootstrap', '$RUNTIME_URL')} [ "$FAILURE" != bootstrap ]; exit $?;;
 esac
 exit 2
 `, {mode: 0o700})
-    writeFileSync(join(dir, 'node_modules/.bin/next'), '#!/bin/sh\necho listener >> "$TRACE"\n', {mode: 0o700})
+    writeFileSync(join(dir, 'node_modules/.bin/next'), `#!/bin/sh
+echo listener >> "$TRACE"
+[ "$DATABASE_URL" = "$RUNTIME_URL" ] && [ -z "\${MIGRATION_DATABASE_URL:-}" ] || echo BAD-listener >> "$TRACE"
+`, {mode: 0o700})
     const result = spawnSync('bash', [mode === 'staging' ? 'start.sh' : 'deployment/migrate-deploy.sh'], {cwd: dir, encoding: 'utf8', timeout: 15000,
-      env: {...process.env, APP_ENV: mode, PATH: join(dir, 'bin') + ':' + process.env.PATH, TRACE: trace, FAILURE: failure, PORT: '8999'}})
-    assert.equal(result.status, failure ? 1 : 0)
-    assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), failure === 'migration' ? ['migration']
-      : failure === 'seed' || mode === 'production' ? ['migration', 'seed'] : ['migration', 'seed', 'bootstrap', 'listener'])
+      env: {...process.env, APP_ENV: mode, PATH: join(dir, 'bin') + ':' + process.env.PATH, TRACE: trace, FAILURE: failure, PORT: '8999',
+        DATABASE_URL: mode === 'staging' ? runtimeUrl : ownerUrl, MIGRATION_DATABASE_URL: mode === 'staging' ? ownerUrl : '', RUNTIME_URL: runtimeUrl, OWNER_URL: ownerUrl, SEED_URL: mode === 'staging' ? runtimeUrl : ownerUrl}})
+    assert.equal(result.status, failure ? 1 : 0, result.stderr)
+    const traceLines = readFileSync(trace, 'utf8').trim().split('\n')
+    assert.equal(traceLines.some(line => line.startsWith('BAD-')), false, 'every process must receive only its permitted credential')
+    const validation = mode === 'staging' ? ['validate'] : []
+    assert.deepEqual(traceLines, [...validation, ...(failure === 'migration' ? ['migration']
+      : failure === 'seed' || mode === 'production' ? ['migration', 'seed']
+        : failure === 'bootstrap' ? ['migration', 'seed', 'bootstrap']
+          : ['migration', 'seed', 'bootstrap', 'listener'])])
   })
 }
+
+test('staging blueprints separate restricted runtime and managed owner credentials', () => {
+  for (const file of ['staging/render.preview.yaml', 'staging/render.tdspace.yaml']) {
+    const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+    assert.match(text, /- key: DATABASE_URL\n\s+sync: false/)
+    assert.match(text, /- key: MIGRATION_DATABASE_URL\n\s+fromDatabase:\n\s+name: course-hub-private-preview-db\n\s+property: connectionString/)
+    assert.doesNotMatch(text, /- key: DATABASE_URL\n\s+fromDatabase/)
+  }
+})
 
 test('production blueprint selects the shared deploy runner', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
