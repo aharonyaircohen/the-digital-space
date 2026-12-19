@@ -39,7 +39,7 @@ test('every article shows author and stored last-update date below the title in 
       const byline=page.locator('article > header > .article-byline')
       assert.equal(await byline.count(),1)
       const author=byline.getByRole('link',{name:'אהרון כהן',exact:true})
-      assert.equal(await author.getAttribute('href'),'/#about')
+      assert.equal(await author.getAttribute('href'),'/about')
       assert.equal(await author.getAttribute('rel'),'author')
       assert.equal(await byline.locator('time').getAttribute('datetime'),'2026-12-16T10:20:30.000Z')
       assert.equal((await byline.textContent()).includes('עודכן לאחרונה: 2026-12-16'),true)
@@ -61,7 +61,7 @@ test('every article shows author and stored last-update date below the title in 
       }
     }
     await page.getByRole('link',{name:'אהרון כהן',exact:true}).click()
-    assert.equal(new URL(page.url()).pathname,'/')
-    assert.equal(new URL(page.url()).hash,'#about')
+    assert.equal(new URL(page.url()).pathname,'/about')
+    assert.equal(new URL(page.url()).hash,'')
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
 })
