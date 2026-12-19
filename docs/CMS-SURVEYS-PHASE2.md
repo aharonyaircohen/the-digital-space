@@ -147,3 +147,12 @@ assertions and the new explicit legacy provenance on synthetic rows.
 
 The writer's local results belong in the job RESULT.md. Independent Architect and
 Security review is separate; these automated checks are not independent CLEAN.
+
+Local schema-push restarts reconcile SQL-managed revision/placement indexes on
+every initialization. Once the persisted epoch records a successful switch,
+bootstrap also restores all five required response-reference constraints, including
+when the reader selector has rolled back to legacy. The disposable runner reopens
+the same database in two separate processes with one course and two lesson responses,
+rejects duplicate placements/revision numbers, checks SQL NOT NULL and compares all
+response evidence after each restart. SQL source loading uses native filesystem
+paths, including when Next replaces the global URL implementation.

@@ -31,6 +31,8 @@ export APP_ENV=local NODE_ENV=development DATABASE_URL=postgres://cms_phase2@127
 export PAYLOAD_SECRET=disposable-cms-phase2-runtime-fixture-secret PAYLOAD_MEDIA_DIR="$scratch/media"
 export NEXT_TELEMETRY_DISABLED=1
 node node_modules/payload/bin.js run tests/cms-survey-phase2-runtime.ts
+node node_modules/payload/bin.js run tests/cms-survey-phase2-restart.ts
+node node_modules/payload/bin.js run tests/cms-survey-phase2-restart.ts
 # Existing behavioral coverage remains authoritative; each proof gets a fresh DB.
 for proof in surveys course-overview content-visibility; do
   proof_db="cms_phase2_${proof//-/_}"

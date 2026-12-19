@@ -88,5 +88,17 @@ try {
  // Rollback keeps the replacement service and its required-reference protocol.
  assert.equal(await submitSurvey(db,actors[3],course.id,'after',{skip:false,answers:[4],version:form.versions.after}),'ok')
  assert.equal((await db.query("SELECT legacy_course_stage AND assignment_id IS NOT NULL AND revision_id IS NOT NULL AS mirrored FROM survey_responses WHERE user_id=$1 AND stage='after'",[actors[3].id])).rows[0].mirrored,true)
+ // Keep real course + two lesson responses across process restarts and rollback.
+ await cutover(db,{oldWritersRetired:true})
+ const {rows:[base]}=await db.query("SELECT a.*,r.raw_questions FROM survey_assignments a JOIN survey_revisions r ON r.id=a.revision_id WHERE a.key=$1",[`legacy-course-${course.id}-before`])
+ const lesson1=(await db.query('SELECT id FROM lessons WHERE course_id=$1 LIMIT 1',[course.id])).rows[0].id
+ const lesson2=await payload.create({collection:'lessons',data:{course:course.id,title:'Restart fixture',position:2,state:'published',body}})
+ for(const [i,lid] of [lesson1,lesson2.id].entries()) {
+  const {rows:[a]}=await db.query("INSERT INTO survey_assignments(key,survey_id,revision_id,target_type,course_id,lesson_id,stage) VALUES($1,$2,$3,'lesson',$4,$5,'before') RETURNING id",[`restart-lesson-${i}`,base.survey_id,base.revision_id,course.id,lid])
+  await db.query("INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,assignment_id,revision_id) VALUES($1,$2,'before',$3,'[3]',$4,$5)",[actors[0].id,course.id,JSON.stringify(base.raw_questions),a.id,base.revision_id])
+ }
+ await rollback(db)
+ const restartProof=await parity(db)
+ await db.query("INSERT INTO survey_migration_audit(operation,checkpoint,epoch,proof) SELECT 'restart-fixture',checkpoint,epoch,$1 FROM survey_migration_state WHERE id=1",[JSON.stringify(restartProof)])
  console.log('PASS actual Payload schema, legacy UI shape/report/comparison/gating parity, concurrent authorized submits/cutover, test-user event exclusion, idempotent event keys and rollback')
 } finally {await payload.destroy()}

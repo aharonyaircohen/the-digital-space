@@ -16,12 +16,18 @@ export async function ensureLocalSurveySchema(pool: Pool) {
     if (!installed.ready) {
       const source = await readSurveySQL('phase2.sql')
       await db.query(source.slice(source.indexOf('CREATE FUNCTION cms_survey_hash')))
-      await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_number ON survey_revisions(survey_id,revision)')
-      await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_identity ON survey_revisions(id,survey_id)')
-      await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_course_stage ON survey_assignments(course_id,stage) WHERE target_type='course' AND stage IN ('before','after') AND archived_at IS NULL")
-      await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_lesson_stage ON survey_assignments(lesson_id,stage) WHERE target_type='lesson' AND stage IN ('before','after') AND archived_at IS NULL")
     }
+    // Schema push can remove SQL-managed indexes; reconcile them on every boot.
+    await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_number ON survey_revisions(survey_id,revision)')
+    await db.query('CREATE UNIQUE INDEX IF NOT EXISTS survey_revision_identity ON survey_revisions(id,survey_id)')
+    await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_course_stage ON survey_assignments(course_id,stage) WHERE target_type='course' AND stage IN ('before','after') AND archived_at IS NULL")
+    await db.query("CREATE UNIQUE INDEX IF NOT EXISTS survey_assignment_lesson_stage ON survey_assignments(lesson_id,stage) WHERE target_type='lesson' AND stage IN ('before','after') AND archived_at IS NULL")
     await db.query(await readSurveySQL('constraints.sql'))
+    const {rows: [history]} = await db.query('SELECT epoch>0 AS switched FROM survey_migration_state WHERE id=1')
+    // Rollback changes the reader selector, never the successful cutover history.
+    if (history.switched) await db.query(`ALTER TABLE survey_responses ALTER COLUMN assignment_id SET NOT NULL,
+      ALTER COLUMN revision_id SET NOT NULL, ALTER COLUMN definition_hash SET NOT NULL,
+      ALTER COLUMN status SET NOT NULL, ALTER COLUMN context_snapshot SET NOT NULL`)
     await db.query('COMMIT')
   } catch (error) {await db.query('ROLLBACK'); throw error} finally {db.release()}
 }
