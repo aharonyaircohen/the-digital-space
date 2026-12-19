@@ -39,12 +39,12 @@ test('catalog, reading alignment, mobile breadcrumbs and editorial images use th
       await page.evaluate(t=>{document.documentElement.removeAttribute(t==='dark'?'data-light':'data-dark');document.documentElement.setAttribute('data-'+t,'')},theme)
       const state=await page.evaluate(()=>{
         const rect=e=>e.getBoundingClientRect()
-        const crumbs=document.querySelector('.MuiBreadcrumbs-ol')
+        const crumbs=document.querySelector('[data-site-breadcrumbs]')
         const catalog=document.querySelector('.site-catalog')
         const cards=[...document.querySelectorAll('.site-course-card')]
         return {overflow:document.documentElement.scrollWidth>innerWidth,h1:document.querySelectorAll('h1').length,headings:cards.map(c=>c.querySelector('h2')?.textContent),
           bottomGap:rect(catalog).bottom-Math.max(...cards.map(c=>rect(c).bottom)),
-          crumbs:{wrap:getComputedStyle(crumbs).flexWrap,overflow:crumbs.parentElement.scrollWidth>crumbs.parentElement.clientWidth,tops:[...crumbs.children].map(c=>rect(c).top)},
+          crumbs:{links:crumbs.querySelectorAll('a').length,overflow:crumbs.scrollWidth>crumbs.clientWidth,href:crumbs.querySelector('a').getAttribute('href')},
           reading:[...document.querySelectorAll('[data-reading] p,[data-reading] li')].map(e=>getComputedStyle(e).textAlign),
           previews:[...document.querySelectorAll('.article-preview')].map(e=>({ratio:rect(e).width/rect(e).height,radius:getComputedStyle(e).borderRadius,filter:getComputedStyle(e.firstElementChild).filter,src:e.firstElementChild.src})),
         }
@@ -54,16 +54,17 @@ test('catalog, reading alignment, mobile breadcrumbs and editorial images use th
       assert.equal(state.h1,1,label)
       assert.ok(state.headings.every(Boolean),label)
       assert.ok(state.bottomGap>=39&&state.bottomGap<=42,'catalog finish '+label)
-      assert.equal(state.crumbs.wrap,'nowrap',label)
-      assert.ok(Math.max(...state.crumbs.tops)-Math.min(...state.crumbs.tops)<15,label)
-      if(width<400)assert.equal(state.crumbs.overflow,true,label)
+      assert.equal(state.crumbs.links,1,label)
+      assert.equal(state.crumbs.href,'/learn/2',label)
+      assert.equal(state.crumbs.overflow,false,label)
       assert.ok(state.reading.every(a=>a==='start'),'source inline alignment '+label)
       for(const image of state.previews){assert.ok(Math.abs(image.ratio-1.6)<.01,label);assert.equal(image.radius,'16px',label);assert.equal(image.filter,'saturate(0.75)',label);assert.ok(image.src.startsWith('https://images.unsplash.com/'),label)}
       if(process.env.P2_SHOTS&&width!==320){fs.mkdirSync(process.env.P2_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.P2_SHOTS,`after-editorial-${width}-${theme}.png`),fullPage:true})}
     }
     await page.setViewportSize({width:320,height:900})
-    const nav=page.locator('.MuiBreadcrumbs-root')
+    const nav=page.locator('[data-site-breadcrumbs]')
     await nav.locator('a').last().focus()
-    assert.ok(await nav.evaluate(e=>Math.abs(e.scrollLeft)>0),'breadcrumb links scroll into view on keyboard focus')
+    assert.ok(await nav.locator('a').evaluate(e=>e===document.activeElement),'parent link receives keyboard focus')
+    assert.ok(await nav.evaluate(e=>e.scrollWidth<=e.clientWidth),'long parent label wraps without scrolling')
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
 })

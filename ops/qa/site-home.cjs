@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const {chromium} = require('/srv/ops/qa/node_modules/playwright')
 const {chromiumLaunchOptions} = require('/srv/ops/qa/browser-launch.cjs')
-const {headerFailures} = require('/srv/ops/qa/site-shell.cjs')
+const {headerFailures} = require('./site-shell.cjs')
 const {allowRequest, imageFailures} = require('./site-home-policy.cjs')
 const base = process.env.BASE_URL || 'https://course-hub-private-preview.onrender.com'
 const out = process.env.OUT_DIR
@@ -16,7 +16,8 @@ async function state(page) {
     const rect = n => n?.getBoundingClientRect() || {x: 0, y: 0, width: 0, height: 0}
     const hr = rect(h), cr = rect(c), lr = rect(logo)
     return {headers: document.querySelectorAll('[data-site-header]').length, footers: document.querySelectorAll('[data-site-footer]').length,
-      breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] [aria-current="page"]')?.textContent),
+      breadcrumbs: document.querySelectorAll('[data-site-breadcrumbs]').length, expectedBreadcrumbs: location.pathname === '/' ? 0 : 1,
+      currentBreadcrumb: Boolean(document.querySelector('[data-site-breadcrumbs] a')?.textContent),
       logoHref: logo?.getAttribute('href'), logoX: lr.x, logoY: lr.y, containerX: cr.x, containerWidth: cr.width, headerHeight: hr.height,
       overflow: document.documentElement.scrollWidth > innerWidth, controlsOutside: false, duplicateCourses: false,
       mast: Boolean(document.querySelector('header.mast')), innerMenu: Boolean(document.querySelector('main > nav[aria-label="ניווט ראשי"]'))}
