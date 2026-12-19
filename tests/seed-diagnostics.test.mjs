@@ -47,7 +47,13 @@ function run(t, failure) {
   return result
 }
 
-test('unsafe runtime capabilities use a typed error while preserving the rejection', async () => {
+test('unsafe runtime capabilities use a typed error while preserving the rejection', async t => {
+  const previous = process.env.ENFORCE_RESTRICTED_DB_ROLE
+  t.after(() => {
+    if (previous === undefined) delete process.env.ENFORCE_RESTRICTED_DB_ROLE
+    else process.env.ENFORCE_RESTRICTED_DB_ROLE = previous
+  })
+  process.env.ENFORCE_RESTRICTED_DB_ROLE = 'true'
   for (const rows of [[], [{owns_functions:true}], [{ddl:true}], [{missing_guards:true}]]) {
     await assert.rejects(assertRestrictedRuntime({query:async()=>({rows})}), error =>
       error instanceof UnsafeCmsRuntimeError && /Unsafe CMS runtime database capability/.test(error.message))

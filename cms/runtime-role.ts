@@ -7,8 +7,8 @@ export class UnsafeCmsRuntimeError extends Error {
   }
 }
 
-/** Migrations must run separately as the owner. Never repair deployment grants at
- * application startup: an unsafe runtime connection fails closed. */
+/** Never repair deployment grants at startup. Managed owner roles warn by default;
+ * ENFORCE_RESTRICTED_DB_ROLE=true requires a separate restricted runtime role. */
 export async function assertRestrictedRuntime(pool: Pick<Pool, 'query'>) {
   const result = await pool.query(`
     WITH reachable AS (SELECT oid,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE pg_has_role(current_user,oid,'MEMBER'))
@@ -27,5 +27,9 @@ export async function assertRestrictedRuntime(pool: Pick<Pool, 'query'>) {
        ('site_articles','site_pages','site_menus','site_systems','site_journeys','courses','lessons','media','site_article_media')
        AND (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid=c.oid AND t.tgname IN ('cms_retained_truncate','cms_retained_delete','cms_retained_write','cms_audit_event') AND t.tgenabled IN ('O','A')) <> 4) AS missing_guards
   `)
-  if (!result.rows[0] || Object.values(result.rows[0]).some(Boolean)) throw new UnsafeCmsRuntimeError()
+  if (!result.rows[0]) throw new UnsafeCmsRuntimeError()
+  if (Object.values(result.rows[0]).some(Boolean)) {
+    if (process.env.ENFORCE_RESTRICTED_DB_ROLE === 'true') throw new UnsafeCmsRuntimeError()
+    console.warn('[cms-runtime] WARNING: managed owner or privileged database capabilities detected; continuing startup because ENFORCE_RESTRICTED_DB_ROLE is not "true". App/Payload no-hard-delete and retained-archive enforcement remain active. Use a restricted runtime role and ENFORCE_RESTRICTED_DB_ROLE=true for strict database-role enforcement.')
+  }
 }

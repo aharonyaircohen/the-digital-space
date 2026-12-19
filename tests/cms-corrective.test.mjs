@@ -41,7 +41,13 @@ test('unchanged JSON draft reference is checked on publication',async()=>{
  await assert.rejects(lifecycleChange('site-articles')({operation:'update',data:{_status:'published'},originalDoc:{id:1,_status:'draft',assets:{'./x.png':9}},req}),/Archived media/)
  assert.equal(lookups,2)
 })
-test('runtime preflight rejects every unsafe capability and missing evidence',async()=>{
+test('runtime preflight rejects every unsafe capability and missing evidence',async t=>{
+  const previous = process.env.ENFORCE_RESTRICTED_DB_ROLE
+  t.after(() => {
+    if (previous === undefined) delete process.env.ENFORCE_RESTRICTED_DB_ROLE
+    else process.env.ENFORCE_RESTRICTED_DB_ROLE = previous
+  })
+  process.env.ENFORCE_RESTRICTED_DB_ROLE = 'true'
  for(const field of ['elevated','owns_or_truncates','owns_functions','ddl','audit_write','byte_write','missing_guards']) await assert.rejects(assertRestrictedRuntime({query:async()=>({rows:[{[field]:true}]})}),/Unsafe CMS/)
  await assertRestrictedRuntime({query:async()=>({rows:[{elevated:false,ddl:false}]})})
 })

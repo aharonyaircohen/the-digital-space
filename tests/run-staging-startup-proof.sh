@@ -7,6 +7,7 @@ set -euo pipefail
 [[ $(id -u) != 0 ]] || { echo 'Disposable PostgreSQL requires an unprivileged user' >&2; exit 2; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export PROOF_REPO="$PWD"
+export ENFORCE_RESTRICTED_DB_ROLE=true
 node --input-type=module -e '
 import assert from "node:assert/strict";import {lookup} from "node:dns/promises";
 assert.equal((await lookup("dpg-bootstrapproof-a")).address,"127.0.0.1");'
@@ -71,13 +72,17 @@ cat > "$fixture/node_modules/.bin/next" <<'SH'
 exec node --input-type=module -e '
 import assert from "node:assert/strict";import http from "node:http";
 assert.equal(process.env.MIGRATION_DATABASE_URL,undefined,"owner secret must not reach listener");
-assert.equal(new URL(process.env.DATABASE_URL).username,"cms_runtime");
+assert.equal(new URL(process.env.DATABASE_URL).username,process.env.PROOF_RUNTIME_ROLE || "cms_runtime");
 http.createServer((req,res)=>{res.end("BOOTSTRAP_HTTP_READY")}).listen(Number(process.env.PORT),"127.0.0.1");'
 SH
 chmod 755 "$fixture/node_modules/.bin/tsx" "$fixture/node_modules/.bin/next"
 cd "$fixture"
 export PORT=8965
-for run in 1 2; do
+for run in 1 2 owner; do
+  if [[ "$run" == owner ]]; then
+    export DATABASE_URL="$MIGRATION_DATABASE_URL" PROOF_RUNTIME_ROLE=cms_owner
+    unset MIGRATION_DATABASE_URL ENFORCE_RESTRICTED_DB_ROLE
+  fi
   bash staging/start-render.sh > "$scratch/startup-$run.log" 2>&1 &
   app_pid=$!
   ready=0
@@ -91,7 +96,12 @@ for run in 1 2; do
   done
   cat "$scratch/startup-$run.log"
   [[ "$ready" == 1 ]] || exit 1
-  echo "PASS actual staging startup run $run -> migrations -> restricted seed/onInit -> bootstrap -> isolated HTTP listener"
+  if [[ "$run" == owner ]]; then
+    grep -F '[cms-runtime] WARNING: managed owner or privileged database capabilities detected; continuing startup' "$scratch/startup-$run.log"
+    echo 'PASS default managed-owner fallback -> real seed/onInit -> bootstrap -> isolated HTTP listener'
+  else
+    echo "PASS actual strict staging startup run $run -> migrations -> restricted seed/onInit -> bootstrap -> isolated HTTP listener"
+  fi
   kill "$app_pid"; wait "$app_pid" || true
   app_pid=
   # The first run made real migrated fixtures. Retain one archived seed key and
