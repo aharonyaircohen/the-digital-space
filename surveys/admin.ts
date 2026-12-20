@@ -1,3 +1,4 @@
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import {sql} from 'drizzle-orm'
 import type {NodePgDatabase} from 'drizzle-orm/node-postgres'
 import {APIError, type Access, type CollectionBeforeChangeHook, type CollectionBeforeValidateHook, type CollectionAfterChangeHook, type CollectionAfterReadHook, type PayloadRequest} from 'payload'
@@ -13,6 +14,7 @@ export const surveyAdmin: Access = async ({req}) => {
 // Hooks must use the lifted Payload transaction. A second pool connection would
 // deadlock against the assignment trigger and could commit an orphan audit.
 async function executor(req: PayloadRequest) {
+      requireSurveyWritesOpen()
   const id = await req.transactionID
   const db = id ? req.payload.db.sessions?.[id]?.db as NodePgDatabase | undefined : undefined
   if (!db) throw new APIError('Survey authoring requires a transaction', 503)

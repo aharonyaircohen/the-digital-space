@@ -1,4 +1,5 @@
 import {offeringFields} from '../offering/model'
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import {surveyPlacementField} from '../surveys/model'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent} from '../cms/lifecycle.ts'
@@ -212,6 +213,7 @@ export const Courses: CollectionConfig = {
   ],
   hooks: {
     beforeChange: [async ({data, originalDoc, operation, req}) => {
+      requireSurveyWritesOpen()
       if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
       const fail = () => new APIError('לפני הפרסום יש לשמור טיוטה ולהוסיף לפחות שיעור מפורסם אחד עם תוכן תקין.', 400, null, true)

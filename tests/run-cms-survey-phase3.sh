@@ -10,7 +10,7 @@ umask 077
 mkdir -p "$TMPDIR"
 scratch=$(mktemp -d "$TMPDIR/proof.XXXXXX")
 "$PG_BIN/initdb" -D "$scratch/db" --encoding UTF8 --locale C.UTF-8 --username cms_phase2 --auth trust --no-instructions > "$scratch/init.log" 2>&1
-"$PG_BIN/postgres" -D "$scratch/db" -p 55473 -h 127.0.0.1 -c unix_socket_directories= -c jit=off > "$scratch/postgres.log" 2>&1 &
+"$PG_BIN/postgres" -D "$scratch/db" -p 55473 -h 127.0.0.1 -c unix_socket_directories= -c jit=off -c fsync=off -c synchronous_commit=off > "$scratch/postgres.log" 2>&1 &
 proof_pid=$!
 cleanup() { kill "$proof_pid" 2>/dev/null || true; wait "$proof_pid" 2>/dev/null || true; }
 trap cleanup EXIT
@@ -31,3 +31,8 @@ export NEXT_TELEMETRY_DISABLED=1
 node node_modules/payload/bin.js run tests/cms-survey-phase3-runtime.ts
 node node_modules/payload/bin.js run tests/cms-survey-phase3-restart.ts
 node node_modules/payload/bin.js run tests/cms-survey-phase3-restart.ts
+# Same owned cluster, isolated database with the exact database-name guard.
+# Runtime URL remains loopback; the test's supplied staging gate cannot connect externally.
+"$PG_BIN/createdb" -h 127.0.0.1 -p 55473 -U cms_phase2 course_hub_private_preview_db
+DATABASE_URL=postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db \
+  node node_modules/payload/bin.js run tests/cms-survey-reconciliation.integration.ts
