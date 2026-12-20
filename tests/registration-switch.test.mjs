@@ -51,7 +51,7 @@ test('landing body reads the switch at render with request-time CMS and literal 
   assert.ok(page.includes('isRegistrationOpen') && page.includes("from '../../../../landing/site'"))
   const componentStart = page.indexOf('export function JourneyBody(')
   assert.ok(componentStart !== -1)
-  const callIndex = page.indexOf('const registrationOpen = isRegistrationOpen()')
+  const callIndex = page.indexOf("const registrationOpen = offering ? offering.state==='open' && checkoutActive : isRegistrationOpen() && checkoutActive")
   assert.ok(callIndex > componentStart, 'the switch must be read inside the render function')
   assert.equal(page.split('isRegistrationOpen()').length - 1, 1, 'no module-level env read')
   assert.ok(page.includes("export const dynamic = 'force-dynamic'"))
@@ -157,6 +157,7 @@ export function isScreeningEnabled() { return false }
 import {consentPath, isRegistrationOpen} from '${siteUrl}'
 import {isScreeningEnabled, screeningPath} from '${screeningConfigUrl}'
 export const legacyCheckoutIsActive = async () => true
+export const legacyOffering = async () => null
 export const calls = []
 export function getPayload() { calls.push('getPayload'); throw new Error('unexpected DB access') }
 export const config = {}
@@ -232,7 +233,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   }
 
   const load = async (path, replacements) => {
-    let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

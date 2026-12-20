@@ -1,3 +1,4 @@
+import {offeringFields} from '../offering/model'
 import {surveyPlacementField} from '../surveys/model'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent} from '../cms/lifecycle.ts'
@@ -185,6 +186,7 @@ export const Courses: CollectionConfig = {
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
     ...catalogFields,
+    ...offeringFields,
     {name: 'courseOverview', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
     {name: 'title', type: 'text', label: 'כותרת', required: true},

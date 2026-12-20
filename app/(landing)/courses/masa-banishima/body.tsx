@@ -1,19 +1,21 @@
+import type {resolveCourseOffering} from '../../../../offering/domain'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
 import {LandingNav} from './_components/LandingNav'
 import {LandingExperience} from './_components/experience'
-import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
+import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced as legacyCourseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
 
 import type {ReactNode} from 'react'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy, overview, checkoutActive = true}: {copy: JourneyCopy; overview?: ReactNode; checkoutActive?: boolean}) {
+export function JourneyBody({copy, overview, checkoutActive = true,offering}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; checkoutActive?: boolean}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
-  const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible()
+  const courseDatesAnnounced = offering ? offering.datesAnnounced : legacyCourseDatesAnnounced
+  const showIntroEvening = offering ? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible()
   // Evaluated at render (build and ISR), never cached in a module-level constant.
-  const registrationOpen = isRegistrationOpen() && checkoutActive
-  const screeningEnabled = isScreeningEnabled()
+  const registrationOpen = offering ? offering.state==='open' && checkoutActive : isRegistrationOpen() && checkoutActive
+  const screeningEnabled = offering ? offering.screeningRequired : isScreeningEnabled()
   // One published CMS explanation serves the FAQ and both signup decisions.
   const registrationSummary = registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
   return <>

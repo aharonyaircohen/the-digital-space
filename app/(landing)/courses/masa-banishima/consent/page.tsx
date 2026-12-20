@@ -1,3 +1,5 @@
+import GenericConsent from '../../[slug]/consent/page'
+import {legacyOffering} from '../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 /* eslint-disable @next/next/no-img-element */
 import {headers} from 'next/headers'
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
 }
 
 export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
+  if(await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})
   const {error} = await searchParams
   // Read on every request; awaiting searchParams keeps this route dynamic.
   if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {

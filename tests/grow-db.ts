@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import { getPayload } from 'payload'
 import config from '../payload.config'
@@ -18,7 +19,7 @@ try {
   process.env.GROW_USER_ID = 'synthetic-user'
   const {approval} = readGrowConfig()
   const token = newGrowToken()
-  const course = await payload.create({collection:'courses',data:{title:'Grow proof',format:'video',state:'draft',growExpectedSum:5}})
+  const course = await legacyOfferingFixture({title:'Grow proof',growExpectedSum:5,growPageId:'fixture-page'})
   const lesson = await payload.create({collection:'lessons',data:{course:course.id,title:'Grow proof lesson',position:1,state:'published',
     youtubeUrl:'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}})
   await payload.update({collection:'courses',id:course.id,data:{state:'published'}})
