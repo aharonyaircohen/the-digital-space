@@ -45,14 +45,7 @@ for i in {1..70}; do
 done
 if [[ "${PROOF_SKIP_SMOKE:-}" != 1 ]]; then node tests/smoke.mjs; fi
 if [[ "${GROW_ENABLED:-}" == true && "${PROOF_SKIP_SMOKE:-}" != 1 ]]; then
-  if ! grep -Eq '"event":"grow_webhook_processed"' "$scratch/next.log"; then
-    echo 'Missing Grow structured receipt log' >&2
-    exit 1
-  fi
-  if grep -Eq '/api/webhooks/grow/[a-f0-9]{64}|grow-route-fixture|grow-private-fixture' "$scratch/next.log"; then
-    echo 'Grow token or fixture payload appeared in app logs' >&2
-    exit 1
-  fi
+  node tests/helpers/grow-log-proof.mjs "$scratch/next.log"
 fi
 if grep -Eq '/api/webhooks/brevo/[a-f0-9]{64}' "$scratch/next.log"; then
   echo 'Brevo fixture token appeared in app logs' >&2
