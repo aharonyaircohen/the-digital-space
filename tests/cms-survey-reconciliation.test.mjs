@@ -11,7 +11,7 @@ const allowed={APP_ENV:'staging',RENDER:'true',RENDER_SERVICE_ID:stagingIdentity
   RENDER_EXTERNAL_HOSTNAME:stagingIdentity.hostname,
   DATABASE_URL:`postgres://fixture:fixture@${stagingIdentity.databaseHost}/${stagingIdentity.database}`,
   EMAIL_SENDING_ENABLED:'false',CMS_SURVEY_QA_FIXTURE_ENABLED:'true',CMS_SURVEY_QA_LEARNER_ID:'6',
-  CMS_SURVEY_QA_RECONCILE_ENABLED:'true',RENDER_GIT_COMMIT:'a'.repeat(40),CMS_SURVEY_OPERATIONS_DEPLOY_ID:'dep-fixture',CMS_SURVEY_OPERATIONS_HOLD_ID:'fixture-hold-123456'}
+  CMS_SURVEY_QA_RECONCILE_ENABLED:'true',RENDER_GIT_COMMIT:'a'.repeat(40),CMS_SURVEY_OPERATIONS_HOLD_ID:'fixture-hold-123456'}
 const {publicKey,privateKey}=await generateKeyPair('EdDSA',{crv:'Ed25519'})
 allowed.CMS_SURVEY_OPERATIONS_PUBLIC_KEY=await exportSPKI(publicKey)
 const now=Date.now()

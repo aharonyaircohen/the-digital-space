@@ -57,7 +57,6 @@ try {
   const {publicKey,privateKey} = await generateKeyPair('EdDSA',{crv:'Ed25519'})
   process.env.CMS_SURVEY_OPERATIONS_PUBLIC_KEY = await exportSPKI(publicKey)
   process.env.RENDER_GIT_COMMIT = 'a'.repeat(40)
-  process.env.CMS_SURVEY_OPERATIONS_DEPLOY_ID = 'dep-fixture'
   process.env.CMS_SURVEY_OPERATIONS_HOLD_ID = 'fixture-hold-123456'
   const now = Date.now()
   const manifest = {version:1,purpose:'survey-staging-initial-cutover',environment:'staging',...stagingIdentity,

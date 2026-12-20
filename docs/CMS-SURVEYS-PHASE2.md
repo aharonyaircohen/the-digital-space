@@ -192,10 +192,15 @@ Operations preparation (coordinator only; writer does not deploy or invoke live)
 2. Acquire staging deployment/operator exclusivity, drain/retire old CLI/jobs,
    prohibit deploy/rollback/scale/job launches through commit or rollback. Set
    `CMS_SURVEY_OPERATIONS_HOLD_ID` to a unique 16–100 character token, and
-   `CMS_SURVEY_OPERATIONS_DEPLOY_ID` to the actual live deploy ID. Hold flag blocks
+   keep it through commit/rollback. Hold flag blocks
    both survey submit services, survey authoring/fork and course authoring.
    Set hold before collecting evidence, after any required service restart.
    Confirm RENDER_GIT_COMMIT matches the reviewed release (native Render env).
+   Render has no assumed native deployment-ID env here: deploy ID is derived by
+   the trusted collector from the single live deployment and signed. Runtime
+   directly checks service/hostname/native commit; the hold prevents deployment
+   changes. Do not configure a self-referential deployment-ID env that would
+   itself trigger a different deployment.
 3. Prepare a restricted JSON operator record with exactly `holdId`,
    `reviewedServices` (every service ID returned by paginated inventory), and
    `statement` (80–2000 characters). Statement must identify the operator/hold,

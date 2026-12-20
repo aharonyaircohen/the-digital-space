@@ -22,7 +22,7 @@ export async function verifyOperationsManifest(envelope, env = process.env) {
     || m.purpose !== 'survey-staging-initial-cutover' || m.environment !== 'staging' || m.expectedEpoch !== 0
     || Object.entries(stagingIdentity).some(([key,value]) => m[key] !== value)
     || !/^[a-f0-9]{40}$/.test(m.commit) || m.commit !== env.RENDER_GIT_COMMIT
-    || !/^dep-[a-z0-9]+$/.test(m.deploy) || m.deploy !== env.CMS_SURVEY_OPERATIONS_DEPLOY_ID
+    || !/^dep-[a-z0-9]+$/.test(m.deploy)
     || m.service !== env.RENDER_SERVICE_ID || m.hostname !== env.RENDER_EXTERNAL_HOSTNAME
     || m.holdId !== env.CMS_SURVEY_OPERATIONS_HOLD_ID
     || !/^[a-zA-Z0-9_-]{16,100}$/.test(m.operationId) || !/^[a-zA-Z0-9_-]{16,100}$/.test(m.holdId)
