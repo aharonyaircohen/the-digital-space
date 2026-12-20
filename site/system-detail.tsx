@@ -1,4 +1,5 @@
 import {Fragment} from 'react'
+import {componentIcon} from './system-component-icons'
 import {inlineParts, systemViewModel, type ManualBlock, type SystemComponent} from '../content/manual-system'
 import {PageHeading} from '../app/(learner)/_components/portal-frame'
 import {ComponentChecklist, ComponentMedia} from './system-detail-controls'
@@ -7,7 +8,7 @@ export function SystemInline({text}: {text: string}) {
   return inlineParts(text).map((part, i) => part.href
     ? <a key={i} href={part.href}>{part.text}</a>
     : <Fragment key={i}>{part.text.split(/([A-Za-z0-9][A-Za-z0-9 .:()×-]*(?:[A-Za-z0-9)]))/g).map((span, j) =>
-      /^[A-Za-z0-9]/.test(span) ? <bdi key={j}>{span}</bdi> : span)}</Fragment>)
+      /^[A-Za-z0-9]/.test(span) ? <bdi key={j} dir="ltr">{span}</bdi> : span)}</Fragment>)
 }
 
 function GenericBlocks({blocks, title}: {blocks: ManualBlock[]; title: string}) {
@@ -31,11 +32,16 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
 }) {
   const model = systemViewModel(article)
   if (model.kind === 'generic') return <article className="system-detail"><GenericBlocks blocks={model.blocks} title={title} /></article>
+  const isDemo = slug === 'manual-ro-vortex'
   return <article className="system-detail" data-system-slug={slug}>
     <div className="system-hero">
+      <div className="system-badges">
       {model.title.startsWith('מערכת ידנית:') && <span className="system-type">מערכת ידנית</span>}
+      {isDemo && <span className="system-type" data-demo-disclaimer>מערכת הדגמה</span>}
+      </div>
       <PageHeading title={model.title} />
       <p className="system-intro"><SystemInline text={model.intro} /></p>
+      {isDemo && <DemoDisclaimer />}
     </div>
     <dl className="system-summary" data-derived-summary>
       <div><dt>{model.componentsHeading}</dt><dd>{model.components.length}</dd></div>
@@ -62,9 +68,13 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
     </section>
     <aside className="system-note" data-source-section>
       <span className="system-info" aria-hidden="true">ⓘ</span>
-      <div><strong>{model.note.heading}</strong><p><SystemInline text={model.note.text} /></p></div>
+      <div><strong>{model.note.heading}</strong><p><SystemInline text={model.note.text} /></p>{isDemo && <DemoDisclaimer />}</div>
     </aside>
   </article>
+}
+
+function DemoDisclaimer() {
+  return <p className="system-demo-disclaimer" data-demo-disclaimer>כהדגמה של רעיון ולא כמוצר מאושר</p>
 }
 
 function ComponentCard({component, index, image, storageKey, checklist}: {
@@ -75,7 +85,7 @@ function ComponentCard({component, index, image, storageKey, checklist}: {
   const description = component.description.slice(punctuation.length)
   return <li className="system-component">
     <div className="system-component-top"><span className="system-component-number" aria-hidden="true">{index + 1}</span>
-      <ComponentMedia image={image} />
+      <ComponentMedia image={image ?? component.image} icon={componentIcon(component.name)} />
       {checklist && <ComponentChecklist storageKey={storageKey} labelledBy={headingId} />}
     </div>
     <h3><a id={headingId} href={component.href}>{component.name}</a>{punctuation}</h3>

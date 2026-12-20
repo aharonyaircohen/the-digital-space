@@ -48,10 +48,11 @@ async function fixtureServer() {
       if(!/^[a-zA-Z0-9._-]+\.woff2$/.test(name)){res.writeHead(404);return res.end()}
       res.setHeader('content-type','font/woff2');return res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima/fonts',name)))
     }
+    if(pathname==='/verified.svg'){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="blue"/></svg>')}
     if(pathname==='/missing.png'){res.writeHead(404);return res.end()}
     const isGeneric = pathname==='/systems/generic-fixture'
     const props = {article:isGeneric?generic:pathname==='/systems/revision-fixture'?article+'\n':article,slug:pathname==='/systems/revision-fixture'?'manual-ro-vortex':pathname.split('/').pop(),title:'Future system',
-      ...(pathname==='/systems/media-fixture'?{images:{[firstId]:'/missing.png'}}:{})}
+      ...(pathname==='/systems/media-fixture'?{images:{[firstId]:'/missing.png'}}:pathname==='/systems/valid-media-fixture'?{images:{[firstId]:'/verified.svg'}}:{})}
     const html = renderToString(await PortalFrame({variant:'system-detail',children:React.createElement('div',{id:'fixture'},React.createElement(SystemDetail,props))}))
     res.setHeader('content-type','text/html; charset=utf-8');res.setHeader('x-build-sha',buildSHA)
     res.end(`<!doctype html><html lang="he" dir="rtl" data-${new URL(req.url,'http://fixture').searchParams.get('theme')==='light'?'light':'dark'}><head><style>${read('app/tokens.css')}\n${read('site/system-detail.css')}\nbody{margin:0;background:var(--night);color:var(--on-night)}</style></head><body>${html}<script>window.__props=${JSON.stringify(props).replaceAll('<','\\u003c')}</script><script src="/client.js"></script></body></html>`)
@@ -94,12 +95,22 @@ async function main(){
         assert.equal(resolvedTheme,theme,'explicit theme resolved')
         assert.equal(await page.locator('.system-detail h1').count(),1)
         assert.equal(await page.locator('.system-component').count(),7)
+        assert.equal(await page.locator('.system-badges .system-type').count(),2)
+        for(const area of ['.system-hero','.system-note']) assert.equal(await page.locator(`${area} p[data-demo-disclaimer]`).textContent(),'כהדגמה של רעיון ולא כמוצר מאושר')
+        assert.deepEqual(await page.locator('.system-media svg').evaluateAll(nodes=>nodes.map(n=>n.dataset.componentIcon)),['vessel','stirrer','tubing','generator','diffuser','gasket','charging'])
+        assert.equal(await page.locator('.system-media svg path').evaluateAll(nodes=>new Set(nodes.map(n=>n.getAttribute('d'))).size),7)
+        for(const spec of ['A 14mm (XY-1020)','ID 10mm x OD 12mm','Plug Type: White EU']) {
+          const isolated=page.locator('.system-specs bdi').filter({hasText:spec})
+          assert.equal(await isolated.count(),1)
+          assert.equal(await isolated.getAttribute('dir'),'ltr')
+          assert.equal(await isolated.evaluate(el=>getComputedStyle(el).direction),'ltr')
+        }
         assert.equal(await page.locator('.system-steps > li').count(),4)
         assert.equal(await page.locator('.system-note h2').count(),0)
         assert.equal(await page.locator('.system-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?2:1)
         const text=await page.locator('.system-detail').evaluate(el=>{
           const clone=el.cloneNode(true)
-          clone.querySelectorAll('[data-derived-summary],.system-type,[aria-hidden="true"],label,style').forEach(n=>n.remove())
+          clone.querySelectorAll('[data-derived-summary],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
           return clone.textContent
         })
         assert.equal(text,expectedText(article),'exact complete source prose once, excluding derived summary')
@@ -142,15 +153,17 @@ async function main(){
     }
     if(!remote) {
       // Failed media, malformed storage, blocked/quota storage, generic source and no JS.
-      for(const mode of ['broken-image','malformed-storage','blocked-storage','quota-storage','generic','no-js']) {
+      for(const mode of ['valid-image','broken-image','malformed-storage','blocked-storage','quota-storage','generic','no-js']) {
         const context=await browser.newContext({viewport:{width:390,height:844},javaScriptEnabled:mode!=='no-js'})
         if(mode==='blocked-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>{throw new Error('blocked')};Storage.prototype.setItem=()=>{throw new Error('blocked')}})
         if(mode==='quota-storage') await context.addInitScript(()=>{Storage.prototype.setItem=()=>{throw new Error('quota')}})
         if(mode==='malformed-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>'{"corrupt":true}'})
         const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
-        const route=mode==='broken-image'?'media-fixture':mode==='generic'?'generic-fixture':'manual-ro-vortex'
+        const route=mode==='valid-image'?'valid-media-fixture':mode==='broken-image'?'media-fixture':mode==='generic'?'generic-fixture':'manual-ro-vortex'
         await page.goto(`${base}/systems/${route}?theme=light`,{waitUntil:'networkidle'})
-        if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7)}
+        if(mode==='valid-image'){assert.equal(await page.locator('.system-media img').count(),1);assert.equal(await page.locator('.system-media img').evaluate(el=>el.complete&&el.naturalWidth>0),true);assert.equal(await page.locator('.system-media svg').count(),6)}
+        if(['valid-image','broken-image','generic'].includes(mode)) assert.equal(await page.locator('[data-demo-disclaimer]').count(),0)
+        if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7);assert.equal(await page.locator('.system-media svg').first().getAttribute('data-component-icon'),'vessel')}
         if(mode.includes('storage')){const box=page.locator('.system-check input').first();assert.equal(await box.isChecked(),false);await box.check();assert.equal(await box.isChecked(),true)}
         if(mode==='generic'){assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
         if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),9)}

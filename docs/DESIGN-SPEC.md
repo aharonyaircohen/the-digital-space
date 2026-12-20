@@ -323,7 +323,7 @@ Components are a native ordered list, one column below 900px and two at desktop;
 the unmatched last entry remains one column. Card headings contain the original
 product link, with a separate native checklist control labelled by that link's
 unchanged name. Model/order spans retain punctuation and residual text in static,
-wrapping highlighted surfaces; mixed numeric/Latin spans use `bdi`. Prerequisite
+wrapping highlighted surfaces; mixed numeric/Latin spans use explicit `bdi dir="ltr"`. Prerequisite
 recommendations keep their complete qualifications next to their original links.
 The assembly remains a native ordered list with a vertical decorative connector
 and redundant hidden numerals. The final note is a small muted label/callout, not h2.
@@ -332,8 +332,10 @@ No current guide has verified component images. The optional presentation-only
 `images` map is keyed by stable component identity, accepts explicit local paths or
 credential-free HTTPS, and requires independently verified provenance. Adjacent
 names supply identity, so images have empty alt. Missing, invalid and failed images,
-including failures completed before hydration, use the same compact decorative
-technical SVG. Do not infer or scrape product images or reuse contextual photos.
+including failures completed before hydration, use compact decorative technical SVGs selected by component name, never position.
+The seven current silhouettes depict the vessel, magnetic stirrer, tubing, hydrogen
+generator, hydrogen diffuser, silicone gasket and charging station. Unknown names
+use a neutral technical fallback; real images take precedence. Do not infer or scrape product images or reuse contextual photos.
 
 Optional checklist state is a small client island: deterministic unchecked SSR,
 read after mount, no default write, native semantics, no new state wording, no
@@ -349,3 +351,9 @@ reload, storage failures, generic/no-JS rendering and cached image failure. Set
 `SYSTEM_DETAIL_SHOTS` outside the checkout for the four primary screenshots.
 `SYSTEM_DETAIL_BASE_URL` switches to read-only staging route acceptance; a local
 fixture pass does not establish staging availability or independent visual approval.
+
+The `manual-ro-vortex` demo adds the approved `מערכת הדגמה` hero badge alongside
+`מערכת ידנית` and the exact approved line `כהדגמה של רעיון ולא כמוצר מאושר` in
+both hero intro and bottom note. These additions carry `data-demo-disclaimer`
+and are excluded from source-prose fidelity checks. Other slugs are not inferred
+to be demos. The canonical source content and specifications remain unchanged.
