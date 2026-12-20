@@ -300,3 +300,52 @@ real home renderer and breadcrumb components against inert local data. Set
 390/1280 light/dark RTL, plus 768px card layout, headline/context preservation,
 compact metadata, 44px targets, keyboard focus and the Articles back-link click.
 These fixtures supplement independent visual review; they do not prove live CMS availability.
+
+### Structured system detail
+
+`/systems/[slug]` uses the named `PortalFrame variant="system-detail"` wide frame,
+without changing global containers. The existing shell owns the single nearest
+`/systems` parent link, including when Systems is absent from the primary menu.
+The editorial hero uses `--fs-h1`, the verbatim source intro and the approved
+`מערכת ידנית` badge when that exact phrase prefixes the source title. No image or
+marketing-height hero is implied. Derived summary cells reuse source headings and
+list-entry counts (not physical quantities).
+
+`content/manual-system.ts` owns pure, conservative structure recognition. Only an
+unambiguous title/intro/prerequisite/components/assembly/note sequence specializes;
+unknown, extra, missing, duplicate or reordered blocks render in source order using
+the generic variant. Original inline text, punctuation and hrefs remain represented
+exactly once in the body. Derived summary/badge repetitions are excluded from that
+body-fidelity invariant. Source Markdown and CMS schema remain unchanged.
+
+Use token surfaces, 24px insets/gaps, 32px mobile and 48px desktop section separation.
+Components are a native ordered list, one column below 900px and two at desktop;
+the unmatched last entry remains one column. Card headings contain the original
+product link, with a separate native checklist control labelled by that link's
+unchanged name. Model/order spans retain punctuation and residual text in static,
+wrapping highlighted surfaces; mixed numeric/Latin spans use `bdi`. Prerequisite
+recommendations keep their complete qualifications next to their original links.
+The assembly remains a native ordered list with a vertical decorative connector
+and redundant hidden numerals. The final note is a small muted label/callout, not h2.
+
+No current guide has verified component images. The optional presentation-only
+`images` map is keyed by stable component identity, accepts explicit local paths or
+credential-free HTTPS, and requires independently verified provenance. Adjacent
+names supply identity, so images have empty alt. Missing, invalid and failed images,
+including failures completed before hydration, use the same compact decorative
+technical SVG. Do not infer or scrape product images or reuse contextual photos.
+
+Optional checklist state is a small client island: deterministic unchecked SSR,
+read after mount, no default write, native semantics, no new state wording, no
+backend/network write and no content strike-through. Keys include a version, slug,
+content revision, entry index and stable component identity; only the exact stored
+value `1` enables a check. Malformed/unavailable/quota-failing storage leaves usable
+in-memory controls. Storage is personal convenience state, never an order record.
+
+`ops/qa/system-detail.cjs` renders and hydrates the actual production presentation
+with the canonical content and local fonts, checks 390/1280 light/dark RTL plus
+320/768 stress widths, exact prose/links, grid/stepper geometry, keyboard checklist
+reload, storage failures, generic/no-JS rendering and cached image failure. Set
+`SYSTEM_DETAIL_SHOTS` outside the checkout for the four primary screenshots.
+`SYSTEM_DETAIL_BASE_URL` switches to read-only staging route acceptance; a local
+fixture pass does not establish staging availability or independent visual approval.
