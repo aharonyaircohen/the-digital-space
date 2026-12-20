@@ -32,6 +32,7 @@ done
 export DATABASE_URL="postgres://course_dev:$PGPASSWORD@127.0.0.1:$port/course_hub"
 export PAYLOAD_SECRET="$(openssl rand -hex 32)" PROOF_ADMIN_PASSWORD="$(openssl rand -hex 20)"
 export PAYLOAD_MEDIA_DIR="$scratch/media"
+export EMAIL_SENDING_ENABLED=false
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_PROOF_DIST=".next-proof/$app_port"
 ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$app_port" --webpack > "$scratch/next.log" 2>&1 &
@@ -44,14 +45,7 @@ for i in {1..70}; do
 done
 if [[ "${PROOF_SKIP_SMOKE:-}" != 1 ]]; then node tests/smoke.mjs; fi
 if [[ "${GROW_ENABLED:-}" == true && "${PROOF_SKIP_SMOKE:-}" != 1 ]]; then
-  if ! grep -Eq '"event":"grow_webhook_processed"' "$scratch/next.log"; then
-    echo 'Missing Grow structured receipt log' >&2
-    exit 1
-  fi
-  if grep -Eq '/api/webhooks/grow/[a-f0-9]{64}|grow-route-fixture|grow-private-fixture' "$scratch/next.log"; then
-    echo 'Grow token or fixture payload appeared in app logs' >&2
-    exit 1
-  fi
+  node tests/helpers/grow-log-proof.mjs "$scratch/next.log"
 fi
 if grep -Eq '/api/webhooks/brevo/[a-f0-9]{64}' "$scratch/next.log"; then
   echo 'Brevo fixture token appeared in app logs' >&2

@@ -67,6 +67,7 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'offering-policies': OfferingPolicy;
     'site-articles': SiteArticle;
     'site-article-media': SiteArticleMedia;
     'site-pages': SitePage;
@@ -101,6 +102,7 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'offering-policies': OfferingPoliciesSelect<false> | OfferingPoliciesSelect<true>;
     'site-articles': SiteArticlesSelect<false> | SiteArticlesSelect<true>;
     'site-article-media': SiteArticleMediaSelect<false> | SiteArticleMediaSelect<true>;
     'site-pages': SitePagesSelect<false> | SitePagesSelect<true>;
@@ -166,6 +168,28 @@ export interface UserAuthOperations {
     email: string;
     password: string;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "offering-policies".
+ */
+export interface OfferingPolicy {
+  id: number;
+  key: string;
+  kind: 'consent' | 'screening';
+  snapshot:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  approvalReference: string;
+  approvedBy?: string | null;
+  publishedAt?: string | null;
+  createdAt?: string | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -432,6 +456,65 @@ export interface Course {
     statusLabel?: string | null;
     buttonLabel?: string | null;
     imageCredit?: string | null;
+  };
+  commerce?: {
+    priceMinor?: number | null;
+    currency?: 'ILS' | null;
+    growPageUrl?: string | null;
+    growPageId?: string | null;
+    revision?: number | null;
+    registrationMode?: ('closed' | 'interest' | 'open' | 'scheduled') | null;
+    opensAt?: string | null;
+    closesAt?: string | null;
+    verificationPolicy?: ('legacyGrandfathered' | 'intentRequired') | null;
+    intentRequiredAt?: string | null;
+    reconciled?: boolean | null;
+  };
+  schedule?: {
+    datesAnnounced?: boolean | null;
+    startsAt?: string | null;
+    endsAt?: string | null;
+    introEveningAt?: string | null;
+    introEveningCutoff?: string | null;
+    timeZone?: string | null;
+  };
+  landing?: {
+    enabled?: boolean | null;
+    published?: boolean | null;
+    template?: ('generic' | 'legacyJourney') | null;
+    heroTitle?: string | null;
+    lead?: string | null;
+    sections?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    faqs?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    hero?: (number | null) | SiteArticleMedia;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
+    shareImage?: (number | null) | SiteArticleMedia;
+    /**
+     * Published approved revision key; evidence is immutable.
+     */
+    consentRevision?: string | null;
+    /**
+     * Published approved screening policy key, independent of learner surveys.
+     */
+    screeningPolicy?: string | null;
+    whatsAppUrl?: string | null;
   };
   title: string;
   slug?: string | null;
@@ -726,8 +809,15 @@ export interface Payment {
     | 'failed'
     | 'refunded_access_kept'
     | 'refunded_access_revoked';
+  verificationVersion?: string | null;
+  evaluatedPriceMinor?: number | null;
   reviewReason?:
     | (
+        | 'missing_reference'
+        | 'course_mismatch'
+        | 'intent_expired'
+        | 'evidence_missing'
+        | 'intent_already_used'
         | 'missing_email'
         | 'unknown_course'
         | 'sum_mismatch'
@@ -1015,6 +1105,10 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'offering-policies';
+        value: number | OfferingPolicy;
+      } | null)
+    | ({
         relationTo: 'site-articles';
         value: number | SiteArticle;
       } | null)
@@ -1163,6 +1257,19 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "offering-policies_select".
+ */
+export interface OfferingPoliciesSelect<T extends boolean = true> {
+  key?: T;
+  kind?: T;
+  snapshot?: T;
+  approvalReference?: T;
+  approvedBy?: T;
+  publishedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1411,6 +1518,49 @@ export interface CoursesSelect<T extends boolean = true> {
         buttonLabel?: T;
         imageCredit?: T;
       };
+  commerce?:
+    | T
+    | {
+        priceMinor?: T;
+        currency?: T;
+        growPageUrl?: T;
+        growPageId?: T;
+        revision?: T;
+        registrationMode?: T;
+        opensAt?: T;
+        closesAt?: T;
+        verificationPolicy?: T;
+        intentRequiredAt?: T;
+        reconciled?: T;
+      };
+  schedule?:
+    | T
+    | {
+        datesAnnounced?: T;
+        startsAt?: T;
+        endsAt?: T;
+        introEveningAt?: T;
+        introEveningCutoff?: T;
+        timeZone?: T;
+      };
+  landing?:
+    | T
+    | {
+        enabled?: T;
+        published?: T;
+        template?: T;
+        heroTitle?: T;
+        lead?: T;
+        sections?: T;
+        faqs?: T;
+        hero?: T;
+        seoTitle?: T;
+        seoDescription?: T;
+        shareImage?: T;
+        consentRevision?: T;
+        screeningPolicy?: T;
+        whatsAppUrl?: T;
+      };
   title?: T;
   slug?: T;
   description?: T;
@@ -1586,6 +1736,8 @@ export interface PaymentsSelect<T extends boolean = true> {
   user?: T;
   pageId?: T;
   outcome?: T;
+  verificationVersion?: T;
+  evaluatedPriceMinor?: T;
   reviewReason?: T;
   approveStatus?: T;
   consentStatus?: T;

@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import {getPayload} from 'payload'
 import config from '../payload.config'
@@ -63,10 +64,7 @@ async function insertPaid(fields: {
 }
 
 try {
-  const course = await payload.create({
-    collection: 'courses',
-    data: {title: 'D2 consent ' + stamp, format: 'video', state: 'draft', slug: 'masa-banishima', growPageUrl: 'https://example.invalid/pay-d2', growExpectedSum: 5},
-  })
+  const course = await legacyOfferingFixture({title:'D2 consent '+stamp,slug:'masa-banishima',growPageUrl:'https://example.invalid/pay-d2',growExpectedSum:5,growPageId:'fixture-page'})
   const fields = {
     firstName: 'דנה',
     lastName: 'בדיקה',
@@ -196,7 +194,7 @@ try {
   const growLearner = `d2-grow-learner-${stamp}@example.invalid`
   const growSame = `d2-grow-same-${stamp}@example.invalid`
   const notify = (id: string, payerEmail: string, loginEmail?: string) => Buffer.from(JSON.stringify({data:{
-    transactionId: id, transactionToken: 'fixture-token', asmachta: 'd2-ref', sum: '5.00', statusCode: '2',
+    paymentLinkProcessId:'fixture-page', transactionId: id, transactionToken: 'fixture-token', asmachta: 'd2-ref', sum: '5.00', statusCode: '2',
     payerEmail, payerPhone: '050-0000000', fullName: 'לומד לדוגמה', paymentsNum: '1', allPaymentsNum: '1',
     ...(loginEmail ? {dynamicFields: [{label: 'כתובת Gmail לכניסה', value: loginEmail}]} : {}),
   }}))
