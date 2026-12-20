@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises'
+import {catalogMetadataSeed} from '../site/seed.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {decimalToMinor,resolveCourseOffering,formatOfferingDate,scheduleErrors,validGrowUrl} from '../offering/domain.ts'
@@ -64,4 +66,10 @@ test('screening pass cannot cross course/revision or outlive the accepted window
  assert.equal(readScreeningPass(token,'one','v1',secret,1001),42)
  for(const [slug,revision,time]of [['two','v1',1001],['one','v2',1001],['one','v1',1801000]])assert.equal(readScreeningPass(token,slug,revision,secret,time),null)
  assert.equal(readScreeningPass(token+'x','one','v1',secret,1001),null)
+})
+
+test('generic interest CTA reuses established catalog wording',async()=>{
+ const source=await readFile(new URL('../app/(landing)/courses/[slug]/page.tsx',import.meta.url),'utf8')
+ const label=source.match(/offering.state==='interest'\?'([^']+)'/)?.[1]
+ assert.equal(label,catalogMetadataSeed.find(course=>course.display==='comingSoon').buttonLabel)
 })

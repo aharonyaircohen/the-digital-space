@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 12
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+      EMAIL_SENDING_ENABLED: 'false'
     steps:
       - name: Check out the PR merge candidate without persisting credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

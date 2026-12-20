@@ -32,6 +32,7 @@ done
 export DATABASE_URL="postgres://course_dev:$PGPASSWORD@127.0.0.1:$port/course_hub"
 export PAYLOAD_SECRET="$(openssl rand -hex 32)" PROOF_ADMIN_PASSWORD="$(openssl rand -hex 20)"
 export PAYLOAD_MEDIA_DIR="$scratch/media"
+export EMAIL_SENDING_ENABLED=false
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_PROOF_DIST=".next-proof/$app_port"
 ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$app_port" --webpack > "$scratch/next.log" 2>&1 &
