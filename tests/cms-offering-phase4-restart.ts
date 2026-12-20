@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {growHash} from '../grow/token.ts'
 import {intakeGrow} from '../grow/intake.ts'
 import assert from 'node:assert/strict'
@@ -17,7 +17,7 @@ try {
  const {rows:columns}=await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='payments' AND column_name IN ('policy_history_id','checkout_intent_id')")
  assert.equal(columns.length,2,'schema push retains both server-only payment evidence columns')
  const course=await payload.create({collection:'courses',data:{title:'Synthetic restart fixture',slug:'synthetic-restart-'+randomUUID(),format:'document',state:'draft'}})
- const callbackToken='f'.repeat(64)
+ const callbackToken=randomBytes(32).toString('hex')
  await db.query('UPDATE courses SET grow_webhook_token_hash=$2 WHERE id=$1',[course.id,growHash(callbackToken)])
  const transactionId='restart-'+randomUUID()
  const body=Buffer.from(JSON.stringify({data:{transactionId,statusCode:'2',sum:'1',payerEmail:'restart@proof.invalid',fullName:'Synthetic restart fixture'}}))
