@@ -9,6 +9,9 @@ export function breadcrumbParent(pathname: string, links: BreadcrumbLink[]): Bre
   if (/^\/articles\/[^/]+$/.test(path)) {
     return links.find(link => link.href === '/articles') ?? {href: '/articles', label: 'מאמרים'}
   }
+  if (/^\/systems\/[^/]+$/.test(path)) {
+    return links.find(link => link.href === '/systems') ?? {href: '/systems', label: 'מערכות ומדריכים'}
+  }
   return links.filter(link => link.href !== '/' && path.startsWith(link.href + '/'))
     .sort((a, b) => b.href.length - a.href.length)[0] ?? null
 }

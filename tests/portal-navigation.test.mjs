@@ -38,8 +38,8 @@ test('browser navigation gate follows the CMS menu outside main', () => {
 })
 
 test('CMS manual body validates external links and the route reads published System data', () => {
-  const page=source('app/(learner)/systems/manual-ro-vortex/page.tsx')
-  assert.ok(page.includes("loadSiteSystem('manual-ro-vortex')"))
+  const page=source('app/(learner)/systems/[slug]/page.tsx')
+  assert.ok(page.includes("loadSiteSystem(slug)"))
   assert.doesNotMatch(page,/manual-ro-vortex\.json/)
   for(const href of ['javascript:alert(1)','data:text/html,test','http://example.invalid','https://user:password@example.invalid']) {
     assert.notEqual(validManualArticle(`[test](${href})`),true)

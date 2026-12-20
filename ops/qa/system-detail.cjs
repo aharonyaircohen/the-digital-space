@@ -1,0 +1,181 @@
+'use strict'
+// Real production presentation + hydration, canonical CMS fixture, no database.
+// SYSTEM_DETAIL_BASE_URL instead audits the staging route read-only. Never submit
+// forms or navigate outbound links. Local checklist state is the only write.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const http = require('node:http')
+const {createRequire} = require('node:module')
+const {execFileSync} = require('node:child_process')
+const {chromium} = require('playwright')
+const {chromiumLaunchOptions} = require('./browser-launch.cjs')
+const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
+const root = path.resolve(process.env.SYSTEM_DETAIL_REPO || path.join(__dirname, '../..'))
+const requireRepo = createRequire(path.join(root, 'package.json'))
+const React = requireRepo('react')
+const {renderToString} = requireRepo('react-dom/server')
+const {buildSync} = requireRepo('esbuild')
+const read = file => fs.readFileSync(path.join(root,file),'utf8')
+const article = JSON.parse(read('content/manual-ro-vortex.json')).markdown
+const generic = '# Future system\n\nOriginal introduction.\n\n## Unknown section\n\n1. First original step.\n2. [Original link](https://example.invalid/path?x=1&y=2)\n\nOriginal conclusion.'
+const shots = process.env.SYSTEM_DETAIL_SHOTS
+const remote = process.env.SYSTEM_DETAIL_BASE_URL
+if(remote) assert.equal(new URL(remote).origin,'https://course-hub-private-preview.onrender.com','staging only; parent owns staging audit lock')
+const buildSHA = execFileSync('git',['rev-parse','HEAD'],{cwd:root,timeout:10000,encoding:'utf8'}).trim()
+const results = {buildSHA,uncommittedCandidate:!remote,mode:remote?'staging':'production-component-fixture',cells:[]}
+function bundled(entry, platform) {
+  return buildSync({stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,platform,format:platform==='node'?'cjs':'iife',jsx:'automatic',write:false,
+    external:platform==='node'?['react','react-dom','react/jsx-runtime']:[], define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}}).outputFiles[0].text
+}
+async function fixtureServer() {
+  const nodeBundle = bundled("export {SystemDetail} from './site/system-detail'; export {PortalFrame} from './app/(learner)/_components/portal-frame'",'node')
+  const moduleObject = {exports:{}}
+  new Function('require','module','exports',nodeBundle)(requireRepo,moduleObject,moduleObject.exports)
+  const {SystemDetail, PortalFrame} = moduleObject.exports
+  const client = bundled(`import React from 'react'; import {hydrateRoot} from 'react-dom/client'; import {SystemDetail} from './site/system-detail'; hydrateRoot(document.getElementById('fixture'), <SystemDetail {...window.__props} />); window.__hydrated = true;`,'browser')
+  const parsed = JSON.parse(read('content/manual-ro-vortex.json'))
+  // Derive the first stable image identity through the production adapter.
+  const adapterBundle = bundled("export {systemViewModel} from './content/manual-system'",'node')
+  const adapter = {exports:{}}
+  new Function('require','module','exports',adapterBundle)(requireRepo,adapter,adapter.exports)
+  const firstId = adapter.exports.systemViewModel(parsed.markdown).components[0].id
+  const server = http.createServer(async (req,res)=>{
+    const pathname = new URL(req.url,'http://fixture').pathname
+    if(pathname==='/client.js'){res.setHeader('content-type','text/javascript');return res.end(client)}
+    if(pathname.startsWith('/courses/masa-banishima/fonts/')) {
+      const name = path.basename(pathname)
+      if(!/^[a-zA-Z0-9._-]+\.woff2$/.test(name)){res.writeHead(404);return res.end()}
+      res.setHeader('content-type','font/woff2');return res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima/fonts',name)))
+    }
+    if(pathname==='/missing.png'){res.writeHead(404);return res.end()}
+    const isGeneric = pathname==='/systems/generic-fixture'
+    const props = {article:isGeneric?generic:pathname==='/systems/revision-fixture'?article+'\n':article,slug:pathname==='/systems/revision-fixture'?'manual-ro-vortex':pathname.split('/').pop(),title:'Future system',
+      ...(pathname==='/systems/media-fixture'?{images:{[firstId]:'/missing.png'}}:{})}
+    const html = renderToString(await PortalFrame({variant:'system-detail',children:React.createElement('div',{id:'fixture'},React.createElement(SystemDetail,props))}))
+    res.setHeader('content-type','text/html; charset=utf-8');res.setHeader('x-build-sha',buildSHA)
+    res.end(`<!doctype html><html lang="he" dir="rtl" data-${new URL(req.url,'http://fixture').searchParams.get('theme')==='light'?'light':'dark'}><head><style>${read('app/tokens.css')}\n${read('site/system-detail.css')}\nbody{margin:0;background:var(--night);color:var(--on-night)}</style></head><body>${html}<script>window.__props=${JSON.stringify(props).replaceAll('<','\\u003c')}</script><script src="/client.js"></script></body></html>`)
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  return {server,base:`http://127.0.0.1:${server.address().port}`}
+}
+function expectedText(markdown){return markdown.trim().split(/\n+/).map(s=>s.replace(/^#{1,2} |^- |^\d+\. /g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')).join('')}
+async function geometry(page,width) {
+  const errors = await page.locator('.system-detail').evaluate((article,width)=>{
+    const errors=[]
+    for(const node of article.querySelectorAll('h1,h2,h3,p,a,li,dd,label')) {
+      const rect=node.getBoundingClientRect()
+      if(rect.left<-.5 || rect.right>width+.5 || node.scrollWidth>node.clientWidth+1) errors.push(node.tagName+':'+node.textContent.slice(0,40))
+    }
+    return errors
+  },width)
+  assert.deepEqual(errors,[],'no clipped text/descendants')
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+}
+async function main(){
+  const fixture = remote?null:await fixtureServer()
+  const browser = await chromium.launch(chromiumLaunchOptions())
+  const base = remote || fixture.base
+  try {
+    for(const width of [390,1280,320,768]) for(const theme of ['light','dark']) {
+      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,reducedMotion:'reduce'})
+      try {
+        if(remote && results.cells.length) await new Promise(resolve=>setTimeout(resolve,3000))
+        if(remote) await context.addCookies([{name:'tdspace-theme',value:theme,url:base}])
+        const page=await context.newPage(); const errors=[]
+        page.on('pageerror',e=>errors.push(e.message))
+        page.on('console',m=>{if(m.type()==='error' && !m.text().includes('404'))errors.push(m.text())})
+        const url=new URL('/systems/manual-ro-vortex',base);url.searchParams.set('theme',theme)
+        const response=await page.goto(url.href,{waitUntil:'networkidle',timeout:45000})
+        assert.equal(response.status(),200)
+        await page.evaluate(()=>document.fonts.ready)
+        assert.equal(await page.locator('html').getAttribute('dir'),'rtl')
+        const resolvedTheme=await page.locator('html').evaluate(el=>el.hasAttribute('data-light')?'light':el.hasAttribute('data-dark')?'dark':null)
+        assert.equal(resolvedTheme,theme,'explicit theme resolved')
+        assert.equal(await page.locator('.system-detail h1').count(),1)
+        assert.equal(await page.locator('.system-component').count(),7)
+        assert.equal(await page.locator('.system-steps > li').count(),4)
+        assert.equal(await page.locator('.system-note h2').count(),0)
+        assert.equal(await page.locator('.system-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?2:1)
+        const text=await page.locator('.system-detail').evaluate(el=>{
+          const clone=el.cloneNode(true)
+          clone.querySelectorAll('[data-derived-summary],.system-type,[aria-hidden="true"],label,style').forEach(n=>n.remove())
+          return clone.textContent
+        })
+        assert.equal(text,expectedText(article),'exact complete source prose once, excluding derived summary')
+        assert.deepEqual(await page.locator('.system-detail a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),[...article.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(m=>m[1]))
+        await geometry(page,width)
+        assert.equal(await page.locator('img').evaluateAll(nodes=>nodes.some(n=>!n.complete||!n.naturalWidth)),false)
+        const checks=page.locator('.system-check input')
+        assert.equal(await checks.count(),7)
+        const first=checks.first()
+        assert.equal(await first.isChecked(),false)
+        await first.focus();await page.keyboard.press('Space');assert.equal(await first.isChecked(),true)
+        assert.equal(await first.evaluate(el=>getComputedStyle(el.parentElement).outlineStyle),'solid','visible keyboard focus')
+        assert.ok(await first.getAttribute('aria-labelledby'))
+        const names=[...article.matchAll(/^\d+\. \[([^\]]+)\]/gm)].map(m=>m[1])
+        for(const name of names) assert.equal(await page.getByRole('checkbox',{name,exact:true}).count(),1)
+        assert.deepEqual(errors,[],'before reload hydration errors')
+        assert.ok(await page.evaluate(()=>Object.values(localStorage).includes('1')), 'choice persisted: '+JSON.stringify(await page.evaluate(()=>({...localStorage}))))
+        await page.reload({waitUntil:'networkidle'});await page.waitForFunction(()=>document.querySelector('.system-check input').checked)
+        await checks.first().uncheck()
+        for(const target of await page.locator('.system-check,.system-component h3 a').all()) {
+          const box=await target.boundingBox(); assert.ok(box.width>=44&&box.height>=44,'44px component target')
+        }
+        assert.deepEqual(errors,[],'no console/hydration errors')
+        if(shots && [390,1280].includes(width)) {fs.mkdirSync(shots,{recursive:true});const {bytes}=await captureMaskedScreenshot(page,{fullPage:true});fs.writeFileSync(path.join(shots,`system-detail-${width}-${theme}.png`),bytes)}
+        const contrastFailures=await page.locator('.system-detail').evaluate(article=>{
+          const lum=value=>{const c=value.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return c[0]*.2126+c[1]*.7152+c[2]*.0722}
+          const failures=[]
+          for(const node of article.querySelectorAll('h1,h2,h3,p,a,dt,dd,strong,.system-type')){
+            let bg='rgb(255,255,255)'
+            for(let parent=node;parent;parent=parent.parentElement){const fill=getComputedStyle(parent).backgroundColor;if(fill!=='rgba(0, 0, 0, 0)'){bg=fill;break}}
+            const fg=getComputedStyle(node).color;const values=[lum(fg),lum(bg)].sort((a,b)=>a-b);const ratio=(values[1]+.05)/(values[0]+.05)
+            if(ratio<4.5) failures.push({text:node.textContent.slice(0,30),fg,bg,ratio})
+          }
+          return failures
+        })
+        assert.deepEqual(contrastFailures,[],'AA text contrast')
+        assert.equal(await page.locator('.system-steps li').first().evaluate(el=>getComputedStyle(el,'::before').content),'\"\"')
+        results.cells.push({url:page.url(),status:response.status(),width,theme,resolvedTheme,rtl:true,buildSHA:response.headers()['x-build-sha']||null,passed:true})
+      } finally {await context.close()}
+    }
+    if(!remote) {
+      // Failed media, malformed storage, blocked/quota storage, generic source and no JS.
+      for(const mode of ['broken-image','malformed-storage','blocked-storage','quota-storage','generic','no-js']) {
+        const context=await browser.newContext({viewport:{width:390,height:844},javaScriptEnabled:mode!=='no-js'})
+        if(mode==='blocked-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>{throw new Error('blocked')};Storage.prototype.setItem=()=>{throw new Error('blocked')}})
+        if(mode==='quota-storage') await context.addInitScript(()=>{Storage.prototype.setItem=()=>{throw new Error('quota')}})
+        if(mode==='malformed-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>'{"corrupt":true}'})
+        const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
+        const route=mode==='broken-image'?'media-fixture':mode==='generic'?'generic-fixture':'manual-ro-vortex'
+        await page.goto(`${base}/systems/${route}?theme=light`,{waitUntil:'networkidle'})
+        if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7)}
+        if(mode.includes('storage')){const box=page.locator('.system-check input').first();assert.equal(await box.isChecked(),false);await box.check();assert.equal(await box.isChecked(),true)}
+        if(mode==='generic'){assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
+        if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),9)}
+        await geometry(page,390);assert.deepEqual(errors,[])
+        results.cells.push({mode,passed:true});await context.close()
+      }
+      const scopeContext=await browser.newContext()
+      const scopePage=await scopeContext.newPage()
+      await scopePage.goto(`${base}/systems/manual-ro-vortex`,{waitUntil:'networkidle'})
+      await scopePage.locator('.system-check input').first().check()
+      for(const path of ['other-system','revision-fixture']) {
+        await scopePage.goto(`${base}/systems/${path}`,{waitUntil:'networkidle'})
+        assert.equal(await scopePage.locator('.system-check input').first().isChecked(),false,'state isolated by slug and revision')
+      }
+      await scopePage.goto(`${base}/systems/manual-ro-vortex`,{waitUntil:'networkidle'})
+      assert.equal(await scopePage.locator('.system-check input').first().isChecked(),true)
+      results.cells.push({mode:'slug-revision-isolation',passed:true});await scopeContext.close()
+      // Every initial server checkbox is unchecked, even when stored values exist.
+      const context=await browser.newContext()
+      await context.route('**/client.js',route=>route.abort())
+      const page=await context.newPage();await page.goto(`${base}/systems/manual-ro-vortex`)
+      assert.equal(await page.locator('input[checked]').count(),0);await context.close()
+    }
+    console.log(JSON.stringify(results,null,2))
+    if(process.env.SYSTEM_DETAIL_RESULTS)fs.writeFileSync(process.env.SYSTEM_DETAIL_RESULTS,JSON.stringify(results,null,2)+'\n')
+  } finally {await browser.close();if(fixture)await new Promise(resolve=>fixture.server.close(resolve))}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
