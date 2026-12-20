@@ -71,6 +71,7 @@
     "@types/react-dom": "19.2.3",
     "@types/sanitize-html": "2.16.2",
     "@types/stylis": "4.2.7",
+    "cms-qa-monaco": "npm:monaco-editor@0.55.1",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.5",
     "eslint-plugin-jsx-a11y": "6.10.2",

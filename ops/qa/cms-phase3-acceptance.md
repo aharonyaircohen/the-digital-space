@@ -29,7 +29,66 @@ The coordinator owns installation to /srv/ops/qa and browser execution.
     focus, question labels, no duplicate IDs for multiple placements, no horizontal
     overflow, and unchanged Payload palette. Retain screenshots and verdicts.
 
-The capture runner compares native Payload Admin table overflow against the
-existing Courses-list control in the same viewport/theme. It records inherited
-RTL table overflow explicitly and rejects overflow outside native tables or a
-wider document than that baseline. This preserves existing Admin styling.
+The default matrix captures eight real pages (Surveys and Assignments lists,
+published revision, Course/Lesson assignment fields, standalone, lesson and
+course runtime) at both widths/themes: 32 PNGs at the exact requested viewport width (full document height). Geometry
+is asserted before framing, so native offscreen measurement nodes cannot widen
+the PNG or conceal new overflow. Keyboard Space must update
+CourseSurvey's React/MUI state. Runtime/React hydration and HTTP 5xx failures
+fail the run, including failures from the unchanged native control pages.
+
+The original intercepted failure had three harness causes: Payload relationship
+queries use POST with an explicit GET override; JSON fields load pinned Monaco
+assets from a CDN; native join fields render through a Next table-state action.
+The blanket write/external guard aborted these required reads, leaving failed
+fetches and an uninitialized editor. The fixed guard converts relationship
+queries to real loopback GETs and serves exact Monaco bytes from the pinned
+`cms-qa-monaco` dev alias. The app's existing Monaco peer remains unchanged.
+No external network access, editor stub, design/CSS change or suppressed runtime
+error is used.
+
+Only the exact table-state body for the fixture's Course/Lesson join, with the
+server-function ID from that build, may use POST. Before capture, both native
+preference records must already equal `{limit:10}`; identities must be active
+`testUser` fixtures at example.test. Their IDs, values and updatedAt must remain
+unchanged afterward. Every content write, fork/publish action, other server
+function, redirect and external request remains blocked. Preseeding happens
+only in the disposable fixture, never in the capture runner.
+
+Geometry excludes zero-area/invisible native boxes. Native lists are compared
+to the unchanged Courses list; Course/Lesson forms are compared to identically
+seeded unassigned form controls. This accounts for existing Payload metadata,
+empty selection bars and Lexical's offscreen measurement node in RTL. Document
+width and exact visible native tag/class/geometry must match the control; added
+placement/form overflow still fails. Native table contents remain scrollable.
+
+For reproducible acceptance, install this checkout's own `npm ci` dependencies
+(do not symlink another checkout's node_modules), use a completed isolated
+production build and keep dev/build output directories separate. A shared old
+webpack dev graph was also observed hanging on /learn while native navigation
+failed; fresh isolated dependencies/dev output and the production build both
+rendered correctly. That environment failure is separate from the intercepted
+Admin failures above.
+
+1. Provision an empty owned loopback PostgreSQL DB named
+   `cms_phase3_visual_fixture`; set APP_ENV=local, EMAIL_SENDING_ENABLED=false,
+   a disposable PAYLOAD_SECRET, private media/TMPDIR and its DATABASE_URL.
+2. Build with NODE_ENV=production, PAYLOAD_LOCAL_BENCHMARK=1 and an isolated
+   PAYLOAD_PROOF_DIST (for example `.next-proof/phase3-browser`).
+3. Set CMS_PHASE3_QA_ORIGIN to the owned HTTP loopback origin,
+   CMS_PHASE3_QA_DIST to that build directory and CMS_PHASE3_QA_MANIFEST to a
+   private output file. With NODE_ENV=development run
+   `payload run tests/cms-survey-phase3-browser-fixture.ts`.
+4. Start that completed build on the configured loopback origin, using the same
+   dist, local benchmark and disposable DB settings. Run
+   `node ops/qa/cms-phase3-browser.cjs` with CMS_PHASE3_QA_MANIFEST,
+   CMS_PHASE3_QA_OUT, NODE_PATH pointing to installed Playwright and its browser
+   path. Keep the private manifest out of Git and reports.
+5. Retain results.json and all 32 PNGs; compare fixture table snapshots before
+   and after to prove captures did not mutate the owned DB. The capture has a
+   ten-minute ceiling and bounded readiness/navigation waits.
+
+`cms-phase3-capture.browser.test.cjs` runs in the existing browser CI job. It
+covers streamed scripts, actual local Monaco initialization, read-query
+normalization, strict action matching, forbidden traffic, runtime failures and
+negative overflow controls. It does not replace the real-app matrix.
