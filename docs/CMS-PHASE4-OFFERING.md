@@ -35,7 +35,10 @@ page, minimum integer amount, expiry, consent/screening and replay independently
 of provider transport; they are not provider round-trip evidence.
 
 Full-discount coupons remain a separate transaction: generic consent accepts the
-existing coupon field even with paid transport closed. Course/schedule, consent
+existing coupon field even with paid transport closed. With the provider gate closed,
+the page shows the approved payment-unavailable notice and requires a coupon;
+the ordinary paid action and price are hidden. The coupon action reuses the
+approved scholarship field label. Course/schedule, consent
 revision and signed stored screening pass are checked under the course lock.
 Approved wording is retained exactly; coupon retries do not consume another use
 or promote account marketing consent. Closure and emergency rollback block both
@@ -68,3 +71,9 @@ Rollback sets `OFFERING_CHECKOUT_CLOSED=true`; retain all tables, journals,
 consents, intents and payments. Migration down deliberately refuses destructive
 rollback. No real mail, payment API, production records or existing coupons are
 needed for these proofs.
+
+Provider-disabled UI regression: `tests/offering-consent-http.test.mjs` serves the
+actual route JSX with isolated data seams and verifies required coupon validation.
+Use `PHASE4_QA_SCENARIO=provider-disabled` for the browser runner on an open
+synthetic offering; it checks the unavailable notice and absence of paid submission.
+This HTTP/UI evidence does not substitute for captured Grow correlation proof.

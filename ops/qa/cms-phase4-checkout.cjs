@@ -27,6 +27,15 @@ async function run({origin,slug,out,scenario='closed'}) {
     assert.equal(await page.locator('main').evaluate(el=>getComputedStyle(el).direction),'rtl')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`overflow ${width} ${path}`)
     assert.equal(await page.locator('a[href^="https://pay.grow.link"],form[action^="https:"]').count(),0,'No public Grow link')
+    if(scenario==='provider-disabled'&&path==='/consent'){
+     const form=page.locator('#consent-form'),code=form.locator('[name="scholarshipCode"]')
+     assert.equal(await form.count(),1,'Coupon path remains available')
+     assert.equal(await code.getAttribute('required'),'','Closed provider requires a coupon')
+     assert.equal(await code.evaluate(el=>el.checkValidity()),false,'Empty coupon cannot submit')
+     assert.equal(await form.locator('button').textContent(),'קוד מלגה')
+     assert.equal(await page.getByText('המשך לתשלום',{exact:true}).count(),0,'No ordinary paid CTA')
+     assert.equal(await page.getByText('ההרשמה לתשלום אינה זמינה כרגע. אפשר לנסות שוב מאוחר יותר.',{exact:true}).count(),1)
+    }
     await page.screenshot({path:`${out}/${path.replaceAll('/','-')||'landing'}-${width}-${theme}.png`,fullPage:true})
    }
    assert.deepEqual(errors,[])
