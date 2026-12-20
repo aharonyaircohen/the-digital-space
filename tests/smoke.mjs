@@ -515,3 +515,20 @@ if (webhookSecret) {
   execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
     env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})
 }
+
+// Exercise the registered route through real Payload authentication, not only
+// its handler. These requests must never provision fixtures or accept IDs.
+for (const opts of [{}, {token:learner}, {token:learner, path:'?userId=1&role=admin'}]) {
+  const denied=await query('/admin/api/survey-parity-verify'+(opts.path || ''),opts)
+  assert.equal(denied.status,403)
+  assert.equal(denied.headers.get('cache-control'),'private, no-store')
+}
+const liveParity=await query('/admin/api/survey-parity-verify',{token:admin})
+assert.equal(liveParity.status,200)
+assert.equal(liveParity.headers.get('cache-control'),'private, no-store')
+const liveParityProof=await liveParity.json()
+assert.equal(liveParityProof.ok,true)
+assert.deepEqual(Object.keys(liveParityProof).sort(),['catalog','ok','parity','state'])
+assert.equal((await query('/admin/api/survey-parity-verify?assignment=1',{token:admin})).status,400)
+assert.equal((await query('/admin/api/survey-staging-fixture',{method:'POST',token:admin})).status,403,'local HTTP cannot seed staging fixtures')
+console.log('PASS real HTTP admin parity route, learner/IDOR denial, no-store aggregates and staging fixture gate')

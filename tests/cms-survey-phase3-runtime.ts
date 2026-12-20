@@ -1,3 +1,4 @@
+import {verifySurveyHttpSupport} from './cms-survey-verification.integration.ts'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {getPayload, type PayloadRequest} from 'payload'
@@ -193,6 +194,7 @@ try {
  const good=cli(['--manifest']);assert.equal(good.status,0,good.stdout+good.stderr);assert.equal(JSON.parse(good.stdout).ok,true)
  assert.equal(cli(['cutover']).status,1)
  assert.equal(cli([],{DATABASE_URL:'postgres://invalid:invalid@external.invalid/example'}).status,1)
+ await verifySurveyHttpSupport(payload,admin.id,user.id)
  await db.query('ALTER TABLE survey_assignments DISABLE TRIGGER survey_assignment_guard')
  assert.equal(cli([]).status,1)
  await db.query('ALTER TABLE survey_assignments ENABLE TRIGGER survey_assignment_guard')

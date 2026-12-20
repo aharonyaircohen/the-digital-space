@@ -232,6 +232,14 @@ const ALLOWED = [
     reason: 'operator/writer precondition: reschedule planner validates existing linked lesson is published same-course (not runtime learner visibility)',
   },
 
+  // Reserved staging fixture identity/publication assertions are writer guards,
+  // not learner eligibility decisions (runtime continues to use visibility.ts).
+  ...["AND c.title='Fixture' AND c.state='published'", "AND l.title='Fixture' AND l.position=1 AND l.state='published'",
+    "AND s.title='Fixture' AND s._status='published'", "AND r.status='published' AND r.envelope_provenance=$2",
+    "UPDATE courses SET state='published' WHERE id=$1"].map(lineIncludes => ({
+    file: 'staging/survey-fixture.ts', kind: 'sql-state-published', lineIncludes,
+    reason: 'Gated synthetic fixture writer verifies exact reserved identities and publishes only its newly inserted course; no learner visibility policy.',
+  })),
   // staging/pilot-fixture.ts — fixture/bootstrap writer (idempotent publish-state setup).
   {
     file: 'staging/pilot-fixture.ts',
