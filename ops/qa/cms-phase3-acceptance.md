@@ -28,3 +28,8 @@ The coordinator owns installation to /srv/ops/qa and browser execution.
 16. Capture admin and learner at 390px and 1280px, light/dark, RTL. Check keyboard
     focus, question labels, no duplicate IDs for multiple placements, no horizontal
     overflow, and unchanged Payload palette. Retain screenshots and verdicts.
+
+The capture runner compares native Payload Admin table overflow against the
+existing Courses-list control in the same viewport/theme. It records inherited
+RTL table overflow explicitly and rejects overflow outside native tables or a
+wider document than that baseline. This preserves existing Admin styling.
