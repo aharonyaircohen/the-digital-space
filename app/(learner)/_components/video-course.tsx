@@ -1,5 +1,6 @@
 'use client'
 
+import {LessonPlacementSurveys} from './lesson-placement-surveys'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Alert from '@mui/material/Alert'
@@ -381,6 +382,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
+      <LessonPlacementSurveys course={courseId} lesson={selected.id} />
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}
         onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}

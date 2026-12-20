@@ -1,10 +1,53 @@
-import type {CollectionConfig, CollectionSlug, Field} from 'payload'
+import type {CollectionConfig, CollectionSlug, Field, TextField, Where} from 'payload'
+import {surveyAdmin, prepareRevision, fenceAuthoring, auditAuthoring} from './admin'
 const deny = () => false
 const relationship = (name: string, relationTo: CollectionSlug, required = false): Field => ({name, type: 'relationship', relationTo, required})
-const text = (name: string, required = false): Field => ({name, type: 'text', required})
+const text = (name: string, required = false): TextField => ({name, type: 'text', required})
 const archive: Field[] = [{name: 'archivedAt', type: 'date'}, relationship('archivedBy', 'users'), text('archiveReason')]
-// Phase 2 exposes no new Admin or learner flows. Dedicated services own all writes.
-const hidden = (slug: string, fields: Field[]): CollectionConfig => ({slug, admin: {hidden: true}, access: {create: deny, read: deny, update: deny, delete: deny}, fields})
-export const Surveys: CollectionConfig = {...hidden('surveys', [{...text('slug', true), unique: true} as Field, text('title', true), ...archive, relationship('currentRevision', 'survey-revisions'), {...text('legacyIdentity'), unique:true} as Field]), versions:{drafts:true,maxPerDoc:30}}
-export const SurveyRevisions = hidden('survey-revisions', [relationship('survey', 'surveys', true), {name: 'revision', type: 'number', required: true, min: 1}, text('status', true), text('title'), text('intro'), text('thanks'), text('submitLabel'), {name: 'questions', type: 'json', required: true}, {name: 'rawQuestions', type: 'json', required: true}, text('envelopeProvenance', true), text('schemaHash', true), {name: 'publishedAt', type: 'date'}, relationship('publishedBy', 'users'), {...text('legacySnapshotKey'), unique: true} as Field])
-export const SurveyAssignments = hidden('survey-assignments', [{...text('key', true), unique: true} as Field, relationship('survey', 'surveys', true), relationship('revision', 'survey-revisions', true), text('targetType', true), relationship('course', 'courses'), relationship('lesson', 'lessons'), {...text('standaloneSlug'), unique: true} as Field, text('stage', true), {name: 'enabled', type: 'checkbox', required: true, defaultValue: false}, {name: 'required', type: 'checkbox', required: true, defaultValue: true}, {name: 'opensAt', type: 'date'}, {name: 'closesAt', type: 'date'}, {...text('audience', true), defaultValue: 'enrolled'} as Field, ...archive, {name: 'legacySource', type: 'json'}])
+const tools = (component: string): Field => ({name: 'surveyTools', type: 'ui', admin: {components: {Field: `./app/(payload)/admin/_components/survey-revision#${component}`}}})
+const authoringCollection = (slug: string, fields: Field[]): CollectionConfig => ({
+  slug,
+  admin: {useAsTitle: slug === 'surveys' ? 'title' : slug === 'survey-revisions' ? 'revision' : 'key'},
+  access: {create: surveyAdmin, read: surveyAdmin, update: surveyAdmin, delete: deny},
+  hooks: {beforeChange: [slug === 'survey-revisions' ? prepareRevision : fenceAuthoring], afterChange: [auditAuthoring]},
+  fields,
+})
+export const Surveys: CollectionConfig = {
+  ...authoringCollection('surveys', [
+    tools('SurveyTools'), {...text('slug', true), unique: true}, text('title', true), ...archive,
+    relationship('currentRevision', 'survey-revisions'), {...text('legacyIdentity'), unique:true, admin:{readOnly:true}},
+    {name:'revisions',type:'join',collection:'survey-revisions',on:'survey'},
+    {name:'assignments',type:'join',collection:'survey-assignments',on:'survey'},
+  ]),
+  versions:{drafts:true,maxPerDoc:30},
+}
+export const SurveyRevisions = authoringCollection('survey-revisions', [
+  tools('RevisionTools'), relationship('survey', 'surveys', true),
+  {name: 'revision', type: 'number', min: 1, admin: {readOnly: true}},
+  {name: 'status', type: 'text', required: true, defaultValue: 'draft', validate: (v: unknown) => v === 'draft' || v === 'published' || 'Use draft or published'},
+  text('title'), text('intro'), text('thanks'), text('submitLabel'),
+  {name: 'questions', type: 'json', required: true}, {name: 'rawQuestions', type: 'json', admin: {hidden: true}},
+  {...text('envelopeProvenance'), admin: {readOnly: true}}, {...text('schemaHash'), admin: {readOnly: true}},
+  {name: 'publishedAt', type: 'date',admin:{readOnly:true}}, relationship('publishedBy', 'users'),
+  {...text('legacySnapshotKey'), unique: true,admin:{readOnly:true}},
+])
+export const SurveyAssignments = authoringCollection('survey-assignments', [
+  tools('AssignmentTools'), {...text('key', true), unique: true}, relationship('survey', 'surveys', true),
+  {name: 'revision', type: 'relationship', relationTo: 'survey-revisions', required: true,
+    filterOptions: ({data}): Where => ({and: [{status: {equals: 'published'}}, ...(data?.survey ? [{survey: {equals: typeof data.survey === 'object' ? data.survey.id : data.survey}}] : [])]})},
+  {name: 'targetType', type: 'text', required: true, admin: {description: 'course, lesson or standalone'}},
+  relationship('course', 'courses'),
+  {name: 'lesson', type: 'relationship', relationTo: 'lessons', filterOptions: ({data}) => data?.course ? {course: {equals: typeof data.course === 'object' ? data.course.id : data.course}} : true},
+  {...text('standaloneSlug'), unique: true},
+  {name: 'stage', type: 'text', required: true, defaultValue: 'custom', admin: {description: 'before, after or custom'}},
+  {name: 'enabled', type: 'checkbox', required: true, defaultValue: false},
+  {name: 'required', type: 'checkbox', required: true, defaultValue: true},
+  {name: 'opensAt', type: 'date'}, {name: 'closesAt', type: 'date'},
+  {...text('audience', true), defaultValue: 'enrolled'}, ...archive,
+  {name: 'legacySource', type: 'json',admin:{readOnly:true}},
+])
+// Reverse relationships reuse the existing placement columns; no schema expansion.
+export const surveyPlacementField = (on: 'course' | 'lesson'): Field => ({
+  name: 'surveyAssignments', label: 'Survey assignments', type: 'join', collection: 'survey-assignments', on,
+  access: {read: async ({req}) => (await surveyAdmin({req})) === true}, admin: {allowCreate: true},
+})

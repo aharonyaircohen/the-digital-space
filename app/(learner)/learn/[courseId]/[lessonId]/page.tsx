@@ -1,3 +1,5 @@
+import {readPlacements} from '../../../../../surveys/runtime'
+import {PlacementSurveys} from '../../../_components/placement-surveys'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
 import {readingTextStyles} from '../../../_components/reading-text'
@@ -21,6 +23,7 @@ import type { Lesson } from '../../../../../payload-types'
 export const dynamic = 'force-dynamic'
 
 interface LessonPageProps {
+  surveys: Awaited<ReturnType<typeof readPlacements>>
   lesson: Lesson
   lessons: Awaited<ReturnType<typeof orderedLessons>>
   index: number
@@ -31,6 +34,7 @@ interface LessonPageProps {
 }
 
 function LessonContent({
+  surveys,
   lesson,
   lessons,
   index,
@@ -45,6 +49,7 @@ function LessonContent({
     <PortalFrame signedIn courseLabel={course.title}>
       <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
+      <PlacementSurveys surveys={surveys} />
       <Stack sx={{ gap: 'var(--s-5)' }}>
         <Card component="article" variant="outlined">
           <CardContent sx={{
@@ -136,5 +141,6 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
     { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
   ].filter(({ lesson: neighbor }) => !!neighbor)
 
-  return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
+  const surveys = await readPlacements(session.payload.db.pool, session.user.id, course.id, lesson.id)
+  return <LessonContent surveys={surveys} lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
 }
