@@ -1,3 +1,4 @@
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import {inTransaction, type Pool, type Connection} from '../database/transaction'
 import {courseContent, lessonContent, learnerViewer, systemViewer, visibilitySql} from '../content/visibility'
 import {readAnswers, type Question} from './domain'
@@ -72,6 +73,7 @@ export async function readPlacement(pool: Pool, userId: number, scope: Scope) {
   })
 }
 export async function submitPlacement(pool: Pool, userId: number, assignment: number, input: {version: unknown; skip: boolean; answers: unknown}) {
+  requireSurveyWritesOpen()
   return inTransaction(pool, async db => {
     await db.query("SET LOCAL lock_timeout='8s'")
     await db.query("SET LOCAL statement_timeout='30s'")

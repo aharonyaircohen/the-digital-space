@@ -1,3 +1,4 @@
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import { insertLegacyResponse, surveyFence } from './phase2.mjs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -97,6 +98,7 @@ async function learnerState(db: Reader, userId: number, courseId: number) {
 
 export async function submitSurvey(pool: Pool, actor: {id: number; role: string; disabled?: boolean | null},
   courseId: number, stage: Stage, input: {skip: boolean; answers: unknown; version: unknown}) {
+  requireSurveyWritesOpen()
   if (!surveyLearner(actor)) return 'forbidden'
   return inTransaction(pool, async db => {
     await db.query("SET LOCAL lock_timeout='8s'")
