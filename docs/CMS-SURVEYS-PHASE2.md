@@ -214,7 +214,7 @@ Operations preparation (coordinator only; writer does not deploy or invoke live)
    `node staging/collect-survey-operations.mjs FULL_COMMIT RECORD_JSON PRIVATE_PKCS8 OUTPUT_JSON`.
    Collector makes GET requests only to the exact staging service, its full deploy
    and one-off job histories, exact DB and paginated service metadata inventory.
-   Requires one live reviewed commit, all older deploys deactivated, develop,
+   Requires one live reviewed commit, all older deploys in known non-running terminal states (deactivated, canceled, build_failed or update_failed), develop,
    autoDeploy=no, free, one instance, DB available and ipAllowList empty. Unknown
    states, API errors, pagination failures/truncation fail closed. Applicable cron,
    worker and other service job relationships are covered by the detailed record;

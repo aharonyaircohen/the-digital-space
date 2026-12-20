@@ -4,7 +4,7 @@ import {generateKeyPair, exportSPKI, CompactSign} from 'jose'
 import {surveyReconciliationAllowed} from '../staging/survey-reconciliation.ts'
 import {surveyStagingReconcile} from '../surveys/verification-endpoints.ts'
 import {verifyOperationsManifest, stagingIdentity, requireFreshManifest, surveyMaintenanceHeld} from '../staging/survey-operations.mjs'
-import {collectPages,checkProviderEvidence} from '../staging/collect-survey-operations.mjs'
+import {collectPages,checkProviderEvidence,readProviderJson,collectProviderEvidence} from '../staging/collect-survey-operations.mjs'
 
 const admin={id:5,collection:'users',role:'admin',disabled:false}
 const allowed={APP_ENV:'staging',RENDER:'true',RENDER_SERVICE_ID:stagingIdentity.service,
@@ -81,4 +81,42 @@ test('database URL overrides, exact staging flags and external hosts refuse',()=
  assert.equal(surveyReconciliationAllowed(allowed),true)
  for(const field of ['APP_ENV','RENDER','RENDER_SERVICE_ID','RENDER_EXTERNAL_HOSTNAME','EMAIL_SENDING_ENABLED','CMS_SURVEY_QA_FIXTURE_ENABLED','CMS_SURVEY_QA_RECONCILE_ENABLED','CMS_SURVEY_QA_LEARNER_ID'])assert.equal(surveyReconciliationAllowed({...allowed,[field]:undefined}),false,field)
  for(const url of [allowed.DATABASE_URL+'?host=external.invalid',allowed.DATABASE_URL+'?options=-crole=owner',allowed.DATABASE_URL.replace(stagingIdentity.databaseHost,'external.invalid'),allowed.DATABASE_URL.replace(stagingIdentity.database,'other'),allowed.DATABASE_URL.replace('-a/','-a:5433/')])assert.equal(surveyReconciliationAllowed({...allowed,DATABASE_URL:url}),false)
+})
+
+
+test('collector uses the exact staging database resource and jq removes private provider fields',async()=>{
+ const paths=[]
+ const result=await collectProviderEvidence(async path=>{
+  paths.push(path)
+  if(path.includes('/postgres/')) return {id:'dpg-dc3hje8u01pc73em9lh0-a'}
+  if(path.includes('?')) return []
+  return {id:stagingIdentity.service}
+ })
+ assert(paths.includes('/postgres/dpg-dc3hje8u01pc73em9lh0-a'))
+ assert.equal(result.database.id,'dpg-dc3hje8u01pc73em9lh0-a')
+ let calls=0
+ const projected=await readProviderJson('/services/'+stagingIdentity.service+'/deploys?limit=100','fixture-key',async(url,options)=>{
+  calls++;assert.equal(options.method,'GET');assert.match(url,/^https:\/\/api[.]render[.]com\/v1\/services\//)
+  return {ok:true,text:async()=>JSON.stringify([{cursor:'next',deploy:{id:'dep-fixture',status:'live',commit:{id:'a'.repeat(40),message:'private',author:'private'}}}])}
+ })
+ assert.equal(calls,1)
+ assert.deepEqual(projected,[{cursor:'next',deploy:{id:'dep-fixture',status:'live',commit:{id:'a'.repeat(40)},finishedAt:null}}])
+ await assert.rejects(readProviderJson('/services','fixture-key',async()=>({ok:true,text:async()=>'{bad'})))
+ await assert.rejects(readProviderJson('/services','fixture-key',async()=>({ok:false})))
+ await assert.rejects(readProviderJson('/postgres/unapproved','fixture-key',async()=>assert.fail('Unapproved network call')))
+})
+
+test('retirement accepts realistic terminal deployment history but rejects transitional and unknown states',()=>{
+ const service={id:stagingIdentity.service,type:'web_service',branch:'develop',autoDeploy:'no',suspended:'not_suspended',serviceDetails:{numInstances:1,plan:'free',url:`https://${stagingIdentity.hostname}`}}
+ const live={id:'dep-fixture',status:'live',commit:{id:manifest.commit}}
+ const db={id:'dpg-dc3hje8u01pc73em9lh0-a',databaseName:stagingIdentity.database,ipAllowList:[],status:'available'}
+ const services=[{id:service.id}]
+ const record={holdId:manifest.holdId,reviewedServices:[service.id],statement:manifest.operatorRecord}
+ const history=['deactivated','canceled','build_failed','update_failed'].map(status=>({id:'dep-history-'+status,status}))
+ assert.equal(checkProviderEvidence(service,[live,...history],db,services,[],manifest.commit,record),live)
+ for(const status of ['build_in_progress','update_in_progress','pre_deploy_in_progress','mystery']) {
+  assert.throws(()=>checkProviderEvidence(service,[live,...history,{status}],db,services,[],manifest.commit,record))
+ }
+ assert.throws(()=>checkProviderEvidence(service,[live,{...live,id:'dep-other'}],db,services,[],manifest.commit,record))
+ assert.throws(()=>checkProviderEvidence(service,[live],{...db,id:'dpg-dc3hje8u01pc73em9lh0'},services,[],manifest.commit,record))
 })

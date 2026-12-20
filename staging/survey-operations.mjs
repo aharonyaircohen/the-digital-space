@@ -1,7 +1,7 @@
 import {compactVerify, importSPKI} from 'jose'
 import {createPublicKey} from 'node:crypto'
 
-export const stagingIdentity = Object.freeze({service:'srv-dc3hk5gu01pc73emb7n0', hostname:'course-hub-private-preview.onrender.com', databaseId:'dpg-dc3hje8u01pc73em9lh0', databaseHost:'dpg-dc3hje8u01pc73em9lh0-a', database:'course_hub_private_preview_db', port:5432})
+export const stagingIdentity = Object.freeze({service:'srv-dc3hk5gu01pc73emb7n0', hostname:'course-hub-private-preview.onrender.com', databaseId:'dpg-dc3hje8u01pc73em9lh0-a', databaseHost:'dpg-dc3hje8u01pc73em9lh0-a', database:'course_hub_private_preview_db', port:5432})
 export const manifestFields = ['version','purpose','environment',...Object.keys(stagingIdentity),'deploy','commit','expectedEpoch','operationId','holdId','operatorRecord','evidenceHash','observedStart','observedEnd','issuedAt','expiresAt']
 export function requireFreshManifest(m, now = Date.now()) {
   if (![m.observedStart,m.observedEnd,m.issuedAt,m.expiresAt].every(Number.isSafeInteger)

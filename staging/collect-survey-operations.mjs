@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Operations only. GET-only Render access; never import this module into runtime.
+import {execFileSync} from 'node:child_process'
 import {readFile, writeFile} from 'node:fs/promises'
 import {createHash, createPrivateKey, randomUUID} from 'node:crypto'
 import {CompactSign, importPKCS8} from 'jose'
@@ -29,7 +30,7 @@ export function checkProviderEvidence(service, deployments, database, services, 
     || service.autoDeploy !== 'no' || service.suspended !== 'not_suspended' || d?.numInstances !== 1 || d.plan !== 'free'
     || d.url !== `https://${stagingIdentity.hostname}` || d.autoscaling?.enabled === true) throw new Error('Unsafe service')
   const live = deployments.filter(x=>x.status==='live')
-  if (live.length !== 1 || live[0].commit?.id !== commit || deployments.some(x=>x.status!=='live' && x.status!=='deactivated')) throw new Error('Unsafe deployments')
+  if (live.length !== 1 || live[0].commit?.id !== commit || deployments.some(x=>!['live','deactivated','canceled','build_failed','update_failed'].includes(x.status))) throw new Error('Unsafe deployments')
   if (database.id !== stagingIdentity.databaseId || database.databaseName !== stagingIdentity.database
     || !Array.isArray(database.ipAllowList) || database.ipAllowList.length !== 0 || database.status !== 'available') throw new Error('Unsafe database')
   if (!services.some(x=>x.id===service.id) || jobs.some(x=>!['succeeded','failed','canceled'].includes(x.status))) throw new Error('Active or unknown jobs')
@@ -43,21 +44,48 @@ export function checkProviderEvidence(service, deployments, database, services, 
   return live[0]
 }
 
-async function main() {
-  if (process.argv.length !== 6) throw new Error('Usage: collector COMMIT OPERATOR_RECORD PRIVATE_KEY OUTPUT')
-  const [, , commit,recordPath,keyPath,output] = process.argv
-  if (!/^[a-f0-9]{40}$/.test(commit) || !process.env.RENDER_API_KEY) throw new Error('Configuration missing')
-  const observedStart = Date.now()
-  const get = async path => {
-    const response = await fetch('https://api.render.com/v1'+path,{method:'GET',headers:{Authorization:`Bearer ${process.env.RENDER_API_KEY}`},signal:AbortSignal.timeout(10000)})
-    if (!response.ok) throw new Error('Provider request failed')
-    return response.json()
-  }
+
+/** Provider JSON crosses jq projection before validation, evidence or signing. */
+export async function readProviderJson(path, apiKey, fetcher = fetch) {
+  let projection
+  const resource = path.split('?')[0]
+  if (resource === '/services/'+stagingIdentity.service) {
+    projection = '{id,type,branch,autoDeploy,suspended,serviceDetails:{numInstances:.serviceDetails.numInstances,plan:.serviceDetails.plan,url:.serviceDetails.url,autoscaling:.serviceDetails.autoscaling}}'
+  } else if (resource === '/services/'+stagingIdentity.service+'/deploys') {
+    projection = '[.[] | {cursor,deploy:(.deploy | {id,status,commit:{id:.commit.id},finishedAt})}]'
+  } else if (resource === '/services') {
+    projection = '[.[] | {cursor,service:(.service | {id,name,type,environmentId,projectId})}]'
+  } else if (resource === '/postgres/'+stagingIdentity.databaseId) {
+    projection = '{id,databaseName,status,ipAllowList}'
+  } else if (resource === '/services/'+stagingIdentity.service+'/jobs') {
+    projection = '[.[] | {cursor,job:(.job | {id,status})}]'
+  } else throw new Error('Unapproved provider resource')
+  const response = await fetcher('https://api.render.com/v1'+path, {
+    method:'GET',headers:{Authorization:`Bearer ${apiKey}`},signal:AbortSignal.timeout(10000),
+  })
+  if (!response.ok) throw new Error('Provider request failed')
+  const projected = execFileSync('jq', ['-ce', projection], {
+    input:await response.text(),encoding:'utf8',timeout:5000,maxBuffer:8*1024*1024,stdio:['pipe','pipe','pipe'],
+  })
+  return JSON.parse(projected)
+}
+
+export async function collectProviderEvidence(get) {
   const service = await get('/services/'+stagingIdentity.service)
   const deployments = await collectPages(get,'/services/'+stagingIdentity.service+'/deploys','deploy')
   const services = await collectPages(get,'/services','service')
   const database = await get('/postgres/'+stagingIdentity.databaseId)
   const jobs = await collectPages(get,'/services/'+stagingIdentity.service+'/jobs','job')
+  return {service,deployments,services,database,jobs}
+}
+
+async function main() {
+  if (process.argv.length !== 6) throw new Error('Usage: collector COMMIT OPERATOR_RECORD PRIVATE_KEY OUTPUT')
+  const [, , commit,recordPath,keyPath,output] = process.argv
+  if (!/^[a-f0-9]{40}$/.test(commit) || !process.env.RENDER_API_KEY) throw new Error('Configuration missing')
+  const observedStart = Date.now()
+  const get = path => readProviderJson(path, process.env.RENDER_API_KEY)
+  const {service,deployments,services,database,jobs} = await collectProviderEvidence(get)
   const record = JSON.parse(await readFile(recordPath,'utf8'))
   const deploy = checkProviderEvidence(service,deployments,database,services,jobs,commit,record)
   const observedEnd = Date.now()
