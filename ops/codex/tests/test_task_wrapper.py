@@ -301,8 +301,55 @@ class WrapperTests(unittest.TestCase):
         result = self.cli('safe-run', '--out-dir', str(out), '--timeout', '10',
                           '--', sys.executable, '-c', program)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len((out / 'stdout.txt').read_bytes()), mod.MAX_TEXT)
-        self.assertEqual(len((out / 'stderr.txt').read_bytes()), mod.MAX_TEXT)
+        for name in ('stdout', 'stderr'):
+            text = (out / (name + '.txt')).read_text()
+            self.assertLessEqual(len(text.encode()), mod.MAX_TEXT)
+            self.assertIn('OUTPUT SUPPRESSED', text)
+            self.assertTrue(json.loads((out / 'evidence.json').read_text())['outputTruncated'][name])
+
+    def test_truncated_output_masks_boundary_fragments_and_keeps_capacity(self):
+        # Force the retained tail to start INSIDE each sensitive value.
+        values = ('someone' + '@' + 'real-domain.testmail', 'ghp_' + 's' * 40,
+                  'secret-head\nprivate-middle\nprivate-suffix')
+        for number, value in enumerate(values):
+            with self.subTest(value=number):
+                cut = 8
+                suffix = '\n' + CAPACITY_EVENT
+                padding = '\n' + 'P' * (mod.MAX_TEXT - len(value) + cut - len(suffix) - 1)
+                payload = 'X' * 100 + value + padding + suffix
+                fixture = self.tmp / ('input-' + str(number))
+                fixture.write_text(payload)
+                env = dict(self.env, API_KEY=value)
+                out = self.tmp / ('cropped-' + str(number))
+                program = 'import pathlib,sys;sys.stdout.write(pathlib.Path(sys.argv[1]).read_text());sys.exit(1)'
+                result = self.cli('safe-run', '--out-dir', str(out), '--',
+                                  sys.executable, '-c', program, str(fixture), env=env)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                text = (out / 'stdout.txt').read_text()
+                self.assertNotIn(value[cut:], text)
+                self.assertNotIn('private-suffix', text)
+                self.assertTrue(mod.has_terminal_capacity(text))
+                self.assertLessEqual(len(text.encode()), mod.MAX_TEXT)
+
+    def test_mask_cli_is_idempotent(self):
+        raw = 'person' + '@' + 'real-domain.testmail\n'
+        first = subprocess.run([sys.executable, str(WRAPPER), 'mask'], input=raw,
+                               text=True, capture_output=True, timeout=5, env=self.env)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout, 'pe***@real-domain.testmail\n')
+        second = subprocess.run([sys.executable, str(WRAPPER), 'mask'], input=first.stdout,
+                                text=True, capture_output=True, timeout=5, env=self.env)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, first.stdout)
+
+    def test_mask_cli_masks_multiline_environment_secrets(self):
+        value = 'synthetic-first\nsynthetic-middle\nsynthetic-last'
+        raw = value + '\n' + json.dumps(value)
+        result = subprocess.run([sys.executable, str(WRAPPER), 'mask'], input=raw,
+                                text=True, capture_output=True, timeout=5,
+                                env=dict(self.env, API_KEY=value))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '[REDACTED]\n"[REDACTED]"')
 
     def test_safe_run_private_files_and_symlink_refusal(self):
         out = self.tmp / 'private'
@@ -411,26 +458,32 @@ class WrapperTests(unittest.TestCase):
     # ------------------------------------------------------ shell integration
 
     def test_shell_integration_exports_root_home_and_keeps_tmpdir(self):
-        observed = self.tmp / 'shell-observed'
-        stub = self.tmp / 'bin'
-        stub.mkdir()
-        (stub / 'python3').write_text(
-            '#!/bin/bash\nprintf "%s\\n" "$HOME" "$*" > "$OBSERVED"\n')
-        (stub / 'python3').chmod(0o755)
-        env = dict(self.env, PATH=str(stub) + os.pathsep + self.env['PATH'],
-                   OBSERVED=str(observed), TW_WRAPPER_PY=str(WRAPPER))
-        result = subprocess.run(
-            ['bash', '-euc', 'source "$SHELL"; '
-             'tw_fresh_session "$WS/log" "$WS/out" 300 -- codex exec --full-auto '
-             '"$WS/prompt"'],
-            env=dict(env, SHELL=str(SHELL), WS=str(self.tmp)),
-            text=True, capture_output=True, timeout=15)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        lines = observed.read_text().splitlines()
-        self.assertEqual(lines[0], '/root')
-        self.assertIn('safe-run --out-dir ' + str(self.tmp / 'out'), lines[1])
-        self.assertIn('codex exec --full-auto', lines[1])
-        self.assertTrue(Path(self.env['TMPDIR']).is_dir())
+        prompt = self.tmp / 'prompt'
+        raw = 'person' + '@' + 'real-domain.testmail'
+        secret = 'synthetic-first\nsynthetic-last'
+        raw += '\n' + secret
+        prompt.write_text(raw)
+        program = ('import json,os,pathlib,sys;pathlib.Path(sys.argv[1]).write_text('
+                   'json.dumps(dict(home=os.environ["HOME"],prompt=sys.stdin.read())))')
+        for mode in ('file', 'stdin'):
+            ws = self.tmp / mode
+            ws.mkdir()
+            observed = ws / 'observed'
+            env = dict(self.env, SHELL=str(SHELL), WS=str(ws),
+                       TW_WRAPPER_PY=str(WRAPPER), PYTHON=sys.executable,
+                       PROGRAM=program, OBSERVED=str(observed), API_KEY=secret)
+            if mode == 'file':
+                env['TW_PROMPT_FILE'] = str(prompt)
+            result = subprocess.run(
+                ['bash', '-euc', 'source "$SHELL"; '
+                 'tw_fresh_session "$WS/log" "$WS/out" 300 -- '
+                 '"$PYTHON" -c "$PROGRAM" "$OBSERVED"'],
+                env=env, input=raw, text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(observed.read_text())
+            self.assertEqual(data['home'], '/root')
+            self.assertEqual(data['prompt'], 'pe***@real-domain.testmail\n[REDACTED]')
+            self.assertTrue(Path(self.env['TMPDIR']).is_dir())
 
     def _loop_fixture(self, body: str):
         ws = self.tmp / ('loop-' + str(len(list(self.tmp.glob('loop-*')))))
@@ -513,6 +566,20 @@ esac
         self.assertEqual([float(x) for x in sleeps.read_text().splitlines()], [600])
         for out in (ws / 'state').glob('run-*'):
             self.assertLessEqual(json.loads((out / 'evidence.json').read_text())['timeout'], 650)
+
+    def test_shell_loop_retries_capacity_after_truncated_output(self):
+        body = '''if [[ $n == 0 ]]; then
+python3 -c 'print("X" * 2000000)'
+printf '%s\\n' '{"type":"turn.failed","error":{"message":"at capacity"}}'
+exit 1
+fi
+printf '%s\\n' 'phase-done: build' > "$WS/STATUS.md"
+'''
+        ws, env, log, clock, sleeps, attempts = self._loop_fixture(body)
+        result = self._run_loop(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(attempts.read_text().strip(), '2')
+        self.assertEqual(sleeps.read_text().splitlines(), ['600.0'])
 
     def test_verbose_output_preserves_terminal_event_and_kills_detached_pipes(self):
         out = self.tmp / 'tail'
