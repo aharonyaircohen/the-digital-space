@@ -43,8 +43,8 @@ function Pill({score, selected}: {score: number; selected: boolean}) {
   }}>{score}</Box>
 }
 
-export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope, preview, assignment}: {
-  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null; preview?: boolean; assignment?: number
+export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope, preview, assignment, onComplete}: {
+  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null; preview?: boolean; assignment?: number; onComplete?: () => void
 }) {
   const formId = assignment ? `${stage}-${assignment}` : stage
   const router = useRouter()
@@ -57,6 +57,11 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
   const copy = resolveEnvelope(stage, envelope)
   const progress = surveyProgress(questions, values)
   const missing = missingSurveyAnswers(questions, values).filter(issue => invalid[issue.index])
+
+  function refreshPlacement() {
+    onComplete?.()
+    router.refresh()
+  }
 
   function setField(index: number, value: SurveyValue) {
     setValues(current => current.map((old, i) => i === index ? value : old))
@@ -126,7 +131,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       if (!response.ok) throw new Error('Survey submission failed')
       succeeded = true
       if (!skip && copy.thanks) setThanks(true)
-      else if (assignment) router.refresh()
+      else if (assignment) refreshPlacement()
       else if (!skip && stage === 'after') continueSurvey(router, stage, courseId)
       else router.refresh()
     } catch {
@@ -144,7 +149,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
     return <Paper component="section" id={`survey-${formId}-thanks`} dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3}}>
       <Typography component="h2" variant="h5" sx={{whiteSpace: 'pre-wrap'}}>{copy.thanks}</Typography>
       <Button type="button" variant="contained" sx={{mt: 2, minHeight: 44}}
-        onClick={() => assignment ? router.refresh() : continueSurvey(router, stage, courseId)}>המשך</Button>
+        onClick={() => assignment ? refreshPlacement() : continueSurvey(router, stage, courseId)}>המשך</Button>
     </Paper>
   }
 
