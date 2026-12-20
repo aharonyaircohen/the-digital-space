@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import {getPayload, handleEndpoints} from 'payload'
 import {Pool} from 'pg'
@@ -146,7 +147,8 @@ try {
     assert.equal(await legacyCheckoutIsActive(), true, 'Missing legacy configuration preserves marketing and form rendering')
     assert.equal((await recordConsentAndPaymentUrl({firstName:'Fixture',lastName:'Learner',email:`missing-${stamp}@example.test`,phone:null,scholarshipCode:null,marketingOptIn:false})).ok, false, 'Missing course cannot produce a payment URL')
   }
-  const legacy=existingLegacy ?? await payload.create({collection:'courses',user,data:{title:'Fixture',slug:'masa-banishima',format:'document',state:'draft'}})
+  // This block checks pre-expansion legacy behavior; ordinary new courses stay intentRequired.
+  const legacy=existingLegacy ?? await legacyOfferingFixture({title:'Fixture',slug:'masa-banishima'})
   await payload.update({collection:'courses',id:legacy.id,user,data:{archivedAt:null}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{registrationPaused:false}})
   assert.equal(await legacyCheckoutIsActive(),true)

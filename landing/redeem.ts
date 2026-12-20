@@ -1,3 +1,6 @@
+import {readOffering, approvedPolicy, offeringOptions, type ConsentSnapshot} from '../offering/store.ts'
+import {resolveCourseOffering} from '../offering/domain.ts'
+import {freshScreeningPass} from '../offering/screening.ts'
 import type {PoolClient} from 'pg'
 import {inTransaction, type Pool} from '../database/transaction.ts'
 import {createEnrollStudent, StudentInputError} from '../students/enroll.ts'
@@ -31,7 +34,7 @@ function learnerName(fields: ConsentFields) {
   return `${fields.firstName} ${fields.lastName}`.trim().slice(0, 120)
 }
 
-async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: number, screeningId?: number) {
+async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: number, screeningId?: number, snapshot?: ConsentSnapshot, slug = landingSlug) {
   if (screeningId === undefined) {
     await db.query(
       `INSERT INTO course_consents
@@ -39,8 +42,8 @@ async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: nu
          marketing_opt_in, marketing_wording_version, marketing_wording)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
-        landingSlug, safetyWordingVersion, safetyWording,
-        fields.marketingOptIn, marketingOptInVersion, marketingOptInWording],
+        slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot?.wording ?? safetyWording,
+        fields.marketingOptIn, snapshot?.marketingWordingVersion ?? marketingOptInVersion, snapshot?.marketingWording ?? marketingOptInWording],
     )
     return
   }
@@ -50,8 +53,8 @@ async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: nu
        marketing_opt_in, marketing_wording_version, marketing_wording, screening_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
-      landingSlug, safetyWordingVersion, safetyWording,
-      fields.marketingOptIn, marketingOptInVersion, marketingOptInWording, screeningId],
+      slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot?.wording ?? safetyWording,
+      fields.marketingOptIn, snapshot?.marketingWordingVersion ?? marketingOptInVersion, snapshot?.marketingWording ?? marketingOptInWording, screeningId],
   )
 }
 
@@ -61,6 +64,7 @@ export async function redeemFullDiscountCoupon(
   pool: Pool,
   now = () => new Date(),
   screeningId?: number,
+  offeringInput?: {slug:string; revision:string; screeningPass?:string},
 ): Promise<RedeemResult> {
   const code = fields.scholarshipCode
   if (!isValidCouponCode(code)) return fail('invalid')
@@ -76,16 +80,35 @@ export async function redeemFullDiscountCoupon(
 
       const course = await db.query<{id: number}>(
         'SELECT id FROM courses WHERE slug=$1 AND archived_at IS NULL AND registration_paused = false LIMIT 1 FOR SHARE',
-        [landingSlug],
+        [offeringInput?.slug ?? landingSlug],
       )
       const courseId = course.rows[0]?.id
       if (!courseId) return fail('unavailable')
 
+      let snapshot: ConsentSnapshot | undefined
+      if (offeringInput) {
+        const fresh = await readOffering(db, offeringInput.slug, true)
+        if (!fresh || resolveCourseOffering(fresh, at, offeringOptions()).state !== 'open' || fresh.landing.consentRevision !== offeringInput.revision) return fail('unavailable')
+        const policy = await approvedPolicy(db, offeringInput.revision, 'consent')
+        if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'||!policy[k])) return fail('unavailable')
+        snapshot = policy as ConsentSnapshot
+        if (fresh.landing.screeningPolicy) {
+          if (!await approvedPolicy(db,fresh.landing.screeningPolicy,'screening')) return fail('unavailable')
+          const pass = await freshScreeningPass(db,offeringInput.screeningPass,offeringInput.slug,courseId,fresh.landing.screeningPolicy,process.env.PAYLOAD_SECRET||'')
+          if (!pass) return fail('unavailable')
+          screeningId = pass
+        }
+      } else {
+        // Legacy endpoint cannot bypass a reconciled offering's policies.
+        const fresh = await readOffering(db, landingSlug, true)
+        if (fresh?.commerce?.reconciled) return fail('unavailable')
+      }
+      const targetWelcome = offeringInput ? `/courses/${encodeURIComponent(offeringInput.slug)}/welcome` : welcomePath
       // Coupon redemption stores evidence only; it never promotes the account flag.
       let consentWritten = false
       const writeConsent = async () => {
         if (consentWritten) return
-        await insertConsent(db, fields, courseId, screeningId)
+        await insertConsent(db, fields, courseId, screeningId, snapshot, offeringInput?.slug)
         consentWritten = true
       }
 
@@ -121,12 +144,12 @@ export async function redeemFullDiscountCoupon(
       )
       if (prior.rows[0]) {
         await writeConsent()
-        return {ok: true as const, welcomeUrl: welcomePath, already: true}
+        return {ok: true as const, welcomeUrl: targetWelcome, already: true}
       }
 
       if (existing && (await repository.enrollmentIds(existing.id)).includes(courseId)) {
         await writeConsent()
-        return {ok: true as const, welcomeUrl: welcomePath, already: true}
+        return {ok: true as const, welcomeUrl: targetWelcome, already: true}
       }
 
       if (coupon.uses >= coupon.max_uses) {
@@ -144,7 +167,7 @@ export async function redeemFullDiscountCoupon(
       if (result.studentId == null) throw new Error('Missing coupon student ID')
       if (!result.addedCourseIds.length) {
         await writeConsent()
-        return {ok: true as const, welcomeUrl: welcomePath, already: true}
+        return {ok: true as const, welcomeUrl: targetWelcome, already: true}
       }
 
       const incremented = await db.query<CouponRow>(
@@ -185,7 +208,7 @@ export async function redeemFullDiscountCoupon(
         [coupon.id, courseId, fields.email, payment.rows[0].id, result.studentId],
       )
       await writeConsent()
-      return {ok: true as const, welcomeUrl: welcomePath}
+      return {ok: true as const, welcomeUrl: targetWelcome}
     })
   } catch (error) {
     if (error instanceof StudentInputError) return fail('denied')

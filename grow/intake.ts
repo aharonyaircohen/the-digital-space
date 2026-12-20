@@ -1,8 +1,9 @@
+import {verifyOfferingReceipt} from '../offering/verification.ts'
 import { inTransaction, type Connection, type Pool } from '../database/transaction.ts'
 import { createEnrollStudent, StudentInputError } from '../students/enroll.ts'
 import { studentRepository } from '../students/postgres.ts'
 import { readGrowConfig } from './config.ts'
-import { approvalDataForStorage, growEmail, growNotification, growText, parseGrowBody, reviewReason, type GrowReceipt } from './notification.ts'
+import { approvalDataForStorage, growEmail, growNotification, growText, parseGrowBody, type GrowReceipt } from './notification.ts'
 import { growHash, matchesGrowHash, validGrowToken } from './token.ts'
 
 type PaymentRow = {id:number; course_id:number|null; user_id:number|null; login_email:string|null; approve_status:string; outcome:string}
@@ -36,12 +37,15 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
   let userId = previous?.user_id ?? null
   let outcome = 'failed'
   let reason: string | null = 'invalid_body'
+  let verification: Awaited<ReturnType<typeof verifyOfferingReceipt>> | undefined
   if (receipt.transaction) {
     if (!receipt.paid) {
       outcome = 'not_paid'
       reason = null
     } else {
-      reason = reviewReason(receipt, course)
+      verification = await verifyOfferingReceipt(db,courseId,receipt,stored.receivedAt)
+      reason = verification.reason
+      if ('email' in verification && verification.email) receipt.loginEmail=verification.email
       outcome = 'needs_review'
       if (!reason && linked) {
         outcome = linked.disabled ? 'needs_review' : 'already_enrolled'
@@ -92,6 +96,12 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
     ON CONFLICT(inbox_id) DO UPDATE SET login_email=excluded.login_email,course_id=excluded.course_id,
       user_id=excluded.user_id,outcome=excluded.outcome,review_reason=excluded.review_reason,updated_at=now()
     RETURNING id`, values)
+  if (verification) {
+    await db.query(`UPDATE payments SET verification_version=$2,evaluated_price_minor=$3,policy_history_id=$4,checkout_intent_id=$5 WHERE id=$1`,
+      [payment.id,verification.version,verification.priceMinor??null,verification.historyId??null,verification.intentId??null])
+    if (verification.intentId) await db.query(`UPDATE checkout_intents SET status=$2,payment_id=$3 WHERE id=$1 AND status<>'paid'`,
+      [verification.intentId, outcome==='enrolled'||outcome==='already_enrolled'?'paid':'review',payment.id])
+  }
   if (queue) {
     await db.query(`INSERT INTO domain_events(type,user_id,course_id,idempotency_key,payload)
       VALUES('grow_approve_transaction',$1,$2,$3,$4) ON CONFLICT (idempotency_key) DO NOTHING`,

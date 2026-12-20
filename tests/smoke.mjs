@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
@@ -197,7 +198,7 @@ assert.equal(prior.status,404)
 const currentPath = new URL(another.url).pathname
 if (process.env.GROW_ENABLED === 'true') {
   const processed = await read(currentPath,{method:'POST',json:growFixture},200)
-  assert.equal(processed.status,'processed')
+  assert.equal(processed.status,'needs_review','new courses require correlated intents even with authenticated callbacks')
   assert.equal((await read(currentPath,{method:'POST',json:growFixture},200)).status,'duplicate')
   await read('/api/payments',{token:learner},403)
 } else {
@@ -310,7 +311,7 @@ assert.equal(missingSafety.status, 303)
 assert.match(missingSafety.headers.get('location') ?? '', /error=/)
 
 const payUrl = 'https://example.invalid/pay-' + suffix
-const landingCourse = (await make('/api/courses', {title:'מסע בנשימה', slug:'masa-banishima', growPageUrl:payUrl})).doc
+const landingCourse = await legacyOfferingFixture({title:'Synthetic legacy landing',slug:'masa-banishima',growPageUrl:payUrl})
 const acceptedConsent = await postConsent({
   safety:'on', firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid', phone:'050-0000001',
 })

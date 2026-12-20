@@ -1,3 +1,4 @@
+import {legacyOffering} from './landing/lifecycle'
 import { NextResponse, type NextRequest } from 'next/server'
 import { appEnvironment } from './staging/environment'
 import { opsLog } from './ops/log'
@@ -23,7 +24,7 @@ export async function proxy(request: NextRequest) {
   // Registration being closed keeps priority and skips screening entirely.
   const consentRead = request.nextUrl.pathname === consentPath
     && (request.method === 'GET' || request.method === 'HEAD')
-  if (consentRead && isRegistrationOpen() && isScreeningEnabled()) {
+  if (consentRead && isRegistrationOpen() && isScreeningEnabled() && !await legacyOffering()) {
     const { verifyScreeningAccess } = await import('./landing/screening-access')
     if (!(await verifyScreeningAccess(request))) {
       const response = NextResponse.redirect(new URL(screeningPath, request.nextUrl), 303)

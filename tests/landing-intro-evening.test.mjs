@@ -54,7 +54,7 @@ test('courseDatesAnnounced defaults to false while cycle-2 dates are postponed',
 
 test('the landing page gates the intro evening on the flag and the cut-off', async () => {
   const page = journeySource()
-  assert.match(page, /const showIntroEvening = courseDatesAnnounced && isIntroEveningVisible\(\)/)
+  assert.match(page, /const showIntroEvening = offering \? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible\(\)/)
   assert.match(page, /\{showIntroEvening \? <a className="hero-intro-link"/)
   assert.match(page, /\{showIntroEvening \? \(\s*<section className="guide" id="intro-evening"/)
 })

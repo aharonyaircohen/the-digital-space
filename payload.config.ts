@@ -1,3 +1,5 @@
+import {OfferingPolicies} from './offering/policies'
+import {offeringInternalTables, ensureLocalOfferingSchema} from './offering/local-schema'
 import { Surveys, SurveyRevisions, SurveyAssignments } from './surveys/model'
 import { ensureLocalSurveySchema, surveyInternalTables } from './surveys/local-schema'
 import {lifecycleAudit} from './cms/audit'
@@ -10,7 +12,7 @@ import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { check, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { bigint, check, index, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -55,6 +57,7 @@ export default buildConfig({
     if (mode === 'local') {
       await ensureEmailSuppressionSql(payload.db.pool)
       await ensureLocalSurveySchema(payload.db.pool)
+      await ensureLocalOfferingSchema(payload.db.pool)
       await payload.db.pool.query(retentionSQL)
     }
   },
@@ -72,7 +75,7 @@ export default buildConfig({
     },
   },
   endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  collections: [OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -115,7 +118,15 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
-      Object.assign(schema.tables, surveyInternalTables)
+      Object.assign(schema.tables, surveyInternalTables, offeringInternalTables)
+      // Preserve server-only payment evidence across local schema-push restarts.
+      extendTable({table: schema.tables.payments, columns: {
+        policyHistoryId: bigint('policy_history_id', {mode: 'number'}).references(() => schema.tables.offering_policy_history.id, {onDelete: 'restrict'}),
+        checkoutIntentId: uuid('checkout_intent_id').references(() => schema.tables.checkout_intents.id, {onDelete: 'restrict'}),
+      }})
+      // A referenced policy key is a unique constraint, not a standalone index.
+      // Drizzle's introspector treats FK-backed indexes as constraint-generated.
+      extendTable({table: schema.tables.offering_policies, extraConfig: table => ({policyKey: unique('offering_policies_key_key').on(table.key)})})
       schema.tables.article_media_bytes = articleBytes
       schema.tables.cms_lifecycle_audit = lifecycleAudit
       extendTable({table: schema.tables.survey_responses, extraConfig: table => ({legacyCourseStage: uniqueIndex('user_course_stage_idx').on(table.user,table.course,table.stage)})})

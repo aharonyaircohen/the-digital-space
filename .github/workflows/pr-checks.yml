@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 12
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+      EMAIL_SENDING_ENABLED: 'false'
     steps:
       - name: Check out the PR merge candidate without persisting credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -63,6 +64,12 @@ jobs:
           TMPDIR: ${{ runner.temp }}/cms-phase2-proof/phase3
           EMAIL_SENDING_ENABLED: 'false'
         run: timeout 120 bash tests/run-cms-survey-phase3.sh
+      - name: Verify offering Phase 4 with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: ${{ runner.temp }}/cms-phase4-proof/job
+          EMAIL_SENDING_ENABLED: 'false'
+        run: timeout 120 bash tests/run-cms-offering-phase4.sh
       - name: Verify repeated staging startup with disposable PostgreSQL
         env:
           PG_BIN: /usr/lib/postgresql/16/bin
