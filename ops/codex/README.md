@@ -158,7 +158,8 @@ UI, email, provider, lock, permission, cron or service file is changed.
   possible multiline secret suffix and the partial first line before masking
   the remaining tail. An oversized line without a safe boundary is suppressed;
   later complete terminal JSON events remain available for capacity retries.
-  The final masked stream is bounded to 1 MiB, including masking expansion.
+  Each final masked `safe-run` capture is bounded to 1 MiB, including masking
+  expansion. The `mask` CLI reads stdin in full before emitting masked text.
 - `inspect --log FILE --phase NAME --status-file STATUS --exit-code RC
   --started-at EPOCH ...`: reads this attempt's Codex `--json` stdout and the
   separate STATUS file. Only exact trimmed `phase-done: <phase>` STATUS lines
