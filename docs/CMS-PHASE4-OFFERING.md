@@ -24,15 +24,38 @@ Admin then configures published landing, approved immutable consent revision,
 optional approved screening revision, schedule and registration mode. Legacy
 columns become projections. Switching to intentRequired is irreversible.
 
+## Approved PR340 scope (20 December 2026)
+
+Chief/Aharon explicitly approved this scope on **20.12.2026 at 16:11 IST**:
+real captured Grow fixtures are deferred until integration is approved. PR340
+finalization proves application correlation using mocked provider seams with the
+real checkout/store, offering verification and authenticated intake orchestration.
+It does not approve provider activation or represent a real Grow integration test.
+The production `offering/provider.ts` remains explicitly hard-disabled, with no
+production gate override. No real Grow calls are needed or permitted for this proof.
+
 ## Provider activation limit
 
 **Generic paid redirects are disabled.** `offering/provider.ts` has no proven
 reference adapter. No environment flag enables it. Activation needs captured,
 reviewed Grow request/redirect/callback round-trip fixtures demonstrating an opaque
 reference, including missing/ambiguous-reference cases. Do not invent metadata
-support or correlate by email. Current pure intent tests exercise pinned course,
-page, minimum integer amount, expiry, consent/screening and replay independently
-of provider transport; they are not provider round-trip evidence.
+support or correlate by email. Pure intent tests exercise pinned course, page, minimum integer amount, expiry,
+consent/screening and replay independently of provider transport. The additional
+`tests/offering-orchestration.test.mjs` launches an isolated Node module-mock child
+that exercises real services with a strict transactional DB seam. It proves
+correlated consent/intent creation, pinned receipt identity and price, consumption,
+replay rejection, invalid evidence, missing/ambiguous-reference downgrade rejection,
+legacy persisted-inbox cutover, unpaid/refund-status handling, disabled-user review,
+coupon exclusion from paid checkout, and rollback after partial writes. Consent
+wording and marketing choice snapshots remain pinned without promoting account
+marketing consent. These are mocked application correlation proofs, not captured
+Grow request/redirect/callback fixtures or proof of provider reference support.
+
+Future activation still requires approved integration and reviewed real captured
+fixtures demonstrating opaque-reference preservation, missing/ambiguous cases,
+and the actual provider payload/status semantics (including refunds). A synthetic
+non-paid status in the offline proof is not evidence of real refund delivery.
 
 Full-discount coupons remain a separate transaction: generic consent accepts the
 existing coupon field even with paid transport closed. With the provider gate closed,
@@ -48,6 +71,17 @@ independent of current registration closure.
 ## Verification and QA
 
 Run pinned Node 24.22.3: `npm run test:unit`, `npm run typecheck`, `npm run lint`.
+The normal unit command includes the orchestration child; only that child uses
+`--experimental-test-module-mocks`. For detailed assertions, run
+`node --experimental-test-module-mocks --test tests/helpers/offering-orchestration.mjs`.
+Unexpected SQL fails the strict DB seam. Its transaction snapshots prove service
+rollback behavior, not PostgreSQL constraints, locks or concurrency. The existing
+disposable-DB proof supplies those schema checks and coupon redemption coverage.
+Three-way reconciliation assertions retain disagreeing verification/landing/journey
+prices, reject each stale source hash, record the explicit reviewed price decision
+and leave registration closed. Existing domain tests explicitly assert half-open
+schedule boundaries, the Jerusalem DST jump, invalid schedules, pause/archive and
+emergency closure; these are reused rather than duplicated.
 CI also runs `tests/run-cms-offering-phase4.sh` as nonroot with PostgreSQL 16 and
 an isolated TMPDIR containing `/cms-phase4-proof`. It retains fixture files and
 stops only its own postgres process. All email is false and provider calls are
