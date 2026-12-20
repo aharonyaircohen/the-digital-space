@@ -89,3 +89,52 @@ revision and enabled assignment never expose a draft or archived identity.
 Admin counts use a filtered total from the first report page, independent of the
 200-response page size. Survey draft editors project the authoritative current
 revision pointer without rewriting their stored draft/version snapshots.
+
+## Live HTTP verification on Render Free
+
+An active Payload admin can GET `/admin/api/survey-parity-verify` using their
+existing session cookie or native JWT authorization. No query parameters or
+body are accepted. Learner, disabled and stale admin identities are denied;
+identity comes from server authentication and is rechecked in PostgreSQL.
+The endpoint reuses `verifyReadOnly` on the existing internal service pool:
+repeatable-read READ ONLY, bounded statement/lock/idle timeouts, no Payload
+bootstrap, migration, audit write or fixture provisioning. It returns only
+`ok`, migration state, catalog counts and parity counts with private no-store
+headers. HTTP 200 means healthy; 503 means unhealthy or unavailable (generic
+errors). A successful response is live parity evidence; deployment alone is not.
+No external Postgres allowlist, SSH or one-off job is needed.
+
+## Opt-in staging survey fixture
+
+Provisioning is a separate admin POST `/admin/api/survey-staging-fixture`, with
+an empty body and `Origin` equal to the configured server URL. It never runs
+from a GET or parity verification. All of these server settings must match:
+
+- `APP_ENV=staging`, `RENDER=true`, service `srv-dc3hk5gu01pc73emb7n0`, hostname
+  `course-hub-private-preview.onrender.com`, internal DB host
+  `dpg-dc3hje8u01pc73em9lh0-a`.
+- `EMAIL_SENDING_ENABLED=false`, `CMS_SURVEY_QA_FIXTURE_ENABLED=true`.
+- `CMS_SURVEY_QA_LEARNER_ID` identifies an existing active `testUser` learner
+  above ID 4 at `example.test` or `example.invalid`. Use the existing synthetic
+  learner login; the endpoint creates no users, credentials or sessions.
+- Survey migration is already independent at epoch >= 1. This endpoint never
+  runs backfill, cutover, rollback or changes migration state.
+
+The transaction creates only reserved `cms-phase3-qa` synthetic course/survey
+records, one lesson, two optional assignments and that learner's enrollment.
+It reuses the existing default question and `Fixture` text. It makes no email,
+provider, checkout, outbox or filesystem calls. Protected courses are refused.
+Concurrent/repeated requests return the same IDs and paths without updates;
+collisions, revoked enrollment or edited fixtures fail closed without repair.
+Failures roll back all fixture rows. Existing records are never deleted.
+Disable the enablement flag after provisioning; fixtures remain available.
+
+After an authorized staging deployment, sign in as the configured synthetic
+learner and open the returned `standalonePath` and `lessonPath`. Require actual
+HTTP 200 and a hydrated survey on both. Use the existing Phase 3 QA runner at
+390px/1280px in light/dark RTL; retain screenshots, browser errors and exact
+build SHA. Do not claim staging verification from disposable-DB tests alone.
+The unit suite covers admin/IDOR/gates; Phase 3 integration covers all-table
+fingerprints, PostgreSQL rejection of an injected UPDATE in READ ONLY,
+concurrent/idempotent seeds, scoped runtime reads and collision rollback.
+The full HTTP smoke also exercises the registered authenticated parity route.
