@@ -31,9 +31,10 @@ The coordinator owns installation to /srv/ops/qa and browser execution.
 
 The default matrix captures eight real pages (Surveys and Assignments lists,
 published revision, Course/Lesson assignment fields, standalone, lesson and
-course runtime) at both widths/themes: 32 PNGs at the exact requested viewport width (full document height). Geometry
-is asserted before framing, so native offscreen measurement nodes cannot widen
-the PNG or conceal new overflow. Keyboard Space must update
+course runtime) at both widths/themes: 32 cells with a viewport PNG at the exact requested width, centered on the
+Phase3 feature, plus an uncropped full-document PNG for each cell. Geometry
+is asserted before capture; native offscreen measurement nodes may widen the
+supplementary full-document image but never conceal new overflow. Keyboard Space must update
 CourseSurvey's React/MUI state. Runtime/React hydration and HTTP 5xx failures
 fail the run, including failures from the unchanged native control pages.
 
@@ -84,7 +85,7 @@ Admin failures above.
    `node ops/qa/cms-phase3-browser.cjs` with CMS_PHASE3_QA_MANIFEST,
    CMS_PHASE3_QA_OUT, NODE_PATH pointing to installed Playwright and its browser
    path. Keep the private manifest out of Git and reports.
-5. Retain results.json and all 32 PNGs; compare fixture table snapshots before
+5. Retain results.json and both PNGs per cell; compare fixture table snapshots before
    and after to prove captures did not mutate the owned DB. The capture has a
    ten-minute ceiling and bounded readiness/navigation waits.
 

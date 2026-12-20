@@ -116,13 +116,20 @@ async function run(manifest, directory) {
         // Fixtures contain only synthetic example.test identities; redact account labels too.
         await page.evaluate(()=>{for(const element of document.querySelectorAll('input[type="email"], [data-qa-private]'))element.style.visibility='hidden'})
         const file=`${cell.key}-${width}-${theme}-rtl.png`
-        const height = await page.evaluate(() => {window.scrollTo(0,0);return document.documentElement.scrollHeight})
-        // Keep the requested viewport width: fullPage also expands horizontally
-        // to native RTL/Lexical measurement overflow. Geometry was asserted above.
-        await page.screenshot({path:path.join(directory,file),clip:{x:0,y:0,width,height},animations:'disabled'})
+        const fullPageFile=`${cell.key}-${width}-${theme}-rtl-full.png`
+        await page.screenshot({path:path.join(directory,fullPageFile),fullPage:true,animations:'disabled'})
+        // Keep both the uncropped document and a real viewport centered on the
+        // Phase3 feature. Native RTL measurement nodes can widen fullPage PNGs;
+        // they must never widen the requested 390/1280 viewport evidence.
+        const target = cell.key.endsWith('picker') ? page.getByText('Survey assignments',{exact:true}).first()
+          : cell.key === 'revision' ? page.getByRole('button',{name:'Fork revision',exact:true})
+          : cell.role === 'learner' ? page.locator('section[id^="survey-"]').first() : page.locator('h1').first()
+        await target.evaluate(element => element.scrollIntoView({block:'center'}))
+        assert(await target.isVisible(),'Phase3 capture target must be visible')
+        await page.screenshot({path:path.join(directory,file),animations:'disabled'})
         assertRuntime()
         if (preferencesBefore) assert.deepEqual(await readPreferences(),preferencesBefore,'native table rendering must not mutate preferences')
-        results.push({hydrated:true,runtimeErrors:0,key:cell.key,width,theme,status:response.status(),rtl:layout.rtl,overflow:layout.overflow,...(baselineScrollWidth?{baselineScrollWidth,nativeControlPath,inheritedPayloadOverflow:true}:{}),file})
+        results.push({fullPageFile,targetVisible:true,hydrated:true,runtimeErrors:0,key:cell.key,width,theme,status:response.status(),rtl:layout.rtl,overflow:layout.overflow,...(baselineScrollWidth?{baselineScrollWidth,nativeControlPath,inheritedPayloadOverflow:true}:{}),file})
       } finally {await context.close()}
     }
   } finally {await browser.close()}
