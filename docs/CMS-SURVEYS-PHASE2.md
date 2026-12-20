@@ -174,3 +174,74 @@ trigger on every boot under the migration fence, including databases where the
 Phase2 expansion marker already exists. It never replays expansion. The restart
 proof installs the previous resolver and removes its owned fixture trigger before
 reopening Payload; new-course submission/gating then works with retained evidence.
+
+## Guarded staging HTTP initial cutover
+
+POST `/admin/api/survey-staging-reconcile` requires the existing active Admin,
+exact origin, no query, JSON content type, existing fixture/reconciliation opt-ins,
+email disabled and exact staging service/internal DB identity. Production is
+rejected before obtaining the DB accessor. Request body is bounded to 12KB and
+contains only `{"manifest":"<compact JWS>"}`. Ed25519 verification uses jose with
+fixed EdDSA and an Ed25519 SPKI key; no caller algorithm/key selection.
+
+Operations preparation (coordinator only; writer does not deploy or invoke live):
+
+1. Generate an Ed25519 operations key using established tooling. Keep private
+   PKCS8 PEM in operations, permissions 0600. Install only the public SPKI PEM as
+   `CMS_SURVEY_OPERATIONS_PUBLIC_KEY` on the exact staging service.
+2. Acquire staging deployment/operator exclusivity, drain/retire old CLI/jobs,
+   prohibit deploy/rollback/scale/job launches through commit or rollback. Set
+   `CMS_SURVEY_OPERATIONS_HOLD_ID` to a unique 16–100 character token, and
+   `CMS_SURVEY_OPERATIONS_DEPLOY_ID` to the actual live deploy ID. Hold flag blocks
+   both survey submit services, survey authoring/fork and course authoring.
+   Set hold before collecting evidence, after any required service restart.
+   Confirm RENDER_GIT_COMMIT matches the reviewed release (native Render env).
+3. Prepare a restricted JSON operator record with exactly `holdId`,
+   `reviewedServices` (every service ID returned by paginated inventory), and
+   `statement` (80–2000 characters). Statement must identify the operator/hold,
+   record review of each worker/cron/job's DB relationship, CLI retirement,
+   internal scheduled work, no extra DB clients/replicas, drained requests and
+   prohibition on launching old binaries even after a selector rollback. Render
+   does not expose a complete DB-client graph: this is a trusted detailed record
+   for that gap, not an API-derived assertion. If the inventory cannot be reviewed,
+   do not sign. No production env values or credentials are fetched.
+4. With operations-only `RENDER_API_KEY`, run Node24:
+   `node staging/collect-survey-operations.mjs FULL_COMMIT RECORD_JSON PRIVATE_PKCS8 OUTPUT_JSON`.
+   Collector makes GET requests only to the exact staging service, its full deploy
+   and one-off job histories, exact DB and paginated service metadata inventory.
+   Requires one live reviewed commit, all older deploys deactivated, develop,
+   autoDeploy=no, free, one instance, DB available and ipAllowList empty. Unknown
+   states, API errors, pagination failures/truncation fail closed. Applicable cron,
+   worker and other service job relationships are covered by the detailed record;
+   collector fetches no unrelated service env or secrets. Broader Render key
+   privilege remains an operations risk; never put it in app runtime.
+5. Send OUTPUT_JSON with authenticated same-origin Admin POST immediately, within
+   the 120-second window. Retain OUTPUT_JSON.evidence.json privately. Manifest
+   binds fixed purpose/version, exact service/host/deploy/commit/DB/name/port,
+   epoch zero, operation ID, hold ID, operator record and SHA256 evidence digest.
+   Signature authenticates collector/operator evidence; it does not independently
+   prove the provider's current inventory. Operational hold bridges that interval.
+6. Keep hold on failure until rollback completes; recollect after expiry. Only
+   release after parity GET returns 200 with evidence and zero unmatched and the
+   authenticated synthetic learner survey route returns 200. Never restart old
+   binaries. Do not change the external DB allowlist.
+
+One transaction takes the existing advisory fence and ACCESS EXCLUSIVE response
+lock before backfill/state-row locking. It checks actual current_database(),
+active admin, expected epoch and guarded index/trigger catalog. Bounded backfill,
+shared `cutoverInTransaction`, five NOT NULLs, independent selector/audit and fixed
+synthetic fixture seed all commit atomically. No second-connection cutover or
+migration credential promotion. Index DROP is schema qualified and guarded by
+exact table, unique/valid/ready/plain three key catalog and exact known predicate.
+Timeouts and freshness checks after locks and before commit bound the operation;
+requests beyond 100 courses/pending responses refuse. Existing statement-level
+course/assignment fences remain enabled. Pool acquisition uses existing production
+5-second pool timeout. Initial cutover appends manifest in cutover audit. Matching
+fresh retries preserve epoch/audit; later selector rollback refuses. Stale
+requests cannot authorize any mutation; recollection creates a new operation.
+
+Disposable tests use real test signatures and call the HTTP handler at epoch zero,
+prove DDL rollback after cutover and fixture failures, original row/fingerprint
+preservation, concurrent idempotent retry, parity HTTP200 and runtime placement
+visibility. Live retirement, provider collection and rendered learner route are
+coordinator verification steps after independent final-commit review/deployment.

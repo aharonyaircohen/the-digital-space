@@ -90,18 +90,22 @@ async function audit(db, operation, proof) {
 }
 export async function backfill(pool, {batchSize = 100} = {}) {
   bounded(batchSize)
-  return transaction(pool, false, async db => {
-    const {rows: [state]} = await db.query('SELECT checkpoint FROM survey_migration_state WHERE id=1 FOR UPDATE')
-    const {rows: courses} = await db.query(`SELECT c.id FROM courses c WHERE c.id>$1 OR NOT EXISTS(
-      SELECT 1 FROM survey_assignments a WHERE a.key='legacy-course-' || c.id || '-before'
-      AND a.legacy_source=(SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(c)) WHERE key LIKE 'survey_%')) ORDER BY c.id LIMIT $2`, [state.checkpoint, batchSize])
-    for (const course of courses) await db.query('SELECT cms_survey_sync_course($1)', [course.id])
-    const rows = await backfillRows(db, batchSize)
-    if (courses.length) await db.query('UPDATE survey_migration_state SET checkpoint=GREATEST(checkpoint,$1) WHERE id=1', [courses.at(-1).id])
-    const proof = {courses: courses.length, responses: rows.length, done: courses.length === 0 && rows.length === 0}
-    if (!proof.done) await audit(db, 'backfill', proof)
-    return proof
-  })
+  return transaction(pool, false, db => backfillInTransaction(db, {batchSize}))
+}
+
+/** Caller owns a transaction and surveyFence; composed operations roll back together. */
+export async function backfillInTransaction(db, {batchSize = 100} = {}) {
+  bounded(batchSize)
+  const {rows: [state]} = await db.query('SELECT checkpoint FROM survey_migration_state WHERE id=1 FOR UPDATE')
+  const {rows: courses} = await db.query(`SELECT c.id FROM courses c WHERE c.id>$1 OR NOT EXISTS(
+    SELECT 1 FROM survey_assignments a WHERE a.key='legacy-course-' || c.id || '-before'
+    AND a.legacy_source=(SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(c)) WHERE key LIKE 'survey_%')) ORDER BY c.id LIMIT $2`, [state.checkpoint, batchSize])
+  for (const course of courses) await db.query('SELECT cms_survey_sync_course($1)', [course.id])
+  const rows = await backfillRows(db, batchSize)
+  if (courses.length) await db.query('UPDATE survey_migration_state SET checkpoint=GREATEST(checkpoint,$1) WHERE id=1', [courses.at(-1).id])
+  const proof = {courses: courses.length, responses: rows.length, done: courses.length === 0 && rows.length === 0}
+  if (!proof.done) await audit(db, 'backfill', proof)
+  return proof
 }
 export async function parity(db) {
   const {rows: [proof]} = await db.query(`SELECT
@@ -121,31 +125,57 @@ export async function parity(db) {
       OR r.submitted_at IS DISTINCT FROM CASE WHEN r.answers IS NULL THEN NULL ELSE r.created_at END) AS unmatched`)
   return proof
 }
+export async function guardCutoverCatalog(db) {
+  const {rows:[index]} = await db.query(`SELECT i.indisunique,i.indisvalid,i.indisready,
+    i.indpred IS NULL AS unconditional, pg_get_expr(i.indpred,i.indrelid) AS predicate,
+    pg_get_indexdef(i.indexrelid) AS definition, n.nspname, t.relname,
+    i.indnkeyatts,i.indnatts,i.indexprs IS NULL AS plain
+    FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+    JOIN pg_class t ON t.oid=i.indrelid AND t.relnamespace=n.oid WHERE c.oid=to_regclass('public.user_course_stage_idx')`)
+  const expected = "((legacy_course_stage IS TRUE) AND (course_id IS NOT NULL) AND (stage = ANY (ARRAY['before'::text, 'after'::text])))"
+  // stage is a Payload enum on upgraded databases; PostgreSQL renders its casts.
+  const predicate = index?.predicate?.replaceAll('stage::text', 'stage').replace(/::enum_survey_responses_stage/g, '::text')
+  if (!index || !index.indisunique || !index.indisvalid || !index.indisready || !index.plain
+    || index.nspname !== 'public' || index.relname !== 'survey_responses' || index.indnkeyatts !== 3 || index.indnatts !== 3
+    || !/^CREATE UNIQUE INDEX user_course_stage_idx ON public\.survey_responses USING btree \(user_id, course_id, stage\)( WHERE .*)?$/.test(index.definition)
+    || (!index.unconditional && predicate !== expected)) throw new Error('Unexpected survey index catalog')
+  const {rows:[guards]} = await db.query(`SELECT count(*)::int AS n FROM pg_trigger
+    WHERE tgrelid=ANY(ARRAY['public.survey_responses'::regclass,'public.courses'::regclass,'public.survey_assignments'::regclass])
+    AND tgname=ANY($1::text[]) AND tgenabled='O' AND NOT tgisinternal`,
+    [['survey_response_guard','cms_survey_record_response','cms_survey_course_fence','cms_survey_course_readonly','survey_assignment_guard']])
+  if (guards.n !== 5) throw new Error('Survey guards missing')
+  return index
+}
+
 export async function cutover(pool, {batchSize = 1000, oldWritersRetired = false} = {}) {
   if (!oldWritersRetired) throw new Error('Retire all old app writers before cutover')
+  return transaction(pool, false, db => cutoverInTransaction(db, {batchSize}))
+}
+
+/** Caller owns surveyFence and the complete atomic transaction. */
+export async function cutoverInTransaction(db, {batchSize = 1000, authorization = null} = {}) {
   bounded(batchSize)
-  return transaction(pool, false, async db => {
-    await db.query('LOCK TABLE survey_responses IN ACCESS EXCLUSIVE MODE')
-    // Every app submit acquires this fence before course/user locks; raw inserts
-    // acquire it in the trigger. A bounded catch-up refuses an unbounded cutover.
-    const {rows: [pending]} = await db.query('SELECT count(*)::int AS n FROM survey_responses WHERE assignment_id IS NULL')
-    if (pending.n > batchSize) throw new Error('Run bounded backfill before cutover')
-    const {rows: [courses]} = await db.query(`SELECT count(*)::int AS n FROM courses c WHERE NOT EXISTS(SELECT 1 FROM survey_assignments WHERE key='legacy-course-' || c.id || '-before'
-      AND legacy_source=(SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(c)) WHERE key LIKE 'survey_%'))`)
-    if (courses.n) throw new Error('Course backfill incomplete')
-    await backfillRows(db, batchSize)
-    const proof = await parity(db)
-    if (proof.changed || proof.unmatched || proof.responses!==proof.evidence) throw new Error('Survey parity failed')
-    const {rows:[index]} = await db.query("SELECT indpred IS NULL AS unconditional FROM pg_index WHERE indexrelid='user_course_stage_idx'::regclass")
-    if (index.unconditional) {
-      await db.query('DROP INDEX user_course_stage_idx')
-      await db.query("CREATE UNIQUE INDEX user_course_stage_idx ON survey_responses(user_id,course_id,stage) WHERE legacy_course_stage IS TRUE AND course_id IS NOT NULL AND stage IN ('before','after')")
-    }
-    await db.query(`ALTER TABLE survey_responses ALTER COLUMN assignment_id SET NOT NULL, ALTER COLUMN revision_id SET NOT NULL, ALTER COLUMN definition_hash SET NOT NULL, ALTER COLUMN status SET NOT NULL, ALTER COLUMN context_snapshot SET NOT NULL`)
-    await db.query("UPDATE survey_migration_state SET mode='independent',epoch=epoch+1 WHERE id=1")
-    await audit(db, 'cutover', proof)
-    return proof
-  })
+
+  await db.query('LOCK TABLE survey_responses IN ACCESS EXCLUSIVE MODE')
+  // Every app submit acquires this fence before course/user locks; raw inserts
+  // acquire it in the trigger. A bounded catch-up refuses an unbounded cutover.
+  const {rows: [pending]} = await db.query('SELECT count(*)::int AS n FROM survey_responses WHERE assignment_id IS NULL')
+  if (pending.n > batchSize) throw new Error('Run bounded backfill before cutover')
+  const {rows: [courses]} = await db.query(`SELECT count(*)::int AS n FROM courses c WHERE NOT EXISTS(SELECT 1 FROM survey_assignments WHERE key='legacy-course-' || c.id || '-before'
+    AND legacy_source=(SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(c)) WHERE key LIKE 'survey_%'))`)
+  if (courses.n) throw new Error('Course backfill incomplete')
+  await backfillRows(db, batchSize)
+  const proof = await parity(db)
+  if (proof.changed || proof.unmatched || proof.responses!==proof.evidence) throw new Error('Survey parity failed')
+  const index = await guardCutoverCatalog(db)
+  if (index.unconditional) {
+    await db.query('DROP INDEX public.user_course_stage_idx')
+    await db.query("CREATE UNIQUE INDEX user_course_stage_idx ON public.survey_responses(user_id,course_id,stage) WHERE legacy_course_stage IS TRUE AND course_id IS NOT NULL AND stage IN ('before','after')")
+  }
+  await db.query(`ALTER TABLE survey_responses ALTER COLUMN assignment_id SET NOT NULL, ALTER COLUMN revision_id SET NOT NULL, ALTER COLUMN definition_hash SET NOT NULL, ALTER COLUMN status SET NOT NULL, ALTER COLUMN context_snapshot SET NOT NULL`)
+  await db.query("UPDATE survey_migration_state SET mode='independent',epoch=epoch+1 WHERE id=1")
+  await audit(db, 'cutover', authorization ? {...proof, authorization} : proof)
+  return proof
 }
 export async function rollback(pool) {
   return transaction(pool, false, async db => {

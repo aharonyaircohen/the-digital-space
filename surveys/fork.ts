@@ -1,8 +1,10 @@
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import {randomUUID} from 'node:crypto'
 import {inTransaction, type Pool} from '../database/transaction'
 import {surveyFence} from './phase2.mjs'
 
 export async function forkRevision(pool: Pool, actor: number, revision: number) {
+  requireSurveyWritesOpen()
   return inTransaction(pool, async db => {
     await db.query("SET LOCAL lock_timeout='8s'")
     await db.query("SET LOCAL statement_timeout='30s'")
