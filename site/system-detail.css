@@ -52,3 +52,7 @@
   .system-detail > section, .system-note { margin-block-start:var(--s-7); }
   .system-summary { grid-template-columns:1fr 1fr 2fr; margin-block:var(--s-6) var(--s-7); }
 }
+
+/* Approved demo additions remain separate from the verbatim source prose. */
+.system-badges { display:flex; flex-wrap:wrap; gap:var(--s-2); }
+.system-detail .system-demo-disclaimer { margin-block-start:var(--s-3); color:var(--on-night-muted); font-size:var(--fs-small); }
