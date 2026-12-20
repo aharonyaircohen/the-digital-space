@@ -43,9 +43,9 @@ function ReportTools({filter}: {filter:'survey'|'assignment'}) {
       try {
         const response=await fetch(url,{cache:'no-store'})
         if(!response.ok)throw new Error('Report unavailable')
-        const result=await response.json();setCount(result.rows.length);setError('')
+        const result=await response.json();setCount(result.total);setError('')
       } catch {setError('Report unavailable')}
-    }}>Response count (first page)</button>
+    }}>Response count</button>
     {count!==undefined&&<p role="status">{count}</p>}
     <a href={url}>Response details</a>{' '}<a href={`${url}&export=csv`}>Export CSV</a>
     {error&&<p role="alert">{error}</p>}

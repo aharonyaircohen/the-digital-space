@@ -1,6 +1,6 @@
 import {sql} from 'drizzle-orm'
 import type {NodePgDatabase} from 'drizzle-orm/node-postgres'
-import {APIError, type Access, type CollectionBeforeChangeHook, type CollectionAfterChangeHook, type PayloadRequest} from 'payload'
+import {APIError, type Access, type CollectionBeforeChangeHook, type CollectionBeforeValidateHook, type CollectionAfterChangeHook, type CollectionAfterReadHook, type PayloadRequest} from 'payload'
 import {randomUUID} from 'node:crypto'
 import {validQuestions, type Question} from './domain'
 
@@ -24,6 +24,17 @@ async function executor(req: PayloadRequest) {
   return db
 }
 const relationId = (value: unknown): number => Number(typeof value === 'object' && value !== null && 'id' in value ? value.id : value)
+
+// Keep required SQL metadata required in Payload's schema too. These temporary
+// validation values are replaced under the transaction fence before persistence.
+export const normalizeRevision: CollectionBeforeValidateHook = ({data, originalDoc}) => {
+  if (!data) return data
+  data.revision = originalDoc?.revision ?? 1
+  data.rawQuestions = data.questions ?? originalDoc?.questions
+  data.envelopeProvenance = 'authored'
+  data.schemaHash = originalDoc?.schemaHash ?? 'pending-server-hash'
+  return data
+}
 
 export const prepareRevision: CollectionBeforeChangeHook = async ({req, data, originalDoc, operation}) => {
   const db = await executor(req)
@@ -51,13 +62,56 @@ export const prepareRevision: CollectionBeforeChangeHook = async ({req, data, or
   return data
 }
 
-export const fenceAuthoring: CollectionBeforeChangeHook = async ({req, data}) => {await executor(req); return data}
-export const auditAuthoring: CollectionAfterChangeHook = async ({req, doc, collection, operation}) => {
+export const fenceAuthoring: CollectionBeforeChangeHook = async ({req, data, originalDoc, collection, operation}) => {
+  const db = await executor(req)
+  if (collection.slug === 'surveys') {
+    if (operation === 'update' && data.slug !== undefined && data.slug !== originalDoc.slug) throw new APIError('Immutable survey slug',409)
+    data.legacyIdentity = originalDoc?.legacyIdentity ?? null
+    // Payload's latest draft can predate the SQL publication update; preserve
+    // the authoritative pointer rather than copying a stale version snapshot.
+    const current = operation === 'update' ? await db.execute(sql`SELECT current_revision_id FROM surveys WHERE id=${originalDoc.id} FOR UPDATE`) : null
+    data.currentRevision = current?.rows[0]?.current_revision_id ?? null
+  } else {
+    if (operation === 'update') {
+      for (const field of ['key','survey','targetType','course','lesson','standaloneSlug','stage']) {
+        if (data[field] === undefined) continue
+        const relation = ['survey','course','lesson'].includes(field)
+        const before = relation ? relationId(originalDoc[field]) : originalDoc[field] ?? null
+        const after = relation ? relationId(data[field]) : data[field] ?? null
+        if (before !== after) throw new APIError('Immutable assignment placement; create a new assignment',409)
+      }
+    }
+    data.legacySource = originalDoc?.legacySource ?? null
+  }
+  const archived = data.archivedAt === undefined ? originalDoc?.archivedAt : data.archivedAt
+  data.archivedBy = archived ? (originalDoc?.archivedAt ? originalDoc.archivedBy : req.user!.id) : null
+  return data
+}
+export const auditAuthoring: CollectionAfterChangeHook = async ({req, doc, previousDoc, collection, operation}) => {
   const db = await executor(req)
   if (collection.slug === 'survey-revisions' && doc.status === 'published') {
     await db.execute(sql`UPDATE surveys SET current_revision_id=${doc.id}, updated_at=now() WHERE id=${relationId(doc.survey)}`)
   }
-  const proof = JSON.stringify({actor: req.user!.id, collection: collection.slug, id: doc.id, operation, status: doc.status ?? null})
+  const revision = collection.slug === 'survey-revisions' ? doc.id : collection.slug === 'surveys' ? relationId(doc.currentRevision) : relationId(doc.revision)
+  const oldRevision = previousDoc ? (collection.slug === 'survey-revisions' ? previousDoc.id : collection.slug === 'surveys' ? revision : relationId(previousDoc.revision)) : null
+  const hashes = await db.execute(sql`SELECT id,schema_hash FROM survey_revisions WHERE id IN (${revision || 0},${oldRevision || 0})`)
+  const hash = (id: number | null) => hashes.rows.find(row => Number(row.id) === id)?.schema_hash ?? null
+  const proof = JSON.stringify({actor: req.user!.id, collection: collection.slug, id: doc.id, operation, status: doc.status ?? null,
+    operationId: randomUUID(), oldRevision: oldRevision || null, newRevision: revision || null,
+    oldHash: collection.slug === 'survey-revisions' ? previousDoc?.schemaHash ?? null : hash(oldRevision), newHash: hash(revision)})
   await db.execute(sql`INSERT INTO survey_migration_audit(operation,checkpoint,epoch,proof) SELECT 'admin-authoring',checkpoint,epoch,${proof}::jsonb FROM survey_migration_state WHERE id=1`)
+  return doc
+}
+
+// The current publication pointer is operational state, independent of the
+// older identity snapshot Payload may return to its draft editor.
+export const projectCurrentRevision: CollectionAfterReadHook = async ({req,doc}) => {
+  const transaction = await req.transactionID
+  const db = transaction ? req.payload.db.sessions?.[transaction]?.db as NodePgDatabase | undefined : undefined
+  const result = db
+    ? await db.execute(sql`SELECT current_revision_id FROM surveys WHERE id=${doc.id}`)
+    : await req.payload.db.pool.query('SELECT current_revision_id FROM surveys WHERE id=$1',[doc.id])
+  const current = result.rows[0]?.current_revision_id
+  if (current !== undefined && relationId(doc.currentRevision) !== Number(current)) doc.currentRevision = current
   return doc
 }

@@ -45,7 +45,7 @@ export const phase3Endpoints: Endpoint[]=[
   {path:'/survey-responses-report',method:'get',handler:async req=>{
     if(!req.user)throw forbidden()
     const params=new URL(req.url!).searchParams,filter=reportFilter(params)
-    if(params.get('export')==='csv') return new Response(await exportResponses(req.payload.db.pool,req.user.id,filter),{headers:{...headers,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="survey-responses.csv"'}})
+    if(params.get('export')==='csv') return new Response(await exportResponses(req.payload.db.pool,req.user.id,filter),{headers:{...headers,'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="survey-responses.csv"','X-Export-Response-Limit':'10000'}})
     const cursor=params.has('cursor')?id(params.get('cursor')):0
     return Response.json(await reportPage(req.payload.db.pool,req.user.id,filter,cursor),{headers})
   }},

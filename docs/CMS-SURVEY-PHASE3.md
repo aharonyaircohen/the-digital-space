@@ -28,13 +28,13 @@ schedule policies still apply. Preview evidence is excluded from default reports
 
 Admin report/detail: `/admin/api/survey-responses-report`, with optional
 `survey`, `revision`, `assignment`, `course`, `lesson`, `response`, `stage`, `from`,
-`to`, `preview` filters and keyset `cursor`. Default excludes preview and test
+`to`, `preview` filters and keyset `cursor`. Default and explicit `preview=false` exclude preview and test
 users. Course skip-only former enrollees are excluded using existing eligibility.
 This evidence report does not compare or aggregate questions by their label;
 normalized question IDs and explicit comparison keys accompany immutable answers.
 The existing legacy comparison report retains its historical pairing behavior.
 Add `export=csv` for RFC4180 output, 200 responses per page, maximum 10,000
-responses per request, one row per question. Use filtered/date ranges for larger
+responses per request (also declared by `X-Export-Response-Limit`), one row per question. Use filtered/date ranges for larger
 exports. Every export audits actor/filter/count/start/completion, bounds or
 cancellation. PII is uncached and is never written to application logs.
 
@@ -66,3 +66,26 @@ identities, exercises actual Payload hooks and database guards, and verifies CLI
 success and failure exits. Browser acceptance steps are in
 `ops/qa/cms-phase3-acceptance.md` and require disposable fixtures; installation
 into the VPS QA runner belongs to the coordinating reviewer.
+
+Learner placement reads use an explicit SQL projection and a constructed DTO;
+archive notes/actors, internal keys and migration provenance are never form data.
+Mutation JSON must be an object (null, arrays and scalar JSON return 400).
+Server-owned revision evidence remains required in the schema and is normalized
+before validation, then computed under the authoring transaction fence. Survey
+current-revision pointers are preserved from the authoritative SQL row on saves,
+including when a Payload draft snapshot predates publication. Archive actors and
+legacy provenance are server-owned. Authoring/fork audits include an operation
+UUID, actor, old/new revision references and schema hashes; streaming export
+states share one operation UUID. Same-DB restart tests enforce required evidence
+and retain the existing text storage types.
+
+Assignment placement identity (survey, target, course, lesson, standalone slug,
+stage and key) is immutable from creation; moving it requires a new placement.
+Revision rebinding, scheduling, required/enabled and archive changes remain allowed.
+
+Generic learner reads also require a published Survey identity; a published
+revision and enabled assignment never expose a draft or archived identity.
+
+Admin counts use a filtered total from the first report page, independent of the
+200-response page size. Survey draft editors project the authoritative current
+revision pointer without rewriting their stored draft/version snapshots.

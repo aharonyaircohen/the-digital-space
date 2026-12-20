@@ -1,5 +1,5 @@
 import type {CollectionConfig, CollectionSlug, Field, TextField, Where} from 'payload'
-import {surveyAdmin, prepareRevision, fenceAuthoring, auditAuthoring} from './admin'
+import {surveyAdmin, prepareRevision, fenceAuthoring, auditAuthoring, normalizeRevision, projectCurrentRevision} from './admin'
 const deny = () => false
 const relationship = (name: string, relationTo: CollectionSlug, required = false): Field => ({name, type: 'relationship', relationTo, required})
 const text = (name: string, required = false): TextField => ({name, type: 'text', required})
@@ -9,7 +9,7 @@ const authoringCollection = (slug: string, fields: Field[]): CollectionConfig =>
   slug,
   admin: {useAsTitle: slug === 'surveys' ? 'title' : slug === 'survey-revisions' ? 'revision' : 'key'},
   access: {create: surveyAdmin, read: surveyAdmin, update: surveyAdmin, delete: deny},
-  hooks: {beforeChange: [slug === 'survey-revisions' ? prepareRevision : fenceAuthoring], afterChange: [auditAuthoring]},
+  hooks: {beforeValidate: slug === 'survey-revisions' ? [normalizeRevision] : [], beforeChange: [slug === 'survey-revisions' ? prepareRevision : fenceAuthoring], afterChange: [auditAuthoring], afterRead: slug === 'surveys' ? [projectCurrentRevision] : []},
   fields,
 })
 export const Surveys: CollectionConfig = {
@@ -23,11 +23,11 @@ export const Surveys: CollectionConfig = {
 }
 export const SurveyRevisions = authoringCollection('survey-revisions', [
   tools('RevisionTools'), relationship('survey', 'surveys', true),
-  {name: 'revision', type: 'number', min: 1, admin: {readOnly: true}},
+  {name: 'revision', type: 'number', required: true, min: 1, admin: {readOnly: true}},
   {name: 'status', type: 'text', required: true, defaultValue: 'draft', validate: (v: unknown) => v === 'draft' || v === 'published' || 'Use draft or published'},
   text('title'), text('intro'), text('thanks'), text('submitLabel'),
-  {name: 'questions', type: 'json', required: true}, {name: 'rawQuestions', type: 'json', admin: {hidden: true}},
-  {...text('envelopeProvenance'), admin: {readOnly: true}}, {...text('schemaHash'), admin: {readOnly: true}},
+  {name: 'questions', type: 'json', required: true}, {name: 'rawQuestions', type: 'json', required: true, admin: {hidden: true}},
+  {...text('envelopeProvenance', true), admin: {readOnly: true}}, {...text('schemaHash', true), admin: {readOnly: true}},
   {name: 'publishedAt', type: 'date',admin:{readOnly:true}}, relationship('publishedBy', 'users'),
   {...text('legacySnapshotKey'), unique: true,admin:{readOnly:true}},
 ])

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto'
 import {inTransaction, type Pool} from '../database/transaction'
 import {surveyFence} from './phase2.mjs'
 
@@ -12,7 +13,7 @@ export async function forkRevision(pool: Pool, actor: number, revision: number) 
       FROM survey_revisions r WHERE r.id=$1 RETURNING id`, [revision])
     if (!draft) return null
     await db.query(`INSERT INTO survey_migration_audit(operation,checkpoint,epoch,proof)
-      SELECT 'revision-fork',checkpoint,epoch,jsonb_build_object('actor',$1::int,'source',$2::int,'draft',$3::int) FROM survey_migration_state WHERE id=1`, [actor, revision, draft.id])
+      SELECT 'revision-fork',checkpoint,epoch,jsonb_build_object('actor',$1::int,'source',$2::int,'draft',$3::int,'operationId',$4::text,'oldRevision',$2::int,'newRevision',$3::int,'oldHash',(SELECT schema_hash FROM survey_revisions WHERE id=$2),'newHash',(SELECT schema_hash FROM survey_revisions WHERE id=$3)) FROM survey_migration_state WHERE id=1`, [actor, revision, draft.id, randomUUID()])
     return draft.id as number
   })
 }

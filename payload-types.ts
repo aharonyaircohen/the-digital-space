@@ -593,7 +593,7 @@ export interface Survey {
 export interface SurveyRevision {
   id: number;
   survey: number | Survey;
-  revision?: number | null;
+  revision: number;
   status: string;
   title?: string | null;
   intro?: string | null;
@@ -608,7 +608,7 @@ export interface SurveyRevision {
     | number
     | boolean
     | null;
-  rawQuestions?:
+  rawQuestions:
     | {
         [k: string]: unknown;
       }
@@ -617,8 +617,8 @@ export interface SurveyRevision {
     | number
     | boolean
     | null;
-  envelopeProvenance?: string | null;
-  schemaHash?: string | null;
+  envelopeProvenance: string;
+  schemaHash: string;
   publishedAt?: string | null;
   publishedBy?: (number | null) | User;
   legacySnapshotKey?: string | null;

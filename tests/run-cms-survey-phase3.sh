@@ -29,3 +29,5 @@ export APP_ENV=local NODE_ENV=development DATABASE_URL=postgres://cms_phase2@127
 export PAYLOAD_SECRET=disposable-cms-phase3-runtime-fixture-secret PAYLOAD_MEDIA_DIR="$scratch/media"
 export NEXT_TELEMETRY_DISABLED=1
 node node_modules/payload/bin.js run tests/cms-survey-phase3-runtime.ts
+node node_modules/payload/bin.js run tests/cms-survey-phase3-restart.ts
+node node_modules/payload/bin.js run tests/cms-survey-phase3-restart.ts
