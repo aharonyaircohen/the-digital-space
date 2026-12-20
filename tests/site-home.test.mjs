@@ -4,10 +4,10 @@ import {buildSiteHome, seedSiteHome, freshSection, homeContentPath, courseOvervi
 import {homeSeed, catalogSeed} from '../site/seed.ts'
 import {readArticles} from '../site/articles.ts'
 
-test('home has five ordered brand sections and no course stages or results', () => {
+test('home has four ordered brand sections and no course stages or results', () => {
   const page = buildSiteHome(homeSeed, catalogSeed)
   assert.equal(page.path, homeContentPath)
-  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'explore', 'catalog', 'latest-articles', 'about'])
+  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'explore', 'catalog', 'latest-articles'])
   assert.equal(page.sections[1].entries.length, 3)
   assert.equal(page.sections[2].note, 'source:courses')
   assert.equal(page.sections[3].note, 'source:articles')

@@ -22,7 +22,7 @@ test('byline links the existing author profile and labels the stored update time
       window.document.body.innerHTML = renderToStaticMarkup(createElement(mod.exports.ArticleByline,{updatedAt}))
       const author = window.document.querySelector('a[rel=author]')
       assert.equal(author.textContent,'אהרון כהן')
-      assert.equal(author.getAttribute('href'),'/#about')
+      assert.equal(author.getAttribute('href'),'/about')
       const time = window.document.querySelector('time')
       assert.equal(time.getAttribute('datetime'),iso)
       assert.equal(time.getAttribute('dir'),'ltr')

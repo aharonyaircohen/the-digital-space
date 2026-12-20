@@ -28,6 +28,7 @@ export function SiteFooter() {
         <Link href={help} underline="hover" sx={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', color: 'var(--on-night-muted)' }}>
           עזרה ויצירת קשר
         </Link>
+        <LearnerLink href="/about" color="inherit" underline="hover" sx={{ minHeight: 44, minWidth: 44, justifyContent: 'center', display: 'inline-flex', alignItems: 'center' }}>אודות</LearnerLink>
         <BrandLinks/>
       </Stack>
     </Container>

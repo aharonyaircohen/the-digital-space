@@ -1,0 +1,6 @@
+.site-about{max-width:730px}
+.site-about ul{padding-inline-start:1.4em;margin-block:24px;font-size:var(--fs-lead);line-height:1.8;color:var(--on-night-muted)}
+.site-about li+li{margin-block-start:18px}
+.site-about>p{color:var(--on-night-muted)}
+.site-about a[href^="mailto:"]{color:var(--link-accent);overflow-wrap:anywhere;vertical-align:baseline}
+@media(max-width:600px){.site-about ul{font-size:var(--fs-body)}}
