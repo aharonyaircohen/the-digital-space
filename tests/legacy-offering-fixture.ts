@@ -5,7 +5,8 @@ import pg from 'pg'
  */
 export async function legacyOfferingFixture(input:{title:string;slug?:string;growPageUrl?:string;growPageId?:string;growExpectedSum?:number}) {
  const url=new URL(process.env.PROOF_OWNER_DATABASE_URL||process.env.DATABASE_URL||'')
- if(url.hostname!=='127.0.0.1'||!['/course_hub','/google_learner_proof'].includes(url.pathname)||process.env.EMAIL_SENDING_ENABLED!=='false')throw Error('Legacy fixture requires an owned disposable proof database')
+ const ownedLifecycle=url.pathname==='/cms_phase1'&&['55471','55472'].includes(url.port)&&!!process.env.TMPDIR?.includes('/cms-phase1-proof/')
+ if(url.hostname!=='127.0.0.1'||!(['/course_hub','/google_learner_proof'].includes(url.pathname)||ownedLifecycle)||process.env.EMAIL_SENDING_ENABLED!=='false')throw Error('Legacy fixture requires an owned disposable proof database')
  const db=new pg.Client({connectionString:url.href})
  await db.connect()
  try {
