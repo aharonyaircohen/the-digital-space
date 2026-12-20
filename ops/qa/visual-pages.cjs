@@ -37,7 +37,7 @@ const ROUTE_COVERAGE = {
   '(learner)/page.tsx': 'home', '(learner)/home/page.tsx': 'home-alias',
   '(learner)/[...sitePath]/page.tsx': 'courses',
   '(learner)/water/page.tsx': 'water', '(learner)/systems/page.tsx': 'systems',
-  '(learner)/systems/manual-ro-vortex/page.tsx': 'systems-manual',
+  '(learner)/systems/[slug]/page.tsx': 'systems-manual',
   '(learner)/articles/page.tsx': 'articles', '(learner)/articles/[id]/page.tsx': 'article-5007',
   '(learner)/login/page.tsx': 'login', '(learner)/login/test/page.tsx': 'login-test',
   '(learner)/learn/page.tsx': 'learn', '(learner)/account/page.tsx': 'account',
