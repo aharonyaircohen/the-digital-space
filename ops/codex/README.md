@@ -151,6 +151,14 @@ UI, email, provider, lock, permission, cron or service file is changed.
   command metadata. Exit code is preserved (timeout is 124). `--help` exits 0
   before positional validation and creates no artifacts; missing out-dir or
   command is usage error 2.
+- `mask`: masks stdin as a whole (including multiline environment secrets)
+  and preserves already masked addresses.
+  The shell helper masks both prompt files and stdin before starting a model;
+  pipeline failures propagate to the caller. Truncated captures discard any
+  possible multiline secret suffix and the partial first line before masking
+  the remaining tail. An oversized line without a safe boundary is suppressed;
+  later complete terminal JSON events remain available for capacity retries.
+  The final masked stream is bounded to 1 MiB, including masking expansion.
 - `inspect --log FILE --phase NAME --status-file STATUS --exit-code RC
   --started-at EPOCH ...`: reads this attempt's Codex `--json` stdout and the
   separate STATUS file. Only exact trimmed `phase-done: <phase>` STATUS lines
