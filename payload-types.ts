@@ -102,7 +102,18 @@ export interface Config {
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
   };
-  collectionsJoins: {};
+  collectionsJoins: {
+    courses: {
+      surveyAssignments: 'survey-assignments';
+    };
+    lessons: {
+      surveyAssignments: 'survey-assignments';
+    };
+    surveys: {
+      revisions: 'survey-revisions';
+      assignments: 'survey-assignments';
+    };
+  };
   collectionsSelect: {
     'site-articles': SiteArticlesSelect<false> | SiteArticlesSelect<true>;
     'site-article-media': SiteArticleMediaSelect<false> | SiteArticleMediaSelect<true>;
@@ -492,6 +503,11 @@ export interface Course {
     | number
     | boolean
     | null;
+  surveyAssignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   growWebhookTokenHash?: string | null;
   growPageUrl?: string | null;
   growExpectedSum?: number | null;
@@ -505,10 +521,121 @@ export interface Course {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-assignments".
+ */
+export interface SurveyAssignment {
+  id: number;
+  key: string;
+  survey: number | Survey;
+  revision: number | SurveyRevision;
+  /**
+   * course, lesson or standalone
+   */
+  targetType: string;
+  course?: (number | null) | Course;
+  lesson?: (number | null) | Lesson;
+  standaloneSlug?: string | null;
+  /**
+   * before, after or custom
+   */
+  stage: string;
+  enabled: boolean;
+  required: boolean;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  audience: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  legacySource?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys".
+ */
+export interface Survey {
+  id: number;
+  slug: string;
+  title: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  currentRevision?: (number | null) | SurveyRevision;
+  legacyIdentity?: string | null;
+  revisions?: {
+    docs?: (number | SurveyRevision)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  assignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions".
+ */
+export interface SurveyRevision {
+  id: number;
+  survey: number | Survey;
+  revision: number;
+  status: string;
+  title?: string | null;
+  intro?: string | null;
+  thanks?: string | null;
+  submitLabel?: string | null;
+  questions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  rawQuestions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  envelopeProvenance: string;
+  schemaHash: string;
+  publishedAt?: string | null;
+  publishedBy?: (number | null) | User;
+  legacySnapshotKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lessons".
  */
 export interface Lesson {
   id: number;
+  surveyAssignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   course: number | Course;
   title: string;
   state: 'published' | 'draft';
@@ -641,96 +768,6 @@ export interface DomainEvent {
   processedAt?: string | null;
   status: 'pending' | 'failed' | 'delivered' | 'dead' | 'skipped_not_configured' | 'skipped_ineligible';
   nextAttemptAt: string;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "surveys".
- */
-export interface Survey {
-  id: number;
-  slug: string;
-  title: string;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  currentRevision?: (number | null) | SurveyRevision;
-  legacyIdentity?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "survey-revisions".
- */
-export interface SurveyRevision {
-  id: number;
-  survey: number | Survey;
-  revision: number;
-  status: string;
-  title?: string | null;
-  intro?: string | null;
-  thanks?: string | null;
-  submitLabel?: string | null;
-  questions:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  rawQuestions:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  envelopeProvenance: string;
-  schemaHash: string;
-  publishedAt?: string | null;
-  publishedBy?: (number | null) | User;
-  legacySnapshotKey?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "survey-assignments".
- */
-export interface SurveyAssignment {
-  id: number;
-  key: string;
-  survey: number | Survey;
-  revision: number | SurveyRevision;
-  targetType: string;
-  course?: (number | null) | Course;
-  lesson?: (number | null) | Lesson;
-  standaloneSlug?: string | null;
-  stage: string;
-  enabled: boolean;
-  required: boolean;
-  opensAt?: string | null;
-  closesAt?: string | null;
-  audience: string;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  legacySource?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1552,6 +1589,7 @@ export interface CoursesSelect<T extends boolean = true> {
   surveyAfterThanks?: T;
   surveyAfterSubmitLabel?: T;
   surveyQuestionsAfter?: T;
+  surveyAssignments?: T;
   growWebhookTokenHash?: T;
   growPageUrl?: T;
   growExpectedSum?: T;
@@ -1568,6 +1606,7 @@ export interface CoursesSelect<T extends boolean = true> {
  * via the `definition` "lessons_select".
  */
 export interface LessonsSelect<T extends boolean = true> {
+  surveyAssignments?: T;
   course?: T;
   title?: T;
   state?: T;
@@ -1666,6 +1705,8 @@ export interface SurveysSelect<T extends boolean = true> {
   archiveReason?: T;
   currentRevision?: T;
   legacyIdentity?: T;
+  revisions?: T;
+  assignments?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;

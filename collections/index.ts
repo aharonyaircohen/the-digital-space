@@ -1,3 +1,4 @@
+import {surveyPlacementField} from '../surveys/model'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent} from '../cms/lifecycle.ts'
 import { catalogFields } from '../site/collections'
@@ -198,6 +199,7 @@ export const Courses: CollectionConfig = {
     {name: 'interestFormOpen', type: 'checkbox', label: 'טופס התעניינות פתוח', defaultValue: false,
      admin: {description: 'הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.'}},
     ...surveyCourseFields,
+    surveyPlacementField('course'),
     ...growCourseFields,
     {name: 'courseProgressReport', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
@@ -241,6 +243,7 @@ export const Lessons: CollectionConfig = {
     return {and: [scope, visibilityWhere(lessonContent, await databaseNow(args.req.payload.db.pool), viewer)]}
   }, create: admin, update: admin, delete: admin},
   fields: [
+    surveyPlacementField('lesson'),
     {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
     {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
