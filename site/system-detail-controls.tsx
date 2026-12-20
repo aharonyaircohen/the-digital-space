@@ -1,6 +1,7 @@
 'use client'
 
 import {useEffect, useRef, useState} from 'react'
+import {TechnicalIcon, type ComponentIcon} from './system-component-icons'
 import {safeComponentImage} from '../content/manual-system'
 
 export function ComponentChecklist({storageKey, labelledBy}: {storageKey: string; labelledBy: string}) {
@@ -27,14 +28,7 @@ export function ComponentChecklist({storageKey, labelledBy}: {storageKey: string
   </label>
 }
 
-export function TechnicalIcon() {
-  return <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
-    <path d="M14 9h20v7l5 8v14a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V24l5-8V9Z" />
-    <path d="M18 5h12M14 16h20M10 28h28M17 34h14M24 20v4" />
-  </svg>
-}
-
-export function ComponentMedia({image}: {image?: string}) {
+export function ComponentMedia({image, icon = 'generic'}: {image?: string; icon?: ComponentIcon}) {
   const src = safeComponentImage(image)
   const [failed, setFailed] = useState<string>()
   const imageRef = useRef<HTMLImageElement>(null)
@@ -52,6 +46,6 @@ export function ComponentMedia({image}: {image?: string}) {
       // Verified future product images are decorative beside the original name.
       // eslint-disable-next-line @next/next/no-img-element
       ? <img ref={imageRef} src={src} alt="" onError={() => setFailed(src)} />
-      : <TechnicalIcon />}
+      : <TechnicalIcon icon={icon} />}
   </span>
 }
