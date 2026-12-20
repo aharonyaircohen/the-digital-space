@@ -4,7 +4,6 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const {chromium} = require('playwright')
 async function run(manifest, directory) {
   const origin = new URL(manifest.origin)
   assert(origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && origin.pathname === '/')
@@ -19,6 +18,11 @@ async function run(manifest, directory) {
     {key:'course-runtime',role:'learner',path:`/learn/${manifest.courseId}`},
   ]
   assert(cases.length > 0 && cases.length <= 8)
+  for(const cell of cases) {
+    assert(/^[a-z0-9-]+$/.test(cell.key) && ['admin','learner'].includes(cell.role))
+    assert(new URL(cell.path,origin).origin === origin.origin && cell.path.startsWith('/') && !cell.path.startsWith('//'))
+  }
+  const {chromium} = require('playwright')
   await fs.mkdir(directory,{recursive:true,mode:0o700})
   const browser = await chromium.launch({headless:true,args:['--disable-dev-shm-usage','--disable-partial-raster']})
   const results = []
@@ -82,5 +86,10 @@ async function run(manifest, directory) {
   await fs.writeFile(path.join(directory,'results.json'),JSON.stringify(results,null,2)+'\n',{mode:0o600})
   return results
 }
-if(require.main===module)run(JSON.parse(require('node:fs').readFileSync(process.env.CMS_PHASE3_QA_MANIFEST,'utf8')),process.env.CMS_PHASE3_QA_OUT).then(rows=>console.log(JSON.stringify({captures:rows.length,passed:true}))).catch(error=>{console.error(error.message);process.exitCode=1})
+async function main() {
+  const manifest=JSON.parse(await fs.readFile(process.env.CMS_PHASE3_QA_MANIFEST,'utf8'))
+  const rows=await run(manifest,process.env.CMS_PHASE3_QA_OUT)
+  console.log(JSON.stringify({captures:rows.length,passed:true}))
+}
+if(require.main===module)main().catch(()=>{console.error('Survey QA failed.');process.exitCode=1})
 module.exports={run}
