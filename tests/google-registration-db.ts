@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import {getPayload} from 'payload'
 import config from '../payload.config'
@@ -27,9 +28,9 @@ const auth = async (session: string) => payload.auth({headers: new Headers({cook
 const identity = (label: string) => ({sub: 'regopen-' + label + '-' + stamp, email: `regopen-${label}-${stamp}@example.invalid`, email_verified: true})
 try {
   process.env.REGISTRATION_OPEN = 'true'
-  const course = await payload.create({collection: 'courses', data: {
-    title: 'Synthetic Google registration', slug: 'masa-banishima', format: 'video', state: 'draft',
-  }})
+  // This existing consent/coupon journey represents a pre-expansion legacy course.
+  const historical = await legacyOfferingFixture({title:'Synthetic Google registration',slug:'masa-banishima'})
+  const course = await payload.findByID({collection:'courses',id:historical.id})
   await payload.create({collection: 'lessons', data: {
     course: course.id, title: 'Synthetic lesson', position: 1, state: 'published',
     youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
