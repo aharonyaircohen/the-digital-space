@@ -25,7 +25,7 @@ test('approved demo badge and exact disclaimer appear only on the demo guide', (
 })
 test('order specifications explicitly isolate full English strings left to right', () => {
   const html = render('manual-ro-vortex')
-  for(const text of ['A 14mm (XY-1020)','ID 10mm x OD 12mm','Plug Type: White EU','5L','MS3000','BW','EU']) {
+  for(const text of ['A 12mm (XY-1016)','ID 8mm x OD 10mm','Plug Type: White EU','5L','MS3000','BW','EU']) {
     assert.ok(html.includes(`<bdi dir="ltr">${text}</bdi>`),text)
   }
 })
