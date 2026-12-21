@@ -18,7 +18,7 @@ const render = (slug, extra={}) => renderToStaticMarkup(React.createElement(Syst
 test('approved demo badge and exact disclaimer appear only on the demo guide', () => {
   const html = render('manual-ro-vortex')
   assert.equal((html.match(/כהדגמה של רעיון ולא כמוצר מאושר/g)||[]).length,2)
-  assert.equal((html.match(/מערכת הדגמה/g)||[]).length,1)
+  assert.equal((html.match(/class="system-type" data-demo-disclaimer="true">מערכת הדגמה/g)||[]).length,1)
   assert.match(html,/מערכת ידנית<\/span>/)
   assert.doesNotMatch(render('future-system'),/data-demo-disclaimer/)
   assert.doesNotMatch(render('manual-ro-vortex',{article:'# Generic\n\nOriginal text.'}),/data-demo-disclaimer/)
