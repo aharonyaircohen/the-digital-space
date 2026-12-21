@@ -14,6 +14,11 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
   const built=await require('esbuild').build({absWorkingDir:root,entryPoints:['tests/lesson-ux-fixture.tsx'],bundle:true,write:false,platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
   const tokens=fs.readFileSync(path.join(root,'app/tokens.css'),'utf8')
   const server=http.createServer((req,res)=>{
+    const assets=new Map([
+      ...['journey-serif','journey-serif-latin','journey-sans','journey-sans-latin'].map(name=>[`/courses/masa-banishima/fonts/${name}.woff2`,'font/woff2']),
+      ['/courses/masa-banishima/mark.svg','image/svg+xml'],
+    ])
+    if(assets.has(req.url)){res.setHeader('content-type',assets.get(req.url));return res.end(fs.readFileSync(path.join(root,'public',req.url)))}
     if(req.url==='/fixture.js'){res.setHeader('content-type','text/javascript');return res.end(built.outputFiles[0].contents)}
     if(req.url.startsWith('/admin/api/survey-placement-list')){res.setHeader('content-type','application/json');return res.end('[]')}
     if(req.method!=='GET'){res.setHeader('content-type','application/json');return res.end(JSON.stringify({status:'viewed',summary:{completedLessonIds:[],total:31,completed:0,percent:0,complete:false,resumeLessonId:51}}))}
@@ -39,6 +44,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
         const heading=page.locator('section[aria-labelledby$="-playing"] h2')
         await page.getByRole('button',{name:'לצפייה בשיעור',exact:true}).waitFor()
         await page.evaluate(()=>document.fonts.ready)
+        assert.equal(await page.evaluate(()=>document.fonts.check('500 20px JourneySerif','הבהרה')&&document.fonts.check('400 17px JourneySans','תוכן')),true,'local Hebrew fonts must load')
         await page.waitForFunction(mode=>document.documentElement.hasAttribute('data-'+mode),theme)
         const inspect=async(state,withBody=true)=>{
           const value=await page.evaluate(()=>{
