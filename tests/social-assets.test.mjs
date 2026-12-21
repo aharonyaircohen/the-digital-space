@@ -46,3 +46,14 @@ test('real publication hook resolves numeric hero and verifies stored bytes; dra
  const draft={...doc,_status:'draft'}
  const payload=payloadFor();assert.equal(await validatePublishedSocialAssets('article',draft,{},payload),draft);assert.equal(payload.calls.length,0)
 })
+
+test('partial SEO group edits retain original image validation',async()=>{
+ const original={_status:'published',path:'/legal',title:'Legal',seo:{image:'/images/missing-original.jpg'}}
+ await assert.rejects(validatePublishedSocialAssets('page',{seo:{title:'Updated title'}},original,payloadFor()),/unavailable/)
+})
+
+test('final exported article picker composes image MIME and archive constraints',async()=>{
+ const {SiteArticles}=await import('../site/articles.ts')
+ const hero=SiteArticles.fields.find(field=>field.name==='hero')
+ assert.deepEqual(hero.filterOptions,{and:[{archivedAt:{exists:false}},{mimeType:{contains:'image/'}}]})
+})

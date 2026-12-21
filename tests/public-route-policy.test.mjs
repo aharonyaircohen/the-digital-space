@@ -12,7 +12,7 @@ test('filesystem discovery and exact registry are exhaustive in both directions'
 })
 test('groups, static precedence and narrow exclusions', () => {
   assert.equal(normalizedRoute('app/(learner)/systems/[slug]/page.tsx'), '/systems/[slug]')
-  assert.equal(routePolicyFor('/courses/dmama-haya').kind, 'disabled')
+  assert.equal(routePolicyFor('/courses/dmama-haya').kind, 'redirect')
   assert.equal(routePolicyFor('/courses/masa-banishima').template, '/courses/masa-banishima')
   assert.equal(routePolicyFor('/learn/preview/dmama-haya?step=lesson').kind, 'protected')
   assert.equal(routePolicyFor('/learn/new-public').template, '/learn/[courseId]')
@@ -86,4 +86,9 @@ test('valid fallback cannot replace a configured article hero or its public desc
  const rendered=html(article).replace('href="'+origin+'/legal"','href="'+origin+'/articles/17"')
  assert.throws(()=>assertSocial(rendered,{path:'/articles/17',expectedImage:'/images/actual-hero.jpg'},origin),/content image parity/)
  assert.throws(()=>assertSocial(rendered,{path:'/articles/17',expectedDescription:'Actual public body'},origin),/content description parity/)
+})
+
+test('staging assertions share the app image policy for approved CDN paths and queries',()=>{
+ for(const image of ['https://images.unsplash.com/photo-1?auto=format&w=1200','https://images.pexels.com/photos/17/photo.jpeg?auto=compress'])assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin)
+ for(const image of ['https://evil.test/image.jpg','/admin/api/media/file/private.jpg'])assert.throws(()=>assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin))
 })

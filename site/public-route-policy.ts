@@ -21,7 +21,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   policy('/courses/masa-banishima/overview', 'redirect', 'Permanent method-section alias', {destination: '/courses/masa-banishima#method'}),
   ...['/account', '/learn', '/learn/[courseId]', '/learn/[courseId]/[lessonId]', '/learn/[courseId]/survey', '/surveys/[standaloneSlug]'].map(protectedPage),
   ...['/learn/preview', '/learn/preview/dmama-haya'].map(path => policy(path, 'protected', 'requirePrivatePreview; never public by prefix or query', {noindex: true})),
-  policy('/courses/dmama-haya', 'disabled', 'localPreviewEnabled requires development AND explicit flag/host; production fixture must 404', {noindex: true}),
+  policy('/courses/dmama-haya', 'redirect', 'Existing proxy permanently redirects this former preview to the course catalog before page environment gates', {destination:'/courses',noindex:true}),
   policy('/admin/[[...segments]]', 'admin', 'Payload owns its separate HTML root'),
   ...['/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
     '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',

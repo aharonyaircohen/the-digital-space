@@ -1,3 +1,4 @@
+import {safePublicImage} from '../site/social-image.ts'
 import assert from 'node:assert/strict'
 import {readdir, readFile, access} from 'node:fs/promises'
 import {resolve, relative} from 'node:path'
@@ -81,13 +82,9 @@ export function assertSocial(html, expected, origin, headOnly = false) {
     assert.ok(url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
     assert.ok(!url.username && !url.password && !url.hash)
     assert.doesNotMatch(url.search, /token|signature|secret|credential|expires/i)
-    if (url.search) {
-      assert.equal(key, 'og:image', 'canonical has no query state')
-      assert.match(url.pathname, /^\/(?:admin\/)?api\/site-article-media\/file\//)
-      assert.equal(url.search, '?prefix=articles', 'only public article storage prefix is allowed')
-    }
+    if (key==='og:url')assert.equal(url.search,'','canonical has no query state')
   }
-  assert.match(new URL(tags['og:image']).pathname, /^(?:\/images\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif)|\/courses\/masa-banishima\/social-card\.jpg|\/(?:admin\/)?api\/site-article-media\/file\/[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp|gif))$/)
+  assert.ok(safePublicImage(tags['og:image'],origin),'approved public social image policy')
   if (expected.expectedImage) assert.equal(tags['og:image'],new URL(expected.expectedImage,origin).href,expected.path+': content image parity')
   if (expected.expectedPublishedTime) assert.equal(tags.publishedTime, expected.expectedPublishedTime)
   for (const value of Object.values(tags)) assert.doesNotMatch(value || '', /undefined|\[object Object\]|<\/?(?:p|script|div)\b|placeholder/i)
@@ -235,11 +232,17 @@ export async function runIntegration() {
     for(const entry of fixture.protectedLessons || []) {
       const response=await boundedFetch(root+entry.path,{headers:{cookie:'payload-token='+token}})
       assert.equal(response.status,entry.status,entry.path+': authenticated lesson lifecycle')
-      const protectedHTML=await response.text()
-      if(entry.status===200) {
+      let protectedHTML=await response.text()
+      if(entry.destination) {
+        assert.equal(new URL(response.headers.get('location'),root).href,new URL(entry.destination,root).href,'protected video alias')
+        const destination=await boundedFetch(root+entry.destination,{headers:{cookie:'payload-token='+token}})
+        assert.equal(destination.status,200,'authenticated canonical video lesson')
+        protectedHTML=await destination.text()
+      }
+      if(entry.status===200 || entry.destination) {
         const tags=parseSocial(protectedHTML)
         for(const secret of fixture.forbidden)for(const value of Object.values(tags))assert.ok(!String(value).includes(secret),'private metadata leak')
-      } else for(const secret of fixture.forbidden)assert.ok(!protectedHTML.includes(secret),'unreleased lesson leak')
+      } else for(const secret of entry.forbidden || [])assert.ok(!protectedHTML.includes(secret),entry.path+': unreleased lesson leak')
     }
     const publicResponse = await boundedFetch(root + '/')
     const html = await publicResponse.text()

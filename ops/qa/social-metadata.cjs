@@ -29,6 +29,7 @@ async function documents(collection) {
 }
 async function main() {
   const {assertSocial}=await import(pathToFileURL(path.join(root,'tests/public-social-metadata.integration.mjs')).href)
+  const {safePublicImage}=await import(pathToFileURL(path.join(root,'site/social-image.ts')).href)
   const {routePolicyFor}=await import(pathToFileURL(path.join(root,'site/public-route-policy.ts')).href)
   const urls=new Set(['/','/about','/water','/systems','/articles','/courses/masa-banishima','/login','/login/test','/purchase/thanks'])
   const [pages,systems,articles]=await Promise.all(['site-pages','site-systems','site-articles'].map(documents))
@@ -44,7 +45,7 @@ async function main() {
   }
   for(const image of images) {
     const target=new URL(image)
-    assert.ok(target.origin===origin||['images.unsplash.com','images.pexels.com'].includes(target.hostname)&&target.protocol==='https:','approved public media origin')
+    assert.ok(safePublicImage(image,origin),'approved public media policy')
     const response=await fetch(target,{redirect:'manual',signal:AbortSignal.timeout(20000)})
     assert.equal(response.status,200,'staging media readiness')
     assert.match(response.headers.get('content-type')||'',/^image\//)

@@ -47,8 +47,11 @@ try {
   const privateCourse=await payload.create({collection:'courses',...options,data:{slug:'fixture-private-course',title:privateTitle,format:'video',state:'draft'}})
   const protectedLessons=[]
   for(const [index,state] of ['released','future','draft'].entries()) {
-    const lesson=await payload.create({collection:'lessons',...options,data:{course:privateCourse.id,title:privateTitle+'-'+state,state:state==='draft'?'draft':'published',position:index+1,youtubeUrl:'https://www.youtube.com/watch?v=PRIVATESAFE',...(state==='future'?{publishAt:'2099-01-01T00:00:00Z'}:{})}})
-    protectedLessons.push({path:`/learn/${privateCourse.id}/${lesson.id}`,status:state==='released'?200:404})
+    const privateLesson=privateTitle+'-'+state
+    const privateVideo=state==='released'?'PRIVATESAFE':state==='future'?'PRIVATEFUTR':'PRIVATEDRFT'
+    const lesson=await payload.create({collection:'lessons',...options,data:{course:privateCourse.id,title:privateLesson,state:state==='draft'?'draft':'published',position:index+1,youtubeUrl:'https://www.youtube.com/watch?v='+privateVideo,body:{root:{type:'root',version:1,direction:'rtl',format:'',indent:0,children:[{type:'paragraph',version:1,children:[{type:'text',text:privateLesson+'-BODY',version:1,detail:0,format:0,mode:'normal',style:''}],direction:'rtl',format:'',indent:0}]}},...(state==='future'?{publishAt:'2099-01-01T00:00:00Z'}:{})}})
+    protectedLessons.push({path:`/learn/${privateCourse.id}/${lesson.id}`,status:state==='released'?307:404,forbidden:[privateLesson,privateVideo],...(state==='released'?{destination:`/learn/${privateCourse.id}?lesson=${lesson.id}`}:{})})
+    if(state!=='released')protectedLessons.push({path:`/learn/${privateCourse.id}?lesson=${lesson.id}`,status:404,forbidden:[privateLesson,privateVideo]})
   }
   await payload.update({collection:'courses',id:privateCourse.id,...options,data:{state:'published'}})
   await payload.create({collection:'enrollments',...options,data:{course:privateCourse.id,user:enrolledLearner.id}})
@@ -70,8 +73,8 @@ try {
   unsubscribe.path = new URL(unsubscribeUrl(process.env.SERVER_URL!, process.env.EMAIL_LINK_SECRET!, 1, 1)).pathname + new URL(unsubscribeUrl(process.env.SERVER_URL!, process.env.EMAIL_LINK_SECRET!, 1, 1)).search
   const stop = urls.find(url => url.path === '/courses/masa-banishima/screening/stop')!
   stop.destination = '/courses/masa-banishima'; stop.status = 307
-  const denied = ['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture', '/learn/preview', '/learn/preview?step=lesson', '/learn/preview/dmama-haya', '/learn/preview/dmama-haya?step=lesson', '/courses/dmama-haya', '/fixture-draft', '/systems/fixture-draft', '/systems/fixture-archived', '/systems/missing-fixture', '/articles/999999999', '/courses/fixture-disabled'].map(path => ({path, ...(!['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture'].includes(path) ? {status: 404} : {})}))
-  denied.push(...protectedLessons.map(entry=>({path:entry.path})))
-  await writeFile(process.env.PUBLIC_SOCIAL_FIXTURES!, JSON.stringify({urls, denied, forbidden: [privateTitle,'PRIVATESAFE'], learner,protectedLessons}))
+  const denied = ['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture', '/learn/preview', '/learn/preview?step=lesson', '/learn/preview/dmama-haya', '/learn/preview/dmama-haya?step=lesson', '/fixture-draft', '/systems/fixture-draft', '/systems/fixture-archived', '/systems/missing-fixture', '/articles/999999999', '/courses/fixture-disabled'].map(path => ({path, ...(!['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture'].includes(path) ? {status: 404} : {})}))
+  denied.push(...protectedLessons.flatMap(entry=>[{path:entry.path},...(entry.destination?[{path:entry.destination}]:[])]))
+  await writeFile(process.env.PUBLIC_SOCIAL_FIXTURES!, JSON.stringify({urls, denied, forbidden: [privateTitle,'PRIVATESAFE','PRIVATEFUTR','PRIVATEDRFT'], learner,protectedLessons}))
   console.log('Prepared owned public-social fixture records and exhaustive URL inventory')
 } finally {await payload.destroy()}
