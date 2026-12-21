@@ -1,3 +1,4 @@
+import * as courseWaitlist from './20261221_150000_course_waitlist'
 import * as socialMetadata from './20261221_120000_article_social_image';
 import * as courseOfferings from './20261220_120000_course_offerings'
 import * as cmsSurveys from './20261219_120000_cms_surveys'
@@ -214,4 +215,5 @@ export const migrations = [
   {up: cmsSurveys.up, down: cmsSurveys.down, name: '20261219_120000_cms_surveys'},
   {up: courseOfferings.up, down: courseOfferings.down, name: '20261220_120000_course_offerings'},
   {up:socialMetadata.up,down:socialMetadata.down,name:'20261221_120000_article_social_image'},
+  {up:courseWaitlist.up,down:courseWaitlist.down,name:'20261221_150000_course_waitlist'},
 ];

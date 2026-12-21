@@ -1,3 +1,7 @@
+import {waitlistChecks} from './waitlist/constraints'
+import {waitlistCollections} from './waitlist/model'
+import {waitlistEndpoints} from './waitlist/endpoints'
+import {waitlistInternalTables, ensureLocalWaitlistSchema} from './waitlist/local-schema'
 import {OfferingPolicies} from './offering/policies'
 import {offeringInternalTables, ensureLocalOfferingSchema} from './offering/local-schema'
 import { Surveys, SurveyRevisions, SurveyAssignments } from './surveys/model'
@@ -12,7 +16,7 @@ import { he } from '@payloadcms/translations/languages/he'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bigint, check, index, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, check, index, unique, uniqueIndex, uuid, foreignKey } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -58,6 +62,7 @@ export default buildConfig({
       await ensureEmailSuppressionSql(payload.db.pool)
       await ensureLocalSurveySchema(payload.db.pool)
       await ensureLocalOfferingSchema(payload.db.pool)
+      await ensureLocalWaitlistSchema(payload.db.pool)
       await payload.db.pool.query(retentionSQL)
     }
   },
@@ -74,8 +79,8 @@ export default buildConfig({
       views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
-  endpoints: [...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  endpoints: [...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  collections: [...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -93,6 +98,9 @@ export default buildConfig({
         for (const column of Object.values(adapter.rawTables[name].columns)) {
           if (column.reference) column.reference.onDelete = 'restrict'
         }
+      }
+      for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events']) {
+        for (const column of Object.values(adapter.rawTables[name].columns)) {if (column.reference) column.reference.onDelete = 'restrict'}
       }
       const revisions = adapter.rawTables.survey_revisions.columns
       revisions.revision = {...revisions.revision, type: 'integer'}
@@ -118,7 +126,25 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
-      Object.assign(schema.tables, surveyInternalTables, offeringInternalTables)
+      Object.assign(schema.tables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
+      for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events','waitlist_rate_buckets']) {
+        extendTable({table:schema.tables[name],extraConfig:() => Object.fromEntries(waitlistChecks.filter(c=>c.table===name).map(c=>[c.name,check(c.name,sql.raw(c.expression))]))})
+      }
+      extendTable({table:schema.tables.course_cohorts,extraConfig:table=>({
+        courseKey:unique('waitlist_cohort_key').on(table.course,table.key),
+        identity:unique('waitlist_cohort_identity').on(table.id,table.course),
+      })})
+      extendTable({table:schema.tables.course_waitlist_entries,extraConfig:table=>({
+        cohortCourse:foreignKey({name:'waitlist_entry_cohort_course',columns:[table.cohort,table.course],foreignColumns:[schema.tables.course_cohorts.id,schema.tables.course_cohorts.course]}).onDelete('restrict'),
+        email:uniqueIndex('waitlist_course_email').on(table.course,table.emailNormalized).where(sql`${table.emailNormalized} IS NOT NULL`),
+        phone:uniqueIndex('waitlist_course_phone').on(table.course,table.phoneNormalized).where(sql`${table.phoneNormalized} IS NOT NULL`),
+        courseStatus:index('waitlist_course_status_created').on(table.course,table.status,table.createdAt,table.id),
+        cohortStatus:index('waitlist_cohort_status_created').on(table.course,table.cohort,table.status,table.createdAt,table.id),
+      })})
+      extendTable({table:schema.tables.waitlist_command_audit,extraConfig:table=>({
+        course:foreignKey({name:'waitlist_audit_course',columns:[table.courseId],foreignColumns:[schema.tables.courses.id]}).onDelete('restrict'),
+        actor:foreignKey({name:'waitlist_audit_actor',columns:[table.actorId],foreignColumns:[schema.tables.users.id]}).onDelete('restrict'),
+      })})
       // Preserve server-only payment evidence across local schema-push restarts.
       extendTable({table: schema.tables.payments, columns: {
         policyHistoryId: bigint('policy_history_id', {mode: 'number'}).references(() => schema.tables.offering_policy_history.id, {onDelete: 'restrict'}),

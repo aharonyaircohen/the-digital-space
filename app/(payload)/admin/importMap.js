@@ -6,6 +6,7 @@ import { LearnerSuppression as LearnerSuppression_fbb65d7b48e1d246b11311fee17038
 import { CreateLearner as CreateLearner_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { StudentsLink as StudentsLink_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { GoogleBinding as GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
+import { CourseWaitlistField as CourseWaitlistField_c043e80af844982a6c838b16e8bd488f } from '../../../app/(payload)/admin/_components/course-waitlist'
 import { CourseOverviewField as CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { SurveyQuestionsField as SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
 import { CourseSurveyReport as CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
@@ -69,6 +70,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/learner-admin#CreateLearner": CreateLearner_3986fbf88c55bd2d6eee5b78fe101267,
   "./app/(payload)/admin/_components/students#StudentsLink": StudentsLink_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/learner-admin#GoogleBinding": GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267,
+  "./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField": CourseWaitlistField_c043e80af844982a6c838b16e8bd488f,
   "./app/(payload)/admin/_components/course-overview#CourseOverviewField": CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503,
   "./app/(payload)/admin/_components/course-survey#SurveyQuestionsField": SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2,
   "./app/(payload)/admin/_components/course-survey#CourseSurveyReport": CourseSurveyReport_7277bbf17d1d3eebeba16b610614abc2,

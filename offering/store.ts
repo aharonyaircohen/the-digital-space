@@ -12,7 +12,7 @@ export type OfferingRow = OfferingCourse & {title: string; landing: NonNullable<
 export function offeringFromRow(row: Record<string, unknown>): OfferingRow {
  const group = (prefix: string) => Object.fromEntries(Object.entries(row).filter(([k])=>k.startsWith(prefix+'_')).map(([k,v])=>[
   k.slice(prefix.length+1).replace(/_([a-z])/g,(_,s:string)=>s.toUpperCase()), v instanceof Date ? v.toISOString() : v]))
- const course = {id:Number(row.id),title:String(row.title),slug:row.slug,archivedAt:row.archived_at,registrationPaused:row.registration_paused,
+ const course = {waitlistPolicy: row.waitlist_policy_mode ? {mode:row.waitlist_policy_mode} : null,id:Number(row.id),title:String(row.title),slug:row.slug,archivedAt:row.archived_at,registrationPaused:row.registration_paused,
   interestFormOpen:row.interest_form_open,commerce:group('commerce'),schedule:group('schedule'),landing:group('landing')} as OfferingRow
  if (course.commerce?.priceMinor != null) course.commerce.priceMinor=Number(course.commerce.priceMinor)
  if (course.commerce?.revision != null) course.commerce.revision=Number(course.commerce.revision)
@@ -21,7 +21,9 @@ export function offeringFromRow(row: Record<string, unknown>): OfferingRow {
 export async function readOffering(db: Pick<Pool,'query'>, slug: string, lock = false) {
  if (!/^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length>100) return null
  const {rows:[row]} = await db.query('SELECT * FROM courses WHERE slug=$1'+(lock?' FOR SHARE':''), [slug])
- return row ? offeringFromRow(row) : null
+ if (!row) return null
+ const {rows:[policy]} = await db.query('SELECT mode FROM course_registration_policies WHERE course_id=$1',[row.id])
+ return offeringFromRow({...row,waitlist_policy_mode:policy?.mode})
 }
 export const offeringOptions = () => ({forceClosed:process.env.OFFERING_CHECKOUT_CLOSED === 'true',correlationReady})
 export type ConsentSnapshot = {wording: string; wordingVersion: string; marketingWording: string; marketingWordingVersion: string}
