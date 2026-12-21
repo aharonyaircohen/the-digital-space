@@ -5,7 +5,7 @@ import test from 'node:test'
 import {NextRequest} from 'next/server.js'
 import {SignJWT, decodeJwt} from 'jose'
 import {gateCredentials, gateIntent, gateHost, gateOrigin, sessionCookie, csrfCookie} from '../staging/gate/config.ts'
-import {GateLimiter, issueToken, safeNext, trustedPost, validToken, verifyPassword} from '../staging/gate/security.ts'
+import {ambiguousRawPath, GateLimiter, issueToken, safeNext, trustedPost, validToken, verifyPassword} from '../staging/gate/security.ts'
 import {cookie, escapeHTML, finalizeActiveGateResponse, gateDocument} from '../staging/gate/response.ts'
 import {withStagingGate} from '../staging/gate/handler.ts'
 
@@ -173,4 +173,9 @@ test('proxy regression: no matcher exclusions and gate precedes redirects/static
   assert.match(source,/matcher: \['\/:path\*'\]/)
   assert.ok(source.indexOf('if (!gateIntent())') < source.indexOf('const redirect = canonicalRedirect'))
   assert.match(source,/withStagingGate\(request, \(\) => applicationProxy\(request\)\)/)
+})
+
+test('raw path ambiguity is rejected before normalized health/favicon exemption', () => {
+  for(const path of ['/./healthz','/x/../healthz','/%2e/healthz','/x/%2e%2e/healthz','/x/.%2E/healthz','/%2e/favicon.ico','/%5chealthz','/%2fhealthz']) assert.equal(ambiguousRawPath(path),true,path)
+  for(const path of ['/healthz','/favicon.ico','/images/a.b.jpg'])assert.equal(ambiguousRawPath(path),false,path)
 })

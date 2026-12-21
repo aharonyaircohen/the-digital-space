@@ -98,10 +98,10 @@ limiting, HTML escaping, route/method matrix and final HTTP response headers.
 
 After `npm run build`, run `npm run test:staging-gate` for the real production
 Next server. `tests/staging-gate.browser.cjs` uses an owned, seeded PostgreSQL
-fixture and HTTPS-origin-to-loopback transport mapping at 390×844 / 1280×900,
+fixture and loopback TLS and browser DNS mapping at 390×844 / 1280×900,
 light/dark. It exercises native forms, wrong password, session, assets, refresh,
 new tab, expiration, malicious next and screenshots. No live staging data is
-used. `tests/run-public-social.sh` runs both proofs after the existing migrated
+used. A separate production/unset browser fixture proves public access without gate cookies. `tests/run-public-social.sh` runs both proofs after the existing migrated
 fixture/production-build proof; that job is already required in PR CI.
 
 The VPS QA entry point is `/srv/ops/qa/staging-password-gate.cjs`. Set

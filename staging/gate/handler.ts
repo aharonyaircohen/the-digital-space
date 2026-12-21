@@ -34,19 +34,18 @@ async function boundedForm(request: Request) {
 }
 
 // Called only after gateIntent. No Payload/database imports on rejection paths.
-export async function withStagingGate(request: NextRequest, application: () => Promise<Response>, attempts = limiter) {
-  const response = await handle(request, application, attempts)
+export async function withStagingGate(request: NextRequest, application: () => Promise<Response>, attempts = limiter, rawPath = new URL(request.url).pathname) {
+  const response = await handle(request, application, attempts, rawPath)
   return finalizeActiveGateResponse(response)
 }
-async function handle(request: NextRequest, application: () => Promise<Response>, attempts: GateLimiter): Promise<Response> {
+async function handle(request: NextRequest, application: () => Promise<Response>, attempts: GateLimiter, rawPath: string): Promise<Response> {
   const pathname = request.nextUrl.pathname
   const read = request.method === 'GET' || request.method === 'HEAD'
   const empty = (status: number) => new Response(null, {status})
   // Minimal health cannot expose app content even for an unexpected Host.
-  const rawPath = new URL(request.url).pathname
   if (pathname === '/healthz' && rawPath === '/healthz' && read) return new Response(request.method === 'HEAD' ? null : 'ok')
   if (request.headers.get('host') !== gateHost && request.headers.get('host') !== `${gateHost}:443`) return empty(421)
-  if (pathname === '/favicon.ico' && read) return empty(204)
+  if (pathname === '/favicon.ico' && rawPath === '/favicon.ico' && read) return empty(204)
   const credentials = gateCredentials()
   if (!credentials) return empty(503)
   const csrf = () => issueToken(credentials, 'preview-csrf')

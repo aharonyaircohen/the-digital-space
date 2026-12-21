@@ -91,3 +91,9 @@ export class GateLimiter {
   }
   release() { this.running = Math.max(0, this.running - 1) }
 }
+
+// Called on IncomingMessage.url before WHATWG/Next URL normalization.
+export function ambiguousRawPath(path: string) {
+  return path.includes('\\') || /%(?:2f|5c)/i.test(path)
+    || /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(path)
+}

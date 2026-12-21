@@ -6,6 +6,7 @@ import {NextRequest} from 'next/server.js'
 import {gateOrigin, gateHost} from './config.ts'
 import {gateResponseHeaders, gateVary} from './response.ts'
 import {withStagingGate} from './handler.ts'
+import {ambiguousRawPath} from './security.ts'
 
 // Next normalizes paths before proxy.ts and its static handler may replace cache
 // policy afterwards. This preview-only server owns the final HTTP boundary.
@@ -60,8 +61,7 @@ export async function startGatedServer(args) {
       if (!healthRead && ![gateHost, gateHost + ':443'].includes(incoming.headers.host)) { outgoing.statusCode = 421; outgoing.end(); return }
       // Reject ambiguity before URL and framework normalization. Alternate health
       // spellings never gain the exact health exemption.
-      if (rawPath.includes('\\') || /%(?:2f|5c)/i.test(rawPath) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(rawPath)
-        || (rawPath !== '/healthz' && /^\/(?:healthz|%68ealthz|healt%68z)(?:\/|$)/i.test(rawPath))) {
+      if (ambiguousRawPath(rawPath)) {
         outgoing.statusCode = 401; outgoing.end(); return
       }
       const options = {method: incoming.method, headers: incoming.headers}
@@ -69,7 +69,7 @@ export async function startGatedServer(args) {
         options.body = Readable.toWeb(incoming); options.duplex = 'half'
       }
       const request = new NextRequest(gateOrigin + (incoming.url || '/'), options)
-      const response = await withStagingGate(request, async () => new Response(null, {headers: {'x-staging-gate-forward': '1'}}))
+      const response = await withStagingGate(request, async () => new Response(null, {headers: {'x-staging-gate-forward': '1'}}), undefined, rawPath)
       if (response.headers.get('x-staging-gate-forward') === '1') await application(incoming, outgoing)
       else await send(response, outgoing, incoming.method)
     } catch {

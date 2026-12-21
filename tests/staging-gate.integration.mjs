@@ -65,7 +65,7 @@ try {
   await start({STAGING_GATE_ENABLED:'1'})
   const chunks=readdirSync('.next/static/chunks').filter(name=>name.endsWith('.js'))
   assert.ok(chunks.length)
-  const paths=['/','/systems/manual-ro-vortex','/admin','/api/users','/admin/api/users','/api/graphql','/api/health','/api/health/deep','/media/private.mp4','/images/systems/manual-ro-vortex-hero-v3.jpg','/courses/masa-banishima/fonts/journey-sans.woff2','/_next/static/chunks/'+chunks[0],'/_next/image?url=%2Fimages%2Fsystems%2Fmanual-ro-vortex-hero-v3.jpg&w=640&q=75','/_next/data/fixture/index.json','/robots.txt','/sitemap.xml','/healthz/','/healthz/deep','/healt%68z','/favicon.ico/x']
+  const paths=['/','/systems/manual-ro-vortex','/admin','/api/users','/admin/api/users','/api/graphql','/api/health','/api/health/deep','/media/private.mp4','/images/systems/manual-ro-vortex-hero-v3.jpg','/courses/masa-banishima/fonts/journey-sans.woff2','/_next/static/chunks/'+chunks[0],'/_next/image?url=%2Fimages%2Fsystems%2Fmanual-ro-vortex-hero-v3.jpg&w=640&q=75','/_next/data/fixture/index.json','/robots.txt','/sitemap.xml','/healthz/','/healthz/deep','/healt%68z','/favicon.ico/x','/%2e/healthz','/x/%2e%2e/healthz','/x/.%2E/healthz','/%2e/favicon.ico','/./healthz','/x/../healthz']
   for(const path of paths)for(const method of ['GET','HEAD','POST','OPTIONS','PUT','DELETE']) {
     const response=await send(path,{method});assert.equal(response.status,401,path+' '+method);decorated(response);assert.equal(response.body,'')
   }

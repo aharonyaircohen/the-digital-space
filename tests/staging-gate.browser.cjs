@@ -3,7 +3,10 @@
 // Actual production Next with a synthetic staging identity and HTTPS browser
 // origin. Playwright maps only that origin to the owned loopback transport.
 const assert = require('node:assert/strict')
-const {spawn} = require('node:child_process')
+const {spawn, execFileSync} = require('node:child_process')
+const http = require('node:http')
+const https = require('node:https')
+const os = require('node:os')
 const {randomBytes, scryptSync} = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -22,9 +25,11 @@ const env = {...process.env,NODE_ENV:'production',APP_ENV:'staging',RENDER:'true
   PAYLOAD_SECRET:randomBytes(32).toString('hex'),PAYLOAD_MEDIA_DIR:'/tmp/gate-synthetic-media',EMAIL_SENDING_ENABLED:'false',EMAIL_PROVIDER:'log',REGISTRATION_OPEN:'false',GROW_ENABLED:'false',NEXT_TELEMETRY_DISABLED:'1',
   STAGING_GATE_ENABLED:'1',STAGING_GATE_PASSWORD_HASH:'scrypt$16384$8$1$'+salt.toString('hex')+'$'+scryptSync(password,salt,32).toString('hex'),STAGING_GATE_COOKIE_SECRET:randomBytes(32).toString('hex'),
   NODE_OPTIONS:'--require='+path.join(root,'tests/helpers/gate-loopback.cjs')}
+const tlsPort=port+1
+let transport
 const rows=[]
 let output=''
-const app=spawn(process.execPath,['staging/start-server.mjs','--hostname','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:['ignore','pipe','pipe']})
+let app=spawn(process.execPath,['staging/start-server.mjs','--hostname','127.0.0.1','--port',String(port)],{cwd:root,env,stdio:['ignore','pipe','pipe']})
 app.stdout.on('data',data=>{output+=data});app.stderr.on('data',data=>{output+=data})
 function headers(response) {
   assert.equal(response.headers()['x-robots-tag'],'noindex, nofollow')
@@ -39,20 +44,25 @@ async function main() {
     await new Promise(resolve=>setTimeout(resolve,100))
   }
   assert.ok(ready,'fixture ready')
-  const browser=await chromium.launch(chromiumLaunchOptions())
+  const certificateDir=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'gate-tls-'))
+  const keyFile=path.join(certificateDir,'key.pem'),certFile=path.join(certificateDir,'cert.pem')
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host,'-keyout',keyFile,'-out',certFile],{stdio:'ignore',timeout:15000})
+  transport=https.createServer({key:fs.readFileSync(keyFile),cert:fs.readFileSync(certFile)},(incoming,outgoing)=>{
+    const upstream=http.request({hostname:'127.0.0.1',port,path:incoming.url,method:incoming.method,headers:incoming.headers},response=>{outgoing.writeHead(response.statusCode,response.headers);response.pipe(outgoing)})
+    upstream.on('error',()=>{outgoing.writeHead(502);outgoing.end()});incoming.pipe(upstream)
+  })
+  await new Promise(resolve=>transport.listen(tlsPort,'127.0.0.1',resolve))
+  const launch=chromiumLaunchOptions()
+  launch.args.push('--no-proxy-server',`--host-resolver-rules=MAP ${host} 127.0.0.1:${tlsPort}, MAP gameofcreation.tech 127.0.0.1:${tlsPort}, MAP * ~NOTFOUND`)
+  const browser=await chromium.launch(launch)
   try {
     for(const width of [390,1280])for(const theme of ['light','dark']) {
-      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,serviceWorkers:'block'})
+      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,serviceWorkers:'block',ignoreHTTPSErrors:true})
       try {
-        await context.route('**/*',async route=>{
-          const url=new URL(route.request().url())
-          if(url.origin!==origin){await route.abort();return}
-          const response=await route.fetch({url:'http://127.0.0.1:'+port+url.pathname+url.search,headers:{...await route.request().allHeaders(),host},maxRedirects:0})
-          await route.fulfill({response})
-        })
+        await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
         const page=await context.newPage()
         const failedAssets=[]
-        page.on('response',response=>{if(['image','font','stylesheet','script'].includes(response.request().resourceType())&&response.status()>=400)failedAssets.push(response.status())})
+        page.on('response',response=>{if(['image','font','stylesheet','script'].includes(response.request().resourceType())&&response.status()>=400)failedAssets.push({status:response.status(),path:new URL(response.url()).pathname,referer:response.request().headers().referer,width,theme})})
         const errors=[];page.on('pageerror',error=>errors.push(error.message))
         const target='/systems/manual-ro-vortex?theme='+theme
         const blocked=await page.goto(origin+target,{waitUntil:'networkidle'});assert.equal(blocked.status(),401);headers(blocked)
@@ -101,11 +111,31 @@ async function main() {
         rows.push({width,theme,blocked:401,authenticated:200,session:true,refresh:true,newTab:true,clearedSessionBlocks:true,expiredSessionBlocks:true,maliciousNext,assets:true,geometry,masking:shot.masking})
       } finally {await context.close()}
     }
+    const stopped=new Promise(resolve=>app.once('exit',resolve));app.kill('SIGTERM');await stopped
+    const productionEnv={...env,APP_ENV:'production',SERVER_URL:'https://gameofcreation.tech',R2_ACCOUNT_ID:'0'.repeat(32),R2_BUCKET:'synthetic-fixture',R2_ACCESS_KEY_ID:'fixture',R2_SECRET_ACCESS_KEY:'fixture'}
+    delete productionEnv.STAGING_GATE_ENABLED;delete productionEnv.STAGING_GATE_PASSWORD_HASH;delete productionEnv.STAGING_GATE_COOKIE_SECRET
+    app=spawn(process.execPath,['staging/start-server.mjs','--hostname','127.0.0.1','--port',String(port)],{cwd:root,env:productionEnv,stdio:['ignore','pipe','pipe']})
+    app.stdout.on('data',data=>{output+=data});app.stderr.on('data',data=>{output+=data})
+    let productionReady=false
+    for(let i=0;i<100;i++){if(app.exitCode!==null)throw Error('production fixture exited');try{await fetch('http://127.0.0.1:'+port+'/healthz');productionReady=true;break}catch{}await new Promise(resolve=>setTimeout(resolve,100))}
+    assert.ok(productionReady)
+    const production=await browser.newContext({viewport:{width:390,height:844},ignoreHTTPSErrors:true,serviceWorkers:'block'})
+    try {
+      await production.route('**/*',route=>new URL(route.request().url()).origin==='https://gameofcreation.tech'?route.continue():route.abort())
+      const page=await production.newPage()
+      for(const path of ['/','/systems/manual-ro-vortex']) {
+        const response=await page.goto('https://gameofcreation.tech'+path,{waitUntil:'networkidle'});assert.equal(response.status(),200)
+        assert.equal(await page.locator('form[action="/_staging-gate/login"]').count(),0)
+        assert.ok(!(await production.cookies()).some(cookie=>cookie.name.startsWith('__Host-staging-gate')))
+      }
+      rows.push({mode:'production-unset',publicHome:200,publicSystem:200,gateCookies:false})
+    } finally {await production.close()}
   } finally {await browser.close()}
   assert.ok(!output.includes(password),'fixture password must never appear in server logs')
-  fs.writeFileSync(path.join(artifactDir,'assertions.json'),JSON.stringify({mode:'owned-production-next-with-https-origin-mapping',rows},null,2))
+  fs.writeFileSync(path.join(artifactDir,'assertions.json'),JSON.stringify({mode:'owned-production-next-with-loopback-tls-and-dns-mapping',rows},null,2))
   console.log('PASS staging gate browser matrix: 390/1280, light/dark, RTL, password flow, session, assets, refresh and new tab')
 }
 main().catch(error=>{console.error(error);if(process.env.GATE_BROWSER_DIAGNOSTICS==='1')console.error(output);process.exitCode=1}).finally(async()=>{
+  if(transport){transport.closeAllConnections();await new Promise(resolve=>transport.close(resolve))}
   const stopped=new Promise(resolve=>app.once('exit',resolve));if(app.exitCode===null){app.kill('SIGTERM');await stopped}
 })
