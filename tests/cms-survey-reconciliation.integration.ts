@@ -36,9 +36,20 @@ try {
     password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:true}})
   const course = await payload.create({collection:'courses',data:{slug:'reconcile-original',title:'Fixture',
     format:'document',state:'draft',surveyEnabled:true,surveyRequired:false,surveyQuestions:defaultQuestions}})
-  await pool.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview)
-    SELECT user_id,$1,'before',$2::jsonb,'[3]'::jsonb,false FROM unnest($3::int[]) AS user_id`,
-    [course.id,JSON.stringify(defaultQuestions),[learner.id,external.id,nonsynthetic.id]])
+  // This owned disposable proof models rows that predate expansion. Modern
+  // INSERT triggers otherwise populate references/evidence and hide the legacy bug.
+  const legacyWriter = await pool.connect()
+  try {
+    await legacyWriter.query('BEGIN')
+    await legacyWriter.query('ALTER TABLE survey_responses DISABLE TRIGGER survey_response_guard')
+    await legacyWriter.query('ALTER TABLE survey_responses DISABLE TRIGGER cms_survey_record_response')
+    await legacyWriter.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview,legacy_course_stage)
+      SELECT user_id,$1,'before',$2::jsonb,'[3]'::jsonb,false,true FROM unnest($3::int[]) AS user_id`,
+      [course.id,JSON.stringify(defaultQuestions),[learner.id,external.id,nonsynthetic.id]])
+    await legacyWriter.query('ALTER TABLE survey_responses ENABLE TRIGGER survey_response_guard')
+    await legacyWriter.query('ALTER TABLE survey_responses ENABLE TRIGGER cms_survey_record_response')
+    await legacyWriter.query('COMMIT')
+  } catch (error) {await legacyWriter.query('ROLLBACK');throw error} finally {legacyWriter.release()}
   const originals = (await pool.query('SELECT id,cms_survey_original(to_jsonb(r)) AS original FROM survey_responses r ORDER BY id')).rows
   const fingerprint = async () => {
     const {rows:tables} = await pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")
