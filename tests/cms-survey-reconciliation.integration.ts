@@ -37,7 +37,8 @@ try {
   const course = await payload.create({collection:'courses',data:{slug:'reconcile-original',title:'Fixture',
     format:'document',state:'draft',surveyEnabled:true,surveyRequired:false,surveyQuestions:defaultQuestions}})
   await pool.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview)
-    VALUES($1,$2,'before',$3::jsonb,'[3]'::jsonb,false)`,[learner.id,course.id,JSON.stringify(defaultQuestions)])
+    SELECT user_id,$1,'before',$2::jsonb,'[3]'::jsonb,false FROM unnest($3::int[]) AS user_id`,
+    [course.id,JSON.stringify(defaultQuestions),[learner.id,external.id,nonsynthetic.id]])
   const originals = (await pool.query('SELECT id,cms_survey_original(to_jsonb(r)) AS original FROM survey_responses r ORDER BY id')).rows
   const fingerprint = async () => {
     const {rows:tables} = await pool.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")
@@ -71,6 +72,11 @@ try {
   const envelope = {manifest:await new CompactSign(Buffer.from(JSON.stringify(manifest))).setProtectedHeader({alg:'EdDSA',typ:'cms-survey-cutover+jws'}).sign(privateKey)}
   const legacy = await fingerprint()
   assert.equal((await pool.query('SELECT epoch FROM survey_migration_state')).rows[0].epoch,0)
+  const initialParity = await verify()
+  assert.equal(initialParity.status,503)
+  assert.deepEqual((await initialParity.json()).parity,{responses:3,evidence:0,changed:0,unmatched:3})
+  assert.equal(await readPlacement(pool,learner.id,{standaloneSlug:'cms-phase3-qa'}),null,
+    'Rolled-back or unseeded fixture has no survey placement')
   // A testUser flag alone does not make an external mailbox a fixture identity.
   // Exercise the real query and transaction; no response lock/backfill/DDL may run.
   for (const id of [external.id, disabled.id, nonsynthetic.id, admin.id, 2147483647]) {
@@ -139,6 +145,7 @@ try {
   assert.equal(first.status,200);assert.equal(second.status,200)
   const result = await first.json()
   assert.deepEqual(await second.json(),result,'Concurrent POST returns stable fixture identities')
+  assert.equal(result.parity.responses,3)
   assert.equal(result.parity.responses,result.parity.evidence)
   assert.ok(result.parity.evidence > 0)
   assert.equal(result.parity.unmatched,0);assert.equal(result.parity.changed,0)
