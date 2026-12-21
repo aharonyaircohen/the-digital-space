@@ -84,7 +84,7 @@ export function inspectLinks(source, filename = 'fixture.tsx', allow = exception
         // encoded, uppercase or data-*; source regexes do not match browser semantics.
         let attributes = {}
         sanitize(markup, {transformTags: {a: (tagName, attribs) => {
-          attributes = attribs
+          attributes = {...attribs}
           return {tagName, attribs}
         }}})
         const {href, target} = attributes
