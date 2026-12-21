@@ -63,6 +63,7 @@
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "sanitize-html": "2.18.2",
+    "sharp": "0.35.5",
     "stylis": "4.4.0"
   },
   "devDependencies": {

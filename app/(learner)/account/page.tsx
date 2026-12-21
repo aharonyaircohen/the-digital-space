@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../site/seo'
 import type { Metadata } from 'next'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
@@ -20,7 +21,7 @@ import { LearnerButton, LearnerLink } from '../_components/learner-link'
 // that calls the dedicated POST /account/name route. The email stays read-only.
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: accountCopy.pageTitle }
+export const metadata: Metadata = metadataForContent({path: '/account', title: accountCopy.pageTitle, robots: {index: false, follow: false}})
 
 export default async function AccountPage() {
   const { session, docs } = await loadEnrolledCourses()

@@ -30,10 +30,10 @@ test('legacy root fragments preserve journey and tracking; home anchors stay hom
   assert.equal(legacyJourneyDestination('#unknown'), null)
 })
 
-test('page paths remain permanent after creation', () => {
+test('page paths remain permanent after creation', async () => {
   const hook = SitePages.hooks.beforeChange[0]
   assert.throws(() => hook({data: {path:'/new'}, originalDoc:{path:'/old'}}), /Permanent/)
-  assert.deepEqual(hook({data:{title:'New title'},originalDoc:{path:'/old'}}), {title:'New title'})
+  assert.deepEqual(await hook({data:{title:'New title'},originalDoc:{path:'/old'},req:{payload:{}}}), {title:'New title'})
 })
 
 test('signup request refuses foreign origins, oversized chunked bodies, malformed forms', async () => {

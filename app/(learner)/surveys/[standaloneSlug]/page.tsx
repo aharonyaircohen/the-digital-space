@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../site/seo'
 import {notFound} from 'next/navigation'
 import {readPlacement} from '../../../../surveys/runtime'
 import {learnerSession} from '../../_components/learner-data'
@@ -11,3 +12,5 @@ export default async function SurveyPage({params}: {params:Promise<{standaloneSl
   if(!survey)notFound()
   return <PortalFrame signedIn><PlacementSurveys surveys={[survey]} /></PortalFrame>
 }
+
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

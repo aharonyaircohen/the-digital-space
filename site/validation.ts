@@ -1,3 +1,4 @@
+import {safePublicImage} from './social-image.ts'
 // Public content is plain text. React escapes it; never render editor HTML.
 export const sectionTypes = ['hero', 'cards', 'steps', 'stats', 'faq', 'cta', 'richText'] as const
 export const forbiddenWords = ['הרפיה', 'צריך', 'מבחינתי', 'לפי מה שמצאתי']
@@ -16,12 +17,7 @@ export function validSiteLink(value: unknown): true | string {
 
 export function validPublicImage(value: unknown): true | string {
   if (value === undefined || value === null || value === '') return true
-  if (typeof value !== 'string') return 'Use an HTTPS Unsplash or Pexels image URL.'
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && ['images.unsplash.com', 'images.pexels.com'].includes(url.hostname)
-      && !url.username && !url.password && !url.port ? true : 'Use an HTTPS Unsplash or Pexels image URL.'
-  } catch { return 'Use an HTTPS Unsplash or Pexels image URL.' }
+  return typeof value === 'string' && safePublicImage(value) ? true : 'Use an approved public image URL.'
 }
 
 export function hasForbiddenCopy(value: unknown): boolean {

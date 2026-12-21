@@ -8,8 +8,10 @@ import {demoVideoId, manualDemoPhoto} from '../content/manual-system-media'
 export function SystemInline({text}: {text: string}) {
   return inlineParts(text).map((part, i) => part.href
     ? <a key={i} href={part.href}>{part.text}</a>
-    : <Fragment key={i}>{part.text.split(/([A-Za-z0-9][A-Za-z0-9 .:()×-]*(?:[A-Za-z0-9)]))/g).map((span, j) =>
-      /^[A-Za-z0-9]/.test(span) ? <bdi key={j} dir="ltr">{span}</bdi> : span)}</Fragment>)
+    : <Fragment key={i}>{part.text.split(/(ORP)/g).map((text, k) => text === 'ORP'
+      ? <bdi key={k} dir="ltr">ORP</bdi>
+      : <Fragment key={k}>{text.split(/([A-Za-z0-9][A-Za-z0-9 .:()×-]*(?:[A-Za-z0-9)]))/g).map((span, j) =>
+        /^[A-Za-z0-9]/.test(span) ? <bdi key={j} dir="ltr">{span}</bdi> : span)}</Fragment>)}</Fragment>)
 }
 
 function GenericBlocks({blocks, title}: {blocks: ManualBlock[]; title: string}) {
@@ -28,12 +30,13 @@ function GenericBlocks({blocks, title}: {blocks: ManualBlock[]; title: string}) 
   </div>
 }
 
-export function SystemDetail({article, slug, title, images = {}, checklist = true}: {
-  article: string; slug: string; title: string; images?: Record<string, string>; checklist?: boolean
+export function SystemDetail({article, slug, title, images = {}, checklist = true, hero}: {
+  article: string; slug: string; title: string; hero?: typeof manualDemoPhoto; images?: Record<string, string>; checklist?: boolean
 }) {
   const model = systemViewModel(article)
   if (model.kind === 'generic') return <article className="system-detail"><GenericBlocks blocks={model.blocks} title={title} /></article>
   const isDemo = slug === 'manual-ro-vortex'
+  const photo = hero ?? manualDemoPhoto
   return <article className="system-detail" data-system-slug={slug}>
     <div className={isDemo ? 'system-hero-layout' : undefined}>
     <div className="system-hero">
@@ -49,10 +52,10 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
       <div className="system-showcase-frame">
         {/* The verified full-system photo stays uncropped at every viewport. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={manualDemoPhoto.src} width={manualDemoPhoto.width} height={manualDemoPhoto.height}
-          alt={manualDemoPhoto.alt} fetchPriority="high" />
+        <img src={photo.src} width={photo.width} height={photo.height}
+          alt={photo.alt} fetchPriority="high" />
       </div>
-      <figcaption>{manualDemoPhoto.caption}</figcaption>
+      <figcaption>{photo.caption}</figcaption>
     </figure>}
     </div>
     <dl className="system-summary" data-derived-summary>

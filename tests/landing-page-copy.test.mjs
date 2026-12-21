@@ -2,6 +2,9 @@ import {journeySeedCopy} from '../site/journey.ts'
 import {journeySource} from './journey-source.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import ts from 'typescript'
+import * as seo from '../site/seo.ts'
+import * as landingSite from '../landing/site.ts'
 import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -126,9 +129,23 @@ test('wording fixes are applied in page.tsx', () => {
 test('landing/site.ts has updated tagline and description', () => {
   assert.equal(landingTagline, 'כניסה לשקט דרך הנשימה')
   assert.equal(landingDescription, 'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.')
-  // og/twitter descriptions are in page.tsx metadata
-  assert.ok(page.includes('description: \'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.\''), 'openGraph description should be updated')
-  assert.ok(page.includes('description: \'אתגר מסע בנשימה: שבעה ערבים רצופים בשיטת דממה חיה, במפגשים חיים אונליין. זו עבודת נשימה פעילה, לא הרפיה.\''), 'twitter description should be updated')
+  const routeSource = read('../app/(landing)/courses/masa-banishima/page.tsx')
+  assert.match(routeSource, /import \{metadataForContent\} from '\.\.\/\.\.\/\.\.\/\.\.\/site\/seo'/)
+  assert.match(routeSource, /const socialMetadata = metadataForContent\(/)
+  const output = ts.transpileModule(routeSource, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
+  const mod = {exports: {}}
+  new Function('require', 'module', 'exports', output)(name => name === '../../../../site/seo' ? seo : name === '../../../../landing/site' ? landingSite : {}, mod, mod.exports)
+  const {metadata} = mod.exports
+  assert.deepEqual(metadata.title, {absolute: `${landingSite.landingTitle} | ${landingTagline}`})
+  assert.equal(metadata.description, landingDescription)
+  assert.equal(metadata.openGraph.description, landingDescription)
+  assert.equal(metadata.twitter.description, landingDescription)
+  assert.equal(metadata.openGraph.title, metadata.title.absolute)
+  assert.equal(metadata.twitter.title, metadata.title.absolute)
+  assert.equal(new URL(metadata.alternates.canonical).pathname, '/courses/masa-banishima')
+  assert.equal(new URL(metadata.openGraph.images[0].url).pathname, '/courses/masa-banishima/social-card.jpg')
+  assert.equal(metadata.twitter.card, 'summary_large_image')
+  assert.deepEqual(metadata.robots, {index: false, follow: false})
 })
 
 test('all four Text 1 paragraphs are present verbatim in #journey', () => {

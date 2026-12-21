@@ -6,6 +6,7 @@ import ts from 'typescript'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createElement} from 'react'
 import {Window} from 'happy-dom'
+import * as seo from '../site/seo.ts'
 import approvedCopy from './home-about-expected.cjs'
 import {approvedHomePage, buildSiteHome, homeCatalogEntries, homeHeroForViewer} from '../site/home.ts'
 import {homeSeed, catalogSeed, catalogMetadataSeed} from '../site/seed.ts'
@@ -97,7 +98,7 @@ test('real public page loader projects old Home records, leaves other routes alo
 test('actual About route renders every approved paragraph, list item and a clean isolated mailto', () => {
   const route = compile('app/(learner)/about/page.tsx', {
     '../../../site/home-about-copy': require('../site/home-about-copy.ts'),
-    '../../../site/seo': {metadataForPage: () => ({})},
+    '../../../site/seo': seo,
     '../../../site/site.css': {}, '../../../site/about.css': {},
   })
   const window = new Window()
@@ -122,14 +123,18 @@ test('actual About route renders every approved paragraph, list item and a clean
 })
 
 test('About metadata uses shared canonical, social metadata and staging indexing policy', () => {
-  let environment = 'staging'
-  const seo = compile('site/seo.ts', {'./data': {}, '../staging/environment': {appEnvironment: () => environment}})
   const route = compile('app/(learner)/about/page.tsx', {
     '../../../site/home-about-copy': require('../site/home-about-copy.ts'), '../../../site/seo': seo,
     '../../../site/site.css': {}, '../../../site/about.css': {},
   })
+  const priorEnvironment = process.env.APP_ENV
   const prior = process.env.SERVER_URL
+  const priorRender = process.env.RENDER
+  const priorHost = process.env.RENDER_EXTERNAL_HOSTNAME
   try {
+    process.env.APP_ENV = 'staging'
+    process.env.RENDER = 'true'
+    process.env.RENDER_EXTERNAL_HOSTNAME = 'bootstrap-proof.onrender.com'
     process.env.SERVER_URL = 'https://staging.example.test'
     const metadata = route.generateMetadata()
     assert.deepEqual(metadata.title, {absolute: expected.about.title})
@@ -139,9 +144,15 @@ test('About metadata uses shared canonical, social metadata and staging indexing
     assert.equal(metadata.openGraph.locale, 'he_IL')
     assert.equal(metadata.twitter.description, expected.about.subtitle)
     assert.deepEqual(metadata.robots, {index: false, follow: false})
-    environment = 'production'
+    process.env.APP_ENV = 'production'
     assert.deepEqual(route.generateMetadata().robots, {index: true, follow: true})
   } finally {
+    if (priorEnvironment === undefined) delete process.env.APP_ENV
+    else process.env.APP_ENV = priorEnvironment
+    if (priorRender === undefined) delete process.env.RENDER
+    else process.env.RENDER = priorRender
+    if (priorHost === undefined) delete process.env.RENDER_EXTERNAL_HOSTNAME
+    else process.env.RENDER_EXTERNAL_HOSTNAME = priorHost
     if (prior === undefined) delete process.env.SERVER_URL
     else process.env.SERVER_URL = prior
   }

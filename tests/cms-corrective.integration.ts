@@ -1,3 +1,4 @@
+import {fixturePNG} from './fixture-image.ts'
 import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import {getPayload, handleEndpoints} from 'payload'
@@ -25,7 +26,7 @@ try {
   const admin = await payload.create({collection: 'users', data: {email: `corrective-${stamp}@example.test`, password: 'disposable-fixture-password', role: 'admin', name: 'Fixture', testUser: true, disabled: false}})
   const user = {...admin, collection: 'users' as const}
   const disabled = {...user, disabled: true}
-  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  const image = fixturePNG()
   const media = await payload.create({collection: 'site-article-media', user, data: {sourceKey: `corrective-${stamp}`}, file: {name: 'corrective.png', data: image, size: image.length, mimetype: 'image/png'}})
   const article = await payload.create({collection: 'site-articles', user, data: {sourceId: stamp % 9_000_000_000 + 1, title: 'Fixture', topic: 'מים', body: '<p>Fixture</p>', publishedAt: new Date().toISOString(), _status: 'draft'}})
   for (const collection of ['courses', 'lessons', 'media', 'site-article-media', 'site-articles', 'site-pages'] as const) {

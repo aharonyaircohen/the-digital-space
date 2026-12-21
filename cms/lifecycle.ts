@@ -156,6 +156,13 @@ export function protectContent(collection: CollectionConfig): void {
   // Public file serving also evaluates read access; admin sees archived rows for
   // restore. Relationship pickers exclude archived rows for every actor.
   for (const field of collection.fields) {
-    if ('type' in field && field.type === 'upload') field.filterOptions = activeContent
+    if ('type' in field && field.type === 'upload') {
+      const existing=field.filterOptions
+      if(typeof existing==='function')field.filterOptions=async args=>{
+        const filter=await existing(args)
+        return filter===false?false:filter===true?activeContent:{and:[activeContent,filter]}
+      }
+      else field.filterOptions=existing?{and:[activeContent,existing]}:activeContent
+    }
   }
 }

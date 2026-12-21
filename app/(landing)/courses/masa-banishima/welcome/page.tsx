@@ -1,13 +1,14 @@
+import {metadataForContent} from '../../../../../site/seo'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {googleConfig} from '../../../../../auth/google-config'
 import {introWhatsAppUrl, landingAsset, landingPath, landingTitle} from '../../../../../landing/site'
 
-export const metadata: Metadata = {
-  title: {absolute: `נרשמתם | ${landingTitle}`},
+export const metadata: Metadata = metadataForContent({
+  path: '/courses/masa-banishima/welcome', title: `נרשמתם | ${landingTitle}`,
   robots: {index: false, follow: false},
-}
+})
 
 export default function WelcomePage() {
   const google = googleConfig()

@@ -1,3 +1,5 @@
+import {validPublicImage} from './validation.ts'
+import {publishedSocialAfterChange} from './social-publish.ts'
 import {protectContent, publicMedia} from '../cms/lifecycle.ts'
 import type {CollectionConfig, Payload} from 'payload'
 import {siteAdmin, publishedSiteRead} from './collections.ts'
@@ -22,6 +24,7 @@ export const SiteArticles: CollectionConfig = {
   // This CMS uses REST/Local API. Keep source-language category values intact;
   // GraphQL enum identifiers cannot represent Hebrew and must not break other APIs.
   graphQL: false,
+  hooks: {afterChange:[({doc,req})=>publishedSocialAfterChange('article',doc,req)]},
   versions: {drafts: true, maxPerDoc: 30},
   access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
   fields: [
@@ -37,9 +40,9 @@ export const SiteArticles: CollectionConfig = {
     {name: 'topic', type: 'select', required: true, options: [...articleTopics]},
     {name: 'publishedAt', type: 'date', required: true},
     {name: 'body', type: 'textarea', required: true},
-    {name: 'hero', type: 'upload', relationTo: 'site-article-media'},
+    {name: 'hero', type: 'upload', relationTo: 'site-article-media',filterOptions:{mimeType:{contains:'image/'}}},
     {name: 'assets', type: 'json', admin: {readOnly: true}},
-    {name: 'seo', type: 'group', fields: [{name: 'title', type: 'text'}, {name: 'description', type: 'textarea'}]},
+    {name: 'seo', type: 'group', fields: [{name: 'title', type: 'text'}, {name: 'description', type: 'textarea'}, {name:'image',type:'text',validate:validPublicImage}]},
   ],
 }
 // The original HTML is stored byte-for-byte. Rendering removes executable markup

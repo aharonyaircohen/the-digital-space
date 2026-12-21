@@ -1,3 +1,4 @@
+import {fixturePNG} from './fixture-image.ts'
 import assert from 'node:assert/strict'
 import {mkdtemp, mkdir, writeFile, rename} from 'node:fs/promises'
 import path from 'node:path'
@@ -39,7 +40,7 @@ try {
   }), error => error === marker)
   pass('additive migration creates usable bytea storage in isolated transaction')
   const admin = await payload.create({collection: 'users', data: {email: 'admin' + Date.now() + '@example.test', password: 'owned-proof-long-password', role: 'admin', disabled: false, testUser: true}})
-  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  const bytes = fixturePNG()
   const file = (name: string, data = bytes) => ({name, data, size: data.length, mimetype: 'image/png'})
   const serve = async (filename: string) => {
     const req = await createLocalReq({}, payload)

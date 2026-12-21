@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import type { Metadata } from 'next'
 import Alert from '@mui/material/Alert'
 import Paper from '@mui/material/Paper'
@@ -10,7 +11,7 @@ import { BackTo, PageHeading, PortalFrame } from '../../../_components/portal-fr
 import { isExactPreviewQuery } from './preview-query'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = {title: 'שאלון'}
+export const metadata: Metadata = metadataForContent({path: '/learn', title: 'שאלון', robots: {index: false, follow: false}})
 
 export default async function SurveyPage({params, searchParams}: {params: Promise<{courseId: string}>; searchParams: Promise<Record<string, string | string[] | undefined>>}) {
   const id = parseId((await params).courseId)

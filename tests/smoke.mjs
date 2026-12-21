@@ -300,8 +300,10 @@ for (const [path, title] of [
     }
     assert.ok(html.includes('BWT Solo Max'))
     assert.doesNotMatch(html, /BWT Solo Max Balance|bwt-solo-max-balance/)
-    assert.ok(html.includes('/images/systems/manual-ro-vortex-hero.jpg'))
-    for (const id of ['L5xYIPsKDGw', 'cb5HRGZWSJM', 'ZKe_Eb0SidI']) {
+    assert.ok(html.includes('/images/systems/manual-ro-vortex-hero-v3.jpg'))
+    assert.ok(html.includes('<bdi dir="ltr">ORP</bdi>'),'manual isolates ORP left-to-right')
+    assert.doesNotMatch(html,/L5xYIPsKDGw|cb5HRGZWSJM|ZKe_Eb0SidI/)
+    for (const id of ['Uey2f7YgNug', 'vUYeawp1gf8', 'y8I_OCgiWgg']) {
       assert.ok(html.includes('https://www.youtube-nocookie.com/embed/' + id), 'approved demo video ' + id)
     }
 
