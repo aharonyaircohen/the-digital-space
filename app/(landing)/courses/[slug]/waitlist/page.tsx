@@ -16,7 +16,7 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   const course=await publicCourse((await getPayload({config})).db.pool,slug,search.cohort)
   if (!course) notFound()
   const attribution:Record<string,string>={}
-  for(const [query,key] of [['utm_source','utmSource'],['utm_medium','utmMedium'],['utm_campaign','utmCampaign'],['utm_term','utmTerm'],['utm_content','utmContent']]) {
+  for(const [query,key] of Object.entries({utm_source:'utmSource',utm_medium:'utmMedium',utm_campaign:'utmCampaign',utm_term:'utmTerm',utm_content:'utmContent'})) {
     const value=search[query]
     if(typeof value==='string'&&value.length<=200&&!unsafeText.test(value))attribution[key]=value
   }

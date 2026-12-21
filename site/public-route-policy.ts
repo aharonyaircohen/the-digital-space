@@ -15,8 +15,9 @@ const protectedPage = (path: string) => policy(path, 'protected', 'learnerSessio
 export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/', '/about', '/water', '/systems', '/articles', '/[...sitePath]', '/systems/[slug]', '/articles/[id]', '/courses/[slug]', '/courses/masa-banishima'].map(publicPage),
   ...['/login', '/login/test', '/purchase/thanks', '/emails/unsubscribe',
-    '/courses/[slug]/consent', '/courses/[slug]/interest', '/courses/[slug]/waitlist', '/courses/[slug]/screening', '/courses/[slug]/screening/stop', '/courses/[slug]/welcome',
+    '/courses/[slug]/consent', '/courses/[slug]/interest', '/courses/[slug]/screening', '/courses/[slug]/screening/stop', '/courses/[slug]/welcome',
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
+  policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),
   policy('/courses/masa-banishima/overview', 'redirect', 'Permanent method-section alias', {destination: '/courses/masa-banishima#method'}),
   ...['/account', '/learn', '/learn/[courseId]', '/learn/[courseId]/[lessonId]', '/learn/[courseId]/survey', '/surveys/[standaloneSlug]'].map(protectedPage),

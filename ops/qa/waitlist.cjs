@@ -18,7 +18,8 @@ assert.ok(fixture.slug.startsWith('issue31-')&&fixture.waterSlug.startsWith('iss
 const out=process.env.WAITLIST_QA_OUT
 assert.ok(out&&path.isAbsolute(out))
 fs.mkdirSync(out,{recursive:true})
-const results={cells:[],api:[],zeroSend:{},externalRequests:0}
+const expectedSha=process.env.WAITLIST_EXPECTED_SHA||process.env.RENDER_GIT_COMMIT;assert.match(expectedSha||'',/^[a-f0-9]{40}$/)
+const results={commit:expectedSha,cells:[],api:[],zeroSend:{},externalRequests:0}
 const db=new Pool({connectionString:process.env.DATABASE_URL})
 const snapshots=async()=>Object.fromEntries(await Promise.all(['email_sends','domain_events','webhook_inbox','users','enrollments'].map(async table=>[table,Number((await db.query('SELECT count(*) n FROM '+table)).rows[0].n)])))
 const resetOwnedLimiter=async()=>db.query("UPDATE waitlist_rate_buckets SET count=0 WHERE id LIKE 'ip:%' OR id LIKE 'admin:%'")
@@ -30,7 +31,7 @@ async function metrics(page){return page.evaluate(async()=>{
 })}
 async function capture(page,label,width,theme){
  const m=await metrics(page)
- assert.equal(m.rtl,'rtl');assert.equal(m.theme,theme);assert.equal(m.overflow,false);assert.equal(m.fonts,'loaded');assert.ok(m.targets.every(t=>t.h>=44&&t.w>=44))
+ assert.equal(m.build,expectedSha);assert.equal(m.rtl,'rtl');assert.equal(m.theme,theme);assert.equal(m.overflow,false);assert.equal(m.fonts,'loaded');assert.ok(m.targets.every(t=>t.h>=44&&t.w>=44))
  await page.screenshot({path:path.join(out,`${label}-${width}-${theme}.png`),fullPage:true})
  results.cells.push({label,width,theme,...m})
 }
@@ -94,6 +95,16 @@ async function capture(page,label,width,theme){
   await resetOwnedLimiter()
   const exportResult=await context.request.get(base+'/admin/api/waitlist/export?course='+fixture.courseId)
   assert.equal(exportResult.status(),200);assert.match(exportResult.headers()['content-disposition'],/attachment/);assert.match(await exportResult.text(),/full_name/)
+  await page.goto(base+'/admin/collections/courses/'+fixture.courseId,{waitUntil:'networkidle'})
+  const panel=page.locator('[data-waitlist-admin]')
+  await panel.getByLabel('Status filter').selectOption('waiting')
+  const statusRow=panel.locator('tbody tr').first()
+  await statusRow.getByLabel('New status').selectOption('notified')
+  await statusRow.getByRole('checkbox').check()
+  await statusRow.getByRole('button',{name:'Record verified status'}).click()
+  await panel.getByRole('status').filter({hasText:'Saved.'}).waitFor()
+  await panel.getByLabel('Status filter').selectOption('notified')
+  results.api.push({resource:'Admin UI status/filter',role:'admin',status:200})
   const stale=await context.request.post(base+'/admin/api/waitlist/courses/'+fixture.courseId+'/mode',{headers:{origin:base,'sec-fetch-site':'same-origin'},data:{mode:'closed',expectedRevision:999}})
   assert.equal(stale.status(),409)
   const missingCsrf=await context.request.post(base+'/admin/api/waitlist/courses/'+fixture.courseId+'/mode',{data:{mode:'closed',expectedRevision:3}});assert.equal(missingCsrf.status(),403)

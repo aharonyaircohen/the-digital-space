@@ -5,7 +5,8 @@ import config from '../payload.config'
 import {saveConfiguration,setMode,createCohort,submit,setStatus,entries,summary,exportCsv,command} from '../waitlist/postgres.ts'
 import {submissionSchema,filterSchema} from '../waitlist/schema.ts'
 import {handleSubmit} from '../waitlist/service.ts'
-import {admit} from '../waitlist/rate.ts'
+import {admit,admitContact} from '../waitlist/rate.ts'
+import {resolveBuildSha} from '../ops/build-sha.ts'
 import {waitlistCopy} from '../waitlist/copy.ts'
 
 assert.equal(process.env.APP_ENV,'local')
@@ -13,7 +14,7 @@ const proofDatabase=new URL(process.env.DATABASE_URL!);assert.equal(proofDatabas
 const evidence=process.env.WAITLIST_PROOF_EVIDENCE||'../evidence'
 await mkdir(evidence,{recursive:true})
 const payload=await getPayload({config}),pool=payload.db.pool
-const proof:Record<string,unknown>={}
+const proof:Record<string,unknown>={commit:resolveBuildSha()}
 try {
  await pool.query("SELECT setval(pg_get_serial_sequence('courses','id'),greatest((SELECT coalesce(max(id),0) FROM courses),31000)); SELECT setval(pg_get_serial_sequence('users','id'),greatest((SELECT coalesce(max(id),0) FROM users),31000))")
  const suffix=Date.now().toString(36)
@@ -58,6 +59,7 @@ try {
  for(const user of [undefined,learner,disabled]){
   await assert.rejects(()=>payload.find({collection:'course-waitlist-entries',overrideAccess:false,user}),(e: unknown)=>(e as {code?:string;status?:number}).status===403)
  }
+ for(const user of [undefined,learner,disabled])for(const overrideAccess of [undefined,true,false])await assert.rejects(()=>payload.findDistinct({collection:'course-waitlist-entries',field:'emailNormalized',user,...(overrideAccess===undefined?{}:{overrideAccess})}),(e:unknown)=>(e as {status?:number}).status===403)
  await assert.rejects(()=>payload.update({collection:'course-waitlist-entries',id:rowA.id,overrideAccess:true,data:{status:'notified'}}))
  await assert.rejects(()=>payload.find({collection:'course-waitlist-entries'}),(e:unknown)=>(e as {status?:number}).status===403)
  const native=await payload.find({collection:'course-waitlist-entries',overrideAccess:false,user:admin,where:{course:{in:[c.id,other.id]}}})
@@ -115,20 +117,25 @@ try {
  assert.deepEqual(await summary(pool,f),{waiting:2,notified:1,converted:1,unsubscribed:1,interested:3,total:5})
  assert.equal((await entries(pool,f)).rows.length,5)
  const csv=await exportCsv(pool,f,admin.id);assert.equal(csv.split('\r\n').length-2,3)
+ assert.equal((await exportCsv(pool,filterSchema.parse({course:report.id,status:'all'}),admin.id)).split('\r\n').length-2,5)
  const allCsvs=await Promise.all(['waiting','notified','converted','unsubscribed'].map(status=>exportCsv(pool,filterSchema.parse({course:report.id,status}),admin.id)))
  assert.equal(allCsvs.reduce((n,s)=>n+s.split('\r\n').length-2,0),5)
  const nativeReport=await payload.find({collection:'course-waitlist-entries',overrideAccess:false,user:admin,where:{course:{equals:report.id}}})
  assert.equal(nativeReport.totalDocs,5)
+ const distinctEmails=await payload.findDistinct({collection:'course-waitlist-entries',field:'emailNormalized',user:admin,overrideAccess:true,where:{course:{equals:report.id}}})
+ assert.equal(distinctEmails.values.length,5);assert.ok(distinctEmails.values.every(v=>!String(v.emailNormalized).includes('excluded')))
+ const distinctIds=await payload.findDistinct({collection:'course-waitlist-entries',field:'id',user:admin,where:{course:{equals:report.id}}});assert.ok(distinctIds.values.every(v=>v.id!==excludedPhone));assert.equal(distinctIds.values.length,5)
  proof.reporting={interested:3,total:5,groups:[2,1,1,1],defaultCsv:3,allStatusCsv:5,nativeTotal:5}
  const excludedBackup=process.env.WAITLIST_EXCLUDED_EMAILS;delete process.env.WAITLIST_EXCLUDED_EMAILS
  await assert.rejects(()=>exportCsv(pool,f,admin.id),(e: unknown)=>(e as {code?:string;status?:number}).status===503)
  await assert.rejects(()=>payload.find({collection:'course-waitlist-entries',overrideAccess:false,user:admin}),(e: unknown)=>(e as {code?:string;status?:number}).status===403)
+ await assert.rejects(()=>payload.findDistinct({collection:'course-waitlist-entries',field:'emailNormalized',user:admin,overrideAccess:true}),(e:unknown)=>(e as {status?:number}).status===403)
  process.env.WAITLIST_EXCLUDED_EMAILS=excludedBackup
  // Closure holds the same course lock as submissions. Once committed, no new lead.
  const closing=await pool.connect();await closing.query('BEGIN');await closing.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[c.id])
- const pending=submit(pool,c.slug!,input('race@example.invalid'))
+ const pending=submit(pool,c.slug!,input('race@example.invalid')).then(()=>null,error=>error as {code?:string})
  await closing.query("SELECT set_config('waitlist.command','authorized',true)");await closing.query("UPDATE course_registration_policies SET mode='closed',revision=revision+1 WHERE course_id=$1",[c.id]);await closing.query("UPDATE courses SET commerce_registration_mode='closed' WHERE id=$1",[c.id]);await closing.query('COMMIT');closing.release()
- await assert.rejects(()=>pending,(e: unknown)=>(e as {code?:string;status?:number}).code==='mode_changed')
+ assert.equal((await pending)?.code,'mode_changed')
  assert.equal((await pool.query('SELECT id FROM course_waitlist_entries WHERE email_normalized=$1',['race@example.invalid'])).rowCount,0)
  await setMode(pool,c.id,admin.id,{mode:'waitlist',expectedRevision:2})
  await setMode(pool,c.id,admin.id,{mode:'closed',cohortId:cohort.id,expectedRevision:1})
@@ -149,6 +156,8 @@ try {
  const admissions=await Promise.all(Array.from({length:20},()=>admit(pool,'two-instance-concurrency-'+suffix,5,'proof')))
  assert.equal(admissions.filter(Boolean).length,5)
  await assert.rejects(()=>admit({connect:async()=>{throw Error('offline')}} as unknown as typeof pool,'x',5),(e: unknown)=>(e as {code?:string;status?:number}).status===503)
+ const oldGlobal=process.env.WAITLIST_GLOBAL_LIMIT;process.env.WAITLIST_GLOBAL_LIMIT='2'
+ try{for(const key of ['capacity-first','capacity-second']){assert.equal(await admit(pool,key,5,'capacity-'+suffix),true);assert.equal(await admitContact(pool,[key+'@example.invalid','+12025550'+(key.endsWith('first')?'881':'882')]),true)}assert.equal(await admit(pool,'capacity-third',5,'capacity-'+suffix),false)}finally{if(oldGlobal===undefined)delete process.env.WAITLIST_GLOBAL_LIMIT;else process.env.WAITLIST_GLOBAL_LIMIT=oldGlobal}
  proof.http='Origin 403; invalid/repeated/mass assignment 422; body 413; honey 200/no insert; rate 429; concurrent shared rate admits 5/20; outage 503'
  // Zero-send and related mutations: submits never create these records.
  const finalCounts=await snapshot()

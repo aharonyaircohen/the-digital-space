@@ -1,5 +1,5 @@
 'use client'
-import {useAuth,useDocumentInfo} from '@payloadcms/ui'
+import {useAuth,useDocumentInfo,Pill} from '@payloadcms/ui'
 import {useCallback,useEffect,useState} from 'react'
 import {waitlistCopy} from '../../../../waitlist/copy'
 
@@ -69,7 +69,7 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     <p><a href={'/admin/api/waitlist/export?'+query}>Export CSV {filter?'('+filter+')':'(waiting + notified)'}</a> · <a href={'/admin/api/waitlist/export?course='+courseId+'&status=all'+(cohortFilter?'&cohort='+cohortFilter:'')}>Export all statuses</a></p>
     <div style={{overflowX:'auto',maxWidth:'100%'}}>
       <table style={{width:'100%',textAlign:'start',borderSpacing:12}}><thead><tr>{['Name','Contact','Status','Requested (Asia/Jerusalem)','Verified action'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
-        {rows.map(e=><tr key={e.id}><td><a href={'/admin/collections/course-waitlist-entries/'+e.id}>{e.full_name}</a></td><td dir="ltr">{e.email_normalized}<br/>{e.phone_normalized}</td><td>{e.status}</td><td>{date(e.requested_at)}</td><td><StatusCommand entry={e} busy={busy} run={run}/></td></tr>)}
+        {rows.map(e=><tr key={e.id}><td><a href={'/admin/collections/course-waitlist-entries/'+e.id}>{e.full_name}</a></td><td dir="ltr">{e.email_normalized}<br/>{e.phone_normalized}</td><td><Pill>{e.status}</Pill></td><td>{date(e.requested_at)}</td><td><StatusCommand entry={e} busy={busy} run={run}/></td></tr>)}
       </tbody></table>
     </div>
     {next?<button type="button" style={control} disabled={busy} onClick={async()=>{try{const r=await api('/entries?'+query+'&after='+next);setRows(old=>[...old,...r.rows]);setNext(r.next)}catch(e){setError((e as Error).message)}}}>More entries</button>:null}
@@ -86,3 +86,5 @@ function StatusCommand({entry,busy,run}:{entry:Entry;busy:boolean;run:(work:()=>
     <button type="button" disabled={busy||!verified||status===entry.status} style={control} onClick={()=>run(()=>api(`/entries/${entry.id}/status`,{status,reason:reasons[status],expectedRevision:Number(entry.revision),...(status==='converted'?{enrollmentId:Number(enrollment)}:{})}))}>Record verified status</button>
   </div>
 }
+
+export function WaitlistStatusCell({cellData}:{cellData?:unknown}) {return <Pill>{typeof cellData==='string'?cellData:''}</Pill>}

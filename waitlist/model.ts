@@ -9,7 +9,7 @@ const protectedCollection = (slug: string, fields: Field[], title: string): Coll
   slug, admin:{useAsTitle:title,group:'Waitlist',defaultColumns:['course',title,'updatedAt']},
   access:{read:admin,create:deny,update:deny,delete:deny},
   hooks:{beforeOperation:[({operation,args,req})=>{
-    if (['read','readByID','find','findByID','count'].includes(operation)) {
+    if (['read','readByID','find','findByID','count','readDistinct'].includes(operation)) {
       if(!enabledAdmin(req))throw new APIError('Admin required',403)
       ;(args as {overrideAccess?:boolean}).overrideAccess=false
     }
@@ -32,7 +32,7 @@ export const Cohorts = protectedCollection('course-cohorts',[
 export const WaitlistEntries = protectedCollection('course-waitlist-entries',[
   course,{name:'cohort',type:'relationship',relationTo:'course-cohorts'}, {name:'fullName',type:'text',required:true,maxLength:120},
   {name:'emailNormalized',type:'text',maxLength:254},{name:'phoneNormalized',type:'text',maxLength:16},
-  {name:'status',type:'text',required:true,defaultValue:'waiting'}, {name:'firstSource',type:'text',required:true},
+  {name:'status',type:'text',required:true,defaultValue:'waiting',admin:{components:{Cell:'./app/(payload)/admin/_components/course-waitlist#WaitlistStatusCell'}}}, {name:'firstSource',type:'text',required:true},
   ...['utmSource','utmMedium','utmCampaign','utmTerm','utmContent'].map(name => ({name,type:'text',maxLength:200} as Field)),
   {name:'referrerOrigin',type:'text',maxLength:255}, {name:'requestedAt',type:'date',required:true},
   ...['notifiedAt','convertedAt','unsubscribedAt'].map(name => ({name,type:'date'} as Field)),

@@ -21,7 +21,8 @@ export async function admit(pool: Pool, key: string, limit: number, kind = 'ip')
       await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='3s'")
       const token = rateToken(kind,key)
       const bucket = Math.floor(Date.now()/900000)
-      const keys = [kind+':'+token+':'+bucket,kind+':global:'+bucket].sort()
+      // Coarse admission owns global capacity once per request; contacts suppress only their own token.
+      const keys = [kind+':'+token+':'+bucket,...(kind==='contact'?[]:[kind+':global:'+bucket])].sort()
       let allowed = true
       for (const id of keys) {
         await db.query('SELECT pg_advisory_xact_lock(317031,hashtext($1))',[id])

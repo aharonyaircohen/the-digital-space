@@ -18,6 +18,7 @@ test('groups, static precedence and narrow exclusions', () => {
   assert.equal(routePolicyFor('/learn/new-public').template, '/learn/[courseId]')
   assert.equal(routePolicyFor('/future-legal').kind, 'public')
   assert.equal(routePolicyFor('/courses/synthetic/waitlist').noindex, true)
+  assert.equal(routePolicyFor('/courses/synthetic/waitlist').kind, 'disabled')
   assert.equal(routePolicyFor('/courses/synthetic/waitlist/submit').kind, 'non-html')
   assert.equal(routePolicyFor('/courses/future/welcome').kind, 'public')
   assert.equal(routePolicyFor('/surveys/test').kind, 'protected')

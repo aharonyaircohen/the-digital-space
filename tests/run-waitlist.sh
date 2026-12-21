@@ -30,11 +30,12 @@ done
 export PGPASSWORD="$(cat "$scratch/password")"
 "$PG_BIN/createdb" -h 127.0.0.1 -p "$pg_port" -U waitlist_proof waitlist
 export DATABASE_URL="postgres://waitlist_proof:$PGPASSWORD@127.0.0.1:$pg_port/waitlist"
+export RENDER_GIT_COMMIT="$(git rev-parse HEAD)" WAITLIST_EXPECTED_SHA="$(git rev-parse HEAD)"
 export APP_ENV=local EMAIL_SENDING_ENABLED=false NEXT_TELEMETRY_DISABLED=1 WAITLIST_ENABLED=true
 export WAITLIST_ORIGIN="http://127.0.0.1:$app_port" WAITLIST_RATE_SECRET="$(openssl rand -hex 32)" PAYLOAD_SECRET="$(openssl rand -hex 32)"
 export WAITLIST_EXCLUDED_EMAILS=excluded@example.invalid
 export WAITLIST_PROOF_EVIDENCE="$scratch/evidence" PAYLOAD_MEDIA_DIR="$scratch/media"
-export PAYLOAD_PROOF_DIST=".next-proof/waitlist-ci-$app_port"
+export PAYLOAD_PROOF_DIST=".next-proof-waitlist-$app_port"
 mkdir -p "$WAITLIST_PROOF_EVIDENCE"
 ./node_modules/.bin/payload run tests/waitlist-bootstrap.ts > "$scratch/bootstrap.log" 2>&1
 grep -Fq "PASS disposable local schema bootstrap" "$scratch/bootstrap.log"

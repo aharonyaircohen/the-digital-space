@@ -14,8 +14,8 @@ test('name normalization preserves natural Hebrew and Unicode; rejects controls'
  for(const value of ['','  ','x\u202ey','x\ny','x'.repeat(121)])assert.throws(()=>normalizeName(value))
 })
 test('contacts: either or both, IDNA, Israel/international, no Gmail rewriting',()=>{
- assert.equal(normalizeEmail(' USER@BÜCHER.DE '),'user@xn--bcher-kva.de')
- assert.notEqual(normalizeEmail('u+one@gmail.com'),normalizeEmail('u+two@gmail.com'))
+ assert.equal(normalizeEmail(' USER@BÜCHER.EXAMPLE.INVALID '),'user@xn--bcher-kva.example.invalid')
+ assert.notEqual(normalizeEmail('u+one@example.invalid'),normalizeEmail('u+two@example.invalid'))
  assert.equal(normalizeContactPhone('054-1234567'),'+972541234567')
  assert.equal(normalizeContactPhone('+1 (202) 555-0123'),'+12025550123')
  assert.equal(submissionSchema.parse({fullName:'שם',phone:'0541234567'}).email,null)
@@ -63,4 +63,27 @@ test('public disabled feature returns sanitized error without querying DB',async
 test('JSON repeated keys reject, escaped string contents remain plain data',()=>{
  assert.throws(()=>parseJSON('{"email":"a@example.invalid","email":"b@example.invalid"}'))
  assert.deepEqual(parseJSON(JSON.stringify({fullName:'Quoted \"name\": value'})),{fullName:'Quoted \"name\": value'})
+})
+
+test('native distinct reads require enabled admin even with Local API override',async()=>{
+ const hook=WaitlistEntries.hooks.beforeOperation[0]
+ for(const user of [undefined,{role:'learner'},{role:'admin',disabled:true}]){
+  assert.throws(()=>hook({operation:'readDistinct',args:{overrideAccess:true},req:{user}}),e=>e.status===403)
+ }
+ const args={overrideAccess:true};hook({operation:'readDistinct',args,req:{user:{role:'admin',disabled:false}}});assert.equal(args.overrideAccess,false)
+})
+test('global capacity counts requests once and never silently suppresses new contacts',async()=>{
+ const {admit,admitContact}=await import('../waitlist/rate.ts')
+ const prior={secret:process.env.WAITLIST_RATE_SECRET,limit:process.env.WAITLIST_GLOBAL_LIMIT}
+ process.env.WAITLIST_RATE_SECRET='synthetic-rate-secret-32-characters';process.env.WAITLIST_GLOBAL_LIMIT='2'
+ const counters=new Map();const connection={release(){},async query(sql,values){
+  if(sql.startsWith('INSERT INTO waitlist_rate_buckets')){const count=(counters.get(values[0])||0)+1;counters.set(values[0],count);return {rows:[{count}]}}
+  return {rows:[]}
+ }}
+ const pool={connect:async()=>connection}
+ try{
+  for(const key of ['first','second']){assert.equal(await admit(pool,key,5),true);assert.equal(await admitContact(pool,[key+'@example.invalid','+12025550'+(key==='first'?'101':'102')]),true)}
+  assert.equal(await admit(pool,'third',5),false)
+  assert.equal([...counters.keys()].some(key=>key.startsWith('contact:global:')),false)
+ }finally{for(const [key,value]of [['WAITLIST_RATE_SECRET',prior.secret],['WAITLIST_GLOBAL_LIMIT',prior.limit]]){if(value===undefined)delete process.env[key];else process.env[key]=value}}
 })
