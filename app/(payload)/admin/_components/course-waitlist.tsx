@@ -68,8 +68,8 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     <div className="course-waitlist__filters"><label>סינון לפי סטטוס<select style={control} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">כל הסטטוסים</option>{['waiting','notified','converted','unsubscribed'].map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>{' '}
     <label>סינון לפי מחזור<select style={control} value={cohortFilter} onChange={e=>setCohortFilter(e.target.value)}><option value="">כל המחזורים</option>{settings?.cohorts.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label></div>
     <p className="course-waitlist__exports"><a href={'/admin/api/waitlist/export?'+query}>ייצוא CSV {filter?'('+labels[filter]+')':'(ממתינים ועודכנו)'}</a> · <a href={'/admin/api/waitlist/export?course='+courseId+'&status=all'+(cohortFilter?'&cohort='+cohortFilter:'')}>ייצוא כל הסטטוסים</a></p>
-    <div style={{overflowX:'auto',maxWidth:'100%'}}>
-      <table style={{width:'100%',textAlign:'start',borderCollapse:'collapse'}}><thead><tr>{['שם','פרטי קשר','סטטוס','מועד הפנייה (שעון ישראל)','פעולה מאומתת'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
+    <div className="course-waitlist__table-scroll">
+      <table className="course-waitlist__table"><colgroup>{['name','contact','status','date','action'].map(column=><col key={column} className={'course-waitlist__column--'+column}/>)}</colgroup><thead><tr>{['שם','פרטי קשר','סטטוס','מועד הפנייה (שעון ישראל)','פעולה מאומתת'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
         {rows.map(e=><tr key={e.id}><td><a href={'/admin/collections/course-waitlist-entries/'+e.id}>{e.full_name}</a></td><td dir="ltr">{e.email_normalized}<br/>{e.phone_normalized}</td><td><Pill>{labels[e.status]}</Pill></td><td>{date(e.requested_at)}</td><td><StatusCommand entry={e} busy={busy} run={run}/></td></tr>)}
       </tbody></table>
     </div>
@@ -80,10 +80,10 @@ function StatusCommand({entry,busy,run}:{entry:Entry;busy:boolean;run:(work:()=>
   const [status,setStatus]=useState(entry.status),[enrollment,setEnrollment]=useState(''),[verified,setVerified]=useState(false)
   const reasons:Record<string,string>={notified:'approved_notification',converted:'verified_enrollment',unsubscribed:'verified_unsubscribe',waiting:'verified_renewal'}
   const allowed:Record<string,string[]>={waiting:['notified','converted','unsubscribed'],notified:['converted','unsubscribed'],converted:['unsubscribed'],unsubscribed:['waiting']}
-  return <div style={{display:'grid',gap:8,minWidth:190}}>
+  return <div className="course-waitlist__action">
     <label>סטטוס חדש<select style={control} value={status} onChange={e=>setStatus(e.target.value)}><option value={entry.status}>{labels[entry.status]}</option>{allowed[entry.status].map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>
     {status==='converted'?<label>מזהה הרשמה מאומתת לאותו קורס<input style={control} type="number" min="1" value={enrollment} onChange={e=>setEnrollment(e.target.value)}/></label>:null}
-    <label><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> אימתתי את הבקשה, ההרשמה או ההודעה החיצונית שאושרה.</label>
+    <label><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/><span>אימתתי את הבקשה, ההרשמה או ההודעה החיצונית שאושרה.</span></label>
     <button type="button" disabled={busy||!verified||status===entry.status} style={control} onClick={()=>run(()=>api(`/entries/${entry.id}/status`,{status,reason:reasons[status],expectedRevision:Number(entry.revision),...(status==='converted'?{enrollmentId:Number(enrollment)}:{})}))}>שמירת סטטוס מאומת</button>
   </div>
 }
