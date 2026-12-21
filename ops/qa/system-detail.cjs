@@ -23,7 +23,8 @@ const shots = process.env.SYSTEM_DETAIL_SHOTS
 const remote = process.env.SYSTEM_DETAIL_BASE_URL
 if(remote) assert.equal(new URL(remote).origin,'https://course-hub-private-preview.onrender.com','staging only; parent owns staging audit lock')
 const buildSHA = execFileSync('git',['rev-parse','HEAD'],{cwd:root,timeout:10000,encoding:'utf8'}).trim()
-const results = {buildSHA,uncommittedCandidate:!remote,mode:remote?'staging':'production-component-fixture',cells:[]}
+const uncommittedCandidate = !remote && Boolean(execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:root,timeout:10000,encoding:'utf8'}).trim())
+const results = {buildSHA,uncommittedCandidate,mode:remote?'staging':'production-component-fixture',cells:[]}
 function bundled(entry, platform) {
   return buildSync({stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,platform,format:platform==='node'?'cjs':'iife',jsx:'automatic',write:false,
     external:platform==='node'?['react','react-dom','react/jsx-runtime']:[], define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}}).outputFiles[0].text
