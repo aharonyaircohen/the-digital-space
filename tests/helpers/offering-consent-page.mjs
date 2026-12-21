@@ -10,7 +10,7 @@ export async function consentMarkup({state='open',checkoutReady=false,consent=tr
   ['next/headers',moduleUrl('export async function cookies(){return {get(){}}}')],
   ['next/navigation',moduleUrl('export function redirect(){throw Error("redirect")}; export function notFound(){throw Error("not found")}')],
   ['../../../../../offering/screening',moduleUrl('export async function freshScreeningPass(){return true}; export const screeningCookie=()=>"fixture"')],
-  ['../../../../../offering/runtime',moduleUrl(`export async function publicOffering(){return ${JSON.stringify(data)}}`)],
+  ['../../../../../site/seo-content',moduleUrl(`export async function loadPublicOffering(){return ${JSON.stringify(data)}}; export async function offeringMetadata(){return {robots:{index:false,follow:false}}}`)],
   ['../../../../../offering/request',new URL('../../offering/request.ts',import.meta.url).href],
   ['../../../../../landing/site',new URL('../../landing/site.ts',import.meta.url).href],
  ])

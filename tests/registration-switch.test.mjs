@@ -96,8 +96,8 @@ test('closed landing copy replaces open badge, line and FAQ sentence', () => {
 })
 
 test('consent page keeps metadata and the open form, and shows a form-free closed page', () => {
-  assert.ok(consentPage.includes('export const metadata: Metadata = {'))
-  assert.ok(consentPage.includes('title: {absolute: `אישור לפני תשלום | ${landingTitle}`}'))
+  assert.match(consentPage, /export const metadata: Metadata = metadataForContent\(/)
+  assert.ok(consentPage.includes('title: `אישור לפני תשלום | ${landingTitle}`'))
   assert.ok(consentPage.includes('robots: {index: false, follow: false}'))
 
   const componentStart = consentPage.indexOf('export default async function ConsentPage(')
@@ -234,6 +234,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
 
   const load = async (path, replacements) => {
     let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

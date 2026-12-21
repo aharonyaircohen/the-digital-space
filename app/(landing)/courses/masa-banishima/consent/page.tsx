@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import GenericConsent from '../../[slug]/consent/page'
 import {legacyOffering} from '../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
@@ -11,10 +12,10 @@ import type {Metadata} from 'next'
 import {marketingOptInWording} from '../../../../../landing/marketing-opt-in'
 import {consentSubmitPath, isRegistrationOpen, landingAsset, landingPath, landingPriceLabel, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
 
-export const metadata: Metadata = {
-  title: {absolute: `אישור לפני תשלום | ${landingTitle}`},
+export const metadata: Metadata = metadataForContent({
+  path: '/courses/masa-banishima/consent', title: `אישור לפני תשלום | ${landingTitle}`,
   robots: {index: false, follow: false},
-}
+})
 
 export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
   if(await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})

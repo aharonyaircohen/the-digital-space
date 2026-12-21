@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../../site/seo'
 import GenericScreeningStop from '../../../[slug]/screening/stop/page'
 import {legacyOffering} from '../../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
@@ -9,10 +10,10 @@ import {ScreeningShell, ScreeningUnavailable} from '../_components/screening-she
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: {absolute: `המשך ההתאמה | ${landingTitle}`},
+export const metadata: Metadata = metadataForContent({
+  path: '/courses/masa-banishima/screening/stop', title: `המשך ההתאמה | ${landingTitle}`,
   robots: {index: false, follow: false},
-}
+})
 
 export default async function ScreeningStopPage() {
   if(await legacyOffering()) return GenericScreeningStop({params:Promise.resolve({slug:'masa-banishima'})})

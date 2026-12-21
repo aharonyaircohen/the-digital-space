@@ -43,7 +43,7 @@ async function fixtureServer() {
   const firstId = adapter.exports.systemViewModel(parsed.markdown).components[0].id
   const server = http.createServer(async (req,res)=>{
     const pathname = new URL(req.url,'http://fixture').pathname
-    if(pathname==='/images/systems/manual-ro-vortex-hero.jpg') {
+    if(pathname==='/images/systems/manual-ro-vortex-hero-v3.jpg') {
       res.setHeader('content-type','image/jpeg');return res.end(fs.readFileSync(path.join(root,'public',pathname)))
     }
     if(pathname==='/client.js'){res.setHeader('content-type','text/javascript');return res.end(client)}
@@ -116,14 +116,14 @@ async function main(){
         assert.equal(await page.locator('.system-steps > li').count(),4)
         const photo=page.locator('.system-showcase img')
         assert.equal(await photo.count(),1)
-        assert.equal(await photo.getAttribute('src'),'/images/systems/manual-ro-vortex-hero.jpg')
-        assert.equal(await photo.evaluate(el=>el.complete&&el.naturalWidth===720&&el.naturalHeight===666),true)
+        assert.equal(await photo.getAttribute('src'),'/images/systems/manual-ro-vortex-hero-v3.jpg')
+        assert.equal(await photo.evaluate(el=>el.complete&&el.naturalWidth===1024&&el.naturalHeight===1024),true)
         assert.equal(await photo.evaluate(el=>getComputedStyle(el).objectFit),'contain')
         assert.ok(await photo.getAttribute('alt'))
         const hero=await page.locator('.system-hero').boundingBox()
         const image=await photo.boundingBox()
         const frame=await page.locator('.system-showcase-frame').boundingBox()
-        assert.ok(Math.abs(frame.width/frame.height-720/666)<.003,'photo frame matches approved crop without sidebars')
+        assert.ok(Math.abs(frame.width/frame.height-1)<.003,'photo frame matches approved crop without sidebars')
         assert.ok(Math.abs(image.width-frame.width)<1&&Math.abs(image.height-frame.height)<1,'photo fills frame')
         if(width>=900) {
           assert.ok(hero.x>image.x+image.width,'RTL split places text right and photograph left')
@@ -132,7 +132,7 @@ async function main(){
           assert.ok(Math.abs(hero.width-photoCard.width)<1,'balanced equal desktop columns')
         } else {
           assert.ok(image.y>=hero.y+hero.height,'mobile photo follows hero copy')
-          if(width===390) assert.ok(image.height<350,'compact mobile photograph')
+          if(width===390) assert.ok(image.height<=width,'native square photo stays inside mobile viewport')
         }
         for(const target of ['.system-detail h1','.system-intro']) assert.ok((await page.locator(target).textContent()).includes('העשרה במימן'),'hydrogen stated up front')
         assert.doesNotMatch(await page.locator('.system-detail').textContent(),/Building-yama|טלגרם|אין בהם דיבור|התיאור כאן מבוסס|כלא רשומים|לצורך ארכיון|קובצי המקור|נשמרים מקומית|מה חסר בתיעוד|תמונות או צילומי מסך מההרכבה/)
@@ -140,7 +140,8 @@ async function main(){
 
         const frames=page.locator('.system-videos iframe')
         assert.equal(await frames.count(),3)
-        assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('src'))),['L5xYIPsKDGw','cb5HRGZWSJM','ZKe_Eb0SidI'].map(id=>'https://www.youtube-nocookie.com/embed/'+id))
+        assert.equal(await page.locator('.system-source-section').filter({has:page.getByRole('heading',{name:'סרטוני הדגמה',exact:true})}).locator('p bdi').filter({hasText:'ORP'}).evaluate(el=>el.outerHTML),'<bdi dir="ltr">ORP</bdi>')
+        assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('src'))),['Uey2f7YgNug','vUYeawp1gf8','y8I_OCgiWgg'].map(id=>'https://www.youtube-nocookie.com/embed/'+id))
         assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('title'))),['מילוי והזרקת מימן','מדידת חיזור','מערבולת במערבל מגנטי'])
         for(const frame of await frames.all()) {
           assert.equal(await frame.getAttribute('loading'),'lazy')

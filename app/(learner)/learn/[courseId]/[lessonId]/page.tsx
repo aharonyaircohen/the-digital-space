@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import {readPlacements} from '../../../../../surveys/runtime'
 import {PlacementSurveys} from '../../../_components/placement-surveys'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
@@ -136,3 +137,4 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const surveys = await readPlacements(session.payload.db.pool, session.user.id, course.id, lesson.id)
   return <LessonContent surveys={surveys} lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
 }
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

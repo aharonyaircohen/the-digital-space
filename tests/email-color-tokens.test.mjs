@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import {Window} from 'happy-dom'
+import {siteOrigin} from '../site/seo.ts'
+import {unsubscribeCopy} from '../app/emails/unsubscribe/copy.ts'
 import { rawComponentColors } from './component-color-ratchet.mjs'
 import { baseModule } from './b2-base.mjs'
 import * as view from '../app/emails/unsubscribe/view.ts'
@@ -12,15 +15,58 @@ test('standalone and email consumers have an empty shared AST color allowance', 
     assert.deepEqual(rawComponentColors(read(file)), [], file)
 })
 
-test('standalone response contracts and escaping equal base outside CSS and build identity', async () => {
+test('standalone response contracts and escaping equal base outside CSS, build identity and approved metadata', async () => {
   const before = await baseModule('unsubscribe-view', 'app/emails/unsubscribe/view.ts')
   for (const name of ['notFoundResponse', 'invalidResponse', 'confirmResponse', 'successResponse', 'alreadyResponse', 'errorResponse']) {
     const argument = '/emails/unsubscribe?u=synthetic&t=<>&"\''
     const old = before[name](argument), current = view[name](argument)
     assert.equal(current.status, old.status, name)
     assert.deepEqual([...current.headers], [...old.headers], name)
+    // Only the approved metadata additions may differ; all body/escaping contracts stay exact.
+    const stripMetadata = html => html
+      .replace(/<meta name="(?:description|twitter:[^"]+)" content="[^"]*">/g, '')
+      .replace(/<meta property="og:[^"]+" content="[^"]*">/g, '')
+      .replace(/<link rel="canonical" href="[^"]*">/g, '')
     const stripCSS = html => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<meta name="build-sha" content="[^"]*">/, '')
-    assert.equal(stripCSS(await current.text()), stripCSS(await old.text()), name)
+    assert.equal(stripMetadata(stripCSS(await current.text())), stripCSS(await old.text()), name)
+  }
+})
+
+test('every standalone HTML state has complete generic social tags without token data', async () => {
+  const origin = siteOrigin()
+  const canonical = origin + '/emails/unsubscribe'
+  const expected = {
+    description: unsubscribeCopy.confirmBody,
+    'og:title': unsubscribeCopy.confirmTitle,
+    'og:description': unsubscribeCopy.confirmBody,
+    'og:image': origin + '/images/social/brand-default.jpg',
+    'og:url': canonical,
+    'og:type': 'website',
+    'og:locale': 'he_IL',
+    'twitter:card': 'summary_large_image',
+    'twitter:title': unsubscribeCopy.confirmTitle,
+    'twitter:description': unsubscribeCopy.confirmBody,
+    'twitter:image': origin + '/images/social/brand-default.jpg',
+  }
+  for (const name of ['invalidResponse', 'confirmResponse', 'successResponse', 'alreadyResponse', 'errorResponse']) {
+    const window = new Window()
+    try {
+      const response = view[name]('/emails/unsubscribe?u=synthetic&t=<>&"\'')
+      window.document.write(await response.text())
+      const {head} = window.document
+      for (const [key, value] of Object.entries(expected)) {
+        const attribute = key.startsWith('og:') ? 'property' : 'name'
+        const tags = head.querySelectorAll(`meta[${attribute}="${key}"]`)
+        assert.equal(tags.length, 1, `${name}: exactly one ${key}`)
+        assert.equal(tags[0].getAttribute('content'), value, `${name}: ${key}`)
+      }
+      const links = head.querySelectorAll('link[rel="canonical"]')
+      assert.equal(links.length, 1, name)
+      assert.equal(links[0].getAttribute('href'), canonical, name)
+      assert.equal(head.querySelector('meta[name="robots"]').getAttribute('content'), 'noindex')
+      for (const tag of head.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"], meta[name="description"], link[rel="canonical"]'))
+        assert.doesNotMatch(tag.outerHTML, /synthetic|[?&](?:u|t)=|&lt;|&gt;/, name)
+    } finally {window.happyDOM.abort()}
   }
 })
 

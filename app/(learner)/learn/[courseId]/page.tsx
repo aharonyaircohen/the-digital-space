@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../site/seo'
 import {readPlacements} from '../../../../surveys/runtime'
 import {PlacementSurveys} from '../../_components/placement-surveys'
 import { readLearnerSurvey, readLearnerSurveyComparison } from '../../../../surveys/postgres'
@@ -170,3 +171,4 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     </Suspense>
   )
 }
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

@@ -31,20 +31,22 @@ test('canonical source includes complete hydrogen operation, measurements and sa
 })
 test('demo embeds only approved source videos and the verified full-system photo',()=>{
   const html=render()
-  const ids=['L5xYIPsKDGw','cb5HRGZWSJM','ZKe_Eb0SidI']
+  const ids=['Uey2f7YgNug','vUYeawp1gf8','y8I_OCgiWgg']
   assert.equal((html.match(/<iframe /g)||[]).length,3)
   for(const id of ids) assert.match(html,new RegExp(`src="https://www.youtube-nocookie.com/embed/${id}"`))
   assert.equal((html.match(/loading="lazy"/g)||[]).length,3)
   assert.ok(html.includes('סרטוני הדגמה'))
+  assert.match(html, /מדידת חיזור \(<bdi dir="ltr">ORP<\/bdi>\),/)
+  assert.doesNotMatch(html, /L5xYIPsKDGw|cb5HRGZWSJM|ZKe_Eb0SidI/)
   assert.ok(html.includes(manualDemoPhoto.src))
   assert.ok(html.includes(`alt="${manualDemoPhoto.alt}"`))
-  assert.ok(html.includes('width="720" height="666"'))
+  assert.ok(html.includes('width="1024" height="1024"'))
   assert.doesNotMatch(html,/[\u2013\u2014]/)
   for(const slug of ['other-system','manual-ro-vortex-other']) assert.doesNotMatch(render(slug),/<iframe|system-showcase|data-demo-disclaimer/)
   assert.doesNotMatch(render('manual-ro-vortex','# Generic\n\nText'),/<iframe|system-showcase/)
-  for(const link of ['https://youtube.com/shorts/unknown','https://youtube.com.evil.test/shorts/L5xYIPsKDGw','javascript:alert(1)','https://youtube.com/shorts/L5xYIPsKDGw?x=1']) assert.equal(demoVideoId(`[title](${link})`),undefined)
-  assert.equal(demoVideoId('[title](https://youtube.com/shorts/L5xYIPsKDGw) appended'),undefined)
-  const unapproved=article.replace('https://youtube.com/shorts/L5xYIPsKDGw','https://example.test/unapproved')
+  for(const link of ['https://youtube.com/shorts/unknown','https://youtube.com.evil.test/shorts/Uey2f7YgNug','javascript:alert(1)','https://youtube.com/shorts/Uey2f7YgNug?x=1']) assert.equal(demoVideoId(`[title](${link})`),undefined)
+  assert.equal(demoVideoId('[title](https://youtube.com/shorts/Uey2f7YgNug) appended'),undefined)
+  const unapproved=article.replace('https://youtube.com/shorts/Uey2f7YgNug','https://example.test/unapproved')
   assert.doesNotMatch(render('manual-ro-vortex',unapproved),/<iframe/)
 })
 
