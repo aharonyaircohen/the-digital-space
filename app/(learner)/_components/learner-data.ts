@@ -70,7 +70,7 @@ export async function orderedLessons(session: LearnerSession, courseId: number) 
   const lessons = await visibleDocs(() => payload.find({
     collection: 'lessons', user, overrideAccess, depth: 0,
     pagination: false,
-    select: { title: true, position: true, youtubeUrl: true, publishAt: true, createdAt: true, durationSeconds: true },
+    select: { title: true, position: true, youtubeUrl: true, body: true, publishAt: true, createdAt: true, durationSeconds: true },
     where: { course: { equals: courseId } },
   }))
   // Earlier test documents may not have a stored value yet.

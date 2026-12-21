@@ -1,0 +1,18 @@
+{
+  "sourceRepository": "aharonyaircohen/the-waters",
+  "sourceCommit": "c09410b83c91f0203469e6a965025507aed5c568",
+  "mappingComment": 7902160538,
+  "files": {
+    "00-intro.md": "15bdc0b4324b57f3abfd3161aed9020dcad67c8075742556792979ba072348e1",
+    "01-what-is-chronic-dehydration.md": "a784a3c67bf941ea8887f3a1be4eae351b607ba11eb0325b4050cf41d717c10d",
+    "02-how-the-term-was-born.md": "063244010cfc2670784fbe0eeca193e142ba489a29d2a2e9ca86fcd95b50acd2",
+    "03-quiet-thirst.md": "3d1172fe56a968bc8347125f57256ff1c9e371e8408bd5014d59f57496836ea1",
+    "04-body-when-water-is-low.md": "26d636119fa6f4964c2b22ae8128e3af9e508d1197b15e1c1361c398c301445a",
+    "05-water-in-body-and-cell.md": "0a4c42b6265705aa2bc762eaea2ae3cb3d647e670e78890469a7d90ceb3826ac",
+    "06-intracellular-dehydration.md": "d68a8533ea5d2c0370a2e4f2498905807603700ecb8b8e12ca590456a5db028d",
+    "07-signs-in-body-and-mind.md": "c5d60e6d61e0d4c062881e065632b410fbeef894ece9c9c1a6d94daf834fad48",
+    "08-saturated-body.md": "d761e50c45b9bfa2e745bf576e07d9253f59cbf44aa3ee51ee7c484138a86018",
+    "09-leaving-chronic-state.md": "c257f51b808e02ddcd568ba139ed2e7f9461006ae84673beca30178e8192f45d",
+    "10-further-reading.md": "2261242294ff0eb99c6c92806ba3b431e0d708ee3d88b953916009c775f6c170"
+  }
+}
