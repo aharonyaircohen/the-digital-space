@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util'
+import {APPROVED_DISCLAIMER, PREVIOUS_INTRO_BODY_HASHES, canonicalBodyJSON} from './chronic-dehydration-disclaimer.mjs'
 import {richLessonBody, richBodyText, cleanSourceText, normalizeDashes} from './chronic-dehydration-rich-text.mjs'
 import {requireSafeId, sha256, textBody} from './chronic-dehydration-plan.mjs'
 
@@ -9,7 +10,6 @@ export const COURSE_ID = 4
 export const LEGACY_LESSON_ID = 10
 export const LEGACY_LESSON_TITLE = 'מהי התייבשות כרונית'
 export const RETIRED_VIDEO_ID = 'uNq_34RJTVA'
-export const LEGAL_PLACEHOLDER = '[PLACEHOLDER: דיסקליימר משפטי מעו"ד אסף פלג]'
 export const COURSE = Object.freeze({
   title: 'קורס 1: התייבשות כרונית',
   slug: 'chronic-dehydration-1',
@@ -77,7 +77,8 @@ export function assertPlanSanity(plan) {
   if (files.length !== FIXTURE_FILES.length || !isDeepStrictEqual([...files].sort(), [...FIXTURE_FILES].sort())) {
     throw new Error('FIXTURE_COVERAGE')
   }
-  if (!units[0].source.includes(LEGAL_PLACEHOLDER)) throw new Error('LEGAL_PLACEHOLDER_MISSING')
+  if (!units[0].source.includes(APPROVED_DISCLAIMER)) throw new Error('APPROVED_DISCLAIMER_MISSING')
+  if (units.some(unit => /PLACEHOLDER/i.test(unit.source + JSON.stringify(unit.body)))) throw new Error('LESSON_PLACEHOLDER')
   if (units.some(unit => !unit.canonical || !unit.body?.root?.children?.length)) throw new Error('EMPTY_UNIT')
   return plan
 }
@@ -160,7 +161,9 @@ export async function importFullCourse(api, plan, {verifyOnly = false, publish =
     if (!['draft', 'published'].includes(lesson.state)) throw new Error('LESSON_STATE_COLLISION')
     const video = lesson.youtubeUrl || null
     if (video && video !== unit.youtubeUrl) throw new Error('LESSON_VIDEO_COLLISION')
-    if (!acceptedBodies(unit, plan).some(body => isDeepStrictEqual(body, lesson.body))) {
+    const approvedPreviousIntro = unit.index === 0 &&
+      PREVIOUS_INTRO_BODY_HASHES.includes(sha256(canonicalBodyJSON(lesson.body)))
+    if (!approvedPreviousIntro && !acceptedBodies(unit, plan).some(body => isDeepStrictEqual(body, lesson.body))) {
       throw new Error('LESSON_BODY_COLLISION')
     }
     seenUnits.add(unit.key)

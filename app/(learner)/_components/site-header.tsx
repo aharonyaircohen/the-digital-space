@@ -76,7 +76,7 @@ export function SiteHeader({signedIn = false, sampleAvailable = false, user = {}
     <Link href="#learner-main" sx={{position: 'absolute', top: -100, zIndex: 30, '&:focus-visible': {top: 8, bgcolor: 'var(--paper)', color: 'var(--ink)', p: 1}}}>דילוג לתוכן</Link>
     <Box component="header" id="learner-top" data-site-header tabIndex={-1} sx={{position: 'sticky', top: 0, zIndex: 8, bgcolor: 'var(--night)', color: 'var(--on-night)', borderBottom: '1px solid var(--line)'}}>
       <Container maxWidth="lg" data-site-header-container>
-        <Stack direction="row" sx={{height: 76, flexWrap: 'nowrap', alignItems: 'center', gap: {xs: 0, md: 1.5}}}>
+        <Stack direction="row" sx={{height: 'calc(var(--site-header-height) - 1px)', flexWrap: 'nowrap', alignItems: 'center', gap: {xs: 0, md: 1.5}}}>
           <Link id={learnerBrandId} component={NextLink} href="/" underline="none" sx={{display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: 44, flexShrink: 1, color: 'inherit', fontFamily: 'var(--font-heading)', fontSize: {xs: '1.1rem', sm: '1.5rem'}, fontWeight: 600, whiteSpace: 'nowrap'}}>
             <Box component="img" src="/courses/masa-banishima/mark.svg" alt="" width={32} height={32} sx={{flexShrink: 0}}/>
             <Box component="span" sx={{overflow: 'hidden', textOverflow: 'ellipsis'}}>המרחב הדיגיטלי</Box>
