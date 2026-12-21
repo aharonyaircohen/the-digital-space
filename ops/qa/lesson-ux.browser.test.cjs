@@ -48,7 +48,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
             return{media:rect(media),first:rect(first),article:rect(article),nav:rect(nav),section:rect(section),sidebar:rect(document.querySelector('section[aria-labelledby$="-lessons-desktop"]')),outbound:anchors.length,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,dir:document.documentElement.dir}
           })
           assert.equal(value.outbound,0);assert.equal(value.overflow,false);assert.equal(value.dir,'rtl')
-          if(value.media){assert.ok(Math.abs(value.media.height-value.media.width*9/16)<=1,JSON.stringify(value));assert.equal(!!value.article,withBody);if(withBody)assert.ok(Math.abs(value.first.top-value.media.bottom-16)<=1,JSON.stringify(value));if(width===1280)assert.ok(value.nav.bottom<value.sidebar.bottom,'navigation must remain within short player column')}
+          if(value.media){assert.ok(Math.abs(value.media.height-value.media.width*9/16)<=1,JSON.stringify(value));assert.equal(!!value.article,withBody);if(withBody)assert.ok(Math.abs(value.first.top-value.media.bottom-16)<=1,JSON.stringify(value));if(withBody)assert.ok(value.nav.top>=value.article.bottom,'navigation follows the content independently of outline height')}
           measurements.push({width,theme,state,...value})
         }
         await inspect('inactive')
@@ -114,6 +114,50 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
           assert.equal(await page.locator('ol a').first().getAttribute('href'),'/learn/4/7')
           await page.locator('ol a').first().click();await page.waitForURL('**/learn/4/7');await page.locator('[data-lesson-body]').waitFor()
           await page.getByRole('link',{name:'חזרה לעמוד הקורס',exact:true}).click();await page.waitForURL('**/learn/4')
+        }
+        if([390,1280].includes(width)){
+          await page.goto(base+'/learn/4?lesson=51&sticky=1',{waitUntil:'networkidle'})
+          await page.evaluate(()=>document.fonts.ready)
+          const sidebar=page.locator('section[aria-labelledby$="-lessons-desktop"]')
+          const header=page.locator('[data-site-header]')
+          assert.equal(await page.locator('body').innerText().then(text=>/PLACEHOLDER/i.test(text)),false)
+          assert.equal(await page.getByText('הבהרה חשובה',{exact:true}).count(),1)
+          const geometry=()=>page.evaluate(()=>{
+            const side=document.querySelector('section[aria-labelledby$="-lessons-desktop"]'),header=document.querySelector('[data-site-header]'),article=document.querySelector('[data-lesson-body]')
+            const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}}
+            return {side:rect(side),header:rect(header),article:rect(article),scroll:scrollY,sideScroll:side.scrollTop,sideHeight:side.scrollHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,position:getComputedStyle(side).position,dir:document.documentElement.dir}
+          })
+          const before=await geometry()
+          await page.evaluate(()=>window.scrollTo(0,1200))
+          const after=await geometry()
+          assert.equal(after.overflow,false);assert.equal(after.dir,'rtl')
+          assert.ok(Math.abs(after.header.top)<=1,'shared header stays pinned')
+          assert.ok(after.article.top<before.article.top-900,'lesson column scrolls')
+          if(width===1280){
+            assert.equal(after.position,'sticky')
+            assert.ok(after.side.top>=after.header.bottom&&after.side.bottom<=900,'outline remains in viewport')
+            assert.ok(after.side.left>=after.article.right,'outline stays to the right in RTL')
+            assert.ok(after.sideHeight>after.side.height,'tall outline has its own scrollport')
+            await sidebar.hover();await page.mouse.wheel(0,600)
+            await page.waitForFunction(()=>document.querySelector('section[aria-labelledby$="-lessons-desktop"]').scrollTop>0)
+            const scrolled=await geometry()
+            assert.equal(scrolled.scroll,after.scroll,'outline scroll does not move lesson content')
+            await sidebar.locator('a').last().focus()
+            const finalLink=await sidebar.locator('a').last().boundingBox()
+            assert.ok(finalLink.y>=scrolled.side.top&&finalLink.y+finalLink.height<=scrolled.side.bottom+1,'last outline lesson is keyboard reachable')
+          }else{
+            assert.equal(await sidebar.isVisible(),false)
+            const trigger=page.getByRole('button',{name:'שיעורים',exact:true});await trigger.scrollIntoViewIfNeeded();await trigger.click()
+            await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape')
+            await page.getByRole('dialog').waitFor({state:'hidden'})
+          }
+          if(process.env.LESSON_UX_SHOTS){
+            await page.screenshot({path:path.join(process.env.LESSON_UX_SHOTS,`${width}-${theme}-sticky-scrolled.png`)})
+            await page.evaluate(()=>window.scrollTo(0,0))
+            await page.screenshot({path:path.join(process.env.LESSON_UX_SHOTS,`${width}-${theme}-sticky-top.png`)})
+          }
+          measurements.push({width,theme,state:'sticky-scroll',before,after})
+          assert.equal(await header.isVisible(),true)
         }
         await page.goto(base+'/learn/4?empty=1',{waitUntil:'networkidle'})
         assert.equal(await page.getByRole('alert').count(),1);assert.equal(await page.locator('ol a').count(),0)

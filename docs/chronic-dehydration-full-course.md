@@ -9,7 +9,8 @@ Payload Admin colors and the email flow are outside this change.
 The mapping is GitHub task comment7902160538. The 11 lesson files come from
 `aharonyaircohen/the-waters` commit`c09410b83c91f0203469e6a965025507aed5c568`,
 `courses/chronic-dehydration-1/lessons/`. Fixtures preserve the original bytes
-except em/en dashes, which become ASCII hyphens. Hebrew maqaf stays unchanged.
+except em/en dashes, which become ASCII hyphens, and the explicitly approved
+December 2026 disclaimer replacement in `00-intro.md`. Hebrew maqaf stays unchanged.
 The manifest pins each normalized file hash; runtime import rejects missing,
 extra or edited source files. Lesson titles use the authoritative video table.
 
@@ -26,7 +27,10 @@ extra or edited source files. Lesson titles use the authoritative video table.
 | 8 | 09 | PN8Bvf1WhKk |
 | Written closing | 10 | none |
 
-Unit0 retains the visible legal placeholder awaiting Adv. Peleg. The shared
+Unit0 (the first displayed lesson, video #0) contains the exact Aharon-approved
+`הבהרה חשובה` and three paragraphs from `chronic-dehydration-disclaimer.mjs`;
+the entire previous legal block is removed. No lesson source or generated body
+may contain `PLACEHOLDER`. The shared
 Lexical builder preserves headings, emphasis, links, ordered/nested lists and
 quotes. Source prose is compared to the resulting body before import. Existing
 sample formatting remains supported.
@@ -38,7 +42,12 @@ existing Lesson10 must match the exact approved sample or a completed planned
 unit. Its ID and position remain; its title becomes the authoritative video1
 title and its body combines files01+02. All targets are validated before writes,
 including uniqueness, attachment/schedule absence and protected IDs. Unexpected
-content aborts. The importer resumes exact partial work without deleting data.
+content aborts. For the intro only, two canonical document digests permit the
+exact previous rich/plain intro to upgrade to the approved replacement; JSON key
+order does not affect matching. Unknown content and old intro bodies on any other
+unit are rejected before writes. `--verify` never accepts an outdated intro as
+complete. Apply preserves existing publication states and does not publish.
+The importer resumes exact partial work without deleting data.
 
 ```sh
 node staging/chronic-dehydration-full-import.mjs --apply
@@ -96,3 +105,32 @@ For an owned loopback proof, set `COURSE_QA_BASE`, `COURSE_QA_PROOF` to the
 integration JSON and `COURSE_QA_TOKEN_FILE` to its synthetic token. This mode
 never reads staging credentials or calls Render. Live YouTube playback is not
 claimed; the mapping is authoritative and playback activation is excluded.
+
+## Desktop outline polish (tasks #18 / #14)
+
+At 1280px and above, Course4 uses a sticky right-hand outline, offset by the
+shared `--site-header-height` (77px including border) plus 16px. Its bounded
+`100dvh` height, native vertical scrollport, contained overscroll and focus padding
+keep every lesson reachable without moving the content column. The existing
+shared sticky header consumes the same geometry role. At narrower widths the
+existing responsive grid/drawer remains unchanged. Other courses retain their
+existing outline behavior. No palette or access/progress logic changes.
+
+`tests/chronic-dehydration-full-course.test.mjs` verifies exact approved copy,
+all nine independently pinned Hebrew video IDs, zero placeholders, guarded
+historical-body upgrades, key-order invariance, no-op repeat, read-only verify
+and unknown-body rejection before writes. The existing IDs already match the
+approved table, including video5 v2; no speculative replacement is made.
+
+`ops/qa/lesson-ux.browser.test.cjs` and the installed
+`/srv/ops/qa/kod-l4-lesson-ux.cjs` entry exercise actual React/MUI components with
+inert providers. The 390/1280 light/dark RTL matrix includes a long lesson and
+tall outline, a 1200px document scroll, header/sidebar viewport geometry,
+independent outline wheel scrolling, keyboard reachability of the last lesson,
+mobile drawer recovery, zero placeholders and external screenshots. Existing
+320/768 checks remain. These fixture screenshots are not deployed staging proof.
+
+No English Chronic Dehydration course pages, seed or English video map exist in
+this repository. CMS inventory requires an authenticated staging password-gate
+session and is separately recorded in the task REPORT; repository absence alone
+does not establish CMS absence. No English course is created by this polish.
