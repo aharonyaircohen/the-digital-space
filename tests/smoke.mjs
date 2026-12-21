@@ -282,6 +282,16 @@ for (const [path, title] of [
   if (path === '/systems/manual-ro-vortex') {
     const canonicals = [...html.matchAll(/<link\b(?=[^>]*\brel="canonical")[^>]*>/g)]
     assert.equal(canonicals.length, 1, 'manual has exactly one canonical')
+    for (const heading of ['עיקרון המימן', 'חיבור המימן', 'מדידות', 'בטיחות', 'סרטוני הדגמה']) {
+      assert.ok(html.includes(heading), 'manual hydrogen section ' + heading)
+    }
+    assert.ok(html.includes('BWT Solo Max'))
+    assert.doesNotMatch(html, /BWT Solo Max Balance|bwt-solo-max-balance/)
+    assert.ok(html.includes('/images/systems/manual-ro-vortex-hero.jpg'))
+    for (const id of ['L5xYIPsKDGw', 'cb5HRGZWSJM', 'ZKe_Eb0SidI']) {
+      assert.ok(html.includes('https://www.youtube-nocookie.com/embed/' + id), 'approved demo video ' + id)
+    }
+
     assert.ok(canonicals[0][0].includes('href="' + new URL(path, process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech').href + '"'), 'manual canonical uses the configured origin')
   }
 }

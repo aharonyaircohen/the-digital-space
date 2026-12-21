@@ -22,7 +22,7 @@ test('manual parser preserves all source text and product URLs', () => {
   const lines = doc.trim().split(/\n+/).map(line => line.replace(/^#{1,2} |^- |^\d+\. /g, ''))
   assert.deepEqual(manualBlocks.flatMap(block => block.items), lines)
   const links = manualBlocks.flatMap(block => block.items.flatMap(inlineParts)).filter(part => part.href)
-  assert.equal(links.length, 9)
+  assert.equal(links.length, 12)
   assert.deepEqual(links.map(part => part.href), [...doc.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1]))
   assert.deepEqual(inlineParts('מים ללא קישור'), [{ text: 'מים ללא קישור', href: undefined }])
 })

@@ -3,6 +3,7 @@ import {componentIcon} from './system-component-icons'
 import {inlineParts, systemViewModel, type ManualBlock, type SystemComponent} from '../content/manual-system'
 import {PageHeading} from '../app/(learner)/_components/portal-frame'
 import {ComponentChecklist, ComponentMedia} from './system-detail-controls'
+import {demoVideoId, manualDemoPhoto} from '../content/manual-system-media'
 
 export function SystemInline({text}: {text: string}) {
   return inlineParts(text).map((part, i) => part.href
@@ -43,34 +44,64 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
       <p className="system-intro"><SystemInline text={model.intro} /></p>
       {isDemo && <DemoDisclaimer />}
     </div>
+    {isDemo && <figure className="system-showcase" data-derived-media>
+      <div className="system-showcase-frame">
+        {/* The verified full-system photo stays uncropped at every viewport. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={manualDemoPhoto.src} width={manualDemoPhoto.width} height={manualDemoPhoto.height}
+          alt={manualDemoPhoto.alt} fetchPriority="high" />
+      </div>
+      <figcaption>{manualDemoPhoto.caption}</figcaption>
+    </figure>}
     <dl className="system-summary" data-derived-summary>
       <div><dt>{model.componentsHeading}</dt><dd>{model.components.length}</dd></div>
       <div><dt>{model.assemblyHeading}</dt><dd>{model.steps.length}</dd></div>
       <div><dt>{model.prerequisite.heading.split(': ')[0]}</dt><dd>{model.prerequisite.heading.split(': ').slice(1).join(': ')}</dd></div>
     </dl>
-    <section className="system-prerequisite" data-source-section>
-      <h2>{model.prerequisite.heading}</h2>
-      <ul>{model.prerequisite.items.map((text, i) => <li key={i}><SystemInline text={text} /></li>)}</ul>
-    </section>
-    <section className="system-components" data-source-section>
-      <h2>{model.componentsHeading}</h2>
-      <ol className="system-grid">{model.components.map((component, i) =>
-        <ComponentCard key={component.id + i} component={component} index={i} image={images[component.id]}
-          storageKey={`site:system-check:v1:${encodeURIComponent(slug)}:${model.revision}:${i}:${component.id}`} checklist={checklist} />)}
-      </ol>
-    </section>
-    <section className="system-assembly" data-source-section>
-      <h2>{model.assemblyHeading}</h2>
-      <ol className="system-steps">{model.steps.map((text, i) => <li key={i}>
-        <span className="system-step-number" aria-hidden="true">{i + 1}</span>
-        <p><SystemInline text={text} /></p>
-      </li>)}</ol>
-    </section>
-    <aside className="system-note" data-source-section>
-      <span className="system-info" aria-hidden="true">ⓘ</span>
-      <div><strong>{model.note.heading}</strong><p><SystemInline text={model.note.text} /></p>{isDemo && <DemoDisclaimer />}</div>
-    </aside>
+    {model.sections.map(section => {
+      if (section.heading === model.prerequisite.heading) return <section key={section.heading} className="system-prerequisite" data-source-section>
+        <h2>{section.heading}</h2><ManualBlocks blocks={section.blocks} />
+      </section>
+      if (section.heading === model.componentsHeading) return <section key={section.heading} className="system-components" data-source-section>
+        <h2>{section.heading}</h2>
+        <ol className="system-grid">{model.components.map((component, i) =>
+          <ComponentCard key={component.id + i} component={component} index={i} image={images[component.id]}
+            storageKey={`site:system-check:v1:${encodeURIComponent(slug)}:${model.revision}:${i}:${component.id}`} checklist={checklist} />)}
+        </ol>
+      </section>
+      if (section.heading === model.assemblyHeading) return <section key={section.heading} className="system-assembly" data-source-section>
+        <h2>{section.heading}</h2>
+        <ol className="system-steps">{model.steps.map((text, i) => <li key={i}>
+          <span className="system-step-number" aria-hidden="true">{i + 1}</span><p><SystemInline text={text} /></p>
+        </li>)}</ol>
+      </section>
+      if (section.heading === model.note.heading) return <aside key={section.heading} className="system-note" data-source-section>
+        <span className="system-info" aria-hidden="true">ⓘ</span>
+        <div><strong>{model.note.heading}</strong><p><SystemInline text={model.note.text} /></p>{isDemo && <DemoDisclaimer />}</div>
+      </aside>
+      return <section key={section.heading} className="system-source-section" data-source-section>
+        <h2>{isDemo && section.heading === 'סרטונים' ? 'סרטוני הדגמה' : section.heading}</h2>
+        <ManualBlocks blocks={section.blocks} demoVideos={isDemo && section.heading === 'סרטונים'} />
+      </section>
+    })}
   </article>
+}
+
+function ManualBlocks({blocks, demoVideos = false}: {blocks: ManualBlock[]; demoVideos?: boolean}) {
+  return blocks.map((block, i) => {
+    if (block.kind === 'paragraph') return <p key={i}><SystemInline text={block.items[0]} /></p>
+    const List = block.kind === 'ordered' ? 'ol' : 'ul'
+    const videos = demoVideos && block.kind === 'ordered' && block.items.every(text => demoVideoId(text))
+    return <List key={i} className={videos ? 'system-videos' : undefined}>{block.items.map((text, j) =>
+      <li key={j}>
+        {videos && <div className="system-video-frame" data-derived-media>
+          <iframe src={`https://www.youtube-nocookie.com/embed/${demoVideoId(text)}`}
+            title={inlineParts(text).map(part => part.text).join('')} loading="lazy" width="315" height="560"
+            referrerPolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        </div>}
+        <SystemInline text={text} />
+      </li>)}</List>
+  })
 }
 
 function DemoDisclaimer() {

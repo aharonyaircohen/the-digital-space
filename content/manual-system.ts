@@ -58,21 +58,38 @@ export function componentFromSource(source: string): SystemComponent | null {
 export function systemViewModel(markdown: string) {
   const blocks = parseManual(markdown)
   const fallback = {kind: 'generic' as const, blocks}
-  // Narrow, boundary-based recognition. Unknown, extra, duplicate or reordered
-  // sections keep their original source order through the generic presentation.
-  if (blocks.length !== 10 || blocks[0].kind !== 'title' || blocks[1].kind !== 'paragraph'
-    || blocks[2].kind !== 'heading' || !blocks[2].items[0].startsWith('דרישה מוקדמת: ')
-    || blocks[3].kind !== 'unordered' || blocks[4].kind !== 'heading' || blocks[4].items[0] !== 'הרכיבים'
-    || blocks[5].kind !== 'ordered' || blocks[6].kind !== 'heading' || blocks[6].items[0] !== 'הרכבה'
-    || blocks[7].kind !== 'ordered' || blocks[8].kind !== 'heading' || blocks[8].items[0] !== 'הערה על המוצרים ב-AliExpress'
-    || blocks[9].kind !== 'paragraph') return fallback
-  const components = blocks[5].items.map(componentFromSource)
-  if (components.some(item => !item) || !components.length || !blocks[7].items.length) return fallback
-  return {kind: 'structured' as const, blocks, title: blocks[0].items[0], intro: blocks[1].items[0],
-    prerequisite: {heading: blocks[2].items[0], items: blocks[3].items},
-    componentsHeading: blocks[4].items[0], components: components as SystemComponent[],
-    assemblyHeading: blocks[6].items[0], steps: blocks[7].items,
-    note: {heading: blocks[8].items[0], text: blocks[9].items[0]}, revision: contentIdentity(markdown)}
+  // Recognize only the legacy sequence or the complete canonical hydrogen guide.
+  // Unknown, duplicate, missing and reordered sections retain generic rendering.
+  if (blocks[0]?.kind !== 'title' || blocks[1]?.kind !== 'paragraph') return fallback
+  const sections: {heading: string; blocks: ManualBlock[]}[] = []
+  for (const block of blocks.slice(2)) {
+    if (block.kind === 'heading') sections.push({heading: block.items[0], blocks: []})
+    else if (sections.length && block.kind !== 'title') sections.at(-1)!.blocks.push(block)
+    else return fallback
+  }
+  const legacy = ['דרישה מוקדמת: מערכת אוסמוזה ביתית', 'הרכיבים', 'הרכבה', 'הערה על המוצרים ב-AliExpress']
+  const hydrogen = ['עיקרון המימן', ...legacy.slice(0, 2), 'הוורטקס', 'המערך כפי שנראה בסרטונים (15.12.2026)',
+    'סרטונים', 'הרכבה', 'חיבור המימן', 'מדידות', 'בטיחות', 'מה חסר בתיעוד', legacy[3]]
+  const headings = sections.map(section => section.heading)
+  const matches = (expected: string[]) => expected.length === headings.length && expected.every((heading, i) => heading === headings[i])
+  if (!matches(legacy) && !matches(hydrogen)) return fallback
+  const section = (heading: string) => sections.find(section => section.heading === heading)!
+  const prerequisite = section(legacy[0])
+  const parts = section('הרכיבים')
+  const assembly = section('הרכבה')
+  const note = section(legacy[3])
+  if (prerequisite.blocks.length !== 1 || prerequisite.blocks[0].kind !== 'unordered'
+    || parts.blocks.length !== 1 || parts.blocks[0].kind !== 'ordered'
+    || assembly.blocks.length !== 1 || assembly.blocks[0].kind !== 'ordered'
+    || note.blocks.length !== 1 || note.blocks[0].kind !== 'paragraph'
+    || sections.some(section => !section.blocks.length)) return fallback
+  const components = parts.blocks[0].items.map(componentFromSource)
+  if (components.some(item => !item) || !components.length || !assembly.blocks[0].items.length) return fallback
+  return {kind: 'structured' as const, blocks, sections, title: blocks[0].items[0], intro: blocks[1].items[0],
+    prerequisite: {heading: prerequisite.heading, items: prerequisite.blocks[0].items},
+    componentsHeading: parts.heading, components: components as SystemComponent[],
+    assemblyHeading: assembly.heading, steps: assembly.blocks[0].items,
+    note: {heading: note.heading, text: note.blocks[0].items[0]}, revision: contentIdentity(markdown)}
 }
 
 // Product photography has a separate provenance contract from decorative site

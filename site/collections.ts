@@ -1,3 +1,4 @@
+import {hasForbiddenSystemCopy} from './manual-copy.ts'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent, publishedContent} from '../cms/lifecycle.ts'
 import {APIError, type Access, type CollectionConfig, type Field, type TextField, type TextareaField} from 'payload'
@@ -60,7 +61,11 @@ export const SiteMenus: CollectionConfig = {
 
 export const SiteSystems: CollectionConfig = {
   slug: 'site-systems', labels: {singular: 'מערכת', plural: 'מערכות האתר'},
-  admin: {useAsTitle: 'title'}, versions: {drafts: true, maxPerDoc: 30}, access, hooks: copyHook,
+  admin: {useAsTitle: 'title'}, versions: {drafts: true, maxPerDoc: 30}, access,
+  hooks: {beforeValidate: [({data, originalDoc}) => {
+    if (hasForbiddenSystemCopy(data, originalDoc?.slug)) throw new APIError('Content contains a restricted expression.', 400)
+    return data
+  }]},
   fields: [text('title', true), {name: 'slug', type: 'text', required: true, unique: true,
     validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : 'Use a Latin slug.'},
     {name: 'description', type: 'textarea'}, {name: 'article', type: 'textarea', validate: validManualArticle}, image, text('imageAlt'), link('href'), seo,
