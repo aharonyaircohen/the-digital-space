@@ -30,10 +30,10 @@ function bundled(entry, platform) {
     external:platform==='node'?['react','react-dom','react/jsx-runtime']:[], define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}}).outputFiles[0].text
 }
 async function fixtureServer() {
-  const nodeBundle = bundled("export {SystemDetail} from './site/system-detail'; export {PortalFrame} from './app/(learner)/_components/portal-frame'",'node')
+  const nodeBundle = bundled("export {SystemDetail} from './site/system-detail'; export {publicSystemArticle} from './content/public-system-article'; export {PortalFrame} from './app/(learner)/_components/portal-frame'",'node')
   const moduleObject = {exports:{}}
   new Function('require','module','exports',nodeBundle)(requireRepo,moduleObject,moduleObject.exports)
-  const {SystemDetail, PortalFrame} = moduleObject.exports
+  const {SystemDetail, PortalFrame, publicSystemArticle} = moduleObject.exports
   const client = bundled(`import React from 'react'; import {hydrateRoot} from 'react-dom/client'; import {SystemDetail} from './site/system-detail'; hydrateRoot(document.getElementById('fixture'), <SystemDetail {...window.__props} />); window.__hydrated = true;`,'browser')
   const parsed = JSON.parse(read('content/manual-ro-vortex.json'))
   // Derive the first stable image identity through the production adapter.
@@ -57,6 +57,8 @@ async function fixtureServer() {
     const isGeneric = pathname==='/systems/generic-fixture'
     const props = {article:isGeneric?generic:pathname==='/systems/revision-fixture'?article+'\n':article,slug:pathname==='/systems/revision-fixture'?'manual-ro-vortex':pathname.split('/').pop(),title:'Future system',
       ...(pathname==='/systems/media-fixture'?{images:{[firstId]:'/missing.png'}}:pathname==='/systems/valid-media-fixture'?{images:{[firstId]:'/verified.svg'}}:{})}
+    // Exercise the same projection as the route with an existing stale CMS row.
+    if(pathname==='/systems/manual-ro-vortex') props.article = publicSystemArticle('manual-ro-vortex', '# Old CMS title\n\nBuilding-yama-v1.0 - קובצי המקור נשמרים מקומית')
     const html = renderToString(await PortalFrame({variant:'system-detail',children:React.createElement('div',{id:'fixture'},React.createElement(SystemDetail,props))}))
     res.setHeader('content-type','text/html; charset=utf-8');res.setHeader('x-build-sha',buildSHA)
     res.end(`<!doctype html><html lang="he" dir="rtl" data-${new URL(req.url,'http://fixture').searchParams.get('theme')==='light'?'light':'dark'}><head><style>${read('app/tokens.css')}\n${read('site/system-detail.css')}\nbody{margin:0;background:var(--night);color:var(--on-night)}</style></head><body>${html}<script>window.__props=${JSON.stringify(props).replaceAll('<','\\u003c')}</script><script src="/client.js"></script></body></html>`)
@@ -115,9 +117,27 @@ async function main(){
         const photo=page.locator('.system-showcase img')
         assert.equal(await photo.count(),1)
         assert.equal(await photo.getAttribute('src'),'/images/systems/manual-ro-vortex-hero.jpg')
-        assert.equal(await photo.evaluate(el=>el.complete&&el.naturalWidth===720&&el.naturalHeight===1280),true)
+        assert.equal(await photo.evaluate(el=>el.complete&&el.naturalWidth===720&&el.naturalHeight===666),true)
         assert.equal(await photo.evaluate(el=>getComputedStyle(el).objectFit),'contain')
         assert.ok(await photo.getAttribute('alt'))
+        const hero=await page.locator('.system-hero').boundingBox()
+        const image=await photo.boundingBox()
+        const frame=await page.locator('.system-showcase-frame').boundingBox()
+        assert.ok(Math.abs(frame.width/frame.height-720/666)<.003,'photo frame matches approved crop without sidebars')
+        assert.ok(Math.abs(image.width-frame.width)<1&&Math.abs(image.height-frame.height)<1,'photo fills frame')
+        if(width>=900) {
+          assert.ok(hero.x>image.x+image.width,'RTL split places text right and photograph left')
+          assert.ok(hero.y<image.y+image.height&&image.y<hero.y+hero.height,'desktop columns overlap vertically')
+          const photoCard=await page.locator('.system-showcase').boundingBox()
+          assert.ok(Math.abs(hero.width-photoCard.width)<1,'balanced equal desktop columns')
+        } else {
+          assert.ok(image.y>=hero.y+hero.height,'mobile photo follows hero copy')
+          if(width===390) assert.ok(image.height<350,'compact mobile photograph')
+        }
+        for(const target of ['.system-detail h1','.system-intro']) assert.ok((await page.locator(target).textContent()).includes('העשרה במימן'),'hydrogen stated up front')
+        assert.doesNotMatch(await page.locator('.system-detail').textContent(),/Building-yama|טלגרם|אין בהם דיבור|התיאור כאן מבוסס|כלא רשומים|לצורך ארכיון|קובצי המקור|נשמרים מקומית|מה חסר בתיעוד|תמונות או צילומי מסך מההרכבה/)
+        assert.equal(await page.locator('.system-source-section').filter({has:page.getByRole('heading',{name:'סרטוני הדגמה',exact:true})}).locator('p').textContent(),'שלושה סרטוני הדגמה קצרים (ללא דיבור) שמראים את המערכת בפעולה: מילוי והזרקת מימן, מדידת חיזור (ORP), והמערבולת במערבל המגנטי.')
+
         const frames=page.locator('.system-videos iframe')
         assert.equal(await frames.count(),3)
         assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('src'))),['L5xYIPsKDGw','cb5HRGZWSJM','ZKe_Eb0SidI'].map(id=>'https://www.youtube-nocookie.com/embed/'+id))

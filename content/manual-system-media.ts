@@ -2,7 +2,7 @@ import {inlineParts} from './manual-system.ts'
 
 // Aharon's real supplied demo image, copied byte-for-byte; never a product image.
 export const manualDemoPhoto = {
-  src: '/images/systems/manual-ro-vortex-hero.jpg', width: 720, height: 1280,
+  src: '/images/systems/manual-ro-vortex-hero.jpg', width: 720, height: 666,
   alt: 'מערכת ההדגמה עם כד הזכוכית, המערבל המגנטי ושני בקבוקי המימן',
   caption: 'מערכת ההדגמה - כד הזכוכית, המערבל המגנטי ושני בקבוקי המימן.',
 }

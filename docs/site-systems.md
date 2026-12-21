@@ -29,13 +29,12 @@ also limits the desktop card height to 700px.
 Published CMS articles now resolve at `/systems/[slug]`; the canonical manual URL
 is unchanged. Missing/unpublished/empty records and invalid slugs fail closed in
 both page and metadata. SEO overrides retain precedence; canonical URLs use the
-same requested slug and configured site origin. No static manual fallback exists.
+same requested slug and configured site origin. No static manual fallback creates a missing or unpublished guide.
 
 `SystemDetail` consumes the pure `systemViewModel` adapter. Supported sections get
 an editorial hero, derived summary, highlighted prerequisite, responsive component
 grid, assembly stepper and muted note; other documents retain generic source-order
-rendering. The checked-in manual JSON is an acceptance fixture, never a runtime
-replacement for an editor's CMS article. See the binding system-detail contract in
+rendering. For `manual-ro-vortex`, the checked-in JSON is the approved public article projection, applied only after CMS visibility and nonempty article checks. This keeps old internal notes in previously seeded CMS rows off the public route without a database update. Other guides retain their CMS articles. See the binding system-detail contract in
 `DESIGN-SPEC.md` for fidelity, typography, media and checklist rules.
 
 No current component has photography. Future verified presentation media may be
@@ -64,25 +63,21 @@ The QA runner also accepts `SYSTEM_DETAIL_REPO`, `SYSTEM_DETAIL_RESULTS` and opt
 
 ## Hydrogen demo source update
 
-`content/manual-ro-vortex.json` is copied in full from the approved `the-waters`
-README on `feat/update-bwt-solo-max-link`, including hydrogen connection, ORP
-observations and limitations, and safety. The preferred powered system is
-BWT Solo Max with the approved Gordon System URL. The source's documentation-gap
-list remains verbatim even though this presentation now has the supplied photo.
+`content/manual-ro-vortex.json` preserves the approved hydrogen connection,
+ORP observations and limitations, and safety from the source README. Visitor copy
+adds hydrogen enrichment to the title/opening, uses the approved demo video intro,
+and removes internal Telegram/archive/local-file notes and author documentation
+TODOs. Direct hydrogen measurement and absent RO footage caveats remain.
 
-The real photo is copied byte-for-byte from Aharon's supplied
-`manual-ro-vortex-hero.jpg` (720x1280, 63,303 bytes); no AI image is used. Its
-provenance and the three approved recordings are declared in
-`content/manual-system-media.ts`. None is a component product photograph.
+The real photo is copied byte-for-byte from Aharon's supplied wider crop
+`manual-ro-vortex-hero.jpg` (720x666, 64,010 bytes). Its provenance and the three
+approved recordings are declared in `content/manual-system-media.ts`. None is a
+component product photograph. The binding split-hero layout is in DESIGN-SPEC.md.
 
-This PR targets develop only. Leave it unmerged pending review; do not deploy
-production. The insert-only deployment seed intentionally preserves existing CMS
-articles. When staging is deployed, the authorized operator must update only
-the existing published `site-systems` document with slug `manual-ro-vortex`,
-copying the approved JSON `markdown` into its `article` field after retaining a
-read-only snapshot of its current body and checking for pending editor drafts.
-Preserve all metadata, visibility and unrelated records. A successful fixture
-run proves the production renderer against this source, not a live CMS update.
+The insert-only deployment seed still preserves CMS rows. No article migration or
+live CMS write is needed: the public projection supplies the approved visitor
+article only for this exact slug after the route's existing access checks. SEO,
+visibility, drafts and unrelated records retain their existing behavior.
 
 Regression coverage: `tests/system-hydrogen.test.mjs`, existing parser/demo tests,
 and the extended versioned `ops/qa/system-detail.cjs`. The browser runner uses

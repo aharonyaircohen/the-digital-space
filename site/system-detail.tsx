@@ -35,6 +35,7 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
   if (model.kind === 'generic') return <article className="system-detail"><GenericBlocks blocks={model.blocks} title={title} /></article>
   const isDemo = slug === 'manual-ro-vortex'
   return <article className="system-detail" data-system-slug={slug}>
+    <div className={isDemo ? 'system-hero-layout' : undefined}>
     <div className="system-hero">
       <div className="system-badges">
       {model.title.startsWith('מערכת ידנית:') && <span className="system-type">מערכת ידנית</span>}
@@ -53,6 +54,7 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
       </div>
       <figcaption>{manualDemoPhoto.caption}</figcaption>
     </figure>}
+    </div>
     <dl className="system-summary" data-derived-summary>
       <div><dt>{model.componentsHeading}</dt><dd>{model.components.length}</dd></div>
       <div><dt>{model.assemblyHeading}</dt><dd>{model.steps.length}</dd></div>
