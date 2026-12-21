@@ -3,7 +3,7 @@ import {inTransaction} from '../database/transaction.ts'
 import {parsePostgresUrl} from '../deployment/migration-urls.mjs'
 import {backfillInTransaction, cutoverInTransaction, guardCutoverCatalog, parity, surveyFence} from '../surveys/phase2.mjs'
 import {verifyOperationsManifest, requireFreshManifest, deadlineConnection} from './survey-operations.mjs'
-import {seedSurveyFixtureInTransaction, surveyFixtureAllowed} from './survey-fixture.ts'
+import {seedSurveyFixtureInTransaction, surveyFixtureAllowed, requireSurveyFixtureLearner} from './survey-fixture.ts'
 
 type Environment = Readonly<Record<string, string | undefined>>
 const stagingDatabase = 'course_hub_private_preview_db'
@@ -33,6 +33,8 @@ export async function reconcileStagingSurveys(pool: Pool, admin: number, env: En
     if (identity?.database !== stagingDatabase) throw new Error('Staging database identity mismatch')
     const active = await db.query("SELECT id FROM users WHERE id=$1 AND role='admin' AND NOT disabled FOR SHARE", [admin])
     if (!active.rowCount) throw new Error('Forbidden')
+    // Reject a misconfigured learner before response locks, backfill or cutover DDL.
+    await requireSurveyFixtureLearner(db, env)
     await db.query('LOCK TABLE public.survey_responses IN ACCESS EXCLUSIVE MODE')
     fresh()
     await guardCutoverCatalog(db)

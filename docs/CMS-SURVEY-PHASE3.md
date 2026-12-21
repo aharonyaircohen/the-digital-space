@@ -115,8 +115,9 @@ from a GET or parity verification. All of these server settings must match:
   `dpg-dc3hje8u01pc73em9lh0-a`.
 - `EMAIL_SENDING_ENABLED=false`, `CMS_SURVEY_QA_FIXTURE_ENABLED=true`.
 - `CMS_SURVEY_QA_LEARNER_ID` identifies an existing active `testUser` learner
-  above ID 4 at `example.test` or `example.invalid`. Use the existing synthetic
-  learner login; the endpoint creates no users, credentials or sessions.
+  above ID 4 at `example.test` or `example.invalid`. A `testUser` flag alone
+  does not qualify an external mailbox. Use a dedicated reserved-domain
+  synthetic learner; the endpoint creates no users, credentials or sessions.
 - Survey migration is already independent at epoch >= 1. This endpoint never
   runs backfill, cutover, rollback or changes migration state.
 
@@ -138,3 +139,42 @@ The unit suite covers admin/IDOR/gates; Phase 3 integration covers all-table
 fingerprints, PostgreSQL rejection of an injected UPDATE in READ ONLY,
 concurrent/idempotent seeds, scoped runtime reads and collision rollback.
 The full HTTP smoke also exercises the registered authenticated parity route.
+
+## Staging reconciliation learner preflight (Issue #2)
+
+Reconciliation checks the configured fixture learner inside the transaction,
+after the current admin/database checks and before response-table locks,
+backfill, cutover DDL or fixture writes. It reuses the direct seed's exact
+reserved-domain query and keeps its row lock until commit/rollback. An invalid
+learner returns HTTP 503 with the fixed admin-only reason
+`synthetic-learner-required`; other failures keep the generic response. No email,
+user record, SQL or database exception is included.
+
+The observed staging configuration selected an active `testUser` learner with
+an external mailbox. The fixture's domain guard rejected that identity after
+cutover, so the complete transaction rolled back: epoch stayed zero, all three
+legacy responses had no evidence/references (parity 503, unmatched 3), and the
+absent fixture placement returned survey 404. Schema-push and forward-migrated
+disposable proofs both pass with a valid reserved-domain learner; catalog
+validation and synthetic identity guards must remain intact.
+
+For an explicitly authorized staging repair:
+
+1. Keep email sending disabled and acquire the existing exclusive staging
+   operations hold. Inspect the selected learner's active role, `testUser` and
+   reserved domain. Never modify a real account or re-enable a disabled account.
+2. If no eligible identity exists, create a **new** dedicated learner using the
+   established admin user creation flow: reserved `example.test`/`example.invalid`
+   mailbox, `testUser=true`, `disabled=false`, no marketing consent, new private
+   password, ID above 4. Set `CMS_SURVEY_QA_LEARNER_ID` to that ID. Do not copy or
+   change the existing external QA learner's email.
+3. Follow the signed operations collector, live-deploy/commit binding, inventory,
+   maintenance and one-operation workflow already used for staging cutover.
+   Changing a learner ID never bypasses those requirements. Submit only the
+   fresh authorized reconciliation envelope.
+4. Require parity HTTP 200, independent epoch 1, equal response/evidence counts,
+   zero changed/unmatched, and hydrated HTTP 200 on the returned standalone and
+   lesson paths as the dedicated learner. Retain the requested RTL/theme/width
+   screenshots. Disable both fixture/reconcile flags, clear the temporary hold
+   and redeploy; the synthetic fixture remains available. Leave email sending
+   disabled. Production and main are outside this procedure.

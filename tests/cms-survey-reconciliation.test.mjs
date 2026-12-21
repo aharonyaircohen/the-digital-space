@@ -120,3 +120,60 @@ test('retirement accepts realistic terminal deployment history but rejects trans
  assert.throws(()=>checkProviderEvidence(service,[live,{...live,id:'dep-other'}],db,services,[],manifest.commit,record))
  assert.throws(()=>checkProviderEvidence(service,[live],{...db,id:'dpg-dc3hje8u01pc73em9lh0'},services,[],manifest.commit,record))
 })
+
+test('fixture learner preflight keeps production/protected gates ahead of DB and preserves the reserved-domain query', async () => {
+ const {requireSurveyFixtureLearner,SurveyFixtureLearnerError}=await import('../staging/survey-fixture.ts')
+ const db={query:async(sql,values)=>{
+  assert.match(sql,/role='learner' AND test_user AND NOT disabled/)
+  assert.match(sql,/email ~ '\^\[\^@\]\+@example\[\.\]\(test\|invalid\)\$' FOR SHARE/)
+  assert.deepEqual(values,[6]);return {rowCount:1}
+ }}
+ assert.equal(await requireSurveyFixtureLearner(db,allowed),6)
+ for(const change of [{APP_ENV:'production'},{CMS_SURVEY_QA_LEARNER_ID:'4'}]){
+  await assert.rejects(requireSurveyFixtureLearner({query(){assert.fail('Forbidden DB access')}},{...allowed,...change}),/disabled/)
+ }
+ await assert.rejects(requireSurveyFixtureLearner({query:async()=>({rowCount:0})},allowed),SurveyFixtureLearnerError)
+})
+
+test('reconciliation HTTP preflight returns only its fixed reason; unexpected DB failures remain generic', async () => {
+ await environment({},async()=>{
+  for(const unavailable of [true,false]){
+   const queries=[]
+   const client={query:async(sql)=>{
+    queries.push(sql)
+    if(sql.includes('current_database()'))return {rows:[{database:stagingIdentity.database}]}
+    if(sql.includes("role='admin'"))return {rowCount:1}
+    if(sql.includes("role='learner'")){
+     if(!unavailable)throw Error('Private fixture database diagnostic')
+     return {rowCount:0}
+    }
+    return {rows:[],rowCount:0}
+   },release(){}}
+   const req=request({body:JSON.stringify(await sign())})
+   req.payload={config:{serverURL:'https://staging.example.test'},db:{pool:{connect:async()=>client}}}
+   const response=await surveyStagingReconcile(req)
+   assert.equal(response.status,503)
+   assert.equal(response.headers.get('cache-control'),'private, no-store')
+   assert.deepEqual(await response.json(),{error:'Staging reconciliation unavailable',...(unavailable?{reason:'synthetic-learner-required'}:{})})
+   assert.ok(!queries.some(sql=>/LOCK TABLE|cms_survey_sync_course|INSERT|UPDATE|ALTER|DROP|CREATE/.test(sql)))
+   assert.equal(queries.at(-1),'ROLLBACK')
+  }
+ })
+})
+
+test('legacy fixture refuses connection overrides before importing Payload or accessing a database', async () => {
+ const {assertReconciliationFixtureEnvironment}=await import('./reconciliation-fixture-environment.mjs')
+ const {spawnSync}=await import('node:child_process')
+ const fixture={DATABASE_URL:'postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db',
+  TMPDIR:'/tmp/cms-phase2-proof/job',EMAIL_SENDING_ENABLED:'false'}
+ assert.equal(assertReconciliationFixtureEnvironment(fixture).hostname,'127.0.0.1')
+ for(const query of ['host=remote.example.invalid','port=5432','database=unowned','options=-crole=owner']){
+  const env={...process.env,...fixture,DATABASE_URL:fixture.DATABASE_URL+'?'+query,PAYLOAD_SECRET:''}
+  assert.throws(()=>assertReconciliationFixtureEnvironment(env),/Owned disposable reconciliation proof only/)
+  const result=spawnSync(process.execPath,['--import','tsx','tests/cms-survey-reconciliation.integration.ts'],
+   {env,encoding:'utf8',timeout:15000})
+  assert.equal(result.status,1)
+  assert.match(result.stderr,/Owned disposable reconciliation proof only/)
+  assert.doesNotMatch(result.stderr,/PAYLOAD_SECRET must|ECONNREFUSED|ENOTFOUND/)
+ }
+})

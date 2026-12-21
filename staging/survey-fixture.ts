@@ -21,6 +21,20 @@ export function surveyFixtureAllowed(env: Environment = process.env) {
   } catch { return false }
 }
 
+export class SurveyFixtureLearnerError extends Error {
+  constructor() { super('Synthetic learner required') }
+}
+
+/** Keep the reserved-domain requirement identical for direct seeds and cutover preflight. */
+export async function requireSurveyFixtureLearner(db: Connection, env: Environment = process.env) {
+  if (!surveyFixtureAllowed(env)) throw new Error('Staging fixture disabled')
+  const learner = Number(env.CMS_SURVEY_QA_LEARNER_ID)
+  const test = await db.query(`SELECT id FROM users WHERE id=$1 AND role='learner' AND test_user AND NOT disabled
+    AND email ~ '^[^@]+@example[.](test|invalid)$' FOR SHARE`, [learner])
+  if (!test.rowCount) throw new SurveyFixtureLearnerError()
+  return learner
+}
+
 async function fixtureResult(db: Connection, learner: number) {
   const {rows} = await db.query(`SELECT c.id AS course, l.id AS lesson, s.id AS survey, r.id AS revision,
       a.id AS standalone, b.id AS bound
@@ -70,14 +84,11 @@ export async function seedSurveyFixture(pool: Pool, admin: number, env: Environm
 /** Caller owns the transaction; fixture authorization and identity checks remain mandatory. */
 export async function seedSurveyFixtureInTransaction(db: Connection, admin: number, env: Environment = process.env) {
   if (!surveyFixtureAllowed(env)) throw new Error('Staging fixture disabled')
-  const learner = Number(env.CMS_SURVEY_QA_LEARNER_ID)
   // Same order as native course/survey authoring; serialize all fixture retries.
   await db.query('SELECT pg_advisory_xact_lock(724021,2)')
   const active = await db.query("SELECT id FROM users WHERE id=$1 AND role='admin' AND NOT disabled FOR SHARE", [admin])
   if (!active.rowCount) throw new Error('Forbidden')
-  const test = await db.query(`SELECT id FROM users WHERE id=$1 AND role='learner' AND test_user AND NOT disabled
-    AND email ~ '^[^@]+@example[.](test|invalid)$' FOR SHARE`, [learner])
-  if (!test.rowCount) throw new Error('Synthetic learner required')
+  const learner = await requireSurveyFixtureLearner(db, env)
   const state = await db.query("SELECT id FROM survey_migration_state WHERE id=1 AND mode='independent' AND epoch>=1 FOR SHARE")
   if (!state.rowCount) throw new Error('Independent mode required')
   await db.query("SELECT set_config('cms.actor',$1,true)", [String(admin)])

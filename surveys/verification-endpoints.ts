@@ -1,6 +1,6 @@
 import type {Endpoint, PayloadRequest} from 'payload'
 import {verifyReadOnly} from './parity-readonly.mjs'
-import {seedSurveyFixture, surveyFixtureAllowed} from '../staging/survey-fixture.ts'
+import {seedSurveyFixture, surveyFixtureAllowed, SurveyFixtureLearnerError} from '../staging/survey-fixture.ts'
 
 import {reconcileStagingSurveys, surveyReconciliationAllowed} from '../staging/survey-reconciliation.ts'
 
@@ -56,7 +56,10 @@ export async function surveyStagingReconcile(req: PayloadRequest) {
   } catch { return reply({error:'Invalid operations manifest'},400) }
   try {
     return reply({ok:true, ...await reconcileStagingSurveys(req.payload.db.pool, req.user!.id, process.env, envelope)})
-  } catch { return reply({error:'Staging reconciliation unavailable'},503) }
+  } catch (error) {
+    return reply({error:'Staging reconciliation unavailable',
+      ...(error instanceof SurveyFixtureLearnerError ? {reason:'synthetic-learner-required'} : {})},503)
+  }
 }
 
 export const surveyVerificationEndpoints: Endpoint[] = [
