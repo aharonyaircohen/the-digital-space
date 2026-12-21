@@ -54,8 +54,16 @@ const ROUTE_COVERAGE = {
   '(landing)/courses/[slug]/interest/page.tsx': 'interest',
 }
 const ENVIRONMENT_RESTRICTIONS = {
+  '(landing)/courses/[slug]/waitlist/page.tsx': 'Issue-31 synthetic fixtures only; feature and exact reporting-exclusion gates must pass. Capture using the dedicated waitlist QA scenario on an owned disposable database.',
   '(landing)/courses/[slug]/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/consent/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/welcome/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/screening/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/screening/stop/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
+  '(payload)/admin/[[...segments]]/page.tsx': 'Separate Payload admin palette and admin-only baseline in visual-baseline-admin.cjs; not a brand page.',
+  '(learner)/courses/dmama-haya/page.tsx': 'Synthetic development fixture requires loopback and an explicit fixture flag; unavailable on approved staging.',
+  '(learner)/learn/preview/page.tsx': 'Private preview restricted to a different service by requirePrivatePreview; unavailable on approved staging.',
+  '(learner)/learn/preview/dmama-haya/page.tsx': 'Synthetic private preview requires a different service; unavailable on approved staging.',
+}
+module.exports = {PAGES, WIDTHS, THEMES, matrix, ROUTE_COVERAGE, ENVIRONMENT_RESTRICTIONS}
+

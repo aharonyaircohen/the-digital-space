@@ -1,3 +1,4 @@
+import {legacyRegistrationAccess} from '../waitlist/access.ts'
 import type {Field} from 'payload'
 import {enabledAdmin} from '../cms/admin.ts'
 import {scheduleErrors, validGrowUrl} from './domain.ts'
@@ -9,7 +10,7 @@ export const offeringFields: Field[] = [
   {name:'growPageUrl',type:'text',validate:(v:unknown)=> !v || validGrowUrl(v) || 'Approved Grow HTTPS host required'},
   {name:'growPageId',type:'text',maxLength:160},
   {name:'revision',type:'number',admin:{readOnly:true},access:locked},
-  {name:'registrationMode',type:'select',defaultValue:'closed',options:['closed','interest','open','scheduled']},
+  {name:'registrationMode',type:'select',access:{update:legacyRegistrationAccess},defaultValue:'closed',options:['closed','interest','open','scheduled']},
   {name:'opensAt',type:'date'}, {name:'closesAt',type:'date'},
   {name:'verificationPolicy',type:'select',defaultValue:'intentRequired',options:['legacyGrandfathered','intentRequired']},
   {name:'intentRequiredAt',type:'date',admin:{readOnly:true},access:locked},

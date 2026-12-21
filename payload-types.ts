@@ -67,6 +67,11 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'course-registration-policies': CourseRegistrationPolicy;
+    'course-waitlist-configurations': CourseWaitlistConfiguration;
+    'course-cohorts': CourseCohort;
+    'course-waitlist-entries': CourseWaitlistEntry;
+    'course-waitlist-status-events': CourseWaitlistStatusEvent;
     'offering-policies': OfferingPolicy;
     'site-articles': SiteArticle;
     'site-article-media': SiteArticleMedia;
@@ -102,6 +107,11 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'course-registration-policies': CourseRegistrationPoliciesSelect<false> | CourseRegistrationPoliciesSelect<true>;
+    'course-waitlist-configurations': CourseWaitlistConfigurationsSelect<false> | CourseWaitlistConfigurationsSelect<true>;
+    'course-cohorts': CourseCohortsSelect<false> | CourseCohortsSelect<true>;
+    'course-waitlist-entries': CourseWaitlistEntriesSelect<false> | CourseWaitlistEntriesSelect<true>;
+    'course-waitlist-status-events': CourseWaitlistStatusEventsSelect<false> | CourseWaitlistStatusEventsSelect<true>;
     'offering-policies': OfferingPoliciesSelect<false> | OfferingPoliciesSelect<true>;
     'site-articles': SiteArticlesSelect<false> | SiteArticlesSelect<true>;
     'site-article-media': SiteArticleMediaSelect<false> | SiteArticleMediaSelect<true>;
@@ -171,271 +181,15 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "offering-policies".
+ * via the `definition` "course-registration-policies".
  */
-export interface OfferingPolicy {
+export interface CourseRegistrationPolicy {
   id: number;
-  key: string;
-  kind: 'consent' | 'screening';
-  snapshot:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  approvalReference: string;
-  approvedBy?: string | null;
-  publishedAt?: string | null;
-  createdAt?: string | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-articles".
- */
-export interface SiteArticle {
-  id: number;
-  sourceId: number;
-  title: string;
-  topic: 'מים' | 'תודעה' | 'תזונה' | 'בריאות';
-  publishedAt: string;
-  body: string;
-  hero?: (number | null) | SiteArticleMedia;
-  assets?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
+  course: number | Course;
+  mode: string;
+  revision: number;
   updatedAt: string;
   createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-article-media".
- */
-export interface SiteArticleMedia {
-  id: number;
-  sourceKey: string;
-  sourceHash?: string | null;
-  unlisted?: boolean | null;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  prefix?: string | null;
-  _objectKey?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users".
- */
-export interface User {
-  id: number;
-  googleOwnerPrincipal?: boolean | null;
-  googleSubject?: string | null;
-  /**
-   * שם חובה בחשבון לומד.
-   */
-  name?: string | null;
-  phone?: string | null;
-  marketingConsent?: boolean | null;
-  marketingConsentAt?: string | null;
-  source?: ('manual' | 'csv_import' | 'smoove_import' | 'payment_webhook' | 'other' | 'coupon') | null;
-  externalIds?: {
-    smooveId?: string | null;
-    brevoId?: string | null;
-    paymentCustomerId?: string | null;
-  };
-  notes?: string | null;
-  disabled: boolean;
-  /**
-   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
-   */
-  canPreviewDrafts?: boolean | null;
-  /**
-   * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
-   */
-  testUser: boolean;
-  loginEmailChangedAt?: string | null;
-  loginEmailChangedBy?: (number | null) | User;
-  googleBoundAt?: string | null;
-  role: 'admin' | 'learner';
-  updatedAt: string;
-  createdAt: string;
-  email: string;
-  resetPasswordToken?: string | null;
-  resetPasswordExpiration?: string | null;
-  salt?: string | null;
-  hash?: string | null;
-  resetPasswordRequestedAt?: string | null;
-  loginAttempts?: number | null;
-  lockUntil?: string | null;
-  sessions?:
-    | {
-        id: string;
-        createdAt?: string | null;
-        expiresAt: string;
-      }[]
-    | null;
-  password?: string | null;
-  collection: 'users';
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-pages".
- */
-export interface SitePage {
-  id: number;
-  title: string;
-  path: string;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
-  sections: {
-    type: 'hero' | 'cards' | 'steps' | 'stats' | 'faq' | 'cta' | 'richText';
-    anchor?: string | null;
-    eyebrow?: string | null;
-    title: string;
-    body?: string | null;
-    image?: string | null;
-    imageAlt?: string | null;
-    imageCredit?: string | null;
-    primaryLabel?: string | null;
-    primaryHref?: string | null;
-    secondaryLabel?: string | null;
-    secondaryHref?: string | null;
-    note?: string | null;
-    entries?:
-      | {
-          title: string;
-          body?: string | null;
-          href?: string | null;
-          linkLabel?: string | null;
-          image?: string | null;
-          imageAlt?: string | null;
-          imageCredit?: string | null;
-          icon?: string | null;
-          before?: number | null;
-          after?: number | null;
-          id?: string | null;
-        }[]
-      | null;
-    signup?: {
-      enabled?: boolean | null;
-      topic?: ('space' | 'water') | null;
-      nameLabel?: string | null;
-      emailLabel?: string | null;
-      consentLabel?: string | null;
-      submitLabel?: string | null;
-      successMessage?: string | null;
-      errorMessage?: string | null;
-    };
-    id?: string | null;
-  }[];
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-menus".
- */
-export interface SiteMenu {
-  id: number;
-  title: string;
-  key: string;
-  links: {
-    label: string;
-    href: string;
-    id?: string | null;
-  }[];
-  footerTitle?: string | null;
-  footerText?: string | null;
-  copyright?: string | null;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-systems".
- */
-export interface SiteSystem {
-  id: number;
-  title: string;
-  slug: string;
-  description?: string | null;
-  article?: string | null;
-  image?: string | null;
-  imageAlt?: string | null;
-  href?: string | null;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-journeys".
- */
-export interface SiteJourney {
-  id: number;
-  slug: 'masa-banishima';
-  copy:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -583,6 +337,193 @@ export interface Course {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-article-media".
+ */
+export interface SiteArticleMedia {
+  id: number;
+  sourceKey: string;
+  sourceHash?: string | null;
+  unlisted?: boolean | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users".
+ */
+export interface User {
+  id: number;
+  googleOwnerPrincipal?: boolean | null;
+  googleSubject?: string | null;
+  /**
+   * שם חובה בחשבון לומד.
+   */
+  name?: string | null;
+  phone?: string | null;
+  marketingConsent?: boolean | null;
+  marketingConsentAt?: string | null;
+  source?: ('manual' | 'csv_import' | 'smoove_import' | 'payment_webhook' | 'other' | 'coupon') | null;
+  externalIds?: {
+    smooveId?: string | null;
+    brevoId?: string | null;
+    paymentCustomerId?: string | null;
+  };
+  notes?: string | null;
+  disabled: boolean;
+  /**
+   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
+   */
+  canPreviewDrafts?: boolean | null;
+  /**
+   * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
+   */
+  testUser: boolean;
+  loginEmailChangedAt?: string | null;
+  loginEmailChangedBy?: (number | null) | User;
+  googleBoundAt?: string | null;
+  role: 'admin' | 'learner';
+  updatedAt: string;
+  createdAt: string;
+  email: string;
+  resetPasswordToken?: string | null;
+  resetPasswordExpiration?: string | null;
+  salt?: string | null;
+  hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  sessions?:
+    | {
+        id: string;
+        createdAt?: string | null;
+        expiresAt: string;
+      }[]
+    | null;
+  password?: string | null;
+  collection: 'users';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-assignments".
+ */
+export interface SurveyAssignment {
+  id: number;
+  key: string;
+  survey: number | Survey;
+  revision: number | SurveyRevision;
+  /**
+   * course, lesson or standalone
+   */
+  targetType: string;
+  course?: (number | null) | Course;
+  lesson?: (number | null) | Lesson;
+  standaloneSlug?: string | null;
+  /**
+   * before, after or custom
+   */
+  stage: string;
+  enabled: boolean;
+  required: boolean;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  audience: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  legacySource?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys".
+ */
+export interface Survey {
+  id: number;
+  slug: string;
+  title: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  currentRevision?: (number | null) | SurveyRevision;
+  legacyIdentity?: string | null;
+  revisions?: {
+    docs?: (number | SurveyRevision)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  assignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions".
+ */
+export interface SurveyRevision {
+  id: number;
+  survey: number | Survey;
+  revision: number;
+  status: string;
+  title?: string | null;
+  intro?: string | null;
+  thanks?: string | null;
+  submitLabel?: string | null;
+  questions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  rawQuestions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  envelopeProvenance: string;
+  schemaHash: string;
+  publishedAt?: string | null;
+  publishedBy?: (number | null) | User;
+  legacySnapshotKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lessons".
  */
 export interface Lesson {
@@ -661,6 +602,87 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations".
+ */
+export interface CourseWaitlistConfiguration {
+  id: number;
+  course: number | Course;
+  headline: string;
+  shortDescription: string;
+  estimatedPriceLabel?: string | null;
+  confirmationMessage: string;
+  cohortLabel?: string | null;
+  wordingVersion: string;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-cohorts".
+ */
+export interface CourseCohort {
+  id: number;
+  course: number | Course;
+  key: string;
+  label: string;
+  startsAt?: string | null;
+  timeZone: string;
+  mode?: string | null;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Distinct lead records, not unique humans. Shared contacts deduplicate. Dates are stored in UTC; workflow displays Asia/Jerusalem. Test identities never appear in reports.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-entries".
+ */
+export interface CourseWaitlistEntry {
+  id: number;
+  course: number | Course;
+  cohort?: (number | null) | CourseCohort;
+  fullName: string;
+  emailNormalized?: string | null;
+  phoneNormalized?: string | null;
+  status: string;
+  firstSource: string;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  referrerOrigin?: string | null;
+  requestedAt: string;
+  notifiedAt?: string | null;
+  convertedAt?: string | null;
+  unsubscribedAt?: string | null;
+  statusChangedAt: string;
+  revision: number;
+  requestWordingVersion: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-status-events".
+ */
+export interface CourseWaitlistStatusEvent {
+  id: number;
+  entry: number | CourseWaitlistEntry;
+  fromStatus?: string | null;
+  toStatus: string;
+  reason: string;
+  actor?: (number | null) | User;
+  serviceActor?: string | null;
+  occurredAt: string;
+  enrollment?: (number | null) | Enrollment;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "enrollments".
  */
 export interface Enrollment {
@@ -672,6 +694,193 @@ export interface Enrollment {
   user: number | User;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "offering-policies".
+ */
+export interface OfferingPolicy {
+  id: number;
+  key: string;
+  kind: 'consent' | 'screening';
+  snapshot:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  approvalReference: string;
+  approvedBy?: string | null;
+  publishedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-articles".
+ */
+export interface SiteArticle {
+  id: number;
+  sourceId: number;
+  title: string;
+  topic: 'מים' | 'תודעה' | 'תזונה' | 'בריאות';
+  publishedAt: string;
+  body: string;
+  hero?: (number | null) | SiteArticleMedia;
+  assets?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-pages".
+ */
+export interface SitePage {
+  id: number;
+  title: string;
+  path: string;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  sections: {
+    type: 'hero' | 'cards' | 'steps' | 'stats' | 'faq' | 'cta' | 'richText';
+    anchor?: string | null;
+    eyebrow?: string | null;
+    title: string;
+    body?: string | null;
+    image?: string | null;
+    imageAlt?: string | null;
+    imageCredit?: string | null;
+    primaryLabel?: string | null;
+    primaryHref?: string | null;
+    secondaryLabel?: string | null;
+    secondaryHref?: string | null;
+    note?: string | null;
+    entries?:
+      | {
+          title: string;
+          body?: string | null;
+          href?: string | null;
+          linkLabel?: string | null;
+          image?: string | null;
+          imageAlt?: string | null;
+          imageCredit?: string | null;
+          icon?: string | null;
+          before?: number | null;
+          after?: number | null;
+          id?: string | null;
+        }[]
+      | null;
+    signup?: {
+      enabled?: boolean | null;
+      topic?: ('space' | 'water') | null;
+      nameLabel?: string | null;
+      emailLabel?: string | null;
+      consentLabel?: string | null;
+      submitLabel?: string | null;
+      successMessage?: string | null;
+      errorMessage?: string | null;
+    };
+    id?: string | null;
+  }[];
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-menus".
+ */
+export interface SiteMenu {
+  id: number;
+  title: string;
+  key: string;
+  links: {
+    label: string;
+    href: string;
+    id?: string | null;
+  }[];
+  footerTitle?: string | null;
+  footerText?: string | null;
+  copyright?: string | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-systems".
+ */
+export interface SiteSystem {
+  id: number;
+  title: string;
+  slug: string;
+  description?: string | null;
+  article?: string | null;
+  image?: string | null;
+  imageAlt?: string | null;
+  href?: string | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-journeys".
+ */
+export interface SiteJourney {
+  id: number;
+  slug: 'masa-banishima';
+  copy:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1105,6 +1314,26 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'course-registration-policies';
+        value: number | CourseRegistrationPolicy;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-configurations';
+        value: number | CourseWaitlistConfiguration;
+      } | null)
+    | ({
+        relationTo: 'course-cohorts';
+        value: number | CourseCohort;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-entries';
+        value: number | CourseWaitlistEntry;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-status-events';
+        value: number | CourseWaitlistStatusEvent;
+      } | null)
+    | ({
         relationTo: 'offering-policies';
         value: number | OfferingPolicy;
       } | null)
@@ -1257,6 +1486,92 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registration-policies_select".
+ */
+export interface CourseRegistrationPoliciesSelect<T extends boolean = true> {
+  course?: T;
+  mode?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations_select".
+ */
+export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
+  course?: T;
+  headline?: T;
+  shortDescription?: T;
+  estimatedPriceLabel?: T;
+  confirmationMessage?: T;
+  cohortLabel?: T;
+  wordingVersion?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-cohorts_select".
+ */
+export interface CourseCohortsSelect<T extends boolean = true> {
+  course?: T;
+  key?: T;
+  label?: T;
+  startsAt?: T;
+  timeZone?: T;
+  mode?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-entries_select".
+ */
+export interface CourseWaitlistEntriesSelect<T extends boolean = true> {
+  course?: T;
+  cohort?: T;
+  fullName?: T;
+  emailNormalized?: T;
+  phoneNormalized?: T;
+  status?: T;
+  firstSource?: T;
+  utmSource?: T;
+  utmMedium?: T;
+  utmCampaign?: T;
+  utmTerm?: T;
+  utmContent?: T;
+  referrerOrigin?: T;
+  requestedAt?: T;
+  notifiedAt?: T;
+  convertedAt?: T;
+  unsubscribedAt?: T;
+  statusChangedAt?: T;
+  revision?: T;
+  requestWordingVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-status-events_select".
+ */
+export interface CourseWaitlistStatusEventsSelect<T extends boolean = true> {
+  entry?: T;
+  fromStatus?: T;
+  toStatus?: T;
+  reason?: T;
+  actor?: T;
+  serviceActor?: T;
+  occurredAt?: T;
+  enrollment?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

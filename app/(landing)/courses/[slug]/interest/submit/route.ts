@@ -18,6 +18,8 @@ function missing() {
 export async function POST(request: Request, {params}: {params: Promise<{slug: string}>}) {
   const {slug} = await params
   const payload = await getPayload({config})
+  const migrated=await payload.db.pool.query('SELECT p.id FROM course_registration_policies p JOIN courses c ON c.id=p.course_id WHERE c.slug=$1',[slug])
+  if (migrated.rows.length) return missing()
   if (!(await findInterestCourse(payload, slug))) return missing()
   const parsed = parseInterestForm(await request.formData())
   if (!parsed.ok) return back(slug, {error: 'invalid'})

@@ -114,9 +114,10 @@ function replaceSpecifier(source, specifier, url) {
 // landing modules stay real. `state` is read back through the stub's namespace.
 function interestPayloadStub() {
   return moduleUrl(`
-export const state = {docs: [], createCalls: []}
+export const state = {docs: [], createCalls: [], migrated: false}
 export async function getPayload() {
   return {
+    db: {pool: {query: async () => ({rows:state.migrated?[{id:31}]:[]})}},
     find: async () => ({docs: state.docs}),
     create: async args => {
       state.createCalls.push(args)
@@ -139,7 +140,7 @@ async function loadInterestPage() {
   const payloadUrl = interestPayloadStub()
   let source = read('../app/(landing)/courses/[slug]/interest/page.tsx')
   for (const [specifier, url] of [
-    ['next/navigation', moduleUrl('export function notFound() { throw new Error("NEXT_NOT_FOUND") }')],
+    ['next/navigation', moduleUrl('export function notFound() { throw new Error("NEXT_NOT_FOUND") } export function redirect(url) { throw new Error("NEXT_REDIRECT:"+url) }')],
     ['react', reactUrl],
     ['payload', payloadUrl],
     ['@payload-config', moduleUrl('export default {}')],

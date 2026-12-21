@@ -466,6 +466,7 @@ function couponPool() {
         inserts.push({sql, params})
         return {rows: []}
       }
+      if (sql.includes('FROM course_registration_policies')) return {rows: []}
       if (sql.includes('FROM courses WHERE slug')) return {rows: [{id: 7}]}
       if (sql.includes('FROM coupons')) {
         return {rows: [{id: 3, course_id: 7, code: 'FULL-1', max_uses: 5, uses: 0, active: true, expires_at: null}]}

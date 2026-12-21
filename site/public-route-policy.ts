@@ -15,6 +15,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/login', '/login/test', '/purchase/thanks', '/emails/unsubscribe',
     '/courses/[slug]/interest',
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
+  policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),
   policy('/courses/masa-banishima/overview', 'redirect', 'Permanent method-section alias', {destination: '/courses/masa-banishima#method'}),
   ...['/account', '/learn', '/learn/[courseId]', '/learn/[courseId]/[lessonId]', '/learn/[courseId]/survey'].map(protectedPage),
@@ -25,6 +26,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
     '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
     '/api/webhooks/brevo/[token]', '/api/webhooks/enroll', '/api/webhooks/grow/[token]',
     '/courses/[slug]/interest/submit',
+    '/courses/[slug]/consent/submit', '/courses/[slug]/interest/submit', '/courses/[slug]/waitlist/submit', '/courses/[slug]/screening/submit',
     '/courses/masa-banishima/consent/submit', '/courses/masa-banishima/screening/submit',
     '/robots.txt', '/sitemap.xml', '/icon.svg'].map(path => policy(path, 'non-html', 'Explicit API, POST-only form, redirect handler or machine document')),
 ]

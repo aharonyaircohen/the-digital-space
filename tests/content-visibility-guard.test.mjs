@@ -81,7 +81,7 @@ function walk(dir, repoRoot = dir) {
     const full = path.join(dir, entry.name)
     const rel = path.relative(repoRoot, full).replaceAll('\\', '/')
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue
+      if (SKIP_DIRS.has(entry.name) || /^\.next-proof-waitlist-[0-9]+$/.test(entry.name)) continue
       if (entry.isSymbolicLink()) continue
       out.push(...walk(full, repoRoot))
     } else if (entry.isFile() || entry.isSymbolicLink()) {
@@ -581,4 +581,9 @@ test('real source: no ad-hoc publication visibility decisions outside content/vi
     [],
     `Stale allowlist entries (remove or update):\n${stale.map((r) => `- ${r.file} [${r.kind}] ${r.reason}`).join('\n')}`,
   )
+})
+
+test('scanner excludes only numbered waitlist build caches', () => {
+  assert.ok(/^\.next-proof-waitlist-[0-9]+$/.test('.next-proof-waitlist-8945'))
+  assert.equal(/^\.next-proof-waitlist-[0-9]+$/.test('waitlist'),false)
 })

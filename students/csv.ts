@@ -80,14 +80,4 @@ export function studentCsvRows(csv: string, mapping: CsvMapping, courses: Map<st
   })
 }
 
-function cell(value: unknown) {
-  if (typeof value === 'number') return String(value)
-  const raw = value == null ? '' : String(value)
-  // Excel and other spreadsheet apps evaluate cells beginning with these characters.
-  const safe = typeof value === 'string' && /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(raw) ? "'" + raw : raw
-  return '"' + safe.replaceAll('"', '""') + '"'
-}
-
-export function encodeStudentCsv(headers: readonly string[], rows: unknown[][]) {
-  return '\uFEFF' + [headers, ...rows].map(columns => columns.map(cell).join(',')).join('\r\n') + '\r\n'
-}
+export {encodeCsv as encodeStudentCsv} from '../shared/csv.ts'

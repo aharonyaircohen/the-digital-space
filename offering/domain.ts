@@ -1,3 +1,4 @@
+import {registrationOverride} from '../waitlist/resolver.ts'
 /** Commercial decisions are independent of learner publication and lesson access. */
 export type Commerce = {
   priceMinor?: number | null; currency?: string | null; growPageUrl?: string | null; growPageId?: string | null
@@ -5,6 +6,7 @@ export type Commerce = {
   verificationPolicy?: string | null; intentRequiredAt?: string | null; reconciled?: boolean | null
 }
 export type OfferingCourse = {
+  waitlistPolicy?: {mode:'waitlist'|'open'|'closed'} | null
   id: number; slug?: string | null; archivedAt?: string | null; registrationPaused?: boolean | null
   interestFormOpen?: boolean | null; commerce?: Commerce | null
   landing?: {enabled?: boolean | null; published?: boolean | null; consentRevision?: string | null; screeningPolicy?: string | null} | null
@@ -46,11 +48,12 @@ export function resolveCourseOffering(course: OfferingCourse, now = new Date(), 
   if (c.registrationMode === 'scheduled' && !(instant(c.opensAt) < instant(c.closesAt))) errors.push('invalid_registration_interval')
   const permitted = c.registrationMode === 'open' || (c.registrationMode === 'scheduled' && +now >= instant(c.opensAt) && +now < instant(c.closesAt))
   const open = !options.forceClosed && permitted && !errors.length
-  const state = open ? 'open' : !options.forceClosed && !course.archivedAt && course.interestFormOpen && l.enabled && l.published && c.registrationMode === 'interest' ? 'interest' : 'closed'
+  const override = registrationOverride(course)
+  const state = override === 'closed' ? 'closed' : override === 'waitlist' ? 'interest' : open ? 'open' : !options.forceClosed && !course.archivedAt && course.interestFormOpen && l.enabled && l.published && c.registrationMode === 'interest' ? 'interest' : 'closed'
   const path = '/courses/' + encodeURIComponent(course.slug ?? '')
   return {state, datesAnnounced:course.schedule?.datesAnnounced===true, introEveningVisible:course.schedule?.datesAnnounced===true && !!course.schedule.introEveningAt && +now<instant(course.schedule.introEveningCutoff||course.schedule.introEveningAt), priceMinor: c.priceMinor ?? null, priceLabel: Number.isSafeInteger(c.priceMinor) ? new Intl.NumberFormat('he-IL', {style:'currency', currency:'ILS'}).format(c.priceMinor! / 100) : null,
-    cta: state === 'open' ? path + '/consent' : state === 'interest' ? path + '/interest' : null,
-    readinessErrors: errors, checkoutReady: open && options.correlationReady === true && c.verificationPolicy === 'intentRequired',
+    cta: state === 'open' ? path + '/consent' : state === 'interest' ? path + (override === 'waitlist' ? '/waitlist' : '/interest') : null,
+    readinessErrors: errors, checkoutReady: state === 'open' && options.correlationReady === true && c.verificationPolicy === 'intentRequired',
     screeningRequired: !!l.screeningPolicy, revision: c.revision ?? 0}
 }
 export function formatOfferingDate(value: string, timeZone = 'Asia/Jerusalem') {

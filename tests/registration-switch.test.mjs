@@ -235,3 +235,125 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
 
   const load = async (path, replacements) => {
     let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
+    for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
+    const js = ts.transpileModule(source, {
+      fileName: path,
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText
+    const withRuntime = js.replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
+    assert.notEqual(withRuntime, js, 'transpiled JSX should import react/jsx-runtime')
+    return import(moduleUrl(withRuntime))
+  }
+
+  const landing = await load('../app/(landing)/courses/masa-banishima/body.tsx', [
+    ['./_components/experience', stubUrl('LandingExperience')],
+    ['./_components/LandingNav', stubUrl('LandingNav')],
+    ['../../../../landing/site', siteUrl],
+  ])
+  const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [
+    ['next/headers', moduleUrl('export const headers = async () => new Headers()')],
+    ['next/navigation', moduleUrl('export function redirect(url) { throw new Error("redirect:" + url) }')],
+    ['payload', moduleUrl(`export async function getPayload() { return {auth: async () => ({user: ${JSON.stringify(user)}})} }`)],
+    ['../../../../../payload.config', moduleUrl('export default {}')],
+    ['../../../../../auth/google-config', moduleUrl(`export const googleConfig = () => ${googleConfigured ? '({})' : 'null'}; export const googleRegistrationPath = "/courses/masa-banishima/consent"`)],
+    ['../../../../../landing/marketing-opt-in', marketingOptInUrl],
+    ['../../../../../landing/site', siteUrl],
+  ])
+
+  return {
+    landing: (checkoutActive = true) => renderToStaticMarkup(landing.JourneyBody({copy:journeySeedCopy, checkoutActive})),
+    consent: async () => renderToStaticMarkup(await consent.default({searchParams: Promise.resolve({})})),
+  }
+}
+
+test('rendered landing and consent pages switch copy and controls with the env value', async (t) => {
+  const pages = await renderPages()
+  const previousValue = process.env.REGISTRATION_OPEN
+  t.after(() => {
+    if (previousValue === undefined) delete process.env.REGISTRATION_OPEN
+    else process.env.REGISTRATION_OPEN = previousValue
+  })
+
+  process.env.REGISTRATION_OPEN = 'true'
+  const openLanding = pages.landing()
+  assert.equal(openLanding.split('save-spot-with-price').length - 1, 2)
+  assert.ok(openLanding.includes('שמרו לי מקום'))
+  assert.ok(openLanding.includes('data-stub="LandingExperience"'))
+  assert.ok(openLanding.includes('data-stub="LandingNav"'))
+  assert.ok(openLanding.includes('ההרשמה פתוחה'))
+
+  process.env.REGISTRATION_OPEN = ' false '
+  const closedLanding = pages.landing()
+  assert.doesNotMatch(closedLanding, /save-spot-with-price|שמרו לי מקום|520|ההרשמה פתוחה/)
+  assert.ok(closedLanding.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
+  assert.ok(closedLanding.includes('המועד החדש יפורסם בקרוב'))
+  assert.ok(closedLanding.includes('data-stub="LandingExperience"'))
+  assert.ok(closedLanding.includes('data-stub="LandingNav"'))
+
+  process.env.REGISTRATION_OPEN = 'true'
+  const openConsent = await pages.consent()
+  assert.ok(openConsent.includes('consent-form'))
+  assert.ok(openConsent.includes('520'))
+  assert.ok(openConsent.includes('scholarshipCode'))
+
+  process.env.REGISTRATION_OPEN = 'false'
+  const closedConsent = await pages.consent()
+  assert.ok(closedConsent.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
+  assert.ok(closedConsent.includes('חזרה לדף הקורס'))
+  assert.ok(!closedConsent.includes('data-stub="LearnerThemeControl"'), 'body does not duplicate shell theme control')
+  assert.doesNotMatch(closedConsent, /consent-form|520|scholarshipCode|המשך לתשלום/)
+})
+
+test('ops docs and env example describe the runtime switch without secrets', () => {
+  assert.match(envExample, /^# REGISTRATION_OPEN=true$/m)
+  const runbook = read('../docs/runbooks/registration-switch.md')
+  for (const marker of [
+    'REGISTRATION_OPEN=false',
+    'srv-dc5t55s9v7es73btkb3g',
+    'https://api.render.com/v1/services/srv-dc5t55s9v7es73btkb3g/env-vars/REGISTRATION_OPEN',
+    '{"value":"false"}',
+    'deploy',
+    'restart',
+    'ISR',
+    '5 דקות',
+    'ההרשמה למחזור הבא תיפתח בקרוב',
+    '303',
+    'no-store',
+    'REGISTRATION_OPEN=true',
+  ]) {
+    assert.ok(runbook.includes(marker), `runbook should mention ${marker}`)
+  }
+  // The production service is identified by ID only; tdspace is not assumed to be production.
+  assert.doesNotMatch(runbook, /\btdspace\b/)
+  assert.doesNotMatch(runbook, /Bearer\s+\S+|api-key|token=/i)
+})
+
+
+test('real consent page routes signed-out Google visitors and prefills only an enabled learner', async t => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => previous === undefined ? delete process.env.REGISTRATION_OPEN : process.env.REGISTRATION_OPEN = previous)
+  process.env.REGISTRATION_OPEN = 'true'
+  for (const user of [null, {role: 'admin'}, {role: 'learner', disabled: true}]) {
+    const pages = await renderPages({googleConfigured: true, user})
+    await assert.rejects(pages.consent(), error => error.message === 'redirect:/login?next=%2Fcourses%2Fmasa-banishima%2Fconsent')
+  }
+  const pages = await renderPages({googleConfigured: true, user: {role: 'learner', disabled: false, email: 'synthetic@example.invalid'}})
+  assert.match(await pages.consent(), /value="synthetic@example.invalid"/)
+  process.env.REGISTRATION_OPEN = 'false'
+  const closed = await renderPages({googleConfigured: true})
+  assert.match(await closed.consent(), /ההרשמה למחזור הבא תיפתח בקרוב/)
+})
+
+test('restored paused course shows closed registration even with the global switch open', async t => {
+  const previous = process.env.REGISTRATION_OPEN
+  t.after(() => {if (previous === undefined) delete process.env.REGISTRATION_OPEN; else process.env.REGISTRATION_OPEN = previous})
+  process.env.REGISTRATION_OPEN = 'true'
+  const pages = await renderPages()
+  assert.doesNotMatch(pages.landing(false), /href="\/courses\/masa-banishima\/consent"/)
+  assert.match(pages.landing(true), /href="\/courses\/masa-banishima\/consent"/)
+})
