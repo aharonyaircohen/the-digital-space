@@ -1,0 +1,22 @@
+{
+  "app/(landing)/courses/masa-banishima/body.tsx:a:screeningPath": "Imported fixed /courses/masa-banishima/screening path (landing/screening-config.ts).",
+  "app/(landing)/courses/masa-banishima/consent/page.tsx:a:landingPath": "Imported fixed /courses/masa-banishima path (landing/site.ts).",
+  "app/(landing)/courses/masa-banishima/screening/_components/screening-shell.tsx:a:landingPath": "Imported fixed /courses/masa-banishima path (landing/site.ts).",
+  "app/(landing)/courses/masa-banishima/screening/_components/screening-shell.tsx:a:helpMailto": "Imported mailto-only help constant (auth-notices.ts).",
+  "app/(landing)/courses/masa-banishima/screening/_components/screening-shell.tsx:a:coursePageHref": "Imported fixed course path (auth-notices.ts).",
+  "app/(landing)/courses/masa-banishima/screening/page.tsx:a:landingPath": "Imported fixed /courses/masa-banishima path (landing/site.ts).",
+  "app/(landing)/courses/masa-banishima/screening/stop/page.tsx:a:helpMailto": "Imported mailto-only help constant (auth-notices.ts).",
+  "app/(landing)/courses/masa-banishima/screening/stop/page.tsx:a:coursePageHref": "Imported fixed course path (auth-notices.ts).",
+  "app/(landing)/courses/masa-banishima/welcome/page.tsx:a:landingPath": "Imported fixed /courses/masa-banishima path (landing/site.ts).",
+  "app/(learner)/_components/auth-card.tsx:Link:helpMailto": "Imported mailto-only help constant (auth-notices.ts).",
+  "app/(learner)/_components/auth-card.tsx:Button:helpMailto": "Imported mailto-only help constant (auth-notices.ts).",
+  "app/(learner)/_components/mobile-learner-nav.tsx:Button:accountPageHref": "Imported fixed /account path (account-copy.ts).",
+  "app/(learner)/_components/site-footer.tsx:Link:help": "Locally declared mailto-only help constant.",
+  "app/(learner)/_components/site-header.tsx:IconButton:signedIn ? undefined : '/login?next=%2Flearn'": "No href while signed in; otherwise literal local login path.",
+  "app/(learner)/_components/video-course.tsx:ListItemButton:lessonHref(courseId, lesson)": "lessonHref constructs only authenticated /learn/ paths.",
+  "app/(learner)/learn/[courseId]/[lessonId]/page.tsx:Button:pdfHref": "protectedPdfHref rejects non-origin URLs and returns protected local media route.",
+  "site/article-search.tsx:Link:categoryHref(params, undefined, query)": "categoryHref returns /articles plus encoded search parameters only.",
+  "site/article-search.tsx:Link:categoryHref(params, t, query)": "categoryHref returns /articles plus encoded search parameters only.",
+  "app/emails/unsubscribe/view.ts:html:${helpMailto}": "Web-view template: imported mailto-only help constant.",
+  "app/emails/unsubscribe/view.ts:html:${coursePageHref}": "Web-view template: imported fixed local course path."
+}

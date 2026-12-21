@@ -1,5 +1,7 @@
 'use client'
 
+import {cloneElement, isValidElement, type ReactNode} from 'react'
+import {publicLinkProps} from '../../../site/link-policy'
 import Box from '@mui/material/Box'
 import { RichText, type JSXConvertersFunction, type JSXConverter } from '@payloadcms/richtext-lexical/react'
 import type { SerializedLinkNode, SerializedAutoLinkNode } from '@payloadcms/richtext-lexical'
@@ -10,12 +12,18 @@ import { readingTextStyles, lessonRichTextStyles } from './reading-text'
 const converters: JSXConvertersFunction = ({ defaultConverters }) => {
   const wrap = (): JSXConverter<SerializedLinkNode | SerializedAutoLinkNode> => function LessonLink(args) {
     if (isYouTubeHref(args.node.fields.url ?? '')) return <>{args.nodesToJSX({ nodes: args.node.children })}</>
+    let rendered: ReactNode
     if (args.node.type === 'link') {
       const original = defaultConverters.link
-      return typeof original === 'function' ? original({ ...args, node: args.node }) : original
+      rendered = typeof original === 'function' ? original({...args, node: args.node}) : original
+    } else {
+      const original = defaultConverters.autolink
+      rendered = typeof original === 'function' ? original({...args, node: args.node}) : original
     }
-    const original = defaultConverters.autolink
-    return typeof original === 'function' ? original({ ...args, node: args.node }) : original
+    if (isValidElement<{href?: string; rel?: string}>(rendered) && rendered.type === 'a') {
+      return cloneElement(rendered, publicLinkProps(rendered.props.href, rendered.props.rel))
+    }
+    return rendered
   }
   return { ...defaultConverters, link: wrap(), autolink: wrap() }
 }

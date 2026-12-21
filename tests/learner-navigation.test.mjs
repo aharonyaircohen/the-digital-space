@@ -64,8 +64,8 @@ function assertNotFoundNavigation(page) {
   assert.doesNotMatch(page, /component=\{|<a\b/)
   const content = source('app/(learner)/_components/not-found-content.tsx')
   assert.match(content, /import Link from 'next\/link'/)
-  assert.match(content, /<Link className="site-button" href=\{href\}>/)
-  assert.match(content, /<Link key=\{link.href\} href=\{link.href\}>/)
+  assert.match(content, /<Link className="site-button" href=\{href\} \{\.\.\.publicLinkProps\(href\)\}>/)
+  assert.match(content, /<Link key=\{link.href\} href=\{link.href\} \{\.\.\.publicLinkProps\(link.href\)\}>/)
   assert.doesNotMatch(content, /component=\{|<a\b/)
 }
 
