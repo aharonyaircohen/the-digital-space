@@ -106,7 +106,7 @@ export async function submitInterest(
   const gate = await inTransaction(deps.pool, async db => {
     await lockInterestKeys(db, input.ip, input.email)
     const course = await db.query<CourseGateRow>(
-      'SELECT * FROM courses WHERE slug = $1 AND archived_at IS NULL AND registration_paused = false AND interest_form_open = true LIMIT 1 FOR SHARE',
+      'SELECT * FROM courses WHERE slug = $1 AND archived_at IS NULL AND registration_paused = false AND interest_form_open = true AND NOT EXISTS (SELECT 1 FROM course_registration_policies p WHERE p.course_id=courses.id) LIMIT 1 FOR SHARE',
       [input.slug],
     )
     const courseId = course.rows[0]?.id

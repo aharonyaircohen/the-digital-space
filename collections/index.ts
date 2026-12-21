@@ -1,3 +1,4 @@
+import {legacyRegistrationAccess} from '../waitlist/access'
 import {offeringFields} from '../offering/model'
 import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
 import {surveyPlacementField} from '../surveys/model'
@@ -189,6 +190,7 @@ export const Courses: CollectionConfig = {
   fields: [
     ...catalogFields,
     ...offeringFields,
+    {name:'courseWaitlist',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField'}}},
     {name: 'courseOverview', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
     {name: 'title', type: 'text', label: 'כותרת', required: true},
@@ -200,7 +202,7 @@ export const Courses: CollectionConfig = {
     {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
      options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
     {name: 'state', type: 'select', label: 'מצב פרסום', options: [{value:'draft',label:'טיוטה'}, {value:'published',label:'מפורסם'}], defaultValue: 'draft', required: true},
-    {name: 'interestFormOpen', type: 'checkbox', label: 'טופס התעניינות פתוח', defaultValue: false,
+    {name: 'interestFormOpen', type: 'checkbox', access:{update:legacyRegistrationAccess}, label: 'טופס התעניינות פתוח', defaultValue: false,
      admin: {description: 'הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.'}},
     ...surveyCourseFields,
     surveyPlacementField('course'),

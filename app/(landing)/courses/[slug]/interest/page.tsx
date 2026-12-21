@@ -1,7 +1,7 @@
 import {metadataForContent} from '../../../../../site/seo'
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
-import {notFound} from 'next/navigation'
+import {notFound, redirect} from 'next/navigation'
 import {cache} from 'react'
 import {getPayload} from 'payload'
 import config from '@payload-config'
@@ -33,6 +33,9 @@ export default async function InterestPage({params, searchParams}: {
 }) {
   const {slug} = await params
   const {sent, error} = await searchParams
+  const payload = await getPayload({config})
+  const {rows} = await payload.db.pool.query('SELECT p.id FROM course_registration_policies p JOIN courses c ON c.id=p.course_id WHERE c.slug=$1',[slug])
+  if (rows.length) redirect('/courses/'+encodeURIComponent(slug)+'/waitlist')
   const course = await loadInterestCourse(slug)
   if (!course) notFound()
 

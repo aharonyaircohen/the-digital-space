@@ -419,3 +419,14 @@ This proof never authenticates live users or writes staging data. Live staging
 acceptance separately requires its normal preview gate and verified approved test
 learner identity; record actual deployed SHA, lesson mapping, masked screenshots
 and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.
+
+## Course waitlist extension
+
+The opt-in course waitlist consumes the existing shell, Hebrew typography and
+semantic tokens directly. Learner forms use 20px mobile gutters, at most 560px
+content width, 52px controls, visible either-contact guidance, logical RTL layout,
+LTR contact inputs, estimated-price context and generic course-specific request
+confirmation. Errors preserve local values and success focuses its heading.
+The Payload course workflow and native lists retain Payload's own theme; website
+CSS/tokens are never imported into Admin. Domain and activation contracts are in
+`docs/waitlist.md`; this section creates no independent palette or visual owner.
