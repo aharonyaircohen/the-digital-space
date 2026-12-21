@@ -1,0 +1,26 @@
+.course-waitlist { margin-block: 24px; padding: 24px; min-inline-size: 0; max-inline-size: 100%; color: var(--theme-text); background: var(--theme-elevation-0); border: 1px solid var(--theme-elevation-150); border-radius: var(--style-radius-s); }
+.course-waitlist h3 { margin-block: 0 20px; }
+.course-waitlist p { line-height: 1.65; }
+.course-waitlist__metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 12px; margin-block: 0 16px; }
+.course-waitlist__metrics > div { padding: 16px; border-radius: var(--style-radius-s); background: var(--theme-elevation-50); }
+.course-waitlist__metrics dt { color: var(--theme-elevation-700); }
+.course-waitlist__metrics dd { margin: 8px 0 0; font-size: 1.75rem; font-weight: 600; }
+.course-waitlist label { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-inline-size: 0; }
+.course-waitlist :is(input:not([type=checkbox]),textarea,select) { box-sizing: border-box; inline-size: 100%; min-height: 44px; padding: 10px 12px; color: var(--theme-text); background: var(--theme-input-bg); border: 1px solid var(--theme-elevation-250); border-radius: var(--style-radius-s); font: inherit; }
+.course-waitlist label:has(input[type=checkbox]) { flex-direction: row; align-items: flex-start; line-height: 1.6; }
+.course-waitlist input[type=checkbox] { flex: none; margin-block-start: 4px; }
+.course-waitlist button { min-height: 44px; padding: 10px 16px; color: var(--theme-text); background: var(--theme-elevation-100); border: 1px solid var(--theme-elevation-250); border-radius: var(--style-radius-s); font: inherit; cursor: pointer; margin: 0; }
+.course-waitlist button:disabled { opacity: .5; cursor: default; }
+.course-waitlist :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid var(--theme-text); outline-offset: 3px; }
+.course-waitlist__controls,.course-waitlist__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-block: 24px; }
+.course-waitlist__controls > label,.course-waitlist__filters > label { flex: 1 1 180px; }
+.course-waitlist details { border-block: 1px solid var(--theme-elevation-150); padding-block: 12px; margin-block: 20px; }
+.course-waitlist summary { cursor: pointer; padding-block: 12px; font-weight: 600; }
+.course-waitlist details[open] > summary { margin-block-end: 16px; }
+.course-waitlist__exports { display: flex; flex-wrap: wrap; gap: 12px; }
+.course-waitlist a { color: var(--theme-text); text-underline-offset: 4px; }
+.course-waitlist__exports a { display: inline-flex; align-items: center; min-height: 44px; }
+.course-waitlist :is(th,td) { padding: 16px 12px; border-block-end: 1px solid var(--theme-elevation-150); vertical-align: top; }
+.course-waitlist th { background: var(--theme-elevation-50); font-weight: 600; white-space: nowrap; }
+.course-waitlist [role=alert],.course-waitlist [role=status] { padding: 12px; background: var(--theme-elevation-100); border-inline-start: 3px solid var(--theme-text); }
+@media (max-width: 600px) { .course-waitlist { padding: 16px; } .course-waitlist__controls > button { inline-size: 100%; } }
