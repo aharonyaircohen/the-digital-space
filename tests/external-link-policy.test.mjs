@@ -54,7 +54,24 @@ test('AST mutation probes catch raw, Next alias, MUI and dynamic/spread bypasses
     '<a href="https://outside.invalid" target="_blank" rel="OPENER noopener noreferrer"/>',
     '<a href="https://gameofcreation.tech/path" target="_blank" rel="noopener noreferrer"/>',
     'const html = `<a href="${dynamic}">x</a>`',
+    'const html = `<a href="/inside" target="_blank">x</a>`',
+    'const html = `<a href="https://outside.invalid" target="_blank" rel="opener noopener noreferrer">x</a>`',
+    'const html = `<a href="https://gameofcreation.tech/path" target="_blank" rel="noopener noreferrer">x</a>`',
+    'import Link from "next/link"; const Route=Link; const x=<Route {...props}/>',
+    'import Link from "next/link"; const First=Link; const Route=First; const x=<Route {...props}/>',
+    'import * as MUI from "@mui/material"; const Route=MUI.Link; const x=<Route {...props}/>',
+    'const x=<DynamicLink {...props}/>',
+
   ]
   for (const source of unsafe) assert.ok(inspectLinks(source).length, source)
   for (const source of ['<a href="/about"/>', 'import {publicLinkProps as policy} from "../site/link-policy"; const x=<a href={href} {...policy(href)}/>','<a href="https://outside.invalid" target="_blank" rel="nofollow noopener noreferrer"/>']) assert.deepEqual(inspectLinks(source),[],source)
+})
+
+test('HTML string guard permits same-tab canonical and local links and secured external links', () => {
+  for (const source of [
+    'const html = `<a href="/inside">x</a>`',
+    'const html = `<a href="https://gameofcreation.tech/path">x</a>`',
+    'const html = `<a href="tel:+123" target="_self">x</a>`',
+    'const html = `<a href="https://outside.invalid" target="_blank" rel="nofollow noopener noreferrer">x</a>`',
+  ]) assert.deepEqual(inspectLinks(source), [], source)
 })

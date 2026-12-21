@@ -1,4 +1,5 @@
 import ts from 'typescript'
+import {isExternalLink, canonicalLinkOrigin} from '../site/link-policy.ts'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {resolve, dirname} from 'node:path'
@@ -16,6 +17,18 @@ export function inspectLinks(source, filename = 'fixture.tsx', allow = exception
     const bindings = node.importClause.namedBindings
     if (bindings && ts.isNamespaceImport(bindings)) imports.set(bindings.name.text, {module: sourceModule, imported: '*'})
     if (bindings && ts.isNamedImports(bindings)) for (const item of bindings.elements) imports.set(item.name.text, {module: sourceModule, imported: item.propertyName?.text || item.name.text})
+  }
+  // Follow const aliases without executing source (including chained/local aliases).
+  const aliases = new Map()
+  const collectAliases = node => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isIdentifier(node.initializer) || ts.isPropertyAccessExpression(node.initializer))) aliases.set(node.name.text, node.initializer.getText(tree))
+    ts.forEachChild(node, collectAliases)
+  }
+  collectAliases(tree)
+  const importedBinding = name => {
+    const seen = new Set()
+    while (aliases.has(name) && !seen.has(name)) {seen.add(name); name = aliases.get(name)}
+    return imports.get(name) || imports.get(name?.split('.')[0])
   }
   // Resolve only literal constants (and literal URL prefixes ending in a path)
   // without executing any source module. This covers existing fixed social URLs.
@@ -64,26 +77,34 @@ export function inspectLinks(source, filename = 'fixture.tsx', allow = exception
   const visit = node => {
     if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isStringLiteral(node)) {
       for (const match of text(node).matchAll(/<a\b[^>]*>/gi)) {
-        const markup = match[0], href = /href=["']([^"']*)["']/.exec(markup)?.[1]
+        const markup = match[0]
+        const attrs = [...markup.matchAll(/\b(href|target|rel)\s*=\s*["']([^"']*)["']/gi)]
+        const get = name => attrs.find(attr => attr[1].toLowerCase() === name)?.[2]
+        const href = get('href'), target = get('target'), rel = (get('rel') || '').toLowerCase().split(/\s+/)
         const key = `${filename}:html:${href}`
-        const local = href && /^(?:\/(?![\/\\])|#|mailto:|tel:)/.test(href) && !href.includes('${')
-        const secure = href && /^https?:\/\//.test(href) && /target=["']_blank["']/.test(markup) && /rel=["'][^"']*\bnoopener\b[^"']*["']/.test(markup) && /rel=["'][^"']*\bnoreferrer\b[^"']*["']/.test(markup)
-        if (!local && !secure && !allow[key]) errors.push({key, line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1})
+        const dynamic = href?.includes('${')
+        const duplicate = new Set(attrs.map(attr => attr[1].toLowerCase())).size !== attrs.length
+        const external = isExternalLink(href, canonicalLinkOrigin)
+        const secure = href !== undefined && !dynamic && !duplicate && !rel.includes('opener') && (external
+          ? target === '_blank' && ['noopener', 'noreferrer'].every(token => rel.includes(token))
+          : target === undefined || target === '_self')
+        if (!secure && !allow[key]) errors.push({key, line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1})
       }
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = text(node.tagName), imported = imports.get(tag) || imports.get(tag.split('.')[0])
+      const tag = text(node.tagName), imported = importedBinding(tag)
       const attrs = node.attributes.properties
       const get = name => attrs.find(a => ts.isJsxAttribute(a) && a.name.getText(tree) === name)
       const href = get('href'), component = get('component')
-      const anchor = tag === 'a' || imported?.module === 'next/link' || imported?.module.startsWith('@mui/material') && (href || attrs.some(ts.isJsxSpreadAttribute) || literal(value(component)) === 'a' || imports.get(text(value(component)))?.module === 'next/link') || literal(value(component)) === 'a'
+      const anchor = tag === 'a' || imported?.module === 'next/link' || imported?.module.startsWith('@mui/material') && (href || attrs.some(ts.isJsxSpreadAttribute) || literal(value(component)) === 'a' || importedBinding(text(value(component)))?.module === 'next/link') || literal(value(component)) === 'a'
       // All href-bearing custom components must also have a reviewed boundary.
       const trusted = imported && /(?:learner-link|back-to|portal-frame|catalog-action|lesson-navigation|not-found-content)$/.test(imported.module)
       if (get('dangerouslySetInnerHTML') && !['script','style'].includes(tag)) {
         const injection = text(value(get('dangerouslySetInnerHTML')))
         if (!(filename === 'site/article-pages.tsx' && injection === '{__html: articleHTML(article.body, assets)}')) errors.push({key: `${filename}:unreviewed HTML injection:${injection}`, line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1})
       }
-      if ((anchor || href && !trusted) && tag !== 'link') {
+      const navigationalSpread = attrs.some(ts.isJsxSpreadAttribute) && /(?:Link|Anchor|Route|Button)$/.test(tag) && !trusted
+      if ((anchor || href && !trusted || navigationalSpread) && tag !== 'link') {
         const expression = value(href), expr = text(expression)
         const key = `${filename}:${tag}:${expr || '<spread>'}`
         const policies = attrs.filter(ts.isJsxSpreadAttribute).filter(a => {

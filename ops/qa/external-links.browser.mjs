@@ -43,11 +43,12 @@ try {
   const errors=[]
   page.on('pageerror',error=>{errors.push(error.message);console.error('BROWSER ERROR',error.message)})
   let count
+  const lightCaptures = new Map()
   for(const width of [390,1280]) for(const dark of [false,true]){
     await page.setViewportSize({width,height:900})
     await page.goto(origin,{waitUntil:'networkidle'})
     await page.waitForFunction(()=>typeof window.changeLink==='function')
-    await page.evaluate(dark=>{document.documentElement.toggleAttribute('data-dark',dark);document.documentElement.style.colorScheme=dark?'dark':'light'},dark)
+    await page.evaluate(dark=>{document.documentElement.toggleAttribute('data-dark',dark);document.documentElement.toggleAttribute('data-light',!dark);document.documentElement.style.colorScheme=dark?'dark':'light'},dark)
     count=await page.locator('a[href]').evaluateAll((anchors,origin)=>{
       for(const a of anchors){
         const u=new URL(a.getAttribute('href'),origin)
@@ -87,10 +88,13 @@ try {
     await page.locator('a[href="/inside"]').first().click()
     await page.waitForURL(origin+'/inside')
     assert.equal(context.pages().length,1)
-    await page.evaluate(dark=>{document.documentElement.toggleAttribute('data-dark',dark);document.documentElement.style.colorScheme=dark?'dark':'light';scrollTo(0,0)},dark)
+    await page.evaluate(dark=>{document.documentElement.toggleAttribute('data-dark',dark);document.documentElement.toggleAttribute('data-light',!dark);document.documentElement.style.colorScheme=dark?'dark':'light';scrollTo(0,0)},dark)
     assert.equal(await page.locator('html').getAttribute('dir'),'rtl')
     assert.equal(await page.locator('html').evaluate(node=>node.hasAttribute('data-dark')),dark)
-    await page.screenshot({path:join(shots,`external-links-${width}-${dark?'dark':'light'}-rtl.png`)})
+    assert.equal(await page.locator('html').evaluate(node=>node.hasAttribute('data-light')),!dark)
+    const capture = await page.screenshot({path:join(shots,`external-links-${width}-${dark?'dark':'light'}-rtl.png`)})
+    if (dark) assert.ok(!capture.equals(lightCaptures.get(width)), 'Theme screenshots must show distinct paint')
+    else lightCaptures.set(width, capture)
     console.log(JSON.stringify({ok:true,width,dark,rtl:true,anchors:count,popupOpener:null,refererAbsent:true,internalSameTab:true,dynamicHydrated:true}))
   }
   assert.deepEqual(errors,[])
