@@ -36,22 +36,42 @@ try {
   await payload.create({collection: 'site-systems', ...options, draft: true, data: {slug: 'fixture-draft', title: privateTitle, article: '# Private fixture', _status: 'draft'}})
   const bytes = await sharp({create: {width: 1200, height: 630, channels: 3, background: '#182b32'}}).jpeg().toBuffer()
   const media = await payload.create({collection: 'site-article-media', ...options, data: {sourceKey: 'public-social-fixture'}, file: {data: bytes, mimetype: 'image/jpeg', name: 'social-fixture.jpg', size: bytes.length}})
-  for (const sourceId of [900001, 900002]) await payload.create({collection: 'site-articles', ...options, data: {sourceId, title: 'Article fixture ' + sourceId, topic: 'מים', publishedAt: '2026-01-01T00:00:00Z', body: '<p>Visible public article content for metadata parity.</p>', _status: 'published', ...(sourceId === 900001 ? {hero: media.id} : {})}})
+  console.log('Owned fixture public media URL:', media.url)
+  for (const sourceId of [900001, 900002,900003]) await payload.create({collection: 'site-articles', ...options, data: {sourceId, title: 'Article fixture ' + sourceId, topic: 'מים', publishedAt: '2026-01-01T00:00:00Z', body: '<p>Visible public article content for metadata parity.</p>', _status: 'published', ...(sourceId === 900001 ? {hero: media.id} : sourceId===900003?{seo:{image:media.url}}:{})}})
   const consent = await payload.create({collection: 'offering-policies', ...options, data: {key: 'social-consent', kind: 'consent', snapshot: {wording: safetyWording, wordingVersion: safetyWordingVersion, marketingWording: marketingOptInWording, marketingWordingVersion: marketingOptInVersion}, approvalReference: 'Owned synthetic fixture, existing approved wording only'}})
   const screening = await payload.create({collection: 'offering-policies', ...options, data: {key: 'social-screening', kind: 'screening', snapshot: {version: 'social-screening', draft: false, intro: 'Synthetic screening fixture', questions: [{id: 'fixture', text: 'Synthetic fixture question'}], stopTitle: 'Synthetic fixture stop', stopBody: 'Synthetic fixture information'}, approvalReference: 'Owned synthetic fixture only; no provider calls'}})
   for (const state of ['open', 'closed', 'interest', 'screening'] as const) await payload.create({collection: 'courses', ...options, data: {slug: 'fixture-' + state, title: 'Course fixture ' + state, format: 'document', state: 'draft', interestFormOpen: state === 'interest', commerce: {priceMinor: 52000, currency: 'ILS', growPageUrl: 'https://pay.grow.link/synthetic', growPageId: 'fixture', registrationMode: state === 'screening' ? 'open' : state}, landing: {enabled: true, published: true, heroTitle: 'Course fixture ' + state, lead: 'Visible course fixture lead', consentRevision: consent.key, ...(state === 'screening' ? {screeningPolicy: screening.key} : {})}}})
   await payload.create({collection: 'courses', ...options, data: {slug: 'fixture-disabled', title: privateTitle, format: 'document', state: 'draft', landing: {enabled: false, published: false}}})
   const learner = {email: 'learner@proof.invalid', password: randomBytes(24).toString('hex')}
-  await payload.create({collection: 'users', ...options, data: {...learner, name: privateTitle, role: 'learner', disabled: false, testUser: true}})
+  const enrolledLearner=await payload.create({collection: 'users', ...options, data: {...learner, name: privateTitle, role: 'learner', disabled: false, testUser: true}})
+  const privateCourse=await payload.create({collection:'courses',...options,data:{slug:'fixture-private-course',title:privateTitle,format:'video',state:'draft'}})
+  const protectedLessons=[]
+  for(const [index,state] of ['released','future','draft'].entries()) {
+    const lesson=await payload.create({collection:'lessons',...options,data:{course:privateCourse.id,title:privateTitle+'-'+state,state:state==='draft'?'draft':'published',position:index+1,youtubeUrl:'https://www.youtube.com/watch?v=PRIVATESAFE',...(state==='future'?{publishAt:'2099-01-01T00:00:00Z'}:{})}})
+    protectedLessons.push({path:`/learn/${privateCourse.id}/${lesson.id}`,status:state==='released'?200:404})
+  }
+  await payload.update({collection:'courses',id:privateCourse.id,...options,data:{state:'published'}})
+  await payload.create({collection:'enrollments',...options,data:{course:privateCourse.id,user:enrolledLearner.id}})
+  await assert.rejects(payload.create({collection:'site-pages',...options,data:{path:'/fixture-broken-image',title:'Invalid asset fixture',_status:'published',seo:{image:'/images/does-not-exist-fixture.jpg'},sections:[{type:'hero',title:'Invalid asset fixture'}]}}))
   // Public marketing is independent from learner publication. Use the same row
   // resolver as publicOffering; keyset pagination never truncates the offerings.
   const offerings = await enumeratePublicOfferings(payload.db.pool)
   const urls = await enumeratePublicURLs(payload, offerings)
+  for (const url of urls) {
+    if (url.path.startsWith('/articles/')) {
+      url.expectedImage=url.path==='/articles/900002'?'/images/social/brand-default.jpg':media.url!
+      url.expectedDescription = 'Visible public article content for metadata parity.'
+      url.expectedPublishedTime = '2026-01-01T00:00:00.000Z'
+    }
+    if (url.path.startsWith('/fixture-') && url.template === '/[...sitePath]') url.expectedDescription = 'Visible legal fixture body for content parity.'
+    if (url.path.startsWith('/systems/fixture-system')) url.expectedDescription = 'Public fixture system description'
+  }
   const unsubscribe = urls.find(url => url.path === '/emails/unsubscribe')!
   unsubscribe.path = new URL(unsubscribeUrl(process.env.SERVER_URL!, process.env.EMAIL_LINK_SECRET!, 1, 1)).pathname + new URL(unsubscribeUrl(process.env.SERVER_URL!, process.env.EMAIL_LINK_SECRET!, 1, 1)).search
   const stop = urls.find(url => url.path === '/courses/masa-banishima/screening/stop')!
   stop.destination = '/courses/masa-banishima'; stop.status = 307
   const denied = ['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture', '/learn/preview', '/learn/preview?step=lesson', '/learn/preview/dmama-haya', '/learn/preview/dmama-haya?step=lesson', '/courses/dmama-haya', '/fixture-draft', '/systems/fixture-draft', '/systems/fixture-archived', '/systems/missing-fixture', '/articles/999999999', '/courses/fixture-disabled'].map(path => ({path, ...(!['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture'].includes(path) ? {status: 404} : {})}))
-  await writeFile(process.env.PUBLIC_SOCIAL_FIXTURES!, JSON.stringify({urls, denied, forbidden: [privateTitle], learner}))
+  denied.push(...protectedLessons.map(entry=>({path:entry.path})))
+  await writeFile(process.env.PUBLIC_SOCIAL_FIXTURES!, JSON.stringify({urls, denied, forbidden: [privateTitle,'PRIVATESAFE'], learner,protectedLessons}))
   console.log('Prepared owned public-social fixture records and exhaustive URL inventory')
 } finally {await payload.destroy()}

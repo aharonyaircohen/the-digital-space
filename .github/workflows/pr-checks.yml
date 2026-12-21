@@ -116,7 +116,13 @@ jobs:
         with:
           node-version: '24.22.3'
       - run: npm ci --include=dev --no-audit --no-fund
+      - name: Install isolated social navigation browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/social-browser" --no-save --no-audit --no-fund playwright@1.65.1
+          node "$RUNNER_TEMP/social-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Route policy and omission mutations
         run: node --test tests/public-route-policy.test.mjs
       - name: Production-rendered metadata with disposable fixtures and no outbound connections
+        env:
+          PUBLIC_SOCIAL_BROWSER_MODULE: ${{ runner.temp }}/social-browser/node_modules/playwright/index.mjs
         run: timeout 720 bash tests/run-public-social.sh

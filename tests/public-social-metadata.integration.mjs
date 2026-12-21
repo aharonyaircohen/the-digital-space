@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {readdir, readFile} from 'node:fs/promises'
+import {readdir, readFile, access} from 'node:fs/promises'
 import {resolve, relative} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
@@ -34,6 +34,7 @@ export function assertRouteCoverage(discovered, policies = publicRoutePolicies, 
   for (const route of discovered) assert.ok(registry.has(route.template), 'Unclassified route: ' + route.template)
   const special = new Set(['/robots.txt', '/sitemap.xml', '/icon.svg'])
   for (const entry of policies) assert.ok(files.has(entry.template) || special.has(entry.template), 'Stale registry policy: ' + entry.template)
+  if (built.length) for (const route of discovered) assert.ok(built.includes(route.template), 'Source route absent from production build: ' + route.template)
   for (const template of built) {
     if (['/_not-found', '/_global-error', '/_error', '/_app', '/_document'].includes(template)) continue
     assert.ok(registry.has(template), 'Unclassified build route: ' + template)
@@ -61,6 +62,9 @@ export function parseSocial(html, headOnly = false) {
   const canonicals = [...scope.querySelectorAll('link[rel="canonical"]')]
   assert.equal(canonicals.length, 1, 'one canonical')
   tags.canonical = canonicals[0].getAttribute('href')
+  tags.imageWidth = document.querySelector('meta[property="og:image:width"]')?.getAttribute('content')
+  tags.imageHeight = document.querySelector('meta[property="og:image:height"]')?.getAttribute('content')
+  tags.publishedTime = document.querySelector('meta[property="article:published_time"]')?.getAttribute('content')
   tags.robots = [...document.querySelectorAll('meta[name="robots"]')].map(m => m.getAttribute('content')).join(',')
   return tags
 }
@@ -71,13 +75,21 @@ export function assertSocial(html, expected, origin, headOnly = false) {
   assert.ok(['website', 'article'].includes(tags['og:type']))
   for (const key of ['title', 'description', 'image']) assert.equal(tags['og:' + key], tags['twitter:' + key], key + ' parity')
   assert.equal(tags.canonical, tags['og:url'])
-  assert.equal(tags.canonical, new URL(expected.path.split('?')[0], origin).href)
+  assert.equal(new URL(tags.canonical).href, new URL(expected.path.split('?')[0], origin).href)
   for (const key of ['og:url', 'og:image']) {
     const url = new URL(tags[key])
     assert.ok(url.protocol === 'https:' || url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
     assert.ok(!url.username && !url.password && !url.hash)
     assert.doesNotMatch(url.search, /token|signature|secret|credential|expires/i)
+    if (url.search) {
+      assert.equal(key, 'og:image', 'canonical has no query state')
+      assert.match(url.pathname, /^\/(?:admin\/)?api\/site-article-media\/file\//)
+      assert.equal(url.search, '?prefix=articles', 'only public article storage prefix is allowed')
+    }
   }
+  assert.match(new URL(tags['og:image']).pathname, /^(?:\/images\/[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif)|\/courses\/masa-banishima\/social-card\.jpg|\/(?:admin\/)?api\/site-article-media\/file\/[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp|gif))$/)
+  if (expected.expectedImage) assert.equal(tags['og:image'],new URL(expected.expectedImage,origin).href,expected.path+': content image parity')
+  if (expected.expectedPublishedTime) assert.equal(tags.publishedTime, expected.expectedPublishedTime)
   for (const value of Object.values(tags)) assert.doesNotMatch(value || '', /undefined|\[object Object\]|<\/?(?:p|script|div)\b|placeholder/i)
   if (expected.expectedDescription) assert.equal(tags['og:description'], expected.expectedDescription, expected.path + ': content description parity')
   if (expected.expectedTitle) assert.ok(tags['og:title'].includes(expected.expectedTitle), expected.path + ': content title parity')
@@ -104,7 +116,7 @@ export async function assertImageBytes(bytes) {
   await sharp(bytes).raw().toBuffer()
   return info
 }
-export async function imageProof(url, origin) {
+export async function imageProof(url, origin, expected = {}) {
   const target = new URL(url)
   // Deterministic fixtures must use owned media. Live CDN availability is a separate read-only gate.
   assert.equal(target.origin, origin, 'Fixture unexpectedly depends on external media: ' + target.hostname)
@@ -114,6 +126,8 @@ export async function imageProof(url, origin) {
   const bytes = Buffer.from(await response.arrayBuffer())
   assert.ok(bytes.length > 100)
   const info = await assertImageBytes(bytes)
+  if (expected.imageWidth) assert.equal(info.width, Number(expected.imageWidth), 'real OG image width')
+  if (expected.imageHeight) assert.equal(info.height, Number(expected.imageHeight), 'real OG image height')
   if (target.pathname === '/images/systems/manual-ro-vortex-hero-v3.jpg') {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), '919650216ee760c86f916f3c5004cc8e8c32d10808650d5860ed4698c2f13f78')
     assert.equal(info.width, 1024); assert.equal(info.height, 1024)
@@ -123,13 +137,42 @@ export async function imageProof(url, origin) {
     assert.deepEqual(bytes, committed, 'served local image equals committed bytes')
   }
 }
+async function browserNavigation(origin, fixture) {
+  let modulePath = process.env.PUBLIC_SOCIAL_BROWSER_MODULE
+  if (!modulePath) {
+    try {await access('/srv/ops/qa/node_modules/playwright/index.mjs'); modulePath = '/srv/ops/qa/node_modules/playwright/index.mjs'} catch { /* CI supplies its isolated browser module explicitly. */ }
+  }
+  if (!modulePath) {
+    console.log('UNVERIFIED browser navigation: set PUBLIC_SOCIAL_BROWSER_MODULE (required in CI)')
+    return
+  }
+  const {chromium} = await import(pathToFileURL(modulePath).href)
+  const browser = await chromium.launch({headless: true,
+    ...(process.env.PUBLIC_SOCIAL_BROWSER_EXECUTABLE ? {executablePath: process.env.PUBLIC_SOCIAL_BROWSER_EXECUTABLE} : modulePath.startsWith('/srv/ops/qa/') ? {executablePath: '/opt/google/chrome/chrome'} : {}),
+    args: ['--disable-dev-shm-usage', '--no-sandbox']})
+  try {
+    const context = await browser.newContext()
+    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    const page = await context.newPage()
+    await page.goto(origin + '/', {waitUntil: 'networkidle'})
+    for (const path of ['/systems', '/articles', '/']) {
+      await page.locator(`a[href="${path}"]`).first().click()
+      await page.waitForURL(origin + path)
+      await page.waitForFunction(url => new URL(document.querySelector('meta[property="og:url"]')?.getAttribute('content') || location.origin).href === url, origin + path)
+      const html = await page.content()
+      assertSocial(html, fixture.urls.find(url => url.path === path) || {path}, origin, true)
+      for (const secret of fixture.forbidden) assert.ok(!html.includes(secret), 'client navigation cache leak')
+    }
+    console.log('PASS fresh-browser cross-route social tag navigation')
+  } finally {await browser.close()}
+}
 export async function runIntegration() {
   const root = process.env.PROOF_BASE_URL
   assert.ok(root && new URL(root).hostname === '127.0.0.1', 'owned loopback server required')
   const origin = new URL(root).origin
   const fixture = JSON.parse(await readFile(process.env.PUBLIC_SOCIAL_FIXTURES, 'utf8'))
   assertRouteCoverage(await discoverRoutes(), publicRoutePolicies, await buildRoutes(process.env.PAYLOAD_PROOF_DIST || '.next'))
-  const seen = new Set(), images = new Set()
+  const seen = new Set(), images = new Map()
   for (const expected of fixture.urls) {
     seen.add(expected.template)
     for (const agent of ['Mozilla/5.0', 'Twitterbot/1.0']) {
@@ -141,8 +184,10 @@ export async function runIntegration() {
       } else {
         assert.equal(response.status, 200, expected.path)
         assert.match(response.headers.get('content-type') || '', /text\/html/)
-        const tags = assertSocial(html, expected, origin, agent.startsWith('Twitterbot'))
-        images.add(tags['og:image'])
+        let tags
+        try {tags = assertSocial(html, expected, origin, agent.startsWith('Twitterbot'))}
+        catch (error) {throw new Error(expected.path + ' [' + agent + ']: ' + error.message, {cause: error})}
+        images.set(tags['og:image'], tags)
       }
       for (const secret of fixture.forbidden) assert.ok(!html.includes(secret), expected.path + ': private fixture leaked')
     }
@@ -154,6 +199,17 @@ export async function runIntegration() {
     if (expected.status) assert.equal(response.status, expected.status, expected.path)
     else assertExcludedResponse(routePolicyFor(expected.path), response.status, response.headers.get('content-type') || '')
     for (const secret of fixture.forbidden) assert.ok(!html.includes(secret), expected.path + ': private fixture leaked')
+    if (response.status >= 300 && response.status < 400) {
+      const target = new URL(response.headers.get('location'), origin)
+      assert.equal(target.origin, origin, 'protected redirect stays on owned origin')
+      assert.equal(target.pathname, '/login', 'anonymous learner redirects to login')
+    }
+    if (response.status === 404 && (response.headers.get('content-type') || '').includes('text/html')) {
+      const window = new Window()
+      const document = new window.DOMParser().parseFromString(html, 'text/html')
+      const robots = [...document.querySelectorAll('meta[name="robots"]')].map(meta => meta.getAttribute('content')).join(',')
+      assert.match(robots, /noindex/, expected.path + ': not-found must remain noindex')
+    }
     if (response.status === 200) assert.fail('denied fixture returned anonymous 200: ' + expected.path)
   }
   for (const expected of publicRoutePolicies.filter(p => p.kind === 'redirect')) {
@@ -167,7 +223,7 @@ export async function runIntegration() {
     assertExcludedResponse(entry, response.status, response.headers.get('content-type') || '')
     await response.arrayBuffer()
   }
-  for (const url of images) await imageProof(url, origin)
+  for (const [url, tags] of images) await imageProof(url, origin, tags)
   // A signed-in fixture request followed by a fresh anonymous public request must not poison metadata.
   if (fixture.learner) {
     const login = await boundedFetch(root + '/admin/api/users/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(fixture.learner)})
@@ -176,11 +232,21 @@ export async function runIntegration() {
     const privateResponse = await boundedFetch(root + '/account', {headers: {cookie: 'payload-token=' + token}})
     assert.equal(privateResponse.status, 200)
     await privateResponse.text()
+    for(const entry of fixture.protectedLessons || []) {
+      const response=await boundedFetch(root+entry.path,{headers:{cookie:'payload-token='+token}})
+      assert.equal(response.status,entry.status,entry.path+': authenticated lesson lifecycle')
+      const protectedHTML=await response.text()
+      if(entry.status===200) {
+        const tags=parseSocial(protectedHTML)
+        for(const secret of fixture.forbidden)for(const value of Object.values(tags))assert.ok(!String(value).includes(secret),'private metadata leak')
+      } else for(const secret of fixture.forbidden)assert.ok(!protectedHTML.includes(secret),'unreleased lesson leak')
+    }
     const publicResponse = await boundedFetch(root + '/')
     const html = await publicResponse.text()
     assertSocial(html, {path: '/'}, origin)
     for (const secret of fixture.forbidden) assert.ok(!html.includes(secret), 'request cache leak')
   }
+  await browserNavigation(origin, fixture)
   console.log(`PASS production public social metadata: ${fixture.urls.length} URLs, two user agents, ${images.size} decoded images, all policies and build manifests`)
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await runIntegration()

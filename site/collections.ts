@@ -1,4 +1,4 @@
-import {validatePublishedSocial} from './social-publish.ts'
+import {validatePublishedSocialAssets} from './social-publish.ts'
 import {hasForbiddenSystemCopy} from './manual-copy.ts'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent, publishedContent} from '../cms/lifecycle.ts'
@@ -24,9 +24,9 @@ const copyHook: NonNullable<CollectionConfig['hooks']> = {
 export const SitePages: CollectionConfig = {
   slug: 'site-pages', labels: {singular: 'עמוד אתר', plural: 'עמודי האתר'},
   admin: {useAsTitle: 'title', defaultColumns: ['title', 'path', '_status', 'updatedAt']},
-  versions: {drafts: true, maxPerDoc: 30}, access, hooks: {...copyHook, beforeChange: [({data, originalDoc}) => {
+  versions: {drafts: true, maxPerDoc: 30}, access, hooks: {...copyHook, beforeChange: [({data, originalDoc,req}) => {
     if (originalDoc?.path && data.path && data.path !== originalDoc.path) throw new APIError('Permanent paths cannot be changed; add an explicit redirect first.', 400)
-    return validatePublishedSocial('page', data, originalDoc)
+    return validatePublishedSocialAssets('page', data, originalDoc,req.payload)
   }]},
   fields: [
     text('title', true), {name: 'path', type: 'text', required: true, unique: true, validate: validPagePath}, seo,
@@ -66,7 +66,7 @@ export const SiteSystems: CollectionConfig = {
   hooks: {beforeValidate: [({data, originalDoc}) => {
     if (hasForbiddenSystemCopy(data, originalDoc?.slug)) throw new APIError('Content contains a restricted expression.', 400)
     return data
-  }], beforeChange:[({data,originalDoc}) => validatePublishedSocial('system',data,originalDoc)]},
+  }], beforeChange:[({data,originalDoc,req}) => validatePublishedSocialAssets('system',data,originalDoc,req.payload)]},
   fields: [text('title', true), {name: 'slug', type: 'text', required: true, unique: true,
     validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : 'Use a Latin slug.'},
     {name: 'description', type: 'textarea'}, {name: 'article', type: 'textarea', validate: validManualArticle}, image, text('imageAlt'), link('href'), seo,

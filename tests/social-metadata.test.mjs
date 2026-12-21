@@ -28,11 +28,11 @@ test('brand fallback is unique and actual versioned photo matches supplied bytes
  assert.equal(createHash('sha256').update(bytes).digest('hex'),'919650216ee760c86f916f3c5004cc8e8c32d10808650d5860ed4698c2f13f78')
 })
 test('configured images never silently hide behind fallback',()=>{
- for(const image of ['//evil.test/p.jpg','https://evil.test/p.jpg','/images/../p.jpg','/images/%2e%2e/p.jpg','/api/media/file/private.jpg','data:image/png;base64,AA','https://images.unsplash.com/p.jpg?token=x','https://a:b@images.unsplash.com/p.jpg','/images/a.jpg?token=x']) {
+ for(const image of ['//evil.test/p.jpg','https://evil.test/p.jpg','/images/../p.jpg','/images/%2e%2e/p.jpg','/api/media/file/private.jpg','data:image/png;base64,AA','https://images.unsplash.com/p.jpg?token=x','https://a:b@images.unsplash.com/p.jpg','/images/a.jpg?token=x','/admin/api/site-article-media/file/photo.jpg?prefix=private','/admin/api/site-article-media/file/photo.jpg?prefix=articles&token=x']) {
   assert.equal(safePublicImage(image),false,image)
   assert.throws(()=>metadataForContent({...base,seo:{image}}),/Invalid configured/,image)
  }
- for(const image of ['/images/systems/manual-ro-vortex-hero-v3.jpg','https://images.unsplash.com/photo-1?auto=format&w=1200','/admin/api/site-article-media/file/photo.jpg']) assert.equal(safePublicImage(image),true,image)
+ for(const image of ['/images/systems/manual-ro-vortex-hero-v3.jpg','https://images.unsplash.com/photo-1?auto=format&w=1200','/admin/api/site-article-media/file/photo.jpg','/admin/api/site-article-media/file/photo.jpg?prefix=articles']) assert.equal(safePublicImage(image),true,image)
 })
 test('SEO image wins actual hero; description graphemes and markup normalize',()=>{
  const m=metadataForContent({...base,seo:{image:'https://images.pexels.com/photos/1/photo.jpeg'},image:{url:'/images/hero.jpg'},description:'מים '.repeat(100)})
@@ -79,4 +79,10 @@ test('visible body extraction excludes heading, navigation, scripts and image cr
  assert.equal(socialBodyText('# Document title\n\nVisible first paragraph.\n\nLater credit.'),'Visible first paragraph.')
  assert.equal(socialBodyText('<nav>Menu</nav><h1>Title</h1><p>Visible &amp; public.</p><figcaption>Credit</figcaption><script>secret</script>'),'Visible & public.')
  assert.equal(socialText('<p>one</p><p>two</p>'),'one two')
+})
+
+test('staging QA rejects other origins before making a request',async()=>{
+ const {spawnSync}=await import('node:child_process')
+ const result=spawnSync(process.execPath,['ops/qa/social-metadata.cjs'],{encoding:'utf8',env:{...process.env,SOCIAL_METADATA_REPO:process.cwd(),SOCIAL_METADATA_BASE_URL:'https://example.invalid'},timeout:10000})
+ assert.notEqual(result.status,0);assert.match(result.stderr,/approved staging origin only/)
 })

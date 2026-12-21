@@ -62,8 +62,8 @@ export async function allVisibleDocuments(payload: Pick<Payload, 'find'>, collec
   return docs
 }
 
-export type PublicOfferingFixture = {slug: string; interest?: boolean; screening?: boolean; consentRedirect?: boolean; title?: string; description?: string}
-export type PublicURL = {path: string; template: string; expectedTitle?: string; expectedDescription?: string; noindex?: boolean; destination?: string; status?: number}
+export type PublicOfferingFixture = {slug: string; interest?: boolean; screening?: boolean; consentRedirect?: boolean; title?: string; description?: string; landing?: boolean}
+export type PublicURL = {path: string; template: string; expectedTitle?: string; expectedDescription?: string; expectedPublishedTime?: string; expectedImage?: string; noindex?: boolean; destination?: string; status?: number}
 /** Offerings use their public marketing owner, not learner Courses access. The
  * caller supplies a fully paginated public projection; never use an admin probe. */
 export async function enumeratePublicURLs(payload: Pick<Payload, 'find'>, offerings: readonly PublicOfferingFixture[] = []): Promise<PublicURL[]> {
@@ -82,19 +82,21 @@ export async function enumeratePublicURLs(payload: Pick<Payload, 'find'>, offeri
       add(path, routePolicyFor(path)?.template === '/[...sitePath]' ? String((page.seo as {title?: string})?.title || page.title) : undefined)
     }
   }
-  for (const article of records[1]) add('/articles/' + article.sourceId, String((article.seo as {title?: string; description?: string})?.title || article.title))
-  for (const system of records[2]) if (contentIsVisible(siteSystemContent, system, new Date(), systemViewer) && typeof system.article === 'string' && system.article.trim()) add('/systems/' + system.slug, String((system.seo as {title?: string; description?: string})?.title || system.title))
+  for (const article of records[1]) add('/articles/' + article.sourceId, String((article.seo as {title?: string; description?: string; landing?: boolean})?.title || article.title))
+  for (const system of records[2]) if (contentIsVisible(siteSystemContent, system, new Date(), systemViewer) && typeof system.article === 'string' && system.article.trim()) add('/systems/' + system.slug, String((system.seo as {title?: string; description?: string; landing?: boolean})?.title || system.title))
   // Dedicated Masa HTML is available independently of a journey record.
   for (const suffix of ['/screening', '/screening/stop']) add('/courses/masa-banishima' + suffix)
   for (const offering of offerings) {
     const base = '/courses/' + encodeURIComponent(offering.slug)
-    if (routePolicyFor(base)?.template !== '/courses/[slug]') continue
-    add(base, offering.title)
-    if (urls.has(base)) urls.get(base)!.expectedDescription = offering.description
+    if (offering.interest) add(base + '/interest', offering.title)
+    if (offering.landing === false) continue
+    if (routePolicyFor(base)?.template === '/courses/[slug]') {
+      add(base, offering.title)
+      if (urls.has(base)) urls.get(base)!.expectedDescription = offering.description
+    }
     add(base + '/welcome')
     if (offering.consentRedirect) urls.set(base + '/consent', {path: base + '/consent', template: '/courses/[slug]/consent', destination: base + '/screening', status: 307})
     else add(base + '/consent')
-    if (offering.interest) add(base + '/interest', offering.title)
     if (offering.screening) {add(base + '/screening'); add(base + '/screening/stop')}
   }
   return [...urls.values()].sort((a, b) => a.path.localeCompare(b.path))
@@ -112,18 +114,19 @@ export async function enumeratePublicOfferings(db: {query(text: string, values: 
       commerce_reconciled,commerce_opens_at,commerce_closes_at,landing_enabled,landing_published,
       landing_consent_revision,landing_screening_policy,landing_seo_title,landing_seo_description,landing_lead,
       schedule_dates_announced,schedule_starts_at,schedule_ends_at,schedule_intro_evening_at,schedule_intro_evening_cutoff,schedule_time_zone
-      FROM courses WHERE id > $1 AND archived_at IS NULL AND landing_enabled=true AND landing_published=true ORDER BY id LIMIT 100`, [after])
+      FROM courses WHERE id > $1 AND archived_at IS NULL AND ((landing_enabled=true AND landing_published=true) OR (interest_form_open=true AND registration_paused IS DISTINCT FROM true)) ORDER BY id LIMIT 100`, [after])
     if (!rows.length) break
     for (const row of rows) {
       const course = offeringFromRow(row), resolved = resolveCourseOffering(course, new Date(), {forceClosed: process.env.OFFERING_CHECKOUT_CLOSED === 'true'})
       if (!course.slug) continue
       offerings.push({slug: course.slug, title: course.landing.seoTitle || course.title,
         description: course.landing.seoDescription || course.landing.lead,
-        interest: resolved.state === 'interest', screening: !!course.landing.screeningPolicy,
+        landing: course.landing.enabled === true && course.landing.published === true,
+        interest: course.interestFormOpen === true && !course.registrationPaused && (!course.commerce?.reconciled || resolved.state === 'interest'), screening: !!course.landing.screeningPolicy,
         consentRedirect: resolved.state === 'open' && !!course.landing.screeningPolicy})
     }
     const next = Number(rows.at(-1)!.id)
-    if (next <= after) throw new Error('Non-advancing public offering pagination')
+    if (!Number.isSafeInteger(next) || next <= after) throw new Error('Non-advancing public offering pagination')
     after = next
   }
   return offerings

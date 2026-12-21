@@ -66,3 +66,24 @@ test('broken image bytes fail decoding and public offering keyset pagination adv
   }})
   assert.deepEqual(pages, [0, 101, 202]); assert.deepEqual(values.map(v => v.slug), ['fixture-first', 'fixture-last'])
 })
+
+test('legacy interest-only marketing does not require public learner course or landing', async () => {
+  const offerings = await enumeratePublicOfferings({query: async (_sql, [after]) => ({rows: after ? [] : [{id: 1, title: 'Interest only', slug: 'interest-only', interest_form_open: true, commerce_reconciled: false, landing_enabled: false, landing_published: false}]})})
+  assert.equal(offerings[0].landing, false); assert.equal(offerings[0].interest, true)
+  const urls = await enumeratePublicURLs({find: async () => ({docs: [], hasNextPage: false})}, offerings)
+  assert.ok(urls.some(p => p.path === '/courses/interest-only/interest'))
+  assert.ok(!urls.some(p => p.path === '/courses/interest-only'))
+})
+
+test('root canonical serialization treats origin and trailing slash identically', () => {
+  const root = html({...fields, 'og:url': origin}).replace(`href="${origin}/legal"`, `href="${origin}"`)
+  assertSocial(root, {path: '/', expectedTitle: 'Fixture'}, origin)
+})
+
+
+test('valid fallback cannot replace a configured article hero or its public description',()=>{
+ const article={...fields,'og:url':origin+'/articles/17','og:type':'article'}
+ const rendered=html(article).replace('href="'+origin+'/legal"','href="'+origin+'/articles/17"')
+ assert.throws(()=>assertSocial(rendered,{path:'/articles/17',expectedImage:'/images/actual-hero.jpg'},origin),/content image parity/)
+ assert.throws(()=>assertSocial(rendered,{path:'/articles/17',expectedDescription:'Actual public body'},origin),/content description parity/)
+})

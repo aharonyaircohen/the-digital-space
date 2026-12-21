@@ -29,7 +29,7 @@ cleanup() {
   fi
   wait "$pg_pid" 2>/dev/null || true
 }
-trap 'rc=$?; if ((rc)); then tail -70 "$scratch/build.log" "$scratch/next.log" "$scratch/seed.log" 2>/dev/null || true; fi; cleanup' EXIT
+trap 'rc=$?; if ((rc)); then tail -n 70 "$scratch/build.log" "$scratch/next.log" "$scratch/seed.log" 2>/dev/null || true; fi; cleanup' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 for i in {1..35}; do
@@ -49,7 +49,11 @@ export PAYLOAD_PROOF_DIST="${PUBLIC_SOCIAL_DIST:-.next}"
 # Block all provider/network calls in seeding, build and HTTP server, including child processes.
 export NODE_OPTIONS="${NODE_OPTIONS:-} --require=$PWD/.github/scripts/ci-loopback.cjs"
 NODE_ENV=development node node_modules/payload/bin.js run tests/public-social-fixtures.ts > "$scratch/seed.log" 2>&1
-NODE_ENV=production node node_modules/next/dist/bin/next build --webpack > "$scratch/build.log" 2>&1
+if [[ "${PUBLIC_SOCIAL_REUSE_BUILD:-}" == 1 ]]; then
+  test -s "$PAYLOAD_PROOF_DIST/BUILD_ID"
+else
+  NODE_ENV=production node node_modules/next/dist/bin/next build --webpack > "$scratch/build.log" 2>&1
+fi
 NODE_ENV=production node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$app_port" > "$scratch/next.log" 2>&1 &
 app_pid=$!
 for i in {1..60}; do
