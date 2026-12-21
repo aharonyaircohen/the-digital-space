@@ -103,6 +103,17 @@ async function main(){
         assert.equal(resolvedTheme,theme,'explicit theme resolved')
         assert.equal(await page.locator('.system-detail h1').count(),1)
         assert.equal(await page.locator('.system-component').count(),7)
+        const callout=page.getByRole('complementary',{name:'חשוב לפני שמשנים רכיבים'})
+        assert.equal(await callout.count(),1)
+        assert.equal(await callout.locator('h2').textContent(),'חשוב לפני שמשנים רכיבים')
+        assert.equal(await callout.locator('p').textContent(),'הרכיבים במערכת ההדגמה הזו לא נבחרו במקרה - הם נמדדו והותאמו לעבוד יחד כמכלול מאוזן, מתוך מאמץ לבחור בכל פרמטר את הרכיב האיכותי והמתאים ביותר. החלפה של רכיב בודד (כמו משאבה, ממברנה, וסת או מחבר) עלולה להפר את האיזון הזה ולפגוע בזרימה, בלחץ, בנוחות בעבודה או בתוצאה הסופית.')
+        assert.equal(await callout.evaluate(el=>getComputedStyle(el).direction),'rtl')
+        assert.equal(await callout.evaluate(el=>el.nextElementSibling?.tagName==='H2'&&el.nextElementSibling?.nextElementSibling?.classList.contains('system-grid')),true,'directly before components heading and list')
+        const calloutBox=await callout.boundingBox()
+        const componentsBox=await page.locator('.system-grid').boundingBox()
+        assert.ok(calloutBox.y+calloutBox.height<=componentsBox.y,'callout precedes components visually')
+        assert.doesNotMatch(await callout.textContent(),/[\u2010-\u2015\u2212]/u)
+
         assert.equal(await page.locator('.system-badges .system-type').count(),2)
         for(const area of ['.system-hero','.system-note']) assert.equal(await page.locator(`${area} p[data-demo-disclaimer]`).textContent(),'כהדגמה של רעיון ולא כמוצר מאושר')
         assert.deepEqual(await page.locator('.system-media svg').evaluateAll(nodes=>nodes.map(n=>n.dataset.componentIcon)),['vessel','stirrer','tubing','generator','diffuser','gasket','charging'])
@@ -156,7 +167,7 @@ async function main(){
         assert.equal(await page.locator('.system-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?2:1)
         const text=await page.locator('.system-detail').evaluate(el=>{
           const clone=el.cloneNode(true)
-          clone.querySelectorAll('[data-derived-summary],[data-derived-media],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
+          clone.querySelectorAll('[data-derived-summary],[data-derived-media],[data-component-callout],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
           return clone.textContent
         })
         assert.equal(text,expectedText(article),'exact complete source prose once, excluding derived summary')
@@ -181,7 +192,7 @@ async function main(){
           const box=await target.boundingBox(); assert.ok(box.width>=44&&box.height>=44,'44px component target')
         }
         assert.deepEqual(errors,[],'no console/hydration errors')
-        if(shots && [390,1280].includes(width)) {fs.mkdirSync(shots,{recursive:true});const {bytes}=await captureMaskedScreenshot(page,{fullPage:true});fs.writeFileSync(path.join(shots,`system-detail-${width}-${theme}.png`),bytes)}
+        if(shots && [390,1280].includes(width)) {fs.mkdirSync(shots,{recursive:true});await callout.scrollIntoViewIfNeeded();const {bytes:detailBytes}=await captureMaskedScreenshot(page);fs.writeFileSync(path.join(shots,`component-callout-${width}-${theme}.png`),detailBytes);const {bytes}=await captureMaskedScreenshot(page,{fullPage:true});fs.writeFileSync(path.join(shots,`system-detail-${width}-${theme}.png`),bytes)}
         const contrastFailures=await page.locator('.system-detail').evaluate(article=>{
           const lum=value=>{const c=value.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return c[0]*.2126+c[1]*.7152+c[2]*.0722}
           const failures=[]
@@ -213,7 +224,7 @@ async function main(){
         if(['valid-image','broken-image','generic'].includes(mode)) assert.equal(await page.locator('[data-demo-disclaimer]').count(),0)
         if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7);assert.equal(await page.locator('.system-media svg').first().getAttribute('data-component-icon'),'vessel')}
         if(mode.includes('storage')){const box=page.locator('.system-check input').first();assert.equal(await box.isChecked(),false);await box.check();assert.equal(await box.isChecked(),true)}
-        if(mode==='generic'){assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
+        if(mode==='generic'){assert.equal(await page.locator('[data-component-callout]').count(),0);assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
         if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),12)}
         await geometry(page,390);assert.deepEqual(errors,[])
         results.cells.push({mode,passed:true});await context.close()
@@ -226,6 +237,7 @@ async function main(){
       for(const path of ['other-system','revision-fixture']) {
         await scopePage.goto(`${base}/systems/${path}`,{waitUntil:'networkidle'})
         assert.equal(await scopePage.locator('.system-check input').first().isChecked(),false,'state isolated by slug and revision')
+        assert.equal(await scopePage.locator('[data-component-callout]').count(),path==='revision-fixture'?1:0,'callout scoped to demo slug')
       }
       await scopePage.goto(`${base}/systems/manual-ro-vortex`,{waitUntil:'networkidle'})
       assert.equal(await scopePage.locator('.system-check input').first().isChecked(),true)
