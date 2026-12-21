@@ -6,11 +6,11 @@ import Typography from '@mui/material/Typography'
 
 export { BackTo } from './back-to'
 
-export async function PortalFrame({ children, wide = false, centered = false }: {
-  children: ReactNode; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseLabel?: string; centered?: boolean; visibilityViewer?: Viewer
+export async function PortalFrame({ children, wide = false, variant, centered = false }: {
+  children: ReactNode; variant?: 'system-detail'; signedIn?: boolean; wide?: boolean; publicPreview?: boolean; courseLabel?: string; centered?: boolean; visibilityViewer?: Viewer
 }) {
   return <>
-    <Container component="main" id="learner-main" tabIndex={-1} maxWidth={wide ? 'lg' : 'md'} sx={{
+    <Container component="main" id="learner-main" tabIndex={-1} maxWidth={wide || variant === 'system-detail' ? 'lg' : 'md'} sx={{
       py: { xs: 2.25, sm: 4 },
       ...(centered ? {
         minHeight: 'calc(100svh - var(--header-h) - 10rem)',

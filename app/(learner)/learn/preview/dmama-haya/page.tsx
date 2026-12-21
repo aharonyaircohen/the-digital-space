@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
@@ -32,3 +33,5 @@ export default async function PrivatePreviewOverview({ searchParams }: { searchP
     </Stack>
   </Box>
 }
+
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
+import {hasForbiddenSystemCopy} from '../site/manual-copy.ts'
 import {hasForbiddenCopy, forbiddenWords} from '../site/validation.ts'
 import {legacyJourneyDestination} from '../site/legacy.ts'
 import {boundedSiteForm, siteRequestOrigin} from '../site/form.ts'
@@ -8,7 +9,8 @@ import {submitSiteInterest} from '../site/interest.ts'
 import {SitePages} from '../site/collections.ts'
 
 test('single seed contains complete editable copy and exact approved results', () => {
-  assert.equal(hasForbiddenCopy([homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds]), false)
+  assert.equal(hasForbiddenCopy([homeSeed, waterSeed, catalogSeed, menuSeeds]), false)
+  assert.ok(systemSeeds.every(system => !hasForbiddenSystemCopy(system)))
   for (const word of forbiddenWords) assert.equal(hasForbiddenCopy({...homeSeed, title: word}), true)
   assert.equal(homeSeed.sections.length, 8)
   assert.equal(homeSeed.sections.find(s => s.type === 'faq').entries.length, 6)
@@ -28,10 +30,10 @@ test('legacy root fragments preserve journey and tracking; home anchors stay hom
   assert.equal(legacyJourneyDestination('#unknown'), null)
 })
 
-test('page paths remain permanent after creation', () => {
+test('page paths remain permanent after creation', async () => {
   const hook = SitePages.hooks.beforeChange[0]
   assert.throws(() => hook({data: {path:'/new'}, originalDoc:{path:'/old'}}), /Permanent/)
-  assert.deepEqual(hook({data:{title:'New title'},originalDoc:{path:'/old'}}), {title:'New title'})
+  assert.deepEqual(await hook({data:{title:'New title'},originalDoc:{path:'/old'},req:{payload:{}}}), {title:'New title'})
 })
 
 test('signup request refuses foreign origins, oversized chunked bodies, malformed forms', async () => {

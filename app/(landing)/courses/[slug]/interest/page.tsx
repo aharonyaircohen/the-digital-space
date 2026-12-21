@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 /* eslint-disable @next/next/no-img-element */
 import type {Metadata} from 'next'
 import {notFound} from 'next/navigation'
@@ -23,7 +24,7 @@ export async function generateMetadata({params}: {params: Promise<{slug: string}
   const course = await loadInterestCourse(slug)
   const robots = {index: false, follow: false}
   // The title is the course's own title; the flag-off and missing cases still 404 in the page.
-  return course ? {title: course.title, robots} : {robots}
+  return metadataForContent({path: `/courses/${encodeURIComponent(slug)}/interest`, title: course?.title || interestCopy.title, description: interestCopy.lead, robots})
 }
 
 export default async function InterestPage({params, searchParams}: {

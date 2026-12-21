@@ -55,6 +55,18 @@ execFileSync('npm', ['exec', '--', 'payload', 'run', 'tests/site-foundation-db.t
 for (const data of [buildSiteHome(homeSeed, catalogSeed), homeSeed, waterSeed, catalogSeed, buildSystemsPage(homeSeed, catalogSeed, systemSeeds[0].title)]) await make('/api/site-pages', data)
 for (const data of menuSeeds) await make('/api/site-menus', data)
 for (const data of systemSeeds) await make('/api/site-systems', data)
+// Existing CMS records may still contain internal README prose. Exercise the real
+// public route with that stored body, then restore this runner's owned fixture.
+const demoRecord = (await read('/api/site-systems?where[slug][equals]=manual-ro-vortex', {token:admin}, 200)).docs[0]
+assert.ok(demoRecord)
+await read('/api/site-systems/' + demoRecord.id, {method:'PATCH', token:admin, json:{article:'# Old manual\n\nBuilding-yama-v1.0. קובצי המקור נשמרים מקומית.'}}, 200)
+const staleDemoResponse = await fetch(root + '/systems/manual-ro-vortex')
+assert.equal(staleDemoResponse.status,200)
+const staleDemoHTML = await staleDemoResponse.text()
+assert.ok(staleDemoHTML.includes('העשרה במימן'))
+assert.doesNotMatch(staleDemoHTML,/Building-yama|קובצי המקור|נשמרים מקומית/)
+await read('/api/site-systems/' + demoRecord.id, {method:'PATCH', token:admin, json:{article:systemSeeds.find(system=>system.slug==='manual-ro-vortex').article}}, 200)
+
 const learnerUser = (await make('/api/users', {email: learnerEmail, name: 'Smoke learner', password: learnerPassword, role: 'learner'})).doc
 const learner = (await read('/api/users/login', {method: 'POST',
   json: {email: learnerEmail, password: learnerPassword}}, 200)).token
@@ -249,7 +261,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 // The portal home now serves public navigation instead of redirecting guests.
 for (const [path, title] of [
   ['/', homeCopy.hero.title], ['/about', aboutCopy.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
-  ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית וּוורטקס מגנטי'],
+  ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית, ורטקס מגנטי והעשרה במימן'],
 ]) {
   const response = await fetch(root + path, { redirect: 'manual' })
   assert.equal(response.status, 200, path + ' serves a public page')
@@ -282,6 +294,18 @@ for (const [path, title] of [
   if (path === '/systems/manual-ro-vortex') {
     const canonicals = [...html.matchAll(/<link\b(?=[^>]*\brel="canonical")[^>]*>/g)]
     assert.equal(canonicals.length, 1, 'manual has exactly one canonical')
+    for (const heading of ['עיקרון המימן', 'חיבור המימן', 'מדידות', 'בטיחות', 'סרטוני הדגמה']) {
+      assert.ok(html.includes(heading), 'manual hydrogen section ' + heading)
+    }
+    assert.ok(html.includes('BWT Solo Max'))
+    assert.doesNotMatch(html, /BWT Solo Max Balance|bwt-solo-max-balance/)
+    assert.ok(html.includes('/images/systems/manual-ro-vortex-hero-v3.jpg'))
+    assert.ok(html.includes('<bdi dir="ltr">ORP</bdi>'),'manual isolates ORP left-to-right')
+    assert.doesNotMatch(html,/L5xYIPsKDGw|cb5HRGZWSJM|ZKe_Eb0SidI/)
+    for (const id of ['Uey2f7YgNug', 'vUYeawp1gf8', 'y8I_OCgiWgg']) {
+      assert.ok(html.includes('https://www.youtube-nocookie.com/embed/' + id), 'approved demo video ' + id)
+    }
+
     assert.ok(canonicals[0][0].includes('href="' + new URL(path, process.env.SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || 'https://gameofcreation.tech').href + '"'), 'manual canonical uses the configured origin')
   }
 }

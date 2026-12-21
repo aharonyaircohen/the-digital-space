@@ -147,6 +147,7 @@ async function loadInterestPage() {
     ['../../../../../landing/interest', new URL('../landing/interest.ts', import.meta.url).href],
     ['../../../../../landing/interest-parse', new URL('../landing/interest-parse.ts', import.meta.url).href],
     ['../../../../../landing/marketing-opt-in', new URL('../landing/marketing-opt-in.ts', import.meta.url).href],
+    ['../../../../../site/seo', new URL('../site/seo.ts', import.meta.url).href],
     ['../../../../../landing/site', new URL('../landing/site.ts', import.meta.url).href],
   ]) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
@@ -476,7 +477,11 @@ test('the interest page metadata is noindex and nofollow when the flag is off', 
   payload.state.docs = [{id: 3, interestFormOpen: false, slug: 'water', title: 'Water'}]
   const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
   assert.deepEqual(metadata.robots, {index: false, follow: false})
-  assert.equal(metadata.title, undefined)
+  assert.deepEqual(metadata.title, {absolute: interestCopy.title})
+  assert.equal(metadata.openGraph.title, interestCopy.title)
+  assert.equal(metadata.twitter.title, interestCopy.title)
+  assert.notEqual(metadata.openGraph.title, 'Water')
+  await assert.rejects(() => page.default({params: Promise.resolve({slug: 'water'}), searchParams: Promise.resolve({})}), /NEXT_NOT_FOUND/)
 })
 
 test('the interest page metadata title is exactly the course title and stays noindex and nofollow', async () => {
@@ -484,8 +489,11 @@ test('the interest page metadata title is exactly the course title and stays noi
   const course = {id: 3, interestFormOpen: true, slug: 'water', title: 'Water'}
   payload.state.docs = [course]
   const metadata = await page.generateMetadata({params: Promise.resolve({slug: 'water'})})
-  assert.ok(typeof metadata.title === 'string' && metadata.title.length > 0)
-  assert.equal(metadata.title, course.title)
+  assert.deepEqual(metadata.title, {absolute: course.title})
+  assert.equal(metadata.openGraph.title, course.title)
+  assert.equal(metadata.twitter.title, course.title)
+  assert.ok(metadata.description)
+  assert.equal(new URL(metadata.alternates.canonical).pathname, '/courses/water/interest')
   assert.deepEqual(metadata.robots, {index: false, follow: false})
 })
 

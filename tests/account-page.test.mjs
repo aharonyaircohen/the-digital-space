@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import ts from 'typescript'
+import * as seo from '../site/seo.ts'
 import { accountCopy, accountNavLabel, accountPageHref } from '../app/(learner)/_components/account-copy.ts'
 import { isCurrentAccount } from '../app/(learner)/_components/learner-nav-identity.ts'
 
@@ -10,7 +12,15 @@ test('the /account page renders the learner account from the shared loaders', ()
   const page = source('app/(learner)/account/page.tsx')
   // Route and metadata
   assert.match(page, /export const dynamic = 'force-dynamic'/)
-  assert.match(page, /export const metadata: Metadata = \{ title: accountCopy\.pageTitle \}/)
+  assert.match(page, /export const metadata: Metadata = metadataForContent\(/)
+  assert.match(page, /import \{metadataForContent\} from '\.\.\/\.\.\/\.\.\/site\/seo'/)
+  const output = ts.transpileModule(page, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
+  const mod = {exports: {}}
+  new Function('require', 'module', 'exports', output)(name => name === '../../../site/seo' ? seo : name === '../_components/account-copy' ? {accountCopy} : {}, mod, mod.exports)
+  assert.deepEqual(mod.exports.metadata.title, {absolute: accountCopy.pageTitle})
+  assert.deepEqual(mod.exports.metadata.robots, {index: false, follow: false})
+  assert.equal(mod.exports.metadata.openGraph.title, accountCopy.pageTitle)
+  assert.equal(mod.exports.metadata.twitter.title, accountCopy.pageTitle)
   assert.match(page, /const \{ session, docs \} = await loadEnrolledCourses\(\)/)
   assert.match(page, /const \{ payload, user \} = session/)
   assert.doesNotMatch(page, /redirect\(/, 'the page must reuse the learnerSession redirect behaviour instead of inventing a path')

@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../site/seo'
 import type { Metadata } from 'next'
 import Button from '@mui/material/Button'
 import { googleConfig } from '../../../../auth/google-config'
@@ -6,7 +7,7 @@ import { authCopy, thanksView } from '../../_components/auth-notices'
 import { PortalFrame } from '../../_components/portal-frame'
 import { LearnerButton } from '../../_components/learner-link'
 
-export const metadata: Metadata = {title:'תודה על התשלום'}
+export const metadata: Metadata = metadataForContent({path: '/purchase/thanks', title: 'תודה על התשלום', robots: {index: false, follow: false}})
 
 export default function PurchaseThanks() {
   const view = thanksView(Boolean(googleConfig()))

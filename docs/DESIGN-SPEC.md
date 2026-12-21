@@ -300,3 +300,73 @@ real home renderer and breadcrumb components against inert local data. Set
 390/1280 light/dark RTL, plus 768px card layout, headline/context preservation,
 compact metadata, 44px targets, keyboard focus and the Articles back-link click.
 These fixtures supplement independent visual review; they do not prove live CMS availability.
+
+### Structured system detail
+
+`/systems/[slug]` uses the named `PortalFrame variant="system-detail"` wide frame,
+without changing global containers. The existing shell owns the single nearest
+`/systems` parent link, including when Systems is absent from the primary menu.
+The editorial hero uses `--fs-h1`, the verbatim source intro and the approved
+`מערכת ידנית` badge when that exact phrase prefixes the source title. No image or
+marketing-height hero is implied for ordinary guides. The approved demo photo contract below applies only to `manual-ro-vortex`. Derived summary cells reuse source headings and
+list-entry counts (not physical quantities).
+
+`content/manual-system.ts` owns pure, conservative structure recognition. Only the exact legacy
+title/intro/prerequisite/components/assembly/note sequence or the complete canonical
+hydrogen sequence specializes. The latter adds principle, vortex, recorded setup,
+videos, hydrogen connection, measurements, safety and, for legacy articles, documentation gaps in source
+order. Unknown, extra, missing, duplicate or reordered sections retain the generic variant. Original inline text, punctuation and hrefs remain represented
+exactly once in the body. Derived summary/badge repetitions are excluded from that
+body-fidelity invariant. The source JSON contains approved visitor copy; internal Telegram, archive, local-file and author documentation TODO notes are excluded. Safety, ORP interpretation and direct-measurement caveats remain intact. The CMS schema remains unchanged. After the route validates record visibility and nonempty article presence, `content/public-system-article.ts` projects this canonical copy for `manual-ro-vortex`, including previously stored CMS articles. Other slugs retain their CMS article. This projection never creates a missing or unpublished guide.
+The video heading alone is presented as `סרטוני הדגמה`; all source prose and links remain intact.
+
+Use token surfaces, 24px insets/gaps, 32px mobile and 48px desktop section separation.
+Components are a native ordered list, one column below 900px and two at desktop;
+the unmatched last entry remains one column. Card headings contain the original
+product link, with a separate native checklist control labelled by that link's
+unchanged name. Model/order spans retain punctuation and residual text in static,
+wrapping highlighted surfaces; mixed numeric/Latin spans use explicit `bdi dir="ltr"`. Prerequisite
+recommendations keep their complete qualifications next to their original links.
+The assembly remains a native ordered list with a vertical decorative connector
+and redundant hidden numerals. The final note is a small muted label/callout, not h2.
+
+No current guide has verified component images. The optional presentation-only
+`images` map is keyed by stable component identity, accepts explicit local paths or
+credential-free HTTPS, and requires independently verified provenance. Adjacent
+names supply identity, so images have empty alt. Missing, invalid and failed images,
+including failures completed before hydration, use compact decorative technical SVGs selected by component name, never position.
+The seven current silhouettes depict the vessel, magnetic stirrer, tubing, hydrogen
+generator, hydrogen diffuser, silicone gasket and charging station. Unknown names
+use a neutral technical fallback; real images take precedence. Do not infer or scrape product images or reuse contextual photos.
+
+Optional checklist state is a small client island: deterministic unchecked SSR,
+read after mount, no default write, native semantics, no new state wording, no
+backend/network write and no content strike-through. Keys include a version, slug,
+content revision, entry index and stable component identity; only the exact stored
+value `1` enables a check. Malformed/unavailable/quota-failing storage leaves usable
+in-memory controls. Storage is personal convenience state, never an order record.
+
+`ops/qa/system-detail.cjs` renders and hydrates the actual production presentation
+with the canonical content and local fonts, checks 390/1280 light/dark RTL plus
+320/768 stress widths, exact prose/links, grid/stepper geometry, keyboard checklist
+reload, storage failures, generic/no-JS rendering and cached image failure. Set
+`SYSTEM_DETAIL_SHOTS` outside the checkout for the four primary screenshots.
+`SYSTEM_DETAIL_BASE_URL` switches to read-only staging route acceptance; a local
+fixture pass does not establish staging availability or independent visual approval.
+
+The `manual-ro-vortex` demo adds the approved `מערכת הדגמה` hero badge alongside
+`מערכת ידנית` and the exact approved line `כהדגמה של רעיון ולא כמוצר מאושר` in
+both hero intro and bottom note. These additions carry `data-demo-disclaimer`
+and are excluded from source-prose fidelity checks. Other slugs are not inferred
+to be demos. The canonical visitor content preserves the approved technical specifications and measurement caveats.
+
+The demo alone adds the approved 1024x1024 real photograph at
+`/images/systems/manual-ro-vortex-hero-v3.jpg`, with Hebrew alt and caption. It is
+contextual full-system photography, not a component thumbnail. Reserve its native square frame at all widths; `object-fit:contain` preserves every edge with no empty sidebars. The demo hero uses a two-column RTL grid at >=900px: equal-width text on the right, photograph on the left, centered vertically with the shared spacing tokens. Below 900px, stack copy then the compact photograph. The photo fills its card edge to edge; the caption alone has an inset. Keep the existing palette and typography. Both the title and opening paragraph name reverse osmosis, glass pitcher, magnetic vortex and hydrogen enrichment.
+The three source video links become cards with allowlisted `youtube-nocookie.com`
+iframes, Hebrew titles, lazy loading, explicit dimensions and reserved 9:16 frames.
+The grid is one column below 900px and three at desktop. Both media types reuse
+existing theme tokens and carry `data-derived-media` for source-fidelity checks.
+No generated image, arbitrary iframe destination or new global theme rule is used.
+Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
+390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.

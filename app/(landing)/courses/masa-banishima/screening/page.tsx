@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 import type {Metadata} from 'next'
 import {redirect} from 'next/navigation'
@@ -6,10 +7,10 @@ import {ScreeningShell, ScreeningUnavailable} from './_components/screening-shel
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: {absolute: `שאלון התאמה | ${landingTitle}`},
+export const metadata: Metadata = metadataForContent({
+  path: '/courses/masa-banishima/screening', title: `שאלון התאמה | ${landingTitle}`,
   robots: {index: false, follow: false},
-}
+})
 
 const errorMessages = {
   answers: 'לא הצלחנו לקרוא את התשובות. נא למלא את השאלון מחדש.',

@@ -1,3 +1,5 @@
+import {fixturePNG} from './fixture-image.ts'
+import {up as socialUp} from '../migrations/20261221_120000_article_social_image'
 import {up as lifecycleUp} from '../migrations/20261218_160000_cms_lifecycle'
 import assert from 'node:assert/strict'
 import type {Payload} from 'payload'
@@ -13,6 +15,9 @@ export async function proveArticleMigration(payload: Payload) {
   await down(args)
   await up(args)
   await lifecycleUp(args)
+  await socialUp(args)
+  await socialUp(args)
+  assert.equal((await payload.db.pool.query("SELECT count(*)::int n FROM information_schema.columns WHERE table_name IN ('site_articles','_site_articles_v') AND column_name IN ('seo_image','version_seo_image')")).rows[0].n,2)
   console.log('PASS article additive migration down/up on empty owned fixtures')
 }
 export async function proveArticleCMS(payload: Payload, admin: User) {
@@ -33,7 +38,7 @@ export async function proveArticleCMS(payload: Payload, admin: User) {
     await assert.rejects(payload.create({collection: 'site-articles', overrideAccess: false, user: admin, draft: true,
       data: {sourceId, title: 'Invalid identity', topic: 'מים', publishedAt: '2025-01-01T00:00:00Z', body: '<p>Invalid</p>'}}))
   }
-  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  const image = fixturePNG()
   const file = (name: string) => ({data: image, name, size: image.length, mimetype: 'image/png'})
   const asset = await payload.create({collection: 'site-article-media', overrideAccess: false, user: admin,
     data: {sourceKey: 'owned-editor-upload-proof', sourceHash: 'seed-hash'}, file: file('owned-original.png')})

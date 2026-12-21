@@ -40,6 +40,7 @@ function replaceSpecifier(source, specifier, url) {
 async function loadTs(path, replacements) {
   const ts = await import('typescript')
   let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
   for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
     fileName: path,
@@ -271,6 +272,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
 `)
   const load = async (path, replacements) => {
     let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

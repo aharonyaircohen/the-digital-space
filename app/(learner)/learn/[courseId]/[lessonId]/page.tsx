@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
 import {readingTextStyles} from '../../../_components/reading-text'
@@ -138,3 +139,4 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
 
   return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
 }
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

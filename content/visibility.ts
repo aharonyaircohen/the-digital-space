@@ -52,6 +52,13 @@ export const lessonContent: ContentDescriptor = {
   courseIdColumn: 'course_id',
 }
 
+/** Public CMS system articles: published and not archived; no learner preview. */
+export const siteSystemContent: ContentDescriptor = {
+  kind: 'site-system', excludeArchived: true,
+  stateField: '_status', stateColumn: '_status',
+  courseIdField: 'id', courseIdColumn: 'id',
+}
+
 export type Viewer = Readonly<{
   kind: 'baseline' | 'learner'
   userId?: number

@@ -47,3 +47,10 @@ Validation:
 
 Independent review, security approval, deployed five-route verification and PM
 visual acceptance remain parent-owned gates; a local fixture is not deployed QA.
+
+Published article images use the same staging origin as Payload uploads via
+`stagingServerURL` in `staging/environment.ts`. With no `SERVER_URL`, Render
+staging uses its validated `RENDER_EXTERNAL_HOSTNAME`; `NEXT_PUBLIC_SERVER_URL`
+does not override that staging contract. Anonymous media access, image decoding,
+and same-origin checks still run during the real deployment seed.
+`tests/run-staging-startup-proof.sh` covers this path without URL overrides.
