@@ -46,14 +46,14 @@ async function main() {
   assert.ok(ready,'fixture ready')
   const certificateDir=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'gate-tls-'))
   const keyFile=path.join(certificateDir,'key.pem'),certFile=path.join(certificateDir,'cert.pem')
-  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host,'-keyout',keyFile,'-out',certFile],{stdio:'ignore',timeout:15000})
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host+',DNS:gameofcreation.tech','-keyout',keyFile,'-out',certFile],{stdio:'ignore',timeout:15000})
   transport=https.createServer({key:fs.readFileSync(keyFile),cert:fs.readFileSync(certFile)},(incoming,outgoing)=>{
     const upstream=http.request({hostname:'127.0.0.1',port,path:incoming.url,method:incoming.method,headers:incoming.headers},response=>{outgoing.writeHead(response.statusCode,response.headers);response.pipe(outgoing)})
     upstream.on('error',()=>{outgoing.writeHead(502);outgoing.end()});incoming.pipe(upstream)
   })
   await new Promise(resolve=>transport.listen(tlsPort,'127.0.0.1',resolve))
   const launch=chromiumLaunchOptions()
-  launch.args.push('--no-proxy-server',`--host-resolver-rules=MAP ${host} 127.0.0.1:${tlsPort}, MAP gameofcreation.tech 127.0.0.1:${tlsPort}, MAP * ~NOTFOUND`)
+  launch.args.push('--ignore-certificate-errors','--no-proxy-server',`--host-resolver-rules=MAP ${host} 127.0.0.1:${tlsPort}, MAP gameofcreation.tech 127.0.0.1:${tlsPort}, MAP * ~NOTFOUND`)
   const browser=await chromium.launch(launch)
   try {
     for(const width of [390,1280])for(const theme of ['light','dark']) {
