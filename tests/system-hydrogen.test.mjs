@@ -86,3 +86,19 @@ test('visitor hero and video copy are explicit and contain no internal documenta
   assert.ok(article.includes('יחידת הסינון של האוסמוזה ההפוכה עצמה לא מופיעה בסרטונים'))
   assert.ok(article.includes('כדי לדעת אותו צריך מד מימן מומס או טיפות טיטרציה למימן'))
 })
+
+
+test('approved component callout appears exactly once immediately before demo components only',()=>{
+  const html=render()
+  const heading='חשוב לפני שמשנים רכיבים'
+  const body='הרכיבים במערכת ההדגמה הזו לא נבחרו במקרה - הם נמדדו והותאמו לעבוד יחד כמכלול מאוזן, מתוך מאמץ לבחור בכל פרמטר את הרכיב האיכותי והמתאים ביותר. החלפה של רכיב בודד (כמו משאבה, ממברנה, וסת או מחבר) עלולה להפר את האיזון הזה ולפגוע בזרימה, בלחץ, בנוחות בעבודה או בתוצאה הסופית.'
+  const callout=html.match(/<aside class="system-prerequisite system-component-callout"[^>]*>(.*?)<\/aside>/s)
+  assert.ok(callout,'semantic callout exists')
+  assert.equal((html.match(/data-component-callout/g)||[]).length,1)
+  assert.ok(callout[0].includes('aria-labelledby="component-callout-heading"'))
+  assert.ok(callout[1].includes(`<h2 id="component-callout-heading">${heading}</h2><p>${body}</p>`))
+  assert.doesNotMatch(callout[0],/[\u2010-\u2015\u2212]/u)
+  assert.ok(html.includes(`${callout[0]}<h2>הרכיבים</h2><ol class="system-grid">`))
+  for(const slug of ['other-system','manual-ro-vortex-other']) assert.doesNotMatch(render(slug),/data-component-callout|חשוב לפני שמשנים רכיבים/)
+  assert.doesNotMatch(render('manual-ro-vortex','# Generic\n\nText'),/data-component-callout|חשוב לפני שמשנים רכיבים/)
+})

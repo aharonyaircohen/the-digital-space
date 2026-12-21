@@ -20,6 +20,10 @@
 .system-prerequisite ul { margin:0; padding-inline-start:var(--s-5); max-width:var(--reading); }
 .system-prerequisite li + li { margin-block-start:var(--s-4); }
 .system-prerequisite a { font-weight:700; display:inline; }
+/* Approved component guidance extends the existing raised editorial callout. */
+.system-component-callout { margin-block-end:var(--s-5); }
+.system-component-callout h2 { font-size:var(--fs-h3); margin-block-end:var(--s-2); }
+.system-component-callout p { max-width:var(--reading); }
 .system-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s-5); list-style:none; padding:0; margin:0; }
 .system-component { display:flex; flex-direction:column; padding:var(--s-5); border:1px solid var(--line); border-radius:var(--r-lg); background-color:var(--night-2); background-image:var(--card-highlight); box-shadow:var(--sh-card); }
 .system-component-top { display:flex; align-items:center; gap:var(--s-3); }

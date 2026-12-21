@@ -68,6 +68,10 @@ export function SystemDetail({article, slug, title, images = {}, checklist = tru
         <h2>{section.heading}</h2><ManualBlocks blocks={section.blocks} />
       </section>
       if (section.heading === model.componentsHeading) return <section key={section.heading} className="system-components" data-source-section>
+        {isDemo && <aside className="system-prerequisite system-component-callout" aria-labelledby="component-callout-heading" data-component-callout>
+          <h2 id="component-callout-heading">חשוב לפני שמשנים רכיבים</h2>
+          <p>הרכיבים במערכת ההדגמה הזו לא נבחרו במקרה - הם נמדדו והותאמו לעבוד יחד כמכלול מאוזן, מתוך מאמץ לבחור בכל פרמטר את הרכיב האיכותי והמתאים ביותר. החלפה של רכיב בודד (כמו משאבה, ממברנה, וסת או מחבר) עלולה להפר את האיזון הזה ולפגוע בזרימה, בלחץ, בנוחות בעבודה או בתוצאה הסופית.</p>
+        </aside>}
         <h2>{section.heading}</h2>
         <ol className="system-grid">{model.components.map((component, i) =>
           <ComponentCard key={component.id + i} component={component} index={i} image={images[component.id]}
