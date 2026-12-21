@@ -59,6 +59,8 @@ fixture="$scratch/entry"
 mkdir -p "$fixture/node_modules/.bin"
 ln -s "$PROOF_REPO/staging" "$fixture/staging"
 ln -s "$PROOF_REPO/deployment" "$fixture/deployment"
+# Publication validation reads committed public image bytes from the app workdir.
+ln -s "$PROOF_REPO/public" "$fixture/public"
 ln -s "$PROOF_REPO/node_modules/tsx" "$fixture/node_modules/tsx"
 cat > "$fixture/package.json" <<'JSON'
 {"type":"module","scripts":{"migrate:deploy":"bash deployment/migrate-deploy.sh"}}
