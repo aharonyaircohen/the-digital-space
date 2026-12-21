@@ -1,5 +1,5 @@
 import {validPublicImage} from './validation.ts'
-import {validatePublishedSocialAssets} from './social-publish.ts'
+import {publishedSocialAfterChange} from './social-publish.ts'
 import {protectContent, publicMedia} from '../cms/lifecycle.ts'
 import type {CollectionConfig, Payload} from 'payload'
 import {siteAdmin, publishedSiteRead} from './collections.ts'
@@ -24,7 +24,7 @@ export const SiteArticles: CollectionConfig = {
   // This CMS uses REST/Local API. Keep source-language category values intact;
   // GraphQL enum identifiers cannot represent Hebrew and must not break other APIs.
   graphQL: false,
-  hooks: {beforeChange:[({data,originalDoc,req}) => validatePublishedSocialAssets('article',data,originalDoc,req.payload)]},
+  hooks: {afterChange:[({doc,req})=>publishedSocialAfterChange('article',doc,req)]},
   versions: {drafts: true, maxPerDoc: 30},
   access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
   fields: [

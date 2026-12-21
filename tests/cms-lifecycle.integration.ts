@@ -1,3 +1,4 @@
+import {fixturePNG} from './fixture-image.ts'
 import assert from 'node:assert/strict'
 import {getPayload, createLocalReq, handleEndpoints} from 'payload'
 import config from '../payload.config.ts'
@@ -25,7 +26,7 @@ try {
   const lesson = await payload.create({collection: 'lessons', user, data: {course: course.id, title: 'Fixture', position: 100, state: 'published', body}})
   await payload.update({collection: 'courses', id: course.id, user, data: {state: 'published'}})
   await payload.create({collection: 'enrollments', user, data: {user: learner.id, course: course.id}})
-  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  const image = fixturePNG()
   const file = (name = 'fixture.png') => ({name, data: image, size: image.length, mimetype: 'image/png'})
   const media = await payload.create({collection: 'site-article-media', user, data: {sourceKey: `cms-${Date.now()}`}, file: file()})
   const pdf = Buffer.from(await (await import('./fixture-pdf.mjs')).minimalPDF().arrayBuffer())
@@ -106,6 +107,11 @@ try {
   const fileResponse = await handleEndpoints({config: await config, request: new Request(`http://127.0.0.1/admin/api/site-article-media/file/${media.filename}`)})
   assert.ok([403,404].includes(fileResponse.status))
   pass('draft references survive but cannot publish archived media; public file delivery denied')
+  await payload.update({collection:'site-article-media',id:media.id,user,data:{archivedAt:null}})
+  assert.equal((await payload.find({collection:'site-article-media',overrideAccess:false,where:{id:{equals:media.id}}})).totalDocs,0,'restored media stays private')
+  await payload.update({collection:'site-articles',id:article.id,user,data:{_status:'published'}})
+  assert.equal((await payload.find({collection:'site-article-media',overrideAccess:false,where:{id:{equals:media.id}}})).totalDocs,1,'deliberate published reuse becomes public atomically')
+  pass('publication validates public image in its transaction without blocking deliberate restored-media reuse')
   const login = await payload.login({collection: 'users', data: {email: admin.email, password: 'disposable-fixture-password-42'}})
   const rest = await handleEndpoints({config: await config, request: new Request(`http://127.0.0.1/admin/api/site-pages/${page.id}`, {method: 'DELETE', headers: {Authorization: `JWT ${login.token}`}})})
   assert.equal(rest.status, 403)

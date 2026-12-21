@@ -56,6 +56,7 @@ try {
   await payload.update({collection:'courses',id:privateCourse.id,...options,data:{state:'published'}})
   await payload.create({collection:'enrollments',...options,data:{course:privateCourse.id,user:enrolledLearner.id}})
   await assert.rejects(payload.create({collection:'site-pages',...options,data:{path:'/fixture-broken-image',title:'Invalid asset fixture',_status:'published',seo:{image:'/images/does-not-exist-fixture.jpg'},sections:[{type:'hero',title:'Invalid asset fixture'}]}}))
+  assert.equal((await payload.count({collection:'site-pages',...options,where:{path:{equals:'/fixture-broken-image'}}})).totalDocs,0,'invalid afterChange publication must roll back')
   // Public marketing is independent from learner publication. Use the same row
   // resolver as publicOffering; keyset pagination never truncates the offerings.
   const offerings = await enumeratePublicOfferings(payload.db.pool)

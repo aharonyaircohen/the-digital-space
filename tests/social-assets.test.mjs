@@ -57,3 +57,10 @@ test('final exported article picker composes image MIME and archive constraints'
  const hero=SiteArticles.fields.find(field=>field.name==='hero')
  assert.deepEqual(hero.filterOptions,{and:[{archivedAt:{exists:false}},{mimeType:{contains:'image/'}}]})
 })
+
+test('transactional publication reads bytes from the same session and fails closed if it disappears',async()=>{
+ const payload=payloadFor();payload.db.pool.query=()=>{throw Error('must not borrow a second connection')}
+ payload.db.sessions={fixture:{db:{execute:async()=>({rows:[{bytes}]})}}}
+ assert.equal(await publishedImageReference(url,payload,{request:{transactionID:'fixture'}}),url)
+ await assert.rejects(publishedImageReference(url,payload,{request:{transactionID:'missing'}}),/transaction unavailable/)
+})
