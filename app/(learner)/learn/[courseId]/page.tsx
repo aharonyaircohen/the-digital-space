@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../site/seo'
 import { readLearnerSurvey, readLearnerSurveyComparison } from '../../../../surveys/postgres'
 import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
@@ -152,3 +153,4 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     </Suspense>
   )
 }
+export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

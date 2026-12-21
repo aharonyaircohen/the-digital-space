@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../site/seo'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { Suspense } from 'react'
@@ -24,7 +25,7 @@ import { LearnerLoading } from '../_components/learner-loading'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = { title: 'הקורסים שלי' }
+export const metadata: Metadata = metadataForContent({path: '/learn', title: 'הקורסים שלי', robots: {index: false, follow: false}})
 
 export default async function LearnPage({searchParams}: {searchParams: Promise<{notice?: string}>}) {
   const {notice} = await searchParams

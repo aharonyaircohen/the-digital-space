@@ -78,3 +78,32 @@ jobs:
           node "$RUNNER_TEMP/article-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Check article tables, masa and editorial layouts in both themes
         run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-hero-responsive.browser.test.cjs ops/qa/article-hero-404.browser.test.cjs ops/qa/home-article-thumbnails.browser.test.cjs ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs ops/qa/systemic-tokens.browser.test.cjs ops/qa/midnight-palette.browser.test.cjs ops/qa/cosmic-amethyst.browser.test.cjs ops/qa/cosmic-enrichment.browser.test.cjs ops/qa/p3-polish.browser.test.cjs ops/qa/learner-not-found.browser.test.cjs ops/qa/ux-p1-*.browser.test.cjs ops/qa/ux-p2-*.browser.test.cjs ops/qa/cms-phase1-safety.browser.test.cjs ops/qa/mobile-drawer.browser.test.cjs
+
+  public-social-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      EMAIL_SENDING_ENABLED: 'false'
+      PG_BIN: /usr/lib/postgresql/16/bin
+      PROOF_PG_PORT: '55561'
+      PROOF_APP_PORT: '8961'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Install isolated social navigation browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/social-browser" --no-save --no-audit --no-fund playwright@1.65.1
+          node "$RUNNER_TEMP/social-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Route policy and omission mutations
+        run: node --test tests/public-route-policy.test.mjs
+      - name: Production-rendered metadata with disposable fixtures and no outbound connections
+        env:
+          TMPDIR: ${{ runner.temp }}
+          PUBLIC_SOCIAL_BROWSER_MODULE: ${{ runner.temp }}/social-browser/node_modules/playwright/index.mjs
+        run: timeout 720 bash tests/run-public-social.sh

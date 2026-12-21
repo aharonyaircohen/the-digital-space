@@ -1,3 +1,4 @@
+import {metadataForContent} from '../site/seo'
 import {BuildShaMeta} from './build-sha-meta'
 import {primaryMenuLinks} from '../site/navigation'
 import {SiteChrome} from './(learner)/_components/site-shell'
@@ -12,9 +13,7 @@ import { isSignedInLearner } from './(learner)/_components/learner-role'
 import { LearnerTheme } from './(learner)/_components/learner-theme'
 import { PortalFrame } from './(learner)/_components/portal-frame'
 
-export const metadata: Metadata = {
-  title: 'העמוד לא נמצא',
-}
+export const metadata: Metadata = metadataForContent({path:'/', title:'העמוד לא נמצא', robots:{index:false,follow:false}})
 
 async function optionalLearnerUser(requestHeaders: Headers) {
   // Unmatched URLs are usually anonymous; skip auth so the 404 does not depend

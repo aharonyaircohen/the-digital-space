@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../site/seo'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import Box from '@mui/material/Box'
@@ -11,7 +12,7 @@ import { PortalFrame } from '../_components/portal-frame'
 import { LoginForm } from '../_components/session-actions'
 import { googleDeniedCookie, verifyDeniedValue } from '../../../auth/google-tokens'
 
-export const metadata: Metadata = { title: 'כניסה' }
+export const metadata: Metadata = metadataForContent({path: '/login', title: 'כניסה', robots: {index: false, follow: false}})
 
 export default async function LoginPage({searchParams}: {searchParams: Promise<{next?: string; notice?: string}>}) {
   const {next, notice} = await searchParams

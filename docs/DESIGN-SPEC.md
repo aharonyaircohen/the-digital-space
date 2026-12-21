@@ -360,9 +360,9 @@ both hero intro and bottom note. These additions carry `data-demo-disclaimer`
 and are excluded from source-prose fidelity checks. Other slugs are not inferred
 to be demos. The canonical visitor content preserves the approved technical specifications and measurement caveats.
 
-The demo alone adds the verified 720x666 real photograph at
-`/images/systems/manual-ro-vortex-hero.jpg`, with Hebrew alt and caption. It is
-contextual full-system photography, not a component thumbnail. Reserve its native 720:666 frame at all widths; `object-fit:contain` preserves every edge with no empty sidebars. The demo hero uses a two-column RTL grid at >=900px: equal-width text on the right, photograph on the left, centered vertically with the shared spacing tokens. Below 900px, stack copy then the compact photograph. The photo fills its card edge to edge; the caption alone has an inset. Keep the existing palette and typography. Both the title and opening paragraph name reverse osmosis, glass pitcher, magnetic vortex and hydrogen enrichment.
+The demo alone adds the approved 1024x1024 real photograph at
+`/images/systems/manual-ro-vortex-hero-v3.jpg`, with Hebrew alt and caption. It is
+contextual full-system photography, not a component thumbnail. Reserve its native square frame at all widths; `object-fit:contain` preserves every edge with no empty sidebars. The demo hero uses a two-column RTL grid at >=900px: equal-width text on the right, photograph on the left, centered vertically with the shared spacing tokens. Below 900px, stack copy then the compact photograph. The photo fills its card edge to edge; the caption alone has an inset. Keep the existing palette and typography. Both the title and opening paragraph name reverse osmosis, glass pitcher, magnetic vortex and hydrogen enrichment.
 The three source video links become cards with allowlisted `youtube-nocookie.com`
 iframes, Hebrew titles, lazy loading, explicit dimensions and reserved 9:16 frames.
 The grid is one column below 900px and three at desktop. Both media types reuse

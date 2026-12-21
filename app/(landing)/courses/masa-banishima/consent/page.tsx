@@ -1,3 +1,4 @@
+import {metadataForContent} from '../../../../../site/seo'
 import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 /* eslint-disable @next/next/no-img-element */
 import {headers} from 'next/headers'
@@ -9,10 +10,10 @@ import type {Metadata} from 'next'
 import {marketingOptInWording} from '../../../../../landing/marketing-opt-in'
 import {consentSubmitPath, isRegistrationOpen, landingAsset, landingPath, landingPriceLabel, landingTitle, safetyWording, scholarshipFieldHint, scholarshipFieldLabel} from '../../../../../landing/site'
 
-export const metadata: Metadata = {
-  title: {absolute: `אישור לפני תשלום | ${landingTitle}`},
+export const metadata: Metadata = metadataForContent({
+  path: '/courses/masa-banishima/consent', title: `אישור לפני תשלום | ${landingTitle}`,
   robots: {index: false, follow: false},
-}
+})
 
 export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
   const {error} = await searchParams

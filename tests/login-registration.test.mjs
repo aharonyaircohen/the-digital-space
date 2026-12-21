@@ -54,6 +54,7 @@ async function loadLoginPage() {
   const reactUrl = import.meta.resolve('react')
   const container = name => moduleUrl(`import {createElement as h} from '${reactUrl}'; export function ${name}({title, subtitle, children}) { return h('section', null, title && h('h1', null, title), subtitle && h('p', null, subtitle), children) }`)
   const replacements = new Map([
+    ['../../../site/seo', new URL('../site/seo.ts', import.meta.url).href],
     ['next/headers', moduleUrl('export async function cookies() {return {get() {return undefined}}}')],
     ['../../../auth/google-config', moduleUrl(`export {learnerReturn} from '${new URL('../auth/learner-return.ts', import.meta.url)}'; export const googleConfig = () => ({})`)],
     ['../../../staging/environment', moduleUrl("export const appEnvironment = () => 'production'")],

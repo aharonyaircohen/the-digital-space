@@ -191,6 +191,7 @@ export interface SiteArticle {
   seo?: {
     title?: string | null;
     description?: string | null;
+    image?: string | null;
   };
   archivedAt?: string | null;
   archivedBy?: (number | null) | User;
@@ -1180,6 +1181,7 @@ export interface SiteArticlesSelect<T extends boolean = true> {
     | {
         title?: T;
         description?: T;
+        image?: T;
       };
   archivedAt?: T;
   archivedBy?: T;

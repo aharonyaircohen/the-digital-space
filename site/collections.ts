@@ -1,3 +1,4 @@
+import {publishedSocialAfterChange} from './social-publish.ts'
 import {hasForbiddenSystemCopy} from './manual-copy.ts'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent, publishedContent} from '../cms/lifecycle.ts'
@@ -26,7 +27,7 @@ export const SitePages: CollectionConfig = {
   versions: {drafts: true, maxPerDoc: 30}, access, hooks: {...copyHook, beforeChange: [({data, originalDoc}) => {
     if (originalDoc?.path && data.path && data.path !== originalDoc.path) throw new APIError('Permanent paths cannot be changed; add an explicit redirect first.', 400)
     return data
-  }]},
+  }],afterChange:[({doc,req})=>publishedSocialAfterChange('page',doc,req)]},
   fields: [
     text('title', true), {name: 'path', type: 'text', required: true, unique: true, validate: validPagePath}, seo,
     {name: 'sections', type: 'array', required: true, minRows: 1, maxRows: 30, fields: [
@@ -65,7 +66,7 @@ export const SiteSystems: CollectionConfig = {
   hooks: {beforeValidate: [({data, originalDoc}) => {
     if (hasForbiddenSystemCopy(data, originalDoc?.slug)) throw new APIError('Content contains a restricted expression.', 400)
     return data
-  }]},
+  }], afterChange:[({doc,req})=>publishedSocialAfterChange('system',doc,req)]},
   fields: [text('title', true), {name: 'slug', type: 'text', required: true, unique: true,
     validate: (value: unknown) => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ? true : 'Use a Latin slug.'},
     {name: 'description', type: 'textarea'}, {name: 'article', type: 'textarea', validate: validManualArticle}, image, text('imageAlt'), link('href'), seo,
