@@ -1,3 +1,4 @@
+import {gateIntent} from './staging/gate/config'
 import {legacyOffering} from './landing/lifecycle'
 import { NextResponse, type NextRequest } from 'next/server'
 import { appEnvironment } from './staging/environment'
@@ -10,6 +11,12 @@ import { isScreeningEnabled, screeningPath } from './landing/screening-config'
 const gated = ['/admin/create-first-user', '/learn/preview']
 
 export async function proxy(request: NextRequest) {
+  if (!gateIntent()) return applicationProxy(request)
+  const {withStagingGate} = await import('./staging/gate/handler')
+  return withStagingGate(request, () => applicationProxy(request))
+}
+
+async function applicationProxy(request: NextRequest) {
   const redirect = canonicalRedirect(request.headers.get('host'), request.nextUrl)
   if (redirect) return redirect
   const courseRedirect = legacyCourseRedirect(request.nextUrl)
