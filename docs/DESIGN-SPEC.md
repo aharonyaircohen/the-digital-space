@@ -308,15 +308,17 @@ without changing global containers. The existing shell owns the single nearest
 `/systems` parent link, including when Systems is absent from the primary menu.
 The editorial hero uses `--fs-h1`, the verbatim source intro and the approved
 `מערכת ידנית` badge when that exact phrase prefixes the source title. No image or
-marketing-height hero is implied. Derived summary cells reuse source headings and
+marketing-height hero is implied for ordinary guides. The approved demo photo contract below applies only to `manual-ro-vortex`. Derived summary cells reuse source headings and
 list-entry counts (not physical quantities).
 
-`content/manual-system.ts` owns pure, conservative structure recognition. Only an
-unambiguous title/intro/prerequisite/components/assembly/note sequence specializes;
-unknown, extra, missing, duplicate or reordered blocks render in source order using
-the generic variant. Original inline text, punctuation and hrefs remain represented
+`content/manual-system.ts` owns pure, conservative structure recognition. Only the exact legacy
+title/intro/prerequisite/components/assembly/note sequence or the complete canonical
+hydrogen sequence specializes. The latter adds principle, vortex, recorded setup,
+videos, hydrogen connection, measurements, safety and documentation gaps in source
+order. Unknown, extra, missing, duplicate or reordered sections retain the generic variant. Original inline text, punctuation and hrefs remain represented
 exactly once in the body. Derived summary/badge repetitions are excluded from that
-body-fidelity invariant. Source Markdown and CMS schema remain unchanged.
+body-fidelity invariant. The source JSON follows the approved README; the CMS schema remains unchanged.
+The video heading alone is presented as `סרטוני הדגמה`; all source prose and links remain intact.
 
 Use token surfaces, 24px insets/gaps, 32px mobile and 48px desktop section separation.
 Components are a native ordered list, one column below 900px and two at desktop;
@@ -356,4 +358,16 @@ The `manual-ro-vortex` demo adds the approved `מערכת הדגמה` hero badge
 `מערכת ידנית` and the exact approved line `כהדגמה של רעיון ולא כמוצר מאושר` in
 both hero intro and bottom note. These additions carry `data-demo-disclaimer`
 and are excluded from source-prose fidelity checks. Other slugs are not inferred
-to be demos. The canonical source content and specifications remain unchanged.
+to be demos. The canonical source content and specifications are synchronized from the approved README.
+
+The demo alone adds the verified 720x1280 real photograph at
+`/images/systems/manual-ro-vortex-hero.jpg`, with Hebrew alt and caption. It is
+contextual full-system photography, not a component thumbnail. Reserve a 9:16
+frame on mobile and 4:3 on desktop; `object-fit:contain` preserves every edge.
+The three source video links become cards with allowlisted `youtube-nocookie.com`
+iframes, Hebrew titles, lazy loading, explicit dimensions and reserved 9:16 frames.
+The grid is one column below 900px and three at desktop. Both media types reuse
+existing theme tokens and carry `data-derived-media` for source-fidelity checks.
+No generated image, arbitrary iframe destination or new global theme rule is used.
+Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
+390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.

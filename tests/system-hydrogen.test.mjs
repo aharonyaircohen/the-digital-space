@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {buildSync} from 'esbuild'
+import React from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {systemViewModel, inlineParts} from '../content/manual-system.ts'
+import {demoVideoId, manualDemoPhoto} from '../content/manual-system-media.ts'
+
+const source = path => readFileSync(new URL('../'+path,import.meta.url),'utf8')
+const article = JSON.parse(source('content/manual-ro-vortex.json')).markdown
+const bundle = buildSync({stdin:{contents:"export {SystemDetail} from './site/system-detail'",resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,external:['react','react/jsx-runtime']}).outputFiles[0].text
+const mod={exports:{}}
+new Function('require','module','exports',bundle)(createRequire(import.meta.url),mod,mod.exports)
+const render = (slug='manual-ro-vortex',text=article) => renderToStaticMarkup(React.createElement(mod.exports.SystemDetail,{article:text,slug,title:''}))
+
+test('canonical source includes complete hydrogen operation, measurements and safety',()=>{
+  const model=systemViewModel(article)
+  assert.equal(model.kind,'structured')
+  assert.deepEqual(model.sections.map(s=>s.heading),['עיקרון המימן','דרישה מוקדמת: מערכת אוסמוזה ביתית','הרכיבים','הוורטקס','המערך כפי שנראה בסרטונים (15.12.2026)','סרטונים','הרכבה','חיבור המימן','מדידות','בטיחות','מה חסר בתיעוד','הערה על המוצרים ב-AliExpress'])
+  const connection=model.sections.find(s=>s.heading==='חיבור המימן')
+  assert.equal(connection.blocks[0].items.length,5)
+  for(const fact of ['ממברנת SPE/PEM','בקבוק אחד חלש מדי ל-5 ליטר','0.5 מיקרון','נדרשים 2.','(USB-C)','-330 mV','-315 mV','-302 mV','-414 mV','ריכוז המימן לא נמדד ישירות','מימן דליק.','אין הצהרה שהם מתאימים למזון','לא מנתקים את הצינור כשיש בו מים']) assert.ok(article.includes(fact),fact)
+  assert.doesNotMatch(article,/[\u2013\u2014]|Solo Max Balance|bwt-solo-max-balance|hl=he-IL/)
+  const product=inlineParts(model.prerequisite.items[2]).find(p=>p.href)
+  assert.equal(product.text,'BWT Solo Max')
+  assert.equal(product.href,'https://gordonsystem.co.il/%D7%90%D7%95%D7%A1%D7%9E%D7%95%D7%96%D7%94-%D7%94%D7%A4%D7%95%D7%9B%D7%94/%D7%90%D7%95%D7%A1%D7%9E%D7%95%D7%96%D7%94-%D7%94%D7%A4%D7%95%D7%9B%D7%94-bwt-solo-max-%D7%91%D7%9C%D7%92%D7%99%D7%94')
+})
+test('demo embeds only approved source videos and the verified full-system photo',()=>{
+  const html=render()
+  const ids=['L5xYIPsKDGw','cb5HRGZWSJM','ZKe_Eb0SidI']
+  assert.equal((html.match(/<iframe /g)||[]).length,3)
+  for(const id of ids) assert.match(html,new RegExp(`src="https://www.youtube-nocookie.com/embed/${id}"`))
+  assert.equal((html.match(/loading="lazy"/g)||[]).length,3)
+  assert.ok(html.includes('סרטוני הדגמה'))
+  assert.ok(html.includes(manualDemoPhoto.src))
+  assert.ok(html.includes(`alt="${manualDemoPhoto.alt}"`))
+  assert.ok(html.includes('width="720" height="1280"'))
+  assert.doesNotMatch(html,/[\u2013\u2014]/)
+  for(const slug of ['other-system','manual-ro-vortex-other']) assert.doesNotMatch(render(slug),/<iframe|system-showcase|data-demo-disclaimer/)
+  assert.doesNotMatch(render('manual-ro-vortex','# Generic\n\nText'),/<iframe|system-showcase/)
+  for(const link of ['https://youtube.com/shorts/unknown','https://youtube.com.evil.test/shorts/L5xYIPsKDGw','javascript:alert(1)','https://youtube.com/shorts/L5xYIPsKDGw?x=1']) assert.equal(demoVideoId(`[title](${link})`),undefined)
+  assert.equal(demoVideoId('[title](https://youtube.com/shorts/L5xYIPsKDGw) appended'),undefined)
+  const unapproved=article.replace('https://youtube.com/shorts/L5xYIPsKDGw','https://example.test/unapproved')
+  assert.doesNotMatch(render('manual-ro-vortex',unapproved),/<iframe/)
+})
+
+test('legacy guides retain structured rendering; incomplete or reordered hydrogen guides retain every source block',()=>{
+  const model=systemViewModel(article)
+  const legacyHeadings=['דרישה מוקדמת: מערכת אוסמוזה ביתית','הרכיבים','הרכבה','הערה על המוצרים ב-AliExpress']
+  const sectionSource=heading=>article.split('## '+heading+'\n\n')[1].split('\n## ')[0].trim()
+  const legacy='# '+model.title+'\n\n'+model.intro+'\n\n'+legacyHeadings.map(h=>'## '+h+'\n\n'+sectionSource(h)).join('\n\n')
+  assert.equal(systemViewModel(legacy).kind,'structured')
+  for(const changed of [article.replace('## בטיחות','## Unknown safety'),article.replace('## מדידות','## בטיחות'),article.replace('## עיקרון המימן\n\n',''),article+'\n## חיבור המימן\n\nDuplicate']) {
+    const fallback=systemViewModel(changed)
+    assert.equal(fallback.kind,'generic')
+    assert.deepEqual(fallback.blocks.flatMap(b=>b.items),changed.trim().split(/\n+/).map(s=>s.replace(/^#{1,2} |^- |^\d+\. /g,'')))
+  }
+})

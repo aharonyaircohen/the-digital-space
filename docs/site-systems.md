@@ -61,3 +61,29 @@ NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
 The QA runner also accepts `SYSTEM_DETAIL_REPO`, `SYSTEM_DETAIL_RESULTS` and optional
 `SYSTEM_DETAIL_BASE_URL` (staging only). Parent installs the reviewed runner under
 `/srv/ops/qa` and performs staging/independent review gates. No CMS fixtures are written.
+
+## Hydrogen demo source update
+
+`content/manual-ro-vortex.json` is copied in full from the approved `the-waters`
+README on `feat/update-bwt-solo-max-link`, including hydrogen connection, ORP
+observations and limitations, and safety. The preferred powered system is
+BWT Solo Max with the approved Gordon System URL. The source's documentation-gap
+list remains verbatim even though this presentation now has the supplied photo.
+
+The real photo is copied byte-for-byte from Aharon's supplied
+`manual-ro-vortex-hero.jpg` (720x1280, 63,303 bytes); no AI image is used. Its
+provenance and the three approved recordings are declared in
+`content/manual-system-media.ts`. None is a component product photograph.
+
+This PR targets develop only. Leave it unmerged pending review; do not deploy
+production. The insert-only deployment seed intentionally preserves existing CMS
+articles. When staging is deployed, the authorized operator must update only
+the existing published `site-systems` document with slug `manual-ro-vortex`,
+copying the approved JSON `markdown` into its `article` field after retaining a
+read-only snapshot of its current body and checking for pending editor drafts.
+Preserve all metadata, visibility and unrelated records. A successful fixture
+run proves the production renderer against this source, not a live CMS update.
+
+Regression coverage: `tests/system-hydrogen.test.mjs`, existing parser/demo tests,
+and the extended versioned `ops/qa/system-detail.cjs`. The browser runner uses
+inert YouTube responses; actual provider availability/playback remains external.
