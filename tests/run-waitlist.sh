@@ -45,6 +45,7 @@ grep -Fq "PASS waitlist real Postgres" "$scratch/postgres-proof.log"
 grep -Fq "PASS disposable local schema bootstrap" "$scratch/restart.log"
 export WAITLIST_EXCLUDED_EMAILS="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.WAITLIST_PROOF_EVIDENCE+"/fixtures.json","utf8")).excludedEmails')"
 export WAITLIST_EXCLUDED_ENTRY_IDS="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.WAITLIST_PROOF_EVIDENCE+"/fixtures.json","utf8")).excludedPhone')"
+export WAITLIST_EXCLUDED_PHONES="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.WAITLIST_PROOF_EVIDENCE+"/fixtures.json","utf8")).excludedPhones||""')"
 ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$app_port" --webpack > "$scratch/next.log" 2>&1 &
 app_pid=$!
 ready=false

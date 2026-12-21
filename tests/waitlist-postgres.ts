@@ -103,16 +103,17 @@ try {
  await saveConfiguration(pool,report.id,admin.id,configInput);await setMode(pool,report.id,admin.id,{mode:'waitlist',expectedRevision:0})
  let excludedPhone=0
  await command(pool,async db=>{
-  for(const [i,status] of ['waiting','waiting','notified','converted','unsubscribed','waiting','notified','converted','unsubscribed','waiting'].entries()){
+  for(const [i,status] of ['waiting','waiting','notified','converted','unsubscribed','waiting','notified','converted','unsubscribed','waiting','waiting'].entries()){
    const excluded=i>=5&&i<=8
-   const email=excluded?`excluded-${i}@example.invalid`:i===9?null:`report-${i}@example.invalid`
+   const email=excluded?`excluded-${i}@example.invalid`:i>=9?null:`report-${i}@example.invalid`
    const {rows:[r]}=await db.query(`INSERT INTO course_waitlist_entries(course_id,full_name,email_normalized,phone_normalized,status,first_source,requested_at,status_changed_at,request_wording_version)
-     VALUES($1,'Synthetic reporting',$2,$3,$4,'direct',now(),now(),'v1') RETURNING id`,[report.id,email,i===9?'+12025550999':null,status])
+     VALUES($1,'Synthetic reporting',$2,$3,$4,'direct',now(),now(),'v1') RETURNING id`,[report.id,email,i===9?'+12025550999':i===10?'+12025550998':null,status])
    if(i===9)excludedPhone=r.id
   }
  })
  process.env.WAITLIST_EXCLUDED_EMAILS='excluded@example.invalid,'+[5,6,7,8].map(i=>`excluded-${i}@example.invalid`).join(',')
  process.env.WAITLIST_EXCLUDED_ENTRY_IDS=String(excludedPhone)
+ process.env.WAITLIST_EXCLUDED_PHONES='+12025550998'
  const f=filterSchema.parse({course:report.id})
  assert.deepEqual(await summary(pool,f),{waiting:2,notified:1,converted:1,unsubscribed:1,interested:3,total:5})
  assert.equal((await entries(pool,f)).rows.length,5)
@@ -124,7 +125,7 @@ try {
  assert.equal(nativeReport.totalDocs,5)
  const distinctEmails=await payload.findDistinct({collection:'course-waitlist-entries',field:'emailNormalized',user:admin,overrideAccess:true,where:{course:{equals:report.id}}})
  assert.equal(distinctEmails.values.length,5);assert.ok(distinctEmails.values.every(v=>!String(v.emailNormalized).includes('excluded')))
- const distinctPhones=await payload.findDistinct({collection:'course-waitlist-entries',field:'phoneNormalized',user:admin,where:{course:{equals:report.id}}});assert.ok(distinctPhones.values.every(v=>v.phoneNormalized!=='+12025550999'))
+ const distinctPhones=await payload.findDistinct({collection:'course-waitlist-entries',field:'phoneNormalized',user:admin,where:{course:{equals:report.id}}});assert.ok(distinctPhones.values.every(v=>!['+12025550999','+12025550998'].includes(String(v.phoneNormalized))))
  proof.reporting={interested:3,total:5,groups:[2,1,1,1],defaultCsv:3,allStatusCsv:5,nativeTotal:5}
  const excludedBackup=process.env.WAITLIST_EXCLUDED_EMAILS;delete process.env.WAITLIST_EXCLUDED_EMAILS
  await assert.rejects(()=>exportCsv(pool,f,admin.id),(e: unknown)=>(e as {code?:string;status?:number}).status===503)
@@ -163,7 +164,7 @@ try {
  const finalCounts=await snapshot()
  assert.deepEqual(finalCounts,{...baseCounts,enrollments:baseCounts.enrollments+2})
  proof.zeroSend={before:baseCounts,after:finalCounts,explicitOwnedEnrollmentFixtures:2}
- await writeFile((process.env.WAITLIST_PROOF_EVIDENCE||'../evidence')+'/fixtures.json',JSON.stringify({courseId:c.id,slug:c.slug,waterId:other.id,waterSlug:other.slug,adminEmail:admin.email,learnerEmail:learner.email,disabledEmail:disabled.email,password:'Synthetic-demo-only-567890!',excludedPhone,excludedEmails:process.env.WAITLIST_EXCLUDED_EMAILS},null,2))
+ await writeFile((process.env.WAITLIST_PROOF_EVIDENCE||'../evidence')+'/fixtures.json',JSON.stringify({courseId:c.id,slug:c.slug,waterId:other.id,waterSlug:other.slug,adminEmail:admin.email,learnerEmail:learner.email,disabledEmail:disabled.email,password:'Synthetic-demo-only-567890!',excludedPhone,excludedPhones:process.env.WAITLIST_EXCLUDED_PHONES,excludedEmails:process.env.WAITLIST_EXCLUDED_EMAILS},null,2))
  await writeFile((process.env.WAITLIST_PROOF_EVIDENCE||'../evidence')+'/postgres-proof.json',JSON.stringify(proof,null,2))
  console.log('PASS waitlist real Postgres concurrency, identity, constraints, access, reporting, closure races, HTTP limits, zero-send')
 } finally {await payload.destroy()}
