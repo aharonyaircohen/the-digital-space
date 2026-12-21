@@ -1,3 +1,4 @@
+import {SurveyFixtureLearnerError} from '../staging/survey-fixture.ts'
 import {reconcileStagingSurveys} from '../staging/survey-reconciliation.ts'
 import {generateKeyPair, exportSPKI, CompactSign} from 'jose'
 import {stagingIdentity} from '../staging/survey-operations.mjs'
@@ -29,6 +30,10 @@ try {
     password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:false}})
   const nonsynthetic = await payload.create({collection:'users',data:{email:'reconcile-not-marked@example.test',
     password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:false,disabled:false}})
+  const external = await payload.create({collection:'users',data:{email:'fixture@other.invalid',
+    password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:false}})
+  const disabled = await payload.create({collection:'users',data:{email:'disabled-fixture@example.test',
+    password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:true}})
   const course = await payload.create({collection:'courses',data:{slug:'reconcile-original',title:'Fixture',
     format:'document',state:'draft',surveyEnabled:true,surveyRequired:false,surveyQuestions:defaultQuestions}})
   await pool.query(`INSERT INTO survey_responses(user_id,course_id,stage,questions,answers,preview)
@@ -66,11 +71,32 @@ try {
   const envelope = {manifest:await new CompactSign(Buffer.from(JSON.stringify(manifest))).setProtectedHeader({alg:'EdDSA',typ:'cms-survey-cutover+jws'}).sign(privateKey)}
   const legacy = await fingerprint()
   assert.equal((await pool.query('SELECT epoch FROM survey_migration_state')).rows[0].epoch,0)
-  process.env.CMS_SURVEY_QA_LEARNER_ID = String(nonsynthetic.id)
-  await assert.rejects(reconcileStagingSurveys(pool,admin.id,process.env,envelope), /Synthetic learner required/)
-  assert.equal((await surveyStagingReconcile(post())).status,503)
-  assert.deepEqual(await fingerprint(),legacy,'Failure after DDL restores all tables from epoch zero')
-  assert.equal((await pool.query("SELECT indpred IS NULL AS original FROM pg_index WHERE indexrelid='user_course_stage_idx'::regclass")).rows[0].original,true,'Transactional index DROP/recreate rolled back')
+  // A testUser flag alone does not make an external mailbox a fixture identity.
+  // Exercise the real query and transaction; no response lock/backfill/DDL may run.
+  for (const id of [external.id, disabled.id, nonsynthetic.id, admin.id, 2147483647]) {
+    process.env.CMS_SURVEY_QA_LEARNER_ID = String(id)
+    const queries: string[] = []
+    const observedPool = {connect: async () => {
+      const client = await pool.connect()
+      return new Proxy(client, {get(target, property) {
+        if (property === 'query') return (...args: Parameters<typeof client.query>) => {
+          queries.push(String(args[0])); return Reflect.apply(target.query, target, args)
+        }
+        const value = Reflect.get(target, property, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      }})
+    }} as typeof pool
+    await assert.rejects(reconcileStagingSurveys(observedPool,admin.id,process.env,envelope), SurveyFixtureLearnerError)
+    assert.ok(queries.some(sql=>sql.includes("email ~ '^[^@]+@example[.](test|invalid)$'")))
+    assert.ok(!queries.some(sql=>/LOCK TABLE|cms_survey_sync_course|cms_survey_revision|INSERT|UPDATE|ALTER|DROP|CREATE/.test(sql)),
+      'Invalid learner must fail before response lock, backfill, audit or DDL')
+    assert.equal(queries.at(-1),'ROLLBACK')
+    const response = await surveyStagingReconcile(post())
+    assert.equal(response.status,503)
+    assert.deepEqual(await response.json(),{error:'Staging reconciliation unavailable',reason:'synthetic-learner-required'})
+    assert.deepEqual(await fingerprint(),legacy,'Preflight refusal preserves every table at epoch zero')
+    assert.equal((await pool.query("SELECT indpred IS NULL AS original FROM pg_index WHERE indexrelid='user_course_stage_idx'::regclass")).rows[0].original,true)
+  }
   process.env.CMS_SURVEY_QA_LEARNER_ID = String(learner.id)
 
   // Raw writers acquire relation locks before their trigger's advisory fence.
@@ -117,8 +143,8 @@ try {
   assert.ok(result.parity.evidence > 0)
   assert.equal(result.parity.unmatched,0);assert.equal(result.parity.changed,0)
   assert.ok(![1,2,3,17530,17532].includes(result.courseId))
-  assert.equal((await verify()).status,200)
-  assert.ok(await readPlacement(pool,learner.id,{standaloneSlug:'cms-phase3-qa'}))
+  assert.equal((await verify()).status,200,'Successful reconciliation resolves unmatched parity HTTP503')
+  assert.ok(await readPlacement(pool,learner.id,{standaloneSlug:'cms-phase3-qa'}),'Successful fixture provides the previously missing survey placement')
   assert.ok(await readPlacement(pool,learner.id,{assignment:result.lessonAssignmentId}))
   assert.equal(await readPlacement(pool,nonsynthetic.id,{assignment:result.lessonAssignmentId}),null)
   const seeded = await fingerprint()
