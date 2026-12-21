@@ -55,6 +55,14 @@ test('AST mutation probes catch raw, Next alias, MUI and dynamic/spread bypasses
     '<a href="https://gameofcreation.tech/path" target="_blank" rel="noopener noreferrer"/>',
     'const html = `<a href="${dynamic}">x</a>`',
     'const html = `<a href="/inside" target="_blank">x</a>`',
+    'const html = `<a href="https&colon;//outside.invalid">x</a>`',
+    'const html = `<a data-href="/inside" href=https://outside.invalid>x</a>`',
+    'const html = `<a href="/inside" target=_blank>x</a>`',
+    'const html = `<a href=/inside target=&#95;blank>x</a>`',
+    'const html = `<a HREF=https://outside.invalid>x</a>`',
+    'const html = `<a href=https://outside.invalid target=_blank rel="opener noopener noreferrer">x</a>`',
+    'const html = `<a href="https://outside.invalid" target="_blank" rel="no&#111;pener noreferrer opener">x</a>`',
+
     'const html = `<a href="https://outside.invalid" target="_blank" rel="opener noopener noreferrer">x</a>`',
     'const html = `<a href="https://gameofcreation.tech/path" target="_blank" rel="noopener noreferrer">x</a>`',
     'import Link from "next/link"; const Route=Link; const x=<Route {...props}/>',
@@ -70,6 +78,11 @@ test('AST mutation probes catch raw, Next alias, MUI and dynamic/spread bypasses
 test('HTML string guard permits same-tab canonical and local links and secured external links', () => {
   for (const source of [
     'const html = `<a href="/inside">x</a>`',
+    'const html = `<a href=/inside target=_self>x</a>`',
+    'const html = `<a data-href="https://outside.invalid" href=/inside>x</a>`',
+    'const html = `<a href=https://outside.invalid target=_blank rel="noopener noreferrer">x</a>`',
+    'const html = `<a href="https&colon;//outside.invalid" target="_blank" rel="noopener noreferrer">x</a>`',
+
     'const html = `<a href="https://gameofcreation.tech/path">x</a>`',
     'const html = `<a href="tel:+123" target="_self">x</a>`',
     'const html = `<a href="https://outside.invalid" target="_blank" rel="nofollow noopener noreferrer">x</a>`',

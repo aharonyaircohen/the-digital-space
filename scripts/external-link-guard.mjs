@@ -1,4 +1,5 @@
 import ts from 'typescript'
+import sanitize from 'sanitize-html'
 import {isExternalLink, canonicalLinkOrigin} from '../site/link-policy.ts'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -76,16 +77,22 @@ export function inspectLinks(source, filename = 'fixture.tsx', allow = exception
   }
   const visit = node => {
     if (ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isStringLiteral(node)) {
-      for (const match of text(node).matchAll(/<a\b[^>]*>/gi)) {
+      const htmlSource = ts.isTemplateExpression(node) ? text(node) : node.text
+      for (const match of htmlSource.matchAll(/<a\b[^>]*>/gi)) {
         const markup = match[0]
-        const attrs = [...markup.matchAll(/\b(href|target|rel)\s*=\s*["']([^"']*)["']/gi)]
-        const get = name => attrs.find(attr => attr[1].toLowerCase() === name)?.[2]
-        const href = get('href'), target = get('target'), rel = (get('rel') || '').toLowerCase().split(/\s+/)
+        // Reuse the installed HTML parser: attributes may be unquoted, entity
+        // encoded, uppercase or data-*; source regexes do not match browser semantics.
+        let attributes = {}
+        sanitize(markup, {transformTags: {a: (tagName, attribs) => {
+          attributes = attribs
+          return {tagName, attribs}
+        }}})
+        const {href, target} = attributes
+        const rel = (attributes.rel || '').toLowerCase().split(/\s+/)
         const key = `${filename}:html:${href}`
         const dynamic = href?.includes('${')
-        const duplicate = new Set(attrs.map(attr => attr[1].toLowerCase())).size !== attrs.length
         const external = isExternalLink(href, canonicalLinkOrigin)
-        const secure = href !== undefined && !dynamic && !duplicate && !rel.includes('opener') && (external
+        const secure = href !== undefined && !dynamic && !rel.includes('opener') && (external
           ? target === '_blank' && ['noopener', 'noreferrer'].every(token => rel.includes(token))
           : target === undefined || target === '_self')
         if (!secure && !allow[key]) errors.push({key, line: tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1})
