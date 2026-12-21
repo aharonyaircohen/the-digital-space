@@ -129,8 +129,12 @@ test('About metadata uses shared canonical, social metadata and staging indexing
   })
   const priorEnvironment = process.env.APP_ENV
   const prior = process.env.SERVER_URL
+  const priorRender = process.env.RENDER
+  const priorHost = process.env.RENDER_EXTERNAL_HOSTNAME
   try {
     process.env.APP_ENV = 'staging'
+    process.env.RENDER = 'true'
+    process.env.RENDER_EXTERNAL_HOSTNAME = 'bootstrap-proof.onrender.com'
     process.env.SERVER_URL = 'https://staging.example.test'
     const metadata = route.generateMetadata()
     assert.deepEqual(metadata.title, {absolute: expected.about.title})
@@ -145,6 +149,10 @@ test('About metadata uses shared canonical, social metadata and staging indexing
   } finally {
     if (priorEnvironment === undefined) delete process.env.APP_ENV
     else process.env.APP_ENV = priorEnvironment
+    if (priorRender === undefined) delete process.env.RENDER
+    else process.env.RENDER = priorRender
+    if (priorHost === undefined) delete process.env.RENDER_EXTERNAL_HOSTNAME
+    else process.env.RENDER_EXTERNAL_HOSTNAME = priorHost
     if (prior === undefined) delete process.env.SERVER_URL
     else process.env.SERVER_URL = prior
   }

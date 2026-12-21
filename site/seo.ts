@@ -2,6 +2,7 @@ import type {Metadata} from 'next'
 import type {SitePage} from '../payload-types'
 import sanitize from 'sanitize-html'
 import {safePublicImage} from './social-image.ts'
+import {appEnvironment, stagingServerURL} from '../staging/environment.ts'
 
 export type PublicSocialContent = {
   path: string; title: string
@@ -13,7 +14,8 @@ export type PublicSocialContent = {
 }
 export const brandSocialImage = {url: '/images/social/brand-default.jpg', width: 1200, height: 630, alt: 'המרחב הדיגיטלי'}
 export function siteOrigin(): string {
-  const raw = process.env.SERVER_URL ?? process.env.NEXT_PUBLIC_SERVER_URL ?? 'https://gameofcreation.tech'
+  const raw = appEnvironment() === 'staging' ? stagingServerURL()
+    : process.env.SERVER_URL ?? process.env.NEXT_PUBLIC_SERVER_URL ?? 'https://gameofcreation.tech'
   try {
     const url = new URL(raw)
     const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)

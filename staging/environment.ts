@@ -88,6 +88,16 @@ function httpsOrigin(value: string | undefined) {
   return origin.origin
 }
 
+// Payload upload URLs and public metadata must resolve the same staging owner.
+// This helper needs no database credentials and accepts only Render's host shape.
+export function stagingServerURL(env: Environment = process.env) {
+  const host = env.RENDER_EXTERNAL_HOSTNAME || ''
+  if (env.RENDER !== 'true' || !/^[a-z0-9][a-z0-9-]+\.onrender\.com$/.test(host)) {
+    throw new Error('Render staging requires the Render-provided hostname and internal Render Postgres URL')
+  }
+  return env.SERVER_URL ? httpsOrigin(env.SERVER_URL) : 'https://' + host
+}
+
 export function readAppConfig(env: Environment = process.env) {
   const mode = appEnvironment(env)
   const databaseURL = env.DATABASE_URL
@@ -104,15 +114,13 @@ export function readAppConfig(env: Environment = process.env) {
     serverURL = httpsOrigin(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL)
     if (env.PAYLOAD_DROP_DATABASE === 'true') throw new Error('PAYLOAD_DROP_DATABASE is disabled in production')
   } else if (mode === 'staging') {
-    const host = env.RENDER_EXTERNAL_HOSTNAME || ''
-    if (env.RENDER !== 'true' || !/^[a-z0-9][a-z0-9-]+\.onrender\.com$/.test(host)
-      || !/^dpg-[a-z0-9]+-[a-z0-9]+$/.test(db.hostname)) {
+    serverURL = stagingServerURL(env)
+    if (!/^dpg-[a-z0-9]+-[a-z0-9]+$/.test(db.hostname)) {
       throw new Error('Render staging requires the Render-provided hostname and internal Render Postgres URL')
     }
     if (!env.PAYLOAD_MEDIA_DIR?.startsWith('/tmp/')) {
       throw new Error('Set a dedicated /tmp path for synthetic staging media')
     }
-    serverURL = env.SERVER_URL ? httpsOrigin(env.SERVER_URL) : 'https://' + host
   } else {
     if (env.NODE_ENV === 'production' && !localBenchmarkEnabled(env)) {
       throw new Error('A production build requires APP_ENV=production, staging, or an explicit local benchmark')

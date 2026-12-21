@@ -64,3 +64,31 @@ test('transactional publication reads bytes from the same session and fails clos
  assert.equal(await publishedImageReference(url,payload,{request:{transactionID:'fixture'}}),url)
  await assert.rejects(publishedImageReference(url,payload,{request:{transactionID:'missing'}}),/transaction unavailable/)
 })
+
+
+test('Render startup seed media uses the same configured origin as Payload without URL overrides',async t=>{
+ const {readAppConfig}=await import('../staging/environment.ts')
+ const {siteOrigin}=await import('../site/seo.ts')
+ const settings={APP_ENV:'staging',NODE_ENV:'production',RENDER:'true',RENDER_EXTERNAL_HOSTNAME:'bootstrap-proof.onrender.com',
+  DATABASE_URL:'postgres://cms_runtime@dpg-bootstrapproof-a:55475/bootstrap_startup',PAYLOAD_SECRET:'x'.repeat(32),
+  PAYLOAD_MEDIA_DIR:'/tmp/social-seed-proof',SERVER_URL:undefined,NEXT_PUBLIC_SERVER_URL:undefined}
+ const previous=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]))
+ t.after(()=>{for(const [key,value] of Object.entries(previous))if(value===undefined)delete process.env[key];else process.env[key]=value})
+ for(const [key,value] of Object.entries(settings))if(value===undefined)delete process.env[key];else process.env[key]=value
+ const {serverURL}=readAppConfig()
+ assert.equal(siteOrigin(),serverURL)
+ const seeded={...media,url:serverURL+url}
+ const doc={_status:'published',sourceId:17,title:'Seed article',body:'Public seed body',hero:71}
+ assert.equal(await validatePublishedSocialAssets('article',doc,{},payloadFor(seeded)),doc)
+ await assert.rejects(validatePublishedSocialAssets('article',doc,{},payloadFor({...seeded,url:'https://other.onrender.com'+url})),/Invalid configured/)
+ await assert.rejects(validatePublishedSocialAssets('article',doc,{},payloadFor({...seeded,url:serverURL+url+'?token=fixture'})),/Invalid configured/)
+ await assert.rejects(validatePublishedSocialAssets('article',doc,{},payloadFor(seeded,Buffer.from('corrupt'))))
+ // NEXT_PUBLIC_SERVER_URL does not override Payload's Render staging origin.
+ process.env.NEXT_PUBLIC_SERVER_URL='https://other.onrender.com'
+ assert.equal(siteOrigin(),readAppConfig().serverURL)
+ process.env.SERVER_URL='https://custom-staging.example.invalid'
+ assert.equal(siteOrigin(),readAppConfig().serverURL)
+ delete process.env.SERVER_URL
+ process.env.RENDER_EXTERNAL_HOSTNAME='bootstrap-proof.onrender.com.evil.invalid'
+ assert.throws(siteOrigin)
+})

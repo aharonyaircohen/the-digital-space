@@ -24,6 +24,9 @@ for i in {1..35}; do
 done
 "$PG_BIN/createdb" -h 127.0.0.1 -p 55475 -U cms_owner bootstrap_startup
 export APP_ENV=staging NODE_ENV=production RENDER=true RENDER_EXTERNAL_HOSTNAME=bootstrap-proof.onrender.com
+# Regression: Payload derives its upload origin from Render when URL overrides
+# are absent. Real site-seed publication must validate those URLs and bytes.
+unset SERVER_URL NEXT_PUBLIC_SERVER_URL
 export EMAIL_SENDING_ENABLED=false NEXT_TELEMETRY_DISABLED=1 PAYLOAD_MEDIA_DIR="$scratch/media"
 export PAYLOAD_SECRET="$(openssl rand -hex 32)" STAGING_ADMIN_PASSWORD="$(openssl rand -hex 24)" STAGING_VIEWER_PASSWORD="$(openssl rand -hex 24)"
 export DATABASE_URL=postgres://cms_owner@dpg-bootstrapproof-a:55475/bootstrap_startup
@@ -114,10 +117,24 @@ for run in 1 2 owner; do
 import assert from 'node:assert/strict'
 import {writeFile, readFile} from 'node:fs/promises'
 import pg from 'pg'
+import {siteOrigin} from './site/seo.ts'
+import {readAppConfig} from './staging/environment.ts'
+import {articleSource} from './site/articles-source.ts'
 const [run, scratch] = process.argv.slice(2)
 const client = new pg.Client({connectionString: process.env.DATABASE_URL})
 await client.connect()
 try {
+  assert.equal(siteOrigin(), readAppConfig().serverURL, 'seed validation and Payload upload URLs must share the Render origin')
+  const {rows: seeded} = await client.query(`SELECT a.source_id, a._status, m.mime_type, octet_length(b.bytes) AS byte_count
+    FROM site_articles a JOIN site_article_media m ON m.id=a.hero_id
+    JOIN article_media_bytes b ON b.filename=m.filename ORDER BY a.source_id`)
+  assert.equal(seeded.length, articleSource().length, 'actual startup must publish every seeded article with owned hero bytes')
+  for (const article of seeded) {
+    assert.equal(article._status, 'published')
+    assert.match(article.mime_type, /^image\//)
+    assert.ok(article.byte_count > 0)
+  }
+  console.log('PASS real site-seed published article heroes with Render origin and retained image bytes')
   if (run === '1') {
     assert.equal((await client.query("UPDATE site_journeys SET archived_at=now(), archive_reason='Retained startup fixture' WHERE slug='masa-banishima'")).rowCount, 1)
     assert.equal((await client.query("UPDATE site_pages SET _status='draft', title='Editor startup fixture' WHERE path='/water'")).rowCount, 1)
