@@ -160,3 +160,20 @@ test('reconciliation HTTP preflight returns only its fixed reason; unexpected DB
   }
  })
 })
+
+test('legacy fixture refuses connection overrides before importing Payload or accessing a database', async () => {
+ const {assertReconciliationFixtureEnvironment}=await import('./reconciliation-fixture-environment.mjs')
+ const {spawnSync}=await import('node:child_process')
+ const fixture={DATABASE_URL:'postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db',
+  TMPDIR:'/tmp/cms-phase2-proof/job',EMAIL_SENDING_ENABLED:'false'}
+ assert.equal(assertReconciliationFixtureEnvironment(fixture).hostname,'127.0.0.1')
+ for(const query of ['host=remote.example.invalid','port=5432','database=unowned','options=-crole=owner']){
+  const env={...process.env,...fixture,DATABASE_URL:fixture.DATABASE_URL+'?'+query,PAYLOAD_SECRET:''}
+  assert.throws(()=>assertReconciliationFixtureEnvironment(env),/Owned disposable reconciliation proof only/)
+  const result=spawnSync(process.execPath,['--import','tsx','tests/cms-survey-reconciliation.integration.ts'],
+   {env,encoding:'utf8',timeout:15000})
+  assert.equal(result.status,1)
+  assert.match(result.stderr,/Owned disposable reconciliation proof only/)
+  assert.doesNotMatch(result.stderr,/PAYLOAD_SECRET must|ECONNREFUSED|ENOTFOUND/)
+ }
+})

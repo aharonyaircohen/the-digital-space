@@ -3,19 +3,16 @@ import {reconcileStagingSurveys} from '../staging/survey-reconciliation.ts'
 import {generateKeyPair, exportSPKI, CompactSign} from 'jose'
 import {stagingIdentity} from '../staging/survey-operations.mjs'
 import assert from 'node:assert/strict'
-import {getPayload, type PayloadRequest} from 'payload'
-import config from '../payload.config.ts'
+import type {PayloadRequest} from 'payload'
+import {assertReconciliationFixtureEnvironment} from './reconciliation-fixture-environment.mjs'
 import {defaultQuestions} from '../surveys/domain.ts'
 import {rollback} from '../surveys/phase2.mjs'
 import {surveyStagingReconcile, surveyParityVerification} from '../surveys/verification-endpoints.ts'
 import {readPlacement} from '../surveys/runtime.ts'
 
-const database = new URL(process.env.DATABASE_URL || '')
-if (database.hostname !== '127.0.0.1' || database.port !== '55473'
-  || database.pathname !== '/course_hub_private_preview_db'
-  || !process.env.TMPDIR?.includes('cms-phase2-proof') || process.env.EMAIL_SENDING_ENABLED !== 'false') {
-  throw new Error('Owned disposable reconciliation proof only')
-}
+assertReconciliationFixtureEnvironment()
+const {getPayload} = await import('payload')
+const {default:config} = await import('../payload.config.ts')
 const payload = await getPayload({config}), pool = payload.db.pool
 const saved = {...process.env}
 const serverURL = payload.config.serverURL
