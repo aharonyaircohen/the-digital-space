@@ -9,12 +9,13 @@ test('structured model preserves every source span and exact inline URL in order
   const m = systemViewModel(article)
   assert.equal(m.kind,'structured')
   assert.equal(m.components.length,7); assert.equal(m.steps.length,4)
-  const reconstructed = [m.title,m.intro,m.prerequisite.heading,...m.prerequisite.items,m.componentsHeading,
-    ...m.components.map(c => `[${c.name}](${c.href})${c.description}${c.specs.join('')}`),m.assemblyHeading,...m.steps,m.note.heading,m.note.text]
+  const reconstructed = [m.title, m.intro, ...m.sections.flatMap(section => [section.heading,
+    ...section.blocks.flatMap(block => block.items)])]
+  for (const component of m.components) assert.equal(`[${component.name}](${component.href})${component.description}${component.specs.join('')}`, component.source)
   assert.deepEqual(reconstructed,m.blocks.flatMap(b=>b.items))
   const tokens = items => items.flatMap(inlineParts)
   assert.deepEqual(tokens(reconstructed),tokens(m.blocks.flatMap(b=>b.items)))
-  assert.equal(tokens(reconstructed).filter(p=>p.href).length,9)
+  assert.equal(tokens(reconstructed).filter(p=>p.href).length,12)
   for (const fact of ['5L.', 'MS3000, צבע BW, תקע EU.', 'ID 10mm x OD 12mm.', 'ברירת מחדל 1 מטר.', 'נדרשים 2.', '0.5 מיקרון', 'A 14mm (XY-1020).', 'Plug Type: White EU.']) {
     assert.ok(m.components.some(c=>(c.description+c.specs.join('')).includes(fact)),fact)
   }

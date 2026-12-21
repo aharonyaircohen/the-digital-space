@@ -23,7 +23,8 @@ const shots = process.env.SYSTEM_DETAIL_SHOTS
 const remote = process.env.SYSTEM_DETAIL_BASE_URL
 if(remote) assert.equal(new URL(remote).origin,'https://course-hub-private-preview.onrender.com','staging only; parent owns staging audit lock')
 const buildSHA = execFileSync('git',['rev-parse','HEAD'],{cwd:root,timeout:10000,encoding:'utf8'}).trim()
-const results = {buildSHA,uncommittedCandidate:!remote,mode:remote?'staging':'production-component-fixture',cells:[]}
+const uncommittedCandidate = !remote && Boolean(execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:root,timeout:10000,encoding:'utf8'}).trim())
+const results = {buildSHA,uncommittedCandidate,mode:remote?'staging':'production-component-fixture',cells:[]}
 function bundled(entry, platform) {
   return buildSync({stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,platform,format:platform==='node'?'cjs':'iife',jsx:'automatic',write:false,
     external:platform==='node'?['react','react-dom','react/jsx-runtime']:[], define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}}).outputFiles[0].text
@@ -42,6 +43,9 @@ async function fixtureServer() {
   const firstId = adapter.exports.systemViewModel(parsed.markdown).components[0].id
   const server = http.createServer(async (req,res)=>{
     const pathname = new URL(req.url,'http://fixture').pathname
+    if(pathname==='/images/systems/manual-ro-vortex-hero.jpg') {
+      res.setHeader('content-type','image/jpeg');return res.end(fs.readFileSync(path.join(root,'public',pathname)))
+    }
     if(pathname==='/client.js'){res.setHeader('content-type','text/javascript');return res.end(client)}
     if(pathname.startsWith('/courses/masa-banishima/fonts/')) {
       const name = path.basename(pathname)
@@ -60,7 +64,7 @@ async function fixtureServer() {
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   return {server,base:`http://127.0.0.1:${server.address().port}`}
 }
-function expectedText(markdown){return markdown.trim().split(/\n+/).map(s=>s.replace(/^#{1,2} |^- |^\d+\. /g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')).join('')}
+function expectedText(markdown){return markdown.trim().split(/\n+/).map(s=>s.replace(/^#{1,2} |^- |^\d+\. /g,'').replace(/^סרטונים$/,'סרטוני הדגמה').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1')).join('')}
 async function geometry(page,width) {
   const errors = await page.locator('.system-detail').evaluate((article,width)=>{
     const errors=[]
@@ -83,6 +87,8 @@ async function main(){
       try {
         if(remote && results.cells.length) await new Promise(resolve=>setTimeout(resolve,3000))
         if(remote) await context.addCookies([{name:'tdspace-theme',value:theme,url:base}])
+        // Provider playback is external; exercise real iframe geometry with inert responses.
+        await context.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Demo video fixture</title>'}))
         const page=await context.newPage(); const errors=[]
         page.on('pageerror',e=>errors.push(e.message))
         page.on('console',m=>{if(m.type()==='error' && !m.text().includes('404'))errors.push(m.text())})
@@ -106,11 +112,30 @@ async function main(){
           assert.equal(await isolated.evaluate(el=>getComputedStyle(el).direction),'ltr')
         }
         assert.equal(await page.locator('.system-steps > li').count(),4)
+        const photo=page.locator('.system-showcase img')
+        assert.equal(await photo.count(),1)
+        assert.equal(await photo.getAttribute('src'),'/images/systems/manual-ro-vortex-hero.jpg')
+        assert.equal(await photo.evaluate(el=>el.complete&&el.naturalWidth===720&&el.naturalHeight===1280),true)
+        assert.equal(await photo.evaluate(el=>getComputedStyle(el).objectFit),'contain')
+        assert.ok(await photo.getAttribute('alt'))
+        const frames=page.locator('.system-videos iframe')
+        assert.equal(await frames.count(),3)
+        assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('src'))),['L5xYIPsKDGw','cb5HRGZWSJM','ZKe_Eb0SidI'].map(id=>'https://www.youtube-nocookie.com/embed/'+id))
+        assert.deepEqual(await frames.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('title'))),['מילוי והזרקת מימן','מדידת חיזור','מערבולת במערבל מגנטי'])
+        for(const frame of await frames.all()) {
+          assert.equal(await frame.getAttribute('loading'),'lazy')
+          const box=await frame.boundingBox()
+          assert.ok(Math.abs(box.width/box.height-9/16)<.003,'reserved Shorts aspect ratio')
+        }
+        assert.equal(await page.locator('.system-videos').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?3:1)
+        for(const heading of ['עיקרון המימן','חיבור המימן','מדידות','בטיחות','סרטוני הדגמה']) assert.equal(await page.getByRole('heading',{name:heading,exact:true}).count(),1)
+        assert.equal(await page.locator('.system-detail').evaluate(el=>/[\u2013\u2014]/u.test(el.textContent)),false)
+
         assert.equal(await page.locator('.system-note h2').count(),0)
         assert.equal(await page.locator('.system-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?2:1)
         const text=await page.locator('.system-detail').evaluate(el=>{
           const clone=el.cloneNode(true)
-          clone.querySelectorAll('[data-derived-summary],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
+          clone.querySelectorAll('[data-derived-summary],[data-derived-media],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
           return clone.textContent
         })
         assert.equal(text,expectedText(article),'exact complete source prose once, excluding derived summary')
@@ -124,7 +149,8 @@ async function main(){
         await first.focus();await page.keyboard.press('Space');assert.equal(await first.isChecked(),true)
         assert.equal(await first.evaluate(el=>getComputedStyle(el.parentElement).outlineStyle),'solid','visible keyboard focus')
         assert.ok(await first.getAttribute('aria-labelledby'))
-        const names=[...article.matchAll(/^\d+\. \[([^\]]+)\]/gm)].map(m=>m[1])
+        const componentSource=article.split('## הרכיבים\n\n')[1].split('\n\n')[0]
+        const names=[...componentSource.matchAll(/^\d+\. \[([^\]]+)\]/gm)].map(m=>m[1])
         for(const name of names) assert.equal(await page.getByRole('checkbox',{name,exact:true}).count(),1)
         assert.deepEqual(errors,[],'before reload hydration errors')
         assert.ok(await page.evaluate(()=>Object.values(localStorage).includes('1')), 'choice persisted: '+JSON.stringify(await page.evaluate(()=>({...localStorage}))))
@@ -158,6 +184,7 @@ async function main(){
         if(mode==='blocked-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>{throw new Error('blocked')};Storage.prototype.setItem=()=>{throw new Error('blocked')}})
         if(mode==='quota-storage') await context.addInitScript(()=>{Storage.prototype.setItem=()=>{throw new Error('quota')}})
         if(mode==='malformed-storage') await context.addInitScript(()=>{Storage.prototype.getItem=()=>'{"corrupt":true}'})
+        await context.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
         const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
         const route=mode==='valid-image'?'valid-media-fixture':mode==='broken-image'?'media-fixture':mode==='generic'?'generic-fixture':'manual-ro-vortex'
         await page.goto(`${base}/systems/${route}?theme=light`,{waitUntil:'networkidle'})
@@ -166,11 +193,12 @@ async function main(){
         if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7);assert.equal(await page.locator('.system-media svg').first().getAttribute('data-component-icon'),'vessel')}
         if(mode.includes('storage')){const box=page.locator('.system-check input').first();assert.equal(await box.isChecked(),false);await box.check();assert.equal(await box.isChecked(),true)}
         if(mode==='generic'){assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
-        if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),9)}
+        if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),12)}
         await geometry(page,390);assert.deepEqual(errors,[])
         results.cells.push({mode,passed:true});await context.close()
       }
       const scopeContext=await browser.newContext()
+      await scopeContext.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
       const scopePage=await scopeContext.newPage()
       await scopePage.goto(`${base}/systems/manual-ro-vortex`,{waitUntil:'networkidle'})
       await scopePage.locator('.system-check input').first().check()
@@ -183,6 +211,7 @@ async function main(){
       results.cells.push({mode:'slug-revision-isolation',passed:true});await scopeContext.close()
       // Every initial server checkbox is unchecked, even when stored values exist.
       const context=await browser.newContext()
+      await context.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
       await context.route('**/client.js',route=>route.abort())
       const page=await context.newPage();await page.goto(`${base}/systems/manual-ro-vortex`)
       assert.equal(await page.locator('input[checked]').count(),0);await context.close()
