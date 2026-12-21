@@ -1,4 +1,7 @@
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import {transformSync} from 'esbuild'
 import assert from 'node:assert/strict'
 import {isExternalLink, publicLinkProps} from '../site/link-policy.ts'
 import {inspectLinks, auditRepository} from '../scripts/external-link-guard.mjs'
@@ -87,4 +90,14 @@ test('HTML string guard permits same-tab canonical and local links and secured e
     'const html = `<a href="tel:+123" target="_self">x</a>`',
     'const html = `<a href="https://outside.invalid" target="_blank" rel="nofollow noopener noreferrer">x</a>`',
   ]) assert.deepEqual(inspectLinks(source), [], source)
+})
+
+test('standalone browser policy has no Node-global requirement while Next origin injection survives', () => {
+  const source = readFileSync(new URL('../site/link-policy.ts', import.meta.url), 'utf8')
+  for (const [define, expected] of [[{}, 'https://gameofcreation.tech'], [{'process.env.NEXT_PUBLIC_LINK_ORIGIN': JSON.stringify(origin)}, origin]]) {
+    const {code} = transformSync(source, {loader:'ts', format:'cjs', define})
+    const context = {module:{exports:{}}}
+    runInNewContext(code, context)
+    assert.equal(context.module.exports.publicLinkOrigin(), expected)
+  }
 })

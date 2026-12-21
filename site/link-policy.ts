@@ -2,7 +2,10 @@
 export const canonicalLinkOrigin = 'https://gameofcreation.tech'
 // Next injects this public, validated origin at the build boundary, equally for SSR/client.
 export function publicLinkOrigin(): string {
-  return process.env.NEXT_PUBLIC_LINK_ORIGIN || canonicalLinkOrigin
+  // Next replaces this literal env access. Standalone browser renderers have no
+  // process global and use the canonical origin without requiring a Node shim.
+  try { return process.env.NEXT_PUBLIC_LINK_ORIGIN || canonicalLinkOrigin }
+  catch { return canonicalLinkOrigin }
 }
 export function isExternalLink(href: unknown, origin = publicLinkOrigin()): boolean {
   if (typeof href !== 'string' || !href.trim()) return false
