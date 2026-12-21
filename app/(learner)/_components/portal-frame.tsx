@@ -25,7 +25,7 @@ export async function PortalFrame({ children, wide = false, variant, centered = 
 export function PageHeading({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string | null }) {
   return <Box component="header" sx={{ mb: 3 }}>
     {eyebrow && <Typography variant="subtitle2" sx={{ mb: 0.5, color: 'var(--water)', fontWeight: 700, letterSpacing: '0.12em', fontSize: 'var(--fs-eyebrow)' }}>{eyebrow}</Typography>}
-    <Typography component="h1" variant="h1">{title}</Typography>
+    <Typography component="h1" tabIndex={-1} variant="h1">{title}</Typography>
     {subtitle && <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap', color: 'var(--on-night-muted)' }}>{subtitle}</Typography>}
   </Box>
 }
