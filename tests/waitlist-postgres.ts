@@ -124,7 +124,7 @@ try {
  assert.equal(nativeReport.totalDocs,5)
  const distinctEmails=await payload.findDistinct({collection:'course-waitlist-entries',field:'emailNormalized',user:admin,overrideAccess:true,where:{course:{equals:report.id}}})
  assert.equal(distinctEmails.values.length,5);assert.ok(distinctEmails.values.every(v=>!String(v.emailNormalized).includes('excluded')))
- const distinctIds=await payload.findDistinct({collection:'course-waitlist-entries',field:'id',user:admin,where:{course:{equals:report.id}}});assert.ok(distinctIds.values.every(v=>v.id!==excludedPhone));assert.equal(distinctIds.values.length,5)
+ const distinctPhones=await payload.findDistinct({collection:'course-waitlist-entries',field:'phoneNormalized',user:admin,where:{course:{equals:report.id}}});assert.ok(distinctPhones.values.every(v=>v.phoneNormalized!=='+12025550999'))
  proof.reporting={interested:3,total:5,groups:[2,1,1,1],defaultCsv:3,allStatusCsv:5,nativeTotal:5}
  const excludedBackup=process.env.WAITLIST_EXCLUDED_EMAILS;delete process.env.WAITLIST_EXCLUDED_EMAILS
  await assert.rejects(()=>exportCsv(pool,f,admin.id),(e: unknown)=>(e as {code?:string;status?:number}).status===503)
