@@ -29,6 +29,13 @@ async function metrics(page){return page.evaluate(async()=>{
  const targets=[...document.querySelectorAll('.waitlist-card input:not([type=hidden]),.waitlist-card button,.waitlist-card summary,.waitlist-card a')].filter(e=>e.getBoundingClientRect().width>0).map(e=>({tag:e.tagName,h:e.getBoundingClientRect().height,w:e.getBoundingClientRect().width}))
  return {rtl:document.documentElement.dir,theme:document.documentElement.hasAttribute('data-light')?'light':'dark',overflow:document.documentElement.scrollWidth>innerWidth,fonts:document.fonts.status,images,targets,build:document.querySelector('meta[name=build-sha]')?.content||null}
 })}
+async function assertCardVisible(page){
+ await page.waitForFunction(()=>{
+  const card=document.querySelector('.waitlist-card').getBoundingClientRect()
+  const header=document.querySelector('header')?.getBoundingClientRect()
+  return card.top >= Math.max(0,header?.bottom||0) && card.top < innerHeight/2
+ })
+}
 async function capture(page,label,width,theme){
  const m=await metrics(page)
  assert.equal(m.build,expectedSha);assert.equal(m.rtl,'rtl');assert.equal(m.theme,theme);assert.equal(m.overflow,false);assert.equal(m.fonts,'loaded');assert.ok(m.targets.every(t=>t.h>=44&&t.w>=44))
@@ -51,6 +58,11 @@ async function capture(page,label,width,theme){
    assert.equal(response.status(),200)
    assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/)
    const html=await response.text();assert.ok(!html.includes('parallel@example.invalid'));assert.ok(!html.includes('email_normalized'))
+   assert.equal(await page.locator('[name=phone]').isVisible(),true)
+   assert.equal(await page.locator('[name=phone]').getAttribute('placeholder'),'050-0000000')
+   assert.equal(await page.locator('.waitlist-card details').count(),0)
+   assert.equal(await page.getByRole('link',{name:'חזרה לדף הקורס'}).count(),1)
+   assert.equal(await page.locator('.waitlist-context').count(),1)
    await capture(page,label+'-initial',width,theme)
    await page.locator('[name=fullName]').fill('שם סינתטי')
    await page.getByRole('button',{name:'עדכנו אותי כשההרשמה נפתחת',exact:true}).click()
@@ -61,11 +73,29 @@ async function capture(page,label,width,theme){
    await page.getByRole('button',{name:'עדכנו אותי כשההרשמה נפתחת',exact:true}).click()
    await page.locator('.waitlist-card h2').waitFor()
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H2')
+   await assertCardVisible(page)
    await capture(page,label+'-confirmed',width,theme)
+   await page.screenshot({path:path.join(out,`${label}-confirmation-viewport-${width}-${theme}.png`)})
+  }
+  // Exercise native HTML submission with JavaScript disabled at both breakpoints.
+  for(const width of [390,1280]){
+   await resetOwnedLimiter()
+   const progressive=await browser.newContext({javaScriptEnabled:false,viewport:{width,height:844},serviceWorkers:'block',reducedMotion:'reduce'})
+   await progressive.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
+   const fallback=await progressive.newPage()
+   await fallback.goto(base+'/courses/'+fixture.slug+'/waitlist',{waitUntil:'networkidle'})
+   await fallback.locator('[name=fullName]').fill('בדיקת טלפון')
+   await fallback.locator('[name=phone]').fill('0500000000')
+   await Promise.all([fallback.waitForURL(/sent=1.*#waitlist-card/),fallback.locator('button[type=submit]').click()])
+   await fallback.locator('.waitlist-card h2').waitFor()
+   await assertCardVisible(fallback)
+   await fallback.screenshot({path:path.join(out,`progressive-confirmation-${width}.png`)})
+   results.cells.push({label:'progressive-confirmation',width})
+   await progressive.close()
   }
   await resetOwnedLimiter()
   await page.goto(base+'/courses/'+fixture.slug+'/waitlist',{waitUntil:'networkidle'})
-  await page.locator('[name=fullName]').fill('טלפון סינתטי');await page.locator('.waitlist-form summary').click();await page.locator('[name=phone]').fill('+12025550888')
+  await page.locator('[name=fullName]').fill('טלפון סינתטי');await page.locator('[name=phone]').fill('+12025550888')
   await page.locator('.waitlist-form button').click();await page.locator('.waitlist-card h2').waitFor()
   // Duplicate and progressive HTML responses contain no identity or ID.
   const post=async(fields,headers={})=>context.request.post(base+'/courses/'+fixture.slug+'/waitlist/submit',{form:fields,headers:{origin:base,'sec-fetch-site':'same-origin',accept:'application/json',...headers}})
@@ -87,6 +117,14 @@ async function capture(page,label,width,theme){
    await page.goto(base+'/admin/collections/courses/'+fixture.courseId,{waitUntil:'networkidle',timeout:90000})
    await page.locator('[data-waitlist-admin]').waitFor();await page.locator('[data-waitlist-interested]').filter({hasText:/\d/}).waitFor()
    assert.equal(await page.locator('meta[name=build-sha]').getAttribute('content'),expectedSha)
+   const panel=page.locator('[data-waitlist-admin]')
+   assert.equal(await panel.evaluate(el=>getComputedStyle(el).direction),'rtl')
+   assert.equal(await panel.locator('fieldset').count(),0)
+   for(const name of ['סינון לפי סטטוס','סינון לפי מחזור']){
+    const select=panel.getByLabel(name)
+    assert.equal(await select.evaluate(el=>getComputedStyle(el.parentElement).flexDirection),'column')
+   }
+   await panel.screenshot({path:path.join(out,`admin-panel-${width}-${theme}.png`)})
    await page.screenshot({path:path.join(out,`admin-course-${width}-${theme}.png`),fullPage:true})
    results.cells.push({label:'admin-course',width,theme,build:expectedSha,nativeTheme:await page.locator('html').getAttribute('data-theme')})
    await page.goto(base+'/admin/collections/course-waitlist-entries?where[course][equals]='+fixture.courseId,{waitUntil:'networkidle'})
@@ -99,13 +137,13 @@ async function capture(page,label,width,theme){
   assert.equal(exportResult.status(),200);assert.match(exportResult.headers()['content-disposition'],/attachment/);assert.match(await exportResult.text(),/full_name/)
   await page.goto(base+'/admin/collections/courses/'+fixture.courseId,{waitUntil:'networkidle'})
   const panel=page.locator('[data-waitlist-admin]')
-  await panel.getByLabel('Status filter').selectOption('waiting')
+  await panel.getByLabel('סינון לפי סטטוס').selectOption('waiting')
   const statusRow=panel.locator('tbody tr').first()
-  await statusRow.getByLabel('New status').selectOption('notified')
+  await statusRow.getByLabel('סטטוס חדש').selectOption('notified')
   await statusRow.getByRole('checkbox').check()
-  await statusRow.getByRole('button',{name:'Record verified status'}).click()
-  await panel.getByRole('status').filter({hasText:'Saved.'}).waitFor()
-  await panel.getByLabel('Status filter').selectOption('notified')
+  await statusRow.getByRole('button',{name:'שמירת סטטוס מאומת'}).click()
+  await panel.getByRole('status').filter({hasText:'השינויים נשמרו.'}).waitFor()
+  await panel.getByLabel('סינון לפי סטטוס').selectOption('notified')
   results.api.push({resource:'Admin UI status/filter',role:'admin',status:200})
   const stale=await context.request.post(base+'/admin/api/waitlist/courses/'+fixture.courseId+'/mode',{headers:{origin:base,'sec-fetch-site':'same-origin'},data:{mode:'closed',expectedRevision:999}})
   assert.equal(stale.status(),409)
