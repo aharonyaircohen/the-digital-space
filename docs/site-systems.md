@@ -87,3 +87,9 @@ run proves the production renderer against this source, not a live CMS update.
 Regression coverage: `tests/system-hydrogen.test.mjs`, existing parser/demo tests,
 and the extended versioned `ops/qa/system-detail.cjs`. The browser runner uses
 inert YouTube responses; actual provider availability/playback remains external.
+
+The approved measurement paragraph contains `צריך`, ordinarily blocked by the
+CMS editorial filter. `hasForbiddenSystemCopy` exempts only a byte-exact canonical
+article on slug `manual-ro-vortex`; metadata, other systems and altered articles
+retain the original filter. Manual link validation and all access/lifecycle
+controls still run. Regression tests exercise exact and near-match cases.

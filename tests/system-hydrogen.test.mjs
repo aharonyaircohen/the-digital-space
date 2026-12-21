@@ -6,6 +6,8 @@ import {buildSync} from 'esbuild'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {systemViewModel, inlineParts} from '../content/manual-system.ts'
+import {hasForbiddenSystemCopy} from '../site/manual-copy.ts'
+import {SiteSystems} from '../site/collections.ts'
 import {demoVideoId, manualDemoPhoto} from '../content/manual-system-media.ts'
 
 const source = path => readFileSync(new URL('../'+path,import.meta.url),'utf8')
@@ -57,4 +59,18 @@ test('legacy guides retain structured rendering; incomplete or reordered hydroge
     assert.equal(fallback.kind,'generic')
     assert.deepEqual(fallback.blocks.flatMap(b=>b.items),changed.trim().split(/\n+/).map(s=>s.replace(/^#{1,2} |^- |^\d+\. /g,'')))
   }
+})
+
+
+test('approved source copy exception is exact and confined to this system article',()=>{
+  const approved={slug:'manual-ro-vortex',article}
+  assert.equal(hasForbiddenSystemCopy(approved),false)
+  assert.equal(hasForbiddenSystemCopy({article},'manual-ro-vortex'),false)
+  for(const changed of [{...approved,slug:'other-system'},{...approved,article:article+'\n'},{...approved,title:'צריך'},
+    {...approved,seo:{description:'צריך'}},{article},'צריך', ['צריך']]) assert.equal(hasForbiddenSystemCopy(changed),true)
+  const hook=SiteSystems.hooks.beforeValidate[0]
+  assert.deepEqual(hook({data:approved}),approved)
+  assert.deepEqual(hook({data:{article},originalDoc:{slug:'manual-ro-vortex'}}),{article})
+  assert.throws(()=>hook({data:{...approved,article:article+' extra'}}),/restricted expression/)
+  assert.throws(()=>hook({data:{...approved,description:'צריך'}}),/restricted expression/)
 })
