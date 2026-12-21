@@ -72,7 +72,8 @@ export function systemViewModel(markdown: string) {
     'סרטונים', 'הרכבה', 'חיבור המימן', 'מדידות', 'בטיחות', 'מה חסר בתיעוד', legacy[3]]
   const headings = sections.map(section => section.heading)
   const matches = (expected: string[]) => expected.length === headings.length && expected.every((heading, i) => heading === headings[i])
-  if (!matches(legacy) && !matches(hydrogen)) return fallback
+  const publicHydrogen = hydrogen.filter(heading => heading !== 'מה חסר בתיעוד')
+  if (!matches(legacy) && !matches(hydrogen) && !matches(publicHydrogen)) return fallback
   const section = (heading: string) => sections.find(section => section.heading === heading)!
   const prerequisite = section(legacy[0])
   const parts = section('הרכיבים')

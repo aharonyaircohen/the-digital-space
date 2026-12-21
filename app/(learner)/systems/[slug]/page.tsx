@@ -1,4 +1,5 @@
 import {contentIsVisible, siteSystemContent, systemViewer} from '../../../../content/visibility'
+import {publicSystemArticle} from '../../../../content/public-system-article'
 import {notFound} from 'next/navigation'
 import {loadSiteSystem} from '../../../../site/data'
 import {siteOrigin} from '../../../../site/seo'
@@ -13,7 +14,7 @@ async function requestedSystem(params: Props['params']) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) notFound()
   const system = await loadSiteSystem(slug)
   if (!system?.article || !contentIsVisible(siteSystemContent, {...system}, new Date(), systemViewer)) notFound()
-  return {system, slug}
+  return {system: {...system, article: publicSystemArticle(slug, system.article)}, slug}
 }
 
 export async function generateMetadata({params}: Props) {

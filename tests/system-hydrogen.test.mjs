@@ -20,7 +20,7 @@ const render = (slug='manual-ro-vortex',text=article) => renderToStaticMarkup(Re
 test('canonical source includes complete hydrogen operation, measurements and safety',()=>{
   const model=systemViewModel(article)
   assert.equal(model.kind,'structured')
-  assert.deepEqual(model.sections.map(s=>s.heading),['עיקרון המימן','דרישה מוקדמת: מערכת אוסמוזה ביתית','הרכיבים','הוורטקס','המערך כפי שנראה בסרטונים (15.12.2026)','סרטונים','הרכבה','חיבור המימן','מדידות','בטיחות','מה חסר בתיעוד','הערה על המוצרים ב-AliExpress'])
+  assert.deepEqual(model.sections.map(s=>s.heading),['עיקרון המימן','דרישה מוקדמת: מערכת אוסמוזה ביתית','הרכיבים','הוורטקס','המערך כפי שנראה בסרטונים (15.12.2026)','סרטונים','הרכבה','חיבור המימן','מדידות','בטיחות','הערה על המוצרים ב-AliExpress'])
   const connection=model.sections.find(s=>s.heading==='חיבור המימן')
   assert.equal(connection.blocks[0].items.length,5)
   for(const fact of ['ממברנת SPE/PEM','בקבוק אחד חלש מדי ל-5 ליטר','0.5 מיקרון','נדרשים 2.','(USB-C)','-330 mV','-315 mV','-302 mV','-414 mV','ריכוז המימן לא נמדד ישירות','מימן דליק.','אין הצהרה שהם מתאימים למזון','לא מנתקים את הצינור כשיש בו מים']) assert.ok(article.includes(fact),fact)
@@ -38,7 +38,7 @@ test('demo embeds only approved source videos and the verified full-system photo
   assert.ok(html.includes('סרטוני הדגמה'))
   assert.ok(html.includes(manualDemoPhoto.src))
   assert.ok(html.includes(`alt="${manualDemoPhoto.alt}"`))
-  assert.ok(html.includes('width="720" height="1280"'))
+  assert.ok(html.includes('width="720" height="666"'))
   assert.doesNotMatch(html,/[\u2013\u2014]/)
   for(const slug of ['other-system','manual-ro-vortex-other']) assert.doesNotMatch(render(slug),/<iframe|system-showcase|data-demo-disclaimer/)
   assert.doesNotMatch(render('manual-ro-vortex','# Generic\n\nText'),/<iframe|system-showcase/)
@@ -73,4 +73,14 @@ test('approved source copy exception is exact and confined to this system articl
   assert.deepEqual(hook({data:{article},originalDoc:{slug:'manual-ro-vortex'}}),{article})
   assert.throws(()=>hook({data:{...approved,article:article+' extra'}}),/restricted expression/)
   assert.throws(()=>hook({data:{...approved,description:'צריך'}}),/restricted expression/)
+})
+
+test('visitor hero and video copy are explicit and contain no internal documentation notes',()=>{
+  const model=systemViewModel(article)
+  for(const text of [model.title,model.intro]) for(const term of ['אוסמוזה הפוכה','כד זכוכית','ורטקס מגנטי','העשרה במימן']) assert.ok(text.includes(term),term)
+  const videos=model.sections.find(s=>s.heading==='סרטונים')
+  assert.equal(videos.blocks[0].items[0],'שלושה סרטוני הדגמה קצרים (ללא דיבור) שמראים את המערכת בפעולה: מילוי והזרקת מימן, מדידת חיזור (ORP), והמערבולת במערבל המגנטי.')
+  for(const text of [article,render()]) assert.doesNotMatch(text,/Building-yama|טלגרם|אין בהם דיבור|התיאור כאן מבוסס|כלא רשומים|לצורך ארכיון|קובצי המקור|נשמרים מקומית|מה חסר בתיעוד|תמונות או צילומי מסך מההרכבה/)
+  assert.ok(article.includes('יחידת הסינון של האוסמוזה ההפוכה עצמה לא מופיעה בסרטונים'))
+  assert.ok(article.includes('כדי לדעת אותו צריך מד מימן מומס או טיפות טיטרציה למימן'))
 })
