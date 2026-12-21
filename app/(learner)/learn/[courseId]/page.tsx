@@ -22,6 +22,7 @@ import { normalizePositionSeconds, type ProgressStatus } from '../../../../progr
 import { findContinueTarget, type ContinuePlayback } from '../../../../progress/learner'
 import { ProgressMeter } from '../../_components/progress-meter'
 import { LessonOutline } from '../../_components/lesson-outline'
+import { lessonOutline } from '../../_components/lesson-presentation'
 import { VideoCourse } from '../../_components/video-course'
 import { youtubeVideoId } from '../../../../collections/youtube-url'
 import { LearnerLoading } from '../../_components/learner-loading'
@@ -60,9 +61,6 @@ async function CourseContent({
   isTestUser: boolean
 }) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
-  const writtenLessons = course.format === 'video'
-    ? lessons.filter(lesson => !youtubeVideoId(lesson.youtubeUrl) && lesson.body?.root?.children?.length)
-    : []
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
@@ -101,7 +99,7 @@ async function CourseContent({
   return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
-      ? <Typography component="h1" variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
+      ? <Typography component="h1" id={`course-heading-${course.id}`} tabIndex={-1} variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
     {isTestUser && <TestUserTools courseId={course.id} />}
     {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
@@ -113,11 +111,10 @@ async function CourseContent({
         <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
           <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress}
             playbackSeconds={playbackSeconds} playback={playback} statuses={statuses}
-            courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
+            courseId={course.id} learnerId={session.user.id} lessons={videoLessons}
+            outline={lessonOutline(lessons, true)} />
         </Suspense>
-        {/* Written-only units live at their own lesson URL, not in the player. */}
-        {writtenLessons.map(lesson => <Button key={lesson.id} component="a" variant="outlined"
-          href={`/learn/${course.id}/${lesson.id}`} sx={{mt: 'var(--s-4)', minHeight: 44}}>{lesson.title}</Button>)}
+
       </>
     ) : (
       <>

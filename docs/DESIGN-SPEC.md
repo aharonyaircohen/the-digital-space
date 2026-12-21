@@ -370,3 +370,50 @@ existing theme tokens and carry `data-derived-media` for source-fidelity checks.
 No generated image, arbitrary iframe destination or new global theme rule is used.
 Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
 390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.
+
+### Lesson pages: compact media, reading and mixed navigation
+
+Learner video and written routes share `LessonBody`, the scoped lesson link policy,
+and `LessonNavigation`. Keep heading → optional media → meaningful written body →
+existing surveys/progress → navigation in intrinsic normal flow. Only media reserves
+16:9 (`width:100%; min-height:0`), including inactive, active and fallback states.
+The first meaningful rich-text block starts exactly `--s-4` (16px) below media;
+there is no stacked top padding/margin. Empty bodies render no article. Trim only
+semantically empty edge paragraphs in presentation, preserving internal paragraph
+breaks, lists, rules, uploads, downloads and stored content. Reset first/last block
+margins. Use existing theme roles and reading width; no viewport spacer or clipping.
+
+The full authorized ordered lesson sequence supplies the outline and manual
+adjacency, including written-only lessons. Written access must not wait below the
+entire desktop sidebar/grid row. The main player column owns body and navigation;
+a longer outline may extend beside it without delaying either. Access/publication,
+survey gates and embedded playback/progress/resume semantics stay with their
+existing owners. Auto-next remains video-specific; manual next/previous crosses
+video/written boundaries without ID arithmetic, looping or hidden neighbors.
+
+Navigation DOM/tab order is `השיעור הבא`, `השיעור הקודם`,
+`חזרה לעמוד הקורס`. At 390px use full-width controls, 12px gaps and 44px minimum
+targets, starting 24px after preceding content. At 1280px use that same order in
+RTL wrapping flex: next physically right, previous left, course-return at inline
+end. Titles describe enabled neighbors; endpoint controls are native disabled
+buttons. Enabled controls are real same-origin links with normal modified-click
+behavior. Video links use `/learn/C?lesson=L`; written links `/learn/C/L`;
+return always uses canonical `/learn/C`. A same-path return cancels auto-next,
+closes the mobile drawer and focuses/scrolls the course heading. Committed lesson
+selection, including browser history, focuses the new lesson heading.
+
+Remove portal-owned outbound YouTube watch CTAs and secondary activation captions.
+In lesson RichText only, render links to normalized YouTube/youtu.be/nocookie hosts
+and their subdomains as their existing noninteractive children. Do not remove
+prose, change global RichText/Admin policy or reject lookalike domains. Provider
+iframe/API/thumbnail resources remain allowed. Third-party iframe chrome is outside
+the portal-owned anchor guarantee; never cover or intercept its controls.
+
+`ops/qa/lesson-ux.browser.test.cjs` renders the real components with inert local
+provider/routing fixtures at 390/1280 light/dark and 320/768 stress widths. Run via
+`LESSON_UX_REPO=/absolute/reviewed/checkout node /srv/ops/qa/kod-l4-lesson-ux.cjs`.
+Set `LESSON_UX_SHOTS` to a job-owned directory for synthetic screenshots/geometry.
+This proof never authenticates live users or writes staging data. Live staging
+acceptance separately requires its normal preview gate and verified approved test
+learner identity; record actual deployed SHA, lesson mapping, masked screenshots
+and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.

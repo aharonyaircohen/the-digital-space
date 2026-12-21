@@ -10,6 +10,6 @@ export function LearnerLink(props: LinkProps) {
   return <Link component={NextLink} {...props} />
 }
 
-export function LearnerButton(props: ButtonProps) {
+export function LearnerButton(props: ButtonProps<'a'>) {
   return <Button component={NextLink} {...props} />
 }

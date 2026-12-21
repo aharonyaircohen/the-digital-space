@@ -37,7 +37,7 @@ test('existing course and library copy stays verbatim', () => {
   assert.match(source('app/(learner)/_components/lesson-outline.tsx'), /\{noLessonsCopy\}/)
 
   const video = source('app/(learner)/_components/video-course.tsx')
-  assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
+  assert.match(video, /<LessonNavigation courseId=\{courseId\} currentId=\{selected\.id\}/)
   assert.doesNotMatch(video, /variant="outlined"[^>]*>לקורסים שלי/)
 
   assert.equal(safetyNotice, 'עבודת נשימה, לא טיפול או תחליף לייעוץ מקצועי')
@@ -118,10 +118,10 @@ test('the video lesson list shares lessonList() and shows thumbnails, durations 
   assert.match(video, /aria-pressed=\{current\}/)
   assert.match(video, /aria-current=\{current \? 'step' : undefined\}/)
   assert.match(video, /disabled=\{!ready\}/)
-  assert.match(video, /onClick=\{\(\) => choose\(lesson, fromDrawer\)\}/)
+  assert.match(video, /onClick=\{\(\) => choose\(video, fromDrawer\)\}/)
   assert.match(video, /'&:focus-visible'/)
   assert.match(video, /label="שיעור נוכחי"/)
-  assert.match(video, /<BackTo href="\/learn">לקורסים שלי<\/BackTo>/)
+  assert.match(video, /<LessonNavigation courseId=\{courseId\} currentId=\{selected\.id\}/)
   // The continue card is rendered above the list and uses the shared target helper.
   assert.match(video, /findContinueTarget\(available, summary\.completedLessonIds/)
   assert.match(video, /<ContinueCard target=\{continueTarget\}/)
@@ -175,8 +175,10 @@ test('video lesson title stays readable on narrow rows and never collapses lette
 test('lesson reading and the video player use the shared type, spacing and radius tokens', () => {
   const lessonPage = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
   // The document body gets a comfortable measure and token line-height, not a magic 1.8.
-  assert.match(lessonPage, /maxWidth: 'var\(--reading\)'/)
-  assert.match(lessonPage, /\.\.\.readingTextStyles/)
+  const body = source('app/(learner)/_components/lesson-body.tsx')
+  assert.match(lessonPage, /<LessonBody body=\{lesson\.body\}/)
+  assert.match(body, /maxWidth: 'var\(--reading\)'/)
+  assert.match(body, /\.\.\.readingTextStyles/)
   assert.match(source('app/(learner)/_components/reading-text.ts'), /lineHeight: 'var\(--lh-body\)'/)
   assert.doesNotMatch(lessonPage, /lineHeight: 1\.8/)
   assert.match(lessonPage, /var\(--s-[4-7]\)/)
@@ -193,7 +195,7 @@ test('lesson reading and the video player use the shared type, spacing and radiu
   // Title, meta row, 16:9 player, helper, progress and next-lesson controls share tokens.
   assert.match(video, /aspectRatio: '16 \/ 9', borderRadius: 'var\(--r-md\)'/)
   assert.match(video, /mb: 'var\(--s-[3-6]\)'/)
-  assert.match(video, /mt: 'var\(--s-[3-6]\)'/)
+  assert.match(source('app/(learner)/_components/lesson-navigation.tsx'), /mt: 'var\(--s-[3-6]\)'/)
   assert.match(video, /gap: 'var\(--s-[3-6]\)'/)
   assert.match(video, /fontSize: 'var\(--fs-small\)'/)
 
