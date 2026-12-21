@@ -86,7 +86,7 @@ export async function handleSubmit(request: Request, pool: Pool, slug: string) {
       if (course.mode!=='waitlist') throw new WaitlistError(409,'mode_changed')
     }
     if (json) return Response.json({ok:true},{headers:privateHeaders})
-    const url='/courses/'+encodeURIComponent(slug)+'/waitlist?sent=1'+(input.cohortKey?'&cohort='+encodeURIComponent(input.cohortKey):'')
+    const url='/courses/'+encodeURIComponent(slug)+'/waitlist?sent=1'+(input.cohortKey?'&cohort='+encodeURIComponent(input.cohortKey):'')+'#waitlist-card'
     return new Response(null,{status:303,headers:{...privateHeaders,Location:url}})
   } catch (error) {return errorResponse(error)}
 }

@@ -22,14 +22,13 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   }
   if(search.source&&['course_page','catalog','direct'].includes(search.source))attribution.source=search.source
   return <main id="learner-main" className="waitlist-main" dir="rtl">
-    <article className="waitlist-card">
-      <p className="waitlist-context">{course.title}</p>
-      {course.cohortLabel || course.config.cohort_label ? <p>{course.cohortLabel || course.config.cohort_label}</p>:null}
+    <article id="waitlist-card" className="waitlist-card">
+      <p className="waitlist-context"><span>{course.title}</span>{course.cohortLabel || course.config.cohort_label ? <><span aria-hidden="true">·</span><span>{course.cohortLabel || course.config.cohort_label}</span></>:null}</p>
       <h1>{course.config.headline}</h1>
       <p>{course.config.short_description}</p>
       {course.config.estimated_price_label?<p className="waitlist-price"><bdi>{course.config.estimated_price_label}</bdi></p>:null}
       {course.mode==='waitlist'?<WaitlistForm slug={slug} cohortKey={search.cohort} confirmation={course.config.confirmation_message} confirmed={search.sent==='1'} attribution={attribution}/>:<p role="status">{copy.closed}</p>}
-      <a className="waitlist-back" href={'/courses/'+encodeURIComponent(slug)}>{course.title}</a>
+      <a className="waitlist-back" href={'/courses/'+encodeURIComponent(slug)}><span aria-hidden="true">→</span>חזרה לדף הקורס</a>
     </article>
   </main>
 }

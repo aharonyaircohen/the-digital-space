@@ -4,7 +4,11 @@ import {waitlistCopy as copy} from '../../../../../waitlist/copy'
 export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={}}: {slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
   const [done,setDone]=useState(confirmed),[busy,setBusy]=useState(false),[error,setError]=useState(''),[invalid,setInvalid]=useState(false)
   const heading=useRef<HTMLHeadingElement>(null), name=useRef<HTMLInputElement>(null),email=useRef<HTMLInputElement>(null)
-  useEffect(()=>{if(done)heading.current?.focus()},[done])
+  useEffect(()=>{
+    if(!done)return
+    heading.current?.focus({preventScroll:true})
+    heading.current?.closest('.waitlist-card')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+  },[done])
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -30,8 +34,8 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
     <input ref={name} id="waitlist-name" name="fullName" autoComplete="name" required maxLength={120} aria-invalid={invalid} aria-describedby={invalid?'waitlist-error':undefined}/>
     <label htmlFor="waitlist-email">{copy.email}</label>
     <input ref={email} id="waitlist-email" type="email" name="email" autoComplete="email" inputMode="email" dir="ltr" maxLength={254} aria-invalid={invalid} aria-describedby={'waitlist-hint'+(invalid?' waitlist-error':'')}/>
-    <details><summary>{copy.phone}</summary><label htmlFor="waitlist-phone">{copy.phone}</label>
-      <input id="waitlist-phone" type="tel" name="phone" autoComplete="tel" inputMode="tel" dir="ltr" maxLength={40} aria-describedby="waitlist-hint"/></details>
+    <label htmlFor="waitlist-phone">{copy.phone}</label>
+      <input id="waitlist-phone" type="tel" name="phone" autoComplete="tel" inputMode="tel" dir="ltr" placeholder="050-0000000" maxLength={40} aria-describedby="waitlist-hint"/>
     <div hidden aria-hidden="true"><label>Website<input name="honeypot" tabIndex={-1} autoComplete="off"/></label></div>
     <p>{copy.purpose}</p>
     <button type="submit" disabled={busy}>{copy.cta}</button>
