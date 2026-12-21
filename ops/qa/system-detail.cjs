@@ -118,7 +118,7 @@ async function main(){
         for(const area of ['.system-hero','.system-note']) assert.equal(await page.locator(`${area} p[data-demo-disclaimer]`).textContent(),'כהדגמה של רעיון ולא כמוצר מאושר')
         assert.deepEqual(await page.locator('.system-media svg').evaluateAll(nodes=>nodes.map(n=>n.dataset.componentIcon)),['vessel','stirrer','tubing','generator','diffuser','gasket','charging'])
         assert.equal(await page.locator('.system-media svg path').evaluateAll(nodes=>new Set(nodes.map(n=>n.getAttribute('d'))).size),7)
-        for(const spec of ['A 14mm (XY-1020)','ID 10mm x OD 12mm','Plug Type: White EU']) {
+        for(const spec of ['A 12mm (XY-1016)','ID 8mm x OD 10mm','Plug Type: White EU']) {
           const isolated=page.locator('.system-specs bdi').filter({hasText:spec})
           assert.equal(await isolated.count(),1)
           assert.equal(await isolated.getAttribute('dir'),'ltr')

@@ -16,10 +16,19 @@ test('structured model preserves every source span and exact inline URL in order
   const tokens = items => items.flatMap(inlineParts)
   assert.deepEqual(tokens(reconstructed),tokens(m.blocks.flatMap(b=>b.items)))
   assert.equal(tokens(reconstructed).filter(p=>p.href).length,12)
-  for (const fact of ['5L.', 'MS3000, צבע BW, תקע EU.', 'ID 10mm x OD 12mm.', 'ברירת מחדל 1 מטר.', 'נדרשים 2.', '0.5 מיקרון', 'A 14mm (XY-1020).', 'Plug Type: White EU.']) {
+  for (const fact of ['5L.', 'MS3000, צבע BW, תקע EU.', 'ID 8mm x OD 10mm.', 'ברירת מחדל 1 מטר.', 'נדרשים 2.', '0.5 מיקרון', 'A 12mm (XY-1016).', 'Plug Type: White EU.']) {
     assert.ok(m.components.some(c=>(c.description+c.specs.join('')).includes(fact)),fact)
   }
   assert.ok(m.components.every(c=>!c.image))
+})
+test('components 3 and 6 retain the approved tube dimensions and gasket order code', () => {
+  const components = systemViewModel(article).components
+  const tube = components[2]
+  const gasket = components[5]
+  assert.equal(tube.name, 'צינור חיבור')
+  assert.ok(tube.source.includes('קוטר חיצוני 10 מ"מ, פנימי 8 מ"מ. להזמנה: ID 8mm x OD 10mm.'))
+  assert.equal(gasket.name, 'אטם סיליקון')
+  assert.ok(gasket.source.includes('נדרשים 2. להזמנה: A 12mm (XY-1016).'))
 })
 test('unsupported structures preserve all original blocks rather than infer sections', () => {
   for (const changed of [article+'\n## Unknown\n\nUnknown paragraph', article.replace('## הרכיבים','## Something else'),
