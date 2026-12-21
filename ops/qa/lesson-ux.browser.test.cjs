@@ -108,6 +108,15 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
           return {width:r.width,height:r.height,body:!!section.querySelector('[data-lesson-body]'),links:[...section.querySelectorAll('a[href]')].some(a=>new URL(a.href).hostname==='www.youtube.com')}
         })
         assert.ok(Math.abs(failed.height-failed.width*9/16)<=1);assert.equal(failed.body,true);assert.equal(failed.links,false)
+        for(const count of[1,2]){
+          await page.goto(base+'/learn/4?written-only=1'+(count===1?'&one-written=1':''),{waitUntil:'networkidle'})
+          assert.equal(await page.locator('ol a').count(),count,'released written units remain available without playable video')
+          assert.equal(await page.locator('ol a').first().getAttribute('href'),'/learn/4/7')
+          await page.locator('ol a').first().click();await page.waitForURL('**/learn/4/7');await page.locator('[data-lesson-body]').waitFor()
+          await page.getByRole('link',{name:'חזרה לעמוד הקורס',exact:true}).click();await page.waitForURL('**/learn/4')
+        }
+        await page.goto(base+'/learn/4?empty=1',{waitUntil:'networkidle'})
+        assert.equal(await page.getByRole('alert').count(),1);assert.equal(await page.locator('ol a').count(),0)
       }finally{await page.close()}
     }
     if(process.env.LESSON_UX_SHOTS)fs.writeFileSync(path.join(process.env.LESSON_UX_SHOTS,'measurements.json'),JSON.stringify(measurements,null,2))

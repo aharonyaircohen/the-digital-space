@@ -42,4 +42,5 @@ test('route owners share mixed-outline eligibility without changing stored order
   assert.deepEqual(lessonOutline(rows, true).map(({id}) => id), [51, 7])
   assert.deepEqual(lessonOutline(rows, false).map(lesson => lessonHref(4, lesson)), ['/learn/4/51', '/learn/4/7', '/learn/4/8'])
   assert.equal(lessonOutline(rows, true)[0].videoId, 'abcdefghijk')
+  assert.equal(Object.hasOwn(lessonOutline(rows, true)[1], 'body'), false, 'outline does not duplicate written bodies in client props')
 })

@@ -13,8 +13,10 @@ const body = { root: { type: 'root', version: 1, direction: 'rtl', format: '', i
 const empty = { root: { ...body!.root, children: [paragraph(), paragraph()] } } as Lesson['body']
 const videoLessons = Array.from({ length: 30 }, (_, index) => ({ id: index === 0 ? 51 : index === 1 ? 83 : 100 + index, title: index === 29 ? 'תוכן השיעור '.repeat(16) : `שיעור ${index + 1}`, videoId: 'abcdefghijk', body: index === 1 ? empty : body }))
 const closing = { id: 7, title: 'תוכן השיעור', body }
-const single = new URLSearchParams(location.search).has('single')
-const outline = single ? [videoLessons[0]] : [videoLessons[0], closing, ...videoLessons.slice(1)]
+const params = new URLSearchParams(location.search)
+const single = params.has('single')
+const noVideos = params.has('written-only') || params.has('empty')
+const outline = params.has('empty') ? [] : params.has('written-only') ? [closing, ...(!params.has('one-written') ? [{...closing, id: 8}] : [])] : single ? [videoLessons[0]] : [videoLessons[0], closing, ...videoLessons.slice(1)]
 const progress = { completedLessonIds: [], total: 31, completed: 0, percent: 0, complete: false, resumeLessonId: null }
 function Fixture() {
   const pathname = usePathname()
@@ -22,7 +24,7 @@ function Fixture() {
   return <LearnerTheme><main style={{ maxWidth: 1120, padding: 16, margin: 'auto' }}>
     <h1 id="course-heading-4" tabIndex={-1}>{written ? closing.title : 'קורס'}</h1>
     {written ? <><WrittenLessonFocus /><LessonBody body={body} framed /><LessonNavigation courseId={4} currentId={7} lessons={outline} /></>
-      : <VideoCourse courseId={4} learnerId={6} lessons={single ? videoLessons.slice(0, 1) : videoLessons} outline={outline} initialLessonId={51} progress={progress} playbackSeconds={{}} playback={[]} />}
+      : <VideoCourse courseId={4} learnerId={6} lessons={noVideos ? [] : single ? videoLessons.slice(0, 1) : videoLessons} outline={outline} initialLessonId={51} progress={progress} playbackSeconds={{}} playback={[]} />}
   </main></LearnerTheme>
 }
 createRoot(document.getElementById('root')!).render(<Fixture />)

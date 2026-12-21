@@ -50,10 +50,16 @@ export function lessonBody(body: Lesson['body']): Lesson['body'] | null {
   return { ...body, root: { ...body.root, children: children.slice(first, last) } }
 }
 
-/** Both route owners use the same accessible mixed-outline/routing contract. */
-export function lessonOutline<T extends { id: number; title: string; youtubeUrl?: string | null; body?: Lesson['body'] }>(lessons: readonly T[], videoCourse: boolean) {
+/** Both route owners share eligibility and send only outline metadata to the client. */
+export function lessonOutline(lessons: readonly {
+  id: number; title: string; youtubeUrl?: string | null; body?: Lesson['body']
+  durationSeconds?: number | null; publishAt?: string | null; createdAt?: string | null
+}[], videoCourse: boolean) {
   return lessons.flatMap(lesson => {
     const videoId = videoCourse ? youtubeVideoId(lesson.youtubeUrl) : null
-    return !videoCourse || videoId || lesson.body?.root?.children?.length ? [{ ...lesson, videoId }] : []
+    return !videoCourse || videoId || lesson.body?.root?.children?.length ? [{
+      id: lesson.id, title: lesson.title, videoId,
+      durationSeconds: lesson.durationSeconds, publishAt: lesson.publishAt, createdAt: lesson.createdAt,
+    }] : []
   })
 }

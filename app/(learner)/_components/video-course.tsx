@@ -42,7 +42,8 @@ import {
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
 import { LessonBody } from './lesson-body'
-import { LessonNavigation } from './lesson-navigation'
+import { LessonOutline } from './lesson-outline'
+import { LessonNavigation, plainLessonClick } from './lesson-navigation'
 import { lessonHref, type LessonTarget } from './lesson-presentation'
 import type { Lesson } from '../../../payload-types'
 
@@ -249,6 +250,10 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
     }
   }, [nextLesson, courseId, router])
 
+  // Released written units remain discoverable even before any video is available.
+  if (!selected && available.length === 0 && courseLessons.length > 0) return <LessonOutline
+    courseId={courseId} lessons={courseLessons} completedLessonIds={summary.completedLessonIds} />
+
   // Empty state: no playable recordings — render after all hooks.
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
 
@@ -281,6 +286,7 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
         const video = available.find(item => item.id === lesson.id)
         if (!video) return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <ListItemButton component="a" href={lessonHref(courseId, lesson)} aria-label={ariaLabel}
+            onClick={event => { if (plainLessonClick(event)) { setAutoNext(null); setLessonsOpen(false) } }}
             sx={{ minHeight: 50, textAlign: 'start', overflowWrap: 'anywhere' }}>
             <LessonNumber index={index + 1} />{' '}<Typography component="span">{lesson.title}</Typography>
           </ListItemButton>

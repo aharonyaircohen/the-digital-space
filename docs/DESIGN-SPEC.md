@@ -384,7 +384,9 @@ breaks, lists, rules, uploads, downloads and stored content. Reset first/last bl
 margins. Use existing theme roles and reading width; no viewport spacer or clipping.
 
 The full authorized ordered lesson sequence supplies the outline and manual
-adjacency, including written-only lessons. Written access must not wait below the
+adjacency, including written-only lessons. If no video is released, retain the shared
+written outline rather than replacing it with a no-videos alert. Written access
+must not wait below the
 entire desktop sidebar/grid row. The main player column owns body and navigation;
 a longer outline may extend beside it without delaying either. Access/publication,
 survey gates and embedded playback/progress/resume semantics stay with their
