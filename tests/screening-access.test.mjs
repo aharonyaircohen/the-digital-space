@@ -173,6 +173,7 @@ export class NextResponse extends Response {
 `)
   const proxy = await loadTs('../proxy.ts', [
     ['next/server', nextServerUrl],
+    ['./staging/gate/config', moduleUrl(`export const gateIntent = () => false`)],
     ['./staging/environment', moduleUrl(`export function appEnvironment() { return 'local' }`)],
     ['./ops/log', moduleUrl(`export function opsLog() {}`)],
     ['./staging/canonical-redirect', moduleUrl(`export function canonicalRedirect() { return null }`)],

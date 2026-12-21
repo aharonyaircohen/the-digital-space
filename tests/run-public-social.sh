@@ -62,4 +62,8 @@ for i in {1..60}; do
   sleep 1
 done
 node tests/public-social-metadata.integration.mjs
+node tests/staging-gate.integration.mjs
+NODE_PATH="$(dirname "${PUBLIC_SOCIAL_BROWSER_MODULE:?}")/.." \
+GATE_FIXTURE_DATABASE_URL="postgres://social_fixture@dpg-gatefixture-a:$pg_port/public_social_fixture" \
+GATE_BROWSER_ARTIFACTS="$scratch/gate-browser" node tests/staging-gate.browser.cjs
 printf 'Production social proof artifacts retained at %s\n' "$scratch"

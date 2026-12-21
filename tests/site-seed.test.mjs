@@ -175,6 +175,7 @@ for (const {mode, failure, migration, runtime} of startupCases) {
     writeFileSync(join(dir, 'bin/node'), `#!/bin/sh
 case "$*" in
   *migration-urls.mjs*) echo validate >> "$TRACE"; exec "$REAL_NODE" "$@";;
+  *staging/start-server.mjs*) ${check('listener', '$RUNTIME_URL')} exit 0;;
   *migrate-render.ts*) ${check('migration', '$MIGRATION_URL')} [ "$FAILURE" != migration ]; exit $?;;
   *deploySeedEnvironment*) echo "$APP_ENV";;
   *) exit 0;;
