@@ -1,6 +1,12 @@
 'use strict'
 const assert = require('node:assert/strict')
 const { LOGIN_PATHS } = require('./request-policy.cjs')
+const { waitForIdleUI } = require('./context.cjs')
+const SETTLED_UI_TIMEOUT = 8000
+async function settled(page, state) {
+  await waitForIdleUI(page, SETTLED_UI_TIMEOUT)
+  await state.settleRequests()
+}
 async function forViewports(browser, config, isolated, work) {
   const failed = []
   for (const width of [1280, 390]) {
@@ -40,19 +46,22 @@ async function authenticatedJourney(browser, config, isolated, scope, work) {
     state.readScope = scope
     try {
       await authenticate(page, config, state, scope)
-      await work(page, config, width)
+      await work(page, config, width, state)
     } finally {
-      try { await logout(page, config, state) } finally { state.readScope = null }
+      try { await settled(page, state) } finally {
+        try { await logout(page, config, state) } finally { state.readScope = null }
+      }
     }
   })
 }
-async function cleanPage(page, origin, path, response) {
+async function cleanPage(page, state, origin, path, response) {
   assert.equal(response?.status(), 200)
   assert.equal(new URL(page.url()).origin, origin)
   assert.equal(new URL(page.url()).pathname, path)
   await page.locator('main').first().waitFor({ state: 'visible' })
   const heading = page.locator('main h1').first()
   await heading.waitFor({ state: 'visible' })
+  await settled(page, state)
   assert.match((await heading.innerText()).trim(), /[\u0590-\u05ff]/)
   assert.ok(await page.evaluate(() => {
     const root = document.documentElement
@@ -60,20 +69,21 @@ async function cleanPage(page, origin, path, response) {
   }))
 }
 async function publicPagesJourney(browser, config, isolated) {
-  await forViewports(browser, config, isolated, async page => {
-    for (const path of ['/', '/courses', '/water', '/systems']) await cleanPage(page, config.origin, path, await page.goto(config.origin + path))
+  await forViewports(browser, config, isolated, async (page, state) => {
+    for (const path of ['/', '/courses', '/water', '/systems']) await cleanPage(page, state, config.origin, path, await page.goto(config.origin + path))
   })
 }
 async function learnerCourseJourney(browser, config, isolated) {
   await authenticatedJourney(browser, config, isolated, 'learner', assertLearnerCourse)
 }
-async function assertLearnerCourse(page, config, width) {
-  await cleanPage(page, config.origin, '/learn/4', await page.goto(config.origin + '/learn/4'))
+async function assertLearnerCourse(page, config, width, state) {
+  await cleanPage(page, state, config.origin, '/learn/4', await page.goto(config.origin + '/learn/4'))
   await page.locator('#course-heading-4').waitFor({ state: 'visible' })
   const heading = page.locator('h2[id$="-playing"]')
   await heading.waitFor({ state: 'visible' })
   const lessonId = () => new URL(page.url()).searchParams.get('lesson')
   await page.waitForURL(url => /^[1-9]\d*$/.test(url.searchParams.get('lesson') || ''))
+  await settled(page, state)
   const before = lessonId()
   const beforeTitle = (await heading.innerText()).trim()
   const trigger = page.getByRole('button', { name: 'שיעורים', exact: true })
@@ -111,12 +121,13 @@ async function assertLearnerCourse(page, config, width) {
     await list.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-haspopup') === 'dialog')
   }
+  await settled(page, state)
   console.log('UNVERIFIED progress persistence and playback')
 }
 async function realCourseJourney(browser, config, isolated) {
   const path = '/courses/masa-banishima'
-  await forViewports(browser, config, isolated, async page => {
-    await cleanPage(page, config.origin, path, await page.goto(config.origin + path))
+  await forViewports(browser, config, isolated, async (page, state) => {
+    await cleanPage(page, state, config.origin, path, await page.goto(config.origin + path))
     const offered = await page.locator('main a[href]').evaluateAll(links => links.map(link => link.href))
     const waitlist = offered.map(value => new URL(value)).find(url => url.origin === config.origin && url.pathname === path + '/waitlist')
     assert.ok(waitlist, 'Real course waitlist CTA missing.')
@@ -127,8 +138,9 @@ async function realCourseJourney(browser, config, isolated) {
       if (new URL(await candidate.getAttribute('href'), config.origin).href === waitlist.href) { destination = candidate; break }
     }
     assert.ok(destination)
+    await settled(page, state)
     const [response] = await Promise.all([page.waitForNavigation(), destination.click()])
-    await cleanPage(page, config.origin, path + '/waitlist', response)
+    await cleanPage(page, state, config.origin, path + '/waitlist', response)
     const card = page.locator('#waitlist-card')
     await card.waitFor({ state: 'visible' })
     await card.locator('.waitlist-context').waitFor({ state: 'visible' })
@@ -153,41 +165,55 @@ async function realCourseJourney(browser, config, isolated) {
       assert.equal((await card.getByRole('status').innerText()).trim(), 'ההרשמה סגורה כרגע.')
       console.log('NOT_ACTIVE waitlist closed')
     }
+    await settled(page, state)
   })
 }
 async function adminJourney(browser, config, isolated) {
   await authenticatedJourney(browser, config, isolated, 'admin', assertAdminChrome)
 }
-async function assertAdminChrome(page, config) {
-  const views = [['/admin', null], ['/admin/collections/courses', 'Courses'], ['/admin/collections/users', 'Users']]
-  // Discover the optional collection only from the real dashboard navigation.
+async function assertAdminDashboardReady(page, state) {
+  const overview = page.locator('fieldset[data-course-overview="compact"]')
+  await overview.waitFor({ state: 'visible' })
+  await page.locator('fieldset[aria-busy="true"]').first().waitFor({ state: 'hidden' })
+  assert.equal(await overview.locator('[role="alert"]').count(), 0)
+  await page.locator('nav a[href="/admin/collections/courses"]').first().waitFor({ state: 'visible' })
+  await settled(page, state)
+}
+async function assertAdminView(page, state, path, title, response) {
+  assert.equal(response?.status(), 200)
+  assert.equal(new URL(page.url()).pathname, path)
+  await page.getByRole('heading', title ? { name: title, exact: true } : {}).first().waitFor({ state: 'visible' })
+  for (const collection of ['courses', 'users']) await page.locator(`nav a[href="/admin/collections/${collection}"]`).first().waitFor({ state: 'visible' })
+  if (title) await page.locator('table, [role="table"], .collection-list__no-results').first().waitFor({ state: 'visible' })
+  await settled(page, state)
+  assert.ok(await page.evaluate(() => {
+    const root = document.documentElement
+    if (!root.lang.startsWith('en') || root.dir !== 'ltr' || getComputedStyle(root).direction !== 'ltr') return false
+    // Exclude authored cell text only. Controls/attributes inside those cells still count as chrome.
+    const selector = 'nav,header,footer,button,label,input,select,textarea,[role="status"],[role="alert"],[role="button"],h1,h2,.collection-list__header,.list-controls,[aria-label],[title],[placeholder]'
+    const nodes = [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+    return nodes.length > 0 && nodes.every(original => {
+      const el = original.cloneNode(true)
+      for (const cell of el.querySelectorAll('td, [role="cell"]')) {
+        const controls = [...cell.querySelectorAll('button,input,select,textarea,[role="button"],[aria-label],[title],[placeholder]')].map(node => node.cloneNode(true))
+        cell.replaceChildren(...controls)
+      }
+      return !/[\u0590-\u05ff]/.test([el.textContent, el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('placeholder')].join(' '))
+    })
+  }))
+}
+async function assertAdminChrome(page, config, _width, state) {
   const dashboard = await page.goto(config.origin + '/admin')
   assert.equal(dashboard?.status(), 200)
+  await assertAdminDashboardReady(page, state)
+  await assertAdminView(page, state, '/admin', null, dashboard)
+  // Discover the optional collection only from the real settled dashboard navigation.
+  const views = [['/admin/collections/courses', 'Courses'], ['/admin/collections/users', 'Users']]
   const waitlist = page.locator('nav a[href="/admin/collections/course-waitlist-entries"]')
   if (await waitlist.count()) views.push(['/admin/collections/course-waitlist-entries', 'Waitlist entries'])
   else console.log('NOT_ACTIVE Admin waitlist view absent')
   for (const [path, title] of views) {
-    const response = await page.goto(config.origin + path)
-    assert.equal(response.status(), 200)
-    assert.equal(new URL(page.url()).pathname, path)
-    await page.getByRole('heading', title ? { name: title, exact: true } : {}).first().waitFor({ state: 'visible' })
-    for (const collection of ['courses', 'users']) await page.locator(`nav a[href="/admin/collections/${collection}"]`).first().waitFor({ state: 'visible' })
-    if (title) await page.locator('table, [role="table"], .collection-list__no-results').first().waitFor({ state: 'visible' })
-    assert.ok(await page.evaluate(() => {
-      const root = document.documentElement
-      if (!root.lang.startsWith('en') || root.dir !== 'ltr' || getComputedStyle(root).direction !== 'ltr') return false
-      // Exclude authored cell text only. Controls/attributes inside those cells still count as chrome.
-      const selector = 'nav,header,footer,button,label,input,select,textarea,[role="status"],[role="alert"],[role="button"],h1,h2,.collection-list__header,.list-controls,[aria-label],[title],[placeholder]'
-      const nodes = [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-      return nodes.length > 0 && nodes.every(original => {
-        const el = original.cloneNode(true)
-        for (const cell of el.querySelectorAll('td, [role="cell"]')) {
-          const controls = [...cell.querySelectorAll('button,input,select,textarea,[role="button"],[aria-label],[title],[placeholder]')].map(node => node.cloneNode(true))
-          cell.replaceChildren(...controls)
-        }
-        return !/[\u0590-\u05ff]/.test([el.textContent, el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('placeholder')].join(' '))
-      })
-    }))
+    await assertAdminView(page, state, path, title, await page.goto(config.origin + path))
   }
 }
 module.exports = { authenticate, logout, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }

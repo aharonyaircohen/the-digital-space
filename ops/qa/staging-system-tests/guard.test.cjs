@@ -1,5 +1,5 @@
 'use strict'
-const { test } = require('node:test')
+const { test, mock } = require('node:test')
 const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
 const { STAGING_ORIGIN: origin, validateTarget, TARGET_ERROR } = require('./guard.cjs')
@@ -215,7 +215,7 @@ test('learner and Admin dispatch both viewports and clean up authentication afte
     const config = { origin, learnerEmail: 'learner@example.invalid', adminEmail: 'admin@example.invalid', secret: 'unit-fixture' }
     const isolated = async (_browser, _config, width, work) => {
       widths.push(width)
-      const state = { loginScope: null }
+      const state = { loginScope: null, settleRequests: async () => {} }
       let signedIn = false
       const page = {
         evaluate: async (_fn, args) => {
@@ -224,6 +224,8 @@ test('learner and Admin dispatch both viewports and clean up authentication afte
         },
         context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
         goto: async () => { throw new Error('in-memory view failure') },
+        waitForFunction: async () => {},
+        waitForFunction: async () => {},
       }
       try { await work(page, state) } finally {
         assert.equal(state.loginScope, null)
@@ -323,17 +325,18 @@ test('real isolated context observes blocked hydration and closes on success or 
   for (const unexpected of [false, true]) {
     const listeners = {}
     let router, closed = false, navigations = 0
-    const locator = { waitFor: async () => {}, fill: async () => {}, click: async () => {}, locator: () => locator }
+    const locator = { waitFor: async () => {}, fill: async () => {}, click: async () => {}, locator: () => locator, first: () => locator }
     const page = {
       on: (name, handler) => { listeners[name] = handler },
       setDefaultTimeout: () => {}, setDefaultNavigationTimeout: () => {},
       goto: async () => ({ status: () => ++navigations === 1 ? 401 : 200 }),
       locator: () => locator,
+      waitForFunction: async () => true,
       waitForResponse: async () => ({ status: () => 200, finished: async () => {} }),
       waitForURL: async () => {}, waitForLoadState: async () => {}, waitForTimeout: async () => {},
     }
     const context = {
-      on: (name, handler) => { if (name === 'page') handler(page) },
+      on: (name, handler) => { if (name === 'page') handler(page); else listeners[name] = handler },
       routeWebSocket: async () => {},
       route: async (_pattern, handler) => { router = handler },
       newPage: async () => page,
@@ -352,6 +355,7 @@ test('real isolated context observes blocked hydration and closes on success or 
       request.postDataJSON = () => ({ courseId: 4, lessonId: 99, action: 'view' })
       route.request = () => request
       await router(route)
+      listeners.requestfailed(request)
       listeners.console(browserError(url))
       assert.deepEqual(route.calls, [['abort']])
       assert.equal(state.errors, false)
@@ -379,4 +383,171 @@ test('learner survey-placement hydration reads only course 4 and one numeric les
   assert.equal(state.errors, false)
   assert.equal(state.denied, 0)
   assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+})
+
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+function isolatedHarness() {
+  const listeners = {}
+  let router, closed = false, navigations = 0
+  const locator = { waitFor: async () => {}, fill: async () => {}, click: async () => {}, locator: () => locator, first: () => locator, count: async () => 0 }
+  const page = {
+    on: (name, handler) => { listeners[name] = handler },
+    setDefaultTimeout: () => {}, setDefaultNavigationTimeout: () => {},
+    goto: async () => ({ status: () => ++navigations === 1 ? 401 : 200 }),
+    locator: () => locator,
+    waitForFunction: async () => true,
+    waitForResponse: async () => ({ status: () => 200, finished: async () => {} }),
+    waitForURL: async () => {}, waitForLoadState: async () => {},
+  }
+  const context = {
+    on: (name, handler) => { if (name === 'page') handler(page); else listeners[name] = handler },
+    routeWebSocket: async () => {},
+    route: async (_pattern, handler) => { router = handler },
+    newPage: async () => page,
+    close: async () => { closed = true },
+  }
+  return {
+    browser: { newContext: async () => context },
+    router: () => router,
+    emit: (name, value) => listeners[name](value),
+    isClosed: () => closed,
+  }
+}
+function deferredRoute(url, deferredFetch) {
+  const calls = []
+  const request = { url: () => url, method: () => 'GET', redirectedFrom: () => null }
+  return {
+    calls,
+    request: () => request,
+    fetch: async options => { calls.push(['fetch', options]); return deferredFetch.promise },
+    fulfill: async options => { calls.push(['fulfill']); return options },
+    abort: async () => { calls.push(['abort']) },
+  }
+}
+const eventTurn = () => new Promise(resolve => setImmediate(resolve))
+
+for (const outcome of ['success', 'transport failure', 'HTTP 500']) {
+  test(`final isolated drain awaits delayed request ${outcome} before snapshot and closure`, async () => {
+    const { isolated } = require('./context.cjs')
+    const fetchGate = deferred()
+    const started = deferred()
+    const harness = isolatedHarness()
+    const route = deferredRoute(origin + '/courses', fetchGate)
+    let completed = false
+    const run = isolated(harness.browser, { origin, secret: 'unit-fixture-value' }, 390, async (_page, state) => {
+      started.resolve({ routed: harness.router()(route), state })
+      // Deliberately return without a manual drain: isolated must do it itself.
+    })
+    const checked = outcome === 'success' ? run : assert.rejects(run, /Journey checks failed/)
+    checked.then(() => { completed = true }, () => { completed = true })
+    const { routed, state } = await started.promise
+    await eventTurn()
+    assert.equal(completed, false)
+    assert.equal(harness.isClosed(), false)
+    if (outcome === 'transport failure') fetchGate.reject(new Error('in-memory delayed failure'))
+    else fetchGate.resolve({ status: () => outcome === 'HTTP 500' ? 500 : 200, headers: () => ({}) })
+    await routed
+    // Route completion alone must not release the browser lifecycle barrier.
+    await eventTurn()
+    assert.equal(completed, false)
+    assert.equal(harness.isClosed(), false)
+    if (outcome === 'transport failure') harness.emit('requestfailed', route.request())
+    else {
+      harness.emit('response', { status: () => outcome === 'HTTP 500' ? 500 : 200 })
+      harness.emit('requestfinished', route.request())
+    }
+    await checked
+    assert.equal(state.errors, outcome !== 'success')
+    assert.equal(harness.isClosed(), true)
+  })
+}
+
+test('drain includes newly arriving requests without resetting its absolute deadline and clears timers', async () => {
+  const { isolated } = require('./context.cjs')
+  const firstGate = deferred()
+  const secondGate = deferred()
+  const started = deferred()
+  const harness = isolatedHarness()
+  const first = deferredRoute(origin + '/courses', firstGate)
+  const second = deferredRoute(origin + '/water', secondGate)
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const originalClearTimeout = global.clearTimeout
+  let cleared = 0
+  global.clearTimeout = (...args) => { cleared++; return originalClearTimeout(...args) }
+  try {
+    const run = isolated(harness.browser, { origin, secret: 'unit-fixture-value' }, 390, async (_page, state) => {
+      started.resolve({ firstRouted: harness.router()(first), state })
+    })
+    const checked = assert.rejects(run, /Routed request drain timed out/)
+    const { firstRouted, state } = await started.promise
+    await eventTurn()
+    mock.timers.tick(10000)
+    const secondRouted = harness.router()(second)
+    firstGate.resolve({ status: () => 200, headers: () => ({}) })
+    await firstRouted
+    harness.emit('requestfinished', first.request())
+    await eventTurn()
+    assert.equal(harness.isClosed(), false)
+    mock.timers.tick(19999)
+    await eventTurn()
+    assert.equal(harness.isClosed(), false)
+    mock.timers.tick(1)
+    await checked
+    assert.equal(state.errors, true)
+    assert.equal(harness.isClosed(), true)
+    assert.equal(cleared, 1, 'The single deadline timer must be cleared')
+    secondGate.resolve({ status: () => 200, headers: () => ({}) })
+    await secondRouted
+    harness.emit('requestfinished', second.request())
+  } finally { global.clearTimeout = originalClearTimeout; mock.timers.reset() }
+})
+
+test('Admin dashboard waits for loading fieldset, compact overview and nav before discovering optional collection', async () => {
+  const release = deferred()
+  const dashboardGoto = deferred()
+  const gotos = []
+  let ready = false
+  let drainCalls = 0
+  let signedIn = false
+  const base = { waitFor: async () => {}, first: () => base, count: async () => 0, locator: () => base }
+  const busy = { ...base, first: () => ({ waitFor: async options => { assert.equal(options.state, 'hidden'); await release.promise; ready = true } }) }
+  const waitlist = { ...base, count: async () => { assert.equal(ready, true, 'Optional collection discovered before dashboard settled'); return 1 } }
+  const page = {
+    evaluate: async (_fn, args) => {
+      if (typeof args === 'string') { signedIn = false; return 200 }
+      signedIn = true
+      return true
+    },
+    context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
+    goto: async url => {
+      gotos.push(new URL(url).pathname)
+      if (gotos.length === 1) dashboardGoto.resolve()
+      return { status: () => 200 }
+    },
+    url: () => origin + gotos.at(-1),
+    waitForFunction: async () => {},
+    locator: selector => {
+      if (selector === 'fieldset[aria-busy="true"]') return busy
+      if (selector === 'nav a[href="/admin/collections/course-waitlist-entries"]') return waitlist
+      return base
+    },
+    getByRole: () => base,
+  }
+  const isolated = async (_browser, _config, width, work) => {
+    const state = { loginScope: null, readScope: null, settleRequests: async () => { drainCalls++ } }
+    await work(page, state)
+  }
+  const run = adminJourney({}, { origin, adminEmail: 'admin@example.invalid', secret: 'unit-fixture-value' }, isolated)
+  await dashboardGoto.promise
+  assert.deepEqual(gotos, ['/admin'])
+  assert.equal(drainCalls, 0)
+  release.resolve()
+  await run
+  assert.deepEqual([...new Set(gotos)], ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
+  assert.equal(gotos.filter(path => path === '/admin').length, 2)
+  assert.ok(drainCalls >= 8)
 })

@@ -21,6 +21,32 @@ Four journeys run in fresh contexts at 1280×900 and 390×844:
    chrome, excluding authored table-cell content but retaining controls. Log out
    in `finally`. Never open create/edit views or activate mutation controls.
 
+## Readiness and request drain
+
+Each isolated context replaces the old fixed 500ms sleep with an in-flight
+tracker around `handleRoute`. Each request is registered synchronously and stays
+pending until both its route handler and the browser `requestfinished` or
+`requestfailed` event complete, so delayed response diagnostics precede the final
+error check. Unexpected handler failures set `state.errors` without unhandled
+rejections, and `state.settleRequests()` drains all tracked work with
+one absolute 30s deadline, bounded timer cleanup and re-checks for work arriving
+during the drain. A drain timeout sets `state.errors` and fails the journey.
+After the gate, the root must show visible `main`, no busy/loading UI and a
+completed drain before the journey starts; the same drain runs before closure
+and the final errors check.
+
+Journeys wait for settled UI before every navigation and logout: visible
+`main`/headings plus no `[aria-busy="true"]` or loading `[role="status"]`, then
+the routed drain. Learner checks settle after the initial `/learn/4` view and
+after the final lesson UI; waitlist checks settle before following the CTA and
+after inspecting the form/closed state. Admin waits on its single dashboard
+visit for the loading fieldset to disappear, the compact overview
+(`data-course-overview="compact"`) to be visible without an overview alert and
+navigation to be visible before discovering the optional collection; every
+collection view waits for no busy UI plus a visible table or no-results state
+before draining. Browser UI waits are bounded (8s for idle UI, Playwright's
+15s default locator waits) and independent of the 30s drain.
+
 Unexpected console errors, page errors, 401s, 5xx and guard denials fail a journey.
 Both viewports run even if desktop fails; failures are aggregated afterward.
 Only the initial gate's single expected 401/resource console diagnostic is exempt.
@@ -95,4 +121,11 @@ errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, storage sta
 or persistent browser artifacts. Nine-minute deadline. Browser routing is not a
 process-wide egress sandbox or proof about server-side GET side effects.
 Guard tests use in-memory tripwires/fake routes without browser/network fixtures.
+Deterministic deferred-promise tests (no wall-time sleeps) prove that an actual
+isolated context cannot close or snapshot while an allowed routed fetch is
+pending, that delayed success passes and delayed transport/HTTP 500 failures
+are captured (including a response arriving after route completion), that new
+requests cannot reset the drain deadline, and that its timer is cleared. Admin
+dashboard readiness gates optional collection discovery
+without a duplicate dashboard visit.
 Independent Security review remains mandatory before merge.
