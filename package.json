@@ -26,7 +26,9 @@
     "test:article-storage": "tsx tests/article-storage.integration.ts",
     "test:article-images": "node tests/article-images.e2e.cjs",
     "media:backfill-articles": "payload run deployment/backfill-article-media.ts",
-    "test:staging-gate": "node tests/staging-gate.integration.mjs"
+    "test:staging-gate": "node tests/staging-gate.integration.mjs",
+    "test:staging-system": "NODE_PATH=${NODE_PATH:-/srv/ops/qa/node_modules} node ops/qa/staging-system-tests/run.cjs",
+    "test:staging-system:guard": "node --test ops/qa/staging-system-tests/*.test.cjs"
   },
   "keywords": [],
   "author": "",
