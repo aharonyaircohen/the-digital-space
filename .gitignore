@@ -14,3 +14,6 @@ tsconfig.tsbuildinfo
 
 # Isolated concurrent waitlist browser proof output.
 .next-proof-waitlist-*/
+
+# Isolated Admin reconciliation browser proof output.
+.next-proof-admin-reconcile*/

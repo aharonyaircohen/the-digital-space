@@ -70,19 +70,21 @@ export type Reconciliation = {courseId:number; actor:string; approvalReference:s
  priceMinor:number; growPageId:string; growPageUrl:string; effectiveConfig:Record<string,unknown>; policy:'intentRequired'|'legacyGrandfathered'}
 /** Explicit reviewed manifest, never environment-default inference or automatic price publication. */
 export async function reconcileOffering(pool: Pool, manifest: Reconciliation) {
+ return inTransaction(pool, db => reconcileOfferingOnConnection(db, manifest))
+}
+/** Caller owns the transaction; standalone callers retain repeat rejection. */
+export async function reconcileOfferingOnConnection(db: Connection, manifest: Reconciliation) {
  if (!manifest.actor.trim() || !manifest.approvalReference.trim() || !Object.keys(manifest.effectiveConfig).length) throw new Error('Review and captured effective config required')
- return inTransaction(pool,async db=> {
-  await db.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[manifest.courseId])
-  const {rows:[journal]}=await db.query('SELECT * FROM offering_migration_journal WHERE course_id=$1 FOR UPDATE',[manifest.courseId])
-  if (!journal || journal.reconciliation || ['verification','landing','journey'].some(k=>journal.hashes[k]!==manifest.hashes[k])) throw new Error('Unreviewed or stale manifest')
-  if (decimalToMinor(journal.prices.verification) === null) throw new Error('Invalid original verification price; manual evidence required')
-  await db.query("SELECT set_config('offering.reconcile','reviewed',true)")
-  await db.query('UPDATE offering_migration_journal SET original_effective_config=$2,reconciliation=$3 WHERE course_id=$1',[manifest.courseId,JSON.stringify(manifest.effectiveConfig),JSON.stringify(manifest)])
-  // Stay closed: opening is a separate, explicit Admin operation after parity review.
-  await db.query(`UPDATE courses SET commerce_price_minor=$2,commerce_currency='ILS',commerce_grow_page_id=$3,commerce_grow_page_url=$4,
-   commerce_verification_policy=$5,commerce_reconciled=true,commerce_registration_mode='closed' WHERE id=$1`,
-  [manifest.courseId,manifest.priceMinor,manifest.growPageId,manifest.growPageUrl,manifest.policy])
- })
+ await db.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[manifest.courseId])
+ const {rows:[journal]}=await db.query('SELECT * FROM offering_migration_journal WHERE course_id=$1 FOR UPDATE',[manifest.courseId])
+ if (!journal || journal.reconciliation || ['verification','landing','journey'].some(k=>journal.hashes[k]!==manifest.hashes[k])) throw new Error('Unreviewed or stale manifest')
+ if (decimalToMinor(journal.prices.verification) === null) throw new Error('Invalid original verification price; manual evidence required')
+ await db.query("SELECT set_config('offering.reconcile','reviewed',true)")
+ await db.query('UPDATE offering_migration_journal SET original_effective_config=$2,reconciliation=$3 WHERE course_id=$1',[manifest.courseId,JSON.stringify(manifest.effectiveConfig),JSON.stringify(manifest)])
+ // Stay closed: opening is a separate, explicit Admin operation after parity review.
+ await db.query(`UPDATE courses SET commerce_price_minor=$2,commerce_currency='ILS',commerce_grow_page_id=$3,commerce_grow_page_url=$4,
+  commerce_verification_policy=$5,commerce_reconciled=true,commerce_registration_mode='closed' WHERE id=$1`,
+ [manifest.courseId,manifest.priceMinor,manifest.growPageId,manifest.growPageUrl,manifest.policy])
 }
 export type CheckoutIntent = {id:string;course_id:number;expected_page_id:string;price_minor:string|number;expires_at:string|Date;login_email:string;status:string;payment_id:number|null;consent_snapshot:unknown;screening_policy?:string|null;screening_id?:number|null}
 export function intentReceiptReason(intent:CheckoutIntent, receipt:{pageId:string|null;sum:string|null;loginEmail:string|null}, courseId:number, receivedAt:string) {

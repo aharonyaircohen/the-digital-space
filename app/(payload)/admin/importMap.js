@@ -1,3 +1,4 @@
+import { CourseReconciliation as CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2 } from '../../../app/(payload)/admin/_components/course-reconciliation'
 import { WaitlistStatusCell as WaitlistStatusCell_c043e80af844982a6c838b16e8bd488f } from '../../../app/(payload)/admin/_components/course-waitlist'
 import { ContentLifecycle as ContentLifecycle_a5f086b9b41eb33513e149889d64a111 } from '../../../app/(payload)/admin/_components/content-lifecycle'
 import { LearnerProgressReport as LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
@@ -64,6 +65,7 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "./app/(payload)/admin/_components/course-reconciliation#CourseReconciliation": CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2,
   "./app/(payload)/admin/_components/course-waitlist#WaitlistStatusCell": WaitlistStatusCell_c043e80af844982a6c838b16e8bd488f,
   "./app/(payload)/admin/_components/content-lifecycle#ContentLifecycle": ContentLifecycle_a5f086b9b41eb33513e149889d64a111,
   "./app/(payload)/admin/_components/progress-report#LearnerProgressReport": LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426,

@@ -1,0 +1,3 @@
+.course-reconciliation { padding: var(--base); border: 1px solid var(--theme-elevation-150); border-radius: var(--style-radius-s); margin-bottom: var(--base); overflow-wrap: anywhere; max-width: 100%; }
+.course-reconciliation__badges { display: flex; flex-wrap: wrap; gap: calc(var(--base) / 2); }
+.course-reconciliation .btn { min-height: 44px; min-width: 44px; max-width: 100%; }
