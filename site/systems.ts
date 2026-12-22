@@ -1,5 +1,6 @@
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
 import type {SitePage} from '../payload-types'
+import {approvedSitePage} from './page-copy.ts'
 
 type PageData = RequiredDataFromCollectionSlug<'site-pages'>
 
@@ -7,7 +8,7 @@ type PageData = RequiredDataFromCollectionSlug<'site-pages'>
 export function buildSystemsPage(home: PageData, catalog: PageData, manualTitle: string): PageData {
   const domain = home.sections.find(s => s.anchor === 'explore')!.entries!.find(e => e.icon === 'system')!
   const water = home.sections.find(s => s.anchor === 'explore')!.entries!.find(e => e.icon === 'water')!
-  return {
+  return approvedSitePage('/systems', {
     title: domain.title, path: '/systems', _status: 'published',
     seo: {title: domain.title, description: domain.body, image: water.image},
     sections: [
@@ -22,7 +23,7 @@ export function buildSystemsPage(home: PageData, catalog: PageData, manualTitle:
       {type: 'richText', anchor: 'explore', title: home.sections.find(s => s.anchor === 'explore')!.title,
         primaryLabel: water.title, primaryHref: '/water', secondaryLabel: catalog.title, secondaryHref: '/courses'},
     ],
-  }
+  })
 }
 
 export async function seedSystemsPage(payload: Payload, home: PageData, catalog: PageData, manualTitle: string) {

@@ -260,7 +260,7 @@ assert.match(favicon.headers.get('content-type') || '', /image\/(x-icon|vnd\.mic
 
 // The portal home now serves public navigation instead of redirecting guests.
 for (const [path, title] of [
-  ['/', homeCopy.hero.title], ['/about', aboutCopy.title], ['/water', 'לפגוש מחדש'], ['/systems', 'מערכות'],
+  ['/', homeCopy.hero.title], ['/about', aboutCopy.title], ['/water', waterSeed.sections[0].title], ['/systems', 'מערכות'],
   ['/systems/manual-ro-vortex', 'מערכת ידנית: אוסמוזה הפוכה, כד זכוכית, ורטקס מגנטי והעשרה במימן'],
 ]) {
   const response = await fetch(root + path, { redirect: 'manual' })
@@ -279,7 +279,9 @@ for (const [path, title] of [
     }
   }
   if (path === '/about') {
-    assert.ok(html.includes('איך אנחנו נושמים וכמה אנחנו רוויים'))
+    for (const text of [...aboutCopy.paragraphs, aboutCopy.intro, ...aboutCopy.areas, aboutCopy.disclaimer]) {
+      assert.ok(html.includes(text), '/about includes approved copy: ' + text)
+    }
     assert.ok(html.includes('href="mailto:' + aboutCopy.email + '"'))
     assert.ok(html.includes('data-site-breadcrumbs'))
     assert.ok(html.includes('property="og:url"'))
@@ -287,7 +289,8 @@ for (const [path, title] of [
   if (path === '/water') assert.ok(html.includes('מים מרווים'))
   if (path === '/systems') {
     assert.ok(html.includes('href="/systems/manual-ro-vortex"'))
-    for (const anchor of ['systems', 'guides', 'explore']) assert.ok(html.includes('id="' + anchor + '"'), 'systems CMS section ' + anchor)
+    for (const anchor of ['systems', 'guides']) assert.ok(html.includes('id="' + anchor + '"'), 'systems CMS section ' + anchor)
+    assert.ok(!html.includes('id="explore"'), 'systems omits the removed bottom block')
     assert.match(html, /class="site-card-photo"><img[^>]+src=/, 'guide has an image card')
     assert.ok(html.includes('href="/courses"'), 'systems links to courses')
   }
