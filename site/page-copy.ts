@@ -1,3 +1,4 @@
+import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {normalizePublicString} from './public-text.ts'
 import type {SitePage} from '../payload-types.ts'
 import {approvedHomePage, courseOverviewPath, homeContentPath} from './home.ts'
@@ -42,7 +43,11 @@ export function approvedSitePage<T extends PublicPage>(path: string, page: T): T
       if (path === '/systems') {
         if (section.type === 'hero') return {...section, body: copy.systems.body}
         if (section.anchor === 'guides') return {...section,
-          entries: section.entries?.map((entry, index) => index === 0 ? {...entry, body: copy.systems.card} : entry)}
+          entries: section.entries?.map((entry, index) => ({...entry,
+            ...(index === 0 ? {body: copy.systems.card} : {}),
+            // Project approved media on read, including legacy persisted CMS URLs.
+            ...(entry.href === '/systems/manual-ro-vortex' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {}),
+          }))}
       }
       if (path === '/courses' && section.anchor === 'catalog') return {...section, eyebrow: null, body: copy.courses.body}
       if (path === courseOverviewPath && section.anchor === 'method') return {...section, eyebrow: null, title: copy.methodTitle}

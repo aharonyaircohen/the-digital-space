@@ -1,3 +1,4 @@
+import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
 import type {SitePage} from '../payload-types'
 import {approvedSitePage} from './page-copy.ts'
@@ -18,7 +19,7 @@ export function buildSystemsPage(home: PageData, catalog: PageData, manualTitle:
         secondaryLabel: water.title, secondaryHref: '/water'},
       {type: 'cards', anchor: 'guides', title: 'מערכות ומדריכים', entries: [
         {title: manualTitle, body: domain.body, href: domain.href, linkLabel: domain.linkLabel,
-          image: water.image, imageAlt: water.imageAlt, imageCredit: water.imageCredit, icon: 'system'},
+          image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null, icon: 'system'},
       ]},
       {type: 'richText', anchor: 'explore', title: home.sections.find(s => s.anchor === 'explore')!.title,
         primaryLabel: water.title, primaryHref: '/water', secondaryLabel: catalog.title, secondaryHref: '/courses'},
