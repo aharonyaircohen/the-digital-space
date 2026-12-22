@@ -51,7 +51,7 @@
   "app/(learner)/_components/survey-comparison-focus.tsx": "ba63f530217b55bf90298f5a4534b2d9bad9eb6c506a495de784c6d84f111d4c",
   "app/(learner)/_components/survey-comparison.tsx": "26a4a869c6465e24fd62d74e7a5878d1ea31d34d2a61b747fcdd41203e8db748",
   "app/(learner)/_components/use-hydrated.ts": "2bf60277bf9f1c131dc5832ffca70e67c0b186aa2c691f9aa3eddd3fc7fc09ec",
-  "app/(learner)/_components/video-course.tsx": "b19a1e275cabb327f3a46c4c305839e8c3f12d64b218aab4e535f7385d55b206",
+  "app/(learner)/_components/video-course.tsx": "36aba6e9cb427b2f4644615f02b2f6d2356829856dfe99d052b0235a2dd400de",
   "app/(learner)/_components/video-lesson-url.ts": "3ce805bb1a5d175b25850e447dfa0abcbee215f911722584b1dfa20b2fd50db6",
   "app/(learner)/_components/video-selection.ts": "b9c96f70e9389f4ed42f3fd43e9b3063e15382138fc9cd0cdcec3daf76467075",
   "app/(learner)/_components/video-thumbnail.tsx": "1086419a3bdf22a7d68378f53590b9098f81391580b63220a335e62c488674e8",
