@@ -1,3 +1,5 @@
+import {approvedManifestChecks} from './offering/approved-manifest-constraints'
+import {courseReconciliationEndpoints} from './admin/course-reconciliation-endpoints'
 import {waitlistChecks} from './waitlist/constraints'
 import {waitlistCollections} from './waitlist/model'
 import {waitlistEndpoints} from './waitlist/endpoints'
@@ -79,7 +81,7 @@ export default buildConfig({
       views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
-  endpoints: [...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  endpoints: [...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
   collections: [...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
@@ -144,6 +146,10 @@ export default buildConfig({
       extendTable({table:schema.tables.waitlist_command_audit,extraConfig:table=>({
         course:foreignKey({name:'waitlist_audit_course',columns:[table.courseId],foreignColumns:[schema.tables.courses.id]}).onDelete('restrict'),
         actor:foreignKey({name:'waitlist_audit_actor',columns:[table.actorId],foreignColumns:[schema.tables.users.id]}).onDelete('restrict'),
+      })})
+      extendTable({table:schema.tables.offering_approved_manifests,extraConfig:table=>({
+        ...Object.fromEntries(approvedManifestChecks.map(c=>[c.name,check(c.name,sql.raw(c.expression))])),
+        course:foreignKey({name:'offering_approved_manifests_course_id_fkey',columns:[table.courseId],foreignColumns:[schema.tables.courses.id]}).onDelete('restrict'),
       })})
       // Preserve server-only payment evidence across local schema-push restarts.
       extendTable({table: schema.tables.payments, columns: {
