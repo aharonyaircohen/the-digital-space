@@ -14,7 +14,7 @@ test('water request payload and optional marketing stay separate in both themes'
     stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ContentPage} from './site/renderer';export {parseInterestForm} from './landing/interest-parse';export {submitSiteInterest} from './site/interest';export {loadSitePage} from './site/data';export const html=async()=>renderToStaticMarkup(await ContentPage({path:'/water'}));`,resolveDir:root,loader:'tsx'},
     bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic',loader:{'.css':'empty'},logLevel:'silent',
     plugins:[{name:'read-only-fixture',setup(b){
-      b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`${data}\nwaterSeed.sections.forEach((s,i)=>s.id='water-'+i);export const loadSitePage=()=>waterSeed;export const loadCatalogEntries=()=>[];export const loadLatestArticles=()=>[];`,loader:'ts'}))
+      b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`import {homeCopy} from './home-about-copy';import {approvedPublicCopy} from './approved-public-copy';${data}\nwaterSeed.sections.forEach((s,i)=>s.id='water-'+i);export const loadSitePage=()=>waterSeed;export const loadCatalogEntries=()=>[];export const loadLatestArticles=()=>[];`,loader:'ts'}))
       b.onLoad({filter:/site\/motion\.tsx$/},()=>({contents:'export const SiteMotion=()=>null;',loader:'js'}))
     }}]})
   const mod={exports:{}};new Function('module','exports','require',built.outputFiles[0].text)(mod,mod.exports,require)

@@ -1,3 +1,4 @@
+import {normalizePublicString} from './public-text.ts'
 import type {Payload} from 'payload'
 import approvedCopy from '../content/journey-copy.json' with {type: 'json'}
 import {landingPriceLabel} from '../landing/site.ts'
@@ -31,7 +32,8 @@ export function validJourneyCopy(value: unknown): true | string {
 export function journeyCopy(value: unknown): JourneyCopy {
   const valid = validJourneyCopy(value)
   if (valid !== true) throw new Error(valid)
-  return decodeJourneyCopy(value) as JourneyCopy
+  return Object.fromEntries(Object.entries(decodeJourneyCopy(value) as JourneyCopy)
+    .map(([key, text]) => [key, normalizePublicString(text)])) as JourneyCopy
 }
 
 // Called only by the staging/owned-loopback guarded single site seed.

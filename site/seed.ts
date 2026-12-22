@@ -1,3 +1,5 @@
+import {homeCopy} from './home-about-copy.ts'
+import {approvedPublicCopy} from './approved-public-copy.ts'
 import {seedSystemsPage} from './systems.ts'
 import {seedSiteHome} from './home.ts'
 import {primaryMenuLinks} from './navigation.ts'
@@ -25,17 +27,17 @@ export const homeSeed: PageData = {
   title: 'משחק היצירה · המרחב הדיגיטלי', path: '/', _status: 'published',
   seo: {title: 'משחק היצירה | המרחב הדיגיטלי של אהרון כהן', description: 'נשימה, מים ומערכות במרחב אחד. מסע בנשימה: שבעה ערבים חיים בשיטת דממה חיה, עם אהרון כהן.', image: mountain},
   sections: [
-    {type: 'hero', anchor: 'space', eyebrow: 'משחק היצירה', title: 'לנשום עמוק.\nלפתוח מרחב.',
-      body: 'המרחב הדיגיטלי של המשחק — המקום שבו אני מחבר נשימה, מים ומערכות לחקירה ולתרגול בחיי היום־יום.',
+    {type: 'hero', anchor: 'space', eyebrow: 'משחק היצירה', title: homeCopy.hero.title,
+      body: homeCopy.hero.body,
       image: mountain, imageAlt: 'רכסי הרים נפתחים מעל שכבות של עננים באור ראשון', imageCredit: 'Sam Ferrara / Unsplash',
-      primaryLabel: 'למסע בנשימה', primaryHref: '/courses/masa-banishima', secondaryLabel: 'לגלות את המרחב', secondaryHref: '#explore', note: 'עם אהרון כהן · נשימה, מים ומערכות'},
-    {type: 'cards', anchor: 'explore', eyebrow: 'שלוש דרכים להיכנס', title: 'מה יש במרחב',
-      body: 'אני אוהב להתחיל משאלה, לפגוש אותה בהתנסות, ולגלות מה נפתח בדרך. כאן נמצאים הדברים שאני בונה ומשתף.', primaryLabel: 'לכל הקורסים במרחב', primaryHref: '/courses', entries: [
-        {title: 'נשימה', body: 'מסע בנשימה — שבעה ערבים רצופים של עבודת נשימה עמוקה ואינטנסיבית בשיטת «דממה חיה». מפגשים חיים, ערב אחרי ערב.', href: '/courses/masa-banishima', linkLabel: 'להכיר את המסע', image: forest, imageAlt: 'אור חודר דרך צמרות יער אל שביל פתוח', imageCredit: 'Lukasz Szmigiel / Unsplash', icon: 'breath'},
-        {title: 'מים', body: '«מים מרווים» הוא קורס שאני מכין על התייבשות כרונית ועל המקום של מים בחיי היום־יום. אפשר להשאיר בקשה לעדכון כשהפרטים ייפתחו.', href: '/water', linkLabel: 'להציץ למה שנבנה', image: sea, imageAlt: 'מים צלולים פוגשים רצועת חוף בהירה', imageCredit: 'Shifaaz shamoon / Unsplash', icon: 'water'},
-        {title: 'מערכות', body: 'אני משתף גם את הצד המעשי: מדריכים, חיבורים ומערכות שאפשר להבין ולבנות. נקודת הכניסה היא מדריך למערכת אוסמוזה הפוכה עם וורטקס.', href: '/systems/manual-ro-vortex', linkLabel: 'לפתוח את המדריך', image: mountain, imageAlt: 'קווי רכסים ושכבות נוף הנפגשים במרחב', imageCredit: 'Sam Ferrara / Unsplash', icon: 'system'},
+      primaryLabel: 'למסע בנשימה', primaryHref: '/courses/masa-banishima', secondaryLabel: 'לגלות את המרחב', secondaryHref: '#explore'},
+    {type: 'cards', anchor: 'explore', title: 'מה יש במרחב',
+      body: homeCopy.explore.body, primaryLabel: 'לכל הקורסים במרחב', primaryHref: '/courses', entries: [
+        {title: 'נשימה', body: homeCopy.explore.entries[0].body, href: '/courses/masa-banishima', linkLabel: 'להכיר את המסע', image: forest, imageAlt: 'אור חודר דרך צמרות יער אל שביל פתוח', imageCredit: 'Lukasz Szmigiel / Unsplash', icon: 'breath'},
+        {title: 'מים', body: homeCopy.explore.entries[1].body, href: '/water', linkLabel: 'להציץ למה שנבנה', image: sea, imageAlt: 'מים צלולים פוגשים רצועת חוף בהירה', imageCredit: 'Shifaaz shamoon / Unsplash', icon: 'water'},
+        {title: 'מערכות', body: homeCopy.explore.entries[2].body, href: '/systems/manual-ro-vortex', linkLabel: 'לפתוח את המדריך', image: mountain, imageAlt: 'קווי רכסים ושכבות נוף הנפגשים במרחב', imageCredit: 'Sam Ferrara / Unsplash', icon: 'system'},
       ]},
-    {type: 'richText', anchor: 'method', eyebrow: 'הדרך שאני מתרגל', title: 'דממה חיה.\nעבודה עמוקה, שקט מבפנים.',
+    {type: 'richText', anchor: 'method', title: approvedPublicCopy.methodTitle,
       body: '«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט.\nראיתי איך השקט שאחרי מפגש חד־פעמי מתפוגג מהר. לכן בניתי תהליך שחוזרים אליו בכל ערב במשך שבוע: לתת להתנסות זמן, רצף ומקום בתוך החיים.\nזו עבודת נשימה עמוקה ואינטנסיבית. אני מוביל אותה בהדרגה, עם תשומת לב לגבולות האישיים ועם אפשרות להאט או לעצור בכל רגע.',
       note: 'שבעה ערבים רצופים. בכל ערב נפגשים, נושמים ומעמיקים.', primaryLabel: 'עוד על דממה חיה', primaryHref: '/courses/masa-banishima#journey'},
     {type: 'steps', anchor: 'how', eyebrow: 'מהצעד הראשון והלאה', title: 'איך המסע עובד', entries: [
@@ -45,7 +47,7 @@ export const homeSeed: PageData = {
       {title: 'ממשיכים מכאן', body: 'השבוע הוא נקודת התחלה. את ההתנסות אפשר לקחת הלאה אל התרגול ואל חיי היום־יום.', icon: 'continue'},
     ]},
     {type: 'stats', anchor: 'results', eyebrow: 'מתוך המחזור הקודם', title: 'מה המשתתפים\nדיווחו שהשתנה',
-      body: 'לפני המסע ואחריו, שישה משתתפים דירגו את החוויה שלהם בסולם 0–10. אלה הממוצעים שלהם — תמונה אישית של קבוצה קטנה, ללא טענה קלינית או הבטחה לתוצאה.',
+      body: 'לפני המסע ואחריו, שישה משתתפים דירגו את החוויה שלהם בסולם 0-10. אלה הממוצעים שלהם - תמונה אישית של קבוצה קטנה, ללא טענה קלינית או הבטחה לתוצאה.',
       primaryLabel: 'לפני', secondaryLabel: 'אחרי', note: 'ממוצעי סקר של משתתפים, n=6', entries: [
         {title: 'שקט פנימי', before: 6.2, after: 8.5}, {title: 'חיוניות', before: 6.8, after: 8.3},
         {title: 'בהירות מחשבתית', before: 6.8, after: 8.2}, {title: 'תחושה רגשית', before: 7, after: 8.3},
@@ -71,9 +73,9 @@ export const waterSeed: PageData = {
   title: 'מים מרווים', path: '/water', _status: 'published',
   seo: {title: 'מים מרווים | עם אהרון כהן', description: 'קורס בהכנה על התייבשות כרונית והמקום של מים בחיי היום־יום. בקשה לעדכון כשהפרטים ייפתחו.', image: sea},
   sections: [
-    {type: 'hero', anchor: 'water', eyebrow: 'מים מרווים · קורס בהכנה', title: 'לפגוש מחדש\nאת המים.', body: 'אני מכין קורס על התייבשות כרונית ועל המקום של מים בחיי היום־יום. הפרטים עדיין נבנים; כאן אפשר להישאר קרוב למה שמתפתח.', image: sea, imageAlt: 'גלים רכים וצבעי טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash', primaryLabel: 'לעדכון כשהקורס ייפתח', primaryHref: '#water-updates', secondaryLabel: 'בחזרה למרחב', secondaryHref: '/'},
-    {type: 'richText', anchor: 'water-story', eyebrow: 'שאלה יומיומית, מבט חדש', title: 'יש עוד מה לגלות\nבתוך כוס מים.', body: 'אני אוסף את השאלות, ההרגלים וההתנסויות שלי סביב מים לתוך מסגרת לימוד אחת. מעניין אותי להסתכל מקרוב על מה שנראה מובן מאליו, וליצור מקום לחקירה.\nהקורס עדיין בהכנה. כשיהיו מסגרת, תכנים ומועד, אפרסם כאן את הפרטים המלאים. התוכן מיועד ללמידה כללית ואינו ייעוץ רפואי.', note: '«מים מרווים» · פרטים ומועד יפורסמו בהמשך'},
-    {type: 'cta', anchor: 'water-updates', eyebrow: 'להישאר בתמונה', title: 'ניפגש כשהפרטים\nיהיו מוכנים.', body: 'אפשר להשאיר בקשה לעדכון ממני על «מים מרווים» ועל מה שמתפתח במרחב.', signup: signup('water')},
+    {type: 'hero', anchor: 'water', eyebrow: 'מים מרווים · קורס בהכנה', title: approvedPublicCopy.water.title, body: approvedPublicCopy.water.body, image: sea, imageAlt: 'גלים רכים וצבעי טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash', primaryLabel: 'לעדכון כשהקורס ייפתח', primaryHref: '#water-updates', secondaryLabel: 'בחזרה למרחב', secondaryHref: '/'},
+    {type: 'richText', anchor: 'water-story', title: approvedPublicCopy.water.storyTitle, body: approvedPublicCopy.water.storyBody, note: '«מים מרווים» · פרטים ומועד יפורסמו בהמשך'},
+    {type: 'cta', anchor: 'water-updates', title: approvedPublicCopy.water.updatesTitle, body: 'אפשר להשאיר בקשה לעדכון ממני על «מים מרווים» ועל מה שמתפתח במרחב.', signup: signup('water')},
   ],
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
@@ -89,18 +91,18 @@ export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
 // seed creates two new draft offerings without touching existing Course rows.
 export const catalogMetadataSeed = [
   {display: 'open' as const, title: 'מסע בנשימה',
-    description: 'אני מזמין לשבעה ערבים חיים של עבודת נשימה עמוקה ואינטנסיבית בשיטת «דממה חיה». נפגשים אונליין, ערב אחרי ערב, לחקירה ולתרגול משותף.',
+    description: approvedPublicCopy.courses.breath,
     formatLabel: '7 ערבים חיים · אונליין', statusLabel: 'פתוח להרשמה', buttonLabel: 'לפרטים ולהרשמה',
     href: '/courses/masa-banishima', image: forest, imageAlt: 'אור נפתח בין צמרות יער', imageCredit: 'Lukasz Szmigiel / Unsplash'},
   {display: 'comingSoon' as const, title: 'התייבשות כרונית · «מים מרווים»',
-    description: 'אני מכין קורס דיגיטלי על התייבשות כרונית ועל המקום של מים בחיי היום־יום. אפשר להשאיר בקשה לעדכון כשהפרטים ייפתחו.',
+    description: approvedPublicCopy.courses.water,
     formatLabel: 'קורס דיגיטלי', statusLabel: 'בקרוב', buttonLabel: 'לעדכון כשהקורס ייפתח',
     href: '/water#water-updates', image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},
 ]
 
 export const catalogSeed: PageData = {title: 'הקורסים במרחב', path: '/courses', _status: 'published',
-  seo: {title: 'הקורסים במרחב | משחק היצירה', description: 'מסע בנשימה ומים מרווים — הקורסים והתהליכים שאני בונה במרחב.'},
-  sections: [{type: 'cards', anchor: 'catalog', eyebrow: 'ללמוד מתוך התנסות', title: 'הקורסים במרחב', body: 'כאן אפשר לפגוש את התהליכים שאני בונה. פרטי ההשתתפות וההרשמה מופיעים בעמוד של כל קורס.'}]}
+  seo: {title: 'הקורסים במרחב | משחק היצירה', description: 'מסע בנשימה ומים מרווים - הקורסים והתהליכים שאני בונה במרחב.'},
+  sections: [{type: 'cards', anchor: 'catalog', title: 'הקורסים במרחב', body: approvedPublicCopy.courses.body}]}
 
 
 export const systemSeeds: RequiredDataFromCollectionSlug<'site-systems'>[] = [
