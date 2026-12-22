@@ -330,3 +330,10 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
 /* Signup context stays outside the CTA/price row and follows the theme copy tokens. */
 .hero-copy>.registration-note,.status>.registration-note{font-size:var(--fs-small);line-height:1.65;max-width:48ch;margin-block:var(--s-3);color:var(--marketing-hero-copy)}
 .status>.registration-note{color:var(--marketing-details-status)}
+
+/* Interest actions preserve reading order without checkout price semantics. */
+.waitlist-actions{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s-3);min-width:0}
+.waitlist-actions>.registration-note{font-size:var(--fs-small);line-height:1.65;max-width:48ch;color:var(--marketing-hero-copy)}
+#learner-main .waitlist-actions>.button,#learner-main a.waitlist-action[href]{min-height:52px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.status>.waitlist-action{margin-block-end:var(--s-3)}
+@media(max-width:620px){.waitlist-actions{align-items:stretch}.waitlist-actions>.button,.status>.waitlist-action{width:100%}}

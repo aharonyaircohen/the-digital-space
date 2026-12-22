@@ -18,5 +18,6 @@
   "site/article-search.tsx:Link:categoryHref(params, undefined, query)": "categoryHref returns /articles plus encoded search parameters only.",
   "site/article-search.tsx:Link:categoryHref(params, t, query)": "categoryHref returns /articles plus encoded search parameters only.",
   "app/emails/unsubscribe/view.ts:html:${helpMailto}": "Web-view template: imported mailto-only help constant.",
-  "app/emails/unsubscribe/view.ts:html:${coursePageHref}": "Web-view template: imported fixed local course path."
+  "app/emails/unsubscribe/view.ts:html:${coursePageHref}": "Web-view template: imported fixed local course path.",
+  "app/(landing)/courses/masa-banishima/body.tsx:a:interestCta": "Resolver-provided course interest destination; guarded to a local /courses/ path without backslashes, whitespace, fragments or query delimiters; regression-tested malformed URLs."
 }

@@ -1,3 +1,4 @@
+import {waitlistCopy} from '../../../../waitlist/copy'
 import type {resolveCourseOffering} from '../../../../offering/domain'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
@@ -15,9 +16,11 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering}: {o
   const showIntroEvening = offering ? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible()
   // Evaluated at render (build and ISR), never cached in a module-level constant.
   const registrationOpen = offering ? offering.state==='open' && checkoutActive : isRegistrationOpen() && checkoutActive
+  const interest = offering?.state === 'interest'
+  const interestCta = interest && typeof offering.cta === 'string' && offering.cta.startsWith('/courses/') && !/[\\\s?#]/.test(offering.cta) ? offering.cta : null
   const screeningEnabled = offering ? offering.screeningRequired : isScreeningEnabled()
   // One published CMS explanation serves the FAQ and both signup decisions.
-  const registrationSummary = registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
+  const registrationSummary = interest ? <>{waitlistCopy.headline}<br />{waitlistCopy.purpose}</> : registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -35,7 +38,12 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering}: {o
               </div>
               <h1 id="title">{copy.heroTitle}</h1>
               <p className="hero-sub">{copy.heroSubtitle}</p>
-              <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
+              {interest && <div className="waitlist-actions">
+                {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{waitlistCopy.cta}</a>}
+                <p className="registration-note" id="hero-waitlist-note">{waitlistCopy.purpose}</p>
+                <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
+              </div>}
+              {!interest && <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
               {registrationOpen ? (screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="hero-registration-note">{copy.heroScreeningSignupLabel}<span aria-hidden="true">{copy.heroScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="hero-registration-note">{copy.heroConsentSignupLabel}<span aria-hidden="true">{copy.heroConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>) : null}
               {registrationOpen && <p className="registration-note" id="hero-registration-note">{registrationSummary}</p>}
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">{copy.heroIntroLabel}<span aria-hidden="true">{copy.heroIntroArrow}</span></a> : null}
@@ -171,7 +179,13 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering}: {o
           <div className="frame close-grid">
             <div data-reveal><p className="label"><span className="pin"></span>{copy.detailsEyebrow}</p><h2 id="details-title">{copy.detailsTitleFirst}<em>{copy.detailsTitleSecond}</em></h2><p>{copy.detailsBody}</p></div>
             <div className="status" data-reveal>
-              {registrationOpen ? (
+              {interest ? (
+                <>
+                  <span className="badge"><span className="pin"></span>{waitlistCopy.headline}</span>
+                  <p className="registration-note" id="details-waitlist-note">{waitlistCopy.purpose}</p>
+                  {interestCta && <a className="button primary waitlist-action" href={interestCta} aria-describedby="details-waitlist-note">{waitlistCopy.cta}</a>}
+                </>
+              ) : registrationOpen ? (
                 <>
                   <span className="badge"><span className="pin"></span>{copy.detailsOpenBadge}</span>
                   <p className="registration-note" id="details-registration-note">{registrationSummary}</p>

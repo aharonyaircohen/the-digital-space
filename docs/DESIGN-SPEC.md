@@ -511,3 +511,9 @@ reduced-motion QA additionally checks containment immediately after focus. At
 390px, panel, heading, close control, visible lesson cards and badges must stay
 within [0,390], with scrollWidth no greater than clientWidth. The top mobile
 lesson navigation and desktop outline remain governed by their existing layout.
+
+### Masa interest offering
+
+The dedicated Masa journey uses resolved offering state for hero, details and registration FAQ. Interest is independent of checkout activation. Reuse waitlistCopy CTA/headline/purpose and the resolver's local course destination (including legacy /interest); missing or malformed destinations render no action. Hero reading order is primary, described purpose, secondary details link. Details retains badge, described purpose, primary and subordinate sharing. No price wrapper accompanies interest actions. Preserve open and legacy branches and preview-only Dmama Haya learner access.
+
+Reuse Journey tokens, primary/secondary buttons, badge and registration-note typography in both RTL themes. Interest actions stack with --s-3 gaps, intrinsic desktop widths and full mobile widths; minimum 52px button height and wrapping labels. Notes have unique hero-waitlist-note/details-waitlist-note IDs. No CMS keys, new copy, admin or operational reconciliation changes.
