@@ -57,7 +57,7 @@ async function main() {
   const browser=await chromium.launch(launch)
   try {
     for(const width of [390,1280])for(const theme of ['light','dark']) {
-      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,serviceWorkers:'block',ignoreHTTPSErrors:true})
+      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,serviceWorkers:'allow',ignoreHTTPSErrors:true})
       try {
         await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
         const page=await context.newPage()
@@ -69,6 +69,8 @@ async function main() {
         assert.equal(await page.locator('html').getAttribute('dir'),'rtl')
         assert.equal(await page.locator('html').getAttribute('lang'),'he')
         assert.equal(await page.locator('h1').innerText(),'כניסה')
+        assert.equal(await page.locator('link[rel=manifest],link[rel=apple-touch-icon]').count(),0)
+        assert.deepEqual(await page.evaluate(()=>navigator.serviceWorker.getRegistrations().then(rows=>rows.map(row=>row.scope))),[])
         assert.equal(await page.locator('input[name=password]').getAttribute('type'),'password')
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
         const geometry=await page.locator('input[name=password],button').evaluateAll(nodes=>nodes.map(node=>({height:node.getBoundingClientRect().height,font:parseFloat(getComputedStyle(node).fontSize)})))
@@ -92,6 +94,8 @@ async function main() {
         assert.equal(new URL(page.url()).origin,origin)
         assert.equal(await page.locator('form[action="/_staging-gate/login"]').count(),0)
         const authenticated=await page.reload({waitUntil:'networkidle'});assert.equal(authenticated.status(),200);headers(authenticated)
+        await page.waitForFunction(()=>navigator.serviceWorker.controller,{},{timeout:10000})
+        assert.deepEqual(await page.evaluate(()=>caches.keys()),[])
         const cookies=await context.cookies(origin)
         const session=cookies.find(cookie=>cookie.name==='__Host-staging-gate')
         assert.ok(session&&session.httpOnly&&session.secure&&session.sameSite==='Lax'&&session.path==='/')
@@ -106,9 +110,14 @@ async function main() {
         const expired=await issueToken(gateCredentials(env),'preview-access',Math.floor(Date.now()/1000)-43201)
         await context.addCookies([{...session,value:expired,expires:Math.floor(Date.now()/1000)+3600}])
         assert.equal((await page.reload({waitUntil:'networkidle'})).status(),401)
+        assert.deepEqual(await page.evaluate(()=>caches.keys()),[])
+        assert.equal(await page.locator('link[rel=manifest],link[rel=apple-touch-icon]').count(),0)
+        await context.setOffline(true)
+        assert.equal(await page.goto(origin+'/learn?gate-offline=1').catch(()=>null),null,'expired gate cannot be replayed offline')
+        await context.setOffline(false)
         assert.deepEqual(errors,[])
         assert.deepEqual(failedAssets,[])
-        rows.push({width,theme,blocked:401,authenticated:200,session:true,refresh:true,newTab:true,clearedSessionBlocks:true,expiredSessionBlocks:true,maliciousNext,assets:true,geometry,masking:shot.masking})
+        rows.push({width,theme,blocked:401,authenticated:200,session:true,refresh:true,newTab:true,clearedSessionBlocks:true,expiredSessionBlocks:true,pwaNetworkOnly:true,expiredGateOfflineDenied:true,maliciousNext,assets:true,geometry,masking:shot.masking})
       } finally {await context.close()}
     }
     const stopped=new Promise(resolve=>app.once('exit',resolve));app.kill('SIGTERM');await stopped

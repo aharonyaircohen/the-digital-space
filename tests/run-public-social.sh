@@ -52,7 +52,7 @@ NODE_ENV=development node node_modules/payload/bin.js run tests/public-social-fi
 if [[ "${PUBLIC_SOCIAL_REUSE_BUILD:-}" == 1 ]]; then
   test -s "$PAYLOAD_PROOF_DIST/BUILD_ID"
 else
-  NODE_ENV=production node node_modules/next/dist/bin/next build --webpack > "$scratch/build.log" 2>&1
+  NODE_ENV=production npm run build > "$scratch/build.log" 2>&1
 fi
 NODE_ENV=production node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$app_port" > "$scratch/next.log" 2>&1 &
 app_pid=$!
@@ -66,4 +66,8 @@ node tests/staging-gate.integration.mjs
 NODE_PATH="$(dirname "${PUBLIC_SOCIAL_BROWSER_MODULE:?}")/.." \
 GATE_FIXTURE_DATABASE_URL="postgres://social_fixture@dpg-gatefixture-a:$pg_port/public_social_fixture" \
 GATE_BROWSER_ARTIFACTS="$scratch/gate-browser" node tests/staging-gate.browser.cjs
+if [[ -n "${PWA_PLAYWRIGHT_CLI:-}" ]]; then
+  PWA_BASE_URL="$PROOF_BASE_URL" NODE_PATH="$(dirname "$PWA_PLAYWRIGHT_CLI")/.." \
+    node "$PWA_PLAYWRIGHT_CLI" test --config=ops/qa/pwa.playwright.config.cjs --workers=1
+fi
 printf 'Production social proof artifacts retained at %s\n' "$scratch"

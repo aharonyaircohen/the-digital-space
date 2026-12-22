@@ -65,7 +65,7 @@ try {
   await start({STAGING_GATE_ENABLED:'1'})
   const chunks=readdirSync('.next/static/chunks').filter(name=>name.endsWith('.js'))
   assert.ok(chunks.length)
-  const paths=['/','/systems/manual-ro-vortex','/admin','/api/users','/admin/api/users','/api/graphql','/api/health','/api/health/deep','/media/private.mp4','/images/systems/manual-ro-vortex-hero-v3.jpg','/courses/masa-banishima/fonts/journey-sans.woff2','/_next/static/chunks/'+chunks[0],'/_next/image?url=%2Fimages%2Fsystems%2Fmanual-ro-vortex-hero-v3.jpg&w=640&q=75','/_next/data/fixture/index.json','/robots.txt','/sitemap.xml','/healthz/','/healthz/deep','/healt%68z','/favicon.ico/x','/%2e/healthz','/x/%2e%2e/healthz','/x/.%2E/healthz','/%2e/favicon.ico','/./healthz','/x/../healthz']
+  const paths=['/sw.js','/manifest.webmanifest','/icons/pwa-192.png','/apple-touch-icon.png','/','/systems/manual-ro-vortex','/admin','/api/users','/admin/api/users','/api/graphql','/api/health','/api/health/deep','/media/private.mp4','/images/systems/manual-ro-vortex-hero-v3.jpg','/courses/masa-banishima/fonts/journey-sans.woff2','/_next/static/chunks/'+chunks[0],'/_next/image?url=%2Fimages%2Fsystems%2Fmanual-ro-vortex-hero-v3.jpg&w=640&q=75','/_next/data/fixture/index.json','/robots.txt','/sitemap.xml','/healthz/','/healthz/deep','/healt%68z','/favicon.ico/x','/%2e/healthz','/x/%2e%2e/healthz','/x/.%2E/healthz','/%2e/favicon.ico','/./healthz','/x/../healthz']
   for(const path of paths)for(const method of ['GET','HEAD','POST','OPTIONS','PUT','DELETE']) {
     const response=await send(path,{method});assert.equal(response.status,401,path+' '+method);decorated(response);assert.equal(response.body,'')
   }
@@ -97,6 +97,17 @@ try {
     const response=await send(path,{headers:{cookie:auth}});assert.equal(response.status,200,path);decorated(response);assert.ok(response.body.length>100);assert.equal(response.headers['set-cookie'],undefined)
     const repeat=await send(path);assert.equal(repeat.status,401);assert.equal(repeat.body,'')
   }
+  for(const path of ['/sw.js','/sw.js?build=2','/manifest.webmanifest','/icons/pwa-192.png','/apple-touch-icon.png']) {
+    const response=await send(path,{headers:{cookie:auth}});assert.equal(response.status,200,path)
+    if(path.startsWith('/sw.js')) {
+      assert.equal(response.headers['cache-control'],'no-cache, no-store, must-revalidate')
+      assert.match(response.headers['content-type'],/(application|text)\/javascript/)
+      assert.equal(response.headers['x-content-type-options'],'nosniff')
+      assert.equal(response.headers['cdn-cache-control'],'no-store');assert.equal(response.headers['surrogate-control'],'no-store');assert.match(response.headers.vary,/cookie/i)
+    } else decorated(response)
+    assert.equal((await send(path)).status,401,'PWA assets remain gated')
+  }
+  record('authenticated PWA asset wire headers and rejection preservation')
   record('session cookie unlocks real immutable public/Next assets without shared-cache leakage')
   for(const next of ['//evil.invalid','/%252f%252fevil.invalid','/_staging-gate/login']) {
     const response=await post(form,{next});assert.equal(response.status,303);assert.equal(response.headers.location,'/');decorated(response)
