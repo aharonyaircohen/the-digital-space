@@ -254,11 +254,11 @@ try {
     asmachta: `d2-csv-none-${stamp}`,
   })
   const csv = await buildPayersCsv(db)
-  assert.match(csv, /הסכמה לדיוור/)
-  assert.match(csv, new RegExp(`d2-csv-both-${stamp}.*"כן, ${csvLoginStored.trim().replaceAll('.', '\\.')}"`))
-  assert.doesNotMatch(csv, new RegExp(`d2-csv-both-${stamp}.*כן, ${csvPayer.replaceAll('.', '\\.')}`))
-  assert.match(csv, new RegExp(`d2-csv-payer-${stamp}.*"כן, ${csvPayerOnly.replaceAll('.', '\\.')}"`))
-  assert.match(csv, new RegExp(`d2-csv-none-${stamp}","חסרה","לא"`))
+  assert.match(csv, /"Marketing consent"/)
+  assert.match(csv, new RegExp(`d2-csv-both-${stamp}.*"Yes, ${csvLoginStored.trim().replaceAll('.', '\\.')}"`))
+  assert.doesNotMatch(csv, new RegExp(`d2-csv-both-${stamp}.*Yes, ${csvPayer.replaceAll('.', '\\.')}`))
+  assert.match(csv, new RegExp(`d2-csv-payer-${stamp}.*"Yes, ${csvPayerOnly.replaceAll('.', '\\.')}"`))
+  assert.match(csv, new RegExp(`d2-csv-none-${stamp}","Missing","No"`))
   const positiveStatus = await latestMarketingOptInByEmail(db, [csvLogin, csvPayer, csvPayerOnly, csvNone])
   assert.equal(positiveStatus.get(csvLogin)?.optedIn, true)
   assert.equal(positiveStatus.get(csvPayer)?.optedIn, true)
@@ -283,8 +283,8 @@ try {
     asmachta: `d2-csv-optout-${stamp}`,
   })
   const csvOptOut = await buildPayersCsv(db)
-  // Marketing is the last column; do not confuse it with the safety consent cell that also starts with כן.
-  assert.match(csvOptOut, new RegExp(`d2-csv-optout-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  // Marketing is the last column; do not confuse it with the safety consent cell that also starts with Yes.
+  assert.match(csvOptOut, new RegExp(`d2-csv-optout-${stamp}","Yes, [^"]+","No"\\r?\\n`))
   const optOutStatus = await latestMarketingOptInByEmail(db, [`  ${optOutEmail.toUpperCase()}  `])
   assert.equal(optOutStatus.get(optOutEmail)?.optedIn, false)
 
@@ -304,7 +304,7 @@ try {
     asmachta: `d2-csv-unsub-${stamp}`,
   })
   const csvUnsub = await buildPayersCsv(db)
-  assert.match(csvUnsub, new RegExp(`d2-csv-unsub-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  assert.match(csvUnsub, new RegExp(`d2-csv-unsub-${stamp}","Yes, [^"]+","No"\\r?\\n`))
   const unsubStatus = await latestMarketingOptInByEmail(db, [unsubEmail, unsubPayer])
   assert.equal(unsubStatus.get(unsubEmail)?.optedIn, false)
   assert.equal(unsubStatus.get(unsubPayer)?.optedIn, true)
@@ -333,7 +333,7 @@ try {
     asmachta: `d2-csv-unsub-then-tick-${stamp}`,
   })
   const csvUnsubThenTick = await buildPayersCsv(db)
-  assert.match(csvUnsubThenTick, new RegExp(`d2-csv-unsub-then-tick-${stamp}","כן, [^"]+","לא"\\r?\\n`))
+  assert.match(csvUnsubThenTick, new RegExp(`d2-csv-unsub-then-tick-${stamp}","Yes, [^"]+","No"\\r?\\n`))
   let statusQueries = 0
   const countingDb = new Proxy(db, {
     get(target, prop, receiver) {

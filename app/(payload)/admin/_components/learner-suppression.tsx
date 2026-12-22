@@ -6,10 +6,10 @@ import { useState } from 'react'
 type Active = {id: number; email: string; reason: string; note: string | null}
 
 const reasons = [
-  {value: 'manual', label: 'ידני'},
-  {value: 'hard_bounce', label: 'חזרה קשה'},
-  {value: 'complaint', label: 'תלונת ספאם'},
-  {value: 'invalid', label: 'כתובת לא תקינה'},
+  {value: 'manual', label: 'Manual'},
+  {value: 'hard_bounce', label: 'Hard bounce'},
+  {value: 'complaint', label: 'Spam complaint'},
+  {value: 'invalid', label: 'Invalid email address'},
 ] as const
 
 export function LearnerSuppression() {
@@ -39,7 +39,7 @@ export function LearnerSuppression() {
       setRow(data.suppressed ? data.row : null)
       setLoaded(true)
     } catch {
-      setError('טעינת מצב החסימה נכשלה.')
+      setError('Could not load suppression status. Try again.')
     } finally {
       setBusy(false)
     }
@@ -58,12 +58,12 @@ export function LearnerSuppression() {
       const payload = await response.json() as {errors?: {message?: string}[]; row?: Active}
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'add failed')
       setRow(payload.row ?? null)
-      setMessage('הכתובת נוספה לרשימת החסימה.')
+      setMessage('The address was added to the suppression list.')
       setNote('')
     } catch (caught) {
       setError(caught instanceof Error && caught.message && caught.message !== 'add failed'
         ? caught.message
-        : 'לא ניתן להוסיף את הכתובת לרשימה.')
+        : 'Could not add the address to the suppression list.')
     } finally {
       setBusy(false)
     }
@@ -72,10 +72,10 @@ export function LearnerSuppression() {
   async function clear() {
     if (!row) return
     if (row.reason === 'complaint' && !checked) {
-      setError('יש לאשר את הסרת החסימה בעקבות תלונת ספאם.')
+      setError('Confirm removal of suppression added after a spam complaint.')
       return
     }
-    if (!window.confirm('להסיר את הכתובת מרשימת החסימה?')) return
+    if (!window.confirm('Remove this address from the suppression list?')) return
     setBusy(true)
     setError('')
     setMessage('')
@@ -89,42 +89,42 @@ export function LearnerSuppression() {
       setRow(null)
       setChecked(false)
       setClearNote('')
-      setMessage('החסימה הוסרה.')
+      setMessage('Suppression removed.')
     } catch (caught) {
       setError(caught instanceof Error && caught.message && caught.message !== 'clear failed'
         ? caught.message
-        : 'לא ניתן להסיר את החסימה כרגע.')
+        : 'Could not remove suppression. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <section dir="rtl" style={{display: 'grid', gap: 8, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}
+  return <section dir="ltr" style={{display: 'grid', gap: 8, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}
     onFocus={() => void load()}>
-    <h3 style={{margin: 0}}>חסימת מייל גלובלית</h3>
-    <p style={{margin: 0, fontSize: 13}}>כתובת ברשימה לא תקבל מייל מהמערכת (מיילי קורס ודיוור).</p>
-    {!loaded && <button type="button" onClick={() => void load(true)} disabled={busy}>בדיקת מצב החסימה</button>}
+    <h3 style={{margin: 0}}>Global email suppression</h3>
+    <p style={{margin: 0, fontSize: 13}}>Suppressed addresses receive no system email, including course and marketing email.</p>
+    {!loaded && <button type="button" onClick={() => void load(true)} disabled={busy}>Check suppression status</button>}
     {row && <>
-      <p style={{margin: 0}}><strong>כתובת זו חסומה לשליחה</strong> ({reasons.find(item => item.value === row.reason)?.label || row.reason}{row.note ? ` — ${row.note}` : ''})</p>
+      <p style={{margin: 0}}><strong>This address is suppressed</strong> ({reasons.find(item => item.value === row.reason)?.label || row.reason}{row.note ? <> — <bdi data-admin-content="authored">{row.note}</bdi></> : ''})</p>
       {row.reason === 'complaint' && <label style={{display: 'flex', gap: 8, alignItems: 'center'}}>
         <input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy} />
-        אני מאשר/ת להסיר חסימה שהתווספה בעקבות תלונת ספאם
+        I confirm removing suppression added after a spam complaint
       </label>}
-      <label style={{display: 'grid', gap: 4}}>הערת הסרה
+      <label style={{display: 'grid', gap: 4}}>Removal note
         <input value={clearNote} onChange={event => setClearNote(event.target.value)} disabled={busy} />
       </label>
-      <button type="button" onClick={() => void clear()} disabled={busy || (row.reason === 'complaint' && !checked)}>הסרת חסימה</button>
+      <button type="button" onClick={() => void clear()} disabled={busy || (row.reason === 'complaint' && !checked)}>Remove suppression</button>
     </>}
     {loaded && !row && <div style={{display: 'grid', gap: 8}}>
-      <label style={{display: 'grid', gap: 4}}>סיבת חסימה
+      <label style={{display: 'grid', gap: 4}}>Suppression reason
         <select value={reason} onChange={event => setReason(event.target.value)} disabled={busy}>
           {reasons.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </label>
-      <label style={{display: 'grid', gap: 4}}>סיבה / הערה
+      <label style={{display: 'grid', gap: 4}}>Reason or note
         <input value={note} onChange={event => setNote(event.target.value)} disabled={busy} />
       </label>
-      <button type="button" onClick={() => void add()} disabled={busy}>הוספה לרשימת החסימה</button>
+      <button type="button" onClick={() => void add()} disabled={busy}>Add to suppression list</button>
     </div>}
     {message && <span role="status">{message}</span>}
     {error && <p role="alert" style={{margin: 0}}>{error}</p>}

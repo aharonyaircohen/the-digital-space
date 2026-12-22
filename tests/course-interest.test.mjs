@@ -430,7 +430,7 @@ test('the admin CSV has the requested columns and is available only to enabled a
     ['get', '/course-interest-export'],
   ])
   assert.deepEqual([...COURSE_INTEREST_COLUMNS], [
-    'מועד', 'שם', 'אימייל', 'טלפון', 'מזהה קורס', 'הסכמה לדיוור', 'גרסת ניסוח', 'מקור',
+    'Submitted at', 'Name', 'Email', 'Phone', 'Course ID', 'Marketing consent', 'Wording version', 'Source',
   ])
 
   const calls = []
@@ -455,12 +455,12 @@ test('the admin CSV has the requested columns and is available only to enabled a
   const csv = await buildCourseInterestCsv(pool)
   assert.equal(calls.length, 1)
   assert.match(calls[0], /FROM course_interest/)
-  assert.match(csv, /"מועד","שם","אימייל","טלפון","מזהה קורס","הסכמה לדיוור","גרסת ניסוח","מקור"/)
-  assert.match(csv, /"2026-12-02T10:00:00.000Z","דנה בדיקה","dana@example.invalid","0500000000","water","כן","s8","interest_form"/)
+  assert.match(csv, /"Submitted at","Name","Email","Phone","Course ID","Marketing consent","Wording version","Source"/)
+  assert.match(csv, /"2026-12-02T10:00:00.000Z","דנה בדיקה","dana@example.invalid","0500000000","water","Yes","s8","interest_form"/)
 
   assert.throws(() => requireCourseInterestAdmin({user: null}), APIError)
-  assert.throws(() => requireCourseInterestAdmin({user: {role: 'learner'}}), /אין הרשאה לפעולה זו/)
-  assert.throws(() => requireCourseInterestAdmin({user: {role: 'admin', disabled: true}}), /אין הרשאה לפעולה זו/)
+  assert.throws(() => requireCourseInterestAdmin({user: {role: 'learner'}}), /You do not have permission to perform this action/)
+  assert.throws(() => requireCourseInterestAdmin({user: {role: 'admin', disabled: true}}), /You do not have permission to perform this action/)
   assert.doesNotThrow(() => requireCourseInterestAdmin({user: {role: 'admin', disabled: false}}))
 })
 

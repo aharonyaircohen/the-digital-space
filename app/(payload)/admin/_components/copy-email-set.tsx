@@ -23,8 +23,8 @@ type PlanRow = {
 type Plan = {created: PlanRow[]; skipped: {key: string; title: string}[]; shiftDays: number; planHash: string}
 type Preview = {key: string; request: RequestBody; plan: Plan}
 
-const help = 'ההעתקה יוצרת טיוטות בלבד, בלי נמענים ובלי רשומות שליחה. המיילים בקורס המקור לא משתנים. תאריכים בגוף המייל מסומנים ב-[[לבדוק]] עד לסקירה.'
-const dateTime = new Intl.DateTimeFormat('he-IL', {dateStyle: 'short', timeStyle: 'short'})
+const help = 'Copying creates drafts only, without recipients or send records. Source course emails stay unchanged. Dates in the email body receive a review marker until reviewed.'
+const dateTime = new Intl.DateTimeFormat('en-GB', {dateStyle: 'short', timeStyle: 'short'})
 const when = (value: string | null) => {
   if (!value) return '—'
   const date = new Date(value)
@@ -32,7 +32,7 @@ const when = (value: string | null) => {
 }
 const signature = (source: string, target: string, mode: Mode, shift: string, date: string) =>
   JSON.stringify([source, target, mode, shift.trim(), date.trim()])
-const columns = ['מזהה', 'שם', 'שליחה לפני', 'שליחה אחרי', 'סוף חלון לפני', 'סוף חלון אחרי', 'הרשמה מלפני', 'הרשמה מאחרי', 'גוף מסומן', 'שגיאה']
+const columns = ['ID', 'Name', 'Send time before', 'Send time after', 'Window end before', 'Window end after', 'Enrollment cutoff before', 'Enrollment cutoff after', 'Body marked', 'Error']
 
 export function CopyEmailSet() {
   const {user} = useAuth()
@@ -66,7 +66,7 @@ export function CopyEmailSet() {
       setCourses((data.docs ?? []).filter(course => String(course.id) !== source))
       setCoursesLoaded(true)
     } catch {
-      setError('טעינת הקורסים נכשלה.')
+      setError('Could not load courses. Try again.')
     } finally {
       setBusy(false)
     }
@@ -88,7 +88,7 @@ export function CopyEmailSet() {
     try {
       request = requestBody()
     } catch {
-      setError('יש לבחור קורס יעד ומספר ימים שלם או מועד ראשון חדש.')
+      setError('Select a target course and a whole number of days or a new first send date.')
       return
     }
     setBusy(true)
@@ -98,7 +98,7 @@ export function CopyEmailSet() {
       })
       const payload = await response.json() as Plan & {errors?: {message?: string}[]}
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'preview failed')
-      if (typeof payload.planHash !== 'string') throw new Error('התצוגה המקדימה נכשלה.')
+      if (typeof payload.planHash !== 'string') throw new Error('Could not preview the copy.')
       setPreview({key: signature(source, target, mode, shift, firstDate),
         request: {...request, planHash: payload.planHash,
           createdKeys: payload.created.map(row => row.key),
@@ -106,7 +106,7 @@ export function CopyEmailSet() {
     } catch (error) {
       setError(error instanceof Error && error.message && error.message !== 'preview failed'
         ? error.message
-        : 'התצוגה המקדימה נכשלה.')
+        : 'Could not preview the copy.')
     } finally {
       setBusy(false)
     }
@@ -117,7 +117,7 @@ export function CopyEmailSet() {
     const request = {...current.request, planHash: current.plan.planHash,
       createdKeys: current.plan.created.map(row => row.key),
       skippedKeys: current.plan.skipped.map(row => row.key)}
-    if (!window.confirm('ליצור את העותקים בקורס היעד כטיוטות?')) return
+    if (!window.confirm('Create these copies as drafts in the target course?')) return
     setPreview(null)
     setBusy(true)
     setError('')
@@ -129,35 +129,35 @@ export function CopyEmailSet() {
       const payload = await response.json() as Plan & {errors?: {message?: string}[]; note?: string}
       if (response.status === 409) {
         setPreview(null)
-        setError(payload.errors?.[0]?.message || 'הנתונים השתנו. יש להריץ תצוגה מקדימה מחדש.')
+        setError(payload.errors?.[0]?.message || 'The data changed. Run the preview again.')
         return
       }
       if (!response.ok) throw new Error(payload.errors?.[0]?.message || 'copy failed')
       const skipped = payload.skipped.map(item => item.key).join(', ')
-      setResult(`נוצרו ${payload.created.length} טיוטות.${payload.note ? ` ${payload.note}.` : ''}${skipped ? ` מזהים שנדלגו: ${skipped}` : ''}`)
+      setResult(`Created ${payload.created.length} drafts.${payload.note ? ` ${payload.note}.` : ''}${skipped ? ` Skipped IDs: ${skipped}` : ''}`)
     } catch (error) {
       setError(error instanceof Error && error.message && error.message !== 'copy failed'
         ? error.message
-        : 'ההעתקה נכשלה. יש להריץ תצוגה מקדימה מחדש.')
+        : 'Could not copy. Run the preview again.')
     } finally {
       setBusy(false)
     }
   }
 
   const current = preview?.key === currentKey ? preview : null
-  return <section dir="rtl" style={{display: 'grid', gap: 10, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}>
-    <h3 style={{margin: 0}}>העתקת סט מיילים לקורס אחר</h3>
+  return <section dir="ltr" style={{display: 'grid', gap: 10, marginBlock: '1rem', padding: '1rem', border: '1px solid var(--admin-border)', borderRadius: 6}}>
+    <h3 style={{margin: 0}}>Copy email set to another course</h3>
     <p style={{margin: 0, fontSize: 13}}>{help}</p>
     <div style={{display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))'}}>
-      <label style={{display: 'grid', gap: 4}}>קורס יעד
+      <label style={{display: 'grid', gap: 4}}>Target course
         <select value={target} onFocus={() => void loadCourses()} onChange={event => {
           setTarget(event.target.value)
           setPreview(null)
           setResult('')
         }}>
-          <option value="">בחירת קורס</option>
-          {courses.map(course => <option key={course.id} value={course.id}>
-            {course.title || `קורס #${course.id}`} (#{course.id})
+          <option value="">Select course</option>
+          {courses.map(course => <option key={course.id} value={course.id} dir="auto" data-admin-content="authored">
+            {course.title || `Course #${course.id}`} (#{course.id})
           </option>)}
         </select>
       </label>
@@ -165,8 +165,8 @@ export function CopyEmailSet() {
         <label><input type="radio" name="copy-email-mode" checked={mode === 'shift'} onChange={() => {
           setMode('shift')
           setPreview(null)
-        }} /> הזזה בימים</label>
-        <input type="number" step={1} value={shift} aria-label="הזזה בימים" disabled={mode !== 'shift'} onChange={event => {
+        }} /> Shift by days</label>
+        <input type="number" step={1} value={shift} aria-label="Shift by days" disabled={mode !== 'shift'} onChange={event => {
           setShift(event.target.value)
           setPreview(null)
         }} />
@@ -175,45 +175,45 @@ export function CopyEmailSet() {
         <label><input type="radio" name="copy-email-mode" checked={mode === 'date'} onChange={() => {
           setMode('date')
           setPreview(null)
-        }} /> מועד ראשון חדש</label>
-        <input type="date" value={firstDate} aria-label="מועד ראשון חדש" disabled={mode !== 'date'} onChange={event => {
+        }} /> New first send date</label>
+        <input type="date" value={firstDate} aria-label="New first send date" disabled={mode !== 'date'} onChange={event => {
           setFirstDate(event.target.value)
           setPreview(null)
         }} />
       </div>
     </div>
     <div style={{display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'}}>
-      <button type="button" disabled={!canPreview || busy} onClick={() => void showPreview()}>תצוגה מקדימה</button>
+      <button type="button" disabled={!canPreview || busy} onClick={() => void showPreview()}>Preview</button>
       <button type="button" disabled={!current || busy || current.plan.created.some(row => row.error)}
-        onClick={() => void confirmCopy()}>אישור העתקה</button>
-      <button type="button" disabled={busy} onClick={() => void loadCourses(true)}>רענון קורסים</button>
+        onClick={() => void confirmCopy()}>Confirm copy</button>
+      <button type="button" disabled={busy} onClick={() => void loadCourses(true)}>Refresh courses</button>
       <span role="status">{result}</span>
     </div>
     {error && <p role="alert" style={{margin: 0}}>{error}</p>}
     {current && <div style={{display: 'grid', gap: 8}}>
-      <p style={{margin: 0}}>הזזה: {current.plan.shiftDays} ימים. יווצרו {current.plan.created.filter(row => !row.error).length} טיוטות בקורס היעד.</p>
-      {current.plan.created.some(row => row.error) && <p role="alert" style={{margin: 0}}>לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.</p>}
+      <p style={{margin: 0}}>Shift: {current.plan.shiftDays} days. Creates {current.plan.created.filter(row => !row.error).length} drafts in the target course.</p>
+      {current.plan.created.some(row => row.error) && <p role="alert" style={{margin: 0}}>Cannot confirm: some dates are invalid after shifting.</p>}
       <div style={{overflowX: 'auto'}}>
         <table style={{borderCollapse: 'collapse', fontSize: 12}}>
           <thead><tr>{columns.map(label => <th key={label} scope="col" style={{padding: 4, borderBottom: '1px solid var(--admin-border)'}}>{label}</th>)}</tr></thead>
           <tbody>{current.plan.created.map(row => <tr key={row.key}>
             <td style={{padding: 4}}>{row.key}</td>
-            <td style={{padding: 4}}>{row.title}</td>
+            <td style={{padding: 4}}><bdi data-admin-content="authored">{row.title}</bdi></td>
             <td style={{padding: 4}}>{when(row.oldSendAt)}</td>
             <td style={{padding: 4}}>{when(row.newSendAt)}</td>
             <td style={{padding: 4}}>{when(row.oldSendUntil)}</td>
             <td style={{padding: 4}}>{when(row.newSendUntil)}</td>
             <td style={{padding: 4}}>{when(row.oldNotBefore)}</td>
             <td style={{padding: 4}}>{when(row.newNotBefore)}</td>
-            <td style={{padding: 4}}>{row.bodyMarked ? 'כן' : 'לא'}</td>
+            <td style={{padding: 4}}>{row.bodyMarked ? 'Yes' : 'No'}</td>
             <td style={{padding: 4}}>{row.error || '—'}</td>
           </tr>)}</tbody>
         </table>
       </div>
       {current.plan.skipped.length > 0 && <div>
-        <b>מזהים קיימים בקורס היעד</b>
+        <b>Existing target IDs</b>
         <ul style={{marginBlock: 4}}>{current.plan.skipped.map(item => <li key={item.key}>
-          {item.key} — {item.title} (ידולג (מזהה קיים))
+          {item.key} — <bdi data-admin-content="authored">{item.title}</bdi> (Skipped (existing ID))
         </li>)}</ul>
       </div>}
     </div>}

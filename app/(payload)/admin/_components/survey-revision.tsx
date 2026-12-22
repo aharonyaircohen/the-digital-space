@@ -13,11 +13,11 @@ export function RevisionTools() {
       setBusy(true);setError('')
       try {
         const result=await fetch('/admin/api/survey-revision-fork',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:id})})
-        if(!result.ok)throw new Error('Fork failed')
+        if(!result.ok)throw new Error('Could not create a draft revision.')
         const draft=await result.json()
         router.push(`/admin/collections/survey-revisions/${draft.id}`)
-      } catch {setError('Fork failed');setBusy(false)}
-    }}>Fork revision</button>
+      } catch {setError('Could not create a draft revision.');setBusy(false)}
+    }}>Create draft revision</button>
     <a href={`/admin/api/survey-responses-report?revision=${encodeURIComponent(String(id))}`}>Responses</a>{' '}
     <a href={`/admin/api/survey-responses-report?revision=${encodeURIComponent(String(id))}&export=csv`}>Export CSV</a>
     {error&&<p role="alert">{error}</p>}
@@ -36,16 +36,16 @@ function ReportTools({filter}: {filter:'survey'|'assignment'}) {
   return <div>
     <details><summary>Report filters</summary>
       {['survey','revision','assignment','course','lesson','response','stage','from','to','preview'].filter(key=>key!==filter).map(key=><label key={key} style={{display:'block'}}>
-        {key}{' '}<input name={key} value={filters[key] ?? ''} onChange={event=>setFilters(current=>({...current,[key]:event.target.value}))}/>
+        {key.charAt(0).toUpperCase() + key.slice(1)}{' '}<input name={key} value={filters[key] ?? ''} onChange={event=>setFilters(current=>({...current,[key]:event.target.value}))}/>
       </label>)}
     </details>
     <button className="btn btn--style-secondary" type="button" onClick={async()=>{
       try {
         const response=await fetch(url,{cache:'no-store'})
-        if(!response.ok)throw new Error('Report unavailable')
+        if(!response.ok)throw new Error('Could not load the report.')
         const result=await response.json();setCount(result.total);setError('')
-      } catch {setError('Report unavailable')}
-    }}>Response count</button>
+      } catch {setError('Could not load the report.')}
+    }}>Count responses</button>
     {count!==undefined&&<p role="status">{count}</p>}
     <a href={url}>Response details</a>{' '}<a href={`${url}&export=csv`}>Export CSV</a>
     {error&&<p role="alert">{error}</p>}

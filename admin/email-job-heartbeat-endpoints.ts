@@ -2,7 +2,7 @@ import {APIError, type Endpoint} from 'payload'
 import {readJobHeartbeat} from '../emails/job-heartbeat.ts'
 
 const privateHeaders = {'Cache-Control': 'no-store'}
-const noAccess = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+const noAccess = () => new APIError('You do not have permission to perform this action.', 403, null, true)
 
 export function requireEmailJobHeartbeatAdmin(user: {role?: string; disabled?: boolean} | null): void {
   if (user?.role !== 'admin' || user.disabled) throw noAccess()

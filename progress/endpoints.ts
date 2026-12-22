@@ -97,14 +97,14 @@ const duration: Endpoint['handler'] = async req => {
 }
 
 const report: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw noAccess()
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
   const query = new URL(req.url!).searchParams
   const id = learnerRecordId(query.get('id') ?? '')
   const scope = query.get('scope')
   const page = Number(query.get('page') || 1)
   const exporting = query.get('export') === 'csv'
   if (id === null || (scope !== 'course' && scope !== 'learner') || !Number.isInteger(page) || page < 1 || page > 100000 ||
-    (exporting && scope !== 'course')) throw bad()
+    (exporting && scope !== 'course')) throw new APIError('Invalid progress request.', 400, null, true)
 
   const scopeFilter = scope === 'course' ? 'c.id=$1 AND NOT u.test_user' : 'u.id=$1'
   const label = scope === 'course' ? "concat_ws(' · ',u.name,u.email)" : 'c.title'
@@ -128,7 +128,7 @@ const report: Endpoint['handler'] = async req => {
     id: scope === 'course' ? row.user_id : row.course_id, label: row.label,
     ...progressTotals(row.completed, row.total), lastActivity: row.last_activity?.toISOString() ?? null,
   }))
-  if (exporting) return new Response(encodeStudentCsv(['לומד', 'אחוז השלמה', 'שיעורים שהושלמו', 'פעילות אחרונה'],
+  if (exporting) return new Response(encodeStudentCsv(['Learner', 'Completion', 'Lessons completed', 'Last activity'],
     mapped.map(row => [row.label, row.percent, row.completed, row.lastActivity])), {
     headers: {...privateHeaders, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="course-progress.csv"'},
   })

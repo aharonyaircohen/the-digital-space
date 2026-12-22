@@ -301,7 +301,7 @@ test('preview endpoint returns 503 with no previews when the origin is invalid',
   assert.equal(response.status, 503)
   const body = await response.json()
   assert.deepEqual(body.previews, [])
-  assert.match(body.message, /כתובת הפורטל/)
+  assert.match(body.message, /portal URL/)
 })
 test('requiresLesson gate: day-N held when unlinked', () => {
   const templates = [
@@ -494,7 +494,7 @@ test('preview endpoint passes the actual closing-survey toggle from id and slug 
   const disabled = request({course: {...course, surveyClosingEnabled: false}, docs: drafts, query: `?courseId=1&${query}`})
   const disabledBody = await (await handler(disabled.req)).json()
   assert.equal(disabledBody.previews[0].delivery, 'held')
-  assert.equal(disabledBody.previews[0].heldReason, 'שאלון הסיום אינו פעיל; המייל מוחזק עד להפעלתו.')
+  assert.equal(disabledBody.previews[0].heldReason, 'The closing survey is disabled; the email is held until it is enabled.')
 })
 
 test('requiresLesson gate: day-N held when unlinked (no requiresLesson)', () => {

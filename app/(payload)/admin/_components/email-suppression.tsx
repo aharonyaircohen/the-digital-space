@@ -17,10 +17,10 @@ export function ClearEmailSuppression() {
 
   async function clear() {
     if (complaint && !checked) {
-      setMessage('יש לאשר את הסרת החסימה בעקבות תלונת ספאם.')
+      setMessage('Confirm removal of suppression added after a spam complaint.')
       return
     }
-    if (!window.confirm('להסיר את הכתובת מרשימת החסימה?')) return
+    if (!window.confirm('Remove this address from the suppression list?')) return
     setBusy(true)
     setMessage('')
     try {
@@ -34,22 +34,22 @@ export function ClearEmailSuppression() {
     } catch (error) {
       setMessage(error instanceof Error && error.message && error.message !== 'clear failed'
         ? error.message
-        : 'לא ניתן להסיר את החסימה כרגע.')
+        : 'Could not remove suppression. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <div dir="rtl" style={{display: 'grid', gap: 8, margin: '16px 0'}}>
+  return <div dir="ltr" style={{display: 'grid', gap: 8, margin: '16px 0'}}>
     {complaint && <label style={{display: 'flex', gap: 8, alignItems: 'center'}}>
       <input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy} />
-      אני מאשר/ת להסיר חסימה שהתווספה בעקבות תלונת ספאם
+      I confirm removing suppression added after a spam complaint
     </label>}
-    <label style={{display: 'grid', gap: 4}}>הערת הסרה
+    <label style={{display: 'grid', gap: 4}}>Removal note
       <input value={note} onChange={event => setNote(event.target.value)} disabled={busy} />
     </label>
     <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
-      <button type="button" onClick={() => void clear()} disabled={busy || (complaint && !checked)}>הסרת חסימה</button>
+      <button type="button" onClick={() => void clear()} disabled={busy || (complaint && !checked)}>Remove suppression</button>
       <span role="status">{message}</span>
     </div>
   </div>

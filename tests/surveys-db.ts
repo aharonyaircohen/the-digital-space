@@ -74,11 +74,12 @@ try {
   const report = await readSurveyReport(db, course.id)
   assert.deepEqual(report?.rows.map(({before, after}) => [before, after]), [[[2, '=cmd'], [1, null]], [null, null]])
   const reportHandler = surveyEndpoints.find(endpoint => endpoint.path === '/survey-report')!.handler
-  const requestReport = async (user: unknown, exportCsv: boolean) => reportHandler({
-    payload, user, url: `https://test.example.invalid/admin/api/survey-report?id=${course.id}${exportCsv ? '&export=csv' : ''}`,
+  const requestReport = async (user: unknown, exportCsv: boolean, courseId = course.id) => reportHandler({
+    payload, user, url: `https://test.example.invalid/admin/api/survey-report?id=${courseId}${exportCsv ? '&export=csv' : ''}`,
   } as PayloadRequest)
   const admin = {role: 'admin', disabled: false}
   for (const exportCsv of [false, true]) {
+    await assert.rejects(requestReport(admin, exportCsv, 2147483647), {status: 404, message: 'Course not found.'})
     for (const user of [actor, null, {...admin, disabled: true}]) {
       await assert.rejects(requestReport(user, exportCsv), {status: 403})
     }
@@ -96,7 +97,7 @@ try {
   assert.deepEqual(bytes.subarray(0, 3), Buffer.from([0xef, 0xbb, 0xbf]))
   const [header] = bytes.toString('utf8').split('\r\n')
   const label = defaultQuestions[0].label
-  assert.equal(header, `\uFEFF"שם","דוא״ל","לפני: ${label}","אחרי: ${label}","שינוי: ${label}","לפני: משוב","אחרי: משוב"`)
+  assert.equal(header, `\uFEFF"Name","Email","Before: ${label}","After: ${label}","Change: ${label}","Before: משוב","After: משוב"`)
   assert.match(bytes.toString('utf8'), /,2,1,-1,"'=cmd",""\r\n/)
   const {rows: events} = await db.query("SELECT idempotency_key, payload FROM domain_events WHERE course_id=$1 AND type IN ('survey_before_submitted','survey_after_submitted') ORDER BY id", [course.id])
   assert.deepEqual(events, [
