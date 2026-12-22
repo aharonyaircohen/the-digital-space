@@ -12,7 +12,7 @@ module.exports = function approvedCopy(root = path.resolve(__dirname, '..')) {
   const about = text.split('## 2. Dedicated About Page (/about)')[1]
   const paragraphs = about.split('Body paragraphs:\n\n')[1].trim().split('\n\n')
   const [intro, ...areas] = paragraphs[2].split('\n')
-  return {
+  const prior = {
     hero: {eyebrow: field(hero, 'Eyebrow / tag'), title: field(hero, 'Main heading'), body: field(hero, 'Subtitle'), primaryLabel: field(hero, 'Primary CTA'), secondaryLabel: 'מי אני'},
     explore: {title: field(explore, 'Heading'), body: field(explore, 'Intro'), entries: ['נשימה', 'מים', 'מערכות'].map((title, i) => {
       const block = explore.split('- 0' + (i + 1) + ' · ' + title + ':\n  ')[1]
@@ -22,4 +22,14 @@ module.exports = function approvedCopy(root = path.resolve(__dirname, '..')) {
     about: {title: field(about, 'Page title / H1'), subtitle: field(about, 'Subtitle'), paragraphs: paragraphs.slice(0, 2), intro,
       areas: areas.map(line => line.slice(2)), disclaimer: paragraphs[3], closing: paragraphs[4], email: paragraphs[4].match(/[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+/)[0].replace(/\.$/, '')},
   }
+  const latest = require('../ops/qa/approved-site-copy.cjs').expectedCopy(root)
+  return {...prior,
+    hero: {...prior.hero, title: latest.home.title, body: latest.home.body},
+    explore: {...prior.explore, body: '', entries: prior.explore.entries.map((entry, index) => ({...entry, body: latest.home.domains[index]}))},
+    catalog: {...prior.catalog, body: latest.home.catalog, descriptions: latest.home.courses},
+    about: {...prior.about, subtitle: latest.about.paragraphs[0], paragraphs: latest.about.paragraphs.slice(0, 1), intro: latest.about.paragraphs[1],
+      areas: latest.about.areas, disclaimer: latest.about.paragraphs[2], closing: latest.about.paragraphs[3],
+      email: latest.about.paragraphs[3].match(/[a-z0-9.]+@[a-z0-9.]+/)[0].replace(/\.$/, '')},
+  }
+
 }
