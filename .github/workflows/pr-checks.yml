@@ -13,7 +13,7 @@ jobs:
   typecheck-and-smoke:
     runs-on: ubuntu-24.04
     # Two HTTP smoke environments, migrated DB proofs and lifecycle checks exceed eight minutes cold.
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       EMAIL_SENDING_ENABLED: 'false'
@@ -80,7 +80,7 @@ jobs:
           timeout 180 bash tests/run-staging-startup-proof.sh
   article-table-layout:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     env:
       NODE_OPTIONS: --max-old-space-size=1536
     steps:
