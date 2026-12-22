@@ -106,4 +106,5 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
           PUBLIC_SOCIAL_BROWSER_MODULE: ${{ runner.temp }}/social-browser/node_modules/playwright/index.mjs
+          PWA_PLAYWRIGHT_CLI: ${{ runner.temp }}/social-browser/node_modules/playwright/cli.js
         run: timeout 720 bash tests/run-public-social.sh

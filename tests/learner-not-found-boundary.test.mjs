@@ -29,7 +29,7 @@ test('the learner 404 boundary renders the branded content with its own wording 
 
 test('the branded content supplies the gold primary button and shared wayfinding', () => {
   const content = source('app/(learner)/_components/not-found-content.tsx')
-  assert.match(content, /<Link className="site-button" href=\{href\}>\{label\}/)
+  assert.match(content, /<Link className="site-button" href=\{href\} \{\.\.\.publicLinkProps\(href\)\}>\{label\}/)
   assert.match(source('site/site.css'), /\.site-button\{[^}]*background-color:var\(--gold\);background-image:var\(--cta-gradient\)/)
   assert.match(content, /<nav className="site-not-found-links" aria-label="ניווט ראשי">/)
   assert.match(content, /primaryMenuLinks\.map/)

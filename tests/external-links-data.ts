@@ -1,0 +1,1 @@
+export const hrefs = ['https://outside.example.invalid/resource', '/inside', '#inside', 'https://gameofcreation.tech/about', 'https://fixture.example.invalid/path', 'mailto:hi@example.invalid', 'tel:+10000000000', 'https://youtube.com/watch?v=fixture', 'https://youtube.com.evil.invalid/watch']

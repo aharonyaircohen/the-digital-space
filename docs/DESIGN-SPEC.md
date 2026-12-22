@@ -376,3 +376,77 @@ existing theme tokens and carry `data-derived-media` for source-fidelity checks.
 No generated image, arbitrary iframe destination or new global theme rule is used.
 Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
 390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.
+
+### Public navigation links
+
+Public anchors use `site/link-policy.ts`: external HTTP(S) URLs open with
+`target="_blank"` and `rel="noopener noreferrer"`. Preserve other rel tokens,
+remove `opener`, and override caller/editor targets at the final render boundary.
+Relative paths, hashes, mailto/tel, canonical `gameofcreation.tech` (HTTP/S,
+default ports), and the exact configured public origin stay in the current tab.
+Other subdomains, trailing-dot aliases and nondefault canonical ports are external.
+Next injects the validated `siteOrigin()` as `NEXT_PUBLIC_LINK_ORIGIN` at its build
+boundary for identical server/client classification; rebuild when that origin changes.
+This policy does not replace URL validation or HTML sanitation. Article attachment
+URLs are classified after rewrite.
+Payload Admin and outbound email renderers are excluded.
+
+New dynamic anchors/Next/MUI renderers must apply `publicLinkProps` after caller
+props, or delegate to the existing learner link/button boundary. Run
+`node scripts/external-link-guard.mjs` (also part of unit tests). Its AST inventory
+scans tracked and untracked source across the repository, excluding tests, QA,
+outbound emails, frozen content and Admin. It checks aliases, dynamic/spread hrefs,
+HTML injection boundaries, string anchors and navigational public assets. Narrow
+internal-only expression exceptions with source evidence live in
+`scripts/internal-link-exceptions.json`; they never exempt an entire file. This
+syntactic guard supplements behavioral tests rather than proving arbitrary code safe.
+Read-only browser fixtures: `NODE_PATH=/srv/ops/qa/node_modules node
+ops/qa/external-links.browser.mjs`; uses actual production renderers, intercepts
+third-party requests, checks popup opener/referrer and same-tab navigation, and
+captures 390/1280 light/dark RTL evidence. This verifies fixture SSR and adapter
+hydration, not a deployed site or CMS data.
+
+System component primary, inline and backup anchors share this policy. The vortex
+backup destinations and uniqueness metadata from PR #366 remain unchanged. Set
+`QA_SHOTS_DIR` when running browser QA to retain screenshots in the job directory.
+
+### Optional PWA installation (tasks#36)
+
+Public and learner roots share `pwa/metadata.ts` and one `InstallProvider`;
+Payload Admin has neither metadata nor installation UI. The primary footer uses
+one quiet text action, `התקנת האפליקציה`, after browser capability resolves.
+iOS Safari shows only the approved inline hint on click:
+`ב-Safari: שיתוף ← הוספה למסך הבית`. No automatic prompt or modal is used.
+The action wraps with the existing footer and retains a 44px target and canonical
+font, text and focus tokens in light/dark RTL layouts. Standalone hides it.
+
+Launch paint intentionally uses canonical dark `--night` (`#090c1c`) in both
+themes. `node scripts/generate-pwa-icons.mjs` regenerates PNGs from existing wave
+geometry; opaque maskable artwork fits the central safe circle. Public root
+metadata only owns manifest/apple tags and theme color.
+
+`public/sw.js` is a lifecycle-only, network-only root worker: **no fetch handler,
+no content storage, no offline course availability**. Activation removes obsolete
+`tds-pwa-` caches only, preserves `tds-pwa-v1` and unrelated storage, then claims
+clients. Bump its version marker for each worker change. Registration bypasses
+the HTTP cache; update checks run on registration and foreground at most once a
+minute without page reloads. Next serves exact no-store worker headers.
+Root scope can control an Admin tab
+opened after a public tab, but never intercepts any request. Root scope cannot
+express a negative `/admin` exclusion.
+
+Rollback requires a reviewed lifecycle-only worker at the same URL with changed
+bytes/version, rather than removing the URL or broadly clearing origin storage.
+Native Android/iOS installation needs device verification; synthetic event/UA
+screenshots prove UI contracts only. See `ops/qa/pwa.spec.cjs` for loopback browser
+coverage and `tests/pwa.test.mjs` for policy/lifecycle/security contracts.
+
+The production proof reuses the owned disposable PostgreSQL/public-social runner:
+`PWA_PLAYWRIGHT_CLI=/srv/ops/qa/node_modules/playwright/cli.js bash tests/run-public-social.sh`
+(with the existing PG/browser environment prerequisites). It runs Playwright with
+`--workers=1`, uses a fresh regular Chromium profile for genuine installation
+events (incognito suppresses installation), and requires no engagement bypass.
+The VPS entry `/srv/ops/qa/tds-pwa.cjs` requires both a loopback `PWA_BASE_URL`
+and `PUBLIC_SOCIAL_FIXTURES` from that runner, so authenticated coverage cannot
+silently skip. Staging gate integration and unreleased course landing/lesson
+renderers are excluded from this isolated main port.
