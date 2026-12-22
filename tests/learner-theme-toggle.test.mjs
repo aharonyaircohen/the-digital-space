@@ -142,8 +142,10 @@ test('PortalFrame delegates chrome and retains its accessible body container', (
   assert.match(shell, /isSignedInLearner\(auth.user\)/)
   assert.match(source('site/learning-area.ts'), /user && user.role === 'learner' && !user.disabled/)
   assert.match(shell, /signedIn \? await loadLearnerNav\(systemViewer\) : null/)
-  assert.match(shell, /<SiteChrome/); assert.match(shell, /<SiteHeader/)
-  assert.match(shell, /<SiteFooter\s*\/>/)
+  assert.match(shell, /<SiteChrome/)
+  const chrome = source('app/(learner)/_components/site-chrome.tsx')
+  assert.match(chrome, /<SiteHeader/)
+  assert.match(chrome, /<SiteFooter\s*\/>/)
 })
 
 test('private preview gating remains in private-preview-access.ts', () => {
