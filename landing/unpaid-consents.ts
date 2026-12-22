@@ -2,8 +2,8 @@ import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv.ts'
 import {latestMarketingOptInCtes, type MarketingOptInRecord} from './marketing-opt-in.ts'
 
-export const UNPAID_CONSENT_NOTICE = 'לפנייה אישית בלבד; לא לשלוח דיוור בלי הסכמה לדיוור'
-export const UNPAID_CONSENTS_COLUMNS = ['שם', 'אימייל', 'טלפון', 'מועד הסכמה', 'קורס', 'הסכמה לדיוור'] as const
+export const UNPAID_CONSENT_NOTICE = 'For personal follow-up only. Do not send marketing email without marketing consent.'
+export const UNPAID_CONSENTS_COLUMNS = ['Name', 'Email', 'Phone', 'Consent date', 'Course', 'Marketing consent'] as const
 
 export type UnpaidConsentRow = {
   id: number
@@ -80,7 +80,7 @@ const listSql = `
   ORDER BY u.created_at DESC, u.id DESC`
 
 export function marketingOptInLabel(record: MarketingOptInRecord | undefined): string {
-  return record?.optedIn ? `כן, ${record.email}` : 'לא'
+  return record?.optedIn ? `Yes, ${record.email}` : 'No'
 }
 
 function isoDate(value: Date | string): string {

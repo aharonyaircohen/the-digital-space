@@ -16,10 +16,10 @@ export function EmailSendResolve() {
 
   async function resolve(resolution: 'sent' | 'resend') {
     const question = resolution === 'sent'
-      ? 'לסמן כנשלח? רק אחרי שמצאת את המייל ביומן השליחה של Brevo.'
+      ? 'Mark as sent? Only after finding the email in the Brevo sending log.'
       : checked || !unknown
-        ? 'לשלוח שוב?'
-        : 'לשלוח שוב בלי אישור שלא נמסר? זה אפשרי רק ב־25 הדקות הראשונות אחרי הניסיון הראשון, כש־Brevo עוד מונע כפילות.'
+        ? 'Resend?'
+        : 'Resend without verified nondelivery? This is only allowed within 25 minutes of the first attempt, while Brevo still prevents duplicates.'
     if (!window.confirm(question)) return
     setBusy(true)
     setMessage('')
@@ -27,28 +27,28 @@ export function EmailSendResolve() {
       const confirm = resolution === 'resend' && checked ? '&confirmNotDelivered=1' : ''
       const response = await fetch(`/admin/api/email-send-resolve?id=${id}&resolution=${resolution}${confirm}`, {method: 'POST'})
       if (response.status === 409) {
-        setMessage('עברו יותר מ־25 דקות מהניסיון הראשון. בדקו ביומן של Brevo שהמייל לא נמסר, סמנו את האישור ונסו שוב.')
+        setMessage('More than 25 minutes have passed since the first attempt. Verify nondelivery in the Brevo log, select the confirmation and try again.')
         return
       }
       if (!response.ok) throw new Error('unavailable')
       const {status} = await response.json()
       if (status === 'resolved') window.location.reload()
-      else setMessage('הרשומה כבר טופלה. אפשר לרענן את הדף.')
+      else setMessage('Already resolved. Refresh the page.')
     } catch {
-      setMessage('לא ניתן לעדכן כרגע.')
+      setMessage('Could not update. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <div dir="rtl" style={{display: 'grid', gap: 8, margin: '16px 0'}}>
+  return <div dir="ltr" style={{display: 'grid', gap: 8, margin: '16px 0'}}>
     {unknown && <label style={{display: 'flex', gap: 8, alignItems: 'center'}}>
       <input type="checkbox" checked={checked} onChange={event => setChecked(event.target.checked)} disabled={busy} />
-      בדקתי ביומן השליחה של Brevo: המייל הזה לא נמסר ללומד.
+      I checked the Brevo sending log: this email was not delivered to the learner.
     </label>}
     <div style={{display: 'flex', gap: 8, alignItems: 'center'}}>
-      <button type="button" onClick={() => resolve('sent')} disabled={busy}>סימון כנשלח (אומת ב-Brevo)</button>
-      <button type="button" onClick={() => resolve('resend')} disabled={busy}>שליחה מחדש</button>
+      <button type="button" onClick={() => resolve('sent')} disabled={busy}>Mark as sent (verified in Brevo)</button>
+      <button type="button" onClick={() => resolve('resend')} disabled={busy}>Resend</button>
       <span role="status">{message}</span>
     </div>
   </div>

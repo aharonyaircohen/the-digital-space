@@ -1,7 +1,8 @@
+import {adminConsentLabel} from './admin-consent.ts'
 import {APIError, type Endpoint} from 'payload'
 import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv'
-import {consentLabelsForPayments} from './payment-consent'
+import {consentLabelsForPayments} from './payment-consent.ts'
 import {latestMarketingOptInByEmail, normalizeMarketingEmail} from './marketing-opt-in'
 
 type PayerRow = {
@@ -17,7 +18,7 @@ type PayerRow = {
   asmachta: string | null
 }
 
-const outcomeLabels: Record<string, string> = {enrolled: 'נרשם', already_enrolled: 'כבר היה רשום'}
+const outcomeLabels: Record<string, string> = {enrolled: 'Enrolled', already_enrolled: 'Already enrolled'}
 
 export async function buildPayersCsv(pool: Pool) {
   const {rows} = await pool.query(`
@@ -50,10 +51,10 @@ export async function buildPayersCsv(pool: Pool) {
     const loginRecord = login ? marketing.get(login) : undefined
     const payerRecord = payer ? marketing.get(payer) : undefined
     const matching = loginRecord ?? (payer && payer !== login ? payerRecord : undefined)
-    return matching?.optedIn ? `כן, ${matching.email}` : 'לא'
+    return matching?.optedIn ? `Yes, ${matching.email}` : 'No'
   }
   return encodeStudentCsv(
-    ['מועד תשלום', 'קורס', 'שם', 'אימייל', 'טלפון', 'אימייל כניסה', 'מצב', 'אסמכתא', 'הסכמה', 'הסכמה לדיוור'],
+    ['Paid at', 'Course', 'Name', 'Email', 'Phone', 'Login email', 'Status', 'Reference', 'Consent', 'Marketing consent'],
     rows.map((row, index) => [
       row.paid_at ? new Date(row.paid_at).toISOString() : '',
       row.course ?? '',
@@ -62,15 +63,15 @@ export async function buildPayersCsv(pool: Pool) {
       row.payer_phone ?? '',
       row.login_email ?? '',
       outcomeLabels[row.outcome] ?? row.outcome,
-      row.provider === 'coupon' ? 'קופון' : (row.asmachta ?? ''),
-      labels[index],
+      row.provider === 'coupon' ? 'Coupon' : (row.asmachta ?? ''),
+      adminConsentLabel(labels[index]),
       marketingLabel(row),
     ]),
   )
 }
 
 const handler: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
   return new Response(await buildPayersCsv(req.payload.db.pool), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',

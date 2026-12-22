@@ -13,7 +13,7 @@ export const CourseScreenings: CollectionConfig = {
   timestamps: true,
   fields: [
     {
-      name: 'outcome',
+      name: 'outcome', label: "Outcome",
       type: 'select',
       required: true,
       options: [
@@ -21,8 +21,8 @@ export const CourseScreenings: CollectionConfig = {
         {label: 'Stopped', value: 'stopped'},
       ],
     },
-    {name: 'wordingVersion', type: 'text', required: true, maxLength: 128},
-    {name: 'slug', type: 'text', required: true, maxLength: 100},
-    {name: 'course', type: 'relationship', relationTo: 'courses', index: true},
+    {name: 'wordingVersion', label: "Wording version", type: 'text', required: true, maxLength: 128},
+    {name: 'slug', label: "Slug", type: 'text', required: true, maxLength: 100},
+    {name: 'course', label: "Course", type: 'relationship', relationTo: 'courses', index: true},
   ],
 }

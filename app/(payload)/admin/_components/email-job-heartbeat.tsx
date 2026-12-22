@@ -67,11 +67,11 @@ export function EmailJobHeartbeatBanner() {
   if (!loaded && !failed) return null
   if (failed) {
     return (
-      <div dir="rtl" role="alert" style={errorBannerStyle}>
+      <div dir="ltr" role="alert" style={errorBannerStyle}>
         {emailJobCheckFailedText}
       </div>
     )
   }
   if (!emailJobBannerVisible({lastRun})) return null
-  return <div dir="rtl" role="alert" style={bannerStyle}>{emailJobBannerText({lastRun})}</div>
+  return <div dir="ltr" role="alert" style={bannerStyle}>{emailJobBannerText({lastRun})}</div>
 }

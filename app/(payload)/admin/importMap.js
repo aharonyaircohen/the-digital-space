@@ -45,6 +45,7 @@ import { SurveyTools as SurveyTools_705ecf9793b59819634e30f8af48107e } from '../
 import { RevisionTools as RevisionTools_705ecf9793b59819634e30f8af48107e } from '../../../app/(payload)/admin/_components/survey-revision'
 import { AssignmentTools as AssignmentTools_705ecf9793b59819634e30f8af48107e } from '../../../app/(payload)/admin/_components/survey-revision'
 import { ConsentCell as ConsentCell_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
+import { ConsentField as ConsentField_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { PaymentActions as PaymentActions_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { PaymentFilters as PaymentFilters_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { UnpaidConsentsLink as UnpaidConsentsLink_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
@@ -110,6 +111,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/survey-revision#RevisionTools": RevisionTools_705ecf9793b59819634e30f8af48107e,
   "./app/(payload)/admin/_components/survey-revision#AssignmentTools": AssignmentTools_705ecf9793b59819634e30f8af48107e,
   "./app/(payload)/admin/_components/grow-admin#ConsentCell": ConsentCell_540c0de291ef8552107c2b88bf6061b4,
+  "./app/(payload)/admin/_components/grow-admin#ConsentField": ConsentField_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#PaymentActions": PaymentActions_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#PaymentFilters": PaymentFilters_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsLink": UnpaidConsentsLink_becf427d822bba09e889f6adc3ac2f75,
