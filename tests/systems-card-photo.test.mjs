@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {Window} from 'happy-dom'
 import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {approvedHomePage, buildSiteHome} from '../site/home.ts'
@@ -36,9 +37,18 @@ test('real homepage renders the demo src and existing alt through image deduplic
     assert.equal(image.getAttribute('width'), '1024')
     assert.equal(image.getAttribute('height'), '1024')
     assert.equal(image.getAttribute('loading'), 'lazy')
-    assert.ok(image.classList.contains('site-card-photo-contained'))
+    assert.ok(image.classList.contains('site-card-photo-real'))
     assert.equal(card.querySelector('.site-card-photo small'), null)
     assert.equal(card.querySelector('a').getAttribute('href'), '/systems')
-    for (const sibling of [...cards].slice(0, 2)) assert.equal(sibling.querySelector('img').classList.contains('site-card-photo-contained'), false)
+    for (const sibling of [...cards].slice(0, 2)) assert.equal(sibling.querySelector('img').classList.contains('site-card-photo-real'), false)
   } finally {w.happyDOM.abort()}
+})
+
+test('shared CSS renders the real Systems photo as full-bleed cover without filters or transforms', () => {
+  const css = readFileSync(new URL('../site/site.css', import.meta.url), 'utf8')
+  const rule = css.match(/\.site-card-photo img\.site-card-photo-real\{([^}]+)\}/)
+  assert.ok(rule, 'expected .site-card-photo img.site-card-photo-real rule')
+  assert.deepEqual(rule[1].split(';').filter(Boolean), ['object-fit:cover', 'object-position:center', 'filter:none', 'transform:none'])
+  assert.ok(css.indexOf('.site-card:hover img{transform:scale(1.035)}') < css.indexOf(rule[0]), 'full-bleed rule wins over hover zoom')
+  assert.doesNotMatch(css, /site-card-photo-contained/)
 })

@@ -57,12 +57,30 @@ test('Systems photo stays complete and stable alongside sibling cards at 390/128
       assert.deepEqual(await measure(), before, 'image loading does not move cards or reserved frames')
       const image = section.locator('[data-domain="system"] img')
       assert.equal(await image.getAttribute('src'), '/images/systems/manual-ro-vortex-hero-v3.jpg')
+      assert.equal(await image.getAttribute('class'), 'site-card-photo-real')
       const contract = await import('../../content/manual-system-media.ts')
       assert.equal(await image.getAttribute('alt'), contract.manualDemoPhoto.alt)
       assert.deepEqual(await image.evaluate(i => {
         const s = getComputedStyle(i)
         return {fit:s.objectFit,position:s.objectPosition,filter:s.filter,transform:s.transform,width:i.naturalWidth,height:i.naturalHeight}
-      }), {fit:'contain',position:'50% 50%',filter:'none',transform:'none',width:1024,height:1024})
+      }), {fit:'cover',position:'50% 50%',filter:'none',transform:'none',width:1024,height:1024})
+      const painted = await section.locator('[data-domain="system"]').evaluate(card => {
+        const frame = card.querySelector('.site-card-photo')
+        const img = frame.querySelector('img')
+        const f = frame.getBoundingClientRect(), b = img.getBoundingClientRect()
+        return {
+          frame: {x:f.x,y:f.y,width:f.width,height:f.height},
+          image: {x:b.x,y:b.y,width:b.width,height:b.height},
+          overflow: getComputedStyle(frame).overflow,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight
+        }
+      })
+      assert.deepEqual(painted.image, painted.frame, 'image bounds equal the reserved frame')
+      assert.equal(painted.overflow, 'hidden', 'frame clips full-bleed cover')
+      const scale = Math.max(painted.frame.width / painted.naturalWidth, painted.frame.height / painted.naturalHeight)
+      assert.ok(painted.naturalWidth * scale >= painted.frame.width - 0.01, 'cover scale spans frame width')
+      assert.ok(painted.naturalHeight * scale >= painted.frame.height - 0.01, 'cover scale spans frame height')
       await section.locator('[data-domain="system"]').hover()
       assert.equal(await image.evaluate(i => getComputedStyle(i).transform), 'none', 'hover preserves all equipment')
       for (const frame of before) assert.ok(Math.abs(frame.frameWidth / frame.frameHeight - (width === 390 ? 1.6 : 1.25)) < 0.01)

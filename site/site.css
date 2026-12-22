@@ -80,5 +80,5 @@
 .site-card-grid>.site-article-card:only-child .site-card-photo img{position:static}
 .site-card-grid>.site-article-card:only-child .site-card-content{padding:0}
 
-/* Keep the complete supplied demo system inside the shared responsive card frame. */
-.site-card-photo img.site-card-photo-contained{object-fit:contain;object-position:center;filter:none;transform:none}
+/* Render the supplied demo system full-bleed cover with zero sidebars, natural colors and stable frames. */
+.site-card-photo img.site-card-photo-real{object-fit:cover;object-position:center;filter:none;transform:none}
