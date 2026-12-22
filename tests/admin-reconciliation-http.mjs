@@ -1,8 +1,11 @@
+import {setMode} from '../waitlist/postgres.ts'
 import assert from 'node:assert/strict'
 import {readFile,writeFile} from 'node:fs/promises'
 import pg from 'pg'
 const base=process.env.SERVER_URL
 assert.equal(base,'http://127.0.0.1:8871');assert.equal(process.env.APP_ENV,'local');assert.equal(process.env.EMAIL_SENDING_ENABLED,'false')
+const database=new URL(process.env.DATABASE_URL)
+assert.equal(database.hostname,'127.0.0.1');assert.equal(database.port,'55481');assert.equal(database.pathname,'/admin_reconcile')
 const evidence=process.env.ADMIN_RECONCILIATION_EVIDENCE
 const f=JSON.parse(await readFile(evidence+'/fixtures.json','utf8'))
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL})
@@ -36,6 +39,12 @@ try {
   await request('expired or invalid session '+method,{cookie:'payload-token=expired-synthetic-token',method,status:401,body:method==='POST'?{}:undefined})
  }
  for(const method of ['PUT','PATCH','DELETE'])await request('unsupported method '+method,{cookie:admin,method,status:405})
+ const ownedOther=(await db.query('SELECT slug FROM courses WHERE id=$1',[f.otherId])).rows[0]
+ assert.match(ownedOther.slug,/^issue31-sync-other-/)
+ const ownedActor=(await db.query('SELECT id FROM users WHERE email=$1',[f.admin])).rows[0].id
+ assert.ok(ownedActor>31000&&f.otherId>31000)
+ const priorPolicy=(await db.query('SELECT revision FROM course_registration_policies WHERE course_id=$1',[f.otherId])).rows[0]
+ await setMode(db,f.otherId,ownedActor,{mode:'closed',expectedRevision:Number(priorPolicy?.revision??0)})
  const other=await request('admin pending status',{cookie:admin,id:f.otherId,status:200})
  const otherSlug=(await db.query('SELECT slug FROM courses WHERE id=$1',[f.otherId])).rows[0].slug
  const concurrent=await Promise.all([1,2].map(n=>request('admin concurrent sync '+n,{cookie:admin,id:f.otherId,method:'POST',body:{slug:otherSlug,expectedVersion:other.version},status:200})))
