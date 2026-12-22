@@ -451,9 +451,10 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
       {lessonList(false)}
     </Box>
     <Drawer anchor="left" open={lessonsOpen && !desktop} onClose={() => setLessonsOpen(false)}
+      transitionDuration={reduceMotion ? 0 : 250}
       ModalProps={{ disableRestoreFocus: true }} slotProps={{
         paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${uid}-lessons-drawer`,
-          sx: { width: 'min(330px, 92vw)', boxSizing: 'border-box', p: 2, overflow: 'hidden', gap: 1 } },
+          sx: { width: 'min(330px, 92vw)', maxWidth: '100vw', minWidth: 0, boxSizing: 'border-box', p: 2, overflow: 'hidden', gap: 1 } },
         transition: { onExited: () => {
           if (restoreLesson.current || desktop) playerHeading.current?.focus()
           else lessonsTrigger.current?.focus()

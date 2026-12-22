@@ -592,3 +592,14 @@ at 390x844 and 1280x900, both themes, plus LTR and viewport-change focus behavio
 Run `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
 node --test ops/qa/mobile-lessons.browser.test.cjs`; set MOBILE_LESSONS_SHOTS for
 fixture screenshots. This does not prove authenticated route/CMS availability.
+
+### Mobile video lesson drawer containment (KOD-232 / tasks#18)
+
+The video lesson drawer keeps its existing RTL anchor and 330px / 92vw width,
+with an explicit viewport maximum and border-box padding. Match the shared
+site drawer's 250ms transition and zero duration under reduced motion. Focus
+arrives before a slide completes, so screenshot QA must await panel animations;
+reduced-motion QA additionally checks containment immediately after focus. At
+390px, panel, heading, close control, visible lesson cards and badges must stay
+within [0,390], with scrollWidth no greater than clientWidth. The top mobile
+lesson navigation and desktop outline remain governed by their existing layout.

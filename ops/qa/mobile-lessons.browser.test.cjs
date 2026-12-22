@@ -61,6 +61,28 @@ test('Issue18: top lessons discovery, modal keyboard lifecycle and desktop integ
           assert.match(await drawer.locator('[aria-current="step"]').innerText(),/Lesson 2/)
           const fills=await drawer.locator('li button').evaluateAll(nodes=>nodes.slice(0,2).map(el=>getComputedStyle(el).backgroundColor))
           assert.notEqual(fills[0],fills[1],'current lesson has a distinct selected surface')
+          // Reduced motion must not leave the focused, open drawer translated off-screen.
+          const openingRect=await drawer.evaluate(panel=>{const rect=panel.getBoundingClientRect();return {left:rect.left,right:rect.right}})
+          assert.ok(openingRect.left>=0&&openingRect.right<=390,`${dir}/${theme}: reduced-motion opening ${JSON.stringify(openingRect)}`)
+          // Also measure the settled panel before capturing visual evidence.
+          await drawer.evaluate(async panel=>{await Promise.all(panel.getAnimations().map(animation=>animation.finished))})
+          const geometry=await drawer.evaluate(panel=>{
+            const panelRect=panel.getBoundingClientRect()
+            const nodes=[panel,...panel.querySelectorAll('h2, button, li, .MuiChip-root')]
+            return nodes.filter(el=>{
+              const rect=el.getBoundingClientRect()
+              return rect.width>0&&rect.height>0&&rect.bottom>panelRect.top&&rect.top<panelRect.bottom
+            }).map(el=>{
+              const rect=el.getBoundingClientRect()
+              return {label:el.getAttribute('aria-label')||el.textContent,left:rect.left,right:rect.right,
+                scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}
+            })
+          })
+          for(const rect of geometry){
+            assert.ok(rect.left>=0&&rect.right<=390,`${dir}/${theme}: viewport containment ${JSON.stringify(rect)}`)
+            assert.ok(rect.scrollWidth<=rect.clientWidth,`${dir}/${theme}: no horizontal clipping ${JSON.stringify(rect)}`)
+          }
+          measurements.push({dir,width,theme,drawer:geometry})
           assert.equal(await drawer.evaluate(el=>el.scrollWidth>el.clientWidth+1),false)
           assert.equal(await drawer.evaluate(el=>getComputedStyle(el).direction),dir)
           assert.equal(await overflow(),false)
