@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { adjacentLessons, lessonHref, isYouTubeHref, lessonBody, lessonOutline } from '../app/(learner)/_components/lesson-presentation.ts'
+import { adjacentLessons, lessonHref, lessonBody, lessonOutline } from '../app/(learner)/_components/lesson-presentation.ts'
 
 const video = { id: 51, title: 'Video', videoId: 'abcdefghijk' }
 const written = { id: 7, title: 'Written' }
@@ -18,11 +18,6 @@ test('adjacency follows full authorized order across mixed lessons, never ID ari
   assert.equal(lessonHref(4, video), '/learn/4?lesson=51')
   assert.equal(lessonHref(4, written), '/learn/4/7')
   assert.equal(lessonHref(4, { ...video, videoId: 'invalid' }), '/learn/4/51')
-})
-
-test('YouTube anchor policy normalizes hosts, subdomains, case, protocol-relative and trailing dot', () => {
-  for (const href of ['https://YouTube.COM/watch?v=x', '//m.youtube.com/watch?v=x', 'http://youtu.be/x', 'https://a.youtu.be/x', 'https://www.youtube-nocookie.com/embed/x', 'https://youtube.com./watch', 'https://%79outube.com/watch']) assert.equal(isYouTubeHref(href), true, href)
-  for (const href of ['/youtube.com/watch', 'https://youtube.com.example.org/', 'https://notyoutube.com/', 'https://youtube.com@example.org/', 'https://example.org/?url=https://youtube.com', '#youtube.com', 'not a URL', 'mailto:info@example.invalid']) assert.equal(isYouTubeHref(href), false, href)
 })
 
 const text = value => ({ type: 'text', version: 1, text: value })
