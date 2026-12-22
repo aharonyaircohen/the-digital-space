@@ -15,19 +15,19 @@ export function clientIP(headers: Headers) {
   }
   return 'unknown'
 }
-export async function admit(pool: Pool, key: string, limit: number, kind = 'ip') {
+export async function admit(pool: Pool, key: string, limit: number, kind = 'ip', windowSeconds = 900) {
   try {
     return await inTransaction(pool, async db => {
       await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='3s'")
       const token = rateToken(kind,key)
-      const bucket = Math.floor(Date.now()/900000)
+      const bucket = Math.floor(Date.now()/(windowSeconds*1000))
       // Coarse admission owns global capacity once per request; contacts suppress only their own token.
       const keys = [kind+':'+token+':'+bucket,...(kind==='contact'?[]:[kind+':global:'+bucket])].sort()
       let allowed = true
       for (const id of keys) {
         await db.query('SELECT pg_advisory_xact_lock(317031,hashtext($1))',[id])
         const {rows:[row]} = await db.query(`INSERT INTO waitlist_rate_buckets(id,count,expires_at) VALUES($1,1,to_timestamp($2))
-          ON CONFLICT(id) DO UPDATE SET count=least(waitlist_rate_buckets.count+1,1000000000) RETURNING count`,[id,(bucket+2)*900])
+          ON CONFLICT(id) DO UPDATE SET count=least(waitlist_rate_buckets.count+1,1000000000) RETURNING count`,[id,(bucket+2)*windowSeconds])
         const cap = id.includes(':global:') ? Number(process.env.WAITLIST_GLOBAL_LIMIT || 1000) : limit
         if (!Number.isSafeInteger(cap) || cap < 1 || row.count>cap) allowed=false
       }

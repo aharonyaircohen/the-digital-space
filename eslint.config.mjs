@@ -11,5 +11,5 @@ export default defineConfig([
     rules: accessibility.flatConfigs.recommended.rules,
   },
   // Generated output and the standalone VPS Playwright QA runner.
-  globalIgnores(['.next-proof/**', '.next-proof-waitlist-*/**', 'payload-types.ts', 'app/(payload)/admin/importMap.js', 'ops/qa/**']),
+  globalIgnores(['.next-proof/**', '.next-proof-waitlist-*/**', '.next-proof-admin-reconcile*/**', 'payload-types.ts', 'app/(payload)/admin/importMap.js', 'ops/qa/**']),
 ])

@@ -18,7 +18,7 @@ export const approvalStates = [
 ]
 export const growCourseFields: Field[] = [
   {name:'growWebhookTokenHash', label: "Grow webhook token hash",type:'text',unique:true,admin:{hidden:true},access:hidden},
-  {name:'growPageUrl',type:'text',label:'Grow payment page URL',access:{read:growPageUrlRead,update:()=>false,create:()=>false},admin:{readOnly:true},validate: (value: string | null | undefined) => {
+  {name:'growPageUrl',type:'text',label:'Grow payment page URL',access:{read:growPageUrlRead,update:()=>false,create:()=>false},admin:{hidden:true,readOnly:true},validate: (value: string | null | undefined) => {
     if (!value) return true
     try {
       const url = new URL(value)
@@ -26,8 +26,8 @@ export const growCourseFields: Field[] = [
     } catch { return 'Enter a valid HTTPS URL.' }
     return 'Enter a valid HTTPS URL.'
   }},
-  {name:'growExpectedSum',type:'number',admin:{readOnly:true},access:{create:()=>false,update:()=>false},label:'Expected price (ILS)',min:0,max:99999999.99},
-  {name:'growPageId',type:'text',admin:{readOnly:true},access:{create:()=>false,update:()=>false},label:'Grow page ID',maxLength:160},
+  {name:'growExpectedSum',type:'number',admin:{hidden:true,readOnly:true},access:{create:()=>false,update:()=>false},label:'Expected price (ILS)',min:0,max:99999999.99},
+  {name:'growPageId',type:'text',admin:{hidden:true,readOnly:true},access:{create:()=>false,update:()=>false},label:'Grow page ID',maxLength:160},
   {name:'growConnection', label: "Grow connection",type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/grow-admin#GrowConnection'}}},
 ]
 
