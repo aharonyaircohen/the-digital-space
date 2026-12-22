@@ -81,7 +81,7 @@ function walk(dir, repoRoot = dir) {
     const full = path.join(dir, entry.name)
     const rel = path.relative(repoRoot, full).replaceAll('\\', '/')
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name) || /^\.next-proof-waitlist-[0-9]+$/.test(entry.name) || /^\.next-proof-admin-reconcile(?:-build)?$/.test(entry.name)) continue
+      if (SKIP_DIRS.has(entry.name) || /^\.next-proof-waitlist-[0-9]+$/.test(entry.name) || /^\.next-proof-admin-reconcile(?:-build(?:-final)?)?$/.test(entry.name)) continue
       if (entry.isSymbolicLink()) continue
       out.push(...walk(full, repoRoot))
     } else if (entry.isFile() || entry.isSymbolicLink()) {

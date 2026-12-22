@@ -26,7 +26,7 @@ async function legacyFixture(db,tag) {
   const slug='issue31-sync-ui-'+tag+'-'+Date.now().toString(36)
   const course=(await connection.query("INSERT INTO courses(title,slug,format,state,commerce_reconciled,commerce_revision,landing_enabled,landing_published) VALUES('תוכן שמור',$1,'document','draft',false,0,true,true) RETURNING id,slug",[slug])).rows[0]
   await connection.query('ALTER TABLE courses ENABLE TRIGGER offering_course_guard')
-  await connection.query('UPDATE courses SET survey_questions=$2 WHERE id=$1',[course.id,JSON.stringify([{key:'synthetic-text',label:'שאלה שמורה',type:'text'}])])
+  await connection.query('UPDATE courses SET survey_questions=$2 WHERE id=$1',[course.id,JSON.stringify([{key:'synthetic-text',label:'שאלה שמורה',kind:'text'}])])
   const hashes={verification:'a'.repeat(64),landing:'b'.repeat(64),journey:'c'.repeat(64)}
   await connection.query('INSERT INTO offering_migration_journal(course_id,original_course,prices,hashes) VALUES($1,$2,$3,$4)',[course.id,JSON.stringify({title:'תוכן שמור'}),JSON.stringify({verification:'520.00'}),JSON.stringify(hashes)])
   await connection.query("SELECT set_config('waitlist.command','authorized',true)")
