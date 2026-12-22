@@ -29,13 +29,14 @@ test('actual MUI/Next adapters force policy after caller props and retain ARIA, 
     assert.ok(anchors[1].relList.contains('author'))
   }
 })
-test('actual Lexical links/autolinks ignore editor newTab, retain children and internal document fallback', () => {
+test('actual Lexical links/autolinks enforce lesson safety and retain unresolved document text', () => {
   const anchors = check(fixture.renderRichBody())
-  assert.equal(anchors.length, fixture.hrefs.length * 4 - 4 + 1)
-  assert.equal(anchors.filter(a => a.getAttribute('href') === 'https://youtube.com/watch?v=fixture').length,0)
-  assert.equal(window.document.querySelectorAll('a:not([href])').length,1)
-  assert.equal(anchors.filter(a => a.textContent === 'internal document').length,1)
-  assert.equal(anchors.find(a => a.textContent === 'internal document').getAttribute('href'),'#')
+  assert.equal(anchors.length, (fixture.hrefs.length - 2) * 4)
+  assert.equal(anchors.filter(a => a.getAttribute('href') === 'https://youtube.com/watch?v=fixture').length,4)
+  assert.equal(window.document.querySelectorAll('a:not([href])').length,0)
+  assert.equal(anchors.filter(a => a.textContent === 'internal document').length,0)
+  assert.equal(window.document.body.textContent.split('internal document').length - 1,2)
+  assert.equal(anchors.some(a => /^(mailto|tel):/.test(a.getAttribute('href'))),false)
   assert.ok(window.document.querySelector('strong,b'))
   assert.match(window.document.body.textContent,/link:https:\/\/youtube.com\/watch/)
 })
