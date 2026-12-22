@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createHash,randomUUID} from 'node:crypto'
+import {hour,priorityDuration,batchTiming,priorityActive,assertUnlimited,transportEnabled,manualAcknowledgment} from '../conversion/policy.ts'
+import {approvedTemplates,renderConversion,sourceDigest,registrationLink} from '../conversion/templates.ts'
+import {conversionCollections} from '../conversion/model.ts'
+import {conversionEndpoints,requireMutation} from '../conversion/endpoints.ts'
+import {csrfToken} from '../offering/request.ts'
+import {optOutUrl,verifyOptOut} from '../conversion/opt-out.ts'
+import {resolveCourseOffering} from '../offering/domain.ts'
+import {dispatchBatch} from '../conversion/dispatch.ts'
+const start=new Date('2026-12-22T00:00:00Z'),expires=new Date(+start+priorityDuration)
+const o={state:'priority_open',capacity:null,starts_at:start,expires_at:expires}
+test('priority is exactly 48 elapsed hours and starts only after launch',()=>{
+ assert.equal(priorityDuration,48*hour)
+ assert.equal(priorityActive({...o,state:'ready',starts_at:null,expires_at:null},start),false)
+ for(const n of [0,1,47.999])assert.equal(priorityActive(o,new Date(+start+n*hour)),true)
+ assert.equal(priorityActive(o,expires),false)
+ assert.equal(priorityActive(o,new Date(+start-1)),false)
+})
+test('single reminder inclusive 6–18 hour boundaries, rejects early/late/expired',()=>{
+ for(const h of [6,18,12])assert.equal(batchTiming('reminder',o,new Date(+expires-h*hour)),true)
+ for(const h of [6-1/hour,18+1/hour,0,-1])assert.equal(batchTiming('reminder',o,new Date(+expires-h*hour)),false)
+ assert.equal(batchTiming('reminder',{...o,state:'closed'},new Date(+expires-12*hour)),false)
+})
+test('no reduced opening clock shortcut; launch owns original expiry',()=>{
+ assert.equal(batchTiming('opening',o,start),true)
+ assert.equal(batchTiming('opening',o,expires),false)
+ const source=readFileSync(new URL('../conversion/store.ts',import.meta.url),'utf8')
+ assert.match(source,/starts_at=\$2,expires_at=\$3/)
+ assert.match(source,/opening_already_launched/)
+ assert.doesNotMatch(source,/42\s*\*/)
+})
+test('approved source, subjects, bodies, greeting and placeholders remain verbatim',()=>{
+ const source=readFileSync(new URL('../conversion/templates/approved-2026-12-22.md',import.meta.url),'utf8')
+ assert.equal(createHash('sha256').update(source).digest('hex'),sourceDigest)
+ const parsed=[...source.matchAll(/## \d\. (.*?)\nSubject:\n`(.*?)`\n\nBody:\n```\n(.*?)\n```/gs)]
+ const fallback=source.match(/Fallback when `firstName` is empty: `([^`]+)`/)[1]
+ for(const [index,kind] of ['opening','reminder'].entries()){
+  assert.deepEqual(approvedTemplates[index],{key:parsed[index][1],subject:parsed[index][2],body:parsed[index][3]})
+  for(const firstName of ['Synthetic','']){
+   const output=renderConversion(kind,{courseTitle:'Synthetic course',firstName,deadline:'24/12/2026 02:00',link:'https://example.invalid/courses/synthetic/consent'})
+   assert.equal(output.text.split('\n')[0],firstName?parsed[index][3].split('\n')[0].replace('{{firstName}}',firstName):fallback)
+   assert.doesNotMatch(output.text,/\{\{|\[.*\]|quota|capacity|seats/i)
+   let expected=parsed[index][3];if(!firstName)expected=expected.replace(expected.split('\n')[0],fallback)
+   expected=expected.replaceAll('{{firstName}}',firstName).replaceAll('[שם הקורס]','Synthetic course').replaceAll('[תאריך/שעה]','24/12/2026 02:00').replaceAll('[קישור להרשמה]','https://example.invalid/courses/synthetic/consent')
+   assert.equal(output.text,expected)
+  }
+ }
+})
+test('registration link contains no token or email; unsafe placeholders and URLs fail',()=>{
+ const link=registrationLink('https://example.invalid','synthetic')
+ assert.equal(link,'https://example.invalid/courses/synthetic/consent')
+ for(const bad of ['https://example.invalid/?email=x','javascript:alert(1)','https://user:pass@example.invalid/'])assert.throws(()=>renderConversion('opening',{courseTitle:'Title',firstName:'',deadline:'Date',link:bad}))
+ assert.throws(()=>renderConversion('opening',{courseTitle:'{{unknown}}',firstName:'',deadline:'Date',link}))
+})
+test('capped rollout is blocked and transport requires all independent safety gates',async()=>{
+ assert.doesNotThrow(()=>assertUnlimited({capacity:null}));assert.throws(()=>assertUnlimited({capacity:3}))
+ const env={WAITLIST_CONVERSION_ENABLED:'true',WAITLIST_CONVERSION_TRANSPORT_ENABLED:'true',EMAIL_SENDING_ENABLED:'true',BREVO_SYNC_ENABLED:'false'}
+ assert.equal(transportEnabled(env),true)
+ for(const key of Object.keys(env))assert.equal(transportEnabled({...env,[key]:undefined}),false)
+ const old=process.env.EMAIL_SENDING_ENABLED;process.env.EMAIL_SENDING_ENABLED='false'
+ try {assert.deepEqual(await dispatchBatch({query(){throw Error('must not query')}},1,1,1),{disabled:true,sent:0})}finally{if(old===undefined)delete process.env.EMAIL_SENDING_ENABLED;else process.env.EMAIL_SENDING_ENABLED=old}
+})
+test('every native mutation including local API overrides rejects even enabled admin',()=>{
+ for(const collection of conversionCollections){
+  for(const op of ['create','update','delete','updateByID','deleteByID']){
+   assert.equal(collection.access.create(),false);assert.equal(collection.access.update(),false);assert.equal(collection.access.delete(),false)
+   assert.throws(()=>collection.hooks.beforeOperation[0]({operation:op,args:{overrideAccess:true},req:{user:{role:'admin',disabled:false}}}))
+  }
+  assert.throws(()=>collection.hooks.beforeChange[0]({overrideAccess:true}));assert.throws(()=>collection.hooks.beforeDelete[0]({overrideAccess:true}))
+ }
+})
+test('all admin endpoints deny anonymous, learner and disabled admin before database',async()=>{
+ for(const endpoint of conversionEndpoints.filter(e=>!e.path.endsWith('/checkout')&&!e.path.endsWith('/access')))for(const user of [null,{role:'learner'},{role:'admin',disabled:true}]){
+  const r=await endpoint.handler({user,payload:{db:{pool:{query(){throw Error('must not query')}}}}});assert.equal(r.status,403)
+ }
+})
+test('admin mutation requires same-origin metadata and a valid course-scoped CSRF',()=>{
+ const prior={origin:process.env.WAITLIST_ORIGIN,secret:process.env.PAYLOAD_SECRET};process.env.WAITLIST_ORIGIN='http://127.0.0.1:8899';process.env.PAYLOAD_SECRET='local-synthetic-32-character-secret'
+ try {
+  const req={headers:new Headers({origin:process.env.WAITLIST_ORIGIN,'sec-fetch-site':'same-origin'})},token=csrfToken('conversion:1',process.env.PAYLOAD_SECRET)
+  requireMutation(req,1,token)
+  assert.throws(()=>requireMutation(req,2,token));assert.throws(()=>requireMutation(req,1,''));assert.throws(()=>requireMutation({headers:new Headers()},1,token))
+ }finally{for(const [key,value]of [['WAITLIST_ORIGIN',prior.origin],['PAYLOAD_SECRET',prior.secret]])if(value===undefined)delete process.env[key];else process.env[key]=value}
+ assert.ok(manualAcknowledgment.includes('manual'))
+})
+test('signed waitlist opt-out is purpose and course scoped, without email',()=>{
+ const secret='local-synthetic-32-character-secret',url=new URL(optOutUrl('https://example.invalid',secret,1,2))
+ assert.deepEqual(verifyOptOut(url.searchParams,secret),{entryId:1,courseId:2})
+ url.searchParams.set('course','3');assert.equal(verifyOptOut(url.searchParams,secret),null)
+ assert.equal(verifyOptOut(new URLSearchParams(),secret),null)
+})
+test('manual conversion authority overrides legacy schedules; threshold never opens',()=>{
+ const prior=process.env.WAITLIST_CONVERSION_ENABLED;process.env.WAITLIST_CONVERSION_ENABLED='true'
+ const course={id:1,slug:'synthetic',commerce:{priceMinor:100,currency:'ILS',growPageUrl:'https://pay.grow.link/test',growPageId:'page',registrationMode:'open',reconciled:true},landing:{enabled:true,published:true,consentRevision:'approved'},conversion:{state:'ready',capacity:null,startsAt:null,expiresAt:null}}
+ try {
+  for(const state of ['draft','ready','closed','archived'])assert.equal(resolveCourseOffering({...course,conversion:{...course.conversion,state}},start).state,'closed')
+  assert.equal(resolveCourseOffering({...course,conversion:{...course.conversion,state:'priority_open',startsAt:start.toISOString(),expiresAt:expires.toISOString()}},expires).state,'closed')
+  assert.equal(resolveCourseOffering({...course,conversion:{...course.conversion,state:'public_open'}},expires).state,'open')
+  process.env.WAITLIST_CONVERSION_ENABLED='false';assert.equal(resolveCourseOffering({...course,conversion:{...course.conversion,state:'public_open'}},expires).state,'closed')
+ }finally{if(prior===undefined)delete process.env.WAITLIST_CONVERSION_ENABLED;else process.env.WAITLIST_CONVERSION_ENABLED=prior}
+ void randomUUID
+})
+test('learner access does not accept a password-only, disabled or admin identity',async()=>{
+ const {verifiedLearner}=await import('../conversion/checkout.ts')
+ for(const user of [null,{id:1,role:'admin',_strategy:'google-learner-session'},{id:2,role:'learner',disabled:true,_strategy:'google-learner-session'},{id:2,role:'learner',_strategy:'local-jwt'}])await assert.rejects(()=>verifiedLearner({query(){throw Error('must not query')}},user))
+})
+test('disabling conversion cannot fall back to grandfathered provider receipt acceptance',async()=>{
+ const {verifyOfferingReceipt}=await import('../offering/verification.ts')
+ const prior=process.env.WAITLIST_CONVERSION_ENABLED;process.env.WAITLIST_CONVERSION_ENABLED='false'
+ try {
+  const result=await verifyOfferingReceipt({async query(sql){assert.match(sql,/SELECT id FROM registration_offerings/);return {rows:[{id:1}]}}},1,{},new Date().toISOString())
+  assert.equal(result.reason,'missing_reference');assert.equal(result.version,'conversion-v1')
+ }finally{if(prior===undefined)delete process.env.WAITLIST_CONVERSION_ENABLED;else process.env.WAITLIST_CONVERSION_ENABLED=prior}
+})
+
+test('legacy consent blocks actual conversion offerings even while disabled, never policy-only courses',()=>{
+ const source=readFileSync(new URL('../landing/consent.ts',import.meta.url),'utf8')
+ assert.match(source,/SELECT id FROM registration_offerings WHERE course_id=/)
+ assert.doesNotMatch(source,/SELECT id FROM course_registration_policies/)
+ assert.doesNotMatch(source,/WAITLIST_CONVERSION_ENABLED/)
+})

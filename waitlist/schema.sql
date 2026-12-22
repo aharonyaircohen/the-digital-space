@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS course_waitlist_configurations (
 );
 CREATE TABLE IF NOT EXISTS course_cohorts (
  id serial PRIMARY KEY, course_id integer NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
- key varchar NOT NULL,label varchar NOT NULL,starts_at timestamptz,time_zone varchar NOT NULL DEFAULT 'Asia/Jerusalem',mode varchar,
+ delivery_type varchar NOT NULL DEFAULT 'recorded',key varchar NOT NULL,label varchar NOT NULL,starts_at timestamptz,time_zone varchar NOT NULL DEFAULT 'Asia/Jerusalem',mode varchar,
  revision numeric NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS course_waitlist_entries (

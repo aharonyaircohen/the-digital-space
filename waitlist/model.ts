@@ -27,7 +27,7 @@ export const WaitlistConfigurations = protectedCollection('course-waitlist-confi
   {name:'cohortLabel', label: "Cohort label",type:'text',maxLength:100}, {name:'wordingVersion', label: "Wording version",type:'text',required:true,maxLength:80},revision,
 ],'headline')
 export const Cohorts = protectedCollection('course-cohorts',[
-  course,{name:'key', label: "Key",type:'text',required:true,maxLength:100},{name:'label', label: "Label",type:'text',required:true,maxLength:100},
+  course,{name:'deliveryType',label:'Delivery type',type:'select',options:[{label:'Recorded',value:'recorded'},{label:'Live',value:'live'}],defaultValue:'recorded',required:true},{name:'key', label: "Key",type:'text',required:true,maxLength:100},{name:'label', label: "Label",type:'text',required:true,maxLength:100},
   {name:'startsAt', label: "Starts at",type:'date'}, {name:'timeZone', label: "Time zone",type:'text',required:true,defaultValue:'Asia/Jerusalem'}, {name:'mode', label: "Registration mode",type:'text'},revision,
 ],'label')
 export const WaitlistEntries = protectedCollection('course-waitlist-entries',[

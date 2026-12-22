@@ -1,3 +1,4 @@
+import {publicConversionAccess} from '../../../../../../conversion/public-checkout'
 import {getPayload} from 'payload'
 import config from '@payload-config'
 import {sameOrigin,validCsrf} from '../../../../../../offering/request'
@@ -18,13 +19,15 @@ export async function POST(request:Request,{params}:{params:Promise<{slug:string
  if(form.getAll('csrf').length!==1||!validCsrf(form.get('csrf'),slug,secret))return new Response(null,{status:403})
  form.delete('csrf')
  const payload=await getPayload({config}),ipHash=digest(clientIpFromHeaders(request.headers))
+ const {user}=await payload.auth({headers:request.headers})
  const result=await inTransaction(payload.db.pool,async db=>{
   await db.query('SELECT pg_advisory_xact_lock(734841,hashtext($1))',[ipHash])
   const {rows:[count]}=await db.query("SELECT count(*)::int n FROM offering_attempts WHERE ip_hash=$1 AND created_at>now()-interval '15 minutes'",[ipHash])
   if(count.n>=5)return null
   await db.query('INSERT INTO offering_attempts(ip_hash,email_hash) VALUES($1,$1)',[ipHash])
   const course=await readOffering(db,slug,true)
-  if(!course||resolveCourseOffering(course,new Date(),offeringOptions()).state!=='open'||!course.landing.screeningPolicy)return null
+  if(course?.conversion){try{await publicConversionAccess(db,course.id,user)}catch{return null}}
+  if(!course||!course.conversion&&resolveCourseOffering(course,new Date(),offeringOptions()).state!=='open'||!course.landing.screeningPolicy)return null
   const policy=await approvedPolicy(db,course.landing.screeningPolicy,'screening'),parsed=parseScreeningConfig(JSON.stringify(policy))
   if(!parsed.ok||parsed.value.draft)return null
   const answers=parseScreeningAnswers(form,parsed.value);if(!answers.ok)return null

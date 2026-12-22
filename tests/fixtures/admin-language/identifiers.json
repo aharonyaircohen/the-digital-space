@@ -1096,6 +1096,25 @@
     ],
     [
       "name",
+      "deliveryType"
+    ],
+    [
+      "type",
+      "select"
+    ],
+    [
+      "options",
+      [
+        "recorded",
+        "live"
+      ]
+    ],
+    [
+      "defaultValue",
+      "recorded"
+    ],
+    [
+      "name",
       "key"
     ],
     [

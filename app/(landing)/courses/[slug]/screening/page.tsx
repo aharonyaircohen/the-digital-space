@@ -1,3 +1,6 @@
+import {headers} from 'next/headers'
+import {transaction} from '../../../../../conversion/store'
+import {publicConversionAccess} from '../../../../../conversion/public-checkout'
 import {loadPublicOffering, offeringMetadata} from '../../../../../site/seo-content'
 import {notFound} from 'next/navigation'
 import {approvedPolicy} from '../../../../../offering/store'
@@ -10,7 +13,10 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 }
 export default async function GenericScreening({params}:{params:Promise<{slug:string}>}) {
  const {slug}=await params,data=await loadPublicOffering(slug)
- if(!data||data.offering.state!=='open'||!data.course.landing.screeningPolicy)notFound()
+ if(!data)notFound()
+ let accessible=data.offering.state==='open'
+ if(data.course.conversion){try{const {user}=await data.payload.auth({headers:await headers()});await transaction(data.payload.db.pool,db=>publicConversionAccess(db,data.course.id,user));accessible=true}catch{accessible=false}}
+ if(!accessible||!data.course.landing.screeningPolicy)notFound()
  const snapshot=await approvedPolicy(data.payload.db.pool,data.course.landing.screeningPolicy,'screening')
  const config=parseScreeningConfig(JSON.stringify(snapshot)),secret=process.env.PAYLOAD_SECRET||''
  if(!config.ok||config.value.draft||secret.length<32)notFound()

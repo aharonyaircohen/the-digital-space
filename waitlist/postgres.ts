@@ -93,7 +93,7 @@ export async function createCohort(pool: Pool, courseId: number, actor: number, 
   try {new Intl.DateTimeFormat('he-IL',{timeZone:input.timeZone})} catch {throw new WaitlistError(422,'invalid_timezone')}
   return command(pool,async db=> {
     await lockCourse(db,courseId)
-    const {rows:[row]}=await db.query('INSERT INTO course_cohorts(course_id,key,label,starts_at,time_zone) VALUES($1,$2,$3,$4,$5) RETURNING id,revision',[courseId,input.key,input.label,input.startsAt??null,input.timeZone])
+    const {rows:[row]}=await db.query('INSERT INTO course_cohorts(course_id,key,label,starts_at,time_zone,delivery_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,revision',[courseId,input.key,input.label,input.startsAt??null,input.timeZone,input.deliveryType])
     await audit(db,actor,courseId,'cohort_created',{id:row.id})
     return row
   })
@@ -105,6 +105,7 @@ export async function setMode(pool: Pool, courseId: number, actor: number, raw: 
 export async function setModeOnConnection(db: Connection, courseId: number, actor: number, raw: unknown) {
   const input=modeSchema.parse(raw)
     const row=await lockCourse(db,courseId)
+    if(process.env.WAITLIST_CONVERSION_ENABLED==='true' && (await db.query('SELECT id FROM registration_offerings WHERE course_id=$1',[courseId])).rows.length)throw new WaitlistError(409,'use_conversion_commands')
     const {rows:[policy]}=await db.query('SELECT * FROM course_registration_policies WHERE course_id=$1 FOR UPDATE',[courseId])
     let target=policy
     if (input.cohortId) {

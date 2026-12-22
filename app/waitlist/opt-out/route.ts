@@ -1,0 +1,16 @@
+import {getPayload} from 'payload'
+import config from '@payload-config'
+import {linkSecret} from '../../../emails/config'
+import {verifyOptOut,applyOptOut} from '../../../conversion/opt-out'
+import {confirmResponse,invalidResponse,notFoundResponse,successResponse,errorResponse} from '../../emails/unsubscribe/view'
+function verified(request:Request) {const secret=linkSecret();return secret?verifyOptOut(new URL(request.url).searchParams,secret):null}
+export async function GET(request:Request) {
+ if(!linkSecret())return notFoundResponse()
+ if(!verified(request))return invalidResponse()
+ const u=new URL(request.url);return confirmResponse(u.pathname+u.search)
+}
+export async function POST(request:Request) {
+ if(!linkSecret())return notFoundResponse()
+ const input=verified(request);if(!input)return invalidResponse()
+ try {const payload=await getPayload({config});await applyOptOut(payload.db.pool,input);return successResponse()}catch{return errorResponse()}
+}
