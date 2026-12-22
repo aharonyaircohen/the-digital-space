@@ -38,7 +38,9 @@
     ".next-proof/types/**/*.ts",
     ".next-proof/dev/types/**/*.ts",
     ".next-proof-waitlist-*/types/**/*.ts",
-    ".next-proof-waitlist-*/dev/types/**/*.ts"
+    ".next-proof-waitlist-*/dev/types/**/*.ts",
+    ".next-proof-admin-reconcile*/types/**/*.ts",
+    ".next-proof-admin-reconcile*/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

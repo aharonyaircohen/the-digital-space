@@ -1,3 +1,7 @@
+import {approvedManifestChecks} from './offering/approved-manifest-constraints'
+import {englishAdminErrors} from './admin/english-errors'
+import {englishAdminCollections} from './admin/english-presentation'
+import {courseReconciliationEndpoints} from './admin/course-reconciliation-endpoints'
 import {waitlistChecks} from './waitlist/constraints'
 import {waitlistCollections} from './waitlist/model'
 import {waitlistEndpoints} from './waitlist/endpoints'
@@ -12,7 +16,7 @@ import {retentionSQL} from './cms/protections'
 import {articleBytes} from './storage/article-bytes'
 import {SiteArticles, SiteArticleMedia} from './site/articles'
 import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
-import { he } from '@payloadcms/translations/languages/he'
+import { en } from '@payloadcms/translations/languages/en'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,6 +56,7 @@ const baseDir = path.dirname(fileURLToPath(import.meta.url))
 const { databaseURL, mode, secret, serverURL, mediaStorage } = readAppConfig()
 export default buildConfig({
   secret,
+  hooks: {afterError:[englishAdminErrors]},
   logger: payloadLogger,
   onInit: async payload => {
     if (mode !== 'local') await assertRestrictedRuntime(payload.db.pool)
@@ -70,17 +75,10 @@ export default buildConfig({
   routes: { api: '/admin/api' },
   admin: {
     user: Users.slug, importMap: {baseDir},
-    components: {
-      afterDashboard: [
-        './app/(payload)/admin/_components/email-job-heartbeat#EmailJobHeartbeatBanner',
-        './app/(payload)/admin/_components/course-overview#DashboardCourseOverview',
-        './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewLink',
-      ],
-      views: {students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
-    },
+    components: {},
   },
-  endpoints: [...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
-  collections: [...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
+  endpoints: [...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  collections: englishAdminCollections([...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions]),
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
   db: postgresAdapter({
@@ -145,6 +143,10 @@ export default buildConfig({
         course:foreignKey({name:'waitlist_audit_course',columns:[table.courseId],foreignColumns:[schema.tables.courses.id]}).onDelete('restrict'),
         actor:foreignKey({name:'waitlist_audit_actor',columns:[table.actorId],foreignColumns:[schema.tables.users.id]}).onDelete('restrict'),
       })})
+      extendTable({table:schema.tables.offering_approved_manifests,extraConfig:table=>({
+        ...Object.fromEntries(approvedManifestChecks.map(c=>[c.name,check(c.name,sql.raw(c.expression))])),
+        course:foreignKey({name:'offering_approved_manifests_course_id_fkey',columns:[table.courseId],foreignColumns:[schema.tables.courses.id]}).onDelete('restrict'),
+      })})
       // Preserve server-only payment evidence across local schema-push restarts.
       extendTable({table: schema.tables.payments, columns: {
         policyHistoryId: bigint('policy_history_id', {mode: 'number'}).references(() => schema.tables.offering_policy_history.id, {onDelete: 'restrict'}),
@@ -199,5 +201,5 @@ export default buildConfig({
   }),
   typescript: { outputFile: path.join(baseDir, 'payload-types.ts') },
   upload: { limits: { fileSize: 8 * 1024 * 1024 }, abortOnLimit: true },
-  i18n: { fallbackLanguage: 'he', supportedLanguages: {he} },
+  i18n: { fallbackLanguage: 'en', supportedLanguages: {en} },
 })

@@ -215,31 +215,17 @@ test('preview endpoint gives admins CMS previews and seed previews without write
   }
 })
 
-test('the admin preview view is registered and hidden from non-admins', () => {
+test('multilingual email preview stays outside the English-only Admin release', () => {
   const component = readFileSync(new URL('../app/(payload)/admin/_components/course-email-preview.tsx', import.meta.url), 'utf8')
   assert.match(component, /user\?\.role === 'admin' && !user\.disabled/)
   assert.match(component, /if \(!admin\) return null/)
   assert.match(component, /sandbox="" srcDoc=\{preview\.html\}/)
   const config = readFileSync(new URL('../payload.config.ts', import.meta.url), 'utf8')
-  assert.match(config, /emailPreview: \{path: '\/email-preview'/)
-  assert.match(config, /course-email-preview#CourseEmailPreviewView/)
-  assert.match(config, /course-email-preview#CourseEmailPreviewLink/)
-})
-
-test('the committed import map exports both new preview components', () => {
-  const source = readFileSync(new URL('../app/(payload)/admin/importMap.js', import.meta.url), 'utf8')
-  const lines = source.split('\n')
-  for (const name of ['CourseEmailPreviewLink', 'CourseEmailPreviewView']) {
-    const key = `"./app/(payload)/admin/_components/course-email-preview#${name}":`
-    const entry = lines.find(line => line.includes(key))
-    assert.ok(entry, `${name} must be registered in the committed import map`)
-    const localName = entry.match(/:\s*([A-Za-z0-9_$]+),?\s*$/)?.[1]
-    assert.ok(localName, `${name} must map to an imported component`)
-    const imported = source.match(new RegExp(`import \\{ ${name} as ([A-Za-z0-9_$]+) \\} from `))
-    assert.equal(imported?.[1], localName, `${name} must be imported with the mapped name`)
-    const component = readFileSync(new URL('../app/(payload)/admin/_components/course-email-preview.tsx', import.meta.url), 'utf8')
-    assert.match(component, new RegExp(`export function ${name}\\(`))
-  }
+  assert.match(config, /englishAdminCollections/)
+  assert.doesNotMatch(config, /emailPreview: \{path:/)
+  const map = readFileSync(new URL('../app/(payload)/admin/importMap.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(map, /course-email-preview#CourseEmailPreviewView/)
+  assert.match(map, /course-reconciliation#CourseReconciliation/)
 })
 
 test('masa keeps its seed fallback, but an explicitly named other course does not get masa copy', async () => {

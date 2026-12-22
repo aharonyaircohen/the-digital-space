@@ -190,6 +190,7 @@ export const Courses: CollectionConfig = {
   fields: [
     ...catalogFields,
     ...offeringFields,
+    {name:'courseReconciliation',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/course-reconciliation#CourseReconciliation'}}},
     {name:'courseWaitlist',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField'}}},
     {name: 'courseOverview', type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},

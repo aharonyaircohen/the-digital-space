@@ -1,3 +1,4 @@
+import * as adminReconciliation from './20261222_120000_admin_reconciliation';
 import * as courseWaitlist from './20261221_150000_course_waitlist'
 import * as socialMetadata from './20261221_120000_article_social_image';
 import * as courseOfferings from './20261220_120000_course_offerings'
@@ -216,4 +217,5 @@ export const migrations = [
   {up: courseOfferings.up, down: courseOfferings.down, name: '20261220_120000_course_offerings'},
   {up:socialMetadata.up,down:socialMetadata.down,name:'20261221_120000_article_social_image'},
   {up:courseWaitlist.up,down:courseWaitlist.down,name:'20261221_150000_course_waitlist'},
+  {up:adminReconciliation.up,down:adminReconciliation.down,name:'20261222_120000_admin_reconciliation'},
 ];

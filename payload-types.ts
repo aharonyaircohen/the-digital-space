@@ -292,30 +292,15 @@ export interface Course {
   description?: string | null;
   format: 'document' | 'video';
   state: 'draft' | 'published';
-  /**
-   * הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.
-   */
   interestFormOpen?: boolean | null;
-  /**
-   * כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.
-   */
   surveyEnabled?: boolean | null;
-  /**
-   * כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.
-   */
   surveyClosingEnabled?: boolean | null;
-  /**
-   * אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.
-   */
   surveyRequired?: boolean | null;
   surveyAfterOpensAt?: string | null;
   surveyBeforeTitle?: string | null;
   surveyBeforeIntro?: string | null;
   surveyBeforeThanks?: string | null;
   surveyBeforeSubmitLabel?: string | null;
-  /**
-   * שאלות סקר הפתיחה. שאלות דירוג זהות (או עם אותו מפתח) בסקר הסיום יושוו לפני ואחרי.
-   */
   surveyQuestions?:
     | {
         [k: string]: unknown;
@@ -329,9 +314,6 @@ export interface Course {
   surveyAfterIntro?: string | null;
   surveyAfterThanks?: string | null;
   surveyAfterSubmitLabel?: string | null;
-  /**
-   * אופציונלי. אם ריק, סקר הסיום משתמש בשאלות הפתיחה. תשע שאלות הדירוג המשותפות מזווגות לפי נוסח או מפתח.
-   */
   surveyQuestionsAfter?:
     | {
         [k: string]: unknown;
@@ -391,9 +373,6 @@ export interface User {
   id: number;
   googleOwnerPrincipal?: boolean | null;
   googleSubject?: string | null;
-  /**
-   * שם חובה בחשבון לומד.
-   */
   name?: string | null;
   phone?: string | null;
   marketingConsent?: boolean | null;
@@ -406,13 +385,7 @@ export interface User {
   };
   notes?: string | null;
   disabled: boolean;
-  /**
-   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
-   */
   canPreviewDrafts?: boolean | null;
-  /**
-   * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
-   */
   testUser: boolean;
   loginEmailChangedAt?: string | null;
   loginEmailChangedBy?: (number | null) | User;
@@ -558,25 +531,10 @@ export interface Lesson {
   course: number | Course;
   title: string;
   state: 'published' | 'draft';
-  /**
-   * ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.
-   */
   publishAt?: string | null;
-  /**
-   * הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.
-   */
   position: number;
-  /**
-   * בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.
-   */
   youtubeUrl?: string | null;
-  /**
-   * נשמר אוטומטית מהנגן כשהסרטון נטען.
-   */
   durationSeconds?: number | null;
-  /**
-   * תוכן לשיעור בקורס טקסט בלבד.
-   */
   body?: {
     root: {
       type: string;
@@ -592,9 +550,6 @@ export interface Lesson {
     };
     [k: string]: unknown;
   } | null;
-  /**
-   * קובץ עזר אופציונלי לקורס טקסט בלבד.
-   */
   attachment?: (number | null) | Media;
   archivedAt?: string | null;
   archivedBy?: (number | null) | User;
@@ -661,8 +616,6 @@ export interface CourseCohort {
   createdAt: string;
 }
 /**
- * Distinct lead records, not unique humans. Shared contacts deduplicate. Dates are stored in UTC; workflow displays Asia/Jerusalem. Test identities never appear in reports.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-waitlist-entries".
  */
@@ -1131,8 +1084,6 @@ export interface CourseScreening {
   createdAt: string;
 }
 /**
- * רשומות התעניינות מהטופס הציבורי. ראיות בלבד: אין כאן משתמשים או הרשמות.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-interest".
  */
@@ -1162,22 +1113,14 @@ export interface CourseInterestAttempt {
   createdAt: string;
 }
 /**
- * קופונים להנחה מלאה. בשלב 1 הקוד מוזן בפורטל ומקנה הרשמה בלי תשלום ב-Grow.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "coupons".
  */
 export interface Coupon {
   id: number;
-  /**
-   * מנורמל לאותיות גדולות. ייחודי לכל קורס.
-   */
   code: string;
   course: number | Course;
   maxUses: number;
-  /**
-   * מתעדכן אוטומטית בזמן מימוש.
-   */
   uses?: number | null;
   active?: boolean | null;
   expiresAt?: string | null;
@@ -1210,53 +1153,28 @@ export interface CouponGuess {
   createdAt: string;
 }
 /**
- * מיילים שהפורטל שולח ללומדים. רק מייל במצב «מאושר» נשלח, ורק כשהשליחה מופעלת בשרת. כל לומד מקבל כל מייל פעם אחת לכל היותר.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-emails".
  */
 export interface CourseEmail {
   id: number;
   course: number | Course;
-  /**
-   * מזהה קבוע וייחודי בקורס, למשל day-1.
-   */
   key: string;
   title: string;
   status: 'draft' | 'approved' | 'paused';
   trigger: 'enrollment' | 'scheduled';
-  /**
-   * למייל מתוזמן. מי שנרשם אחרי המועד מקבל את המייל עד סוף חלון השליחה.
-   */
   sendAt?: string | null;
-  /**
-   * ריק: 12 שעות אחרי מועד השליחה. במייל הרשמה, ריק: ללא הגבלה.
-   */
   sendUntil?: string | null;
-  /**
-   * במייל הרשמה: הרשמות לפני המועד הזה לא יקבלו אותו.
-   */
   notBefore?: string | null;
   subject: string;
-  /**
-   * טקסט רגיל. שורה ריקה מפרידה פסקאות. שדות: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. סימון [[...]] מסמן פרט חסר וחוסם אישור.
-   */
   body: string;
   ctaLabel?: string | null;
-  /**
-   * למשל {{courseUrl}}.
-   */
   ctaUrl?: string | null;
-  /**
-   * המייל היומי מחכה להקלטת שיעור זה. השאירו ריק רק אם אינו רלוונטי – במצב זה המייל יוחזק.
-   */
   requiresLesson?: (number | null) | Lesson;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * רשומה אחת לכל לומד ומייל. «לא ידוע» פירושו שייתכן שהמייל נשלח (פסק זמן, ניתוק או שגיאת שרת אצל הספק). המערכת לא שולחת אותו שוב: בודקים ביומן של Brevo ומסמנים «נשלח» או «שליחה מחדש».
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-sends".
  */
@@ -1276,23 +1194,15 @@ export interface EmailSend {
   lastError?: string | null;
   idempotencyKey?: string | null;
   firstAttemptedAt?: string | null;
-  /**
-   * שליחה חוזרת שלא אושרה חייבת לצאת עד המועד הזה, כל עוד Brevo עוד מונע כפילות. אחרת היא חוזרת למצב «לא ידוע».
-   */
   dedupeUntil?: string | null;
   resolvedBy?: (number | null) | User;
   resolvedAt?: string | null;
-  /**
-   * מסומן מרגע שהמשלוח היה «לא ידוע», גם אם ניסיון חוזר נכשל אחר כך. שליחה מחדש אחרי חלון מניעת הכפילות דורשת אישור שלא נמסר.
-   */
   deliveryUncertain: boolean;
   resendConfirmedNotDelivered?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-test-sends".
  */
@@ -1301,9 +1211,6 @@ export interface EmailTestSend {
   courseEmail?: (number | null) | CourseEmail;
   admin?: (number | null) | User;
   recipient: string;
-  /**
-   * מצב השליחה השמור במסד הנתונים. אפשר לסנן לפי הערכים השמורים בלבד.
-   */
   status: 'pending' | 'sent' | 'failed' | 'unknown';
   displayStatus?: ('pending' | 'sent' | 'failed' | 'unknown' | 'unresolved') | null;
   providerMessageId?: string | null;
@@ -1311,16 +1218,11 @@ export interface EmailTestSend {
   createdAt: string;
 }
 /**
- * כתובת ברשימה לא תקבל מייל מהמערכת (מיילי קורס ודיוור). אין ייבוא אוטומטי מ-Smoove או מ-Brevo.
- *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-suppressions".
  */
 export interface EmailSuppression {
   id: number;
-  /**
-   * מנורמלת לאותיות קטנות. חסימה לפי כתובת, לכל הקורסים.
-   */
   email: string;
   reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
   note?: string | null;
