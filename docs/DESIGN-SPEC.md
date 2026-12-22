@@ -13,6 +13,12 @@ component silhouettes. Industrial-standard means precise alignment, legible
 rhythm, reliable interaction and maintainable implementation. It does not mean
 replacing the brand beyond the approved color shift.
 
+## System component store availability
+
+`SystemComponent` extends optional `ComponentSources`: `backup: {url, label?, note?}` or explicit `isUnique` / `uniqueNote`. The per-system registry keys metadata by the primary product URL, not list position or translated names. Future systems register data without product-specific JSX. Missing metadata stays silent; it never implies uniqueness. Credential-free HTTPS backup URLs are validated before rendering; a valid backup takes precedence over a contradictory unique flag.
+
+The sourcing row lives after specifications inside the existing card. It uses shared spacing, surface, line, text and link tokens, logical RTL properties, wrapping and a 44px link target. Its default label is `גיבוי (חנות אחרת)`; explicit unique products show `גיבוי: ייחודי` with the supplied note. Latin specifications use the existing bidi isolation. All system article and product anchors open with `target="_blank" rel="noopener noreferrer"`. Payload Admin is outside this contract. Verify RTL at 390px and 1280px in light/dark, keyboard focus, exact destinations/notes and no horizontal overflow with `ops/qa/system-detail.cjs`.
+
 ## Evidence and limits
 
 The signed-out staging audit covered `/`, `/articles`, `/articles/5008`, `/courses`

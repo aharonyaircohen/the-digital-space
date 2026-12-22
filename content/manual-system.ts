@@ -32,7 +32,14 @@ export function validManualArticle(value: unknown): true | string {
 }
 
 export type ManualBlock = ReturnType<typeof parseManual>[number]
-export type SystemComponent = {
+export type ComponentSources = {
+  backup?: {url: string; label?: string; note?: string}
+  isUnique?: boolean
+  uniqueNote?: string
+}
+export type SystemComponentSources = Record<string, ComponentSources>
+
+export type SystemComponent = ComponentSources & {
   id: string; source: string; name: string; href: string; description: string; specs: string[]; image?: string
 }
 
@@ -55,7 +62,7 @@ export function componentFromSource(source: string): SystemComponent | null {
   return {id: contentIdentity(source), source, name, href, description, specs}
 }
 
-export function systemViewModel(markdown: string) {
+export function systemViewModel(markdown: string, sources: SystemComponentSources = {}) {
   const blocks = parseManual(markdown)
   const fallback = {kind: 'generic' as const, blocks}
   // Recognize only the legacy sequence or the complete canonical hydrogen guide.
@@ -84,7 +91,11 @@ export function systemViewModel(markdown: string) {
     || assembly.blocks.length !== 1 || assembly.blocks[0].kind !== 'ordered'
     || note.blocks.length !== 1 || note.blocks[0].kind !== 'paragraph'
     || sections.some(section => !section.blocks.length)) return fallback
-  const components = parts.blocks[0].items.map(componentFromSource)
+  const components = parts.blocks[0].items.map(source => {
+    const component = componentFromSource(source)
+    if (!component) return null
+    return {...component, ...safeComponentSources(sources[component.href])}
+  })
   if (components.some(item => !item) || !components.length || !assembly.blocks[0].items.length) return fallback
   return {kind: 'structured' as const, blocks, sections, title: blocks[0].items[0], intro: blocks[1].items[0],
     prerequisite: {heading: prerequisite.heading, items: prerequisite.blocks[0].items},
@@ -103,4 +114,20 @@ export function safeComponentImage(value: unknown): string | undefined {
     if (url.protocol === 'https:' && !url.username && !url.password && !url.port) return value
   } catch { /* Invalid media uses the same decorative fallback. */ }
   return undefined
+}
+
+// Optional editorial metadata never changes the lossless Markdown spans. A missing
+// backup means unknown availability; uniqueness must be explicitly supplied.
+export function safeComponentSources(value: ComponentSources | undefined): ComponentSources {
+  if (!value) return {}
+  if (value.backup) {
+    try {
+      const url = new URL(value.backup.url)
+      if (url.protocol === 'https:' && !url.username && !url.password) {
+        return {backup: {...value.backup}}
+      }
+    } catch { /* Invalid optional links are omitted, never rendered. */ }
+    return {}
+  }
+  return value.isUnique === true ? {isUnique: true, uniqueNote: value.uniqueNote} : {}
 }

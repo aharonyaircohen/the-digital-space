@@ -17,7 +17,8 @@ const React = requireRepo('react')
 const {renderToString} = requireRepo('react-dom/server')
 const {buildSync} = requireRepo('esbuild')
 const read = file => fs.readFileSync(path.join(root,file),'utf8')
-const article = JSON.parse(read('content/manual-ro-vortex.json')).markdown
+const manualSource = JSON.parse(read('content/manual-ro-vortex.json'))
+const article = manualSource.markdown
 const generic = '# Future system\n\nOriginal introduction.\n\n## Unknown section\n\n1. First original step.\n2. [Original link](https://example.invalid/path?x=1&y=2)\n\nOriginal conclusion.'
 const shots = process.env.SYSTEM_DETAIL_SHOTS
 const remote = process.env.SYSTEM_DETAIL_BASE_URL
@@ -167,11 +168,41 @@ async function main(){
         assert.equal(await page.locator('.system-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),width>=900?2:1)
         const text=await page.locator('.system-detail').evaluate(el=>{
           const clone=el.cloneNode(true)
-          clone.querySelectorAll('[data-derived-summary],[data-derived-media],[data-component-callout],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
+          clone.querySelectorAll('[data-derived-summary],[data-derived-media],[data-component-callout],[data-component-sources],.system-type,[data-demo-disclaimer],[aria-hidden="true"],label,style').forEach(n=>n.remove())
           return clone.textContent
         })
         assert.equal(text,expectedText(article),'exact complete source prose once, excluding derived summary')
-        assert.deepEqual(await page.locator('.system-detail a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),[...article.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(m=>m[1]))
+        assert.deepEqual(await page.locator('.system-detail a:not([data-component-sources] a)').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),[...article.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(m=>m[1]))
+        // The real hydrated cards carry store data in every RTL/theme cell.
+        const sourceRows = page.locator('[data-component-sources]')
+        assert.equal(await sourceRows.count(),7)
+        const mainIds = ['1005009149590439','1005012750788367','1005008734356834','1005007129323527','1005009505684746','1005003985527386','1005013144629968']
+        const backupIds = ['1005012873385420','1005012751172333','1005005748983426',null,'1005012201988960','1005013761311915','1005011771576299']
+        for (let i=0;i<7;i++) {
+          const card = page.locator('.system-component').nth(i)
+          const mainUrl = `https://he.aliexpress.com/item/${mainIds[i]}.html`
+          assert.equal(await card.locator('h3 a').getAttribute('href'),mainUrl)
+          const row = card.locator('[data-component-sources]')
+          if (backupIds[i]) {
+            const link = row.locator('a')
+            assert.equal(await link.getAttribute('href'),`https://he.aliexpress.com/item/${backupIds[i]}.html`)
+            assert.equal((await link.textContent()).replace(/\s*↗/,''),'גיבוי (חנות אחרת)')
+            assert.equal(await row.locator('p').textContent(),manualSource.componentSources[mainUrl].backup.note)
+            await link.focus()
+            assert.equal(await link.evaluate(el=>el.matches(':focus-visible') && getComputedStyle(el).outlineStyle==='solid'),true)
+            const box = await link.boundingBox()
+            assert.ok(box.height>=44,'backup link touch target')
+          } else {
+            assert.equal(await row.locator('a').count(),0)
+            assert.equal(await row.locator('.system-unique').innerText(),'ייחודי')
+            assert.equal(await row.innerText(),'גיבוי: ייחודי (נמכר בחנות אחת ב-AliExpress)')
+          }
+        }
+        for (const link of await page.locator('.system-detail a').all()) {
+          assert.equal(await link.getAttribute('target'),'_blank')
+          assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
+        }
+        assert.equal(await page.locator('.system-detail').evaluate(el=>el.innerHTML.includes(['100500','6368997947'].join(''))),false)
         await geometry(page,width)
         assert.equal(await page.locator('img').evaluateAll(nodes=>nodes.some(n=>!n.complete||!n.naturalWidth)),false)
         const checks=page.locator('.system-check input')
@@ -188,11 +219,11 @@ async function main(){
         assert.ok(await page.evaluate(()=>Object.values(localStorage).includes('1')), 'choice persisted: '+JSON.stringify(await page.evaluate(()=>({...localStorage}))))
         await page.reload({waitUntil:'networkidle'});await page.waitForFunction(()=>document.querySelector('.system-check input').checked)
         await checks.first().uncheck()
-        for(const target of await page.locator('.system-check,.system-component h3 a').all()) {
+        for(const target of await page.locator('.system-check,.system-component h3 a,[data-component-sources] a').all()) {
           const box=await target.boundingBox(); assert.ok(box.width>=44&&box.height>=44,'44px component target')
         }
         assert.deepEqual(errors,[],'no console/hydration errors')
-        if(shots && [390,1280].includes(width)) {fs.mkdirSync(shots,{recursive:true});await callout.scrollIntoViewIfNeeded();const {bytes:detailBytes}=await captureMaskedScreenshot(page);fs.writeFileSync(path.join(shots,`component-callout-${width}-${theme}.png`),detailBytes);const {bytes}=await captureMaskedScreenshot(page,{fullPage:true});fs.writeFileSync(path.join(shots,`system-detail-${width}-${theme}.png`),bytes)}
+        if(shots && [390,1280].includes(width)) {fs.mkdirSync(shots,{recursive:true});await callout.scrollIntoViewIfNeeded();const {bytes:detailBytes}=await captureMaskedScreenshot(page);fs.writeFileSync(path.join(shots,`component-callout-${width}-${theme}.png`),detailBytes);await sourceRows.first().scrollIntoViewIfNeeded();const {bytes:backupBytes}=await captureMaskedScreenshot(page);fs.writeFileSync(path.join(shots,`component-backups-${width}-${theme}.png`),backupBytes);const {bytes}=await captureMaskedScreenshot(page,{fullPage:true});fs.writeFileSync(path.join(shots,`system-detail-${width}-${theme}.png`),bytes)}
         const contrastFailures=await page.locator('.system-detail').evaluate(article=>{
           const lum=value=>{const c=value.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return c[0]*.2126+c[1]*.7152+c[2]*.0722}
           const failures=[]
@@ -225,7 +256,7 @@ async function main(){
         if(mode==='broken-image'){assert.equal(await page.locator('.system-media img').count(),0);assert.equal(await page.locator('.system-media svg').count(),7);assert.equal(await page.locator('.system-media svg').first().getAttribute('data-component-icon'),'vessel')}
         if(mode.includes('storage')){const box=page.locator('.system-check input').first();assert.equal(await box.isChecked(),false);await box.check();assert.equal(await box.isChecked(),true)}
         if(mode==='generic'){assert.equal(await page.locator('[data-component-callout]').count(),0);assert.equal(await page.locator('.system-generic').textContent(),expectedText(generic));assert.equal(await page.locator('.system-component').count(),0)}
-        if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),12)}
+        if(mode==='no-js'){assert.equal(await page.locator('.system-component').count(),7);assert.equal(await page.locator('.system-detail a').count(),18)}
         await geometry(page,390);assert.deepEqual(errors,[])
         results.cells.push({mode,passed:true});await context.close()
       }
