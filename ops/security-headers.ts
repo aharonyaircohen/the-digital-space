@@ -22,6 +22,10 @@ export function securityHeaders(env = process.env): SecurityHeader[] {
 export function securityHeaderConfig(env = process.env) {
   return {
     poweredByHeader: false,
-    headers: async () => [{source: '/:path*', headers: securityHeaders(env)}],
+    headers: async () => [
+      {source: '/:path*', headers: securityHeaders(env)},
+      // Next applies config headers over route responses; the later action rule must win.
+      {source: '/waitlist/opt-out', headers: [{key: 'Referrer-Policy', value: 'no-referrer'}]},
+    ],
   }
 }
