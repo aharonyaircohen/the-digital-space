@@ -221,6 +221,14 @@
     ],
     [
       "name",
+      "courseReconciliation"
+    ],
+    [
+      "type",
+      "ui"
+    ],
+    [
+      "name",
       "courseWaitlist"
     ],
     [
