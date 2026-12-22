@@ -557,3 +557,16 @@ The VPS entry `/srv/ops/qa/tds-pwa.cjs` requires both a loopback `PWA_BASE_URL`
 and `PUBLIC_SOCIAL_FIXTURES` from that runner, so authenticated coverage cannot
 silently skip. The staging browser matrix permits the worker and checks empty
 content caches plus offline denial after gate-session expiry.
+
+## Systems domain card photo
+
+The homepage Systems card reuses `manualDemoPhoto` from the demo detail page: the
+real supplied v3 JPEG and its existing alt text. The public homepage projection
+applies it to saved CMS entries and removes the previous stock-image credit.
+Use the shared card frame (8:5 mobile, 5:4 desktop), radius, lazy loading, spacing and theme surfaces;
+render this equipment photo full-bleed with `object-fit:cover` and `object-position:center`,
+with zero sidebars, natural colors (`filter:none`) and no hover zoom (`transform:none`).
+Intrinsic 1024×1024 dimensions and the reserved frame keep image and frame bounds
+identical for stable frames with no layout shift.
+Sibling imagery and all approved public copy remain owned by their existing sources.
+Verify `ops/qa/systems-card-photo.browser.test.cjs` at 390×844 and 1280×900 in light/dark.
