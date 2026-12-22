@@ -323,7 +323,7 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
     </Box>
   }
 
-  return <Box sx={{
+  return <Box data-lesson-player sx={{
     display: 'grid', gap: { xs: 2, md: 3 }, alignItems: 'start',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 2.25fr)' },
     // Mobile discovery precedes optional resume content; desktop retains its two-column outline.
@@ -336,10 +336,10 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
         onOpen={() => { restoreLesson.current = false; setLessonsOpen(true) }}
         position={courseLessons.findIndex(item => item.id === selected.id) + 1 || number} total={courseLessons.length} />
     </Box>
-    {continueTarget && <Box sx={{ gridArea: 'continue', minWidth: 0 }}>
+    {continueTarget && <Box data-continue-lesson sx={{ gridArea: 'continue', minWidth: 0 }}>
       <ContinueCard target={continueTarget} onOpen={lesson => choose(lesson)} reduceMotion={reduceMotion} />
     </Box>}
-    <Box component="section" sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
+    <Box component="section" data-lesson-pane sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{
           fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500,
@@ -437,15 +437,9 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
         }} />
     </Box>
 
-    <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}
+    <Box component="section" data-lesson-sidebar aria-labelledby={`${uid}-lessons-desktop`}
       sx={{ gridArea: 'lessons', display: { xs: 'none', md: 'block' }, minWidth: 0,
-        // Course 4 desktop outline scrolls independently beneath the shared header.
-        ...(courseId === 4 ? { '@media (min-width: 1280px)': {
-          position: 'sticky', top: 'calc(var(--site-header-height) + var(--s-4))',
-          maxHeight: 'calc(100dvh - var(--site-header-height) - 2 * var(--s-4))',
-          overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable',
-          scrollPaddingBlock: 'var(--s-2)', p: 'var(--s-1)',
-        } } : {}),
+
       }}>
       <Typography id={`${uid}-lessons-desktop`} component="h2" variant="h6" sx={{ mb: 1, fontWeight: 700 }}>שיעורי הווידאו</Typography>
       {lessonList(false)}

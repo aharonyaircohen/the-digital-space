@@ -451,20 +451,20 @@ acceptance separately requires its normal preview gate and verified approved tes
 learner identity; record actual deployed SHA, lesson mapping, masked screenshots
 and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.
 
-### Course4 desktop outline persistence
+### Desktop lesson workspace
 
-At >=1280px only, Course4 retains the existing shared sticky header and pins its
-right-hand lesson outline below it with `position:sticky`. `--site-header-height`
-is the shared 77px outer-header role (76px row plus 1px border), separate from
-legacy `--header-h`. Outline top adds `--s-4`; maximum height subtracts that
-header plus two `--s-4` gaps from `100dvh`. Native vertical scrolling, contained
-overscroll, a stable scrollbar gutter and focus padding keep tall outlines fully
-reachable. The lesson column stays in normal document flow; media, text and
-navigation scroll together independently of the outline. At390px and the
-existing tablet breakpoints, preserve the current grid/drawer behavior. Existing
-theme surfaces, RTL order and navigation/progress owners remain unchanged.
-The lesson-UX browser runner proves top/scrolled geometry and keyboard/wheel
-reachability at390/1280 light/dark; fixtures supplement live staging acceptance.
+At >=1024px, the opt-in `PortalFrame variant="lesson-workspace"` constrains
+only a mounted playable `VideoCourse`. Shared SiteChrome uses viewport grid rows
+for actual header, breadcrumbs, frame and footer heights, without viewport offsets.
+The course title stays anchored; optional surveys/tools occupy a bounded native
+scroll area and remain reachable. The remaining height belongs to the course grid;
+a continue card consumes its own auto row. Lesson media, body, progress and bottom
+navigation scroll in one native pane, independently of the RTL sidebar's native
+scrollport. Both panes retain focus padding and contained overscroll. Empty and
+written-only courses stay in natural flow. No Admin or global body overflow rules.
+Below1024px preserve the existing grid (MUI md=900), drawer, controls and copy
+exactly. PR #377's top mobile lessons discovery bar and RTL drawer contract are preserved on <1024px.
+Production-component fixture tests supplement, but do not replace, staging acceptance.
 
 ## Course waitlist extension
 

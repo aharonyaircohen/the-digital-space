@@ -96,16 +96,18 @@ async function CourseContent({
   const resumeVideoId = continueTarget?.lesson.id
     ?? (videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined)
   const placements = await readPlacements(session.payload.db.pool, session.user.id, course.id)
-  return <PortalFrame signedIn wide={course.format === 'video'} courseLabel={course.title}>
+  return <PortalFrame signedIn variant={course.format === 'video' ? 'lesson-workspace' : undefined} wide={course.format === 'video'} courseLabel={course.title}>
     {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" id={`course-heading-${course.id}`} tabIndex={-1} variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}
-    {isTestUser && <TestUserTools courseId={course.id} />}
-    {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
-    <PlacementSurveys surveys={placements} />
-    {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
-    {comparison && <SurveyComparisonSection comparison={comparison} />}
+    <Box data-course-extras sx={{display: 'contents'}}>
+      {isTestUser && <TestUserTools courseId={course.id} />}
+      {comparison && <Box sx={{mb: 2}}><Link href="#survey-comparison" sx={{minHeight: 44, display: 'inline-flex', alignItems: 'center'}}>{SURVEY_COMPARISON_COPY.coursePageLink}</Link></Box>}
+      <PlacementSurveys surveys={placements} />
+      {survey?.showAfter && <CourseSurvey courseId={course.id} stage="after" questions={survey.afterQuestions} version={survey.versions.after} envelope={survey.envelopes.after} />}
+      {comparison && <SurveyComparisonSection comparison={comparison} />}
+    </Box>
     {course.format === 'video' ? (
       <>
         <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
