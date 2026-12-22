@@ -10,6 +10,7 @@ import * as seo from '../site/seo.ts'
 import approvedCopy from './home-about-expected.cjs'
 import {approvedHomePage, buildSiteHome, homeCatalogEntries, homeHeroForViewer} from '../site/home.ts'
 import {homeSeed, catalogSeed, catalogMetadataSeed} from '../site/seed.ts'
+import {approvedSitePage} from '../site/page-copy.ts'
 import {breadcrumbParent} from '../app/(learner)/_components/breadcrumb-parent.ts'
 
 const expected = approvedCopy()
@@ -78,7 +79,7 @@ test('real public page loader projects old Home records, leaves other routes alo
   const data = compile('site/data.ts', {
     react: {cache: fn => fn}, 'next/server': {connection: async () => {}},
     payload: {getPayload: async () => ({find: async query => {queries.push(query); return {docs: page ? [page] : []}}})},
-    '@payload-config': {default: {}}, './home': {approvedHomePage, homeContentPath: '/home'},
+    '@payload-config': {default: {}}, './home': {homeContentPath: '/home'}, './page-copy': {approvedSitePage},
     '../cms/public-routes': {}, './articles': {}, './catalog': {},
   })
   for (const path of ['/', '/home']) {
@@ -90,7 +91,8 @@ test('real public page loader projects old Home records, leaves other routes alo
     assert.equal(queries.at(-1).draft, false)
   }
   assert.deepEqual(page, before)
-  assert.equal(await data.loadSitePage('/water'), page)
+  assert.equal((await data.loadSitePage('/water')).sections[0].title, approvedSitePage('/water', page).sections[0].title)
+  assert.equal(await data.loadSitePage('/unrelated'), page)
   page = null
   assert.equal(await data.loadSitePage('/'), null)
 })
@@ -109,10 +111,9 @@ test('actual About route renders every approved paragraph, list item and a clean
     assert.equal(doc.querySelector('main').id, 'learner-main')
     assert.equal(doc.querySelectorAll('h1').length, 1)
     assert.equal(doc.querySelector('h1').textContent, expected.about.title)
-    assert.deepEqual([...doc.querySelectorAll('p')].map(node => node.textContent), [expected.about.subtitle,
-      ...expected.about.paragraphs, expected.about.intro, expected.about.disclaimer, expected.about.closing])
+    assert.deepEqual([...doc.querySelectorAll('p')].map(node => node.textContent), [...expected.about.paragraphs, expected.about.intro, expected.about.disclaimer, expected.about.closing])
     assert.deepEqual([...doc.querySelectorAll('li')].map(node => node.textContent), expected.about.areas)
-    assert.ok(doc.body.textContent.includes('איך אנחנו נושמים וכמה אנחנו רוויים'))
+    assert.ok(doc.body.textContent.includes(expected.about.paragraphs[0]))
     const contact = doc.querySelector('a')
     assert.equal(contact.getAttribute('href'), 'mailto:' + expected.about.email)
     assert.equal(contact.textContent, expected.about.email)

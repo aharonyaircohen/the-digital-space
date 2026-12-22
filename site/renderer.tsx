@@ -9,7 +9,7 @@ import {homeArticleEntry} from './home-article-image'
 import {CatalogAction} from './catalog-action'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
-import {courseOverviewPath, homeCatalogEntries, homeHeroForViewer} from './home'
+import {courseOverviewPath, homeHeroForViewer} from './home'
 import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
@@ -125,7 +125,7 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
-  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries() : []
+  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(path) : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const uniqueImage = uniqueHomeImages()
   return <><div className="site-content">
@@ -133,7 +133,7 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
       {page.sections.map((source, i) => {
         const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? homeCatalogEntries(catalog).map(uniqueImage) : catalog} first={i === 0}/>
+          return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
           ? articles.map(homeArticleEntry)

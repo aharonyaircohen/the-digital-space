@@ -3,7 +3,8 @@ import {cache} from 'react'
 import {connection} from 'next/server'
 import {getPayload} from 'payload'
 import config from '@payload-config'
-import {approvedHomePage, homeContentPath} from './home'
+import {homeContentPath} from './home'
+import {approvedSitePage} from './page-copy'
 import {readArticles} from './articles'
 import {readCatalogEntries} from './catalog'
 
@@ -16,7 +17,7 @@ export const loadSitePage = cache(async (path: string) => {
   const result = await payload.find({collection: 'site-pages', overrideAccess: false, draft: false,
     depth: 0, limit: 1, where: {path: {equals: path === '/' ? homeContentPath : path}}})
   const page = result.docs[0] ?? null
-  return page && (path === '/' || path === homeContentPath) ? approvedHomePage(page) : page
+  return page ? approvedSitePage(path, page) : page
 })
 export const loadSiteMenu = cache(async (key: string) => {
   const payload = await sitePayload()
@@ -27,9 +28,9 @@ export const loadSiteMenu = cache(async (key: string) => {
   const visible = await Promise.all(menu.links.map(link => publicPathIsVisible(payload, link.href)))
   return {...menu, links: menu.links.filter((_, index) => visible[index])}
 })
-export async function loadCatalogEntries() {
+export async function loadCatalogEntries(path?: string) {
   const payload = await sitePayload()
-  return readCatalogEntries(payload)
+  return readCatalogEntries(payload, path === '/' ? 'home' : 'courses')
 }
 
 export async function loadSiteSystems() {

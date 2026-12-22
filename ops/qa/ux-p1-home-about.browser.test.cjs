@@ -22,9 +22,9 @@ test('approved Home and About render and navigate at 390/1280 in light/dark', {t
     bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent',
     alias: {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')},
     plugins: [{name: 'owned-public-reads', setup(build) {
-      build.onLoad({filter: /site\/data\.ts$/}, () => ({contents: `import {homeSeed,catalogSeed,catalogMetadataSeed} from './seed';import {buildSiteHome,approvedHomePage} from './home';
+      build.onLoad({filter: /site\/data\.ts$/}, () => ({contents: `import {homeSeed,catalogSeed,catalogMetadataSeed} from './seed';import {buildSiteHome,approvedHomePage,homeCatalogEntries} from './home';
         export const loadSitePage=async()=>approvedHomePage(buildSiteHome(homeSeed,catalogSeed));
-        export const loadCatalogEntries=async()=>catalogMetadataSeed.map(c=>({title:c.title,body:c.description,href:c.href,image:c.image,imageAlt:c.imageAlt,imageCredit:c.imageCredit,formatLabel:c.formatLabel,status:c.display==='open'?'open':'upcoming',statusLabel:c.statusLabel,linkLabel:c.buttonLabel}));
+        export const loadCatalogEntries=async(path)=>homeCatalogEntries(catalogMetadataSeed.map(c=>({title:c.title,body:c.description,href:c.href,image:c.image,imageAlt:c.imageAlt,imageCredit:c.imageCredit,formatLabel:c.formatLabel,status:c.display==='open'?'open':'upcoming',statusLabel:c.statusLabel,linkLabel:c.buttonLabel})));
         export const loadLatestArticles=async()=>[];`, loader: 'ts'}))
       build.onLoad({filter: /learner-data\.ts$/}, () => ({contents: 'export const readLearnerAuth=async()=>({user:null});', loader: 'js'}))
       build.onLoad({filter: /site\/motion\.tsx$/}, () => ({contents: 'export const SiteMotion=()=>null;', loader: 'js'}))
