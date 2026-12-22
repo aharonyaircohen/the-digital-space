@@ -76,7 +76,7 @@ test('every public checkout CTA and price stays inside an open-only branch', () 
   assert.equal(landingPriceLabel, '520 ₪')
   assert.equal(page.split(unit).length - 1, 2, 'both OPEN CTAs keep the original markup')
   assert.equal(page.split('/courses/masa-banishima/consent').length - 1, 2)
-  assert.equal((page.match(/\{registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
+  assert.equal((page.match(/registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
   assert.match(page, /registrationOpen \? \(\s*<>\s*<span className="badge"><span className="pin"><\/span> ההרשמה פתוחה<\/span>/)
   assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\}\s*<\/>\s*\) : \(/)
 })
@@ -235,6 +235,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   const load = async (path, replacements) => {
     let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
+    source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

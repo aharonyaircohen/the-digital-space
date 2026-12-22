@@ -8,6 +8,7 @@ import {renderToStaticMarkup} from 'react-dom/server'
 import {createElement} from 'react'
 import {journeySeedCopy, validJourneyCopy} from '../site/journey.ts'
 import {forbiddenWords} from '../site/validation.ts'
+import {waitlistCopy} from '../waitlist/copy.ts'
 import * as landingSite from '../landing/site.ts'
 import {SiteJourneys} from '../site/collections.ts'
 
@@ -20,7 +21,7 @@ export function journeyComponent(source, flags, name) {
   const load = path => path.includes('landing/site') ? {...landingSite,
     courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
     isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
-    : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : require(path)
+    : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : require(path)
   new Function('require', 'module', 'exports', output)(load, evaluated, evaluated.exports)
   return evaluated.exports[name]
 }
@@ -90,4 +91,35 @@ test('signup notes use the current CMS values rather than copied seed strings', 
   const copy = {...journeySeedCopy, faqUnannouncedDate: ' Editorial date. ', faqUnannouncedConsent: 'Editorial signup steps.'}
   const html = renderToStaticMarkup(createElement(journeyComponent(body, {dates:false,intro:false,open:true,screening:false}, 'JourneyBody'), {copy}))
   assert.equal(html.split(' Editorial date. Editorial signup steps.').length - 1, 3)
+})
+
+
+test('interest actions use the resolver destination independently of checkout activation', () => {
+  const Component = journeyComponent(body, {dates:false,intro:false,open:true,screening:false}, 'JourneyBody')
+  for (const cta of ['/courses/masa-banishima/waitlist', '/courses/masa-banishima/interest']) {
+    const html = renderToStaticMarkup(createElement(Component, {copy:journeySeedCopy, checkoutActive:false, offering:{state:'interest',cta}}))
+    assert.equal(html.split(`href="${cta}"`).length - 1, 2)
+    assert.equal(html.split(waitlistCopy.cta).length - 1, 2)
+    for (const id of ['hero-waitlist-note','details-waitlist-note']) {
+      assert.ok(html.includes(`aria-describedby="${id}"`))
+      assert.ok(html.includes(`id="${id}">${waitlistCopy.purpose}</p>`))
+    }
+    for (const text of [journeySeedCopy.detailsClosedBadge,journeySeedCopy.detailsClosedBody,journeySeedCopy.faqClosedAnswer]) assert.ok(!html.includes(text))
+    assert.ok(!html.includes('save-spot-with-price'))
+    assert.ok(!html.includes('cta-price'))
+  }
+  for (const cta of [undefined, '', 'https://example.com', '//example.com', '/courses/evil\\path']) {
+    const html = renderToStaticMarkup(createElement(Component, {copy:journeySeedCopy, offering:{state:'interest',cta}}))
+    assert.ok(!html.includes('aria-describedby="hero-waitlist-note"'))
+    assert.ok(!html.includes('aria-describedby="details-waitlist-note"'))
+  }
+  for (const screeningRequired of [false,true]) {
+    const html = renderToStaticMarkup(createElement(Component, {copy:journeySeedCopy, offering:{state:'open',screeningRequired}}))
+    assert.equal(html.split(`href="/courses/masa-banishima/${screeningRequired ? 'screening' : 'consent'}"`).length - 1, 2)
+  }
+  for (const offering of [{state:'closed'}, {state:'open'}]) {
+    const html = renderToStaticMarkup(createElement(Component, {copy:journeySeedCopy, checkoutActive:false,offering}))
+    assert.ok(!html.includes('save-spot-with-price'))
+    assert.ok(html.includes(journeySeedCopy.detailsClosedBadge))
+  }
 })
