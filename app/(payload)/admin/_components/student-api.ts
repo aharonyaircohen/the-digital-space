@@ -8,7 +8,7 @@ export async function studentRequest<T>(params?: URLSearchParams, body?: unknown
     }),
   })
   const result = await response.json()
-  if (!response.ok) throw new Error(result?.errors?.[0]?.message ?? 'הפעולה לא הושלמה.')
+  if (!response.ok) throw new Error(result?.errors?.[0]?.message ?? 'Could not complete the action.')
   return result
 }
 

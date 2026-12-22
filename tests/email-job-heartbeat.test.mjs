@@ -73,30 +73,30 @@ test('a skewed Node clock cannot make a finished run look fresh or stale: stalen
   }
 })
 
-test('email job banner shows the required Hebrew phrase when stale, failed or missing and hides when fresh', () => {
+test('email job banner shows the English status when stale, failed or missing and hides when fresh', () => {
   const format = () => '01.12.2026, 12:00'
-  assert.equal(emailJobStalePrefix, 'משימת המיילים לא רצה מאז')
+  assert.equal(emailJobStalePrefix, 'Email job has not run since')
   assert.equal(emailJobBannerVisible({lastRun: null}), true)
   assert.equal(emailJobBannerVisible({lastRun: freshRun()}), false)
   assert.equal(emailJobBannerVisible({lastRun: freshRun({stale: true})}), true)
   assert.equal(emailJobBannerVisible({lastRun: freshRun({status: 'failed', stale: true})}), true)
 
-  assert.match(emailJobBannerText({lastRun: null}), /^משימת המיילים לא רצה מאז/)
-  assert.match(emailJobBannerText({lastRun: null}), /אין ריצה רשומה/)
-  assert.equal(emailJobBannerText({lastRun: freshRun({stale: true})}, format), 'משימת המיילים לא רצה מאז 01.12.2026, 12:00')
-  assert.match(emailJobBannerText({lastRun: freshRun({status: 'failed', stale: true})}, format), /^משימת המיילים לא רצה מאז 01\.12\.2026, 12:00/)
-  assert.match(emailJobBannerText({lastRun: freshRun({status: 'failed', stale: true})}, format), /הריצה האחרונה נכשלה/)
+  assert.equal(emailJobBannerText({lastRun: null}), 'No runs recorded')
+  assert.match(emailJobBannerText({lastRun: null}), /No runs recorded/)
+  assert.equal(emailJobBannerText({lastRun: freshRun({stale: true})}, format), 'Email job has not run since 01.12.2026, 12:00')
+  assert.match(emailJobBannerText({lastRun: freshRun({status: 'failed', stale: true})}, format), /^Email job has not run since 01\.12\.2026, 12:00/)
+  assert.match(emailJobBannerText({lastRun: freshRun({status: 'failed', stale: true})}, format), /Last run failed/)
 })
 
-test('a failed heartbeat request keeps a red RTL alert instead of hiding the warning', () => {
+test('a failed heartbeat request keeps a red LTR alert instead of hiding the warning', () => {
   const failed = {lastRun: null, requestFailed: true}
   assert.equal(emailJobBannerVisible(failed), true)
   assert.equal(emailJobBannerVisible({lastRun: freshRun(), requestFailed: true}), true,
     'an unreachable endpoint must not hide the warning')
-  assert.equal(emailJobCheckFailedText, 'משימת המיילים לא רצה מאז לא ניתן לבדוק את מצב המשימה')
+  assert.equal(emailJobCheckFailedText, 'Email job status is unavailable')
   assert.equal(emailJobBannerText(failed), emailJobCheckFailedText)
-  assert.match(emailJobBannerText(failed), /^משימת המיילים לא רצה מאז/)
-  assert.match(emailJobBannerText(failed), /לא ניתן לבדוק את מצב המשימה/)
+  assert.equal(emailJobBannerText(failed), 'Email job status is unavailable')
+  assert.match(emailJobBannerText(failed), /Email job status is unavailable/)
 })
 
 test('the banner re-checks the server-computed status every 60 seconds until it is cleared', t => {
@@ -313,8 +313,8 @@ test('a failed live email run records dryRun=false, its partial counters and one
 
 test('the heartbeat endpoint requires an enabled admin before it touches the database', async () => {
   assert.throws(() => requireEmailJobHeartbeatAdmin(null), APIError)
-  assert.throws(() => requireEmailJobHeartbeatAdmin({role: 'learner'}), /אין הרשאה לפעולה זו/)
-  assert.throws(() => requireEmailJobHeartbeatAdmin({role: 'admin', disabled: true}), /אין הרשאה לפעולה זו/)
+  assert.throws(() => requireEmailJobHeartbeatAdmin({role: 'learner'}), /You do not have permission to perform this action/)
+  assert.throws(() => requireEmailJobHeartbeatAdmin({role: 'admin', disabled: true}), /You do not have permission to perform this action/)
   assert.doesNotThrow(() => requireEmailJobHeartbeatAdmin({role: 'admin', disabled: false}))
 
   const handler = emailJobHeartbeatEndpoints.find(endpoint => endpoint.path === '/email-job-heartbeat').handler

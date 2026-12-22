@@ -76,8 +76,8 @@ with sync_playwright() as p:
 
     admin_page = admin.new_page()
     admin_page.goto(base + f"/admin/collections/courses/{course_id}", wait_until="domcontentloaded")
-    expect(admin_page.get_by_text("שינוי השאלות נעול לאחר קבלת תשובות.")).to_be_visible()
-    expect(admin_page.get_by_role("heading", name="תוצאות סקר הקורס")).to_be_visible()
+    expect(admin_page.get_by_text("Questions cannot be changed after responses are received.")).to_be_visible()
+    expect(admin_page.get_by_role("heading", name="Course survey results")).to_be_visible()
 
     optional_id, _ = create_course(False)
     page.goto(base + f"/learn/{optional_id}", wait_until="domcontentloaded")

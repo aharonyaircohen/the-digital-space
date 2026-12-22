@@ -146,21 +146,21 @@ try {
   const onlyRow = byEmail.get(only)
   assert.equal(onlyRow?.name, 'נועה רק-הסכמה')
   assert.equal(onlyRow?.phone, '0501111111')
-  assert.equal(onlyRow?.marketingOptIn, 'לא')
+  assert.equal(onlyRow?.marketingOptIn, 'No')
 
   const yesRow = byEmail.get(marketingYes)
-  assert.ok(yesRow?.marketingOptIn.startsWith('כן, '))
+  assert.ok(yesRow?.marketingOptIn.startsWith('Yes, '))
   assert.equal(yesRow?.marketingOptIn.includes(marketingYes), true)
 
   const unsubRow = byEmail.get(marketingUnsub)
-  assert.equal(unsubRow?.marketingOptIn, 'לא', 'unsubscribe wins even after a ticked consent')
+  assert.equal(unsubRow?.marketingOptIn, 'No', 'unsubscribe wins even after a ticked consent')
 
   const newest = byEmail.get(newestName)
   assert.equal(newest?.name, 'שם עדכני')
   assert.equal(rows.filter(row => row.course === primary.title && row.email.trim().toLowerCase() === newestName).length, 1)
 
   const csv = await buildUnpaidConsentsCsv(db)
-  assert.match(csv, /"שם","אימייל","טלפון","מועד הסכמה","קורס","הסכמה לדיוור"/)
+  assert.match(csv, /"Name","Email","Phone","Consent date","Course","Marketing consent"/)
   assert.equal(csv.includes('נועה רק-הסכמה'), true)
   assert.equal(csv.includes(only), true)
   assert.equal(csv.includes(growPaid), false)

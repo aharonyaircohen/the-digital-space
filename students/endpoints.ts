@@ -1,3 +1,4 @@
+import {studentsAdminMessage} from './admin-copy.ts'
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { csvByteLimit, csvFields, encodeStudentCsv, studentCsvRows, type CsvMapping } from './csv'
 import { createEnrollStudent, StudentInputError, validCourseId, type StudentInput } from './enroll'
@@ -8,15 +9,15 @@ import { inTransaction } from '../database/transaction'
 const route = '/students'
 const privateHeaders = {'Cache-Control': 'no-store'}
 const json = (body: unknown) => Response.json(body, {headers: privateHeaders})
-const bad = (message: string) => new APIError(message, 400, null, true)
+const bad = (message: string) => new APIError(studentsAdminMessage(message), 400, null, true)
 
 function requireAdmin(req: PayloadRequest) {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
 }
 
 function id(value: unknown) {
   const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,10}$/.test(value) ? Number(value) : 0
-  if (!validCourseId(n)) throw bad('מזהה לא תקין.')
+  if (!validCourseId(n)) throw bad('Invalid ID.')
   return n
 }
 
@@ -46,9 +47,9 @@ const get: Endpoint['handler'] = async req => {
   }
   if (view === 'enrollments') {
     const kind = params.get('kind')
-    if (kind !== 'course' && kind !== 'learner') throw bad('סוג רשומה לא תקין.')
+    if (kind !== 'course' && kind !== 'learner') throw bad('Invalid record type.')
     const page = Number(params.get('page') || 1)
-    if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('עמוד אינו תקין.')
+    if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('Invalid page.')
     const {rows} = await db.query(kind === 'course'
       ? `SELECT e.user_id AS id, concat_ws(' · ',u.name,u.email) AS label FROM enrollments e
           JOIN users u ON u.id=e.user_id AND u.role='learner' WHERE e.revoked_at IS NULL AND e.course_id=$1 ORDER BY u.name,u.id LIMIT 51 OFFSET $2`
@@ -58,9 +59,9 @@ const get: Endpoint['handler'] = async req => {
   }
   const course = params.has('course') ? id(params.get('course')) : null
   const consent = params.get('consent')
-  if (consent && !['true', 'false'].includes(consent)) throw bad('מסנן ההסכמה אינו תקין.')
+  if (consent && !['true', 'false'].includes(consent)) throw bad('Invalid marketing consent filter.')
   const page = Number(params.get('page') || 1)
-  if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('עמוד אינו תקין.')
+  if (!Number.isInteger(page) || page < 1 || page > 100000) throw bad('Invalid page.')
   const {rows} = await db.query(`SELECT u.id, u.name, u.email,
     (SELECT count(*)::int FROM enrollments e WHERE e.revoked_at IS NULL AND e.user_id=u.id) AS "courseCount",
     u.google_subject IS NOT NULL AS "googleBound", u.disabled, coalesce(u.marketing_consent,false) AS "marketingConsent", u.created_at AS "createdAt"
@@ -69,13 +70,13 @@ const get: Endpoint['handler'] = async req => {
       AND ($3::boolean IS NULL OR coalesce(u.marketing_consent,false)=$3)
     ORDER BY u.created_at DESC,u.id DESC LIMIT $4 OFFSET $5`,
   [search, course, consent ? consent === 'true' : null, view === 'export' ? null : 51, view === 'export' ? 0 : (page - 1) * 50])
-  if (view === 'export') return download('students.csv', ['שם', 'אימייל', 'מספר קורסים', 'Google מקושר', 'מושבת', 'הסכמה לדיוור', 'תאריך יצירה'],
+  if (view === 'export') return download('students.csv', ['Name', 'Email', 'Course count', 'Google linked', 'Disabled', 'Marketing consent', 'Created at'],
     rows.map(row => [row.name, row.email, row.courseCount, row.googleBound, row.disabled, row.marketingConsent, row.createdAt.toISOString()]))
   return json({rows: rows.slice(0, 50), more: rows.length > 50})
 }
 
 async function readBody(req: PayloadRequest) {
-  if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw bad('נדרש גוף JSON.')
+  if (!req.headers.get('content-type')?.startsWith('application/json') || !req.body) throw bad('A JSON body is required.')
   const reader = req.body.getReader()
   const chunks: Uint8Array[] = []
   let bytes = 0
@@ -85,7 +86,7 @@ async function readBody(req: PayloadRequest) {
     bytes += chunk.value.byteLength
     if (bytes > csvByteLimit * 2 + 4096) {
       await reader.cancel()
-      throw new APIError('הקובץ גדול מדי.', 413, null, true)
+      throw new APIError('The file is too large.', 413, null, true)
     }
     chunks.push(chunk.value)
   }
@@ -94,14 +95,14 @@ async function readBody(req: PayloadRequest) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid body')
     return data
   } catch {
-    throw bad('יש להשתמש ב-JSON ובקובץ CSV בקידוד UTF-8.')
+    throw bad('Use JSON and a UTF-8 CSV file.')
   }
 }
 
 const post: Endpoint['handler'] = async req => {
   requireAdmin(req)
   const origin = req.payload.config.serverURL || new URL(req.url!).origin
-  if (req.headers.get('origin') !== origin) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  if (req.headers.get('origin') !== origin) throw new APIError('You do not have permission to perform this action.', 403, null, true)
   const data = await readBody(req)
   const pool = req.payload.db.pool
   try {
@@ -110,17 +111,17 @@ const post: Endpoint['handler'] = async req => {
       const course = id(data.courseId)
       await inTransaction(pool, async db => {
         const exists = await db.query("SELECT 1 FROM users WHERE id=$1 AND role='learner' FOR UPDATE", [learner])
-        if (!exists.rowCount) throw bad('לומד לא נמצא.')
+        if (!exists.rowCount) throw bad('Learner not found.')
         const repository = studentRepository(db, true)
-        if (!(await repository.findCourseIds([course])).length) throw bad('קורס לא נמצא.')
+        if (!(await repository.findCourseIds([course])).length) throw bad('Course not found.')
         if (data.action === 'enroll') await repository.addEnrollments(learner, [course])
         else await db.query("UPDATE enrollments SET revoked_at=now(),revoked_reason='manual',updated_at=now() WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL", [learner, course])
       })
       return json({ok: true})
     }
-    if (typeof data.csv !== 'string' || Buffer.byteLength(data.csv) > csvByteLimit) throw bad('נדרש קובץ CSV בנפח של עד 2MB.')
+    if (typeof data.csv !== 'string' || Buffer.byteLength(data.csv) > csvByteLimit) throw bad('Provide a CSV file of up to 2 MB.')
     if (data.action === 'columns') return json(inspectSmoove(data.csv))
-    if (data.action !== 'preview' && data.action !== 'confirm') throw bad('פעולה לא מוכרת.')
+    if (data.action !== 'preview' && data.action !== 'confirm') throw bad('Unknown action.')
     const {rows: known} = await pool.query('SELECT id,slug FROM courses')
     const courseMap = new Map<string, number>()
     for (const course of known) {
@@ -135,18 +136,18 @@ const post: Endpoint['handler'] = async req => {
     const valid: {row: number; input: StudentInput}[] = []
     const matched = new Set<number>()
     for (const row of parsed) {
-      if ('error' in row) { results.push(row); continue }
+      if ('error' in row) { results.push({...row, error: studentsAdminMessage(row.error)}); continue }
       try {
         const result = await previewStudent(row.input, {preview: true, coursesVerified: true})
         if (result.studentId !== null && matched.has(result.studentId)) {
-          throw new StudentInputError('יותר משורה אחת משויכת לאותו חשבון.')
+          throw new StudentInputError('More than one row matches the same account.')
         }
         if (result.studentId !== null) matched.add(result.studentId)
         valid.push(row)
-        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length, warning: [row.warning, result.warning].filter(Boolean).join(' ') || undefined})
+        results.push({row: row.row, email: row.input.email, action: result.action, enroll: result.addedCourseIds.length, warning: [row.warning, result.warning].filter((value): value is string => Boolean(value)).map(studentsAdminMessage).join(' ') || undefined})
       } catch (error) {
         if (!(error instanceof StudentInputError)) throw error
-        results.push({row: row.row, error: error.message})
+        results.push({row: row.row, error: studentsAdminMessage(error.message)})
       }
     }
     const errors = results.filter(row => 'error' in row).length
@@ -160,7 +161,7 @@ const post: Endpoint['handler'] = async req => {
       for (const {input} of valid.sort((a, b) => a.input.email < b.input.email ? -1 : a.input.email > b.input.email ? 1 : 0)) {
         const result = await writeStudent(input)
         if (result.studentId !== null && touched.has(result.studentId)) {
-          throw new StudentInputError('יותר משורה אחת משויכת לאותו חשבון.')
+          throw new StudentInputError('More than one row matches the same account.')
         }
         if (result.studentId !== null) touched.add(result.studentId)
         counts[result.action]++

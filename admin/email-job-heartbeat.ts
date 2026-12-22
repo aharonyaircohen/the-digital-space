@@ -1,7 +1,7 @@
 import type {JobLastRun} from '../emails/job-heartbeat.ts'
 
-export const emailJobStalePrefix = 'משימת המיילים לא רצה מאז'
-export const emailJobCheckFailedText = 'משימת המיילים לא רצה מאז לא ניתן לבדוק את מצב המשימה'
+export const emailJobStalePrefix = 'Email job has not run since'
+export const emailJobCheckFailedText = 'Email job status is unavailable'
 export const emailJobRefreshIntervalMs = 60_000
 
 export type EmailJobHeartbeatResult = {lastRun: JobLastRun | null}
@@ -14,7 +14,7 @@ export function emailJobBannerVisible(input: EmailJobBannerInput): boolean {
 }
 
 function defaultFormatTime(value: string): string {
-  return new Intl.DateTimeFormat('he-IL', {
+  return new Intl.DateTimeFormat('en-GB', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jerusalem',
   }).format(new Date(value))
 }
@@ -22,10 +22,10 @@ function defaultFormatTime(value: string): string {
 export function emailJobBannerText(input: EmailJobBannerInput, formatTime = defaultFormatTime): string {
   if (input.requestFailed) return emailJobCheckFailedText
   const lastRun = input.lastRun
-  if (!lastRun) return emailJobStalePrefix + ' אין ריצה רשומה'
+  if (!lastRun) return 'No runs recorded'
   const when = formatTime(lastRun.finishedAt)
   return lastRun.status === 'failed'
-    ? emailJobStalePrefix + ' ' + when + ' (הריצה האחרונה נכשלה)'
+    ? emailJobStalePrefix + ' ' + when + ' (Last run failed)'
     : emailJobStalePrefix + ' ' + when
 }
 

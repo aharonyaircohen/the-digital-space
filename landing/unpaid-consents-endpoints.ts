@@ -4,7 +4,7 @@ import {buildUnpaidConsentsCsv, listUnpaidConsents} from './unpaid-consents.ts'
 const privateHeaders = {'Cache-Control': 'no-store'}
 
 export function requireUnpaidConsentsAdmin(req: Pick<PayloadRequest, 'user'>) {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
 }
 
 const list: Endpoint['handler'] = async req => {

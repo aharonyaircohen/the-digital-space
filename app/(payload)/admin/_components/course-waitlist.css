@@ -31,6 +31,9 @@
 .course-waitlist__column--action { width: 31%; }
 .course-waitlist__table :is(th,td) { padding: 10px 6px; border-block-end: 1px solid var(--theme-elevation-150); vertical-align: top; overflow-wrap: anywhere; }
 .course-waitlist__table th { background: var(--theme-elevation-50); font-weight: 600; white-space: normal; }
+/* English status labels must wrap inside narrow fixed-width cells. */
+.course-waitlist__table .pill { max-inline-size: 100%; box-sizing: border-box; }
+.course-waitlist__table .pill__label { white-space: normal; }
 .course-waitlist__action { display: grid; gap: 8px; min-inline-size: 0; }
 .course-waitlist__action :is(label,span,input,select,button) { min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box; }
 .course-waitlist__action :is(button,select,input:not([type=checkbox])) { padding: 8px 6px; }

@@ -1,10 +1,11 @@
+import {suppressionAdminOperation} from './suppression-admin.ts'
 import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 import { readWebhookBody } from '../integrations/webhook-body'
 import { addSuppression, clearSuppression, findActiveSuppression, normalizeSuppressionEmail } from './suppression'
 
 const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
-const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
-const invalid = () => new APIError('הבקשה אינה תקינה.', 400, null, true)
+const forbidden = () => new APIError('You do not have permission to perform this action.', 403, null, true)
+const invalid = () => new APIError('Invalid request.', 400, null, true)
 
 async function requireAdmin(req: PayloadRequest) {
   if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
@@ -38,18 +39,18 @@ async function readBody(req: PayloadRequest) {
 const add: Endpoint['handler'] = async req => {
   await requireAdmin(req)
   const body = await readBody(req)
-  const row = await addSuppression(req.payload.db.pool, {
+  const row = await suppressionAdminOperation(() => addSuppression(req.payload.db.pool, {
     email: body.email, reason: body.reason, note: body.note, adminId: Number(req.user!.id),
-  })
+  }))
   return json({status: 'added', row})
 }
 
 const clear: Endpoint['handler'] = async req => {
   await requireAdmin(req)
   const body = await readBody(req)
-  const row = await clearSuppression(req.payload.db.pool, {
+  const row = await suppressionAdminOperation(() => clearSuppression(req.payload.db.pool, {
     id: body.id, email: body.email, confirm: body.confirm, note: body.note, adminId: Number(req.user!.id),
-  })
+  }))
   return json({status: 'cleared', row})
 }
 

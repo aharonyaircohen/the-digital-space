@@ -73,7 +73,7 @@ const mediaRead: Access = async ({req}) => {
 
 export const Users: CollectionConfig = {
   slug: 'users',
-  labels: {singular: 'משתמש', plural: 'משתמשים'},
+  labels: {singular: 'User', plural: 'Users'},
   auth: {
     strategies: [googleLearnerStrategy],
     ...(appEnvironment() !== 'local' ? {cookies: {secure: true, sameSite: 'Lax' as const}} : {}),
@@ -92,47 +92,47 @@ export const Users: CollectionConfig = {
     update: admin,
   },
   fields: [
-    {name: 'googleOwnerPrincipal', type: 'checkbox', defaultValue: false, admin: {hidden: true},
+    {name: 'googleOwnerPrincipal', label: "Google owner principal", type: 'checkbox', defaultValue: false, admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
-    {name: 'googleSubject', type: 'text', unique: true, admin: {hidden: true},
+    {name: 'googleSubject', label: "Google subject", type: 'text', unique: true, admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
-    {name: 'name', type: 'text', label: 'שם', maxLength: 120,
-     admin: {description: 'שם חובה בחשבון לומד.'}},
-    {name: 'phone', type: 'text', label: 'טלפון', maxLength: 64},
-    {name: 'marketingConsent', type: 'checkbox', label: 'הסכמה לדיוור', defaultValue: false},
-    {name: 'marketingConsentAt', type: 'date', label: 'מועד הסכמה לדיוור', admin: {readOnly: true},
+    {name: 'name', type: 'text', label: 'Name', maxLength: 120,
+     admin: {description: 'Required for learner accounts.'}},
+    {name: 'phone', type: 'text', label: 'Phone', maxLength: 64},
+    {name: 'marketingConsent', type: 'checkbox', label: 'Marketing consent', defaultValue: false},
+    {name: 'marketingConsentAt', type: 'date', label: 'Marketing consent recorded at', admin: {readOnly: true},
      access: {create: () => false, update: () => false}},
-    {name: 'source', type: 'select', label: 'מקור', defaultValue: 'manual',
+    {name: 'source', type: 'select', label: 'Source', defaultValue: 'manual',
      options: studentSources.map(value => ({value, label: ({
-          manual: 'ידני', csv_import: 'ייבוא CSV', smoove_import: 'ייבוא Smoove',
-          payment_webhook: 'תשלום', other: 'אחר', coupon: 'קופון',
+          manual: 'Manual', csv_import: 'CSV import', smoove_import: 'Smoove import',
+          payment_webhook: 'Payment', other: 'Other', coupon: 'Coupon',
         } satisfies Record<StudentSource, string>)[value]}))},
-    {name: 'externalIds', type: 'group', label: 'מזהים חיצוניים', fields: externalIdKeys.map((name, i) => ({
-      name, type: 'text', label: ['Smoove', 'Brevo', 'לקוח במערכת תשלומים'][i], index: true, maxLength: 160,
+    {name: 'externalIds', type: 'group', label: 'External IDs', fields: externalIdKeys.map((name, i) => ({
+      name, type: 'text', label: ['Smoove ID', 'Brevo ID', 'Payment customer ID'][i], index: true, maxLength: 160,
     }))},
-    {name: 'notes', type: 'textarea', label: 'הערות'},
-    {name: 'learnerProgressReport', type: 'ui',
+    {name: 'notes', type: 'textarea', label: 'Notes'},
+    {name: 'learnerProgressReport', label: "Learner progress report", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#LearnerProgressReport'}}},
-    {name: 'manageLearnerEnrollments', type: 'ui',
+    {name: 'manageLearnerEnrollments', label: "Manage learner enrollments", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#LearnerEnrollments'}}},
-    {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'חשבון מושבת'},
+    {name: 'disabled', type: 'checkbox', defaultValue: false, required: true, label: 'Account disabled'},
     {name: 'canPreviewDrafts', type: 'checkbox', defaultValue: false,
-      label: 'תצוגה מקדימה של טיוטות',
+      label: 'Draft preview access',
       access: {create: admin, update: admin, read: admin},
-      admin: {description: 'למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.'}},
-    {name: 'testUser', type: 'checkbox', defaultValue: false, required: true, label: 'משתמש בדיקה',
-      admin: {description: 'חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.'}},
-    {name:'loginEmailChangedAt',type:'date',label:'מועד שינוי כתובת הכניסה',admin:{readOnly:true},
+      admin: {description: 'Administrator-controlled. Allows previewing draft courses and their draft lessons with an active enrollment. Future published lessons remain scheduled. Does not grant enrollment or affect public pages or background jobs.'}},
+    {name: 'testUser', type: 'checkbox', defaultValue: false, required: true, label: 'Test user',
+      admin: {description: 'Team test account. Excluded from statistics and survey results. Can sign in with a password at /login/test and preview surveys.'}},
+    {name:'loginEmailChangedAt',type:'date',label:'Login email changed at',admin:{readOnly:true},
       access:{create:()=>false,update:()=>false}},
-    {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'כתובת הכניסה שונתה על ידי',admin:{readOnly:true},
+    {name:'loginEmailChangedBy',type:'relationship',relationTo:'users',label:'Login email changed by',admin:{readOnly:true},
       access:{create:()=>false,update:()=>false}},
-    {name:'growLoginEmail',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/grow-admin#LearnerLoginEmail'}}},
-    {name:'learnerSuppression',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/learner-suppression#LearnerSuppression'}}},
-    {name: 'googleBoundAt', type: 'date', admin: {hidden: true},
+    {name:'growLoginEmail', label: "Grow login email",type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/grow-admin#LearnerLoginEmail'}}},
+    {name:'learnerSuppression', label: "Learner suppression",type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/learner-suppression#LearnerSuppression'}}},
+    {name: 'googleBoundAt', label: "Google bound at", type: 'date', admin: {hidden: true},
      access: {create: () => false, update: () => false, read: () => false}},
     // Payload first-user bootstrap bypasses ordinary collection access; first user defaults to admin.
     {name: 'role', type: 'select', required: true, defaultValue: 'learner',
-     label: 'תפקיד', options: [{value:'admin',label:'מנהל'}, {value:'learner',label:'לומד'}], saveToJWT: true},
+     label: 'Role', options: [{value:'admin',label:'Administrator'}, {value:'learner',label:'Learner'}], saveToJWT: true},
   ],
   hooks: {
     beforeOperation: [restrictProductionRecovery],
@@ -155,7 +155,7 @@ export const Users: CollectionConfig = {
     beforeValidate: [async ({data, originalDoc, operation, req}) => {
       if (operation === 'create' && !req.user && appEnvironment() === 'production') {
         if (req.context.firstAdmin !== firstAdminCapability) {
-          throw new APIError('ליצירת מנהל הייצור הראשון יש להריץ את פקודת האתחול.', 403, null, true)
+          throw new APIError('Run the bootstrap command to create the first production administrator.', 403, null, true)
         }
         return {...data, role: 'admin'}
       }
@@ -170,7 +170,7 @@ export const Users: CollectionConfig = {
         const needsName = operation === 'create' || originalDoc?.role !== 'learner' ||
           Object.hasOwn(data ?? {}, 'name')
         if (needsName && (!name || typeof name !== 'string' || !name.trim())) {
-          throw new APIError('יש להזין שם ללומד', 400, null, true)
+          throw new APIError(req.user?.role === 'admin' ? 'Enter a name for the learner.' : 'יש להזין שם ללומד', 400, null, true)
         }
         if (typeof data?.name === 'string') data.name = data.name.trim()
         if (operation === 'create' && req.user?.role === 'admin' && (appEnvironment() === 'production' || !data?.password)) {
@@ -184,34 +184,34 @@ export const Users: CollectionConfig = {
 
 export const Courses: CollectionConfig = {
   slug: 'courses',
-  labels: {singular: 'קורס', plural: 'קורסים'},
+  labels: {singular: 'Course', plural: 'Courses'},
   admin: {useAsTitle: 'title'},
   access: {read: courseRead, create: admin, update: admin, delete: admin},
   fields: [
     ...catalogFields,
     ...offeringFields,
-    {name:'courseWaitlist',type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField'}}},
-    {name: 'courseOverview', type: 'ui',
+    {name:'courseWaitlist', label: "Course waitlist",type:'ui',admin:{components:{Field:'./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField'}}},
+    {name: 'courseOverview', label: "Course overview", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/course-overview#CourseOverviewField'}}},
-    {name: 'title', type: 'text', label: 'כותרת', required: true},
-    {name: 'slug', type: 'text', unique: true, label: 'מזהה קורס לייבוא', maxLength: 100,
+    {name: 'title', type: 'text', label: 'Title', required: true},
+    {name: 'slug', type: 'text', unique: true, label: 'Import slug', maxLength: 100,
      hooks: {beforeValidate: [({value}) => typeof value === 'string' ? value.trim().toLowerCase() || null : value]},
      validate: (value: unknown) => !value || (typeof value === 'string' && /^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
-       ? true : 'יש להשתמש באותיות לטיניות קטנות, ספרות ומקפים, ולכלול אות אחת לפחות.'},
-    {name: 'description', type: 'textarea', label: 'תיאור'},
-    {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'סוג קורס',
-     options: [{label: 'שיעורי טקסט ומסמכים', value: 'document'}, {label: 'סרטוני YouTube', value: 'video'}]},
-    {name: 'state', type: 'select', label: 'מצב פרסום', options: [{value:'draft',label:'טיוטה'}, {value:'published',label:'מפורסם'}], defaultValue: 'draft', required: true},
-    {name: 'interestFormOpen', type: 'checkbox', access:{update:legacyRegistrationAccess}, label: 'טופס התעניינות פתוח', defaultValue: false,
-     admin: {description: 'הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.'}},
+       ? true : 'Use lowercase Latin letters, numbers and hyphens, with at least one letter.'},
+    {name: 'description', type: 'textarea', label: 'Description'},
+    {name: 'format', type: 'select', required: true, defaultValue: 'document', label: 'Course format',
+     options: [{label: 'Text and documents', value: 'document'}, {label: 'YouTube videos', value: 'video'}]},
+    {name: 'state', type: 'select', label: 'Publication status', options: [{value:'draft',label:'Draft'}, {value:'published',label:'Published'}], defaultValue: 'draft', required: true},
+    {name: 'interestFormOpen', type: 'checkbox', access:{update:legacyRegistrationAccess}, label: 'Interest form open', defaultValue: false,
+     admin: {description: 'Opening this form publishes it. Aharon\'s approval is required. Off by default.'}},
     ...surveyCourseFields,
     surveyPlacementField('course'),
     ...growCourseFields,
-    {name: 'courseProgressReport', type: 'ui',
+    {name: 'courseProgressReport', label: "Course progress report", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
-    {name: 'manageCourseEnrollments', type: 'ui',
+    {name: 'manageCourseEnrollments', label: "Manage course enrollments", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/student-enrollments#CourseEnrollments'}}},
-    {name: 'copyEmailSet', type: 'ui',
+    {name: 'copyEmailSet', label: "Copy email set", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/copy-email-set#CopyEmailSet'}}},
   ],
   hooks: {
@@ -219,7 +219,7 @@ export const Courses: CollectionConfig = {
       requireSurveyWritesOpen()
       if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
-      const fail = () => new APIError('לפני הפרסום יש לשמור טיוטה ולהוסיף לפחות שיעור מפורסם אחד עם תוכן תקין.', 400, null, true)
+      const fail = () => new APIError('Save a draft and add at least one published lesson with valid content before publishing.', 400, null, true)
       if (!originalDoc?.id) throw fail()
       const format = data.format ?? originalDoc.format
       for (let page = 1; ; page += 1) {
@@ -237,7 +237,7 @@ export const Courses: CollectionConfig = {
 
 export const Lessons: CollectionConfig = {
   slug: 'lessons',
-  labels: {singular: 'שיעור', plural: 'שיעורים'},
+  labels: {singular: 'Lesson', plural: 'Lessons'},
   defaultSort: ['position', 'id'],
   admin: {useAsTitle: 'title', defaultColumns: ['title', 'course', 'position', 'publishAt', 'updatedAt']},
   access: {read: async args => {
@@ -251,19 +251,19 @@ export const Lessons: CollectionConfig = {
   }, create: admin, update: admin, delete: admin},
   fields: [
     surveyPlacementField('lesson'),
-    {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true},
-    {name: 'title', type: 'text', label: 'כותרת', required: true},
-    {name: 'state', type: 'select', label: 'פרסום שיעור', required: true, defaultValue: 'published',
-     options: [{value: 'published', label: 'מפורסם'}, {value: 'draft', label: 'טיוטה'}]},
-    {name: 'publishAt', type: 'date', label: 'מועד פרסום ללומדים',
+    {name: 'course', type: 'relationship', label: 'Course', relationTo: 'courses', required: true, index: true},
+    {name: 'title', type: 'text', label: 'Title', required: true},
+    {name: 'state', type: 'select', label: 'Publication status', required: true, defaultValue: 'published',
+     options: [{value: 'published', label: 'Published'}, {value: 'draft', label: 'Draft'}]},
+    {name: 'publishAt', type: 'date', label: 'Available to learners at',
      admin: {
        date: {pickerAppearance: 'dayAndTime'},
-       description: 'ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.',
+       description: 'Leave blank to make a published lesson available immediately. A future date makes it available from that time.',
        components: {Cell: './app/(payload)/admin/_components/lesson-publish-at#LessonPublishAtCell'},
      }},
     {
       name: 'position',
-      label: 'מיקום בסדר השיעורים',
+      label: 'Lesson order',
       type: 'number',
       required: true,
       defaultValue: 100,
@@ -272,19 +272,19 @@ export const Lessons: CollectionConfig = {
       validate: (value: unknown) =>
         typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 99999
           ? true
-          : 'יש להזין מספר שלם בין 1 ל-99,999.',
+          : 'Enter a whole number from 1 to 99,999.',
       admin: {
-        description: 'הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.',
+        description: 'Learners see lower numbers first. Use 10, 20, 30 to leave space for additional lessons.',
       },
     },
-    {name: 'youtubeUrl', type: 'text', label: 'קישור לסרטון YouTube',
-     admin: {description: 'בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.'}},
+    {name: 'youtubeUrl', type: 'text', label: 'YouTube video URL',
+     admin: {description: 'For video courses, paste an HTTPS URL for a video that allows embedding.'}},
     // Filled automatically from the existing IFrame player; no API key or scraping.
-    {name: 'durationSeconds', type: 'number', label: 'משך הסרטון (שניות)', min: 1, max: 86400,
-     admin: {readOnly: true, description: 'נשמר אוטומטית מהנגן כשהסרטון נטען.'}},
-    {name: 'body', type: 'richText', label: 'תוכן שיעור', admin: {description: 'תוכן לשיעור בקורס טקסט בלבד.'}},
-    {name: 'attachment', type: 'upload', label: 'קובץ מצורף', relationTo: 'media',
-     admin: {description: 'קובץ עזר אופציונלי לקורס טקסט בלבד.'}},
+    {name: 'durationSeconds', type: 'number', label: 'Video duration (seconds)', min: 1, max: 86400,
+     admin: {readOnly: true, description: 'Saved automatically when the video loads in the player.'}},
+    {name: 'body', type: 'richText', label: 'Lesson content', admin: {description: 'Content for text-based courses only.'}},
+    {name: 'attachment', type: 'upload', label: 'Attachment', relationTo: 'media',
+     admin: {description: 'Optional supporting file for text-based courses only.'}},
   ],
   hooks: {
     beforeValidate: [async ({data, originalDoc, req}) => {
@@ -303,8 +303,8 @@ export const Lessons: CollectionConfig = {
       })
       if (invalidVideo || missingText) {
         throw new ValidationError({collection: 'lessons', errors: [
-          ...(invalidVideo ? [{path: 'youtubeUrl', message: 'יש להזין קישור HTTPS תקין לסרטון YouTube.'}] : []),
-          ...(missingText ? [{path: 'body', message: 'יש להזין תוכן לשיעור בקורס טקסט.'}] : []),
+          ...(invalidVideo ? [{path: 'youtubeUrl', message: 'Enter a valid HTTPS YouTube video URL.'}] : []),
+          ...(missingText ? [{path: 'body', message: 'Enter lesson content for a text-based course.'}] : []),
         ]})
       }
       return data
@@ -314,22 +314,22 @@ export const Lessons: CollectionConfig = {
 
 export const Enrollments: CollectionConfig = {
   slug: 'enrollments',
-  labels: {singular: 'הרשמה', plural: 'הרשמות'},
+  labels: {singular: 'Enrollment', plural: 'Enrollments'},
   access: {read: admin, create: admin, update: admin, delete: admin},
   indexes: [{fields: ['course', 'user'], unique: true}],
   fields: [
-    {name:'revokedAt',type:'date',label:'מועד ביטול גישה',admin:{readOnly:true}},
-    {name:'revokedReason',type:'text',label:'סיבת ביטול גישה',admin:{readOnly:true}},
-    {name:'emailsUnsubscribedAt',type:'date',label:'הסרה ממיילי הקורס',admin:{readOnly:true}},
-    {name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true},
-    {name: 'user', type: 'relationship', label: 'לומד', relationTo: 'users', required: true,
+    {name:'revokedAt',type:'date',label:'Access revoked at',admin:{readOnly:true}},
+    {name:'revokedReason',type:'text',label:'Access revocation reason',admin:{readOnly:true}},
+    {name:'emailsUnsubscribedAt',type:'date',label:'Course emails unsubscribed at',admin:{readOnly:true}},
+    {name: 'course', type: 'relationship', label: 'Course', relationTo: 'courses', required: true},
+    {name: 'user', type: 'relationship', label: 'Learner', relationTo: 'users', required: true,
      filterOptions: {role: {equals: 'learner'}}},
   ],
 }
 
 export const Media: CollectionConfig = {
   slug: 'media',
-  labels: {singular: 'קובץ מדיה', plural: 'קובצי מדיה'},
+  labels: {singular: 'Media file', plural: 'Media files'},
   // Render free storage is ephemeral; only a synthetic boot fixture is allowed there.
   access: {
     read: mediaRead,
@@ -347,7 +347,7 @@ export const Media: CollectionConfig = {
       return headers
     },
   },
-  fields: [{name: 'course', type: 'relationship', label: 'קורס', relationTo: 'courses', required: true, index: true}],
+  fields: [{name: 'course', type: 'relationship', label: 'Course', relationTo: 'courses', required: true, index: true}],
 }
 
 for (const collection of [Courses, Lessons, Media]) protectContent(collection)
