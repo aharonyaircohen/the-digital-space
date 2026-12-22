@@ -377,6 +377,21 @@ No generated image, arbitrary iframe destination or new global theme rule is use
 Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
 390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.
 
+### Desktop lesson workspace
+
+At >=1024px, the opt-in `PortalFrame variant="lesson-workspace"` constrains
+only a mounted playable `VideoCourse`. Shared SiteChrome uses viewport grid rows
+for actual header, breadcrumbs, frame and footer heights, without viewport offsets.
+The course title stays anchored; optional surveys/tools occupy a bounded native
+scroll area and remain reachable. The remaining height belongs to the course grid;
+a continue card consumes its own auto row. Lesson media, body, progress and bottom
+navigation scroll in one native pane, independently of the RTL sidebar's native
+scrollport. Both panes retain focus padding and contained overscroll. Empty and
+written-only courses stay in natural flow. No Admin or global body overflow rules.
+Below1024px preserve the existing grid (MUI md=900), drawer, controls and copy
+exactly. PR #377's top mobile lessons discovery bar and RTL drawer contract are preserved on <1024px.
+Production-component fixture tests supplement, but do not replace, staging acceptance.
+
 ### Public navigation links
 
 Public anchors use `site/link-policy.ts`: external HTTP(S) URLs open with

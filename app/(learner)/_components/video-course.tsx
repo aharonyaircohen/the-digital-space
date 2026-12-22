@@ -291,7 +291,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     </Box>
   }
 
-  return <Box sx={{
+  return <Box data-lesson-player sx={{
     display: 'grid', gap: { xs: 2, md: 3 }, alignItems: 'start',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 2.25fr)' },
     // Mobile discovery precedes optional resume content; desktop retains its two-column outline.
@@ -304,10 +304,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         onOpen={() => { restoreLesson.current = false; setLessonsOpen(true) }}
         position={number} total={available.length} />
     </Box>
-    {continueTarget && <Box sx={{ gridArea: 'continue', minWidth: 0 }}>
+    {continueTarget && <Box data-continue-lesson sx={{ gridArea: 'continue', minWidth: 0 }}>
       <ContinueCard target={continueTarget} onOpen={lesson => choose(lesson)} reduceMotion={reduceMotion} />
     </Box>}
-    <Box component="section" sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
+    <Box component="section" data-lesson-pane sx={{ gridArea: 'player', minWidth: 0 }} aria-labelledby={`${uid}-playing`}>
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{
           fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500,
@@ -402,8 +402,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       <Box sx={{ mt: 'var(--s-6)' }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
     </Box>
 
-    <Box component="section" aria-labelledby={`${uid}-lessons-desktop`}
-      sx={{ gridArea: 'lessons', display: { xs: 'none', md: 'block' }, minWidth: 0 }}>
+    <Box component="section" data-lesson-sidebar aria-labelledby={`${uid}-lessons-desktop`}
+      sx={{ gridArea: 'lessons', display: { xs: 'none', md: 'block' }, minWidth: 0,
+
+      }}>
       <Typography id={`${uid}-lessons-desktop`} component="h2" variant="h6" sx={{ mb: 1, fontWeight: 700 }}>שיעורי הווידאו</Typography>
       {lessonList(false)}
     </Box>
