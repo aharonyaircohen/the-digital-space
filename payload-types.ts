@@ -67,6 +67,10 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'registration-offerings': RegistrationOffering;
+    'waitlist-invitations': WaitlistInvitation;
+    'conversion-dispatches': ConversionDispatch;
+    'conversion-journal': ConversionJournal;
     'course-registration-policies': CourseRegistrationPolicy;
     'course-waitlist-configurations': CourseWaitlistConfiguration;
     'course-cohorts': CourseCohort;
@@ -121,6 +125,10 @@ export interface Config {
     };
   };
   collectionsSelect: {
+    'registration-offerings': RegistrationOfferingsSelect<false> | RegistrationOfferingsSelect<true>;
+    'waitlist-invitations': WaitlistInvitationsSelect<false> | WaitlistInvitationsSelect<true>;
+    'conversion-dispatches': ConversionDispatchesSelect<false> | ConversionDispatchesSelect<true>;
+    'conversion-journal': ConversionJournalSelect<false> | ConversionJournalSelect<true>;
     'course-registration-policies': CourseRegistrationPoliciesSelect<false> | CourseRegistrationPoliciesSelect<true>;
     'course-waitlist-configurations': CourseWaitlistConfigurationsSelect<false> | CourseWaitlistConfigurationsSelect<true>;
     'course-cohorts': CourseCohortsSelect<false> | CourseCohortsSelect<true>;
@@ -198,13 +206,31 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "course-registration-policies".
+ * via the `definition` "registration-offerings".
  */
-export interface CourseRegistrationPolicy {
+export interface RegistrationOffering {
   id: number;
-  course: number | Course;
-  mode: string;
+  course?: (number | null) | Course;
+  cohort?: (number | null) | CourseCohort;
+  deliveryType?: string | null;
+  state?: string | null;
+  priority?: boolean | null;
+  capacity?: number | null;
+  recommendedMinimum?: number | null;
   revision: number;
+  openingRevision: number;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  publicOpenedAt?: string | null;
+  draft?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -629,34 +655,33 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "course-waitlist-configurations".
- */
-export interface CourseWaitlistConfiguration {
-  id: number;
-  course: number | Course;
-  headline: string;
-  shortDescription: string;
-  estimatedPriceLabel?: string | null;
-  confirmationMessage: string;
-  cohortLabel?: string | null;
-  wordingVersion: string;
-  revision: number;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-cohorts".
  */
 export interface CourseCohort {
   id: number;
   course: number | Course;
+  deliveryType: 'recorded' | 'live';
   key: string;
   label: string;
   startsAt?: string | null;
   timeZone: string;
   mode?: string | null;
   revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist-invitations".
+ */
+export interface WaitlistInvitation {
+  id: number;
+  entry?: (number | null) | CourseWaitlistEntry;
+  offering?: (number | null) | RegistrationOffering;
+  openingRevision: number;
+  expiresAt?: string | null;
+  status?: string | null;
+  learner?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -688,6 +713,83 @@ export interface CourseWaitlistEntry {
   statusChangedAt: string;
   revision: number;
   requestWordingVersion: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-dispatches".
+ */
+export interface ConversionDispatch {
+  id: number;
+  offering?: (number | null) | RegistrationOffering;
+  openingRevision: number;
+  kind?: string | null;
+  status?: string | null;
+  snapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  digest?: string | null;
+  approvedBy?: (number | null) | User;
+  approvedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-journal".
+ */
+export interface ConversionJournal {
+  id: number;
+  offering?: (number | null) | RegistrationOffering;
+  kind?: string | null;
+  actor?: string | null;
+  commandId?: string | null;
+  details?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  occurredAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registration-policies".
+ */
+export interface CourseRegistrationPolicy {
+  id: number;
+  course: number | Course;
+  mode: string;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations".
+ */
+export interface CourseWaitlistConfiguration {
+  id: number;
+  course: number | Course;
+  headline: string;
+  shortDescription: string;
+  estimatedPriceLabel?: string | null;
+  confirmationMessage: string;
+  cohortLabel?: string | null;
+  wordingVersion: string;
+  revision: number;
   updatedAt: string;
   createdAt: string;
 }
@@ -1356,6 +1458,22 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'registration-offerings';
+        value: number | RegistrationOffering;
+      } | null)
+    | ({
+        relationTo: 'waitlist-invitations';
+        value: number | WaitlistInvitation;
+      } | null)
+    | ({
+        relationTo: 'conversion-dispatches';
+        value: number | ConversionDispatch;
+      } | null)
+    | ({
+        relationTo: 'conversion-journal';
+        value: number | ConversionJournal;
+      } | null)
+    | ({
         relationTo: 'course-registration-policies';
         value: number | CourseRegistrationPolicy;
       } | null)
@@ -1543,6 +1661,71 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "registration-offerings_select".
+ */
+export interface RegistrationOfferingsSelect<T extends boolean = true> {
+  course?: T;
+  cohort?: T;
+  deliveryType?: T;
+  state?: T;
+  priority?: T;
+  capacity?: T;
+  recommendedMinimum?: T;
+  revision?: T;
+  openingRevision?: T;
+  startsAt?: T;
+  expiresAt?: T;
+  publicOpenedAt?: T;
+  draft?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist-invitations_select".
+ */
+export interface WaitlistInvitationsSelect<T extends boolean = true> {
+  entry?: T;
+  offering?: T;
+  openingRevision?: T;
+  expiresAt?: T;
+  status?: T;
+  learner?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-dispatches_select".
+ */
+export interface ConversionDispatchesSelect<T extends boolean = true> {
+  offering?: T;
+  openingRevision?: T;
+  kind?: T;
+  status?: T;
+  snapshot?: T;
+  digest?: T;
+  approvedBy?: T;
+  approvedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-journal_select".
+ */
+export interface ConversionJournalSelect<T extends boolean = true> {
+  offering?: T;
+  kind?: T;
+  actor?: T;
+  commandId?: T;
+  details?: T;
+  occurredAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-registration-policies_select".
  */
 export interface CourseRegistrationPoliciesSelect<T extends boolean = true> {
@@ -1574,6 +1757,7 @@ export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
  */
 export interface CourseCohortsSelect<T extends boolean = true> {
   course?: T;
+  deliveryType?: T;
   key?: T;
   label?: T;
   startsAt?: T;

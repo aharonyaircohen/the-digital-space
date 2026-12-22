@@ -1,4 +1,3 @@
-import { CourseReconciliation as CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2 } from '../../../app/(payload)/admin/_components/course-reconciliation'
 import { WaitlistStatusCell as WaitlistStatusCell_c043e80af844982a6c838b16e8bd488f } from '../../../app/(payload)/admin/_components/course-waitlist'
 import { ContentLifecycle as ContentLifecycle_a5f086b9b41eb33513e149889d64a111 } from '../../../app/(payload)/admin/_components/content-lifecycle'
 import { LearnerProgressReport as LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426 } from '../../../app/(payload)/admin/_components/progress-report'
@@ -8,6 +7,7 @@ import { LearnerSuppression as LearnerSuppression_fbb65d7b48e1d246b11311fee17038
 import { CreateLearner as CreateLearner_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
 import { StudentsLink as StudentsLink_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { GoogleBinding as GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267 } from '../../../app/(payload)/admin/_components/learner-admin'
+import { CourseReconciliation as CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2 } from '../../../app/(payload)/admin/_components/course-reconciliation'
 import { CourseWaitlistField as CourseWaitlistField_c043e80af844982a6c838b16e8bd488f } from '../../../app/(payload)/admin/_components/course-waitlist'
 import { CourseOverviewField as CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { SurveyQuestionsField as SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2 } from '../../../app/(payload)/admin/_components/course-survey'
@@ -57,6 +57,7 @@ import { ClearEmailSuppression as ClearEmailSuppression_eec9402e66ff9c10eb4d3226
 import { EmailJobHeartbeatBanner as EmailJobHeartbeatBanner_fc79cb99c1114c36679a0316ed15e8d3 } from '../../../app/(payload)/admin/_components/email-job-heartbeat'
 import { DashboardCourseOverview as DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { CourseEmailPreviewLink as CourseEmailPreviewLink_ccae1bb9f1c1e23152d3045c0dcd5d82 } from '../../../app/(payload)/admin/_components/course-email-preview'
+import { WaitlistConversionView as WaitlistConversionView_f54584ad17970cdff93bfc00d83175ca } from '../../../app/(payload)/admin/_components/waitlist-conversion'
 import { StudentsView as StudentsView_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { UnpaidConsentsView as UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
 import { CourseEmailPreviewView as CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82 } from '../../../app/(payload)/admin/_components/course-email-preview'
@@ -65,7 +66,6 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 
 /** @type import('payload').ImportMap */
 export const importMap = {
-  "./app/(payload)/admin/_components/course-reconciliation#CourseReconciliation": CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2,
   "./app/(payload)/admin/_components/course-waitlist#WaitlistStatusCell": WaitlistStatusCell_c043e80af844982a6c838b16e8bd488f,
   "./app/(payload)/admin/_components/content-lifecycle#ContentLifecycle": ContentLifecycle_a5f086b9b41eb33513e149889d64a111,
   "./app/(payload)/admin/_components/progress-report#LearnerProgressReport": LearnerProgressReport_9ad11a6742cb1eb834e95a3d01512426,
@@ -75,6 +75,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/learner-admin#CreateLearner": CreateLearner_3986fbf88c55bd2d6eee5b78fe101267,
   "./app/(payload)/admin/_components/students#StudentsLink": StudentsLink_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/learner-admin#GoogleBinding": GoogleBinding_3986fbf88c55bd2d6eee5b78fe101267,
+  "./app/(payload)/admin/_components/course-reconciliation#CourseReconciliation": CourseReconciliation_b0154d38f822f940d1e1a4e0bd56d9b2,
   "./app/(payload)/admin/_components/course-waitlist#CourseWaitlistField": CourseWaitlistField_c043e80af844982a6c838b16e8bd488f,
   "./app/(payload)/admin/_components/course-overview#CourseOverviewField": CourseOverviewField_d4c0318f0fd8b468ca02cab7d9395503,
   "./app/(payload)/admin/_components/course-survey#SurveyQuestionsField": SurveyQuestionsField_7277bbf17d1d3eebeba16b610614abc2,
@@ -124,6 +125,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/email-job-heartbeat#EmailJobHeartbeatBanner": EmailJobHeartbeatBanner_fc79cb99c1114c36679a0316ed15e8d3,
   "./app/(payload)/admin/_components/course-overview#DashboardCourseOverview": DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503,
   "./app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewLink": CourseEmailPreviewLink_ccae1bb9f1c1e23152d3045c0dcd5d82,
+  "./app/(payload)/admin/_components/waitlist-conversion#WaitlistConversionView": WaitlistConversionView_f54584ad17970cdff93bfc00d83175ca,
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView": UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75,
   "./app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView": CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82,

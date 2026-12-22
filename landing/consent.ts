@@ -18,6 +18,7 @@ export async function recordConsentAndPaymentUrl(fields: ConsentFields, screenin
     select: {growPageUrl: true},
   })
   const course = courses.docs[0]
+  if(course && (await payload.db.pool.query('SELECT id FROM registration_offerings WHERE course_id=$1',[course.id])).rows.length)return {ok:false as const,error:'unavailable'}
   const payUrl = course?.growPageUrl
   if (!course || !payUrl) {
     return {ok: false as const, error: 'ההרשמה לתשלום אינה זמינה כרגע. אפשר לנסות שוב מאוחר יותר.'}
