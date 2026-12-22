@@ -57,7 +57,7 @@
   "app/(learner)/_components/video-selection.ts": "b9c96f70e9389f4ed42f3fd43e9b3063e15382138fc9cd0cdcec3daf76467075",
   "app/(learner)/_components/video-thumbnail.tsx": "1086419a3bdf22a7d68378f53590b9098f81391580b63220a335e62c488674e8",
   "app/(learner)/_components/youtube-player.tsx": "5d51b2be98891c1ee367a23a02e23a9a70279aa20f21b19473f0ea3639f7d66b",
-  "app/(learner)/about/page.tsx": "b6ac558cf81d3807c2d8ca82a1e37f00f8e8a627a2f8fe7013cf06f277a4b3a8",
+  "app/(learner)/about/page.tsx": "3009a0bdd90e575bd4e6d96a9a1da69162cfc6469b8ae02e4fd33036771a024a",
   "app/(learner)/account/page.tsx": "98d69f88724ea13cbaad8780ef01949bef087e2beb7c5009ffe36dba5c9923d6",
   "app/(learner)/articles/[id]/page.tsx": "27dd41cc52f47cda9ade1cf1337082f1bc6e1d56c6c1fb944649e529375f7f24",
   "app/(learner)/articles/page.tsx": "f7ca6d80863494944792323489597a34edf4e973778e1d7ca6dc7be413728b9f",
