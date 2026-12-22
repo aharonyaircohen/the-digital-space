@@ -126,10 +126,10 @@ test('the video lesson list shares lessonList() and shows thumbnails, durations 
   assert.match(video, /findContinueTarget\(available, summary\.completedLessonIds/)
   assert.match(video, /<ContinueCard target=\{continueTarget\}/)
   assert.match(video, /gridTemplateAreas:/)
-  // Without a continue target the grid has no top row, so no blank strip from the gap.
+  // Mobile navigation stays first; omitting continue leaves no empty grid row.
   assert.match(video, /gridTemplateAreas: continueTarget/)
-  assert.match(video, /\{ xs: '"continue" "player"', md: '"continue continue" "lessons player"' \}/)
-  assert.match(video, /\{ xs: '"player"', md: '"lessons player"' \}/)
+  assert.match(video, /\{ xs: '"navigation" "continue" "player"', md: '"continue continue" "lessons player"' \}/)
+  assert.match(video, /\{ xs: '"navigation" "player"', md: '"lessons player"' \}/)
   assert.doesNotMatch(video, /gridTemplateAreas: \{\s*xs: '"continue" "player"'/)
   // Desktop and the mobile drawer share the same lessonList() implementation.
   assert.match(video, /\{lessonList\(false\)\}/)
