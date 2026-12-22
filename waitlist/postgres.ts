@@ -18,7 +18,7 @@ async function lockCourse(db: Connection, courseId: number) {
   if (!row) throw new WaitlistError(404,'course_unavailable')
   return row
 }
-async function audit(db: Connection, actor: number, courseId: number | null, kind: string, details: unknown) {
+export async function audit(db: Connection, actor: number, courseId: number | null, kind: string, details: unknown) {
   await db.query('INSERT INTO waitlist_command_audit(actor_id,course_id,kind,details) VALUES($1,$2,$3,$4)',[actor,courseId,kind,JSON.stringify(details)])
 }
 export function available(row: Record<string,unknown>) {
@@ -99,8 +99,11 @@ export async function createCohort(pool: Pool, courseId: number, actor: number, 
   })
 }
 export async function setMode(pool: Pool, courseId: number, actor: number, raw: unknown) {
+  return command(pool, db => setModeOnConnection(db, courseId, actor, raw))
+}
+/** Validated transition on the caller's transaction, including readiness and projections. */
+export async function setModeOnConnection(db: Connection, courseId: number, actor: number, raw: unknown) {
   const input=modeSchema.parse(raw)
-  return command(pool,async db => {
     const row=await lockCourse(db,courseId)
     const {rows:[policy]}=await db.query('SELECT * FROM course_registration_policies WHERE course_id=$1 FOR UPDATE',[courseId])
     let target=policy
@@ -138,8 +141,7 @@ export async function setMode(pool: Pool, courseId: number, actor: number, raw: 
     }
     await audit(db,actor,courseId,'mode',{from:target?.mode??null,to:input.mode,cohortId:input.cohortId??null,revision:input.expectedRevision+1})
     return {revision:input.expectedRevision+1,mode:input.mode}
-  })
-}
+ }
 export async function setStatus(pool: Pool, entryId: number, actor: number, raw: unknown) {
   const input=statusSchema.parse(raw)
   return command(pool,async db => {

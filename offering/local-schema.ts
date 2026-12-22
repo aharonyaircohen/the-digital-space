@@ -1,8 +1,12 @@
+import {approvedManifestConstraintSQL} from './approved-manifest-constraints.ts'
 import {pgTable, integer, bigint, bigserial, jsonb, text, timestamp, uuid} from 'drizzle-orm/pg-core'
-import {readOfferingSQL} from './sql-source.mjs'
+import {readOfferingSQL,readApprovedManifestSQL} from './sql-source.mjs'
 import type {Pool} from '../database/transaction.ts'
 const time = (name:string) => timestamp(name,{withTimezone:true})
 export const offeringInternalTables = {
+ offering_approved_manifests:pgTable('offering_approved_manifests',{
+  id:uuid().primaryKey().defaultRandom(),courseId:integer('course_id').notNull().unique(),manifest:jsonb().notNull(),approvedAt:time('approved_at').notNull().defaultNow(),
+ },()=>({})),
  offering_migration_journal:pgTable('offering_migration_journal',{
   courseId:integer('course_id').primaryKey(),originalCourse:jsonb('original_course').notNull(),prices:jsonb().notNull(),hashes:jsonb().notNull(),
   originalEffectiveConfig:jsonb('original_effective_config'),reconciliation:jsonb(),recordedAt:time('recorded_at').notNull().defaultNow(),
@@ -25,4 +29,10 @@ export async function ensureLocalOfferingSchema(pool:Pool) {
  const source=await readOfferingSQL()
  const {rows:[row]}=await pool.query("SELECT to_regprocedure('offering_guard_course()') IS NOT NULL AS installed")
  await pool.query(row.installed ? source.slice(source.indexOf('-- Schema-push may')) : source)
+ await pool.query(await readApprovedManifestSQL())
+ await installApprovedManifestChecks(pool)
+}
+
+export async function installApprovedManifestChecks(pool:Pick<Pool,'query'>) {
+ await pool.query(approvedManifestConstraintSQL)
 }

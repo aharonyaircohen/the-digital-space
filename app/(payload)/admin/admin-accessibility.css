@@ -20,3 +20,16 @@
   min-width: 44px;
   box-sizing: border-box;
 }
+
+/* Restored native editors and relationship controls must fit narrow Admin screens. */
+.collection-edit .doc-controls__meta {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.collection-edit fieldset {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.collection-edit fieldset select {
+  max-inline-size: 100%;
+}
