@@ -463,7 +463,7 @@ navigation scroll in one native pane, independently of the RTL sidebar's native
 scrollport. Both panes retain focus padding and contained overscroll. Empty and
 written-only courses stay in natural flow. No Admin or global body overflow rules.
 Below1024px preserve the existing grid (MUI md=900), drawer, controls and copy
-exactly. The baseline has no newer top mobile lessons bar; this change adds none.
+exactly. PR #377's top mobile lessons discovery bar and RTL drawer contract are preserved on <1024px.
 Production-component fixture tests supplement, but do not replace, staging acceptance.
 
 ## Course waitlist extension
