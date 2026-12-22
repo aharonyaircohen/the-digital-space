@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {prepareCourseEmailPreviews, previewOrigin} from '../emails/dry-run.ts'
 import {emailEndpoints} from '../emails/endpoints.ts'
-import {masaCourseSlug, masaCycle2Emails} from '../emails/masa-cycle2.ts'
+import {masaCourseSlug, masaCycle2Emails, masaSender} from '../emails/masa-cycle2.ts'
 
 const origin = 'https://gameofcreation.tech'
 const masa = {origin, courseId: 1, courseTitle: 'מסע בנשימה', courseSlug: masaCourseSlug}
@@ -17,8 +17,8 @@ test('course email dry-run renders all masa emails with real links and sender wh
     assert.equal(result.origin, origin)
     assert.equal(result.courseId, 1)
     assert.equal(result.courseTitle, 'מסע בנשימה')
-    assert.deepEqual(result.from, {name: 'מסע בנשימה', email: 'masa@gameofcreation.tech'})
-    assert.equal(result.replyTo, 'the.digital.reality.space@gmail.com')
+    assert.deepEqual(result.from, {name: masaSender.name, email: masaSender.email})
+    assert.equal(result.replyTo, masaSender.replyTo)
     assert.deepEqual(result.previews.map(preview => preview.key), masaCycle2Emails.map(email => email.key))
     for (const key of ['welcome', 'opening-survey', ...Array.from({length: 7}, (_, n) => `day-${n + 1}`),
       ...Array.from({length: 7}, (_, n) => `reminder-${n + 1}`), 'closing-survey']) {
@@ -190,7 +190,7 @@ test('preview endpoint gives admins CMS previews and seed previews without write
   assert.equal(seededBody.source, 'seed')
   assert.equal(seededBody.previews.length, masaCycle2Emails.length)
   assert.equal(seededBody.previews.find(preview => preview.key === 'opening-survey').ctaUrl, `${origin}/learn/1/survey`)
-  assert.equal(seededBody.previews[0].replyTo, 'the.digital.reality.space@gmail.com')
+  assert.equal(seededBody.previews[0].replyTo, masaSender.replyTo)
 
   const originalFetch = globalThis.fetch
   const calls = []
