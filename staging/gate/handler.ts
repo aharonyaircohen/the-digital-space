@@ -35,8 +35,9 @@ async function boundedForm(request: Request) {
 
 // Called only after gateIntent. No Payload/database imports on rejection paths.
 export async function withStagingGate(request: NextRequest, application: () => Promise<Response>, attempts = limiter, rawPath = new URL(request.url).pathname) {
-  const response = await handle(request, application, attempts, rawPath)
-  return finalizeActiveGateResponse(response)
+  let authenticated = false
+  const response = await handle(request, async () => {authenticated = true; return application()}, attempts, rawPath)
+  return finalizeActiveGateResponse(response, {pathname: rawPath, authenticated})
 }
 async function handle(request: NextRequest, application: () => Promise<Response>, attempts: GateLimiter, rawPath: string): Promise<Response> {
   const pathname = request.nextUrl.pathname

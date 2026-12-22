@@ -1,3 +1,4 @@
+import {isAuthenticatedWorkerResponse, workerCacheControl, type WorkerResponseContext} from '../../pwa/worker-headers.ts'
 import {randomBytes} from 'node:crypto'
 import {csrfCookie, csrfSeconds} from './config.ts'
 import {gateTokens} from './tokens.generated.ts'
@@ -14,12 +15,13 @@ export function gateVary(...values: string[]) {
   return [...new Set(entries)].join(', ')
 }
 
-export function finalizeActiveGateResponse(response: Response): Response {
+export function finalizeActiveGateResponse(response: Response, context?: WorkerResponseContext): Response {
   // Standard Response.redirect() has immutable headers; preserve its body/status
   // while obtaining mutable headers. NextResponse.next() keeps its routing hints.
   try { response.headers.set('X-Robots-Tag', 'noindex, nofollow') }
   catch { response = new Response(response.body, {status: response.status, statusText: response.statusText, headers: response.headers}) }
   for (const [name, value] of Object.entries(gateResponseHeaders)) response.headers.set(name, value)
+  if (isAuthenticatedWorkerResponse(context, response.status, response.headers.get('Content-Type') || '')) response.headers.set('Cache-Control', workerCacheControl)
   response.headers.set('Vary', gateVary(response.headers.get('Vary') || ''))
   return response
 }

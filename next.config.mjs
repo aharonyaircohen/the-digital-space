@@ -36,6 +36,8 @@ export default withPayload({
   ...security,
   async headers() {
     return [...(await security.headers()).map(rule => ({...rule, headers: [...rule.headers, {key: 'X-Build-Sha', value: buildSha}]})),
+      {source:'/sw.js', headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'}, {key:'Content-Type',value:'application/javascript; charset=utf-8'}, {key:'X-Content-Type-Options',value:'nosniff'}]},
+      {source:'/manifest.webmanifest', headers:[{key:'Content-Type',value:'application/manifest+json'}]},
       {source:'/images/systems/manual-ro-vortex-hero-v3.jpg', headers:[{key:'Cache-Control',value:'public, max-age=31536000, immutable'}]}]
   },
   env: {NEXT_PUBLIC_LINK_ORIGIN: siteOrigin(), NEXT_PUBLIC_BUILD_SHA: buildSha, NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},

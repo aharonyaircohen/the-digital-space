@@ -1,3 +1,4 @@
+import {isAuthenticatedWorkerResponse, workerCacheControl} from '../../pwa/worker-headers.ts'
 import 'next/dist/server/node-environment.js'
 import http from 'node:http'
 import {Readable} from 'node:stream'
@@ -11,7 +12,7 @@ import {ambiguousRawPath} from './security.ts'
 // Next normalizes paths before proxy.ts and its static handler may replace cache
 // policy afterwards. This preview-only server owns the final HTTP boundary.
 // Preserve all unrelated headers, multiple Set-Cookie values and RSC Vary values.
-export function decorateServerResponse(response) {
+export function decorateServerResponse(response, context) {
   const original = response.writeHead
   response.writeHead = function (status, reason, headers) {
     if (typeof reason !== 'string') { headers = reason; reason = undefined }
@@ -26,6 +27,8 @@ export function decorateServerResponse(response) {
       else if (!(lower in gateResponseHeaders)) filtered.push(name, value)
     }
     for (const [name, value] of Object.entries(gateResponseHeaders)) this.setHeader(name, value)
+    const contentType = pairs.find(([name]) => name.toLowerCase() === 'content-type')?.[1] || this.getHeader('content-type') || ''
+    if (isAuthenticatedWorkerResponse(context, status, String(contentType))) this.setHeader('Cache-Control', workerCacheControl)
     this.setHeader('Vary', gateVary(...varies))
     return reason === undefined ? original.call(this, status, filtered) : original.call(this, status, reason, filtered)
   }
@@ -54,7 +57,8 @@ export async function startGatedServer(args) {
   await app.prepare()
   const application = app.getRequestHandler()
   const server = http.createServer(async (incoming, outgoing) => {
-    decorateServerResponse(outgoing)
+    const context = {pathname: (incoming.url || '/').split('?')[0], authenticated: false}
+    decorateServerResponse(outgoing, context)
     try {
       const rawPath = (incoming.url || '/').split('?')[0]
       const healthRead = rawPath === '/healthz' && ['GET', 'HEAD'].includes(incoming.method)
@@ -70,7 +74,10 @@ export async function startGatedServer(args) {
       }
       const request = new NextRequest(gateOrigin + (incoming.url || '/'), options)
       const response = await withStagingGate(request, async () => new Response(null, {headers: {'x-staging-gate-forward': '1'}}), undefined, rawPath)
-      if (response.headers.get('x-staging-gate-forward') === '1') await application(incoming, outgoing)
+      if (response.headers.get('x-staging-gate-forward') === '1') {
+        context.authenticated = true
+        await application(incoming, outgoing)
+      }
       else await send(response, outgoing, incoming.method)
     } catch {
       // Never log bodies, cookie values, credentials or arbitrary errors.

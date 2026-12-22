@@ -66,4 +66,8 @@ node tests/staging-gate.integration.mjs
 NODE_PATH="$(dirname "${PUBLIC_SOCIAL_BROWSER_MODULE:?}")/.." \
 GATE_FIXTURE_DATABASE_URL="postgres://social_fixture@dpg-gatefixture-a:$pg_port/public_social_fixture" \
 GATE_BROWSER_ARTIFACTS="$scratch/gate-browser" node tests/staging-gate.browser.cjs
+if [[ -n "${PWA_PLAYWRIGHT_CLI:-}" ]]; then
+  PWA_BASE_URL="$PROOF_BASE_URL" NODE_PATH="$(dirname "$PWA_PLAYWRIGHT_CLI")/.." \
+    node "$PWA_PLAYWRIGHT_CLI" test --config=ops/qa/pwa.playwright.config.cjs --workers=1
+fi
 printf 'Production social proof artifacts retained at %s\n' "$scratch"

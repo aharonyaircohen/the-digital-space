@@ -491,3 +491,34 @@ backup destinations and uniqueness metadata from PR #366 remain unchanged. Set
 The dedicated Masa journey uses resolved offering state for hero, details and registration FAQ. Interest is independent of checkout activation. Reuse waitlistCopy CTA/headline/purpose and the resolver's local course destination (including legacy /interest); missing or malformed destinations render no action. Hero reading order is primary, described purpose, secondary details link. Details retains badge, described purpose, primary and subordinate sharing. No price wrapper accompanies interest actions. Preserve open and legacy branches and preview-only Dmama Haya learner access.
 
 Reuse Journey tokens, primary/secondary buttons, badge and registration-note typography in both RTL themes. Interest actions stack with --s-3 gaps, intrinsic desktop widths and full mobile widths; minimum 52px button height and wrapping labels. Notes have unique hero-waitlist-note/details-waitlist-note IDs. No CMS keys, new copy, admin or operational reconciliation changes.
+
+### Optional PWA installation (tasks#36)
+
+Public and learner roots share `pwa/metadata.ts` and one `InstallProvider`;
+Payload Admin has neither metadata nor installation UI. The primary footer uses
+one quiet text action, `התקנת האפליקציה`, after browser capability resolves.
+iOS Safari shows only the approved inline hint on click:
+`ב-Safari: שיתוף ← הוספה למסך הבית`. No automatic prompt or modal is used.
+The action wraps with the existing footer and retains a 44px target and canonical
+font, text and focus tokens in light/dark RTL layouts. Standalone hides it.
+
+Launch paint intentionally uses canonical dark `--night` (`#090c1c`) in both
+themes. `node scripts/generate-pwa-icons.mjs` regenerates PNGs from existing wave
+geometry; opaque maskable artwork fits the central safe circle. Public root
+metadata only owns manifest/apple tags and theme color.
+
+`public/sw.js` is a lifecycle-only, network-only root worker: **no fetch handler,
+no content storage, no offline course availability**. Activation removes obsolete
+`tds-pwa-` caches only, preserves `tds-pwa-v1` and unrelated storage, then claims
+clients. Bump its version marker for each worker change. Registration bypasses
+the HTTP cache; update checks run on registration and foreground at most once a
+minute without page reloads. Exact no-store worker headers survive authenticated
+staging finalization; PWA assets remain gated. Root scope can control an Admin tab
+opened after a public tab, but never intercepts any request. Root scope cannot
+express a negative `/admin` exclusion.
+
+Rollback requires a reviewed lifecycle-only worker at the same URL with changed
+bytes/version, rather than removing the URL or broadly clearing origin storage.
+Native Android/iOS installation needs device verification; synthetic event/UA
+screenshots prove UI contracts only. See `ops/qa/pwa.spec.cjs` for loopback browser
+coverage and `tests/pwa.test.mjs` for policy/lifecycle/security contracts.
