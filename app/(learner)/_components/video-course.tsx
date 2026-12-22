@@ -1,6 +1,7 @@
 'use client'
 
 import {publicLinkProps} from '../../../site/link-policy'
+import { MobileLessonNavigation } from './mobile-lesson-navigation'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Alert from '@mui/material/Alert'
@@ -293,11 +294,16 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   return <Box sx={{
     display: 'grid', gap: { xs: 2, md: 3 }, alignItems: 'start',
     gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 2.25fr)' },
-    // Without a continue target there is no top row, so the gap must not leave a blank strip.
+    // Mobile discovery precedes optional resume content; desktop retains its two-column outline.
     gridTemplateAreas: continueTarget
-      ? { xs: '"continue" "player"', md: '"continue continue" "lessons player"' }
-      : { xs: '"player"', md: '"lessons player"' },
+      ? { xs: '"navigation" "continue" "player"', md: '"continue continue" "lessons player"' }
+      : { xs: '"navigation" "player"', md: '"lessons player"' },
   }}>
+    <Box sx={{ gridArea: 'navigation', display: { xs: 'block', md: 'none' }, minWidth: 0 }}>
+      <MobileLessonNavigation triggerRef={lessonsTrigger} open={lessonsOpen && !desktop} ready={ready}
+        onOpen={() => { restoreLesson.current = false; setLessonsOpen(true) }}
+        position={number} total={available.length} />
+    </Box>
     {continueTarget && <Box sx={{ gridArea: 'continue', minWidth: 0 }}>
       <ContinueCard target={continueTarget} onOpen={lesson => choose(lesson)} reduceMotion={reduceMotion} />
     </Box>}
@@ -309,11 +315,8 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         }}>
         {selected.title}
       </Typography>
-      <Stack direction="row" sx={{ gap: 'var(--s-3)', alignItems: 'center', mb: 'var(--s-4)' }}>
+      <Stack direction="row" sx={{ display: { xs: 'none', md: 'flex' }, gap: 'var(--s-3)', alignItems: 'center', mb: 'var(--s-4)' }}>
         <Typography variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>שיעור {number} מתוך {available.length}</Typography>
-        <Button aria-haspopup="dialog" aria-expanded={lessonsOpen && !desktop} ref={lessonsTrigger}
-          variant="outlined" disabled={!ready} onClick={() => { restoreLesson.current = false; setLessonsOpen(true) }}
-          sx={{ minHeight: 44, display: { xs: 'inline-flex', md: 'none' } }}>שיעורים</Button>
       </Stack>
       <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
         aspectRatio: '16 / 9', borderRadius: 'var(--r-md)' }}>
@@ -405,9 +408,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       {lessonList(false)}
     </Box>
     <Drawer anchor="left" open={lessonsOpen && !desktop} onClose={() => setLessonsOpen(false)}
+      transitionDuration={reduceMotion ? 0 : 250}
       ModalProps={{ disableRestoreFocus: true }} slotProps={{
-        paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${uid}-lessons-drawer`, dir: 'rtl',
-          sx: { width: 'min(330px, 92vw)', boxSizing: 'border-box', p: 2, overflow: 'hidden', gap: 1 } },
+        paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${uid}-lessons-drawer`,
+          sx: { width: 'min(330px, 92vw)', maxWidth: '100vw', minWidth: 0, boxSizing: 'border-box', p: 2, overflow: 'hidden', gap: 1 } },
         transition: { onExited: () => {
           if (restoreLesson.current || desktop) playerHeading.current?.focus()
           else lessonsTrigger.current?.focus()
