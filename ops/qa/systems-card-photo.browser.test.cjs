@@ -8,9 +8,9 @@ const http = require('node:http')
 const {createRequire} = require('node:module')
 const qaRequire = createRequire('/srv/ops/qa/package.json')
 
-test('Systems photo stays complete and stable alongside sibling cards at 390/1280 in light/dark', {timeout: 90000}, async () => {
+for (const pagePath of ['/', '/systems']) test(`Systems photo at ${pagePath} stays full-bleed and stable at 390/1280 in light/dark`, {timeout: 90000}, async () => {
   const root = path.resolve(__dirname, '../..')
-  const html = await (await import('../../tests/fixtures/systems-card-render.mjs')).default()
+  const html = await (await import('../../tests/fixtures/systems-card-render.mjs')).default(pagePath, {legacyImage: true})
   const css = ['app/tokens.css', 'site/site.css', 'site/article-image.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname
@@ -40,10 +40,10 @@ test('Systems photo stays complete and stable alongside sibling cards at 390/128
         return route.continue()
       })
       await page.addInitScript(t => document.addEventListener('DOMContentLoaded', () => document.documentElement.setAttribute('data-' + t, '')), theme)
-      await page.goto(origin, {waitUntil: 'domcontentloaded'})
+      await page.goto(origin + pagePath, {waitUntil: 'domcontentloaded'})
       await page.evaluate(() => document.fonts.ready)
-      const section = page.locator('#explore'), cards = section.locator('.site-card')
-      assert.equal(await cards.count(), 3)
+      const section = page.locator(pagePath === '/' ? '#explore' : '#guides'), cards = section.locator('.site-card')
+      assert.equal(await cards.count(), pagePath === '/' ? 3 : 1)
       const measure = () => cards.evaluateAll(nodes => nodes.map(n => {
         const b = n.getBoundingClientRect(), f = n.querySelector('.site-card-photo').getBoundingClientRect()
         return {x:b.x,y:b.y+scrollY,width:b.width,height:b.height,frameWidth:f.width,frameHeight:f.height}
@@ -83,7 +83,12 @@ test('Systems photo stays complete and stable alongside sibling cards at 390/128
       assert.ok(painted.naturalHeight * scale >= painted.frame.height - 0.01, 'cover scale spans frame height')
       await section.locator('[data-domain="system"]').hover()
       assert.equal(await image.evaluate(i => getComputedStyle(i).transform), 'none', 'hover preserves all equipment')
-      for (const frame of before) assert.ok(Math.abs(frame.frameWidth / frame.frameHeight - (width === 390 ? 1.6 : 1.25)) < 0.01)
+      for (const frame of before) {
+        if (pagePath === '/systems' && width === 1280) {
+          assert.ok(frame.frameHeight >= 360, 'single guide retains the existing desktop split-card frame')
+          assert.ok(Math.abs(frame.frameWidth * 2 - (frame.width - 2)) < 1, 'photo fills half of the single guide card')
+        } else assert.ok(Math.abs(frame.frameWidth / frame.frameHeight - (width === 390 ? 1.6 : 1.25)) < 0.01)
+      }
       if (width === 1280) {
         assert.equal(new Set(before.map(b => b.y)).size, 1)
         assert.equal(new Set(before.map(b => b.height)).size, 1)
@@ -93,7 +98,7 @@ test('Systems photo stays complete and stable alongside sibling cards at 390/128
       assert.equal(await page.locator('html').getAttribute('data-' + theme), '')
       if (process.env.SYSTEMS_CARD_SHOTS) {
         fs.mkdirSync(process.env.SYSTEMS_CARD_SHOTS, {recursive:true})
-        await section.screenshot({path:path.join(process.env.SYSTEMS_CARD_SHOTS, `systems-card-${width}-${theme}.png`), animations:'disabled'})
+        await section.screenshot({path:path.join(process.env.SYSTEMS_CARD_SHOTS, `${pagePath === '/' ? 'home' : 'systems'}-card-${width}-${theme}.png`), animations:'disabled'})
       }
       await context.close()
     }
