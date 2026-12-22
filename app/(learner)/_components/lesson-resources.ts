@@ -44,7 +44,9 @@ export function prepareLessonResources<T extends {root: {children: ResourceNode[
         if (segment.children.some(child => nodeText(child).trim() || child.type !== 'text')) children.push({...node, children: segment.children})
       } else {
         const last = children.at(-1) as (ResourceNode & {resources?: LessonResource[]}) | undefined
-        if (last?.type === 'lesson-resources') last.resources!.push(...segment.resources)
+        if (last?.type === 'lesson-resources' && Array.isArray(last.resources)) {
+          children[children.length - 1] = {...last, resources: [...last.resources, ...segment.resources]} as ResourceNode
+        }
         else children.push({type: 'lesson-resources', version: 1, resources: segment.resources} as ResourceNode)
       }
     }

@@ -55,7 +55,7 @@ test('link and autolink enforce target policy, retain formatting, escape labels 
     for(const href of ['/learn/4/20','#section','https://gameofcreation.tech/learn/4']) inspect(body(paragraph({...node,fields:{url:href,newTab,linkType:'custom'}})),doc=>{assert.equal(doc.querySelector('a').hasAttribute('target'),false)})
   }
   for(const fields of [{linkType:'internal',doc:{value:20}},{url:'javascript:alert(1)'},{url:'data:text/html,test'},{url:'http://outside.invalid'}]) inspect(body(paragraph({...link('unused','Retained'),fields})),doc=>{assert.equal(doc.querySelectorAll('a').length,0);assert.match(doc.body.textContent,/Retained/)})
-  inspect(body(paragraph(text('See '),link('https://outside.invalid/secret?q=x','https://outside.invalid/secret?q=x'))),doc=>assert.equal(doc.querySelector('a').textContent,'outside.invalid'))
+  inspect(body(paragraph(text('See '),link('https://outside.invalid/secret?q=x','https://outside.invalid/secret?q=x'))),doc=>{assert.equal(doc.querySelector('a').textContent,'outside.invalid');assert.equal(doc.querySelector('a bdi').dir,'ltr')})
 })
 
 test('logical lines become adjacent cards while surrounding prose, lists and unknown blocks keep order and input',()=>{
@@ -76,4 +76,14 @@ test('nested authored links never create nested anchors; formatting and URL-pref
   const nested={...link('https://outside.invalid','Outer'),children:[text('Outer '),link('https://inner.invalid','Inner')]}
   inspect(body(paragraph(text('Prefix '),nested)),(doc,html)=>{assert.equal(doc.querySelectorAll('a').length,1);assert.equal(doc.querySelector('a').textContent,'Outer Inner');assert.doesNotMatch(html,/<a[^>]*>[^<]*<a/)})
   inspect(body(paragraph(text('See '),link('https://outside.invalid','https://outside.invalid is the reference'))),doc=>assert.equal(doc.querySelector('a').textContent,'https://outside.invalid is the reference'))
+})
+
+test('serialized resource descriptors are validated at the final anchor boundary without input mutation',()=>{
+  const invalid={type:'lesson-resources',version:1,resources:[{href:'javascript:alert(1)',title:'Blocked'},{href:'http://outside.invalid',title:'Blocked'},{href:'/learn/4/20',title:'Not external'},null]}
+  inspect(body(invalid),doc=>assert.equal(doc.querySelectorAll('a').length,0))
+  inspect(body({type:'lesson-resources',version:1}),doc=>assert.equal(doc.querySelectorAll('a').length,0))
+  const authored={type:'lesson-resources',version:1,resources:[{href:'https://outside.invalid/path',title:'Reference',hostname:'untrusted-label.invalid'}]}
+  const input=body(authored,paragraph(link('https://second.invalid','Next'))),before=structuredClone(input)
+  inspect(input,doc=>{assert.equal(doc.querySelectorAll('[data-lesson-resources] a').length,2);assert.equal(doc.querySelector('bdi').textContent,'outside.invalid')})
+  assert.deepEqual(input,before)
 })

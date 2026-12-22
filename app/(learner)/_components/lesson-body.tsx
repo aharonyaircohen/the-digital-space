@@ -21,7 +21,7 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => {
     if (!destination) return <>{children}</>
     const label = nodeText(node)
     const rawLabel = isRawLinkLabel(label)
-    return <a href={destination.href} {...publicLinkProps(destination.href)}>{rawLabel ? destination.hostname : children}</a>
+    return <a href={destination.href} {...publicLinkProps(destination.href)}>{rawLabel ? <bdi dir="ltr">{destination.hostname}</bdi> : children}</a>
   }
   return { ...defaultConverters, link, autolink: link,
     'lesson-resources': ({node}) => <LessonResourceList resources={(node as unknown as {resources: LessonResource[]}).resources} />,
