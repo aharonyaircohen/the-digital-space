@@ -4,7 +4,7 @@ import {mkdtemp, mkdir, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {publicRoutePolicies, routePolicyFor, allVisibleDocuments, enumeratePublicURLs, enumeratePublicOfferings} from '../site/public-route-policy.ts'
-import {discoverRoutes, assertRouteCoverage, normalizedRoute, assertSocial, assertExcludedResponse, assertImageBytes} from './public-social-metadata.integration.mjs'
+import {discoverRoutes, assertRouteCoverage, normalizedRoute, assertSocial, assertExcludedResponse, assertImageBytes, assertTokenizedResponse} from './public-social-metadata.integration.mjs'
 
 test('filesystem discovery and exact registry are exhaustive in both directions', async () => {
   assertRouteCoverage(await discoverRoutes())
@@ -94,4 +94,22 @@ test('valid fallback cannot replace a configured article hero or its public desc
 test('staging assertions share the app image policy for approved CDN paths and queries',()=>{
  for(const image of ['https://images.unsplash.com/photo-1?auto=format&w=1200','https://images.pexels.com/photos/17/photo.jpeg?auto=compress'])assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin)
  for(const image of ['https://evil.test/image.jpg','/admin/api/media/file/private.jpg'])assert.throws(()=>assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin))
+})
+
+
+test('unsigned waitlist opt-out is checked as a tokenized action, not an indexable page', async () => {
+  const entry = routePolicyFor('/waitlist/opt-out')
+  assert.equal(entry.kind, 'tokenized')
+  assert.equal(entry.noindex, true)
+  const urls = await enumeratePublicURLs({find: async () => ({docs: [], hasNextPage: false})})
+  assert.ok(!urls.some(url => url.path === entry.template))
+  assert.ok(urls.some(url => url.path === '/emails/unsubscribe'))
+  const {invalidResponse} = await import('../app/emails/unsubscribe/view.ts')
+  await assertTokenizedResponse(invalidResponse(), entry.template)
+  for (const mutate of [
+    response => new Response(response.body, {status: 200, headers: response.headers}),
+    response => {response.headers.delete('x-robots-tag'); return response},
+    response => {response.headers.delete('cache-control'); return response},
+    async response => new Response((await response.text()).replaceAll('noindex', 'index'), {status: 400, headers: response.headers}),
+  ]) await assert.rejects(assertTokenizedResponse(await mutate(invalidResponse()), entry.template))
 })

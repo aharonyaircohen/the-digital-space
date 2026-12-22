@@ -166,3 +166,14 @@ test('waitlist opt-out signed GET confirms and same-origin form POST succeeds',a
  assert.equal(response.status,200)
  assert.equal(persistence.calls,initialCalls+1)
 })
+
+
+test('unsigned waitlist opt-out GET and same-origin POST reject before persistence', async () => {
+ const {route,persistence,initialCalls,url}=await optOutRoute()
+ const unsigned=new URL(url);unsigned.search=''
+ const {assertTokenizedResponse}=await import('./public-social-metadata.integration.mjs')
+ await assertTokenizedResponse(await route.GET(new Request(unsigned)),unsigned.pathname)
+ const response=await route.POST(new Request(unsigned,{method:'POST',headers:{origin:unsigned.origin,'sec-fetch-site':'same-origin'}}))
+ assert.equal(response.status,400)
+ assert.equal(persistence.calls,initialCalls)
+})
