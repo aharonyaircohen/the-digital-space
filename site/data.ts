@@ -1,3 +1,4 @@
+import {normalizePublicString} from './public-text'
 import {publicPathIsVisible} from '../cms/public-routes'
 import {cache} from 'react'
 import {connection} from 'next/server'
@@ -26,7 +27,7 @@ export const loadSiteMenu = cache(async (key: string) => {
   const menu = result.docs[0]
   if (!menu) return null
   const visible = await Promise.all(menu.links.map(link => publicPathIsVisible(payload, link.href)))
-  return {...menu, links: menu.links.filter((_, index) => visible[index])}
+  return {...menu, links: menu.links.filter((_, index) => visible[index]).map(link => ({...link, label: normalizePublicString(link.label)}))}
 })
 export async function loadCatalogEntries(path?: string) {
   const payload = await sitePayload()

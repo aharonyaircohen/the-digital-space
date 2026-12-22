@@ -12,11 +12,14 @@ test('approved copy replaces existing CMS rows across all six pages in both them
   const built = await require('esbuild').build({absWorkingDir: root,
     stdin: {contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';
       import About from './app/(learner)/about/page';import {ContentPage,CourseOverview} from './site/renderer';
-      import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';import copy from './content/journey-copy.json';
+      import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';
       import {SiteHeader} from './app/(learner)/_components/site-header';import {SiteFooter} from './app/(learner)/_components/site-footer';
       import {SiteBreadcrumbs} from './app/(learner)/_components/site-breadcrumbs';
       import {homeSeed,waterSeed,catalogSeed,catalogMetadataSeed} from './site/seed';import {buildSiteHome,courseOverviewPath} from './site/home';
       import {buildSystemsPage} from './site/systems';
+      import {journeyCopy,journeySeedCopy} from './site/journey';import {loadSiteMenu,loadSiteJourney} from './site/data';
+      const storedCopy={...journeySeedCopy,heroSubtitle:journeySeedCopy.heroSubtitle+' CMS–preserved—text'};
+      const menu={key:'primary',links:[{href:'/water',label:'CMS–menu—label'}]};
       const home=structuredClone(buildSiteHome(homeSeed,catalogSeed));
       const water=structuredClone(waterSeed),catalog=structuredClone(catalogSeed),systems=buildSystemsPage(homeSeed,catalogSeed,'Existing guide');
       const overview={...structuredClone(homeSeed),path:courseOverviewPath,sections:structuredClone(homeSeed.sections.filter(s=>['method','how','results','questions'].includes(s.anchor)))};
@@ -31,10 +34,11 @@ test('approved copy replaces existing CMS rows across all six pages in both them
         for(const entry of section.entries||[])entry.body='Previous CMS card description';
       }
       const pages=[home,water,catalog,systems,overview];
-      globalThis.__approvedCopyPayload={find:async q=>({docs:q.collection==='site-pages'?pages.filter(p=>p.path===q.where.path.equals):q.collection==='courses'?catalogMetadataSeed.map((catalog,i)=>({id:900+i,catalog:{...catalog,description:'Previous CMS course description'}})):[]})};
+      globalThis.__approvedCopyPayload={find:async q=>({docs:q.collection==='site-pages'?pages.filter(p=>p.path===q.where.path.equals):q.collection==='site-menus'?[menu]:q.collection==='site-journeys'?[{slug:'masa-banishima',_status:'published',copy:storedCopy}]:q.collection==='courses'?catalogMetadataSeed.map((catalog,i)=>({id:900+i,catalog:{...catalog,description:'Previous CMS course description'}})):[]})};
       export async function html(route){globalThis.__U2_PATHNAME=route;
-        let content=route==='/about'?<About/>:route==='/courses/masa-banishima'?<JourneyBody copy={copy} checkoutActive={false} overview={await CourseOverview()}/>:await ContentPage({path:route});
-        return renderToStaticMarkup(route==='/courses/masa-banishima'?content:<><SiteHeader links={[]}/><SiteBreadcrumbs links={[]}/>{content}<SiteFooter/></>)};`, resolveDir: root, loader: 'tsx'},
+        let content=route==='/about'?<About/>:route==='/courses/masa-banishima'?<JourneyBody copy={journeyCopy((await loadSiteJourney('masa-banishima')).copy)} checkoutActive={false} overview={await CourseOverview()}/>:await ContentPage({path:route});
+        const links=(await loadSiteMenu('primary')).links;
+        return renderToStaticMarkup(route==='/courses/masa-banishima'?content:<><SiteHeader links={links}/><SiteBreadcrumbs links={links}/>{content}<SiteFooter/></>)};`, resolveDir: root, loader: 'tsx'},
     bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent',
     alias: {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')},
     plugins: [{name: 'read-only-public-fixture', setup(build) {

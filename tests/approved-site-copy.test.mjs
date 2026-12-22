@@ -16,6 +16,7 @@ import {readCatalogEntries} from '../site/catalog.ts'
 import {waterRequestLabel} from '../site/water-request.ts'
 import {uniqueHomeImages} from '../site/home-images.ts'
 import {publicLinkProps} from '../site/link-policy.ts'
+import {journeyCopy, journeySeedCopy, validJourneyCopy} from '../site/journey.ts'
 import approval from '../ops/qa/approved-site-copy.cjs'
 
 const require = createRequire(import.meta.url)
@@ -25,7 +26,7 @@ function compile(file, dependencies) {
     compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX},
   }).outputText
   const mod = {exports: {}}
-  new Function('require', 'module', 'exports', output)(name => dependencies[name] ?? require(name), mod, mod.exports)
+  new Function('require', 'module', 'exports', output)(name => dependencies[name] ?? createRequire(new URL('../' + file, import.meta.url))(name), mod, mod.exports)
   return mod.exports
 }
 const pages = {
@@ -136,7 +137,7 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
   const overview = path === courseOverviewPath ? await renderer.CourseOverview() : null
   const element = path === '/about' ? createElement(about.default)
     : path === courseOverviewPath ? createElement(journey.JourneyBody, {
-      copy: JSON.parse(readFileSync(new URL('../content/journey-copy.json', import.meta.url), 'utf8')),
+      copy: journeyCopy(injectedJourneyCopy()),
       checkoutActive: false, overview,
     }) : await renderer.ContentPage({path})
   const window = new Window()
@@ -200,4 +201,76 @@ test('display normalization preserves CMS words, nested text, links and identifi
     assert.deepEqual(page, before)
   }
   assert.doesNotMatch(readFileSync(new URL('../site/seed.ts', import.meta.url), 'utf8'), /[\u2013\u2014]/u)
+})
+
+function injectedJourneyCopy() {
+  // Retain field-specific restricted-copy exceptions; inject every other display field.
+  return Object.fromEntries(Object.entries(journeySeedCopy).map(([key, text]) => {
+    const injected = {...journeySeedCopy, [key]: text + ' CMS–preserved—text'}
+    return [key, validJourneyCopy(injected) === true ? injected[key] : text]
+  }))
+}
+
+test('journey display projection normalizes every fixed text key without changing validation or CMS values', () => {
+  const stored = injectedJourneyCopy(), before = structuredClone(stored)
+  assert.match(JSON.stringify(stored), /[\u2013\u2014]/u)
+  assert.equal(validJourneyCopy(stored), true)
+  for (const input of [stored, JSON.stringify(stored)]) {
+    const result = journeyCopy(input)
+    assert.deepEqual(result, Object.fromEntries(Object.entries(stored).map(([key, text]) => [key, text.replace(/[\u2013\u2014]/gu, '-') ])))
+    assert.deepEqual(journeyCopy(result), result)
+  }
+  assert.deepEqual(stored, before)
+  assert.throws(() => journeyCopy({...stored, unexpected: 'text'}))
+  assert.throws(() => journeyCopy({...stored, heroTitle: ''}))
+  assert.throws(() => journeyCopy({...stored, heroTitle: 'צריך'}))
+})
+
+test('published CMS menu labels normalize through SiteShell, SiteHeader and breadcrumbs without mutations', async () => {
+  const stored = {id: 'menu–—', key: 'primary', links: [
+    {id: 'link–—', href: '/water', label: 'CMS–menu—label'},
+    {href: '/hidden', label: 'Hidden–—label'},
+  ]}, before = structuredClone(stored)
+  const data = compile('site/data.ts', {
+    '../cms/public-routes': {publicPathIsVisible: async (_, href) => href !== '/hidden'},
+    react: {...require('react'), cache: fn => fn},
+    'next/server': {connection: async () => {}},
+    payload: {getPayload: async () => ({find: async query => {
+      assert.equal(query.collection, 'site-menus')
+      assert.equal(query.overrideAccess, false)
+      assert.equal(query.draft, false)
+      return {docs: [stored]}
+    }})},
+    '@payload-config': {}, './articles': {}, './catalog': {},
+    './public-text': require('../site/public-text.ts'),
+  })
+  const menu = await data.loadSiteMenu('primary')
+  assert.deepEqual(menu.links, [{...stored.links[0], label: 'CMS-menu-label'}])
+  assert.deepEqual(stored, before)
+  const header = compile('app/(learner)/_components/site-header.tsx', {
+    'next/navigation': {usePathname: () => '/water/child', useSearchParams: () => new URLSearchParams()},
+    'next/link': {default: 'a'},
+    './learner-theme': {LearnerThemeControl: () => null, ThemeModeSelect: () => null},
+    '../../../auth/learner-logout': {},
+  })
+  const breadcrumbs = compile('app/(learner)/_components/site-breadcrumbs.tsx', {
+    'next/navigation': {usePathname: () => '/water/child'},
+    './back-to': {BackTo: ({href, children}) => createElement('a', {href}, children)},
+  })
+  const shell = compile('app/(learner)/_components/site-shell.tsx', {
+    '../../../site/data': {...data, loadCatalogEntries: async () => [], sitePayload: async () => ({})},
+    '../../../cms/public-routes': {publicPathIsVisible: async () => false},
+    './learner-data': {readLearnerAuth: async () => ({user: null})},
+    './site-header': header, './site-breadcrumbs': breadcrumbs,
+    './site-footer': {SiteFooter: () => null},
+  })
+  const html = renderToStaticMarkup(await shell.SiteShell({children: createElement('main', null, 'Body')}))
+  const window = new Window()
+  try {
+    window.document.body.innerHTML = html
+    assert.doesNotMatch(window.document.body.textContent, /[\u2013\u2014]/u)
+    assert.ok(window.document.querySelector('header').textContent.includes('CMS-menu-label'))
+    assert.ok(window.document.querySelector('[data-site-breadcrumbs]').textContent.includes('CMS-menu-label'))
+  } finally {window.happyDOM.abort()}
+  assert.deepEqual(stored, before)
 })

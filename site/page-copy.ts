@@ -1,3 +1,4 @@
+import {normalizePublicString} from './public-text.ts'
 import type {SitePage} from '../payload-types.ts'
 import {approvedHomePage, courseOverviewPath, homeContentPath} from './home.ts'
 import {approvedPublicCopy as copy} from './approved-public-copy.ts'
@@ -15,7 +16,7 @@ export function normalizePublicText<T>(value: T): T {
   if (value && typeof value === 'object') return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [key,
       publicTextFields.has(key) && typeof item === 'string'
-        ? item.replace(/[\u2013\u2014]/gu, '-') :
+        ? normalizePublicString(item) :
         key === 'entries' || key === 'signup' ? normalizePublicText(item) : item]),
   ) as T
   return value

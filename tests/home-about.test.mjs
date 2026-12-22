@@ -81,6 +81,7 @@ test('real public page loader projects old Home records, leaves other routes alo
     payload: {getPayload: async () => ({find: async query => {queries.push(query); return {docs: page ? [page] : []}}})},
     '@payload-config': {default: {}}, './home': {homeContentPath: '/home'}, './page-copy': {approvedSitePage},
     '../cms/public-routes': {}, './articles': {}, './catalog': {},
+    './public-text': require('../site/public-text.ts'),
   })
   for (const path of ['/', '/home']) {
     const loaded = await data.loadSitePage(path)
