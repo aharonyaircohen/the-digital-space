@@ -266,6 +266,10 @@ test('published CMS menu labels normalize through SiteShell, SiteHeader and brea
     './breadcrumb-parent': require('../app/(learner)/_components/breadcrumb-parent.ts'),
     './back-to': {BackTo: ({href, children}) => createElement('a', {href}, children)},
   })
+  const chrome = compile('app/(learner)/_components/site-chrome.tsx', {
+    './site-header': header, './site-breadcrumbs': breadcrumbs,
+    './site-footer': {SiteFooter: () => null},
+  })
   const shell = compile('app/(learner)/_components/site-shell.tsx', {
     '../../../site/learning-area': require('../site/learning-area.ts'),
     '../../../content/visibility': require('../content/visibility.ts'),
@@ -274,8 +278,7 @@ test('published CMS menu labels normalize through SiteShell, SiteHeader and brea
     '../../../site/data': {...data, loadCatalogEntries: async () => [], sitePayload: async () => ({})},
     '../../../cms/public-routes': {publicPathIsVisible: async () => false},
     './learner-data': {readLearnerAuth: async () => ({user: null})},
-    './site-header': header, './site-breadcrumbs': breadcrumbs,
-    './site-footer': {SiteFooter: () => null},
+    './site-chrome': chrome,
   })
   const html = renderToStaticMarkup(await shell.SiteShell({children: createElement('main', null, 'Body')}))
   const window = new Window()
