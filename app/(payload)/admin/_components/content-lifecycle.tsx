@@ -3,7 +3,7 @@
 import {Button, useAuth, useDocumentInfo, useFormModified, useTranslation} from '@payloadcms/ui'
 import {useState} from 'react'
 
-/** Lifecycle actions use Payload's approved Hebrew translations and native controls.
+/** Lifecycle actions use Payload's English translations and native controls.
  * Reload after the transaction to discard stale publication/relationship state. */
 export function ContentLifecycle() {
   const {user} = useAuth()
@@ -33,7 +33,7 @@ export function ContentLifecycle() {
       window.location.reload()
     } catch {setFailed(true); setBusy(false)}
   }
-  return <div dir="rtl" data-content-lifecycle={action}>
+  return <div dir="ltr" data-content-lifecycle={action}>
     <Button type="button" buttonStyle="secondary" disabled={busy || modified || Boolean(documentIsLocked)} onClick={change}>
       {busy ? t('general:loading') : action === 'restore' ? t('general:restore') : t('general:remove')}
     </Button>

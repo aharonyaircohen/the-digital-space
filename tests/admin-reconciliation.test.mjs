@@ -1,3 +1,4 @@
+import {englishAdminPatch} from '../admin/english-patch.ts'
 import {syncCourseId} from '../admin/course-reconciliation-validation.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -29,5 +30,15 @@ test('Admin presentation preserves original config and public values while repla
   assert.match(result.fields[0].admin.components.Field,/#EnglishContentPlaceholder$/)
   assert.equal(result.fields[1].options[0].label,'Draft')
   assert.match(result.fields[2].admin.components.Field,/#CourseReconciliation$/)
+  const operational=englishAdminCollections([{slug:'courses',fields:[{name:'slug',type:'text'}]}])[0]
+  assert.match(operational.fields[0].admin.components.Field,/#EnglishOperationalText$/)
   assert.doesNotMatch(JSON.stringify(result),/[\u0590-\u05ff]/)
+})
+
+test('native settings save removes protected root and nested content while preserving operational changes',()=>{
+ const fields=[{name:'title',type:'text',admin:{custom:{englishAdminContent:true}}},{name:'slug',type:'text',admin:{custom:{englishOperationalText:true}}},{name:'landing',type:'group',fields:[{name:'lead',type:'text',admin:{custom:{englishAdminContent:true}}},{name:'enabled',type:'checkbox'}]},{name:'items',type:'array',admin:{custom:{englishAdminContent:true}}}]
+ const input={title:'תוכן שמור',slug:'synthetic-course',landing:{lead:'תוכן שמור',enabled:true},items:[{title:'תוכן'}],registrationPaused:true}
+ const serialized=JSON.parse(JSON.stringify({...input,...englishAdminPatch(fields,input)}))
+ assert.deepEqual(serialized,{slug:'synthetic-course',landing:{enabled:true},registrationPaused:true})
+ assert.equal(input.title,'תוכן שמור')
 })

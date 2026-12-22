@@ -5,9 +5,9 @@ import {policyLabels,syncMessages,syncSuccess,type SyncStatus} from '../../../..
 import './course-reconciliation.css'
 const modalSlug='course-waitlist-sync'
 export function CourseReconciliation() {
-  const {user}=useAuth(),{id}=useDocumentInfo()
+  const {user}=useAuth(),{id,data}=useDocumentInfo()
   if(user?.role!=='admin'||user.disabled)return null
-  return <ReconciliationPanel key={String(id)}/>
+  return <ReconciliationPanel key={String(id)+':'+String(data?.updatedAt)}/>
 }
 function ReconciliationPanel() {
   const {user}=useAuth()
