@@ -11,13 +11,13 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 const compiled = ts.transpileModule(read('grow/collection.ts'), {
   compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
 }).outputText
-const module = {exports: {}}
+const loaded = {exports: {}}
 new Function('require', 'module', 'exports', compiled)(specifier => {
   if (specifier === '../integrations/collections') return {integrationAccess: {}}
   if (specifier === '../landing/payment-consent') return {}
   throw Error('Unexpected metadata dependency: ' + specifier)
-}, module, module.exports)
-const {growCourseFields} = module.exports
+}, loaded, loaded.exports)
+const {growCourseFields} = loaded.exports
 const field = (fields, name) => {
   const result = fields.find(entry => entry.name === name)
   assert.ok(result, 'Persisted field must remain: ' + name)
