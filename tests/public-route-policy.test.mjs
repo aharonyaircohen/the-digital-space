@@ -110,6 +110,7 @@ test('unsigned waitlist opt-out is checked as a tokenized action, not an indexab
     response => new Response(response.body, {status: 200, headers: response.headers}),
     response => {response.headers.delete('x-robots-tag'); return response},
     response => {response.headers.delete('cache-control'); return response},
+    response => {response.headers.delete('referrer-policy'); return response},
     async response => new Response((await response.text()).replaceAll('noindex', 'index'), {status: 400, headers: response.headers}),
   ]) await assert.rejects(assertTokenizedResponse(await mutate(invalidResponse()), entry.template))
 })

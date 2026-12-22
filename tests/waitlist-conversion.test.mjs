@@ -126,11 +126,11 @@ test('legacy consent blocks actual conversion offerings even while disabled, nev
 
 // Exercise the actual route with real link verification and origin validation.
 // Only configuration and persistence are replaced; no database or network is used.
-async function optOutRoute() {
+async function optOutRoute({enabled = true} = {}) {
  const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64')
  const replacements=new Map([
   ['@payload-config',moduleUrl('export default {}')],
-  ['../../../emails/config',moduleUrl('export function linkSecret(){return "local-opt-out-regression-fixture-secret"}')],
+  ['../../../emails/config',moduleUrl(`export function linkSecret(){return ${enabled ? '"local-opt-out-regression-fixture-secret"' : 'undefined'}}`)],
   ['../../../conversion/opt-out',moduleUrl(`export {verifyOptOut} from ${JSON.stringify(new URL('../conversion/opt-out.ts',import.meta.url).href)};export async function applyOptOut(){}`)],
   ['../../../offering/request',new URL('../offering/request.ts',import.meta.url).href],
   ['../../emails/unsubscribe/view',new URL('../app/emails/unsubscribe/view.ts',import.meta.url).href],
@@ -176,4 +176,25 @@ test('unsigned waitlist opt-out GET and same-origin POST reject before persisten
  const response=await route.POST(new Request(unsigned,{method:'POST',headers:{origin:unsigned.origin,'sec-fetch-site':'same-origin'}}))
  assert.equal(response.status,400)
  assert.equal(persistence.calls,initialCalls)
+})
+
+
+test('waitlist opt-out keeps tokenized-action security headers on every response path', async () => {
+ for (const enabled of [true, false]) {
+  const {route,url}=await optOutRoute({enabled})
+  const unsigned=new URL(url);unsigned.search=''
+  for (const [method,target,headers,status] of [
+   ['GET',url,{},enabled?200:404],
+   ['GET',unsigned,{},enabled?400:404],
+   ['POST',url,{origin:new URL(url).origin,'sec-fetch-site':'same-origin'},enabled?200:404],
+   ['POST',unsigned,{origin:new URL(url).origin,'sec-fetch-site':'same-origin'},enabled?400:404],
+   ['POST',url,{origin:'https://other.invalid','sec-fetch-site':'cross-site'},403],
+  ]) {
+   const response=await route[method](new Request(target,{method,headers}))
+   assert.equal(response.status,status)
+   assert.equal(response.headers.get('referrer-policy'),'no-referrer')
+   assert.equal(response.headers.get('cache-control'),'no-store')
+   assert.equal(response.headers.get('x-robots-tag'),'noindex')
+  }
+ }
 })
