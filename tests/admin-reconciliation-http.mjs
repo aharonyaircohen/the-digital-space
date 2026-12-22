@@ -58,6 +58,13 @@ try {
  const disabledCookie=await login(f.disabled)
  await db.query('UPDATE users SET disabled=true WHERE id=$1',[disabledId])
  for(const method of ['GET','POST'])await request('disabled '+method,{cookie:disabledCookie,method,body:method==='POST'?input:undefined,status:403})
+ // A real domain lock failure returns a sanitized 503 after session authentication.
+ const held=await db.connect()
+ try {
+  await held.query('BEGIN')
+  await held.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[f.courseId])
+  await request('bounded lock unavailable',{cookie:admin,method:'POST',body:input,status:503})
+ } finally {await held.query('ROLLBACK');held.release()}
  // Throttling is checked against the real existing store (a one-minute Admin bucket).
  await db.query("UPDATE waitlist_rate_buckets SET count=60 WHERE id LIKE 'admin:%'")
  const throttled=await fetch(endpoint(f.courseId),{headers:{Cookie:admin}})
