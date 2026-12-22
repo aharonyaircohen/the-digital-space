@@ -124,3 +124,18 @@ DO $$ DECLARE item record; BEGIN
  END IF;
  END LOOP;
 END $$;
+
+-- Payload document locks reference every registered collection. These cascading
+-- FKs remove lock metadata only; conversion evidence remains protected above.
+DO $$ DECLARE t text; constraint_name text; BEGIN
+ IF to_regclass('payload_locked_documents_rels') IS NOT NULL THEN
+ FOREACH t IN ARRAY ARRAY['registration_offerings','waitlist_invitations','conversion_dispatches','conversion_journal'] LOOP
+ EXECUTE format('ALTER TABLE payload_locked_documents_rels ADD COLUMN IF NOT EXISTS %I integer',t||'_id');
+ constraint_name := 'payload_locked_documents_rels_'||t||'_fk';
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='payload_locked_documents_rels'::regclass AND conname=constraint_name) THEN
+ EXECUTE format('ALTER TABLE payload_locked_documents_rels ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I(id) ON DELETE CASCADE ON UPDATE NO ACTION',constraint_name,t||'_id',t);
+ END IF;
+ EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON payload_locked_documents_rels USING btree (%I)','payload_locked_documents_rels_'||t||'_id_idx',t||'_id');
+ END LOOP;
+ END IF;
+END $$;
