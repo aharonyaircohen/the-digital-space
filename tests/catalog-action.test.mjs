@@ -10,7 +10,7 @@ import {Window} from 'happy-dom'
 const require = createRequire(import.meta.url)
 const mod = {exports:{}}
 const output = ts.transpileModule(readFileSync(new URL('../site/catalog-action.tsx',import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
-new Function('require','module','exports',output)(require,mod,mod.exports)
+new Function('require','module','exports',output)(path => path === './link-policy' ? require('../site/link-policy.ts') : require(path),mod,mod.exports)
 
 test('upcoming update action is secondary with an associated no-date note; open registration remains primary', () => {
   const window = new Window()

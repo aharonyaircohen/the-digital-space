@@ -1,3 +1,4 @@
+import {publicLinkProps} from './link-policy'
 import {Fragment} from 'react'
 import {systemComponentSources} from '../content/system-component-sources'
 import {componentIcon} from './system-component-icons'
@@ -8,7 +9,7 @@ import {demoVideoId, manualDemoPhoto} from '../content/manual-system-media'
 
 export function SystemInline({text}: {text: string}) {
   return inlineParts(text).map((part, i) => part.href
-    ? <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>
+    ? <a key={i} href={part.href} {...publicLinkProps(part.href)}>{part.text}</a>
     : <Fragment key={i}>{part.text.split(/(ORP)/g).map((text, k) => text === 'ORP'
       ? <bdi key={k} dir="ltr">ORP</bdi>
       : <Fragment key={k}>{text.split(/([A-Za-z0-9][A-Za-z0-9 .:()×-]*(?:[A-Za-z0-9)]))/g).map((span, j) =>
@@ -129,13 +130,13 @@ function ComponentCard({component, index, image, storageKey, checklist}: {
       <ComponentMedia image={image ?? component.image} icon={componentIcon(component.name)} />
       {checklist && <ComponentChecklist storageKey={storageKey} labelledBy={headingId} />}
     </div>
-    <h3><a id={headingId} href={component.href} target="_blank" rel="noopener noreferrer">{component.name}</a>{punctuation}</h3>
+    <h3><a id={headingId} href={component.href} {...publicLinkProps(component.href)}>{component.name}</a>{punctuation}</h3>
     {description && <p className="system-description"><SystemInline text={description} /></p>}
     {component.specs.length > 0 && <div className="system-specs">{component.specs.map((span, i) =>
       <p key={i}><SystemInline text={span} /></p>)}</div>}
     {(component.backup || component.isUnique) && <div className="system-component-sources" data-component-sources>
       {component.backup ? <>
-        <a href={component.backup.url} target="_blank" rel="noopener noreferrer">
+        <a href={component.backup.url} {...publicLinkProps(component.backup.url)}>
           {component.backup.label ?? 'גיבוי (חנות אחרת)'}<span aria-hidden="true"> ↗</span>
         </a>
         {component.backup.note && <p><SystemInline text={component.backup.note} /></p>}

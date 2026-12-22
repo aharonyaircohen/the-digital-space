@@ -1,3 +1,4 @@
+import {publicLinkProps} from './link-policy'
 import {ArticleImage} from './article-image'
 import './article-image.css'
 /* eslint-disable @next/next/no-img-element */
@@ -21,8 +22,8 @@ function Paragraphs({text}: {text?: string | null}) {
 }
 function Actions({section: s}: {section: Section}) {
   return <div className="site-actions">
-    {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref}>{s.primaryLabel}<span aria-hidden="true">↗</span></a>}
-    {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref}>{s.secondaryLabel}<span aria-hidden="true">↙</span></a>}
+    {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref} {...publicLinkProps(s.primaryHref)}>{s.primaryLabel}<span aria-hidden="true">↗</span></a>}
+    {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref} {...publicLinkProps(s.secondaryHref)}>{s.secondaryLabel}<span aria-hidden="true">↙</span></a>}
   </div>
 }
 function Icon({kind}: {kind?: string | null}) {
@@ -78,7 +79,7 @@ export function SectionRenderer({section: s, path, notice, first = false, reques
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} data-domain={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? e.icon : undefined} key={e.id || i}>
         {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content">{s.note !== 'source:articles' && <div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>}
-          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
+          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}
       {s.type === 'steps' && <ol className="site-step-grid">{s.entries?.map((e, i) => <li key={e.id || i}>
         <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>
@@ -118,7 +119,7 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
 export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; footer?: boolean}) {
   if (!menu) return null
   return <nav className={footer ? 'site-footer-links' : 'site-public-menu'} aria-label={menu.title}>
-    {menu.links.map((link, i) => <a key={link.id || i} href={link.href}>{link.label}</a>)}
+    {menu.links.map((link, i) => <a key={link.id || i} href={link.href} {...publicLinkProps(link.href)}>{link.label}</a>)}
   </nav>
 }
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {

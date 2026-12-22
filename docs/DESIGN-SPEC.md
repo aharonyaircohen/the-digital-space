@@ -451,3 +451,36 @@ confirmation. Errors preserve local values and success focuses its heading.
 The Payload course workflow and native lists retain Payload's own theme; website
 CSS/tokens are never imported into Admin. Domain and activation contracts are in
 `docs/waitlist.md`; this section creates no independent palette or visual owner.
+
+### Public navigation links
+
+Public anchors use `site/link-policy.ts`: external HTTP(S) URLs open with
+`target="_blank"` and `rel="noopener noreferrer"`. Preserve other rel tokens,
+remove `opener`, and override caller/editor targets at the final render boundary.
+Relative paths, hashes, mailto/tel, canonical `gameofcreation.tech` (HTTP/S,
+default ports), and the exact configured public origin stay in the current tab.
+Other subdomains, trailing-dot aliases and nondefault canonical ports are external.
+Next injects the validated `siteOrigin()` as `NEXT_PUBLIC_LINK_ORIGIN` at its build
+boundary for identical server/client classification; rebuild when that origin changes.
+This policy does not replace URL validation or HTML sanitation. Lesson YouTube
+suppression remains plain text; article attachment URLs are classified after rewrite.
+Payload Admin and outbound email renderers are excluded.
+
+New dynamic anchors/Next/MUI renderers must apply `publicLinkProps` after caller
+props, or delegate to the existing learner link/button boundary. Run
+`node scripts/external-link-guard.mjs` (also part of unit tests). Its AST inventory
+scans tracked and untracked source across the repository, excluding tests, QA,
+outbound emails, frozen content and Admin. It checks aliases, dynamic/spread hrefs,
+HTML injection boundaries, string anchors and navigational public assets. Narrow
+internal-only expression exceptions with source evidence live in
+`scripts/internal-link-exceptions.json`; they never exempt an entire file. This
+syntactic guard supplements behavioral tests rather than proving arbitrary code safe.
+Read-only browser fixtures: `NODE_PATH=/srv/ops/qa/node_modules node
+ops/qa/external-links.browser.mjs`; uses actual production renderers, intercepts
+third-party requests, checks popup opener/referrer and same-tab navigation, and
+captures 390/1280 light/dark RTL evidence. This verifies fixture SSR and adapter
+hydration, not a deployed site or CMS data.
+
+System component primary, inline and backup anchors share this policy. The vortex
+backup destinations and uniqueness metadata from PR #366 remain unchanged. Set
+`QA_SHOTS_DIR` when running browser QA to retain screenshots in the job directory.
