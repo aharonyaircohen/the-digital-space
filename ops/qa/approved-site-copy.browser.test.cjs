@@ -26,6 +26,8 @@ test('approved copy replaces existing CMS rows across all six pages in both them
         if(['explore','catalog','water-story','water-updates','method'].includes(section.anchor))section.eyebrow='Previous CMS eyebrow';
         if(section.anchor==='water-story'||section.anchor==='water-updates'||section.anchor==='method')section.title='Previous CMS heading';
         if(section.type==='hero' && page===home)section.note='Previous CMS caption';
+        if(section.anchor==='results')section.body=section.body.replace('0-10','0–10').replace(' - ',' — ');
+        if(section.note&&!section.note.startsWith('source:'))section.note+=' CMS–preserved—text';
         for(const entry of section.entries||[])entry.body='Previous CMS card description';
       }
       const pages=[home,water,catalog,systems,overview];

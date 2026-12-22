@@ -1,3 +1,4 @@
+import {normalizePublicText} from './page-copy'
 import {publicLinkProps} from './link-policy'
 import {ArticleImage} from './article-image'
 import './article-image.css'
@@ -133,10 +134,10 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
       {page.sections.map((source, i) => {
         const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? catalog.map(uniqueImage) : catalog} first={i === 0}/>
+          return <CatalogSection key={section.id || i} section={section} entries={normalizePublicText(path === '/' ? catalog.map(uniqueImage) : catalog)} first={i === 0}/>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
-          ? articles.map(homeArticleEntry)
+          ? normalizePublicText(articles.map(homeArticleEntry))
           : section.entries
         return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
           notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>

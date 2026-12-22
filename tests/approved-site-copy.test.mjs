@@ -6,7 +6,7 @@ import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {Window} from 'happy-dom'
 import ts from 'typescript'
-import {approvedSitePage} from '../site/page-copy.ts'
+import {approvedSitePage, normalizePublicText} from '../site/page-copy.ts'
 import {approvedPublicCopy} from '../site/approved-public-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import {buildSiteHome, courseOverviewPath, homeHeroForViewer} from '../site/home.ts'
@@ -30,6 +30,7 @@ function compile(file, dependencies) {
 }
 const pages = {
   '/': buildSiteHome(homeSeed, catalogSeed), '/water': waterSeed, '/courses': catalogSeed,
+  '/about': {...homeSeed, sections: []},
   '/systems': buildSystemsPage(homeSeed, catalogSeed, 'Existing guide'),
   [courseOverviewPath]: {...homeSeed, path: courseOverviewPath, sections: homeSeed.sections.filter(s => ['method', 'how', 'results', 'questions'].includes(s.anchor))},
 }
@@ -41,6 +42,10 @@ function oldPage(path) {
     if (['explore', 'catalog', 'water-story'].includes(section.anchor)) section.body = 'Previous CMS intro'
     if (['water-story', 'water-updates', 'method'].includes(section.anchor)) section.title = 'Previous CMS title'
     section.entries?.forEach(entry => {entry.body = 'Previous CMS card'})
+  }
+  for (const section of page.sections) {
+    if (section.anchor === 'results') section.body = homeSeed.sections.find(s => s.anchor === 'results').body.replace('0-10', '0–10').replace(' - ', ' — ')
+    if (section.note && !section.note.startsWith('source:')) section.note += ' CMS–preserved—text'
   }
   if (path === '/') {
     page.sections[0].note = 'Previous CMS caption'
@@ -105,9 +110,10 @@ test('catalog applies approved surface copy using the original destination even 
 for (const path of Object.keys(pages)) test('actual public renderer shows exact copy and removals from old CMS content: ' + path, async () => {
   const page = oldPage(path)
   const renderer = compile('site/renderer.tsx', {
+    './page-copy': {normalizePublicText},
     './data': {loadSitePage: async () => approvedSitePage(path, page),
-      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
-      loadLatestArticles: async () => []},
+      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + ' CMS–title—text', formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
+      loadLatestArticles: async () => [{title: 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
     './home': {courseOverviewPath, homeHeroForViewer}, './systems': {systemsHeroAction},
     './water-request': {waterRequestLabel}, './home-images': {uniqueHomeImages},
     './link-policy': {publicLinkProps}, './motion': {SiteMotion: () => null},
@@ -117,13 +123,35 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     'next/navigation': {notFound: () => assert.fail('known published page')},
     './site.css': {}, './article-image.css': {},
   })
-  const element = path === courseOverviewPath ? await renderer.CourseOverview() : await renderer.ContentPage({path})
+  const about = compile('app/(learner)/about/page.tsx', {
+    '../../../site/home-about-copy': {aboutCopy}, '../../../site/seo': {},
+    '../../../site/site.css': {}, '../../../site/about.css': {},
+  })
+  const journey = compile('app/(landing)/courses/masa-banishima/body.tsx', {
+    '../../../../waitlist/copy': require('../waitlist/copy.ts'),
+    '../../../../landing/site': require('../landing/site.ts'),
+    './_components/LandingNav': {LandingNav: () => null},
+    './_components/experience': {LandingExperience: () => null},
+  })
+  const overview = path === courseOverviewPath ? await renderer.CourseOverview() : null
+  const element = path === '/about' ? createElement(about.default)
+    : path === courseOverviewPath ? createElement(journey.JourneyBody, {
+      copy: JSON.parse(readFileSync(new URL('../content/journey-copy.json', import.meta.url), 'utf8')),
+      checkoutActive: false, overview,
+    }) : await renderer.ContentPage({path})
   const window = new Window()
   try {
     window.document.body.innerHTML = renderToStaticMarkup(element)
     const doc = window.document
+    assert.doesNotMatch(doc.body.textContent, /[\u2013\u2014]/u, path + ' complete rendered text uses plain hyphens')
+    if (path === courseOverviewPath) {
+      const original = page.sections.find(s => s.anchor === 'results').body
+      assert.ok(doc.body.textContent.includes(original.replace(/[\u2013\u2014]/gu, '-')))
+    }
+    if (path === '/' || path === '/courses') assert.ok(doc.body.textContent.includes('CMS-title-text'))
     const paragraphs = selector => [...doc.querySelectorAll(selector)].map(node => node.textContent)
     if (path === '/') {
+      assert.ok(doc.body.textContent.includes('CMS-article-title'))
       assert.equal(doc.querySelector('h1').textContent, expected.home.title)
       assert.equal(doc.querySelector('.site-hero-note'), null)
       assert.deepEqual(paragraphs('#explore .site-section-heading p'), [])
@@ -146,10 +174,30 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
       assert.deepEqual(paragraphs('#catalog .site-section-heading p'), [expected.courses.body])
       assert.deepEqual(paragraphs('#catalog .site-card p'), expected.courses.cards)
       assert.equal(doc.querySelector('#catalog .site-eyebrow'), null)
+    } else if (path === '/about') {
+      assert.ok(doc.body.textContent.includes(expected.about.paragraphs[0]))
     } else {
       assert.equal(doc.querySelector('#method h2').textContent, expected.method)
       assert.equal(doc.querySelector('#method .site-eyebrow'), null)
-      assert.equal(doc.querySelector('main'), null, 'overview stays inside journey main')
+      assert.equal(doc.querySelectorAll('main').length, 1, 'overview stays inside journey main')
     }
   } finally {window.happyDOM.abort()}
+})
+
+test('display normalization preserves CMS words, nested text, links and identifiers', () => {
+  for (const path of ['/', '/home', '/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath]) {
+    const section = {type: 'richText', anchor: 'preserved', id: 'id–—',
+      title: 'CMS–title—text', body: '0–10 — CMS text', primaryHref: '/keep–—', image: '/keep–—.png',
+      entries: [{title: 'CMS–entry—title', body: 'CMS—entry–body', href: '/keep–—'}],
+      signup: {nameLabel: 'CMS–name—label', enabled: true, topic: 'water'}}
+    const page = {sections: [section]}, before = structuredClone(page)
+    const result = approvedSitePage(path, page).sections[0]
+    assert.equal(result.body, '0-10 - CMS text')
+    assert.equal(result.entries[0].body, 'CMS-entry-body')
+    assert.equal(result.signup.nameLabel, 'CMS-name-label')
+    for (const key of ['id', 'image', 'primaryHref']) assert.equal(result[key], section[key])
+    assert.equal(result.entries[0].href, section.entries[0].href)
+    assert.deepEqual(page, before)
+  }
+  assert.doesNotMatch(readFileSync(new URL('../site/seed.ts', import.meta.url), 'utf8'), /[\u2013\u2014]/u)
 })

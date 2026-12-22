@@ -4,11 +4,31 @@ import {approvedPublicCopy as copy} from './approved-public-copy.ts'
 
 type PublicPage = Pick<SitePage, 'sections' | 'seo'>
 
+// Normalize display fields only: CMS identities, links and media stay untouched.
+const publicTextFields = new Set([
+  'title', 'body', 'eyebrow', 'note', 'primaryLabel', 'secondaryLabel',
+  'statusLabel', 'formatLabel', 'linkLabel', 'imageAlt', 'imageCredit', 'nameLabel', 'emailLabel',
+  'consentLabel', 'submitLabel', 'successMessage', 'errorMessage',
+])
+export function normalizePublicText<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(normalizePublicText) as T
+  if (value && typeof value === 'object') return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key,
+      publicTextFields.has(key) && typeof item === 'string'
+        ? item.replace(/[\u2013\u2014]/gu, '-') :
+        key === 'entries' || key === 'signup' ? normalizePublicText(item) : item]),
+  ) as T
+  return value
+}
+function normalizeSections<T extends PublicPage>(page: T): T {
+  return {...page, sections: page.sections.map(normalizePublicText)}
+}
+
 /** Read-only public copy projection. Published CMS rows and drafts stay intact. */
 export function approvedSitePage<T extends PublicPage>(path: string, page: T): T {
-  if (path === '/' || path === homeContentPath) return approvedHomePage(page)
-  if (!['/water', '/systems', '/courses', courseOverviewPath].includes(path)) return page
-  return {...page,
+  if (path === '/' || path === homeContentPath) return normalizeSections(approvedHomePage(page))
+  if (!['/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath].includes(path)) return page
+  return normalizeSections({...page,
     seo: path === '/water' ? {...page.seo, description: copy.water.body}
       : path === '/systems' ? {...page.seo, description: copy.systems.body}
       : path === '/courses' ? {...page.seo, description: copy.courses.body} : page.seo,
@@ -27,5 +47,5 @@ export function approvedSitePage<T extends PublicPage>(path: string, page: T): T
       if (path === courseOverviewPath && section.anchor === 'method') return {...section, eyebrow: null, title: copy.methodTitle}
       return section
     }),
-  }
+  })
 }

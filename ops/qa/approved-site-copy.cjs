@@ -43,6 +43,7 @@ async function exact(locator, value) {
   assert.equal(await locator.textContent(), value)
 }
 async function verifyCopy(page, route, expected) {
+  assert.doesNotMatch(await page.locator('body').textContent(), /[\u2013\u2014]/u, route + ' complete rendered text uses plain hyphens')
   const heading = id => page.locator('#' + id + ' .site-section-heading')
   assert.equal(await page.locator('main').count(), 1)
   assert.equal(await page.locator('h1').count(), 1)

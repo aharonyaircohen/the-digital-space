@@ -47,7 +47,7 @@ export const homeSeed: PageData = {
       {title: 'ממשיכים מכאן', body: 'השבוע הוא נקודת התחלה. את ההתנסות אפשר לקחת הלאה אל התרגול ואל חיי היום־יום.', icon: 'continue'},
     ]},
     {type: 'stats', anchor: 'results', eyebrow: 'מתוך המחזור הקודם', title: 'מה המשתתפים\nדיווחו שהשתנה',
-      body: 'לפני המסע ואחריו, שישה משתתפים דירגו את החוויה שלהם בסולם 0–10. אלה הממוצעים שלהם — תמונה אישית של קבוצה קטנה, ללא טענה קלינית או הבטחה לתוצאה.',
+      body: 'לפני המסע ואחריו, שישה משתתפים דירגו את החוויה שלהם בסולם 0-10. אלה הממוצעים שלהם - תמונה אישית של קבוצה קטנה, ללא טענה קלינית או הבטחה לתוצאה.',
       primaryLabel: 'לפני', secondaryLabel: 'אחרי', note: 'ממוצעי סקר של משתתפים, n=6', entries: [
         {title: 'שקט פנימי', before: 6.2, after: 8.5}, {title: 'חיוניות', before: 6.8, after: 8.3},
         {title: 'בהירות מחשבתית', before: 6.8, after: 8.2}, {title: 'תחושה רגשית', before: 7, after: 8.3},
@@ -101,7 +101,7 @@ export const catalogMetadataSeed = [
 ]
 
 export const catalogSeed: PageData = {title: 'הקורסים במרחב', path: '/courses', _status: 'published',
-  seo: {title: 'הקורסים במרחב | משחק היצירה', description: 'מסע בנשימה ומים מרווים — הקורסים והתהליכים שאני בונה במרחב.'},
+  seo: {title: 'הקורסים במרחב | משחק היצירה', description: 'מסע בנשימה ומים מרווים - הקורסים והתהליכים שאני בונה במרחב.'},
   sections: [{type: 'cards', anchor: 'catalog', title: 'הקורסים במרחב', body: approvedPublicCopy.courses.body}]}
 
 
