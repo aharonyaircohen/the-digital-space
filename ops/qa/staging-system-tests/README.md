@@ -1,83 +1,86 @@
-# PARTIAL: learner and Admin journeys BLOCKED by persistent authentication writes
+# Staging system journeys
 
-This suite cannot pass under the current zero persistent DB writes requirement.
-Payload login persists sessions/attempt counters and can update password hashes.
-Learner and Admin journeys report a fixed **BLOCKED** before browser or credential
-access; their POSTs are always rejected by request policy, even in matching scoped
-windows. There is no flag, environment attestation, saved session or invented
-endpoint that bypasses this boundary. Retained course-4 and Admin assertion
-functions require a future independently reviewed non-writing capability and code
-review before dispatch. Current suite always exits **1**; never interpret it as
-four real journeys passed.
+KOD-233 / tasks#38 / ask-ju7ph7 permits real authentication on the exact Staging
+host while prohibiting every business-data mutation. Login/logout can persist
+Payload authentication state; this suite makes no claim of zero authentication
+writes. No courses, lessons, enrollments, waitlist entries, media or emails are
+created or modified by forwarded browser requests.
 
-Exactly four journey functions are defined:
+Four journeys run in fresh contexts at 1280×900 and 390×844:
 
-1. Gate unlock and Public Core `/`, `/courses`, `/water`, `/systems` at 1280×900
-   and 390×844: response 200, exact pathname, visible main/h1, Hebrew RTL attributes
-   and computed direction, no horizontal overflow.
-2. Learner course 4 at both widths: BLOCKED. Retained assertions check numeric
-   lesson URL changes, current/pressed row, selected title/player heading, desktop
-   named section and mobile drawer close/reopen selection. No playback/completion.
-3. Real `/courses/masa-banishima` at both widths with the public contracts. Discover
-   and follow its same-origin waitlist CTA only when offered; inspect the real
-   card and empty active form or exact source-defined closed status. A missing
-   offering logs `NOT_ACTIVE`; it does not claim an active form was checked.
-   Never fill or submit. No synthetic courses or confirmation URLs.
-4. English/LTR Admin dashboard, Courses and Lessons lists at both widths: BLOCKED.
-   Retained chrome checks cover visible navigation/header/footer, action/filter
-   controls, labels, statuses and aria/title/placeholder attributes. Only authored
-   cell text is excluded; controls inside cells remain scanned.
+1. Unlock the real Staging gate and inspect `/`, `/courses`, `/water`, `/systems`:
+   HTTP 200, Hebrew RTL, visible headings and no horizontal overflow.
+2. Log in as the existing learner, open `/learn/4`, switch lessons with matching
+   URL, title and selected row; use and reopen the mobile lesson drawer. Log out
+   in `finally`, including after assertion failures. No playback/completion click.
+3. Inspect `/courses/masa-banishima`, require its real same-origin waitlist CTA,
+   follow it and inspect the active empty form or source-defined closed status.
+   Never fill or submit the waitlist.
+4. Log in as the existing Admin, inspect dashboard, Courses and Users; inspect
+   Waitlist entries when its dashboard navigation is present. Verify English LTR
+   chrome, excluding authored table-cell content but retaining controls. Log out
+   in `finally`. Never open create/edit views or activate mutation controls.
 
-Only `https://course-hub-private-preview.onrender.com` with optional trailing `/`
-is accepted. All CLI arguments, production (including gameofcreation.tech and
-subdomains), loopback and noncanonical spellings are refused before runner,
-Playwright or network loading. There is no loopback override.
+Console errors, page errors, unexpected 401s, 5xx and guard denials fail a journey.
+Only the initial gate's single expected 401/resource console diagnostic is exempt.
+Each journey reports PASS/FAIL; any failure sets a nonzero exit status. Automatic
+progress view/position/duration requests remain blocked and may cause live learner
+checks to fail. External playback/dependencies remain blocked. These failures
+must be reported rather than hidden with synthetic successful write responses.
+Progress persistence and playback are unverified.
 
-Offline verification (existing Node 24 and dependencies, no installation):
+## Target and request boundary
+
+Only `https://course-hub-private-preview.onrender.com` (optional target trailing
+slash) is accepted. Production, `gameofcreation.tech`, other hosts, loopback,
+noncanonical spellings and CLI overrides are refused before network-capable loads.
+There is no bypass environment flag.
+
+Only three exact POST paths may be forwarded on that origin, without query,
+encoding, trailing slash or redirects:
+
+- `/_staging-gate/login`, only in the gate scope.
+- `/api/users/login`, only in learner/Admin authentication scopes.
+- `/api/users/logout`, only in the logout scope.
+
+Every other non-GET/HEAD request is blocked in every scope, including OPTIONS,
+progress, waitlist submission and all business-data mutations. GET/HEAD use the
+reviewed document/static allowlist; unknown APIs, edit pages, protected courses,
+logout GETs and image proxies remain blocked. Service workers and WebSockets are
+blocked. Browser fetch authentication uses the same context route; there is no
+APIRequestContext/Node transport bypass. Login verifies matching identity/role
+and the real browser authentication cookie; logout verifies that cookie is gone.
+
+Transport always uses `maxRedirects: 0`. All 3xx responses are refused except the
+gate's exact 303 to root, normalized locally to 200 while preserving cookies;
+the runner then navigates explicitly to root. Auth redirects never escape into
+browser redirect chains.
+
+## Verification and live execution
 
 ```sh
 export PATH=/root/.local/share/fnm/node-versions/v24.22.3/installation/bin:$PATH
-npm run test:staging-system:guard
 npm run typecheck
 npm run lint
+npm run test:staging-system:guard
 ```
 
-To run the public/course checks against live staging, use `npm run
-test:staging-system`, shared `NODE_PATH=/srv/ops/qa/node_modules` and
-`PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers`. `WEB_APPS_PASSWORD` is the only
-required secret, solely for the gate UI. No live execution was performed.
-`STAGING_SYSTEM_BASE_URL` optionally selects only the canonical staging target.
-`STAGING_LEARNER_EMAIL` and `STAGING_ADMIN_EMAIL` name planned existing test
-identities; they are neither read nor dispatched today. Future reviewed login
-would use `WEB_APPS_PASSWORD` and `/api/users/login` (learner),
-`/admin/api/users/login` (Admin). Credentials do not resolve the write blocker.
+Live runs require `WEB_APPS_PASSWORD` for gate and both account logins, plus
+`STAGING_LEARNER_EMAIL` and `STAGING_ADMIN_EMAIL` identifying the existing accounts.
+The brief's masked defaults (`r***@gmail.com`, `a***@gmail.com`) are retained as
+placeholders; the runner refuses them before loading Playwright. Supply actual
+addresses via environment rather than guessing identities or consuming failed
+login attempts. Missing/blank password also refuses before browser/network loads.
 
-The only forwarded POST is exact scoped `/_staging-gate/login`, a cookie-only
-handler with in-memory limiter. GET/HEAD use a narrow reviewed document/static
-allowlist; unknown APIs, logout/callbacks, edit/user pages, protected courses,
-OPTIONS and all other mutations are denied. All fetches use `maxRedirects: 0`;
-read redirects are rejected. Only the gate's exact successful 303 to the root
-is accepted, locally normalized to 200 while preserving its cookies. The runner
-then explicitly navigates to the guarded root. No browser-visible 3xx can escape
-through a later redirect hop. Next Link cache-key prefetches are allowed only for
-reviewed documents (including the header's Articles and login destinations).
-No Node HTTP/fetch/APIRequestContext transport. Fresh
-contexts block service workers and WebSockets before navigation. Denials fail
-journeys. There is no synthetic progress success: all progress view, position and
-duration POSTs are blocked. Progress persistence and external playback remain
-UNVERIFIED. External dependencies are blocked, potentially causing a real public
-journey failure; do not broaden policy merely to hide that failure.
+Run `npm run test:staging-system` with shared
+`NODE_PATH=/srv/ops/qa/node_modules` and
+`PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers`. Optional
+`STAGING_SYSTEM_BASE_URL` accepts only the canonical Staging target.
+No live run was performed for this change; Kody runs it after merge.
 
-Console errors, page errors and 5xx are tracked across each full journey including
-gate unlock. Only the single expected initial gate 401 and its exact resource
-console diagnostic are excepted. Output contains fixed labels/counts only, never
-credentials, identities or raw errors. Playwright DEBUG/PWDEBUG logging is disabled.
-No screenshots, traces, HAR, video,
-storage state or persistent browser artifacts. Nine-minute deadline. Browser
-routing is not a process-wide egress sandbox or proof about all server-side GET
-side effects. No DB nonmutation measurement or live visual verification is claimed.
-
-Guard tests use in-memory loader/network tripwires and fake routes, with no
-network/browser/temp fixtures. Repository lint excludes standalone ops/qa files;
-Node syntax checks and policy tests validate those files locally. Independent
-Security review is still required; this partial implementation is not approval.
+Output uses fixed labels/counts, never identities, credentials, cookies or raw
+errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, storage state
+or persistent browser artifacts. Nine-minute deadline. Browser routing is not a
+process-wide egress sandbox or proof about server-side GET side effects.
+Guard tests use in-memory tripwires/fake routes without browser/network fixtures.
+Independent Security review remains mandatory before merge.

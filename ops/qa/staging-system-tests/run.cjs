@@ -9,13 +9,17 @@ async function main() {
   } catch { console.error(TARGET_ERROR); process.exitCode = 1; return }
   // No network-capable dependency is loaded before the target guard.
   const journeys = require('./journeys.cjs')
-  // Both blocked results are explicit even when the public gate credential is absent.
-  for (const name of ['learnerCourseJourney', 'adminJourney']) {
-    try { await journeys[name]() } catch { console.log(`BLOCKED ${name}: persistent authentication writes; no reviewed non-writing capability.`) }
-  }
-  process.exitCode = 1 // This partial suite can never claim four live journey passes.
   const secret = process.env.WEB_APPS_PASSWORD
-  if (typeof secret !== 'string' || !secret.trim()) { console.error('Public journeys BLOCKED: gate credential missing.'); return }
+  if (typeof secret !== 'string' || !secret.trim()) {
+    console.error('Staging journeys BLOCKED: WEB_APPS_PASSWORD missing.'); process.exitCode = 1; return
+  }
+  const learnerEmail = process.env.STAGING_LEARNER_EMAIL || 'r***@gmail.com'
+  const adminEmail = process.env.STAGING_ADMIN_EMAIL || 'a***@gmail.com'
+  // The brief provides masked defaults, not usable account addresses. Fail closed
+  // rather than send a guessed identity and consume real login attempts.
+  if ([learnerEmail, adminEmail].some(email => email.includes('*') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    console.error('Staging journeys BLOCKED: set unmasked STAGING_LEARNER_EMAIL and STAGING_ADMIN_EMAIL.'); process.exitCode = 1; return
+  }
   // Playwright debug logs can contain form values and protocol cookies.
   delete process.env.DEBUG
   delete process.env.PWDEBUG
@@ -23,9 +27,10 @@ async function main() {
   const { chromiumLaunchOptions } = require('../browser-launch.cjs')
   const browser = await chromium.launch(chromiumLaunchOptions())
   try {
-    for (const journey of [journeys.publicPagesJourney, journeys.realCourseJourney]) {
+    for (const journey of [journeys.publicPagesJourney, journeys.learnerCourseJourney, journeys.realCourseJourney, journeys.adminJourney]) {
       let failed = false
-      try { await journey(browser, { origin, secret }, isolated) } catch { failed = true }
+      try { await journey(browser, { origin, secret, learnerEmail, adminEmail }, isolated) } catch { failed = true }
+      if (failed) process.exitCode = 1
       console.log(`${failed ? 'FAIL' : 'PASS'} ${journey.name}`)
     }
   } finally { await browser.close() }

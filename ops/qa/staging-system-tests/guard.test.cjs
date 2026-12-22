@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
 const { STAGING_ORIGIN: origin, validateTarget, TARGET_ERROR } = require('./guard.cjs')
 const { requestDecision, handleRoute, LOGIN_PATHS } = require('./request-policy.cjs')
-const { learnerCourseJourney, adminJourney, AUTH_BLOCKED } = require('./journeys.cjs')
+const { authenticate, logout, learnerCourseJourney, adminJourney } = require('./journeys.cjs')
 const host = new URL(origin).hostname
 const invalidTargets = [undefined, null, 42, '', 'invalid', 'https://', origin + '?', origin + '#', origin + '/x', origin + '/..', origin + ':443', origin + ':444', origin.toUpperCase(), ' ' + origin, origin + '\n', origin + '\\', `https://user:pass@${host}`, `https://@${host}`, `https://${host}.`, `https://%63${host.slice(1)}`, `https://${host}.evil.invalid`, `https://evil.invalid@${host}`, `https://sub.${host}`, '//example.com', '/relative', 'ftp://example.com', 'file:///tmp/x', 'data:text/plain,x', 'javascript:void(0)', 'ws://example.com', 'wss://example.com', 'http://localhost:9000', 'http://127.0.0.1:9000', 'http://127.1', 'http://2130706433', 'http://[::1]:9000', origin.replace('https:', 'http:'), ...['gameofcreation.tech', 'www.gameofcreation.tech', 'learn.gameofcreation.tech', 'nested.staging.gameofcreation.tech', 'example.com'].flatMap(h => ['http:', 'https:'].map(p => `${p}//${h}`))]
 test('canonical staging target only, with no loopback option bypass', () => {
@@ -33,14 +33,14 @@ test('real CLI refuses before runner, Playwright, browser and networking using i
   }
 })
 const decide = overrides => requestDecision({ origin, url: origin + '/', method: 'GET', ...overrides })
-test('only scoped gate POST allowed; matching learner/admin scopes never authorize writes', () => {
+test('only three exact scoped Staging auth endpoints permit POST', () => {
   for (const [loginScope, path] of Object.entries(LOGIN_PATHS)) {
-    assert.equal(decide({ url: origin + path, method: 'POST', loginScope }), loginScope === 'gate' ? 'gate' : 'block')
+    assert.equal(decide({ url: origin + path, method: 'POST', loginScope }), loginScope === 'gate' ? 'gate' : 'auth')
     for (const suffix of ['?x', '/', '#x']) assert.equal(decide({ url: origin + path + suffix, method: 'POST', loginScope }), 'block')
     assert.equal(decide({ url: origin + path, method: 'POST' }), 'block')
     assert.equal(decide({ url: origin + path, method: 'POST', loginScope, redirected: true }), 'block')
   }
-  for (const path of ['/', '/api/progress-action', '/api/progress-position', '/api/lesson-duration', '/courses/masa-banishima/waitlist/submit']) {
+  for (const path of ['/', '/api/courses', '/api/lessons', '/api/enrollments', '/api/course-waitlist-entries', '/api/media', '/api/course-emails', '/api/progress-action', '/api/progress-position', '/api/lesson-duration', '/courses/masa-banishima/waitlist/submit']) {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide({ url: origin + path, method, body: { courseId: 4, lessonId: 99, action: 'view' } }), 'block')
   }
 })
@@ -51,9 +51,13 @@ test('safe reads are narrow; credentials, protected records, mutation GETs and s
   for (const path of ['/api/users/logout', '/admin/api/users/logout', '/auth/google/callback', '/auth/google/logout', '/api/users/login', '/admin/api/users/login', '/api/users/4', '/admin/collections/users/4', '/admin/collections/courses/4', '/courses/masa-banishima/waitlist?sent=1', '/_next/static/../api/logout', '/learn/%34', '/learn/4?lesson=2&x=1', ...[1, 2, 3, 17530, 17532].flatMap(id => [`/learn/${id}`, `/api/courses/${id}`, `/admin/collections/courses/${id}`])]) assert.equal(decide({ url: origin + path }), 'block')
   for (const url of ['https://evil.invalid/', `https://user:pass@${host}/`, `https://@${host}/`, `https://${host}:443/`, origin + '\\api/users/logout', origin + '/%2e%2e/api/users/logout']) assert.equal(decide({ url }), 'block')
 })
-test('auth safety stops before browser or credential access, without an env bypass', async () => {
-  const forbidden = new Proxy({}, { get() { assert.fail('Authenticated dispatch touched browser/config') } })
-  for (const journey of [learnerCourseJourney, adminJourney]) await assert.rejects(journey(forbidden, forbidden, forbidden), { message: AUTH_BLOCKED })
+test('auth scopes always reset after failed identity or logout checks', async () => {
+  const state = { loginScope: null }
+  const page = { evaluate: async () => false }
+  await assert.rejects(authenticate(page, {}, state, 'learner'))
+  assert.equal(state.loginScope, null)
+  await assert.rejects(logout(page, {}, state))
+  assert.equal(state.loginScope, null)
 })
 function fakeRoute(url, method, status, location, headers = {}) {
   const calls = []
@@ -75,13 +79,13 @@ test('transport never auto-follows redirects; external/credential/dangerous read
   await handleRoute(next, { origin }, () => {})
   assert.equal(next.calls.at(-1)[0], 'abort')
   for (const path of [LOGIN_PATHS.learner, LOGIN_PATHS.admin]) {
-    const blocked = fakeRoute(origin + path, 'POST', 200)
-    await handleRoute(blocked, { origin, loginScope: path === LOGIN_PATHS.admin ? 'admin' : 'learner' }, () => {})
-    assert.deepEqual(blocked.calls, [['abort']])
+    const allowed = fakeRoute(origin + path, 'POST', 200)
+    await handleRoute(allowed, { origin, loginScope: path === LOGIN_PATHS.admin ? 'admin' : 'learner' }, () => {})
+    assert.deepEqual(allowed.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
 })
 
-test('missing gate secret still reports both auth blockers and exits nonzero before Playwright', () => {
+test('missing password exits nonzero before Playwright or networking', () => {
   const preload = `
     const Module = require('node:module'); const load = Module._load;
     Module._load = function(id, ...args) {
@@ -92,8 +96,8 @@ test('missing gate secret still reports both auth blockers and exits nonzero bef
     require(${JSON.stringify(require.resolve('./run.cjs'))});`;
   const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH } })
   assert.equal(result.status, 1)
-  assert.equal(result.stdout, 'BLOCKED learnerCourseJourney: persistent authentication writes; no reviewed non-writing capability.\nBLOCKED adminJourney: persistent authentication writes; no reviewed non-writing capability.\n')
-  assert.equal(result.stderr, 'Public journeys BLOCKED: gate credential missing.\n')
+  assert.equal(result.stdout, '')
+  assert.equal(result.stderr, 'Staging journeys BLOCKED: WEB_APPS_PASSWORD missing.\n')
 })
 
 
@@ -152,8 +156,95 @@ test('Playwright diagnostic flags are cleared before its loader can inspect cred
     };
     process.argv = [process.execPath, ${JSON.stringify(require.resolve('./run.cjs'))}];
     require(${JSON.stringify(require.resolve('./run.cjs'))});`;
-  const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH, WEB_APPS_PASSWORD: 'unit-fixture-value', DEBUG: 'pw:*', PWDEBUG: '1' } })
+  const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH, WEB_APPS_PASSWORD: 'unit-fixture-value', STAGING_LEARNER_EMAIL: 'learner@example.invalid', STAGING_ADMIN_EMAIL: 'admin@example.invalid', DEBUG: 'pw:*', PWDEBUG: '1' } })
   assert.equal(result.status, 90)
   assert.equal(result.stderr, '')
   assert.ok(!result.stdout.includes('unit-fixture-value'))
+})
+
+test('all auth methods, scopes and hosts fail closed outside the exact exception', () => {
+  for (const host of ['https://gameofcreation.tech', 'https://other.onrender.com', 'https://example.invalid']) {
+    for (const [loginScope, path] of Object.entries(LOGIN_PATHS)) {
+      assert.equal(decide({ origin: host, url: host + path, method: 'POST', loginScope }), 'block')
+      assert.equal(decide({ url: host + path, method: 'POST', loginScope }), 'block')
+    }
+  }
+  for (const [loginScope, path] of Object.entries(LOGIN_PATHS)) {
+    for (const method of ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'post']) {
+      assert.equal(decide({ url: origin + path, method, loginScope }), 'block')
+    }
+    for (const otherScope of [null, 'gate', 'learner', 'admin', 'logout', 'unknown']) {
+      if (LOGIN_PATHS[otherScope] === path) continue
+      assert.equal(decide({ url: origin + path, method: 'POST', loginScope: otherScope }), 'block')
+    }
+    for (const suffix of ['?next=/', '/extra', '%2f', '?', '#']) {
+      assert.equal(decide({ url: origin + path + suffix, method: 'POST', loginScope }), 'block')
+    }
+  }
+  for (const scope of [null, 'gate', 'learner', 'admin', 'logout']) {
+    for (const path of ['/api/courses', '/api/lessons/4', '/api/users/4', '/api/enrollments', '/api/course-waitlist-entries', '/api/media', '/api/course-emails', '/courses/masa-banishima/waitlist/submit']) {
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide({ url: origin + path, method, loginScope: scope }), 'block')
+    }
+  }
+})
+test('auth redirects never forward cookies or a second-hop POST', async () => {
+  for (const loginScope of ['learner', 'admin', 'logout']) {
+    for (const status of [301, 302, 303, 307, 308]) {
+      const route = fakeRoute(origin + LOGIN_PATHS[loginScope], 'POST', status, origin + '/', { 'set-cookie': 'fixture=value' })
+      let denied = 0
+      await handleRoute(route, { origin, loginScope }, () => denied++)
+      assert.equal(denied, 1)
+      assert.equal(route.fulfilled, undefined)
+      assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['abort']])
+    }
+  }
+})
+test('auth success preserves real cookies without rewriting the response', async () => {
+  for (const loginScope of ['learner', 'admin', 'logout']) {
+    const route = fakeRoute(origin + LOGIN_PATHS[loginScope], 'POST', 200, undefined, { 'set-cookie': 'fixture=value; Secure; HttpOnly' })
+    await handleRoute(route, { origin, loginScope }, () => assert.fail())
+    assert.equal(route.fulfilled.response.headers()['set-cookie'], 'fixture=value; Secure; HttpOnly')
+    assert.equal(route.fulfilled.status, undefined)
+  }
+})
+test('learner and Admin dispatch both viewports and clean up authentication after view failures', async () => {
+  for (const journey of [learnerCourseJourney, adminJourney]) {
+    const widths = []
+    let logouts = 0
+    const config = { origin, learnerEmail: 'learner@example.invalid', adminEmail: 'admin@example.invalid', secret: 'unit-fixture' }
+    const isolated = async (_browser, _config, width, work) => {
+      widths.push(width)
+      const state = { loginScope: null }
+      let signedIn = false
+      const page = {
+        evaluate: async (_fn, args) => {
+          if (typeof args === 'string') { assert.equal(state.loginScope, 'logout'); logouts++; signedIn = false; return 200 }
+          assert.ok(['learner', 'admin'].includes(state.loginScope)); signedIn = true; return true
+        },
+        context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
+        goto: async () => { throw new Error('in-memory view failure') },
+      }
+      await assert.rejects(work(page, state), /in-memory view failure/)
+      assert.equal(state.loginScope, null)
+    }
+    await journey({}, config, isolated)
+    assert.deepEqual(widths, [1280, 390])
+    assert.equal(logouts, 2)
+  }
+})
+
+test('masked default identities fail before Playwright or networking', () => {
+  const preload = `
+    const Module = require('node:module'); const load = Module._load;
+    Module._load = function(id, ...args) {
+      if (/playwright|browser-launch|https?$|net$|tls$|undici/.test(id)) process.exit(91);
+      return load.call(this, id, ...args);
+    };
+    process.argv = [process.execPath, ${JSON.stringify(require.resolve('./run.cjs'))}];
+    require(${JSON.stringify(require.resolve('./run.cjs'))});`;
+  const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000,
+    env: { PATH: process.env.PATH, WEB_APPS_PASSWORD: 'unit-fixture-value' } })
+  assert.equal(result.status, 1)
+  assert.equal(result.stdout, '')
+  assert.equal(result.stderr, 'Staging journeys BLOCKED: set unmasked STAGING_LEARNER_EMAIL and STAGING_ADMIN_EMAIL.\n')
 })

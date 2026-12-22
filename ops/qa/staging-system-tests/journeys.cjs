@@ -1,7 +1,40 @@
 'use strict'
 const assert = require('node:assert/strict')
-const AUTH_BLOCKED = 'BLOCKED: persistent authentication writes; no reviewed non-writing capability.'
-function requireNonWritingAuthentication() { throw new Error(AUTH_BLOCKED) }
+const { LOGIN_PATHS } = require('./request-policy.cjs')
+// Browser fetches pass through the same context route as every page request.
+async function authenticate(page, config, state, scope) {
+  const email = scope === 'learner' ? config.learnerEmail : config.adminEmail
+  state.loginScope = scope
+  try {
+    const valid = await page.evaluate(async ({ path, email, password, role }) => {
+      const response = await fetch(path, { method: 'POST', credentials: 'same-origin', redirect: 'error',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      if (response.status !== 200) return false
+      const { user } = await response.json()
+      return user?.email?.toLowerCase() === email.toLowerCase() && user.role === role && user.disabled !== true
+    }, { path: LOGIN_PATHS[scope], email, password: config.secret, role: scope })
+    assert.equal(valid, true, 'Authentication identity check failed.')
+    assert.ok((await page.context().cookies(config.origin)).some(cookie => cookie.name === 'payload-token' && cookie.value))
+  } finally { state.loginScope = null }
+}
+async function logout(page, config, state) {
+  state.loginScope = 'logout'
+  try {
+    const status = await page.evaluate(async path => (await fetch(path, {
+      method: 'POST', credentials: 'same-origin', redirect: 'error',
+    })).status, LOGIN_PATHS.logout)
+    assert.equal(status, 200, 'Logout failed.')
+    assert.ok(!(await page.context().cookies(config.origin)).some(cookie => cookie.name === 'payload-token' && cookie.value))
+  } finally { state.loginScope = null }
+}
+async function authenticatedJourney(browser, config, isolated, scope, work) {
+  for (const width of [1280, 390]) await isolated(browser, config, width, async (page, state) => {
+    try {
+      await authenticate(page, config, state, scope)
+      await work(page, config, width)
+    } finally { await logout(page, config, state) }
+  })
+}
 async function cleanPage(page, origin, path, response) {
   assert.equal(response?.status(), 200)
   assert.equal(new URL(page.url()).origin, origin)
@@ -21,10 +54,8 @@ async function publicPagesJourney(browser, config, isolated) {
   })
 }
 async function learnerCourseJourney(browser, config, isolated) {
-  requireNonWritingAuthentication() // Before any browser, credential fill or submission; no runtime bypass.
-  for (const width of [1280, 390]) await isolated(browser, config, width, async page => assertLearnerCourse(page, config, width))
+  await authenticatedJourney(browser, config, isolated, 'learner', assertLearnerCourse)
 }
-// Retained for a future independently reviewed non-writing capability. Never dispatched today.
 async function assertLearnerCourse(page, config, width) {
   await cleanPage(page, config.origin, '/learn/4', await page.goto(config.origin + '/learn/4'))
   await page.locator('#course-heading-4').waitFor({ state: 'visible' })
@@ -77,7 +108,7 @@ async function realCourseJourney(browser, config, isolated) {
     await cleanPage(page, config.origin, path, await page.goto(config.origin + path))
     const offered = await page.locator('main a[href]').evaluateAll(links => links.map(link => link.href))
     const waitlist = offered.map(value => new URL(value)).find(url => url.origin === config.origin && url.pathname === path + '/waitlist')
-    if (!waitlist) { console.log('NOT_ACTIVE waitlist not offered'); return }
+    assert.ok(waitlist, 'Real course waitlist CTA missing.')
     // Policy validates query too; no sent=1 or synthetic confirmation pages.
     const link = page.locator('main a[href]:visible')
     let destination
@@ -114,16 +145,22 @@ async function realCourseJourney(browser, config, isolated) {
   })
 }
 async function adminJourney(browser, config, isolated) {
-  requireNonWritingAuthentication()
-  for (const width of [1280, 390]) await isolated(browser, config, width, async page => assertAdminChrome(page, config))
+  await authenticatedJourney(browser, config, isolated, 'admin', assertAdminChrome)
 }
 async function assertAdminChrome(page, config) {
-  for (const [path, title] of [['/admin', null], ['/admin/collections/courses', 'Courses'], ['/admin/collections/lessons', 'Lessons']]) {
+  const views = [['/admin', null], ['/admin/collections/courses', 'Courses'], ['/admin/collections/users', 'Users']]
+  // Discover the optional collection only from the real dashboard navigation.
+  const dashboard = await page.goto(config.origin + '/admin')
+  assert.equal(dashboard?.status(), 200)
+  const waitlist = page.locator('nav a[href="/admin/collections/course-waitlist-entries"]')
+  if (await waitlist.count()) views.push(['/admin/collections/course-waitlist-entries', 'Waitlist entries'])
+  else console.log('NOT_ACTIVE Admin waitlist view absent')
+  for (const [path, title] of views) {
     const response = await page.goto(config.origin + path)
     assert.equal(response.status(), 200)
     assert.equal(new URL(page.url()).pathname, path)
     await page.getByRole('heading', title ? { name: title, exact: true } : {}).first().waitFor({ state: 'visible' })
-    for (const collection of ['courses', 'lessons']) await page.locator(`nav a[href="/admin/collections/${collection}"]`).first().waitFor({ state: 'visible' })
+    for (const collection of ['courses', 'users']) await page.locator(`nav a[href="/admin/collections/${collection}"]`).first().waitFor({ state: 'visible' })
     if (title) await page.locator('table, [role="table"], .collection-list__no-results').first().waitFor({ state: 'visible' })
     assert.ok(await page.evaluate(() => {
       const root = document.documentElement
@@ -142,4 +179,4 @@ async function assertAdminChrome(page, config) {
     }))
   }
 }
-module.exports = { AUTH_BLOCKED, requireNonWritingAuthentication, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }
+module.exports = { authenticate, logout, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }
