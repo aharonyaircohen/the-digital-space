@@ -1,6 +1,14 @@
 'use strict'
 const assert = require('node:assert/strict')
 const { LOGIN_PATHS } = require('./request-policy.cjs')
+async function forViewports(browser, config, isolated, work) {
+  const failed = []
+  for (const width of [1280, 390]) {
+    try { await isolated(browser, config, width, (page, state) => work(page, state, width)) }
+    catch { failed.push(width) }
+  }
+  assert.deepEqual(failed, [], 'Viewport journey checks failed.')
+}
 // Browser fetches pass through the same context route as every page request.
 async function authenticate(page, config, state, scope) {
   const email = scope === 'learner' ? config.learnerEmail : config.adminEmail
@@ -28,11 +36,14 @@ async function logout(page, config, state) {
   } finally { state.loginScope = null }
 }
 async function authenticatedJourney(browser, config, isolated, scope, work) {
-  for (const width of [1280, 390]) await isolated(browser, config, width, async (page, state) => {
+  await forViewports(browser, config, isolated, async (page, state, width) => {
+    state.readScope = scope
     try {
       await authenticate(page, config, state, scope)
       await work(page, config, width)
-    } finally { await logout(page, config, state) }
+    } finally {
+      try { await logout(page, config, state) } finally { state.readScope = null }
+    }
   })
 }
 async function cleanPage(page, origin, path, response) {
@@ -42,14 +53,14 @@ async function cleanPage(page, origin, path, response) {
   await page.locator('main').first().waitFor({ state: 'visible' })
   const heading = page.locator('main h1').first()
   await heading.waitFor({ state: 'visible' })
-  assert.ok((await heading.innerText()).trim())
+  assert.match((await heading.innerText()).trim(), /[\u0590-\u05ff]/)
   assert.ok(await page.evaluate(() => {
     const root = document.documentElement
     return root.lang === 'he' && root.dir === 'rtl' && getComputedStyle(root).direction === 'rtl' && root.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1
   }))
 }
 async function publicPagesJourney(browser, config, isolated) {
-  for (const width of [1280, 390]) await isolated(browser, config, width, async page => {
+  await forViewports(browser, config, isolated, async page => {
     for (const path of ['/', '/courses', '/water', '/systems']) await cleanPage(page, config.origin, path, await page.goto(config.origin + path))
   })
 }
@@ -104,7 +115,7 @@ async function assertLearnerCourse(page, config, width) {
 }
 async function realCourseJourney(browser, config, isolated) {
   const path = '/courses/masa-banishima'
-  for (const width of [1280, 390]) await isolated(browser, config, width, async page => {
+  await forViewports(browser, config, isolated, async page => {
     await cleanPage(page, config.origin, path, await page.goto(config.origin + path))
     const offered = await page.locator('main a[href]').evaluateAll(links => links.map(link => link.href))
     const waitlist = offered.map(value => new URL(value)).find(url => url.origin === config.origin && url.pathname === path + '/waitlist')

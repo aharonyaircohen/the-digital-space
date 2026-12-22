@@ -21,12 +21,16 @@ Four journeys run in fresh contexts at 1280×900 and 390×844:
    chrome, excluding authored table-cell content but retaining controls. Log out
    in `finally`. Never open create/edit views or activate mutation controls.
 
-Console errors, page errors, unexpected 401s, 5xx and guard denials fail a journey.
+Unexpected console errors, page errors, 401s, 5xx and guard denials fail a journey.
+Both viewports run even if desktop fails; failures are aggregated afterward.
 Only the initial gate's single expected 401/resource console diagnostic is exempt.
 Each journey reports PASS/FAIL; any failure sets a nonzero exit status. Automatic
-progress view/position/duration requests remain blocked and may cause live learner
-checks to fail. External playback/dependencies remain blocked. These failures
-must be reported rather than hidden with synthetic successful write responses.
+progress view/position/duration requests remain blocked. Only a strictly matched
+course-4 automatic `view` POST in learner scope and its correlated exact browser
+abort diagnostic are expected, counted and reported without failing navigation.
+Other mutations, malformed bodies, different courses, transport errors and
+unrelated console errors remain fatal. No successful progress response is mocked.
+External playback/dependencies remain blocked and their failures are reported.
 Progress persistence and playback are unverified.
 
 ## Target and request boundary
@@ -45,7 +49,11 @@ encoding, trailing slash or redirects:
 
 Every other non-GET/HEAD request is blocked in every scope, including OPTIONS,
 progress, waitlist submission and all business-data mutations. GET/HEAD use the
-reviewed document/static allowlist; unknown APIs, edit pages, protected courses,
+reviewed document/static allowlist, plus three query-free Admin-scope startup
+reads: `/admin/api/users/me`, `/admin/api/email-job-heartbeat`, and
+`/admin/api/course-overview`. Source inspection confirms the latter two use
+SELECT-only summary reads; Payload me reads the existing user and token metadata.
+Unknown APIs, edit pages, protected courses,
 logout GETs and image proxies remain blocked. Service workers and WebSockets are
 blocked. Browser fetch authentication uses the same context route; there is no
 APIRequestContext/Node transport bypass. Login verifies matching identity/role

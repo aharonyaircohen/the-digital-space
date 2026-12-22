@@ -5,6 +5,7 @@ const { spawnSync } = require('node:child_process')
 const { STAGING_ORIGIN: origin, validateTarget, TARGET_ERROR } = require('./guard.cjs')
 const { requestDecision, handleRoute, LOGIN_PATHS } = require('./request-policy.cjs')
 const { authenticate, logout, learnerCourseJourney, adminJourney } = require('./journeys.cjs')
+const { recordDenial, recordConsole } = require('./observations.cjs')
 const host = new URL(origin).hostname
 const invalidTargets = [undefined, null, 42, '', 'invalid', 'https://', origin + '?', origin + '#', origin + '/x', origin + '/..', origin + ':443', origin + ':444', origin.toUpperCase(), ' ' + origin, origin + '\n', origin + '\\', `https://user:pass@${host}`, `https://@${host}`, `https://${host}.`, `https://%63${host.slice(1)}`, `https://${host}.evil.invalid`, `https://evil.invalid@${host}`, `https://sub.${host}`, '//example.com', '/relative', 'ftp://example.com', 'file:///tmp/x', 'data:text/plain,x', 'javascript:void(0)', 'ws://example.com', 'wss://example.com', 'http://localhost:9000', 'http://127.0.0.1:9000', 'http://127.1', 'http://2130706433', 'http://[::1]:9000', origin.replace('https:', 'http:'), ...['gameofcreation.tech', 'www.gameofcreation.tech', 'learn.gameofcreation.tech', 'nested.staging.gameofcreation.tech', 'example.com'].flatMap(h => ['http:', 'https:'].map(p => `${p}//${h}`))]
 test('canonical staging target only, with no loopback option bypass', () => {
@@ -224,10 +225,12 @@ test('learner and Admin dispatch both viewports and clean up authentication afte
         context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
         goto: async () => { throw new Error('in-memory view failure') },
       }
-      await assert.rejects(work(page, state), /in-memory view failure/)
-      assert.equal(state.loginScope, null)
+      try { await work(page, state) } finally {
+        assert.equal(state.loginScope, null)
+        assert.equal(state.readScope, null)
+      }
     }
-    await journey({}, config, isolated)
+    await assert.rejects(journey({}, config, isolated), /Viewport journey checks failed/ )
     assert.deepEqual(widths, [1280, 390])
     assert.equal(logouts, 2)
   }
@@ -247,4 +250,115 @@ test('masked default identities fail before Playwright or networking', () => {
   assert.equal(result.status, 1)
   assert.equal(result.stdout, '')
   assert.equal(result.stderr, 'Staging journeys BLOCKED: set unmasked STAGING_LEARNER_EMAIL and STAGING_ADMIN_EMAIL.\n')
+})
+
+function observationState(overrides = {}) {
+  return { origin, readScope: 'learner', denied: 0, expectedDenied: 0, expectedAbortURLs: new Set(), errors: false, initialGate: false, ...overrides }
+}
+function browserError(url, text = 'Failed to load resource: net::ERR_FAILED') {
+  return { type: () => 'error', text: () => text, location: () => ({ url }) }
+}
+test('hydration view POST is aborted without forwarding; only its exact abort diagnostic is expected', async () => {
+  const state = observationState()
+  const url = origin + '/api/progress-action'
+  const route = fakeRoute(url, 'POST', 200)
+  const request = route.request()
+  request.postDataJSON = () => ({ courseId: 4, lessonId: 99, action: 'view' })
+  route.request = () => request
+  await handleRoute(route, state, denied => recordDenial(state, denied))
+  recordConsole(state, browserError(url))
+  assert.deepEqual(route.calls, [['abort']])
+  assert.equal(state.denied, 1)
+  assert.equal(state.expectedDenied, 1)
+  assert.equal(state.errors, false)
+  recordConsole(state, browserError(url, 'Unrelated application error'))
+  assert.equal(state.errors, true)
+})
+test('unexpected mutation attempts, malformed views, other courses and transport failures remain fatal', async () => {
+  for (const [readScope, path, body] of [
+    ['admin', '/api/progress-action', { courseId: 4, lessonId: 99, action: 'view' }],
+    ['learner', '/api/progress-action', { courseId: 4, lessonId: 99, action: 'complete' }],
+    ['learner', '/api/progress-action', { courseId: 1, lessonId: 99, action: 'view' }],
+    ['learner', '/api/progress-action', { courseId: 4, lessonId: 99, action: 'view', extra: true }],
+    ['learner', '/api/progress-action', { courseId: 4, lessonId: 0, action: 'view' }],
+    ['learner', '/api/progress-action', null],
+    ['learner', '/api/progress-position', { courseId: 4, lessonId: 99 }],
+    ['learner', '/api/courses', {}],
+  ]) {
+    const state = observationState({ readScope })
+    const route = fakeRoute(origin + path, 'POST', 200)
+    const request = route.request(); request.postDataJSON = () => body; route.request = () => request
+    await handleRoute(route, state, denied => recordDenial(state, denied))
+    assert.equal(state.errors, true)
+    assert.equal(state.expectedDenied, 0)
+    assert.deepEqual(route.calls, [['abort']])
+  }
+  const state = observationState()
+  recordConsole(state, browserError(origin + '/api/progress-action'))
+  assert.equal(state.errors, true, 'An uncorrelated console error must fail')
+  const transport = observationState()
+  recordDenial(transport)
+  assert.equal(transport.errors, true)
+})
+test('Admin hydration allows only reviewed query-free startup reads in Admin scope', async () => {
+  for (const path of ['/admin/api/users/me', '/admin/api/email-job-heartbeat', '/admin/api/course-overview']) {
+    for (const method of ['GET', 'HEAD']) {
+      assert.equal(decide({ url: origin + path, method, readScope: 'admin' }), 'read')
+      for (const readScope of [null, 'learner', 'gate']) assert.equal(decide({ url: origin + path, method, readScope }), 'block')
+    }
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide({ url: origin + path, method, readScope: 'admin', loginScope: 'admin' }), 'block')
+    for (const suffix of ['?course=4', '?next=https://gameofcreation.tech', '/4', '/']) assert.equal(decide({ url: origin + path + suffix, readScope: 'admin' }), 'block')
+    const state = observationState({ readScope: 'admin' })
+    const route = fakeRoute(origin + path, 'GET', 200)
+    await handleRoute(route, state, denied => recordDenial(state, denied))
+    assert.equal(state.errors, false)
+    assert.equal(state.denied, 0)
+    assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  }
+  assert.equal(decide({ url: origin + '/admin/api/anything-else', readScope: 'admin' }), 'block')
+})
+
+test('real isolated context observes blocked hydration and closes on success or unexpected errors', async () => {
+  const { isolated } = require('./context.cjs')
+  for (const unexpected of [false, true]) {
+    const listeners = {}
+    let router, closed = false, navigations = 0
+    const locator = { waitFor: async () => {}, fill: async () => {}, click: async () => {}, locator: () => locator }
+    const page = {
+      on: (name, handler) => { listeners[name] = handler },
+      setDefaultTimeout: () => {}, setDefaultNavigationTimeout: () => {},
+      goto: async () => ({ status: () => ++navigations === 1 ? 401 : 200 }),
+      locator: () => locator,
+      waitForResponse: async () => ({ status: () => 200, finished: async () => {} }),
+      waitForURL: async () => {}, waitForLoadState: async () => {}, waitForTimeout: async () => {},
+    }
+    const context = {
+      on: (name, handler) => { if (name === 'page') handler(page) },
+      routeWebSocket: async () => {},
+      route: async (_pattern, handler) => { router = handler },
+      newPage: async () => page,
+      close: async () => { closed = true },
+    }
+    const browser = { newContext: async options => {
+      assert.deepEqual(options.viewport, { width: 390, height: 844 })
+      assert.equal(options.serviceWorkers, 'block')
+      return context
+    } }
+    const run = isolated(browser, { origin, secret: 'unit-fixture' }, 390, async (_page, state) => {
+      state.readScope = 'learner'
+      const url = origin + '/api/progress-action'
+      const route = fakeRoute(url, 'POST', 200)
+      const request = route.request()
+      request.postDataJSON = () => ({ courseId: 4, lessonId: 99, action: 'view' })
+      route.request = () => request
+      await router(route)
+      listeners.console(browserError(url))
+      assert.deepEqual(route.calls, [['abort']])
+      assert.equal(state.errors, false)
+      if (unexpected) listeners.pageerror(new Error('in-memory page error'))
+    })
+    if (unexpected) await assert.rejects(run, /Journey checks failed/)
+    else await run
+    assert.equal(closed, true)
+  }
 })

@@ -3,7 +3,8 @@ const { STAGING_ORIGIN } = require('./guard.cjs')
 const LOGIN_PATHS = Object.freeze({ gate: '/_staging-gate/login', learner: '/api/users/login', admin: '/api/users/login', logout: '/api/users/logout' })
 const COURSE_ASSETS = new Set(['design.css', 'hero.webp', 'mark.svg', 'fonts/journey-serif-latin.woff2', 'fonts/journey-sans.woff2', 'fonts/journey-sans-latin.woff2', 'fonts/journey-serif.woff2'].map(path => '/courses/masa-banishima/' + path))
 const DOCUMENTS = new Set(['/', '/courses', '/water', '/systems', '/articles', '/login', '/courses/masa-banishima', '/courses/masa-banishima/waitlist', '/learn/4', '/admin', '/admin/collections/courses', '/admin/collections/lessons', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
-function requestDecision({ url, method, origin, loginScope = null, redirected = false }) {
+const ADMIN_READS = new Set(['/admin/api/users/me', '/admin/api/email-job-heartbeat', '/admin/api/course-overview'])
+function requestDecision({ url, method, origin, loginScope = null, readScope = null, redirected = false }) {
   if (origin !== STAGING_ORIGIN || typeof url !== 'string' || /[\\\s#]/.test(url)) return 'block'
   let target
   try { target = new URL(url) } catch { return 'block' }
@@ -13,6 +14,8 @@ function requestDecision({ url, method, origin, loginScope = null, redirected = 
   if (method === 'POST' && loginScope === 'gate' && !redirected && url === origin + LOGIN_PATHS.gate) return 'gate'
   if (method === 'POST' && !redirected && ['learner', 'admin', 'logout'].includes(loginScope) && url === origin + LOGIN_PATHS[loginScope]) return 'auth'
   if (!['GET', 'HEAD'].includes(method)) return 'block'
+  // Reviewed startup dependencies: Payload identity and SELECT-only Admin summaries.
+  if (readScope === 'admin' && !target.search && ADMIN_READS.has(path)) return 'read'
   // Only reviewed documents and inert static dependencies. No general API/read exemption.
   if (DOCUMENTS.has(path)) {
     if (!target.search) return 'read'
@@ -32,11 +35,11 @@ function requestDecision({ url, method, origin, loginScope = null, redirected = 
   return 'block'
 }
 // Never expose a 3xx to the browser: routing may skip later redirect-chain hops.
-async function handleRoute(route, { origin, loginScope }, onDenied) {
+async function handleRoute(route, { origin, loginScope, readScope }, onDenied) {
   try {
     const request = route.request()
-    const decision = requestDecision({ url: request.url(), method: request.method(), origin, loginScope, redirected: Boolean(request.redirectedFrom()) })
-    if (decision === 'block') { onDenied(); return await route.abort() }
+    const decision = requestDecision({ url: request.url(), method: request.method(), origin, loginScope, readScope, redirected: Boolean(request.redirectedFrom()) })
+    if (decision === 'block') { onDenied(request); return await route.abort() }
     const response = await route.fetch({ maxRedirects: 0, timeout: 30000 })
     if (decision === 'gate') {
       const headers = { ...response.headers() }
