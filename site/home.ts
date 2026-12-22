@@ -1,3 +1,4 @@
+import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {learningArea} from './learning-area.ts'
 import type {SitePage} from '../payload-types.ts'
@@ -65,7 +66,8 @@ export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(p
       if (section.anchor === 'explore') return {...section, title: homeCopy.explore.title, body: homeCopy.explore.body,
         entries: section.entries?.map(entry => {
           const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
-          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel} : entry
+          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
+            ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
         })}
       if (section.anchor === 'catalog') return {...section, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
       return section

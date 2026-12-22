@@ -79,3 +79,6 @@
 .site-card-grid>.site-article-card:only-child .site-card-photo{aspect-ratio:4/3;min-height:0}
 .site-card-grid>.site-article-card:only-child .site-card-photo img{position:static}
 .site-card-grid>.site-article-card:only-child .site-card-content{padding:0}
+
+/* Keep the complete supplied demo system inside the shared responsive card frame. */
+.site-card-photo img.site-card-photo-contained{object-fit:contain;object-position:center;filter:none;transform:none}
