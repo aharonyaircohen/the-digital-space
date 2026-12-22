@@ -79,3 +79,10 @@
   .system-hero-layout { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-6); }
   .system-videos { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+/* Optional sourcing metadata uses the existing card, text and focus tokens. */
+.system-component-sources { margin-block-start:auto; padding-block-start:var(--s-4); overflow-wrap:anywhere; font-size:var(--fs-small); color:var(--on-night-muted); }
+.system-component-sources > :first-child { border-block-start:1px solid var(--line); padding-block-start:var(--s-3); }
+.system-component-sources > a { display:flex; align-items:center; gap:var(--s-1); min-height:44px; width:100%; font-weight:600; }
+.system-component-sources p { line-height:var(--lh-body); }
+.system-unique { display:inline-block; padding-inline:var(--s-2); border:1px solid var(--line); border-radius:var(--r-sm); background:var(--section-band); color:var(--on-night); font-weight:600; }

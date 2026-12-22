@@ -20,7 +20,21 @@
 .course-waitlist__exports { display: flex; flex-wrap: wrap; gap: 12px; }
 .course-waitlist a { color: var(--theme-text); text-underline-offset: 4px; }
 .course-waitlist__exports a { display: inline-flex; align-items: center; min-height: 44px; }
-.course-waitlist :is(th,td) { padding: 16px 12px; border-block-end: 1px solid var(--theme-elevation-150); vertical-align: top; }
-.course-waitlist th { background: var(--theme-elevation-50); font-weight: 600; white-space: nowrap; }
+/* Keep the action column inside the real Payload editor; smaller screens scroll
+   this table only. Fixed columns prevent long contacts changing the layout. */
+.course-waitlist__table-scroll { overflow-x: auto; max-inline-size: 100%; min-inline-size: 0; }
+.course-waitlist__table { inline-size: 100%; min-inline-size: 680px; table-layout: fixed; text-align: start; border-collapse: collapse; }
+.course-waitlist__column--name { width: 14%; }
+.course-waitlist__column--contact { width: 24%; }
+.course-waitlist__column--status { width: 13%; }
+.course-waitlist__column--date { width: 18%; }
+.course-waitlist__column--action { width: 31%; }
+.course-waitlist__table :is(th,td) { padding: 10px 6px; border-block-end: 1px solid var(--theme-elevation-150); vertical-align: top; overflow-wrap: anywhere; }
+.course-waitlist__table th { background: var(--theme-elevation-50); font-weight: 600; white-space: normal; }
+.course-waitlist__action { display: grid; gap: 8px; min-inline-size: 0; }
+.course-waitlist__action :is(label,span,input,select,button) { min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box; }
+.course-waitlist__action :is(button,select,input:not([type=checkbox])) { padding: 8px 6px; }
+.course-waitlist__action button { inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+.course-waitlist__action label:has(input[type=checkbox]) { gap: 6px; }
 .course-waitlist [role=alert],.course-waitlist [role=status] { padding: 12px; background: var(--theme-elevation-100); border-inline-start: 3px solid var(--theme-text); }
 @media (max-width: 600px) { .course-waitlist { padding: 16px; } .course-waitlist__controls > button { inline-size: 100%; } }

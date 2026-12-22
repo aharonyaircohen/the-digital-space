@@ -42,6 +42,69 @@ async function capture(page,label,width,theme){
  await page.screenshot({path:path.join(out,`${label}-${width}-${theme}.png`),fullPage:true})
  results.cells.push({label,width,theme,...m})
 }
+// Inspect rendered cells and text, not just the panel's own rectangle. No contact
+// content is persisted in geometry evidence. Empty tables must fail this check.
+async function assertAdminTable(page,width,theme){
+ const wrapper=page.locator('.course-waitlist__table-scroll')
+ const geometry=await wrapper.evaluate(async el=>{
+  await document.fonts.ready
+  const table=el.querySelector('table')
+  const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}}
+  const cells=[...table.querySelectorAll('th,td')]
+  const controls=[...table.querySelectorAll('button,select,input,label')]
+  const text=[]
+  for(const cell of cells){
+   const walker=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT)
+   while(walker.nextNode()){
+    const node=walker.currentNode
+    if(!node.textContent.trim()||node.parentElement.closest('select'))continue
+    const range=document.createRange();range.selectNodeContents(node)
+    for(const r of range.getClientRects())text.push({left:r.left,right:r.right,top:r.top,bottom:r.bottom,cell:rect(cell)})
+   }
+  }
+  return {wrapper:rect(el),table:rect(table),clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,overflowX:getComputedStyle(el).overflowX,
+   rows:table.querySelectorAll('tbody tr').length,headers:table.querySelectorAll('th').length,
+   cells:cells.map(rect),controls:controls.map(e=>({tag:e.tagName,...rect(e),cell:rect(e.closest('td')),clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,
+    selectedText:e.tagName==='SELECT'?(()=>{const style=getComputedStyle(e),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=style.font;return {width:ctx.measureText(e.selectedOptions[0].textContent).width,available:e.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-24}})():null})),text}
+ })
+ assert.ok(geometry.rows>0,'Admin table must contain real rows')
+ assert.equal(geometry.headers,5)
+ assert.equal(geometry.cells.length,(geometry.rows+1)*5)
+ assert.ok(geometry.controls.length>=geometry.rows*4,'require action controls on every row')
+ assert.ok(geometry.text.length>geometry.rows*5,'require rendered row text')
+ assert.equal(geometry.overflowX,'auto')
+ const inside=(inner,outer)=>inner.left>=outer.left-1&&inner.right<=outer.right+1&&inner.top>=outer.top-1&&inner.bottom<=outer.bottom+1
+ for(const c of geometry.controls){
+  assert.ok(c.width>0&&c.height>0,'nonzero action bounds')
+  assert.ok(inside(c,c.cell),'action control inside its cell')
+  if(c.tag==='BUTTON')assert.ok(c.scrollHeight<=c.clientHeight+1,'button text fits vertically')
+  if(c.selectedText)assert.ok(c.selectedText.width<=c.selectedText.available,'selected status text fits beside native arrow')
+ }
+ for(const t of geometry.text)assert.ok(inside(t,t.cell),'rendered text inside its cell')
+ assert.ok(geometry.wrapper.left>=-1&&geometry.wrapper.right<=width+1,'wrapper inside viewport')
+ if(width===1280){
+  assert.ok(geometry.scrollWidth<=geometry.clientWidth,'desktop table must not scroll horizontally')
+  for(const r of [...geometry.cells,...geometry.controls,...geometry.text]){
+   assert.ok(r.left>=geometry.wrapper.left&&r.right<=geometry.wrapper.right,'desktop cell/control/text inside scroll wrapper')
+  }
+ }else{
+  assert.ok(geometry.scrollWidth>geometry.clientWidth+100,'narrow table must scroll')
+  const endpoints=await wrapper.evaluate(el=>{
+   const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right}}
+   el.scrollLeft=0
+   const start={wrapper:bounds(el),cell:bounds(el.querySelector('th:first-child')),offset:el.scrollLeft}
+   el.scrollLeft=-el.scrollWidth
+   const end={wrapper:bounds(el),cell:bounds(el.querySelector('th:last-child')),offset:el.scrollLeft,actions:[...el.querySelectorAll('td:last-child button,td:last-child select,td:last-child input,td:last-child label')].map(bounds)}
+   return {start,end}
+  })
+  assert.ok(endpoints.start.cell.right<=endpoints.start.wrapper.right+1&&endpoints.start.cell.left>=endpoints.start.wrapper.left-1,'RTL first column reachable')
+  assert.ok(endpoints.end.offset<endpoints.start.offset,'RTL horizontal scroll actually moved')
+  assert.ok(endpoints.end.cell.left>=endpoints.end.wrapper.left-1&&endpoints.end.cell.right<=endpoints.end.wrapper.right+1,'action column fully reachable')
+  for(const action of endpoints.end.actions)assert.ok(action.left>=endpoints.end.wrapper.left-1&&action.right<=endpoints.end.wrapper.right+1,'narrow action controls fully reachable')
+  geometry.endpoints=endpoints
+ }
+ results.cells.push({label:'admin-table-geometry',width,theme,...geometry})
+}
 ;(async()=>{
  const before=await snapshots()
  const browser=await chromium.launch(chromiumLaunchOptions())
@@ -109,6 +172,12 @@ async function capture(page,label,width,theme){
    const graph=await context.request.post(base+mount+'/graphql',{data:{query:'{CourseWaitlistEntries { totalDocs docs { id fullName } }}'}})
    const body=await graph.text();assert.ok(!body.includes('שם סינתטי'));assert.ok(!body.includes('parallel@example.invalid'));results.api.push({mount,resource:'graphql',status:graph.status(),role:'anonymous'})
   }
+  // Real long-contact row in this run's owned course, through the public API.
+  const longEmail='long-contact-'+ 'a'.repeat(48)+'@'+ 'b'.repeat(60)+'.example.invalid'
+  await resetOwnedLimiter()
+  const longContact=await post({fullName:'Long contact '+ 'W'.repeat(90),email:longEmail,phone:'+12025550999'})
+  assert.equal(longContact.status(),200)
+  assert.deepEqual(await longContact.json(),{ok:true})
   const login=await context.request.post(base+'/admin/api/users/login',{data:{email:fixture.adminEmail,password:fixture.password}})
   assert.equal(login.status(),200,'synthetic Admin login')
   for(const width of [390,1280])for(const theme of ['light','dark']){
@@ -124,7 +193,21 @@ async function capture(page,label,width,theme){
     const select=panel.getByLabel(name)
     assert.equal(await select.evaluate(el=>getComputedStyle(el.parentElement).flexDirection),'column')
    }
+   assert.equal(await page.locator('html').getAttribute('data-theme'),theme,'actual Payload theme')
+   const longRow=panel.locator('tbody tr').filter({hasText:longEmail})
+   assert.equal(await longRow.count(),1,'long contact fixture must render')
+   await longRow.getByLabel('סטטוס חדש').selectOption('converted')
+   const enrollment=longRow.locator('input[type=number]')
+   await enrollment.fill('31001')
+   await longRow.getByRole('checkbox').check()
+   assert.equal(await longRow.getByRole('button').isEnabled(),true)
+   assert.equal(await enrollment.inputValue(),'31001')
+   await assertAdminTable(page,width,theme)
    await panel.screenshot({path:path.join(out,`admin-panel-${width}-${theme}.png`)})
+   if(width===390){
+    await panel.locator('.course-waitlist__table-scroll').evaluate(el=>{el.scrollLeft=0})
+    await panel.screenshot({path:path.join(out,`admin-panel-start-${width}-${theme}.png`)})
+   }
    await page.screenshot({path:path.join(out,`admin-course-${width}-${theme}.png`),fullPage:true})
    results.cells.push({label:'admin-course',width,theme,build:expectedSha,nativeTheme:await page.locator('html').getAttribute('data-theme')})
    await page.goto(base+'/admin/collections/course-waitlist-entries?where[course][equals]='+fixture.courseId,{waitUntil:'networkidle'})
