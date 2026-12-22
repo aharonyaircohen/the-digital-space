@@ -52,3 +52,22 @@ test('shared CSS renders the real Systems photo as full-bleed cover without filt
   assert.ok(css.indexOf('.site-card:hover img{transform:scale(1.035)}') < css.indexOf(rule[0]), 'full-bleed rule wins over hover zoom')
   assert.doesNotMatch(css, /site-card-photo-contained/)
 })
+
+test('real systems guide renders the shared full-bleed demo photo even from legacy persisted CMS media', async () => {
+  for (const legacyImage of [false, true]) {
+    const w = new Window()
+    try {
+      w.document.body.innerHTML = await renderHome('/systems', {legacyImage})
+      const card = w.document.querySelector('#guides .site-card')
+      const image = card.querySelector('.site-card-photo img')
+      assert.equal(image.getAttribute('src'), manualDemoPhoto.src)
+      assert.equal(image.getAttribute('alt'), manualDemoPhoto.alt)
+      assert.equal(image.getAttribute('width'), String(manualDemoPhoto.width))
+      assert.equal(image.getAttribute('height'), String(manualDemoPhoto.height))
+      assert.equal(image.getAttribute('class'), 'site-card-photo-real')
+      assert.equal(card.querySelectorAll('img').length, 1)
+      assert.equal(card.querySelector('.site-card-photo small'), null)
+      assert.equal(card.querySelector('a').getAttribute('href'), '/systems/manual-ro-vortex')
+    } finally {w.happyDOM.abort()}
+  }
+})
