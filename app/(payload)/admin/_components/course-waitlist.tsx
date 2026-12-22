@@ -2,6 +2,7 @@
 import {useAuth,useDocumentInfo,Pill} from '@payloadcms/ui'
 import {useCallback,useEffect,useState} from 'react'
 import './course-waitlist.css'
+import {WaitlistConversionLink} from './waitlist-conversion'
 import {waitlistCopy} from '../../../../waitlist/copy'
 
 type Settings={policy:{mode:string;revision:number};configuration:null|{headline:string;short_description:string;estimated_price_label:string|null;confirmation_message:string;cohort_label:string|null;wording_version:string;revision:number};cohorts:{id:number;label:string;mode:string|null;revision:number}[]}
@@ -24,7 +25,7 @@ function CourseWaitlist({courseId}:{courseId:number}) {
   const [settings,setSettings]=useState<Settings|null>(null),[rows,setRows]=useState<Entry[]>([]),[counts,setCounts]=useState<Record<string,number>>({}),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
   const [filter,setFilter]=useState(''),[cohortFilter,setCohortFilter]=useState(''),[next,setNext]=useState<number|null>(null)
   const [headline,setHeadline]=useState<string>(waitlistCopy.headline),[description,setDescription]=useState(''),[price,setPrice]=useState(''),[confirmation,setConfirmation]=useState<string>(waitlistCopy.confirmation),[cohortLabel,setCohortLabel]=useState(''),[wording,setWording]=useState('issue31-v1')
-  const [mode,setMode]=useState('closed'),[cohortKey,setCohortKey]=useState(''),[newCohortLabel,setNewCohortLabel]=useState('')
+  const [mode,setMode]=useState('closed'),[cohortKey,setCohortKey]=useState(''),[newCohortLabel,setNewCohortLabel]=useState(''),[deliveryType,setDeliveryType]=useState('recorded')
   const query='course='+courseId+(filter?'&status='+filter:'')+(cohortFilter?'&cohort='+cohortFilter:'')
   const refresh=useCallback(async()=>{
     const [s,e,c]=await Promise.all([api(`/courses/${courseId}/settings`),api('/entries?'+query),api('/summary?course='+courseId+(cohortFilter?'&cohort='+cohortFilter:''))])
@@ -39,7 +40,7 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     try{await work();await refresh();setNotice('Changes saved. No messages were sent.')}catch{setError('Could not save changes. Refresh the page and try again.')}finally{setBusy(false)}
   }
   return <section className="course-waitlist" dir="ltr" aria-label="Course waitlist" data-waitlist-admin="true">
-    <h3>Course waitlist</h3>
+    <h3>Course waitlist</h3><WaitlistConversionLink courseId={courseId}/>
     {!settings&&!error?<p role="status">Loading…</p>:null}
     <dl className="course-waitlist__metrics"><div><dt>Interested leads</dt><dd data-waitlist-interested>{counts.interested??'—'}</dd></div>{[['total','Total'],['converted','Enrolled'],['unsubscribed','Unsubscribed']].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{counts[key]??'—'}</dd></div>)}</dl>
     <p>Counts show deduplicated leads, not necessarily different people. Test submissions are excluded. Times are shown in Israel time.</p>
@@ -61,9 +62,10 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     }}>Update registration mode</button></div>
     <details><summary style={control}>Cohorts</summary>
       {settings?.cohorts.map(c=><p key={c.id}>{c.label} ({labels[c.mode||'inherit']}): {['closed','waitlist','open'].map(m=><button type="button" style={control} disabled={busy} key={m} onClick={()=>{if(window.confirm(`Change ${c.label} to ${labels[m]}? No messages will be sent.`))run(()=>api(`/courses/${courseId}/mode`,{mode:m,cohortId:c.id,expectedRevision:Number(c.revision)}))}}>{labels[m]}</button>)}</p>)}
+      <label>Delivery type<select style={control} value={deliveryType} onChange={e=>setDeliveryType(e.target.value)}><option value="recorded">Recorded</option><option value="live">Live</option></select></label>
       <label>Cohort key<input style={control} value={cohortKey} onChange={e=>setCohortKey(e.target.value)}/></label>
       <label>Cohort label <input dir="auto" style={control} value={newCohortLabel} onChange={e=>setNewCohortLabel(e.target.value)}/></label>
-      <button type="button" style={control} disabled={busy} onClick={()=>run(()=>api(`/courses/${courseId}/cohorts`,{key:cohortKey,label:newCohortLabel}))}>Add cohort</button>
+      <button type="button" style={control} disabled={busy} onClick={()=>run(()=>api(`/courses/${courseId}/cohorts`,{key:cohortKey,label:newCohortLabel,deliveryType}))}>Add cohort</button>
     </details>
     <p><a href={`/admin/collections/course-waitlist-entries?where[course][equals]=${courseId}`}>View all waitlist entries</a></p>
     <div className="course-waitlist__filters"><label>Filter by status<select style={control} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All statuses</option>{['waiting','notified','converted','unsubscribed'].map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>{' '}

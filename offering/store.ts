@@ -12,7 +12,7 @@ export type OfferingRow = OfferingCourse & {title: string; landing: NonNullable<
 export function offeringFromRow(row: Record<string, unknown>): OfferingRow {
  const group = (prefix: string) => Object.fromEntries(Object.entries(row).filter(([k])=>k.startsWith(prefix+'_')).map(([k,v])=>[
   k.slice(prefix.length+1).replace(/_([a-z])/g,(_,s:string)=>s.toUpperCase()), v instanceof Date ? v.toISOString() : v]))
- const course = {waitlistPolicy: row.waitlist_policy_mode ? {mode:row.waitlist_policy_mode} : null,id:Number(row.id),title:String(row.title),slug:row.slug,archivedAt:row.archived_at,registrationPaused:row.registration_paused,
+ const course = {conversion:row.conversion_state?{state:String(row.conversion_state),startsAt:row.conversion_starts_at?new Date(String(row.conversion_starts_at)).toISOString():null,expiresAt:row.conversion_expires_at?new Date(String(row.conversion_expires_at)).toISOString():null,capacity:row.conversion_capacity==null?null:Number(row.conversion_capacity)}:null,waitlistPolicy: row.waitlist_policy_mode ? {mode:row.waitlist_policy_mode} : null,id:Number(row.id),title:String(row.title),slug:row.slug,archivedAt:row.archived_at,registrationPaused:row.registration_paused,
   interestFormOpen:row.interest_form_open,commerce:group('commerce'),schedule:group('schedule'),landing:group('landing')} as OfferingRow
  if (course.commerce?.priceMinor != null) course.commerce.priceMinor=Number(course.commerce.priceMinor)
  if (course.commerce?.revision != null) course.commerce.revision=Number(course.commerce.revision)
@@ -23,7 +23,8 @@ export async function readOffering(db: Pick<Pool,'query'>, slug: string, lock = 
  const {rows:[row]} = await db.query('SELECT * FROM courses WHERE slug=$1'+(lock?' FOR SHARE':''), [slug])
  if (!row) return null
  const {rows:[policy]} = await db.query('SELECT mode FROM course_registration_policies WHERE course_id=$1',[row.id])
- return offeringFromRow({...row,waitlist_policy_mode:policy?.mode})
+ const {rows:[conversion]}=process.env.WAITLIST_CONVERSION_ENABLED==='true'?await db.query('SELECT state,starts_at,expires_at,capacity FROM registration_offerings WHERE course_id=$1',[row.id]):{rows:[]}
+ return offeringFromRow({...row,waitlist_policy_mode:policy?.mode,conversion_state:conversion?.state,conversion_starts_at:conversion?.starts_at,conversion_expires_at:conversion?.expires_at,conversion_capacity:conversion?.capacity})
 }
 export const offeringOptions = () => ({forceClosed:process.env.OFFERING_CHECKOUT_CLOSED === 'true',correlationReady})
 export type ConsentSnapshot = {wording: string; wordingVersion: string; marketingWording: string; marketingWordingVersion: string}
@@ -34,7 +35,9 @@ export async function approvedPolicy(db: Pick<Pool,'query'>, key: string, kind:'
 export const digest = (s:string) => createHash('sha256').update(s).digest('hex')
 /** Authoritative checks and both evidence rows share the course lock and commit. */
 export async function createCheckoutIntent(pool: Pool, input: {slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string}) {
- return inTransaction(pool, async db=> {
+ return inTransaction(pool,db=>createCheckoutIntentOnConnection(db,input))
+}
+export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string) {
   const emailHash=digest(input.fields.email), ipHash=digest(input.ip)
   // Deterministic order serializes the whole count+attempt+intent operation.
   await db.query('SELECT pg_advisory_xact_lock(734841,hashtext($1))',[ipHash])
@@ -46,6 +49,7 @@ export async function createCheckoutIntent(pool: Pool, input: {slug:string; fiel
   const course=await readOffering(db,input.slug,true)
   if (!course) return {ok:false as const,reason:'unavailable'}
   const resolved=resolveCourseOffering(course,new Date(),offeringOptions())
+  if (course.conversion&&!conversionCheckoutId) return {ok:false as const,reason:'conversion_reference_required'}
   if (!resolved.checkoutReady || input.revision!==course.landing.consentRevision || input.fields.scholarshipCode) return {ok:false as const,reason:'unavailable'}
   const policy=await approvedPolicy(db,input.revision,'consent')
   if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'|| !policy[k])) return {ok:false as const,reason:'unavailable'}
@@ -54,7 +58,7 @@ export async function createCheckoutIntent(pool: Pool, input: {slug:string; fiel
   if (resolved.screeningRequired) {
    if (!screeningId || !await approvedPolicy(db,course.landing.screeningPolicy!,'screening')) return {ok:false as const,reason:'screening_required'}
   }
-  const id=randomUUID(),url=checkoutProviderUrl(course.commerce!.growPageUrl!,id)
+  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(course.commerce!.growPageUrl!,id)
   if (!url) return {ok:false as const,reason:'unavailable'}
   const f=input.fields
   const {rows:[consent]}=await db.query<{id:number}>(`INSERT INTO course_consents(first_name,last_name,email,phone,course_id,slug,wording_version,wording,
@@ -64,7 +68,6 @@ export async function createCheckoutIntent(pool: Pool, input: {slug:string; fiel
    VALUES($1,$2,$3,$4,'ILS',$5,$6,$7,$8,$9,$10,$11,now()+interval '30 minutes')`,
   [id,course.id,course.commerce!.revision,course.commerce!.priceMinor,course.commerce!.growPageId,consent.id,input.revision,JSON.stringify({...snapshot,marketingOptIn:f.marketingOptIn}),screeningId,course.landing.screeningPolicy??null,f.email])
   return {ok:true as const,url,intentId:id}
- })
 }
 export type Reconciliation = {courseId:number; actor:string; approvalReference:string; hashes:Record<string,string>;
  priceMinor:number; growPageId:string; growPageUrl:string; effectiveConfig:Record<string,unknown>; policy:'intentRequired'|'legacyGrandfathered'}

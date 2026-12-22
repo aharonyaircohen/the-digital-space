@@ -8,6 +8,8 @@ Editorial enumeration reads every page of visible `site-pages`, `site-articles`,
 
 Masa overview is a permanent redirect to `/courses/masa-banishima#method`. Standalone surveys require authentication. Private preview paths stay protected, including `?step=lesson`. The existing proxy permanently redirects `/courses/dmama-haya` to `/courses` before the page's environment gates run; the production gate verifies that 308 and validates the catalog destination. Setting the local preview flag does not bypass this redirect. Masa screening-stop redirects to the landing when registration is closed. The deterministic legacy fixtures use that closed configuration; generic course fixtures separately exercise open, closed, interest, screening, consent redirect, and welcome states. Public course stage pages receive full tags and retain noindex; redirects and unavailable states are asserted separately.
 
+`/waitlist/opt-out` is classified as a tokenized action rather than an indexable public page. Its unsigned GET must return clean 400 HTML with no confirmation form, noindex in both HTML and headers, no-store caching, and no-referrer policy for both user agents. Signed confirmation and same-origin POST validation remain covered by the opt-out route unit tests. `/emails/unsubscribe` retains its existing signed public-noindex fixture and full social-tag checks.
+
 Run the deterministic production gate with Node 24.22.3:
 
 ```sh

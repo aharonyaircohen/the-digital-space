@@ -3,7 +3,7 @@ import {offeringFromRow} from '../offering/store.ts'
 import {resolveCourseOffering} from '../offering/domain.ts'
 import {contentIsVisible, siteSystemContent, systemViewer} from '../content/visibility.ts'
 
-export type RouteKind = 'public' | 'protected' | 'redirect' | 'disabled' | 'admin' | 'non-html'
+export type RouteKind = 'public' | 'protected' | 'redirect' | 'disabled' | 'admin' | 'non-html' | 'tokenized'
 export type RoutePolicy = Readonly<{template: string; kind: RouteKind; reason: string; destination?: string; noindex?: boolean}>
 const policy = (template: string, kind: RouteKind, reason: string, extra: Partial<RoutePolicy> = {}): RoutePolicy => ({template, kind, reason, ...extra})
 const publicPage = (path: string) => policy(path, 'public', 'Anonymous HTML; leaf content adapter required')
@@ -17,6 +17,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/login', '/login/test', '/purchase/thanks', '/emails/unsubscribe',
     '/courses/[slug]/consent', '/courses/[slug]/interest', '/courses/[slug]/screening', '/courses/[slug]/screening/stop', '/courses/[slug]/welcome',
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
+  policy('/waitlist/opt-out', 'tokenized', 'Signed action link; unsigned GET returns clean non-indexable 400 HTML. Dedicated opt-out tests verify signed confirmation and POST validation.', {noindex: true}),
   policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),
   policy('/courses/masa-banishima/overview', 'redirect', 'Permanent method-section alias', {destination: '/courses/masa-banishima#method'}),

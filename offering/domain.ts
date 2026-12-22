@@ -6,6 +6,7 @@ export type Commerce = {
   verificationPolicy?: string | null; intentRequiredAt?: string | null; reconciled?: boolean | null
 }
 export type OfferingCourse = {
+  conversion?: {state:string;startsAt:string|null;expiresAt:string|null;capacity:number|null} | null
   waitlistPolicy?: {mode:'waitlist'|'open'|'closed'} | null
   id: number; slug?: string | null; archivedAt?: string | null; registrationPaused?: boolean | null
   interestFormOpen?: boolean | null; commerce?: Commerce | null
@@ -49,7 +50,10 @@ export function resolveCourseOffering(course: OfferingCourse, now = new Date(), 
   const permitted = c.registrationMode === 'open' || (c.registrationMode === 'scheduled' && +now >= instant(c.opensAt) && +now < instant(c.closesAt))
   const open = !options.forceClosed && permitted && !errors.length
   const override = registrationOverride(course)
-  const state = override === 'closed' ? 'closed' : override === 'waitlist' ? 'interest' : open ? 'open' : !options.forceClosed && !course.archivedAt && course.interestFormOpen && l.enabled && l.published && c.registrationMode === 'interest' ? 'interest' : 'closed'
+  const conversion=course.conversion
+  const conversionPublic=conversion?.state==='public_open' && conversion.capacity===null && process.env.WAITLIST_CONVERSION_ENABLED==='true'
+  const conversionPriority=conversion?.state==='priority_open' && conversion.capacity===null && process.env.WAITLIST_CONVERSION_ENABLED==='true' && !!conversion.startsAt && !!conversion.expiresAt && +now>=instant(conversion.startsAt) && +now<instant(conversion.expiresAt)
+  const state = conversion ? (!options.forceClosed && !errors.length && (conversionPublic||conversionPriority)?'open':'closed') : override === 'closed' ? 'closed' : override === 'waitlist' ? 'interest' : open ? 'open' : !options.forceClosed && !course.archivedAt && course.interestFormOpen && l.enabled && l.published && c.registrationMode === 'interest' ? 'interest' : 'closed'
   const path = '/courses/' + encodeURIComponent(course.slug ?? '')
   return {state, datesAnnounced:course.schedule?.datesAnnounced===true, introEveningVisible:course.schedule?.datesAnnounced===true && !!course.schedule.introEveningAt && +now<instant(course.schedule.introEveningCutoff||course.schedule.introEveningAt), priceMinor: c.priceMinor ?? null, priceLabel: Number.isSafeInteger(c.priceMinor) ? new Intl.NumberFormat('he-IL', {style:'currency', currency:'ILS'}).format(c.priceMinor! / 100) : null,
     cta: state === 'open' ? path + '/consent' : state === 'interest' ? path + (override === 'waitlist' ? '/waitlist' : '/interest') : null,
