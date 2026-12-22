@@ -1,0 +1,131 @@
+# Staging system journeys
+
+KOD-233 / tasks#38 / ask-ju7ph7 permits real authentication on the exact Staging
+host while prohibiting every business-data mutation. Login/logout can persist
+Payload authentication state; this suite makes no claim of zero authentication
+writes. No courses, lessons, enrollments, waitlist entries, media or emails are
+created or modified by forwarded browser requests.
+
+Four journeys run in fresh contexts at 1280×900 and 390×844:
+
+1. Unlock the real Staging gate and inspect `/`, `/courses`, `/water`, `/systems`:
+   HTTP 200, Hebrew RTL, visible headings and no horizontal overflow.
+2. Log in as the existing learner, open `/learn/4`, switch lessons with matching
+   URL, title and selected row; use and reopen the mobile lesson drawer. Log out
+   in `finally`, including after assertion failures. No playback/completion click.
+3. Inspect `/courses/masa-banishima`, require its real same-origin waitlist CTA,
+   follow it and inspect the active empty form or source-defined closed status.
+   Never fill or submit the waitlist.
+4. Log in as the existing Admin, inspect dashboard, Courses and Users; inspect
+   Waitlist entries when its dashboard navigation is present. Verify English LTR
+   chrome, excluding authored table-cell content but retaining controls. Log out
+   in `finally`. Never open create/edit views or activate mutation controls.
+
+## Readiness and request drain
+
+Each isolated context replaces the old fixed 500ms sleep with an in-flight
+tracker around `handleRoute`. Each request is registered synchronously and stays
+pending until both its route handler and the browser `requestfinished` or
+`requestfailed` event complete, so delayed response diagnostics precede the final
+error check. Unexpected handler failures set `state.errors` without unhandled
+rejections, and `state.settleRequests()` drains all tracked work with
+one absolute 30s deadline, bounded timer cleanup and re-checks for work arriving
+during the drain. A drain timeout sets `state.errors` and fails the journey.
+After the gate, the root must show visible `main`, no busy/loading UI and a
+completed drain before the journey starts; the same drain runs before closure
+and the final errors check.
+
+Journeys wait for settled UI before every navigation and logout: visible
+`main`/headings plus no `[aria-busy="true"]` or loading `[role="status"]`, then
+the routed drain. Learner checks settle after the initial `/learn/4` view and
+after the final lesson UI; waitlist checks settle before following the CTA and
+after inspecting the form/closed state. Admin waits on its single dashboard
+visit for the loading fieldset to disappear, the compact overview
+(`data-course-overview="compact"`) to be visible without an overview alert and
+navigation to be visible before discovering the optional collection; every
+collection view waits for no busy UI plus a visible table or no-results state
+before draining. Browser UI waits are bounded (8s for idle UI, Playwright's
+15s default locator waits) and independent of the 30s drain.
+
+Unexpected console errors, page errors, 401s, 5xx and guard denials fail a journey.
+Both viewports run even if desktop fails; failures are aggregated afterward.
+Only the initial gate's single expected 401/resource console diagnostic is exempt.
+Each journey reports PASS/FAIL; any failure sets a nonzero exit status. Automatic
+progress view/position/duration requests remain blocked. Only a strictly matched
+course-4 automatic `view` POST in learner scope and its correlated exact browser
+abort diagnostic are expected, counted and reported without failing navigation.
+Other mutations, malformed bodies, different courses, transport errors and
+unrelated console errors remain fatal. No successful progress response is mocked.
+External playback/dependencies remain blocked and their failures are reported.
+Progress persistence and playback are unverified.
+
+## Target and request boundary
+
+Only `https://course-hub-private-preview.onrender.com` (optional target trailing
+slash) is accepted. Production, `gameofcreation.tech`, other hosts, loopback,
+noncanonical spellings and CLI overrides are refused before network-capable loads.
+There is no bypass environment flag.
+
+Only three exact POST paths may be forwarded on that origin, without query,
+encoding, trailing slash or redirects:
+
+- `/_staging-gate/login`, only in the gate scope.
+- `/api/users/login`, only in learner/Admin authentication scopes.
+- `/api/users/logout`, only in the logout scope.
+
+Every other non-GET/HEAD request is blocked in every scope, including OPTIONS,
+progress, waitlist submission and all business-data mutations. GET/HEAD use the
+reviewed document/static allowlist, plus three query-free Admin-scope startup
+reads: `/admin/api/users/me`, `/admin/api/email-job-heartbeat`, and
+`/admin/api/course-overview`. Source inspection confirms the latter two use
+SELECT-only summary reads; Payload me reads the existing user and token metadata.
+Learner scope additionally permits only
+`/admin/api/survey-placement-list?course=4&lesson=<positive-safe-integer>` with
+that exact query shape. Source inspection confirms SELECT-only placement/response
+reads (with shared locks and transaction settings), without response submission.
+Unknown APIs, edit pages, protected courses,
+logout GETs and image proxies remain blocked. Service workers and WebSockets are
+blocked. Browser fetch authentication uses the same context route; there is no
+APIRequestContext/Node transport bypass. Login verifies matching identity/role
+and the real browser authentication cookie; logout verifies that cookie is gone.
+
+Transport always uses `maxRedirects: 0`. All 3xx responses are refused except the
+gate's exact 303 to root, normalized locally to 200 while preserving cookies;
+the runner then navigates explicitly to root. Auth redirects never escape into
+browser redirect chains.
+
+## Verification and live execution
+
+```sh
+export PATH=/root/.local/share/fnm/node-versions/v24.22.3/installation/bin:$PATH
+npm run typecheck
+npm run lint
+npm run test:staging-system:guard
+```
+
+Live runs require `WEB_APPS_PASSWORD` for gate and both account logins, plus
+`STAGING_LEARNER_EMAIL` and `STAGING_ADMIN_EMAIL` identifying the existing accounts.
+The brief's masked defaults (`r***@gmail.com`, `a***@gmail.com`) are retained as
+placeholders; the runner refuses them before loading Playwright. Supply actual
+addresses via environment rather than guessing identities or consuming failed
+login attempts. Missing/blank password also refuses before browser/network loads.
+
+Run `npm run test:staging-system` with shared
+`NODE_PATH=/srv/ops/qa/node_modules` and
+`PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers`. Optional
+`STAGING_SYSTEM_BASE_URL` accepts only the canonical Staging target.
+No live run was performed for this change; Kody runs it after merge.
+
+Output uses fixed labels/counts, never identities, credentials, cookies or raw
+errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, storage state
+or persistent browser artifacts. Nine-minute deadline. Browser routing is not a
+process-wide egress sandbox or proof about server-side GET side effects.
+Guard tests use in-memory tripwires/fake routes without browser/network fixtures.
+Deterministic deferred-promise tests (no wall-time sleeps) prove that an actual
+isolated context cannot close or snapshot while an allowed routed fetch is
+pending, that delayed success passes and delayed transport/HTTP 500 failures
+are captured (including a response arriving after route completion), that new
+requests cannot reset the drain deadline, and that its timer is cleared. Admin
+dashboard readiness gates optional collection discovery
+without a duplicate dashboard visit.
+Independent Security review remains mandatory before merge.
