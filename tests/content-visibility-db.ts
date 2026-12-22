@@ -385,7 +385,7 @@ try {
   assert.equal(csvResponse.headers.get('Content-Disposition'), 'attachment; filename="course-progress.csv"')
   const csvText = await csvResponse.text()
   const csvLines = csvText.trimEnd().split(/\r?\n/)
-  assert.deepEqual(csvLines[0], '"לומד","אחוז השלמה","שיעורים שהושלמו","פעילות אחרונה"', 'progress-report csv header')
+  assert.deepEqual(csvLines[0], '"Learner","Completion","Lessons completed","Last activity"', 'progress-report csv header')
   assert.equal(csvLines.length, 2, 'progress-report csv row count')
   adminReportChecks += 5
 

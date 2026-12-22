@@ -44,7 +44,7 @@ const report: Endpoint['handler'] = async req => {
   const id = learnerRecordId(params.get('id') ?? '')
   if (id === null) throw new APIError('Invalid survey request.', 400, null, true)
   const data = await readSurveyReport(req.payload.db.pool, id)
-  if (!data) throw new APIError('הקורס לא נמצא.', 404, null, true)
+  if (!data) throw new APIError('Course not found.', 404, null, true)
   const {beforeQuestions, afterQuestions, rows, locked} = data
   if (params.get('export') === 'csv') {
     const {pairs, beforeOnly, afterOnly} = pairQuestions(beforeQuestions, afterQuestions)
