@@ -53,6 +53,10 @@ reviewed document/static allowlist, plus three query-free Admin-scope startup
 reads: `/admin/api/users/me`, `/admin/api/email-job-heartbeat`, and
 `/admin/api/course-overview`. Source inspection confirms the latter two use
 SELECT-only summary reads; Payload me reads the existing user and token metadata.
+Learner scope additionally permits only
+`/admin/api/survey-placement-list?course=4&lesson=<positive-safe-integer>` with
+that exact query shape. Source inspection confirms SELECT-only placement/response
+reads (with shared locks and transaction settings), without response submission.
 Unknown APIs, edit pages, protected courses,
 logout GETs and image proxies remain blocked. Service workers and WebSockets are
 blocked. Browser fetch authentication uses the same context route; there is no

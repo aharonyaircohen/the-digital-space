@@ -307,7 +307,7 @@ test('Admin hydration allows only reviewed query-free startup reads in Admin sco
       for (const readScope of [null, 'learner', 'gate']) assert.equal(decide({ url: origin + path, method, readScope }), 'block')
     }
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide({ url: origin + path, method, readScope: 'admin', loginScope: 'admin' }), 'block')
-    for (const suffix of ['?course=4', '?next=https://gameofcreation.tech', '/4', '/']) assert.equal(decide({ url: origin + path + suffix, readScope: 'admin' }), 'block')
+    for (const suffix of ['?', '?course=4', '?next=https://gameofcreation.tech', '/4', '/']) assert.equal(decide({ url: origin + path + suffix, readScope: 'admin' }), 'block')
     const state = observationState({ readScope: 'admin' })
     const route = fakeRoute(origin + path, 'GET', 200)
     await handleRoute(route, state, denied => recordDenial(state, denied))
@@ -361,4 +361,22 @@ test('real isolated context observes blocked hydration and closes on success or 
     else await run
     assert.equal(closed, true)
   }
+})
+
+test('learner survey-placement hydration reads only course 4 and one numeric lesson', async () => {
+  const path = '/admin/api/survey-placement-list'
+  const url = origin + path + '?course=4&lesson=99'
+  for (const method of ['GET', 'HEAD']) assert.equal(decide({ url, method, readScope: 'learner' }), 'read')
+  for (const readScope of [null, 'admin', 'gate']) assert.equal(decide({ url, readScope }), 'block')
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide({ url, method, readScope: 'learner', loginScope: 'learner' }), 'block')
+  for (const query of ['', '?course=1&lesson=99', '?course=17530&lesson=99', '?course=4', '?course=4&lesson=0', '?course=4&lesson=-1', '?course=4&lesson=1.5', '?course=4&lesson=9007199254740992', '?course=4&lesson=99&lesson=100', '?course=4&lesson=99&extra=1', '?course=4&lesson=%39%39', '?lesson=99&course=4']) {
+    assert.equal(decide({ url: origin + path + query, readScope: 'learner' }), 'block')
+  }
+  assert.equal(decide({ url: origin + '/admin/api/survey-placement-submit', method: 'POST', readScope: 'learner', loginScope: 'learner' }), 'block')
+  const state = observationState()
+  const route = fakeRoute(url, 'GET', 200)
+  await handleRoute(route, state, denied => recordDenial(state, denied))
+  assert.equal(state.errors, false)
+  assert.equal(state.denied, 0)
+  assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
 })

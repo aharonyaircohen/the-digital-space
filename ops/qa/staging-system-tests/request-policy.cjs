@@ -15,7 +15,12 @@ function requestDecision({ url, method, origin, loginScope = null, readScope = n
   if (method === 'POST' && !redirected && ['learner', 'admin', 'logout'].includes(loginScope) && url === origin + LOGIN_PATHS[loginScope]) return 'auth'
   if (!['GET', 'HEAD'].includes(method)) return 'block'
   // Reviewed startup dependencies: Payload identity and SELECT-only Admin summaries.
-  if (readScope === 'admin' && !target.search && ADMIN_READS.has(path)) return 'read'
+  if (readScope === 'admin' && url === origin + path && ADMIN_READS.has(path)) return 'read'
+  // Lesson hydration reads existing placements; submitting answers is never allowed.
+  if (readScope === 'learner' && path === '/admin/api/survey-placement-list') {
+    const match = /^\?course=4&lesson=([1-9]\d*)$/.exec(target.search)
+    if (match && Number.isSafeInteger(Number(match[1]))) return 'read'
+  }
   // Only reviewed documents and inert static dependencies. No general API/read exemption.
   if (DOCUMENTS.has(path)) {
     if (!target.search) return 'read'
