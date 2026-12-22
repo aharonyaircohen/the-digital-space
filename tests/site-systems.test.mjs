@@ -4,15 +4,14 @@ import {buildSystemsPage, seedSystemsPage, systemsHeroAction} from '../site/syst
 import {homeSeed, catalogSeed, systemSeeds} from '../site/seed.ts'
 import {validPublicImage, hasForbiddenCopy} from '../site/validation.ts'
 
-test('systems has CMS hero, image guide and links to both domains using existing copy/assets', () => {
+test('systems has the approved CMS hero and image guide without the removed bottom block', () => {
   const page = buildSystemsPage(homeSeed, catalogSeed, systemSeeds[0].title)
   assert.equal(page.path, '/systems')
   assert.equal(page.sections[0].primaryHref, '/systems/manual-ro-vortex')
-  assert.deepEqual(page.sections.map(s => s.type), ['hero', 'cards', 'richText'])
+  assert.deepEqual(page.sections.map(s => s.type), ['hero', 'cards'])
   assert.equal(page.sections[1].entries[0].href, '/systems/manual-ro-vortex')
   assert.equal(page.sections[1].entries[0].title, systemSeeds[0].title)
-  assert.equal(page.sections[2].primaryHref, '/water')
-  assert.equal(page.sections[2].secondaryHref, '/courses')
+  assert.equal(page.sections.some(section => section.anchor === 'explore'), false)
   assert.equal(validPublicImage(page.sections[1].entries[0].image), true)
   assert.ok(JSON.stringify(homeSeed).includes(page.sections[0].image))
   assert.equal(hasForbiddenCopy(page), false)

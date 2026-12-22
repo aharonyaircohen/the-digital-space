@@ -18,6 +18,12 @@ async function emit(page) {await page.evaluate(()=>{
   event.userChoice=Promise.resolve({outcome:'dismissed'})
   window.dispatchEvent(event)
 })}
+// Worker control and footer markup do not imply Chromium has completed its
+// per-document installability check. Apply the same event budget after reloads.
+async function expectInstallPrompt(page) {
+  await expect.poll(()=>page.evaluate(()=>window.__realInstallEvent),{timeout:20000}).toBe(true)
+  await expect(page.getByRole('button',{name:label,exact:true})).toBeVisible()
+}
 async function assertNoOverflow(page) {expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}
 async function shot(page,name) {
   if(!process.env.PWA_SHOTS)return
@@ -49,6 +55,23 @@ test('synthetic Chromium deferred prompt: click-only, single-use, dismissal, ins
   await standalone.addInitScript(()=>{const original=window.matchMedia.bind(window);window.matchMedia=query=>{const m=original(query);if(query==='(display-mode: standalone)')Object.defineProperty(m,'matches',{value:true});return m}})
   const standalonePage=await standalone.newPage();await standalonePage.goto(fixture.url);await settled(standalonePage);await emit(standalonePage)
   await expect(standalonePage.getByRole('button',{name:label})).toHaveCount(0);await standalone.close()
+})
+
+test('install prompt readiness waits for a delayed browser event after reload',async({browser})=>{
+  const context=await browser.newContext();await localOnly(context)
+  await context.addInitScript(()=>{window.__realInstallEvent=false;window.addEventListener('beforeinstallprompt',()=>{window.__realInstallEvent=true})})
+  const page=await context.newPage();await page.goto(fixture.url);await settled(page)
+  await page.reload();await settled(page)
+  await page.evaluate(()=>{
+    window.__realInstallEvent=false
+    setTimeout(()=>{
+      const event=new Event('beforeinstallprompt',{cancelable:true})
+      event.prompt=async()=>{};event.userChoice=Promise.resolve({outcome:'dismissed'})
+      window.dispatchEvent(event)
+    },5500)
+  })
+  await expectInstallPrompt(page)
+  await context.close()
 })
 
 for(const width of [390,1280])for(const theme of ['light','dark'])test(`synthetic iOS click-only hint, keyboard, layout and focus ${width} ${theme}`,async({browser})=>{
@@ -133,13 +156,14 @@ test('genuine Chromium manifest/installability diagnostics on production loopbac
   const profile=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'tds-pwa-installability-'))
   const context=await playwright.chromium.launchPersistentContext(profile,{...require('./browser-launch.cjs').chromiumLaunchOptions(),channel:'chromium'})
   await localOnly(context)
-  await context.addInitScript(()=>{window.__realInstallEvent=false;window.addEventListener('beforeinstallprompt',()=>{window.__realInstallEvent=true})})
+  await context.addInitScript(()=>{window.__realInstallEvent=false;window.addEventListener('beforeinstallprompt',()=>{window.__realInstallEvent=true;window.__realInstallEventAt=performance.now()})})
   const page=await context.newPage();await page.goto(process.env.PWA_BASE_URL);await settled(page)
   await page.locator('h1').first().click()
   const session=await context.newCDPSession(page)
   const manifest=await session.send('Page.getAppManifest');expect(manifest.errors).toEqual([])
   const diagnostics=await session.send('Page.getInstallabilityErrors');expect(diagnostics.installabilityErrors).toEqual([])
-  await expect.poll(()=>page.evaluate(()=>window.__realInstallEvent),{timeout:20000}).toBe(true)
+  await expectInstallPrompt(page)
+  const eventTimings=[{document:'initial',afterNavigationMs:await page.evaluate(()=>window.__realInstallEventAt)}]
   const parsed=JSON.parse(manifest.data);expect(parsed.start_url).toBe('/');expect(parsed.scope).toBe('/')
   expect(await page.locator('link[rel="manifest"]').count()).toBe(1)
   expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(1)
@@ -148,7 +172,8 @@ test('genuine Chromium manifest/installability diagnostics on production loopbac
   const button=page.getByRole('button',{name:label});await expect(button).toBeVisible()
   for(const theme of ['light','dark']) {
     await page.evaluate(mode=>{localStorage.setItem('tdspace-preview-theme',mode);document.cookie='tdspace-theme='+mode+'; Path=/'},theme)
-    await page.reload();await settled(page);await expect(button).toBeVisible()
+    await page.reload();await settled(page);await expectInstallPrompt(page)
+    eventTimings.push({document:theme,afterNavigationMs:await page.evaluate(()=>window.__realInstallEventAt)})
     for(const width of [390,1280]){await page.setViewportSize({width,height:width===390?844:800});await button.scrollIntoViewIfNeeded();await assertNoOverflow(page);await shot(page,`chromium-real-${width}-${theme}-trigger`)}
   }
   for(const asset of ['/manifest.webmanifest','/sw.js','/icons/pwa-192.png','/icons/pwa-512.png','/icons/pwa-maskable-512.png','/apple-touch-icon.png']) {
@@ -156,7 +181,7 @@ test('genuine Chromium manifest/installability diagnostics on production loopbac
     expect(response.headers()['content-type']).toMatch(asset.endsWith('.png')?/image\/png/:asset.endsWith('.js')?/(application|text)\/javascript/:/application\/manifest\+json/)
     if(asset==='/sw.js')expect(response.headers()['cache-control']).toBe('no-cache, no-store, must-revalidate')
   }
-  const evidence={browser:context.browser().version(),profile:'fresh regular profile, no installability bypass flags',manifestErrors:manifest.errors,installabilityErrors:diagnostics.installabilityErrors,realBeforeInstallPrompt:await page.evaluate(()=>window.__realInstallEvent)}
+  const evidence={browser:context.browser().version(),profile:'fresh regular profile, no installability bypass flags',eventTimings,manifestErrors:manifest.errors,installabilityErrors:diagnostics.installabilityErrors,realBeforeInstallPrompt:await page.evaluate(()=>window.__realInstallEvent)}
   await info.attach('genuine-installability.json',{body:JSON.stringify(evidence,null,2),contentType:'application/json'})
   if(process.env.PWA_EVIDENCE)fs.writeFileSync(process.env.PWA_EVIDENCE,JSON.stringify(evidence,null,2))
   await page.goto(process.env.PWA_BASE_URL+'/admin');expect(await page.locator('link[rel="manifest"],link[rel="apple-touch-icon"],meta[name="apple-mobile-web-app-capable"]').count()).toBe(0)

@@ -3,7 +3,7 @@ import {metadataForPage} from '../../../site/seo'
 import '../../../site/site.css'
 import '../../../site/about.css'
 
-export const generateMetadata = () => metadataForPage({title: aboutCopy.title, seo: {description: aboutCopy.subtitle}}, '/about')
+export const generateMetadata = () => metadataForPage({title: aboutCopy.title, seo: {description: aboutCopy.paragraphs[0]}}, '/about')
 
 export default function About() {
   const [closingStart, closingEnd] = aboutCopy.closing.split(aboutCopy.email)
@@ -12,7 +12,6 @@ export default function About() {
       <article className="site-wrap site-about" aria-labelledby="about-title">
         <header className="site-section-heading">
           <h1 id="about-title">{aboutCopy.title}</h1>
-          <p>{aboutCopy.subtitle}</p>
         </header>
         {aboutCopy.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
         <p>{aboutCopy.intro}</p>

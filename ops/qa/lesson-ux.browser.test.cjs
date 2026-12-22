@@ -11,7 +11,7 @@ const contrast=(a,b)=>{const values=[relativeLuminance(a),relativeLuminance(b)].
 // only Next routing and the third-party provider replaced by inert local stubs.
 test('lesson geometry, scoped links and mixed RTL navigation in both themes', {timeout:120000}, async()=>{
   const root=path.resolve(__dirname,'../..')
-  const built=await require('esbuild').build({absWorkingDir:root,entryPoints:['tests/lesson-ux-fixture.tsx'],bundle:true,write:false,platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
+  const built=await require('esbuild').build({absWorkingDir:root,entryPoints:['tests/lesson-ux-fixture.tsx'],bundle:true,write:false,outdir:'fixture-output',platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
   const tokens=fs.readFileSync(path.join(root,'app/tokens.css'),'utf8')
   const server=http.createServer((req,res)=>{
     const assets=new Map([
@@ -22,7 +22,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
     if(req.url==='/fixture.js'){res.setHeader('content-type','text/javascript');return res.end(built.outputFiles[0].contents)}
     if(req.url.startsWith('/admin/api/survey-placement-list')){res.setHeader('content-type','application/json');return res.end('[]')}
     if(req.method!=='GET'){res.setHeader('content-type','application/json');return res.end(JSON.stringify({status:'viewed',summary:{completedLessonIds:[],total:31,completed:0,percent:0,complete:false,resumeLessonId:51}}))}
-    res.setHeader('content-type','text/html');res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><style>'+tokens+'</style><div id="root"></div><script src="/fixture.js"></script></html>')
+    res.setHeader('content-type','text/html');res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><style>'+tokens+'\n'+built.outputFiles.filter(file=>file.path.endsWith('.css')).map(file=>file.text).join('\n')+'</style><div id="root"></div><script src="/fixture.js"></script></html>')
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const base=`http://127.0.0.1:${server.address().port}`
@@ -134,13 +134,13 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
             return {side:rect(side),header:rect(header),article:rect(article),scroll:scrollY,sideScroll:side.scrollTop,sideHeight:side.scrollHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,position:getComputedStyle(side).position,dir:document.documentElement.dir}
           })
           const before=await geometry()
-          await page.evaluate(()=>window.scrollTo(0,1200))
+          await page.evaluate(()=>{const pane=document.querySelector('[data-lesson-pane]');if(innerWidth>=1024)pane.scrollTop=1200;else window.scrollTo(0,1200)})
           const after=await geometry()
           assert.equal(after.overflow,false);assert.equal(after.dir,'rtl')
           assert.ok(Math.abs(after.header.top)<=1,'shared header stays pinned')
           assert.ok(after.article.top<before.article.top-900,'lesson column scrolls')
           if(width===1280){
-            assert.equal(after.position,'sticky')
+            assert.equal(after.scroll,0)
             assert.ok(after.side.top>=after.header.bottom&&after.side.bottom<=900,'outline remains in viewport')
             assert.ok(after.side.left>=after.article.right,'outline stays to the right in RTL')
             assert.ok(after.sideHeight>after.side.height,'tall outline has its own scrollport')
@@ -161,7 +161,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
           }
           if(process.env.LESSON_UX_SHOTS){
             await page.screenshot({path:path.join(process.env.LESSON_UX_SHOTS,`${width}-${theme}-sticky-scrolled.png`)})
-            await page.evaluate(()=>window.scrollTo(0,0))
+            await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('[data-lesson-pane]')?.scrollTo(0,0)})
             await page.screenshot({path:path.join(process.env.LESSON_UX_SHOTS,`${width}-${theme}-sticky-top.png`)})
           }
           measurements.push({width,theme,state:'sticky-scroll',before,after})

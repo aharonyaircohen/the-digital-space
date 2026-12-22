@@ -43,7 +43,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
   fs.mkdirSync(outDir, {recursive: true})
   const results = []
   for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
-    const context = await browser.newContext({viewport: {width, height: 900}, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block'})
+    const context = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block'})
     try {
       await context.addCookies([{name: 'tdspace-theme', value: theme, url: base}])
       await context.addInitScript(mode => {
@@ -79,7 +79,9 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           assert.equal((await actions.last().innerText()).replace('↙', '').trim(), expected.hero.secondaryLabel)
           for (const [anchor, copy] of [['explore', expected.explore], ['catalog', expected.catalog]]) {
             await exactVisible(page.locator('#' + anchor + ' .site-section-heading h2'), copy.title)
-            await exactVisible(page.locator('#' + anchor + ' .site-section-heading p:not(.site-eyebrow)'), copy.body)
+            const body = page.locator('#' + anchor + ' .site-section-heading p:not(.site-eyebrow)')
+            if (copy.body) await exactVisible(body, copy.body)
+            else assert.equal(await body.count(), 0)
           }
           for (const [index, entry] of expected.explore.entries.entries()) {
             const card = page.locator('#explore .site-card').nth(index)
@@ -95,7 +97,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
         } else {
           await exactVisible(page.locator('h1'), expected.about.title)
           const paragraphs = page.locator('main p')
-          const expectedParagraphs = [expected.about.subtitle, ...expected.about.paragraphs, expected.about.intro, expected.about.disclaimer, expected.about.closing]
+          const expectedParagraphs = [...expected.about.paragraphs, expected.about.intro, expected.about.disclaimer, expected.about.closing]
           assert.equal(await paragraphs.count(), expectedParagraphs.length)
           for (const [index, paragraph] of expectedParagraphs.entries()) await exactVisible(paragraphs.nth(index), paragraph)
           assert.deepEqual(await page.locator('main li').allInnerTexts(), expected.about.areas)
