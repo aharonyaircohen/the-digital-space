@@ -3,6 +3,7 @@ import {readFileSync, readdirSync} from 'node:fs'
 import vm from 'node:vm'
 import test from 'node:test'
 import sharp from 'sharp'
+import {pwaMetadata} from '../pwa/metadata.ts'
 import {allowsPwa, isIosSafari, isStandalone} from '../pwa/install-policy.ts'
 import {watchInstallBrowser} from '../pwa/browser-lifecycle.ts'
 import {finalizeActiveGateResponse} from '../staging/gate/response.ts'
@@ -39,6 +40,8 @@ test('manifest identity, theme parity and real decoded PNGs with opaque safe mas
 })
 
 test('public metadata/provider present in both roots and excluded from Payload files', () => {
+  assert.equal(pwaMetadata.other['apple-mobile-web-app-capable'], 'yes')
+  assert.equal(pwaMetadata.appleWebApp.capable, true)
   for(const root of ['learner','landing']) {
     const layout=source(`app/(${root})/layout.tsx`)
     assert.match(layout, /pwaMetadata/);assert.match(layout, /pwaViewport/);assert.match(layout, /<InstallProvider>/)

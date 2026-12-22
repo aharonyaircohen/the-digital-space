@@ -2,6 +2,7 @@
 const {test, expect} = require('playwright/test')
 const fs = require('node:fs')
 const path = require('node:path')
+const os = require('node:os')
 const {startFixture} = require('./pwa-fixture.cjs')
 const label = 'התקנת האפליקציה'
 const hint = 'ב-Safari: שיתוף ← הוספה למסך הבית'
@@ -67,7 +68,7 @@ for(const width of [390,1280])for(const theme of ['light','dark'])test(`syntheti
   await button.focus();await page.keyboard.press('Enter')
   await expect(button).toHaveAttribute('aria-expanded','true');await expect(page.getByRole('status').filter({hasText:hint})).toHaveText(hint)
   expect(await button.evaluate(n=>document.activeElement===n)).toBe(true)
-  await assertNoOverflow(page);await shot(page,`ios-ua-${width}-${theme}-hint`)
+  await page.getByRole('status').filter({hasText:hint}).scrollIntoViewIfNeeded();await assertNoOverflow(page);await shot(page,`ios-ua-${width}-${theme}-hint`)
   const style=await button.evaluate(n=>({outline:getComputedStyle(n).outlineStyle,width:getComputedStyle(n).outlineWidth}))
   expect(style).toEqual({outline:'solid',width:'3px'})
   await page.keyboard.press('Space');await expect(button).toHaveAttribute('aria-expanded','false')
@@ -125,11 +126,16 @@ test('production signed-in navigation, auth/session responses and logout leave n
   await context.close()
 })
 
-test('genuine Chromium manifest/installability diagnostics on production loopback',async({browser},info)=>{
+test('genuine Chromium manifest/installability diagnostics on production loopback',async({playwright},info)=>{
   test.skip(!process.env.PWA_BASE_URL,'Requires production Next fixture runner')
-  const context=await browser.newContext();await localOnly(context)
+  // Ephemeral Playwright contexts are incognito and cannot emit install events.
+  // Use a fresh regular profile without relaxing browser engagement heuristics.
+  const profile=fs.mkdtempSync(path.join(process.env.TMPDIR||os.tmpdir(),'tds-pwa-installability-'))
+  const context=await playwright.chromium.launchPersistentContext(profile,{...require('./browser-launch.cjs').chromiumLaunchOptions(),channel:'chromium'})
+  await localOnly(context)
   await context.addInitScript(()=>{window.__realInstallEvent=false;window.addEventListener('beforeinstallprompt',()=>{window.__realInstallEvent=true})})
   const page=await context.newPage();await page.goto(process.env.PWA_BASE_URL);await settled(page)
+  await page.locator('h1').first().click()
   const session=await context.newCDPSession(page)
   const manifest=await session.send('Page.getAppManifest');expect(manifest.errors).toEqual([])
   const diagnostics=await session.send('Page.getInstallabilityErrors');expect(diagnostics.installabilityErrors).toEqual([])
@@ -140,13 +146,17 @@ test('genuine Chromium manifest/installability diagnostics on production loopbac
   expect(await page.locator('meta[name="apple-mobile-web-app-capable"]').getAttribute('content')).toBe('yes')
   expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#090c1c')
   const button=page.getByRole('button',{name:label});await expect(button).toBeVisible()
-  for(const width of [390,1280]){await page.setViewportSize({width,height:width===390?844:800});await button.scrollIntoViewIfNeeded();await assertNoOverflow(page);await shot(page,`chromium-real-${width}-trigger`)}
+  for(const theme of ['light','dark']) {
+    await page.evaluate(mode=>{localStorage.setItem('tdspace-preview-theme',mode);document.cookie='tdspace-theme='+mode+'; Path=/'},theme)
+    await page.reload();await settled(page);await expect(button).toBeVisible()
+    for(const width of [390,1280]){await page.setViewportSize({width,height:width===390?844:800});await button.scrollIntoViewIfNeeded();await assertNoOverflow(page);await shot(page,`chromium-real-${width}-${theme}-trigger`)}
+  }
   for(const asset of ['/manifest.webmanifest','/sw.js','/icons/pwa-192.png','/icons/pwa-512.png','/icons/pwa-maskable-512.png','/apple-touch-icon.png']) {
     const response=await context.request.get(process.env.PWA_BASE_URL+asset);expect(response.status()).toBe(200)
     expect(response.headers()['content-type']).toMatch(asset.endsWith('.png')?/image\/png/:asset.endsWith('.js')?/(application|text)\/javascript/:/application\/manifest\+json/)
     if(asset==='/sw.js')expect(response.headers()['cache-control']).toBe('no-cache, no-store, must-revalidate')
   }
-  const evidence={browser:browser.version(),manifestErrors:manifest.errors,installabilityErrors:diagnostics.installabilityErrors,realBeforeInstallPrompt:await page.evaluate(()=>window.__realInstallEvent)}
+  const evidence={browser:context.browser().version(),profile:'fresh regular profile, no installability bypass flags',manifestErrors:manifest.errors,installabilityErrors:diagnostics.installabilityErrors,realBeforeInstallPrompt:await page.evaluate(()=>window.__realInstallEvent)}
   await info.attach('genuine-installability.json',{body:JSON.stringify(evidence,null,2),contentType:'application/json'})
   if(process.env.PWA_EVIDENCE)fs.writeFileSync(process.env.PWA_EVIDENCE,JSON.stringify(evidence,null,2))
   await page.goto(process.env.PWA_BASE_URL+'/admin');expect(await page.locator('link[rel="manifest"],link[rel="apple-touch-icon"],meta[name="apple-mobile-web-app-capable"]').count()).toBe(0)

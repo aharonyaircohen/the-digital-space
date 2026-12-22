@@ -522,3 +522,13 @@ bytes/version, rather than removing the URL or broadly clearing origin storage.
 Native Android/iOS installation needs device verification; synthetic event/UA
 screenshots prove UI contracts only. See `ops/qa/pwa.spec.cjs` for loopback browser
 coverage and `tests/pwa.test.mjs` for policy/lifecycle/security contracts.
+
+The production proof reuses the owned disposable PostgreSQL/public-social runner:
+`PWA_PLAYWRIGHT_CLI=/srv/ops/qa/node_modules/playwright/cli.js bash tests/run-public-social.sh`
+(with the existing PG/browser environment prerequisites). It runs Playwright with
+`--workers=1`, uses a fresh regular Chromium profile for genuine installation
+events (incognito suppresses installation), and requires no engagement bypass.
+The VPS entry `/srv/ops/qa/tds-pwa.cjs` requires both a loopback `PWA_BASE_URL`
+and `PUBLIC_SOCIAL_FIXTURES` from that runner, so authenticated coverage cannot
+silently skip. The staging browser matrix permits the worker and checks empty
+content caches plus offline denial after gate-session expiry.

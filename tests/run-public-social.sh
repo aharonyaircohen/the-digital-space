@@ -52,7 +52,7 @@ NODE_ENV=development node node_modules/payload/bin.js run tests/public-social-fi
 if [[ "${PUBLIC_SOCIAL_REUSE_BUILD:-}" == 1 ]]; then
   test -s "$PAYLOAD_PROOF_DIST/BUILD_ID"
 else
-  NODE_ENV=production node node_modules/next/dist/bin/next build --webpack > "$scratch/build.log" 2>&1
+  NODE_ENV=production npm run build > "$scratch/build.log" 2>&1
 fi
 NODE_ENV=production node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$app_port" > "$scratch/next.log" 2>&1 &
 app_pid=$!
