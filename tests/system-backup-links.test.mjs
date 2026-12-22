@@ -20,7 +20,7 @@ const expected = [
   ['1005003985527386','1005013761311915','לבחור 12mm (Bore 9mm)'],
   ['1005013144629968','1005011771576299','White EU, לוודא בתמונות לפני הזמנה'],
 ]
-const bundle = buildSync({stdin:{contents:"export {SystemDetail} from './site/system-detail'",resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,external:['react','react/jsx-runtime']}).outputFiles[0].text
+const bundle = buildSync({stdin:{contents:"export {SystemDetail} from './site/system-detail'; export {systemComponentSources} from './content/system-component-sources'",resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,external:['react','react/jsx-runtime']}).outputFiles[0].text
 const mod = {exports:{}}
 new Function('require','module','exports',bundle)(createRequire(import.meta.url),mod,mod.exports)
 function documentFor(slug = 'manual-ro-vortex', article = data.markdown) {
@@ -107,4 +107,33 @@ test('unsafe optional backup URLs fail closed and missing metadata never implies
   for (const value of [undefined,{}, {isUnique:false}, {uniqueNote:'Unknown'}]) assert.deepEqual(safeComponentSources(value),{})
   assert.deepEqual(safeComponentSources({isUnique:true,uniqueNote:'Single store'}),{isUnique:true,uniqueNote:'Single store'})
   assert.deepEqual(safeComponentSources({backup:{url:'https://example.test'},isUnique:true}),{backup:{url:'https://example.test'}})
+})
+
+
+test('manual inline links classify external, canonical, local, anchor, mail and phone destinations', () => {
+  const hrefs = ['https://outside.example.invalid/product', 'https://gameofcreation.tech/product', '/inside', '#anchor', 'mailto:hi@example.invalid', 'tel:+123']
+  const document = documentFor('future', '# Future\n\n' + hrefs.map((href, i) => `[Link ${i}](${href})`).join(' '))
+  const links = [...document.querySelectorAll('a')]
+  assert.equal(links.length, hrefs.length)
+  links.forEach((link, index) => {
+    assert.equal(link.getAttribute('href'), hrefs[index])
+    assert.equal(link.getAttribute('target'), index === 0 ? '_blank' : null)
+    assert.equal(link.getAttribute('rel'), index === 0 ? 'noopener noreferrer' : null)
+  })
+})
+
+test('backup destinations use the public policy while preserving approved metadata', () => {
+  const sources = mod.exports.systemComponentSources('manual-ro-vortex')
+  const primary = url(expected[0][0])
+  const original = sources[primary]
+  try {
+    for (const href of ['https://outside.example.invalid/backup', 'https://gameofcreation.tech/backup']) {
+      sources[primary] = {backup: {url: href, label: 'Fixture backup'}}
+      const link = documentFor().querySelector('[data-component-sources] a')
+      assert.equal(link.getAttribute('href'), href)
+      const external = href.includes('outside.example.invalid')
+      assert.equal(link.getAttribute('target'), external ? '_blank' : null)
+      assert.equal(link.getAttribute('rel'), external ? 'noopener noreferrer' : null)
+    }
+  } finally { sources[primary] = original }
 })

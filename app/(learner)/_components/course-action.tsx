@@ -1,5 +1,6 @@
 'use client'
 
+import {publicLinkProps} from '../../../site/link-policy'
 import { useSyncExternalStore } from 'react'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
@@ -40,7 +41,7 @@ export function CourseAction({ courseId, learnerId, title, availableLessonIds, r
     {hasSavedMinute && resumeLesson && timeLabel && (
       <ContinueHint target={{lesson: resumeLesson, positionSeconds: resumePositionSeconds, timeLabel}} />
     )}
-    <Button component={NextLink} variant="contained" href={href} fullWidth
+    <Button component={NextLink} variant="contained" href={href} {...publicLinkProps(href)} fullWidth
       aria-label={`${label}: ${title}`} sx={{ minHeight: 46 }}>
       {label}<CourseNavigationStatus />
     </Button>

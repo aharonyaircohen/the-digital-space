@@ -1,3 +1,4 @@
+import {publicLinkProps} from './link-policy'
 import {useId} from 'react'
 
 export const courseDatePending = 'עדיין לא נקבע מועד'
@@ -5,7 +6,7 @@ export const courseDatePending = 'עדיין לא נקבע מועד'
 export function CatalogAction({href, label, upcoming}: {href: string; label: string; upcoming: boolean}) {
   const noteId = useId()
   return <div className="site-course-action">
-    <a className={'site-button' + (upcoming ? ' site-button-secondary' : '')} href={href} aria-describedby={upcoming ? noteId : undefined}>
+    <a className={'site-button' + (upcoming ? ' site-button-secondary' : '')} href={href} {...publicLinkProps(href)} aria-describedby={upcoming ? noteId : undefined}>
       {label}<span aria-hidden="true">↗</span>
     </a>
     {upcoming && <small id={noteId}>{courseDatePending}</small>}

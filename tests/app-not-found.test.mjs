@@ -25,7 +25,7 @@ test('home always points to / and my-courses points to /learn only for a signed-
   const page = source(globalNotFound)
   const content = source('app/(learner)/_components/not-found-content.tsx')
   assert.match(page, /<NotFoundContent[^>]*href="\/" label="לעמוד הבית" signedIn=\{signedIn\}/)
-  assert.match(content, /<Link className="site-button" href=\{href\}>\{label\}/)
+  assert.match(content, /<Link className="site-button" href=\{href\} \{\.\.\.publicLinkProps\(href\)\}>\{label\}/)
   assert.match(content, /\{signedIn && <Link className="site-button site-button-secondary" href="\/learn">לקורסים שלי<\/Link>\}/)
   assert.match(page, /const signedIn = isSignedInLearner\(user\)/)
   assert.match(source('site/site.css'), /\.site-button\{[^}]*min-height:54px/)

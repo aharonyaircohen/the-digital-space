@@ -1,3 +1,4 @@
+import {publicLinkProps} from './link-policy.ts'
 import {validPublicImage} from './validation.ts'
 import {publishedSocialAfterChange} from './social-publish.ts'
 import {protectContent, publicMedia} from '../cms/lifecycle.ts'
@@ -60,13 +61,20 @@ export function articleHTML(body: string, assets: Record<string, string> = {}) {
   }
   const html = sanitize(body, {
     allowedTags: [...sanitize.defaults.allowedTags, 'img', 'figure', 'figcaption', 'section', 'h1', 'h2'],
-    allowedAttributes: {a: ['href', 'title'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
+    allowedAttributes: {a: ['href', 'title', 'target', 'rel'], img: ['src', 'alt', 'width', 'height'], '*': ['dir', 'lang'],
       td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan', 'scope'], ol: ['start']},
-    allowedSchemes: ['https', 'http', 'mailto'], allowProtocolRelative: false,
+    allowedSchemes: ['https', 'http', 'mailto'], allowedSchemesByTag: {a: ['https', 'http', 'mailto', 'tel']}, allowProtocolRelative: false,
     transformTags: {
       h1: heading, h2: heading, h3: heading, h4: heading, h5: heading, h6: heading,
       img: (tagName, attribs) => ({tagName, attribs: {...attribs, src: assets[attribs.src] || attribs.src, alt: attribs.alt || ''}}),
-      a: (tagName, attribs) => ({tagName, attribs: {...attribs, href: assets[attribs.href] || attribs.href}}),
+      a: (tagName, attribs) => {
+        const href = assets[attribs.href] || attribs.href
+        const policy = publicLinkProps(href, attribs.rel)
+        const safe = {...attribs}
+        delete safe.target
+        delete safe.rel
+        return {tagName, attribs: {...safe, href, ...(policy.target ? {target: policy.target} : {}), ...(policy.rel ? {rel: policy.rel} : {})}}
+      },
     },
   })
   // Wrap only sanitized table tags; source bytes and all text stay untouched.

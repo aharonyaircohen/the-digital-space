@@ -1,5 +1,6 @@
 'use client'
 
+import {publicLinkProps} from '../../../site/link-policy'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Alert from '@mui/material/Alert'
@@ -377,7 +378,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
       </Box>
       {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 'var(--s-3)', fontSize: 'var(--fs-small)' }}>
         הסרטון לא מתנגן?{' '}
-        <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} target="_blank" rel="noopener noreferrer">
+        <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} {...publicLinkProps(`https://www.youtube.com/watch?v=${selected.videoId}`)}>
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
