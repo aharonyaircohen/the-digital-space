@@ -8,7 +8,7 @@ import { catalogFields } from '../site/collections'
 import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
 import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
-import type { Access, CollectionConfig, PayloadRequest } from 'payload'
+import type { Access, CollectionConfig, Field, PayloadRequest } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
@@ -205,7 +205,8 @@ export const Courses: CollectionConfig = {
     {name: 'state', type: 'select', label: 'Publication status', options: [{value:'draft',label:'Draft'}, {value:'published',label:'Published'}], defaultValue: 'draft', required: true},
     {name: 'interestFormOpen', type: 'checkbox', access:{update:legacyRegistrationAccess}, label: 'Interest form open', defaultValue: false,
      admin: {description: 'Opening this form publishes it. Aharon\'s approval is required. Off by default.'}},
-    ...surveyCourseFields,
+    // Phase 2: preserve legacy storage and runtime fallback; hide only Admin editors.
+    ...surveyCourseFields.map(field => ({...field, admin: {...field.admin, hidden: true}} as Field)),
     surveyPlacementField('course'),
     ...growCourseFields,
     {name: 'courseProgressReport', label: "Course progress report", type: 'ui',
