@@ -1,5 +1,6 @@
 import {getPayload} from 'payload'
 import config from '@payload-config'
+import {sameOrigin} from '../../../offering/request'
 import {linkSecret} from '../../../emails/config'
 import {verifyOptOut,applyOptOut} from '../../../conversion/opt-out'
 import {confirmResponse,invalidResponse,notFoundResponse,successResponse,errorResponse} from '../../emails/unsubscribe/view'
@@ -10,6 +11,7 @@ export async function GET(request:Request) {
  const u=new URL(request.url);return confirmResponse(u.pathname+u.search)
 }
 export async function POST(request:Request) {
+ if(!sameOrigin(request,new URL(request.url).origin))return new Response(null,{status:403})
  if(!linkSecret())return notFoundResponse()
  const input=verified(request);if(!input)return invalidResponse()
  try {const payload=await getPayload({config});await applyOptOut(payload.db.pool,input);return successResponse()}catch{return errorResponse()}

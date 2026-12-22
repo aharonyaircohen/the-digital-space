@@ -1,4 +1,5 @@
 import test from 'node:test'
+import ts from 'typescript'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createHash,randomUUID} from 'node:crypto'
@@ -121,4 +122,47 @@ test('legacy consent blocks actual conversion offerings even while disabled, nev
  assert.match(source,/SELECT id FROM registration_offerings WHERE course_id=/)
  assert.doesNotMatch(source,/SELECT id FROM course_registration_policies/)
  assert.doesNotMatch(source,/WAITLIST_CONVERSION_ENABLED/)
+})
+
+// Exercise the actual route with real link verification and origin validation.
+// Only configuration and persistence are replaced; no database or network is used.
+async function optOutRoute() {
+ const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64')
+ const replacements=new Map([
+  ['@payload-config',moduleUrl('export default {}')],
+  ['../../../emails/config',moduleUrl('export function linkSecret(){return "local-opt-out-regression-fixture-secret"}')],
+  ['../../../conversion/opt-out',moduleUrl(`export {verifyOptOut} from ${JSON.stringify(new URL('../conversion/opt-out.ts',import.meta.url).href)};export async function applyOptOut(){}`)],
+  ['../../../offering/request',new URL('../offering/request.ts',import.meta.url).href],
+  ['../../emails/unsubscribe/view',new URL('../app/emails/unsubscribe/view.ts',import.meta.url).href],
+ ])
+ let source=readFileSync(new URL('../app/waitlist/opt-out/route.ts',import.meta.url),'utf8')
+ // The success seam records persistence calls in an isolated module instance.
+ const payloadUrl=moduleUrl(`export const state={calls:0};export async function getPayload(){state.calls++;return {db:{pool:{}}}}`)
+ replacements.set('payload',payloadUrl)
+ source=source.replace(/from (['"])([^'"]+)\1/g,(_original,_quote,specifier)=>`from '${replacements.get(specifier)??import.meta.resolve(specifier)}'`)
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+ const route=await import(moduleUrl(js))
+ const persistence=(await import(payloadUrl)).state
+ return {route,persistence,initialCalls:persistence.calls,url:optOutUrl('https://example.invalid','local-opt-out-regression-fixture-secret',1,2)}
+}
+for(const [name,headers] of [
+ ['cross-origin',{origin:'https://other.invalid','sec-fetch-site':'cross-site'}],
+ ['missing-origin',{'sec-fetch-site':'same-origin'}],
+ ['cross-site metadata',{origin:'https://example.invalid','sec-fetch-site':'cross-site'}],
+])test(`waitlist opt-out POST rejects ${name} before persistence`,async()=>{
+ const {route,persistence,initialCalls,url}=await optOutRoute()
+ const response=await route.POST(new Request(url,{method:'POST',headers}))
+ assert.equal(response.status,403)
+ assert.equal(persistence.calls,initialCalls)
+})
+test('waitlist opt-out signed GET confirms and same-origin form POST succeeds',async()=>{
+ const {route,persistence,initialCalls,url}=await optOutRoute()
+ const confirmation=await route.GET(new Request(url))
+ assert.equal(confirmation.status,200)
+ const html=await confirmation.text()
+ assert.match(html,/<form[^>]*method="post"/i)
+ assert.equal(persistence.calls,initialCalls)
+ const response=await route.POST(new Request(url,{method:'POST',headers:{origin:new URL(url).origin,'sec-fetch-site':'same-origin','content-type':'application/x-www-form-urlencoded'}}))
+ assert.equal(response.status,200)
+ assert.equal(persistence.calls,initialCalls+1)
 })
