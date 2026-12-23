@@ -100,7 +100,7 @@ async function main() {
           assert(await page.locator('html').evaluate((element, mode) => element.hasAttribute(`data-${mode}`),theme))
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
           if(index===0) {
-            assert((await rich.innerText()).includes('[PLACEHOLDER:'))
+            assert(!(await rich.innerText()).includes('PLACEHOLDER'))
             await screenshot('intro')
             if(width===390) {
               const trigger=page.getByRole('button',{name:'שיעורים',exact:true}).first()

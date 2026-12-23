@@ -5,10 +5,11 @@ import {lessonValidationErrors} from '../collections/lesson-validation.mjs'
 import {
   makeFullCoursePlan, assertPlanSanity, importFullCourse,
   COURSE, COURSE_ID, LEGACY_LESSON_ID, LEGACY_LESSON_TITLE, VIDEO_IDS, UNITS, FIXTURE_FILES,
-  LEGAL_PLACEHOLDER, RETIRED_VIDEO_ID, ORIGIN, sha256, textBody,
+  RETIRED_VIDEO_ID, ORIGIN, sha256, textBody,
 } from '../staging/chronic-dehydration-full-plan.mjs'
+import {APPROVED_DISCLAIMER, PREVIOUS_INTRO_BODY_HASHES, canonicalBodyJSON} from '../staging/chronic-dehydration-disclaimer.mjs'
 import {connectFull, loadPlan} from '../staging/chronic-dehydration-full-import.mjs'
-import {cleanSourceText, normalizeDashes} from '../staging/chronic-dehydration-rich-text.mjs'
+import {cleanSourceText, normalizeDashes, richLessonBody} from '../staging/chronic-dehydration-rich-text.mjs'
 
 const FIXTURES_DIR = new URL('../staging/content/chronic-dehydration-1/lessons/', import.meta.url)
 function fixtures() {
@@ -81,7 +82,7 @@ test('all approved files are fixtures, normalized and mapped exactly once', () =
   assert.ok(!videos.includes(RETIRED_VIDEO_ID))
   assert.deepEqual(plan.units.map(unit => unit.title), UNITS.map(unit => unit.title))
   assert.deepEqual(plan.units.map(unit => unit.position), [5, 10, 20, 30, 40, 50, 60, 70, 80, 100])
-  assert.ok(plan.units[0].source.includes(LEGAL_PLACEHOLDER))
+  assert.ok(plan.units[0].source.includes(APPROVED_DISCLAIMER))
   assert.equal(plan.units[9].youtubeUrl, null)
   assert.equal(plan.course.format, 'video')
   assert.equal(plan.course.description, '[ממתין לתבנית מעו"ד]')
@@ -315,4 +316,48 @@ test('runtime source manifest rejects copy tampering and missing or extra fixtur
   assert.throws(() => verifyFixtures({...source, 'extra.md': 'changed'}, manifest), /SOURCE_HASH_MISMATCH/)
   const missing = {...source}; delete missing['10-further-reading.md']
   assert.throws(() => verifyFixtures(missing, manifest), /SOURCE_HASH_MISMATCH/)
+})
+
+test('approved disclaimer replaces the entire previous block with no lesson placeholders', () => {
+  const intro = source['00-intro.md']
+  const disclaimer = intro.split('\n\n').slice(1, 5).join('\n\n')
+  assert.equal(disclaimer, APPROVED_DISCLAIMER)
+  assert.doesNotMatch(disclaimer, /[\u2013\u2014]/u)
+  for (const unit of plan.units) {
+    assert.doesNotMatch(unit.source + JSON.stringify(unit.body), /PLACEHOLDER/i)
+  }
+  assert.ok(plan.units[0].canonical.includes(cleanSourceText(APPROVED_DISCLAIMER)))
+  assert.doesNotMatch(intro, /איני נושא באחריות|אין לראות בתכנים הנאמרים|אני לא מציע כאן/)
+  assert.deepEqual(VIDEO_IDS, ['LXJ6AgNIQP4','52UoYMGZsbA','cN4LXpX7xXY','f0HgEA8nhB8','Gk-D1PZQaAg','t1B5vVyOeZw','Elx6XhjDqFk','AWEpl6fwoU8','PN8Bvf1WhKk'])
+  const bad = clone(plan)
+  bad.units[3].source += '\nPLACEHOLDER'
+  assert.throws(() => assertPlanSanity(bad), /LESSON_PLACEHOLDER/)
+  const missing = clone(plan)
+  missing.units[0].source = missing.units[0].source.replace(APPROVED_DISCLAIMER, '')
+  assert.throws(() => assertPlanSanity(missing), /APPROVED_DISCLAIMER_MISSING/)
+})
+
+test('only the exact previous intro bodies can be upgraded; verification stays read-only', async () => {
+  const previousSource = readFileSync(new URL('./fixtures/chronic-dehydration-intro-before-polish.md', import.meta.url), 'utf8')
+  const previous = {rich: richLessonBody(previousSource, {extended: true}), plain: textBody(previousSource)}
+  for (const body of Object.values(previous)) {
+    assert.ok(PREVIOUS_INTRO_BODY_HASHES.includes(sha256(canonicalBodyJSON(body))))
+    const api = completed({course: {state: 'published'}, state: 'published'})
+    api.rows[0].body = JSON.parse(JSON.stringify(body, (_key, value) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).reverse()) : value))
+    await assert.rejects(importFullCourse(api, plan, {verifyOnly: true}), /INCOMPLETE_COURSE/)
+    assert.equal(api.writes.length, 0)
+    assert.equal((await importFullCourse(api, plan)).writes, 1)
+    assert.deepEqual(api.writes[0], {method: 'PATCH', path: `lessons/${api.rows[0].id}`, data: {body: plan.units[0].body}})
+    assert.equal(api.rows[0].state, 'published')
+    assert.equal((await importFullCourse(api, plan, {verifyOnly: true})).writes, 0)
+    const tampered = completed()
+    tampered.rows[0].body = clone(body)
+    tampered.rows[0].body.root.children.push(clone(body.root.children[0]))
+    await assert.rejects(importFullCourse(tampered, plan), /LESSON_BODY_COLLISION/)
+    assert.equal(tampered.writes.length, 0)
+    const wrongUnit = completed()
+    wrongUnit.rows[1].body = clone(body)
+    await assert.rejects(importFullCourse(wrongUnit, plan), /LESSON_BODY_COLLISION/)
+    assert.equal(wrongUnit.writes.length, 0)
+  }
 })
