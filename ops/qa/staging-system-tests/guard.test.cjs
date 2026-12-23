@@ -514,7 +514,8 @@ test('Admin dashboard waits for loading fieldset, compact overview and dashboard
   let ready = false
   let drainCalls = 0
   let signedIn = false
-  const base = { waitFor: async () => {}, first: () => base, count: async () => 0, locator: () => base }
+  const base = { waitFor: async () => {}, first: () => base, count: async () => 0,
+    evaluateAll: async (fn, arg) => fn([], arg), locator: () => base }
   const busy = { ...base, first: () => ({ waitFor: async options => { assert.equal(options.state, 'hidden'); await release.promise; ready = true } }) }
   const waitlist = { ...base, count: async () => { assert.equal(ready, true, 'Optional collection discovered before dashboard settled'); return 1 } }
   const page = {

@@ -188,7 +188,15 @@ async function assertAdminView(page, state, path, title, response) {
   await page.getByRole('heading', title ? { name: title, exact: true } : {}).first().waitFor({ state: 'visible' })
   if (title) await page.locator('table, [role="table"], .collection-list__no-results').first().waitFor({ state: 'visible' })
   await settled(page, state)
-  assert.equal(await page.locator('[role="alert"]:visible').count(), 0, 'Admin view must have zero visible alerts.')
+  assert.equal(await page.locator('fieldset[data-course-overview="compact"] [role="alert"]').count(), 0,
+    'Admin compact overview must have zero alerts.')
+  const alertCount = await page.locator('[role="alert"]:visible').evaluateAll((alerts, path) => alerts.filter(alert => {
+    const text = alert.textContent.trim()
+    // Payload mounts an empty live region; Staging's dashboard heartbeat has no email runs.
+    return text && !(path === '/admin' && text === 'No runs recorded' &&
+      !alert.closest('fieldset[data-course-overview="compact"]'))
+  }).length, path)
+  assert.equal(alertCount, 0, 'Admin view must have zero visible non-empty alerts.')
   assert.ok(await page.evaluate(() => {
     const root = document.documentElement
     if (!root.lang.startsWith('en') || root.dir !== 'ltr' || getComputedStyle(root).direction !== 'ltr') return false

@@ -234,14 +234,26 @@ test('expected blocked view drains without requestfailed at both viewport widths
 })
 
 for (const width of [1280, 390]) {
-  test(`Admin journey accepts unmounted nav and rejects Hebrew chrome and visible alerts at ${width}px`, { timeout: 15000 }, async () => {
+  test(`Admin journey accepts benign dashboard alerts and rejects all other alerts at ${width}px`, { timeout: 30000 }, async () => {
     const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
     const origin = 'https://admin-fixture.invalid'
     try {
-      for (const scenario of ['valid', 'hebrew', 'dashboard-alert', 'courses-alert', 'users-alert', 'waitlist-alert']) {
+      for (const scenario of ['valid', 'benign-dashboard', 'whitespace-dashboard', 'hebrew', 'dashboard-alert', 'courses-alert', 'users-alert', 'waitlist-alert',
+        'courses-no-runs', 'dashboard-last-run-failed', 'courses-last-run-failed', 'dashboard-other-notice',
+        'dashboard-near-match', 'overview-no-runs', 'overview-empty', 'overview-hidden', 'overview-error']) {
         const invalidChrome = scenario === 'hebrew'
         const alertPath = { 'dashboard-alert': '/admin', 'courses-alert': '/admin/collections/courses',
-          'users-alert': '/admin/collections/users', 'waitlist-alert': '/admin/collections/course-waitlist-entries' }[scenario]
+          'users-alert': '/admin/collections/users', 'waitlist-alert': '/admin/collections/course-waitlist-entries',
+          'courses-no-runs': '/admin/collections/courses', 'dashboard-last-run-failed': '/admin',
+          'courses-last-run-failed': '/admin/collections/courses', 'dashboard-other-notice': '/admin',
+          'dashboard-near-match': '/admin' }[scenario]
+        const alertText = scenario === 'courses-no-runs' ? 'No runs recorded'
+          : scenario.endsWith('last-run-failed') ? 'Last run failed'
+            : scenario === 'dashboard-other-notice' ? 'Unexpected notice'
+              : scenario === 'dashboard-near-match' ? 'No runs recorded today' : 'Failed to load collection data'
+        const overviewAlert = scenario.startsWith('overview-')
+          ? `<div role="alert"${scenario === 'overview-hidden' ? ' hidden' : ''}>${scenario === 'overview-empty' ? ''
+            : scenario === 'overview-error' ? 'Failed to load overview' : 'No runs recorded'}</div>` : ''
         const visited = []
         const isolated = async (_browser, _config, viewport, work) => {
           if (viewport !== width) return
@@ -257,9 +269,12 @@ for (const width of [1280, 390]) {
               const names = { courses: 'Courses', users: 'Users', 'course-waitlist-entries': 'Waitlist entries' }
               const links = Object.entries(names).map(([slug, name]) => `<a href="/admin/collections/${slug}">${name}</a>`).join('')
               const title = names[path.split('/').at(-1)] || 'Dashboard'
-              await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en" dir="ltr"><body>
-                <main><h1>${title}</h1>${path === '/admin' ? `<fieldset data-course-overview="compact">Overview</fieldset><div>${links}</div>` : '<table><tr><td>Authored content</td></tr></table>'}
-                ${path === alertPath ? '<div role="alert">Failed to load collection data</div>' : '<div role="alert" hidden>Hidden historical notice</div>'}
+              await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en" dir="ltr"><head><style>[role="alert"] { min-height: 1px; }</style></head><body>
+                <main><h1>${title}</h1>${path === '/admin' ? `<fieldset data-course-overview="compact">Overview${overviewAlert}</fieldset><div>${links}</div>` : '<table><tr><td>Authored content</td></tr></table>'}
+                <div role="alert"></div><div role="alert">   </div>
+                ${path === '/admin' && ['benign-dashboard', 'whitespace-dashboard'].includes(scenario)
+                  ? `<div role="alert">${scenario === 'whitespace-dashboard' ? '  No runs recorded  ' : 'No runs recorded'}</div>` : ''}
+                ${path === alertPath ? `<div role="alert">${alertText}</div>` : '<div role="alert" hidden>Hidden historical notice</div>'}
                 <button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
             })
             const page = await context.newPage()
@@ -270,7 +285,7 @@ for (const width of [1280, 390]) {
           } finally { await context.close() }
         }
         const run = journeys.adminJourney(browser, { origin, adminEmail: 'admin@example.invalid', secret: 'fixture' }, isolated)
-        if (scenario !== 'valid') await assert.rejects(run, /Viewport journey checks failed/)
+        if (!['valid', 'benign-dashboard', 'whitespace-dashboard'].includes(scenario)) await assert.rejects(run, /Viewport journey checks failed/)
         else {
           await run
           assert.deepEqual(visited, ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
