@@ -1,9 +1,9 @@
 import {metadataForContent} from '../../../../../site/seo'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
-import {readingTextStyles, lessonRichTextStyles} from '../../../_components/reading-text'
-import { RichText } from '@payloadcms/richtext-lexical/react'
-import Box from '@mui/material/Box'
+import { lessonOutline } from '../../../_components/lesson-presentation'
+import { LessonBody } from '../../../_components/lesson-body'
+import { LessonNavigation, WrittenLessonFocus } from '../../../_components/lesson-navigation'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
@@ -15,7 +15,6 @@ import { youtubeVideoId } from '../../../../../collections/youtube-url'
 import { LessonProgress } from '../../../_components/lesson-progress'
 import { learnerCourseProgress, readCourseProgress } from '../../../../../progress/postgres'
 import { protectedPdfHref } from '../../../_components/protected-media'
-import { LearnerButton } from '../../../_components/learner-link'
 import type { Lesson } from '../../../../../payload-types'
 
 
@@ -27,7 +26,6 @@ interface LessonPageProps {
   index: number
   progress: ReturnType<typeof readCourseProgress>
   pdfHref: string | null
-  adjacent: Array<{ lesson: { id: number; title: string }; label: string; key: string }>
   course: Awaited<ReturnType<typeof enrolledCourse>>
 }
 
@@ -37,29 +35,17 @@ function LessonContent({
   index,
   progress,
   pdfHref,
-  adjacent,
   course,
 }: LessonPageProps) {
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
 
   return (
     <PortalFrame signedIn courseLabel={course.title}>
-      <BackTo href={`/learn/${course.id}`}>לשיעורי הקורס</BackTo>
+      <BackTo href={`/learn/${course.id}`}>חזרה לעמוד הקורס</BackTo>
+      <WrittenLessonFocus />
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
       <Stack sx={{ gap: 'var(--s-5)' }}>
-        <Card component="article" variant="outlined">
-          <CardContent sx={{
-            p: { xs: 'var(--s-5)', sm: 'var(--s-6)' },
-            maxWidth: 'var(--reading)', mx: 'auto',
-            '& p:first-of-type': { mt: 0 },
-            ...readingTextStyles,
-            ...lessonRichTextStyles,
-            '& pre': { whiteSpace: 'pre-wrap' },
-            '& img': { maxWidth: '100%' },
-          }}>
-            {lesson.body && <RichText data={lesson.body} />}
-          </CardContent>
-        </Card>
+        <LessonBody body={lesson.body} framed />
         {pdfHref && media && <Card variant="outlined">
           <CardContent sx={{ p: { xs: 'var(--s-5)', sm: 'var(--s-6)' } }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 'var(--s-4)', alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
@@ -72,21 +58,8 @@ function LessonContent({
           </CardContent>
         </Card>}
         <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
-        {adjacent.length > 0 && <Box component="nav" aria-label="מעבר בין שיעורים" sx={{ pt: 'var(--s-4)' }}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 'var(--s-4)' }}>
-            {adjacent.map(({ lesson: neighbor, label, key }) => (
-              <Card key={key} variant="outlined">
-                <CardContent sx={{ p: 'var(--s-4)', '&:last-child': { pb: 'var(--s-4)' } }}>
-                  <LearnerButton variant="outlined" fullWidth href={`/learn/${course.id}/${neighbor.id}`}
-                    aria-describedby={`lesson-${key}-title`} sx={{ minHeight: 44 }}>{label}</LearnerButton>
-                  <Typography id={`lesson-${key}-title`} color="text.secondary" sx={{ mt: 'var(--s-2)', textAlign: 'center' }}>
-                    {neighbor.title}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
-          </Box>
-        </Box>}
+        <LessonNavigation courseId={course.id} currentId={lesson.id}
+          lessons={lessonOutline(lessons, course.format === 'video')} />
       </Stack>
     </PortalFrame>
   )
@@ -124,11 +97,6 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const progress = readCourseProgress(await learnerCourseProgress(payload.db.pool, user.id, [course.id]), course.id)
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
   const pdfHref = protectedPdfHref(media, course.id, payload.config.serverURL)
-  const adjacent = [
-    { lesson: lessons[index - 1], label: 'לשיעור הקודם', key: 'previous' },
-    { lesson: lessons[index + 1], label: 'לשיעור הבא', key: 'next' },
-  ].filter(({ lesson: neighbor }) => !!neighbor)
-
-  return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} adjacent={adjacent} course={course} />
+  return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} course={course} />
 }
 export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

@@ -1,6 +1,5 @@
 'use client'
 
-import {publicLinkProps} from '../../../site/link-policy'
 import { MobileLessonNavigation } from './mobile-lesson-navigation'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -13,7 +12,6 @@ import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import Link from '@mui/material/Link'
 import ListItemButton from '@mui/material/ListItemButton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
@@ -28,7 +26,6 @@ import {
 import { CheckMark, LessonNumber } from './lesson-card'
 import { isLessonComplete } from './lesson-outline-copy'
 import { LessonProgress } from './lesson-progress'
-import { BackTo } from './back-to'
 import { ContinueCard } from './continue-lesson'
 import { VideoThumbnail } from './video-thumbnail'
 import { courseArt } from './course-art'
@@ -44,8 +41,10 @@ import {
   shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
-import { RichText } from '@payloadcms/richtext-lexical/react'
-import { readingTextStyles, lessonRichTextStyles } from './reading-text'
+import { LessonBody } from './lesson-body'
+import { LessonOutline } from './lesson-outline'
+import { LessonNavigation, plainLessonClick } from './lesson-navigation'
+import { lessonHref, type LessonTarget } from './lesson-presentation'
 import type { Lesson } from '../../../payload-types'
 
 type VideoLesson = {
@@ -59,10 +58,11 @@ type VideoLesson = {
   createdAt?: string | null
 }
 
-export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, progress, playbackSeconds, playback, statuses = {} }: {
+export function VideoCourse({ courseId, learnerId, lessons, outline, initialLessonId, progress, playbackSeconds, playback, statuses = {} }: {
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
+  outline?: (LessonTarget & Partial<Omit<VideoLesson, 'videoId'>>)[]
   initialLessonId?: number
   progress: ProgressSummary
   playbackSeconds: Record<number, number>
@@ -98,6 +98,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     () => initialLessonId ?? readVideoSelection(storageKey),
     () => initialLessonId ?? null)
 
+  const courseLessons = outline ?? lessons
   const available = lessons.filter(({ videoId }) => /^[\w-]{11}$/.test(videoId))
   const urlLesson = parseLessonFromSearch(searchParams)
   const hasUrlLessonParam = searchParams.has('lesson')
@@ -124,7 +125,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
   const [autoNext, setAutoNext] = useState<{ lesson: VideoLesson; deadline: number } | null>(null)
   const [autoNextLeft, setAutoNextLeft] = useState(AUTO_NEXT_SECONDS)
   const cancelAutoNext = useRef<HTMLButtonElement>(null)
-  const nextLessonButton = useRef<HTMLButtonElement>(null)
+  const nextLessonButton = useRef<HTMLAnchorElement>(null)
   const hasHydratedWithUrl = useRef(hasUrlLessonParam)
   // Track which lesson started the auto-next countdown, so we can cancel if selection changes.
   const autoNextStartingLessonId = useRef<number | null>(null)
@@ -155,10 +156,24 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     if (fromDrawer) {
       restoreLesson.current = lesson.id !== selectedId
       setLessonsOpen(false)
-    } else if (lesson.id !== selectedId) {
-      window.requestAnimationFrame(() => playerHeading.current?.focus())
     }
   }
+
+  // Selection commits, including Back/Forward, own focus rather than the departing lesson.
+  const lastSelected = useRef(selectedId)
+  const returningToCourse = useRef(false)
+  const routeSearch = searchParams.toString()
+  useEffect(() => {
+    if (returningToCourse.current && !hasUrlLessonParam) {
+      returningToCourse.current = false
+      document.getElementById(`course-heading-${courseId}`)?.focus()
+      document.getElementById(`course-heading-${courseId}`)?.scrollIntoView({ block: 'start' })
+    } else if (lastSelected.current !== selectedId) {
+      playerHeading.current?.focus()
+      playerHeading.current?.scrollIntoView({ block: 'start' })
+    }
+    lastSelected.current = selectedId
+  }, [selectedId, hasUrlLessonParam, courseId, routeSearch])
 
   // On first hydration without ?lesson=, replace the URL with the selected lesson
   // so the page can be bookmarked. This runs once after hydration.
@@ -210,7 +225,6 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           router.replace(buildLessonUrl(courseId, lesson.id), { scroll: false })
           hasHydratedWithUrl.current = true
         }
-        window.requestAnimationFrame(() => playerHeading.current?.focus())
         return
       }
       setAutoNextLeft(autoNextRemaining(autoNext.deadline, now))
@@ -236,6 +250,10 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     }
   }, [nextLesson, courseId, router])
 
+  // Released written units remain discoverable even before any video is available.
+  if (!selected && available.length === 0 && courseLessons.length > 0) return <LessonOutline
+    courseId={courseId} lessons={courseLessons} completedLessonIds={summary.completedLessonIds} />
+
   // Empty state: no playable recordings — render after all hooks.
   if (!selected) return <Alert severity="info">עדיין אין סרטונים זמינים בקורס הזה.</Alert>
 
@@ -256,7 +274,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     return <Box component="ol" aria-labelledby={label} sx={{
       m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.25,
     }}>
-      {available.map((lesson, index) => {
+      {courseLessons.map((lesson, index) => {
         const current = lesson.id === selected.id
         const done = isLessonComplete(summary.completedLessonIds, lesson.id)
         const badge = recordingBadge({
@@ -265,11 +283,19 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         })
         const duration = formatDurationLabel(lesson.durationSeconds)
         const ariaLabel = recordingAriaLabel(lesson.title, badge, duration, { index: index + 1, current })
+        const video = available.find(item => item.id === lesson.id)
+        if (!video) return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
+          <ListItemButton component="a" href={lessonHref(courseId, lesson)} aria-label={ariaLabel}
+            onClick={event => { if (plainLessonClick(event)) { setAutoNext(null); setLessonsOpen(false) } }}
+            sx={{ minHeight: 50, textAlign: 'start', overflowWrap: 'anywhere' }}>
+            <LessonNumber index={index + 1} />{' '}<Typography component="span">{lesson.title}</Typography>
+          </ListItemButton>
+        </Card>
         return <Card component="li" key={lesson.id} variant="outlined" sx={{ borderRadius: 'var(--r-md)' }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <ListItemButton component="button" type="button" selected={current} aria-pressed={current} aria-current={current ? 'step' : undefined} disabled={!ready}
               aria-label={ariaLabel}
-              onClick={() => choose(lesson, fromDrawer)}
+              onClick={() => choose(video, fromDrawer)}
               sx={{ minHeight: 50, width: '100%', flexWrap: 'wrap', gap: 1, py: 1.5, px: 2, textAlign: 'start',
                 '&.Mui-selected': { bgcolor: 'var(--tds-lesson-selected, var(--learner-lesson-selected-fallback))' }, '&.Mui-selected:hover': { bgcolor: 'var(--tds-lesson-selected-hover, var(--learner-lesson-selected-hover-fallback))' },
                 '&:focus-visible': {
@@ -307,7 +333,7 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
     <Box sx={{ gridArea: 'navigation', display: { xs: 'block', md: 'none' }, minWidth: 0 }}>
       <MobileLessonNavigation triggerRef={lessonsTrigger} open={lessonsOpen && !desktop} ready={ready}
         onOpen={() => { restoreLesson.current = false; setLessonsOpen(true) }}
-        position={number} total={available.length} />
+        position={courseLessons.findIndex(item => item.id === selected.id) + 1 || number} total={courseLessons.length} />
     </Box>
     {continueTarget && <Box data-continue-lesson sx={{ gridArea: 'continue', minWidth: 0 }}>
       <ContinueCard target={continueTarget} onOpen={lesson => choose(lesson)} reduceMotion={reduceMotion} />
@@ -321,9 +347,9 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
         {selected.title}
       </Typography>
       <Stack direction="row" sx={{ display: { xs: 'none', md: 'flex' }, gap: 'var(--s-3)', alignItems: 'center', mb: 'var(--s-4)' }}>
-        <Typography variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>שיעור {number} מתוך {available.length}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>שיעור {courseLessons.findIndex(item => item.id === selected.id) + 1 || number} מתוך {courseLessons.length}</Typography>
       </Stack>
-      <Box sx={{ ...courseArt, position: 'relative', minHeight: 200, width: '100%', maxWidth: '100%', minWidth: 0,
+      <Box sx={{ ...courseArt, position: 'relative', minHeight: 0, height: 'auto', width: '100%', maxWidth: '100%', minWidth: 0,
         aspectRatio: '16 / 9', borderRadius: 'var(--r-md)' }}>
       {active ? (
         <>
@@ -379,38 +405,34 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
             window.requestAnimationFrame(() => playerHeading.current?.focus())
           }}>
             לצפייה בשיעור
-            <Typography component="span" variant="caption" sx={{ fontWeight: 600 }}>דרך YouTube</Typography>
           </Button>
           </Stack>
       )}
       </Box>
-      {active && <Typography variant="body2" color="text.secondary" sx={{ mt: 'var(--s-3)', fontSize: 'var(--fs-small)' }}>
-        הסרטון לא מתנגן?{' '}
-        <Link href={`https://www.youtube.com/watch?v=${selected.videoId}`} {...publicLinkProps(`https://www.youtube.com/watch?v=${selected.videoId}`)}>
-          פתיחה ב־YouTube (לשונית חדשה)
-        </Link>
-      </Typography>}
-      {!!selected.body?.root?.children?.length && <Box component="article" sx={{
-        mt: 'var(--s-5)', p: {xs: 'var(--s-4)', sm: 'var(--s-5)'}, maxWidth: 'var(--reading)',
-        ...readingTextStyles, ...lessonRichTextStyles,
-      }}>
-        <RichText data={selected.body} />
-      </Box>}
+      <LessonBody body={selected.body} afterMedia />
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}
         onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}
-      {nextLesson && <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
-        mt: 'var(--s-5)', alignItems: { xs: 'start', sm: 'center' }, gap: 'var(--s-3)',
-      }}>
-        <Button ref={nextLessonButton} type="button" variant="contained" disableElevation disabled={!ready}
-          aria-describedby={`${uid}-next-title`} sx={{ minHeight: 44 }} onClick={() => choose(nextLesson)}>
-          לשיעור הבא
-        </Button>
-        <Typography id={`${uid}-next-title`} component="span" variant="body2" color="text.secondary" sx={{ fontSize: 'var(--fs-small)' }}>
-          {nextLesson.title}
-        </Typography>
-      </Stack>}
-      <Box sx={{ mt: 'var(--s-6)' }}><BackTo href="/learn">לקורסים שלי</BackTo></Box>
+      <LessonNavigation courseId={courseId} currentId={selected.id} lessons={courseLessons} nextRef={nextLessonButton}
+        onNavigate={(event, target) => {
+          const video = available.find(lesson => lesson.id === target.id)
+          setAutoNext(null)
+          setLessonsOpen(false)
+          if (ready && video) { event.preventDefault(); choose(video) }
+        }}
+        onCourseReturn={event => {
+          if (!ready) return
+          event.preventDefault()
+          setAutoNext(null)
+          setLessonsOpen(false)
+          autoNextStartingLessonId.current = null
+          returningToCourse.current = true
+          if (!hasUrlLessonParam) {
+            document.getElementById(`course-heading-${courseId}`)?.focus()
+            document.getElementById(`course-heading-${courseId}`)?.scrollIntoView({ block: 'start' })
+            returningToCourse.current = false
+          } else router.push(`/learn/${courseId}`, { scroll: false })
+        }} />
     </Box>
 
     <Box component="section" data-lesson-sidebar aria-labelledby={`${uid}-lessons-desktop`}
