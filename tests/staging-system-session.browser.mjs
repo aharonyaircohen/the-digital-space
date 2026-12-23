@@ -12,12 +12,15 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 async function interceptedHeaders(request) {
   const headers = await request.allHeaders()
   if (request.isNavigationRequest()) delete headers.cookie
+  for (const name of Object.keys(headers)) if (name.toLowerCase().startsWith('sec-fetch-')) delete headers[name]
   return headers
 }
 
 test('real browser login, learner navigation and logout preserve browser session headers offline', async () => {
   const learnerCookieNames = []
+  const learnerMetadata = []
   const server = http.createServer((request, response) => {
+    if (request.url === '/learn/4') learnerMetadata.push(['sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest'].map(name => request.headers[name]))
     if (request.url === '/learn/4') learnerCookieNames.push((request.headers.cookie || '').split('; ').map(pair => pair.split('=')[0]).sort())
     if (request.url === '/api/users/login' && request.method === 'POST') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'payload-token=offline-fixture; Path=/; HttpOnly; SameSite=Lax' })
@@ -52,6 +55,7 @@ test('real browser login, learner navigation and logout preserve browser session
       // Adapt only the target guard to loopback; exercise the real transport and browser headers.
       await policy.handleRoute({
         request: () => ({ url: () => guard.STAGING_ORIGIN + url.pathname + url.search,
+          isNavigationRequest: () => request.isNavigationRequest(),
           method: () => request.method(), resourceType: () => request.resourceType(),
           redirectedFrom: () => request.redirectedFrom(), allHeaders: () => interceptedHeaders(request) }),
         fetch: async options => {
@@ -70,6 +74,7 @@ test('real browser login, learner navigation and logout preserve browser session
     assert.equal(new URL(page.url()).pathname, '/learn/4')
     assert.equal(learnerNavigations, 1)
     assert.deepEqual(learnerCookieNames, [['fixture-gate', 'payload-token']])
+    assert.deepEqual(learnerMetadata, [['same-origin', 'navigate', 'document']])
     assert.ok((await context.cookies(origin)).some(cookie => cookie.name === 'payload-token'))
     assert.deepEqual(await (await page.goto(origin + '/learn')).json(), { hasSessionCookie: true })
     await journeys.logout(page, config, state)
@@ -105,6 +110,7 @@ test('navigation and fetch respect cookie paths and isolate anonymous contexts',
           assert.equal(url.origin, origin, 'Fixture must only contact loopback')
           await policy.handleRoute({
             request: () => ({ url: () => guard.STAGING_ORIGIN + url.pathname,
+              isNavigationRequest: () => request.isNavigationRequest(),
               method: () => request.method(), resourceType: () => request.resourceType(),
               redirectedFrom: () => request.redirectedFrom(), allHeaders: () => interceptedHeaders(request) }),
             fetch: options => route.fetch(options),
@@ -124,6 +130,58 @@ test('navigation and fetch respect cookie paths and isolate anonymous contexts',
         assert.equal(denied, 0)
       } finally { await context.close() }
     }
+  } finally {
+    await browser?.close()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
+
+test('browser image transport does not label allowed cross-origin images same-origin and preserves existing metadata', async () => {
+  const received = []
+  const server = http.createServer((request, response) => {
+    received.push({ path: request.url, site: request.headers['sec-fetch-site'], mode: request.headers['sec-fetch-mode'], dest: request.headers['sec-fetch-dest'] })
+    if (request.url === '/') {
+      response.writeHead(200, { 'Content-Type': 'text/html' })
+      response.end('<!doctype html><img src="https://images.unsplash.com/fixture.svg">')
+    } else {
+      response.writeHead(200, { 'Content-Type': 'image/svg+xml' })
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+    }
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  let browser
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+    const context = await browser.newContext({ serviceWorkers: 'block' })
+    let denied = 0
+    await context.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const image = url.origin === 'https://images.unsplash.com'
+      assert.ok(image || url.origin === origin, 'Fixture only permits its document and allowed image')
+      await policy.handleRoute({
+        request: () => ({
+          url: () => image ? request.url() : guard.STAGING_ORIGIN + '/',
+          method: () => request.method(), resourceType: () => request.resourceType(),
+          isNavigationRequest: () => request.isNavigationRequest(),
+          redirectedFrom: () => request.redirectedFrom(),
+          allHeaders: async () => ({ ...await interceptedHeaders(request),
+            ...(!image ? { 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' } : {}) }),
+        }),
+        // Rewrite the allowed external image transport to loopback: no external networking.
+        fetch: options => route.fetch({ ...options, url: origin + (image ? '/fixture.svg' : '/') }),
+        fulfill: options => route.fulfill(options), abort: () => route.abort(),
+      }, { origin: guard.STAGING_ORIGIN }, () => denied++)
+    })
+    const page = await context.newPage()
+    await page.goto(origin)
+    assert.equal(await page.locator('img').evaluate(image => image.complete && image.naturalWidth === 1), true)
+    assert.equal(denied, 0)
+    assert.deepEqual(received, [
+      { path: '/', site: 'none', mode: 'navigate', dest: 'document' },
+      { path: '/fixture.svg', site: undefined, mode: undefined, dest: undefined },
+    ])
   } finally {
     await browser?.close()
     await new Promise(resolve => server.close(resolve))

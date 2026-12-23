@@ -69,6 +69,14 @@ async function handleRoute(route, { origin, loginScope, readScope }, onDenied) {
     // absent when allHeaders omits it so route.fetch uses this BrowserContext's
     // URL-scoped cookie jar; an explicit empty header would erase the session.
     const headers = await request.allHeaders()
+    // route.fetch uses Node transport before Chromium adds Fetch Metadata.
+    // Restore it only after verifying the destination is this exact origin.
+    const headerNames = new Set(Object.keys(headers).map(name => name.toLowerCase()))
+    if (new URL(request.url()).origin === origin && !headerNames.has('sec-fetch-site')) {
+      headers['sec-fetch-site'] = 'same-origin'
+      if (!headerNames.has('sec-fetch-mode')) headers['sec-fetch-mode'] = request.isNavigationRequest?.() ? 'navigate' : 'cors'
+      if (!headerNames.has('sec-fetch-dest')) headers['sec-fetch-dest'] = request.resourceType?.() || 'empty'
+    }
     const response = await route.fetch({ headers, maxRedirects: 0, timeout: 30000 })
     if (decision === 'gate') {
       const headers = { ...response.headers() }

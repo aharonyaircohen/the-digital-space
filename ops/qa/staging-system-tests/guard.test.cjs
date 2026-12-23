@@ -71,18 +71,18 @@ test('transport never auto-follows redirects; external/credential/dangerous read
     let denied = 0
     await handleRoute(route, { origin }, () => denied++)
     assert.equal(denied, 1)
-    assert.deepEqual(route.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['abort']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
   }
   const gate = fakeRoute(origin + LOGIN_PATHS.gate, 'POST', 303, '/')
   await handleRoute(gate, { origin, loginScope: 'gate' }, () => assert.fail())
-  assert.deepEqual(gate.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(gate.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   const next = fakeRoute(origin + '/', 'GET', 302, 'https://evil.invalid/')
   await handleRoute(next, { origin }, () => {})
   assert.equal(next.calls.at(-1)[0], 'abort')
   for (const path of [LOGIN_PATHS.learner, LOGIN_PATHS.admin]) {
     const allowed = fakeRoute(origin + path, 'POST', 200)
     await handleRoute(allowed, { origin, loginScope: path === LOGIN_PATHS.admin ? 'admin' : 'learner' }, () => {})
-    assert.deepEqual(allowed.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(allowed.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
 })
 
@@ -110,7 +110,7 @@ test('safe first-hop redirects cannot expose an unchecked second hop to the brow
       await handleRoute(route, { origin }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -196,7 +196,7 @@ test('auth redirects never forward cookies or a second-hop POST', async () => {
       await handleRoute(route, { origin, loginScope }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -315,7 +315,7 @@ test('Admin hydration allows only reviewed query-free startup reads in Admin sco
     await handleRoute(route, state, denied => recordDenial(state, denied))
     assert.equal(state.errors, false)
     assert.equal(state.denied, 0)
-    assert.deepEqual(route.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
   assert.equal(decide({ url: origin + '/admin/api/anything-else', readScope: 'admin' }), 'block')
 })
@@ -383,7 +383,7 @@ test('learner survey-placement hydration reads only course 4 and one numeric les
   await handleRoute(route, state, denied => recordDenial(state, denied))
   assert.equal(state.errors, false)
   assert.equal(state.denied, 0)
-  assert.deepEqual(route.calls, [['fetch', { headers: {}, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
 })
 
 function deferred() {
@@ -552,4 +552,40 @@ test('Admin dashboard waits for loading fieldset, compact overview and nav befor
   assert.deepEqual([...new Set(gotos)], ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
   assert.equal(gotos.filter(path => path === '/admin').length, 2)
   assert.ok(drainCalls >= 8)
+})
+
+
+test('Fetch Metadata restores same-origin navigation and subresource headers only', async () => {
+  for (const [navigation, resourceType, mode, dest] of [[true, 'document', 'navigate', 'document'], [false, 'image', 'cors', 'image'], [false, undefined, 'cors', 'empty']]) {
+    const route = fakeRoute(origin + '/', 'GET', 200)
+    const request = route.request()
+    request.isNavigationRequest = () => navigation
+    request.resourceType = () => resourceType
+    route.request = () => request
+    await handleRoute(route, { origin }, () => assert.fail('Unexpected denial'))
+    assert.deepEqual(route.calls[0][1].headers, { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': mode, 'sec-fetch-dest': dest })
+  }
+  const route = fakeRoute('https://images.unsplash.com/fixture.png', 'GET', 200)
+  const request = route.request()
+  request.resourceType = () => 'image'
+  route.request = () => request
+  await handleRoute(route, { origin }, () => assert.fail('Allowed image denied'))
+  assert.deepEqual(route.calls[0][1].headers, {})
+})
+
+test('Fetch Metadata preserves existing values with case-insensitive header names', async () => {
+  for (const headers of [
+    { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
+    { 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' },
+    { 'SEC-FETCH-SITE': 'none' },
+    { 'Sec-Fetch-Mode': 'no-cors', 'SEC-FETCH-DEST': 'script', cookie: 'fixture=value' },
+  ]) {
+    const route = fakeRoute(origin + '/', 'GET', 200)
+    const request = route.request()
+    request.allHeaders = async () => ({ ...headers })
+    route.request = () => request
+    await handleRoute(route, { origin }, () => assert.fail('Unexpected denial'))
+    const expected = Object.keys(headers).some(name => name.toLowerCase() === 'sec-fetch-site') ? headers : { ...headers, 'sec-fetch-site': 'same-origin' }
+    assert.deepEqual(route.calls[0][1].headers, expected)
+  }
 })
