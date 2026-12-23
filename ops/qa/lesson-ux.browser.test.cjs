@@ -11,7 +11,7 @@ const contrast=(a,b)=>{const values=[relativeLuminance(a),relativeLuminance(b)].
 // only Next routing and the third-party provider replaced by inert local stubs.
 test('lesson geometry, scoped links and mixed RTL navigation in both themes', {timeout:120000}, async()=>{
   const root=path.resolve(__dirname,'../..')
-  const built=await require('esbuild').build({absWorkingDir:root,entryPoints:['tests/lesson-ux-fixture.tsx'],bundle:true,write:false,platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
+  const built=await require('esbuild').build({absWorkingDir:root,entryPoints:['tests/lesson-ux-fixture.tsx'],bundle:true,write:false,outdir:'fixture-output',platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
   const tokens=fs.readFileSync(path.join(root,'app/tokens.css'),'utf8')
   const server=http.createServer((req,res)=>{
     const assets=new Map([
@@ -22,7 +22,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
     if(req.url==='/fixture.js'){res.setHeader('content-type','text/javascript');return res.end(built.outputFiles[0].contents)}
     if(req.url.startsWith('/admin/api/survey-placement-list')){res.setHeader('content-type','application/json');return res.end('[]')}
     if(req.method!=='GET'){res.setHeader('content-type','application/json');return res.end(JSON.stringify({status:'viewed',summary:{completedLessonIds:[],total:31,completed:0,percent:0,complete:false,resumeLessonId:51}}))}
-    res.setHeader('content-type','text/html');res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><style>'+tokens+'</style><div id="root"></div><script src="/fixture.js"></script></html>')
+    res.setHeader('content-type','text/html');res.end('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><style>'+tokens+'\n'+built.outputFiles.filter(file=>file.path.endsWith('.css')).map(file=>file.text).join('\n')+'</style><div id="root"></div><script src="/fixture.js"></script></html>')
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const base=`http://127.0.0.1:${server.address().port}`
