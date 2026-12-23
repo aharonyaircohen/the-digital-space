@@ -101,7 +101,8 @@ test('catalog applies approved surface copy using the original destination even 
   for (const surface of ['home', 'courses']) {
     const entries = await readCatalogEntries(payload, surface)
     assert.deepEqual(entries.map(entry => entry.body), surface === 'home' ? expected.home.courses : expected.courses.cards)
-    assert.ok(entries.every(entry => entry.href.startsWith('/courses/catalog-')))
+    // Production main has no waitlist policy redirect: the CTA keeps the original catalog destination.
+    assert.deepEqual(entries.map(entry => entry.href), rows.map(row => row.catalog.href))
     assert.deepEqual(entries.map(entry => entry.image), rows.map(row => row.catalog.image))
   }
   assert.deepEqual(rows, before)
@@ -131,7 +132,6 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     '../../../site/site.css': {}, '../../../site/about.css': {},
   })
   const journey = compile('app/(landing)/courses/masa-banishima/body.tsx', {
-    '../../../../waitlist/copy': require('../waitlist/copy.ts'),
     '../../../../landing/site': require('../landing/site.ts'),
     './_components/LandingNav': {LandingNav: () => null},
     './_components/experience': {LandingExperience: () => null},
@@ -274,6 +274,9 @@ test('published CMS menu labels normalize through SiteShell, SiteHeader and brea
     '../../../site/data': {...data, loadCatalogEntries: async () => [], sitePayload: async () => ({})},
     '../../../cms/public-routes': {publicPathIsVisible: async () => false},
     './learner-data': {readLearnerAuth: async () => ({user: null})},
+    './site-chrome': compile('app/(learner)/_components/site-chrome.tsx', {
+      './site-header': header, './site-breadcrumbs': breadcrumbs, './site-footer': {SiteFooter: () => null},
+    }),
     './site-header': header, './site-breadcrumbs': breadcrumbs,
     './site-footer': {SiteFooter: () => null},
   })
