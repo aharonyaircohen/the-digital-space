@@ -16,7 +16,14 @@ function requestDecision({ url, method, origin, loginScope = null, readScope = n
   }
   if (target.origin !== origin || target.username || target.password || !url.startsWith(origin + '/') || url.includes('/../') || url.includes('/./')) return 'block'
   const path = target.pathname
-  if (path.includes('%') || path.includes('..')) return 'block'
+  // URL parsing removes encoded dot segments; reject any normalized raw path.
+  const rawPath = url.slice(origin.length).split('?')[0]
+  if (rawPath !== path) return 'block'
+  // Decode only bracket escapes for static route names, never URL separators.
+  const staticPath = path.startsWith('/_next/static/') ? path.replace(/%5[bd]/gi, match => match.toLowerCase() === '%5b' ? '[' : ']') : path
+  // Next catch-all names contain three dots inside a complete bracket segment.
+  const safetyPath = path.startsWith('/_next/static/') ? staticPath.split('/').map(segment => /^(?:\[\.\.\.[a-zA-Z0-9_]+\]|\[\[\.\.\.[a-zA-Z0-9_]+\]\])$/.test(segment) ? 'route' : segment).join('/') : path
+  if (staticPath.includes('%') || safetyPath.includes('..') || /[\u0000-\u001f\u007f]/.test(url)) return 'block'
   if (method === 'POST' && loginScope === 'gate' && !redirected && url === origin + LOGIN_PATHS.gate) return 'gate'
   if (method === 'POST' && !redirected && ['learner', 'admin', 'logout'].includes(loginScope) && url === origin + LOGIN_PATHS[loginScope]) return 'auth'
   if (!['GET', 'HEAD'].includes(method)) return 'block'
@@ -26,6 +33,13 @@ function requestDecision({ url, method, origin, loginScope = null, readScope = n
   if (readScope === 'learner' && path === '/admin/api/survey-placement-list') {
     const match = /^\?course=4&lesson=([1-9]\d*)$/.exec(target.search)
     if (match && Number.isSafeInteger(Number(match[1]))) return 'read'
+  }
+  // Public article images only: one filename, no nested paths or arbitrary API reads.
+  if (/^\/admin\/api\/site-article-media\/file\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:png|jpe?g|webp|avif|gif)$/i.test(path)) {
+    const entries = [...target.searchParams]
+    if (new Set(entries.map(([key]) => key)).size !== entries.length) return 'block'
+    if (entries.every(([key, value]) => key === 'prefix' && value === 'articles')) return 'read'
+    return 'block'
   }
   // Only reviewed documents and inert static dependencies. No general API/read exemption.
   if (DOCUMENTS.has(path)) {
@@ -42,7 +56,7 @@ function requestDecision({ url, method, origin, loginScope = null, readScope = n
     if (path === '/courses/masa-banishima/waitlist' && entries.length === 1 && entries[0][0] === 'cohort' && /^[a-zA-Z0-9_-]{1,80}$/.test(entries[0][1])) return 'read'
     return 'block'
   }
-  if (!url.includes('?') && (COURSE_ASSETS.has(path) || /^\/_next\/static\/[a-zA-Z0-9_()./-]+\.(?:js|css|json|woff2?|ttf|svg|png|jpe?g|webp|avif)$/.test(path) || /^\/(?:fonts|images)\/[a-zA-Z0-9_./-]+\.(?:woff2?|ttf|svg|png|jpe?g|webp|avif)$/.test(path) || path === '/favicon.ico')) return 'read'
+  if (!url.includes('?') && (COURSE_ASSETS.has(path) || /^\/_next\/static\/[a-zA-Z0-9_()./\[\]-]+\.(?:js|css|json|woff2?|ttf|svg|png|jpe?g|webp|avif)$/.test(staticPath) || /^\/(?:fonts|images)\/[a-zA-Z0-9_./-]+\.(?:woff2?|ttf|svg|png|jpe?g|webp|avif)$/.test(path) || path === '/favicon.ico')) return 'read'
   return 'block'
 }
 // Never expose a 3xx to the browser: routing may skip later redirect-chain hops.
@@ -51,7 +65,13 @@ async function handleRoute(route, { origin, loginScope, readScope }, onDenied) {
     const request = route.request()
     const decision = requestDecision({ url: request.url(), method: request.method(), origin, loginScope, readScope, redirected: Boolean(request.redirectedFrom()), resourceType: request.resourceType?.() })
     if (decision === 'block') { onDenied(request); return await route.abort() }
-    const response = await route.fetch({ maxRedirects: 0, timeout: 30000 })
+    // Request.headers() omits security headers, including Cookie. route.fetch()
+    // defaults to that reduced set and can fall back to its API cookie jar.
+    // Forward the browser's complete request headers so navigation authenticates
+    // with the exact cookies the browser sent, including their path restrictions.
+    // An explicit empty Cookie prevents API-jar fallback if the browser sent none.
+    const headers = { cookie: '', ...await request.allHeaders() }
+    const response = await route.fetch({ headers, maxRedirects: 0, timeout: 30000 })
     if (decision === 'gate') {
       const headers = { ...response.headers() }
       if (response.status() !== 303 || !['/', origin + '/'].includes(headers.location)) {

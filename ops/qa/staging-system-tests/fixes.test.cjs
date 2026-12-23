@@ -40,7 +40,7 @@ test('external reads require exact HTTPS reviewed image hosts and image resource
   // Exercise the real transport adapter, not just the decision function.
   for (const resourceType of ['image', 'script', 'media']) {
     const calls = []
-    const request = { url: () => 'https://i.ytimg.com/vi/fixture/hqdefault.jpg', method: () => 'GET', resourceType: () => resourceType, redirectedFrom: () => null }
+    const request = { url: () => 'https://i.ytimg.com/vi/fixture/hqdefault.jpg', method: () => 'GET', resourceType: () => resourceType, redirectedFrom: () => null, allHeaders: async () => ({}) }
     const route = { request: () => request, fetch: async options => { assert.equal(options.maxRedirects, 0); calls.push('fetch'); return { status: () => 200 } }, fulfill: async () => calls.push('fulfill'), abort: async () => calls.push('abort') }
     await handleRoute(route, { origin }, () => calls.push('denied'))
     assert.deepEqual(calls, resourceType === 'image' ? ['fetch', 'fulfill'] : ['denied', 'abort'])

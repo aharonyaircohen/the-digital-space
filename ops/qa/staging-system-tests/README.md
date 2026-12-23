@@ -153,3 +153,29 @@ Offline regressions cover route-group assets, reviewed prefetch documents, exact
 image hosts and resource types, eight isolated contexts with one gate login and
 one pre-account in-memory snapshot, failed/expired gate state without retry,
 later fatal 401/5xx responses, and run-wide gate-session dispatch.
+
+KOD-233 follow-up: article media reads are limited to a single image filename
+under `/admin/api/site-article-media/file/`, with no query or exactly
+`prefix=articles`. Other image query parameters remain blocked until reviewed.
+Only Next static paths accept `%5B`/`%5D` (case insensitive). Complete Next
+catch-all segments such as `[[...segments]]` are inert route names; all other
+double dots and every other path escape remain blocked. Mutations stay blocked.
+
+The routing transport passes `request.allHeaders()` explicitly to `route.fetch()`.
+Playwright's default uses its reduced `request.headers()` set, which is not the
+complete browser Cookie header. Learner navigation must forward the browser's
+actual session cookies, rather than rely on the API request context's cookie jar.
+An absent browser Cookie is forwarded explicitly as empty, disabling API-jar
+fallback. Raw paths that URL parsing would normalize are refused before any
+allowlist decision. No cookie is synthesized, copied between journeys, persisted, or logged; login
+identity checks and refusal of authentication redirects remain in force.
+
+Offline follow-up regression command:
+`node --test ops/qa/staging-system-tests/*.test.cjs tests/staging-system-fix2.test.mjs`
+
+A loopback-only Chromium fixture also exercises the real `authenticate()` /
+`logout()` helpers and routed cookie headers through a real HTTP server:
+`NODE_PATH=/srv/ops/qa/node_modules node --test tests/staging-system-session.browser.mjs`.
+It uses synthetic cookies and credentials and never connects to Staging.
+The live learner 307 diagnosis remains provisional until the branch is tested
+against Staging; the fixture verifies the header-forwarding contract offline.
