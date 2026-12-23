@@ -547,11 +547,36 @@ closes the mobile drawer and focuses/scrolls the course heading. Committed lesso
 selection, including browser history, focuses the new lesson heading.
 
 Remove portal-owned outbound YouTube watch CTAs and secondary activation captions.
-In lesson RichText only, render links to normalized YouTube/youtu.be/nocookie hosts
-and their subdomains as their existing noninteractive children. Do not remove
-prose, change global RichText/Admin policy or reject lookalike domains. Provider
+Authored lesson RichText resources remain clickable, including YouTube and Facebook.
+The lesson URL resolver accepts credential-free HTTPS on any host and internal
+HTTP(S), relative paths, queries and fragments. External HTTP, scheme-relative,
+unsafe protocols, controls, backslashes and unresolved document references remain
+escaped noninteractive text. Apply publicLinkProps at the final anchor boundary:
+external destinations open with noopener noreferrer; internal destinations stay
+in the same tab regardless of the editor newTab flag. Provider
 iframe/API/thumbnail resources remain allowed. Third-party iframe chrome is outside
 the portal-owned anchor guarantee; never cover or intercept its controls.
+
+Standalone external lesson links and autolinks become stacked semantic resource
+lists, including linebreak-separated links following prose in a single paragraph.
+Partition only root paragraphs into valid block siblings; preserve inline links,
+lists, unknown blocks, authored order and stored source. One native anchor fills
+each card. Prefer authored titles; raw-URL-only labels use YouTube/Facebook or the
+parsed hostname. Show the hostname in a separate LTR bdi, never the URL path/query.
+No remote previews, nested controls or invented course copy. No CMS migration is
+needed: the source/seed remains authoritative and unchanged. No existing approved
+localized new-tab announcement was found; adding new Hebrew copy needs approval.
+
+Cards use learner theme roles --night-2, --on-night, --on-night-muted, --line and
+--link-accent. Use --s-3 gaps, --s-4 inset, --s-5 prose separation and --r-md corners;
+keep a quiet single column at 390 and 1280, RTL logical alignment, intrinsic height,
+44px minimum targets, full wrapping and a 3px unclipped --focus-on-shell ring.
+Title/domain contrast is at least 4.5:1. Scoped lesson styles never reach /admin.
+
+`ops/qa/lesson-resources.pw.cjs` and its dedicated Playwright config exercise the
+actual source-generated closing unit and production LessonBody/LearnerTheme in a
+clearly synthetic shell. See `docs/lesson-resources.md` for the one-worker runner,
+screenshots and verification limits.
 
 `ops/qa/lesson-ux.browser.test.cjs` renders the real components with inert local
 provider/routing fixtures at 390/1280 light/dark and 320/768 stress widths. Run via
