@@ -356,7 +356,6 @@ test('real isolated context observes blocked hydration and closes on success or 
       request.postDataJSON = () => ({ courseId: 4, lessonId: 99, action: 'view' })
       route.request = () => request
       await router(route)
-      listeners.requestfailed(request)
       listeners.console(browserError(url))
       assert.deepEqual(route.calls, [['abort']])
       assert.equal(state.errors, false)
@@ -453,10 +452,10 @@ for (const outcome of ['success', 'transport failure', 'HTTP 500']) {
     if (outcome === 'transport failure') fetchGate.reject(new Error('in-memory delayed failure'))
     else fetchGate.resolve({ status: () => outcome === 'HTTP 500' ? 500 : 200, headers: () => ({}) })
     await routed
-    // Route completion alone must not release the browser lifecycle barrier.
+    // Fulfilled routes retain the browser barrier; failed transports abort locally.
     await eventTurn()
-    assert.equal(completed, false)
-    assert.equal(harness.isClosed(), false)
+    assert.equal(completed, outcome === 'transport failure')
+    assert.equal(harness.isClosed(), outcome === 'transport failure')
     if (outcome === 'transport failure') harness.emit('requestfailed', route.request())
     else {
       harness.emit('response', { status: () => outcome === 'HTTP 500' ? 500 : 200 })

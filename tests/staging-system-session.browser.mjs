@@ -187,3 +187,91 @@ test('browser image transport does not label allowed cross-origin images same-or
     await new Promise(resolve => server.close(resolve))
   }
 })
+
+// Suppress the abort event deliberately: some intercepted requests never emit it.
+test('expected blocked view drains without requestfailed at both viewport widths', { timeout: 15000 }, async () => {
+  const { isolated } = await import('../ops/qa/staging-system-tests/context.cjs')
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' })
+    response.end('<!doctype html><main><h1>Fixture</h1></main>')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  try {
+    for (const width of [1280, 390]) {
+      const browserAdapter = { newContext: async options => {
+        const context = await browser.newContext(options)
+        return new Proxy(context, { get(target, key) {
+          if (key === 'on') return (event, handler) => {
+            if (event !== 'requestfailed') target.on(event, handler)
+          }
+          if (key === 'route') return (pattern, handler) => target.route(pattern, route => handler({
+            request: () => route.request(),
+            fetch: options => route.fetch({ ...options, url: `http://127.0.0.1:${server.address().port}/` }),
+            fulfill: options => route.fulfill(options), abort: () => route.abort(),
+          }))
+          const value = target[key]
+          return typeof value === 'function' ? value.bind(target) : value
+        } })
+      } }
+      await isolated(browserAdapter, { origin: guard.STAGING_ORIGIN,
+        gateSession: { attempted: true, storageState: { cookies: [], origins: [] } } }, width, async (page, state) => {
+        state.readScope = 'learner'
+        await page.evaluate(async () => {
+          await fetch('/api/progress-action', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ courseId: 4, lessonId: 99, action: 'view' }) }).catch(() => {})
+        })
+        await state.settleRequests()
+        assert.equal(state.denied, 1)
+        assert.equal(state.expectedDenied, 1)
+        assert.equal(state.errors, false)
+      })
+    }
+  } finally {
+    await browser.close()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
+
+for (const width of [1280, 390]) {
+  test(`Admin journey accepts collapsed nav and rejects Hebrew chrome at ${width}px`, { timeout: 15000 }, async () => {
+    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+    const origin = 'https://admin-fixture.invalid'
+    try {
+      for (const invalidChrome of [false, true]) {
+        const visited = []
+        const isolated = async (_browser, _config, viewport, work) => {
+          if (viewport !== width) return
+          const context = await browser.newContext({ viewport: { width, height: 900 } })
+          try {
+            await context.route('**/*', async route => {
+              const path = new URL(route.request().url()).pathname
+              if (path === '/api/users/login') return route.fulfill({ contentType: 'application/json',
+                headers: { 'Set-Cookie': 'payload-token=fixture; Path=/; HttpOnly; Secure' },
+                body: JSON.stringify({ user: { email: 'admin@example.invalid', role: 'admin', disabled: false } }) })
+              if (path === '/api/users/logout') return route.fulfill({ headers: { 'Set-Cookie': 'payload-token=; Path=/; Max-Age=0; Secure' }, body: '{}' })
+              visited.push(path)
+              const names = { courses: 'Courses', users: 'Users', 'course-waitlist-entries': 'Waitlist entries' }
+              const links = Object.entries(names).map(([slug, name]) => `<a href="/admin/collections/${slug}">${name}</a>`).join('')
+              const title = names[path.split('/').at(-1)] || 'Dashboard'
+              await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en" dir="ltr"><body>
+                <main><h1>${title}</h1>${path === '/admin' ? `<fieldset data-course-overview="compact">Overview</fieldset><div>${links}</div>` : '<table><tr><td>Authored content</td></tr></table>'}
+                <nav style="display:none">${links}</nav><button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
+            })
+            const page = await context.newPage()
+            page.setDefaultTimeout(1000)
+            await page.goto(origin + '/fixture')
+            visited.length = 0
+            await work(page, { settleRequests: async () => {} })
+          } finally { await context.close() }
+        }
+        const run = journeys.adminJourney(browser, { origin, adminEmail: 'admin@example.invalid', secret: 'fixture' }, isolated)
+        if (invalidChrome) await assert.rejects(run, /Viewport journey checks failed/)
+        else {
+          await run
+          assert.deepEqual(visited, ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
+        }
+      }
+    } finally { await browser.close() }
+  })
+}
