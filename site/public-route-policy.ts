@@ -11,9 +11,9 @@ const protectedPage = (path: string) => policy(path, 'protected', 'learnerSessio
 /** Each entry corresponds to an actual page/handler, never an excluded prefix.
  * Public noindex is deliberately distinct from access control. */
 export const publicRoutePolicies: readonly RoutePolicy[] = [
-  ...['/', '/about', '/water', '/systems', '/articles', '/[...sitePath]', '/systems/[slug]', '/articles/[id]', '/courses/masa-banishima'].map(publicPage),
+  ...['/', '/about', '/water', '/systems', '/articles', '/[...sitePath]', '/systems/[slug]', '/articles/[id]', '/courses/[slug]', '/courses/masa-banishima'].map(publicPage),
   ...['/login', '/login/test', '/purchase/thanks', '/emails/unsubscribe',
-    '/courses/[slug]/interest',
+    '/courses/[slug]/consent', '/courses/[slug]/interest', '/courses/[slug]/screening', '/courses/[slug]/screening/stop', '/courses/[slug]/welcome',
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
   policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),
@@ -25,7 +25,6 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
     '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
     '/api/webhooks/brevo/[token]', '/api/webhooks/enroll', '/api/webhooks/grow/[token]',
-    '/courses/[slug]/interest/submit',
     '/courses/[slug]/consent/submit', '/courses/[slug]/interest/submit', '/courses/[slug]/waitlist/submit', '/courses/[slug]/screening/submit',
     '/courses/masa-banishima/consent/submit', '/courses/masa-banishima/screening/submit',
     '/robots.txt', '/sitemap.xml', '/icon.svg'].map(path => policy(path, 'non-html', 'Explicit API, POST-only form, redirect handler or machine document')),

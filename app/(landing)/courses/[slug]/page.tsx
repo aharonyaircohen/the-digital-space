@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import {publicLinkProps} from '../../../../site/link-policy'
 import {notFound} from 'next/navigation'
 import type {Metadata} from 'next'
 import {publicOffering} from '../../../../offering/runtime'
@@ -22,8 +23,8 @@ export default async function CourseLanding({params}:{params:Promise<{slug:strin
  {entries(course.landing.sections).map((s,i)=><section key={i}><h2>{s.title}</h2><p>{s.body}</p></section>)}
  {course.schedule?.datesAnnounced&&course.schedule.startsAt?<p>{formatOfferingDate(course.schedule.startsAt,course.schedule.timeZone||undefined)}</p>:null}
  {offering.priceLabel?<p className="cta-price">{offering.priceLabel}</p>:null}
- {offering.cta?<a className="button primary" href={offering.cta}>{offering.state==='interest'?'לעדכון כשהקורס ייפתח':'אישור והרשמה לתשלום'}</a>:<p>ההרשמה למחזור הבא תיפתח בקרוב</p>}
+ {offering.cta?<a className="button primary" href={offering.cta} {...publicLinkProps(offering.cta)}>{offering.state==='interest'?'לעדכון כשהקורס ייפתח':'אישור והרשמה לתשלום'}</a>:<p>ההרשמה למחזור הבא תיפתח בקרוב</p>}
  {entries(course.landing.faqs).map((s,i)=><details key={i}><summary>{s.title}</summary><p>{s.body}</p></details>)}
- {course.landing.whatsAppUrl&&/^https:\/\/(?:chat\.whatsapp\.com|wa\.me)\/[a-zA-Z0-9]+$/.test(course.landing.whatsAppUrl)?<a href={course.landing.whatsAppUrl} rel="noopener noreferrer">WhatsApp</a>:null}
+ {course.landing.whatsAppUrl&&/^https:\/\/(?:chat\.whatsapp\.com|wa\.me)\/[a-zA-Z0-9]+$/.test(course.landing.whatsAppUrl)?<a href={course.landing.whatsAppUrl} {...publicLinkProps(course.landing.whatsAppUrl)}>WhatsApp</a>:null}
  </article></main></>
 }

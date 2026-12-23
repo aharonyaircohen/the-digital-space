@@ -54,3 +54,32 @@ It creates only namespaced issue-31 synthetic course fixtures, configuration and
 No production, main, push, PR, merge, deployment, external messages or live demo configuration are authorized by this implementation. Independent PM/security review and exact secret identity configuration remain coordinator rollout gates.
 
 UX polish: phone is always visible; name and at least one contact remain required. Confirmation focuses its heading without browser scrolling and scrolls the card below the sticky header, respecting reduced motion. The progressive 303 targets the same card fragment without JavaScript. The Hebrew RTL course panel uses scoped Payload theme variables; filter labels are stacked above their controls. The QA runner verifies both submission paths, visible phone and native Admin layout at 390/1280.
+
+## Focused production preparation (tasks#44)
+
+Production activation uses `APP_ENV=production` and the exact canonical
+`https://gameofcreation.tech` for both `WAITLIST_ORIGIN` and `SERVER_URL`. If
+`NEXT_PUBLIC_SERVER_URL` is set, it must match exactly. Aliases, paths, trailing
+slashes, ports, credentials and mismatched environment labels fail closed.
+Existing explicit activation, reporting exclusions and rate-secret requirements
+remain mandatory. Both email switches and conversion stay off; unset independent
+flags retain their existing disabled defaults. Paid provider redirects remain
+hard-disabled by `correlationReady=false`. Conversion code is excluded.
+
+Before a future authorized activation, verify that Production runs behind Render,
+that Render appends the actual peer IP as the last `X-Forwarded-For` value and
+that requests cannot bypass that proxy. Only then explicitly configure
+`WAITLIST_TRUST_RENDER_PROXY=true`; `RENDER=true` and canonical origins are also
+required for Production activation. The final valid IPv4/IPv6 address alone is
+authoritative. Earlier hops, `Forwarded`, `X-Real-IP`, malformed tails and scoped
+IPv6 addresses are ignored. Missing trust disables Production activation rather
+than placing ordinary users into one shared unknown bucket. No infrastructure or
+allowlist changes are part of this PR. Staging trust also requires its exact
+existing origin and a matching `SERVER_URL` if set.
+
+Masa (`masa-banishima`) must be verified with `schedule.datesAnnounced=false`,
+no announced introduction date and no open cohort override before any separately
+authorized release. Reconciliation does not clear dates. Use only approved public
+copy. Retain all data/schema on rollback and explicitly close legacy
+`REGISTRATION_OPEN` before returning to old main. See the task report for the
+concrete verification and non-destructive rollback sequence.

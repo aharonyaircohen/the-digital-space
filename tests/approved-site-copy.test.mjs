@@ -133,6 +133,7 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
   })
   const journey = compile('app/(landing)/courses/masa-banishima/body.tsx', {
     '../../../../landing/site': require('../landing/site.ts'),
+    '../../../../waitlist/copy': require('../waitlist/copy.ts'),
     './_components/LandingNav': {LandingNav: () => null},
     './_components/experience': {LandingExperience: () => null},
   })
