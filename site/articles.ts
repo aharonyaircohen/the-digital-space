@@ -13,15 +13,15 @@ export function validArticleSourceId(value: unknown) {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 9_999_999_999
 }
 export const SiteArticleMedia: CollectionConfig = {
-  slug: 'site-article-media', admin: {useAsTitle: 'sourceKey'},
+  slug: 'site-article-media', labels: {singular:"Article media file", plural:"Article media files"}, admin: {useAsTitle: 'sourceKey'},
   access: {read: args => siteAdmin(args) ? true : publicMedia, create: siteAdmin, update: siteAdmin, delete: () => false},
   upload: {staticDir: mediaDirectory() + '/articles', mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'],
     modifyResponseHeaders: ({headers}) => {headers.set('X-Content-Type-Options', 'nosniff'); headers.set('Cache-Control', 'no-store'); return headers}},
-  fields: [{name: 'sourceKey', type: 'text', unique: true, required: true},
-    {name: 'sourceHash', type: 'text', admin: {readOnly: true}}],
+  fields: [{name: 'sourceKey', label: "Source key", type: 'text', unique: true, required: true},
+    {name: 'sourceHash', label: "Source hash", type: 'text', admin: {readOnly: true}}],
 }
 export const SiteArticles: CollectionConfig = {
-  slug: 'site-articles', admin: {useAsTitle: 'title', defaultColumns: ['title', 'topic', 'publishedAt', '_status']},
+  slug: 'site-articles', labels: {singular:"Site article", plural:"Site articles"}, admin: {useAsTitle: 'title', defaultColumns: ['title', 'topic', 'publishedAt', '_status']},
   // This CMS uses REST/Local API. Keep source-language category values intact;
   // GraphQL enum identifiers cannot represent Hebrew and must not break other APIs.
   graphQL: false,
@@ -29,7 +29,7 @@ export const SiteArticles: CollectionConfig = {
   versions: {drafts: true, maxPerDoc: 30},
   access: {read: publishedSiteRead, create: siteAdmin, update: siteAdmin, readVersions: siteAdmin, delete: () => false},
   fields: [
-    {name: 'sourceId', type: 'number', required: true, unique: true, min: 1, max: 9_999_999_999,
+    {name: 'sourceId', label: "Source ID", type: 'number', required: true, unique: true, min: 1, max: 9_999_999_999,
       validate: (value: unknown) => validArticleSourceId(value) ? true : 'Use a positive integer of at most ten digits.',
       hooks: {beforeChange: [({value, originalDoc}) => {
         // Save draft skips validation; permanent routing must hold there too.
@@ -37,13 +37,13 @@ export const SiteArticles: CollectionConfig = {
         if (originalDoc?.sourceId && originalDoc.sourceId !== value) throw new Error('Permanent article identity cannot change')
         return value
       }]}},
-    {name: 'title', type: 'text', required: true},
-    {name: 'topic', type: 'select', required: true, options: [...articleTopics]},
-    {name: 'publishedAt', type: 'date', required: true},
-    {name: 'body', type: 'textarea', required: true},
-    {name: 'hero', type: 'upload', relationTo: 'site-article-media',filterOptions:{mimeType:{contains:'image/'}}},
-    {name: 'assets', type: 'json', admin: {readOnly: true}},
-    {name: 'seo', type: 'group', fields: [{name: 'title', type: 'text'}, {name: 'description', type: 'textarea'}, {name:'image',type:'text',validate:validPublicImage}]},
+    {name: 'title', label: "Title", type: 'text', required: true},
+    {name: 'topic', label: "Topic", type: 'select', required: true, options: articleTopics.map((value, index) => ({value, label: ['Water', 'Consciousness', 'Nutrition', 'Health'][index]}))},
+    {name: 'publishedAt', label: "Published at", type: 'date', required: true},
+    {name: 'body', label: "Body", type: 'textarea', required: true},
+    {name: 'hero', label: "Hero image", type: 'upload', relationTo: 'site-article-media',filterOptions:{mimeType:{contains:'image/'}}},
+    {name: 'assets', label: "Assets", type: 'json', admin: {readOnly: true}},
+    {name: 'seo', label: "SEO", type: 'group', fields: [{name: 'title', label: "Title", type: 'text'}, {name: 'description', label: "Description", type: 'textarea'}, {name:'image', label: "Image",type:'text',validate:validPublicImage}]},
   ],
 }
 // The original HTML is stored byte-for-byte. Rendering removes executable markup

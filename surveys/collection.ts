@@ -3,52 +3,52 @@ import { defaultQuestions, validQuestions, validQuestionsOrEmpty } from './domai
 
 const deny = () => false
 export const SurveyResponses: CollectionConfig = {
-  slug: 'survey-responses',
+  slug: 'survey-responses', labels: {singular:"Survey response", plural:"Survey responses"},
   admin: {hidden: true},
   access: {create: deny, read: deny, update: deny, delete: deny},
   indexes: [{fields: ['user', 'course', 'stage'], unique: true}],
   fields: [
-    {name: 'user', type: 'relationship', relationTo: 'users', required: true},
+    {name: 'user', label: "User", type: 'relationship', relationTo: 'users', required: true},
     {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
     {name: 'stage', type: 'select', options: ['before', 'after'], required: true},
-    {name: 'questions', type: 'json', required: true},
-    {name: 'answers', type: 'json'},
+    {name: 'questions', label: "Questions", type: 'json', required: true},
+    {name: 'answers', label: "Answers", type: 'json'},
     // Server-only provenance: preview answers never freeze or enter baseline reports.
-    {name: 'preview', type: 'checkbox', required: true, defaultValue: false},
+    {name: 'preview', label: "Preview", type: 'checkbox', required: true, defaultValue: false},
   ],
 }
 
 const questionsValidate = (value: unknown) => validQuestions(value)
-  || 'יש להגדיר 1–20 שאלות, כולל לפחות שאלת דירוג אחת עם תוויות לשני קצות הסולם.'
+  || 'Define 1–20 questions, including at least one rating question with labels for both ends of the scale.'
 const afterQuestionsValidate = (value: unknown) => validQuestionsOrEmpty(value)
-  || 'שאלות הסיום, אם הוזנו, צריכות להיות 1–20 שאלות, כולל לפחות שאלת דירוג אחת.'
+  || 'If provided, closing questions must include 1–20 questions and at least one rating question.'
 
 export const surveyCourseFields: Field[] = [
-  {name: 'surveyEnabled', type: 'checkbox', label: 'סקר פתיחה: פעיל / טיוטה', defaultValue: false,
-    admin: {description: 'כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.'}},
-  {name: 'surveyClosingEnabled', type: 'checkbox', label: 'סקר סיום: פעיל / טיוטה', defaultValue: false,
-    admin: {description: 'כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.'}},
-  {name: 'surveyRequired', type: 'checkbox', label: 'חובה לפני תחילת הקורס', defaultValue: true,
-    admin: {description: 'אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.'}},
+  {name: 'surveyEnabled', type: 'checkbox', label: 'Opening survey enabled', defaultValue: false,
+    admin: {description: 'When enabled, enrolled learners see the opening survey immediately. It blocks lessons until submitted or skipped, if allowed. Draft surveys are hidden.'}},
+  {name: 'surveyClosingEnabled', type: 'checkbox', label: 'Closing survey enabled', defaultValue: false,
+    admin: {description: 'When enabled, enrolled learners see the closing survey after completing or skipping the opening survey, if enabled. Draft surveys are hidden. Lesson completion does not open it.'}},
+  {name: 'surveyRequired', type: 'checkbox', label: 'Required before starting the course', defaultValue: true,
+    admin: {description: 'When checked, the whole opening survey cannot be skipped. Required questions are configured independently.'}},
   // Later cleanup may drop the unused surveyAfterOpensAt column; keep DB values and do not use it in runtime logic.
-  {name: 'surveyAfterOpensAt', type: 'date', label: 'פתיחת סקר הסיום לכל הלומדים',
+  {name: 'surveyAfterOpensAt', type: 'date', label: 'Closing survey opens at',
     admin: {hidden: true, readOnly: true, date: {pickerAppearance: 'dayAndTime'}}},
-  {name: 'surveyBeforeTitle', type: 'text', label: 'כותרת סקר הפתיחה', maxLength: 120},
-  {name: 'surveyBeforeIntro', type: 'textarea', label: 'טקסט פתיחה (סקר פתיחה)', maxLength: 2000},
-  {name: 'surveyBeforeThanks', type: 'textarea', label: 'הודעת תודה (סקר פתיחה)', maxLength: 2000},
-  {name: 'surveyBeforeSubmitLabel', type: 'text', label: 'כיתוב כפתור השליחה (סקר פתיחה)', maxLength: 60},
-  {name: 'surveyQuestions', type: 'json', label: 'שאלות סקר הפתיחה', defaultValue: defaultQuestions,
+  {name: 'surveyBeforeTitle', type: 'text', label: 'Opening survey title', maxLength: 120},
+  {name: 'surveyBeforeIntro', type: 'textarea', label: 'Opening survey introduction', maxLength: 2000},
+  {name: 'surveyBeforeThanks', type: 'textarea', label: 'Opening survey thank-you message', maxLength: 2000},
+  {name: 'surveyBeforeSubmitLabel', type: 'text', label: 'Opening survey submit button label', maxLength: 60},
+  {name: 'surveyQuestions', type: 'json', label: 'Opening survey questions', defaultValue: defaultQuestions,
     admin: {components: {Field: './app/(payload)/admin/_components/course-survey#SurveyQuestionsField'},
-      description: 'שאלות סקר הפתיחה. שאלות דירוג זהות (או עם אותו מפתח) בסקר הסיום יושוו לפני ואחרי.'},
+      description: 'Opening survey questions. Matching rating questions or keys in the closing survey support comparison across stages.'},
     validate: questionsValidate},
-  {name: 'surveyAfterTitle', type: 'text', label: 'כותרת סקר הסיום', maxLength: 120},
-  {name: 'surveyAfterIntro', type: 'textarea', label: 'טקסט פתיחה (סקר סיום)', maxLength: 2000},
-  {name: 'surveyAfterThanks', type: 'textarea', label: 'הודעת תודה (סקר סיום)', maxLength: 2000},
-  {name: 'surveyAfterSubmitLabel', type: 'text', label: 'כיתוב כפתור השליחה (סקר סיום)', maxLength: 60},
-  {name: 'surveyQuestionsAfter', type: 'json', label: 'שאלות סקר הסיום',
+  {name: 'surveyAfterTitle', type: 'text', label: 'Closing survey title', maxLength: 120},
+  {name: 'surveyAfterIntro', type: 'textarea', label: 'Closing survey introduction', maxLength: 2000},
+  {name: 'surveyAfterThanks', type: 'textarea', label: 'Closing survey thank-you message', maxLength: 2000},
+  {name: 'surveyAfterSubmitLabel', type: 'text', label: 'Closing survey submit button label', maxLength: 60},
+  {name: 'surveyQuestionsAfter', type: 'json', label: 'Closing survey questions',
     admin: {components: {Field: './app/(payload)/admin/_components/course-survey#SurveyQuestionsField'},
-      description: 'אופציונלי. אם ריק, סקר הסיום משתמש בשאלות הפתיחה. תשע שאלות הדירוג המשותפות מזווגות לפי נוסח או מפתח.'},
+      description: 'Optional. When empty, the closing survey reuses opening questions. The nine shared rating questions are matched by wording or key.'},
     validate: afterQuestionsValidate},
-  {name: 'surveyReport', type: 'ui',
+  {name: 'surveyReport', label: "Survey report", type: 'ui',
     admin: {components: {Field: './app/(payload)/admin/_components/course-survey#CourseSurveyReport'}}},
 ]

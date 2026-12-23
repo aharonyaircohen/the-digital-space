@@ -44,7 +44,7 @@ test('learner access predicate uses the supplied database clock', () => {
 
 test('admin publishAt badge formats in Asia/Jerusalem regardless of host TZ', () => {
   const instant = '2026-12-08T19:00:00.000Z'
-  const expected = 'יפורסם ב-8.12.2026, 21:00 שעון ישראל'
+  const expected = 'Available on 08/12/2026, 21:00 (Israel time)'
   const realTZ = process.env.TZ
   try {
     process.env.TZ = 'UTC'
@@ -55,5 +55,5 @@ test('admin publishAt badge formats in Asia/Jerusalem regardless of host TZ', ()
     if (realTZ === undefined) delete process.env.TZ
     else process.env.TZ = realTZ
   }
-  assert.match(formatLessonPublishAt(instant), /שעון ישראל/)
+  assert.match(formatLessonPublishAt(instant), /Israel time/)
 })

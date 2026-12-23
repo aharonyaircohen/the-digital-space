@@ -42,8 +42,8 @@ try {
   // Approving incomplete copy is rejected; drafts never send.
   const make = (data: Record<string, unknown>) => payload.create({collection: 'course-emails', overrideAccess: true,
     data: {course: course.id, subject: 'נושא', body: 'שלום {{firstName}}', ...data} as never})
-  await assert.rejects(make({key: 'blocked', title: 'Blocked', trigger: 'enrollment', status: 'approved', body: 'זום: [[חסר]]'}), /אי אפשר לאשר/)
-  await assert.rejects(make({key: 'no-time', title: 'No time', trigger: 'scheduled', status: 'draft'}), /מועד שליחה/)
+  await assert.rejects(make({key: 'blocked', title: 'Blocked', trigger: 'enrollment', status: 'approved', body: 'זום: [[חסר]]'}), /Cannot approve this email/)
+  await assert.rejects(make({key: 'no-time', title: 'No time', trigger: 'scheduled', status: 'draft'}), /Scheduled emails require a send time/)
   await make({key: 'draft', title: 'Draft', trigger: 'enrollment', status: 'draft'})
   const welcome = await make({key: 'welcome', title: 'Welcome', trigger: 'enrollment', status: 'approved', ctaLabel: 'כניסה', ctaUrl: '{{courseUrl}}'})
 

@@ -11,14 +11,14 @@ import {
 import {requireUnpaidConsentsAdmin} from '../landing/unpaid-consents-endpoints.ts'
 
 test('the unpaid-consents notice and columns are the approved admin labels', () => {
-  assert.equal(UNPAID_CONSENT_NOTICE, 'לפנייה אישית בלבד; לא לשלוח דיוור בלי הסכמה לדיוור')
-  assert.deepEqual([...UNPAID_CONSENTS_COLUMNS], ['שם', 'אימייל', 'טלפון', 'מועד הסכמה', 'קורס', 'הסכמה לדיוור'])
+  assert.equal(UNPAID_CONSENT_NOTICE, 'For personal follow-up only. Do not send marketing email without marketing consent.')
+  assert.deepEqual([...UNPAID_CONSENTS_COLUMNS], ['Name', 'Email', 'Phone', 'Consent date', 'Course', 'Marketing consent'])
 })
 
-test('the marketing column uses opted-in address, otherwise לא', () => {
-  assert.equal(marketingOptInLabel({email: 'Dana@Example.INVALID', optedIn: true}), 'כן, Dana@Example.INVALID')
-  assert.equal(marketingOptInLabel({email: 'dana@example.invalid', optedIn: false}), 'לא')
-  assert.equal(marketingOptInLabel(undefined), 'לא')
+test('the marketing column uses opted-in address, otherwise No', () => {
+  assert.equal(marketingOptInLabel({email: 'Dana@Example.INVALID', optedIn: true}), 'Yes, Dana@Example.INVALID')
+  assert.equal(marketingOptInLabel({email: 'dana@example.invalid', optedIn: false}), 'No')
+  assert.equal(marketingOptInLabel(undefined), 'No')
 })
 
 test('the list and the CSV share one helper that issues exactly one query', async () => {
@@ -49,19 +49,19 @@ test('the list and the CSV share one helper that issues exactly one query', asyn
   assert.equal(rows.length, 1)
   assert.equal(rows[0].name, 'נועה בדיקה')
   assert.equal(rows[0].email, 'S3@Example.INVALID')
-  assert.equal(rows[0].marketingOptIn, 'כן, S3@Example.INVALID')
+  assert.equal(rows[0].marketingOptIn, 'Yes, S3@Example.INVALID')
 
   const before = sql.length
   const csv = await buildUnpaidConsentsCsv(pool)
   assert.equal(sql.length - before, 1)
-  assert.match(csv, /"שם","אימייל","טלפון","מועד הסכמה","קורס","הסכמה לדיוור"/)
-  assert.match(csv, /"נועה בדיקה","S3@Example.INVALID","0500000000","2026-11-01T10:00:00.000Z","מסע בנשימה","כן, S3@Example.INVALID"/)
+  assert.match(csv, /"Name","Email","Phone","Consent date","Course","Marketing consent"/)
+  assert.match(csv, /"נועה בדיקה","S3@Example.INVALID","0500000000","2026-11-01T10:00:00.000Z","מסע בנשימה","Yes, S3@Example.INVALID"/)
   assert.equal(csv.includes(UNPAID_CONSENT_NOTICE), false)
 })
 
 test('the unpaid-consents endpoints reject anyone who is not an enabled admin', () => {
   assert.throws(() => requireUnpaidConsentsAdmin({user: null}), APIError)
-  assert.throws(() => requireUnpaidConsentsAdmin({user: {role: 'learner'}}), /אין הרשאה לפעולה זו/)
-  assert.throws(() => requireUnpaidConsentsAdmin({user: {role: 'admin', disabled: true}}), /אין הרשאה לפעולה זו/)
+  assert.throws(() => requireUnpaidConsentsAdmin({user: {role: 'learner'}}), /You do not have permission to perform this action/)
+  assert.throws(() => requireUnpaidConsentsAdmin({user: {role: 'admin', disabled: true}}), /You do not have permission to perform this action/)
   assert.doesNotThrow(() => requireUnpaidConsentsAdmin({user: {role: 'admin', disabled: false}}))
 })

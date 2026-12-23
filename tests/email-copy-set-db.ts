@@ -157,7 +157,7 @@ try {
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   assert.equal(await sendsFor(source.id, target.id), 0)
   await assert.rejects(payload.update({collection: 'course-emails', id: copiedWelcome.id,
-    data: {status: 'approved'} as never, overrideAccess: true}), /אי אפשר לאשר/, 'a copied dated body stays unapprovable')
+    data: {status: 'approved'} as never, overrideAccess: true}), /Cannot approve this email/, 'a copied dated body stays unapprovable')
 
   // A sequential replay of the original confirmation is idempotent: its hash no
   // longer matches the recomputed plan, but the whole requested copy is present.
@@ -165,7 +165,7 @@ try {
   const replay = await confirmPlan(body, previewResult)
   assert.equal(replay.status, 200)
   const replayPlan = await replay.json() as Plan
-  assert.equal(replayPlan.note, 'כבר הועתק')
+  assert.equal(replayPlan.note, 'Already copied')
   assert.deepEqual(replayPlan.created, [])
   assert.deepEqual(replayPlan.skipped.map(item => item.key).sort(), ['plain', 'scheduled', 'welcome', 'window-only'])
   assert.equal(replayPlan.shiftDays, 2)
@@ -178,7 +178,7 @@ try {
 
   // A replay must carry the hash of the plan that was actually confirmed: a
   // well-formed but unrelated digest cannot claim an already-copied set.
-  await rejectsStatus(confirm({...body, planHash: 'a'.repeat(64), ...planKeys(previewResult)}), 409, /הנתונים השתנו/)
+  await rejectsStatus(confirm({...body, planHash: 'a'.repeat(64), ...planKeys(previewResult)}), 409, /The data changed. Run the preview again/)
   assert.equal(fingerprint(await emailsFor(target.id)), replayBefore, 'a rejected replay changed no row')
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   assert.equal(await sendsFor(source.id, target.id), 0)
@@ -215,7 +215,7 @@ try {
   const overlapReplay = await confirmPlan(overlapBody, overlapPreview)
   assert.equal(overlapReplay.status, 200)
   const overlapReplayPlan = await overlapReplay.json() as Plan
-  assert.equal(overlapReplayPlan.note, 'כבר הועתק')
+  assert.equal(overlapReplayPlan.note, 'Already copied')
   assert.deepEqual(overlapReplayPlan.created, [])
   assert.deepEqual(overlapReplayPlan.skipped.map(item => item.key).sort(), ['plain', 'scheduled', 'welcome', 'window-only'])
   assert.equal(overlapReplayPlan.planHash, overlapPreview.planHash)
@@ -246,7 +246,7 @@ try {
   // A tampered key list keeps the original digest and must not write.
   await rejectsStatus(confirm({...matchBody, planHash: matchPreview.planHash,
     createdKeys: planKeys(matchPreview).skippedKeys, skippedKeys: planKeys(matchPreview).createdKeys}),
-    409, /הנתונים השתנו/)
+    409, /The data changed. Run the preview again/)
   assert.equal((await emailsFor(matchTarget.id)).length, 1, 'a tampered list wrote nothing')
   const matchConfirm = await (await confirmPlan(matchBody, matchPreview)).json() as Plan
   assert.equal(matchConfirm.created.length, 1)
@@ -260,7 +260,7 @@ try {
   const matchReplay = await confirmPlan(matchBody, matchPreview)
   assert.equal(matchReplay.status, 200)
   const matchReplayPlan = await matchReplay.json() as Plan
-  assert.equal(matchReplayPlan.note, 'כבר הועתק')
+  assert.equal(matchReplayPlan.note, 'Already copied')
   assert.deepEqual(matchReplayPlan.created, [])
   assert.deepEqual(matchReplayPlan.skipped.map(item => item.key).sort(), ['fresh', 'same'])
   assert.equal(matchReplayPlan.planHash, matchPreview.planHash)
@@ -278,17 +278,17 @@ try {
   assert.equal(await sendsFor(firstDateTarget.id), 0)
 
   // Confirm needs the preview digest; a source edit between preview and confirm is a 409.
-  await rejectsStatus(confirm(body), 400, /הבקשה אינה תקינה/)
-  await rejectsStatus(confirm({...body, planHash: 'not-a-digest'}), 400, /הבקשה אינה תקינה/)
-  await rejectsStatus(confirm({...body, planHash: previewResult.planHash}), 400, /הבקשה אינה תקינה/)
-  await rejectsStatus(confirm({...body, planHash: previewResult.planHash, createdKeys: 'plain', skippedKeys: []}), 400, /הבקשה אינה תקינה/)
+  await rejectsStatus(confirm(body), 400, /Invalid request/)
+  await rejectsStatus(confirm({...body, planHash: 'not-a-digest'}), 400, /Invalid request/)
+  await rejectsStatus(confirm({...body, planHash: previewResult.planHash}), 400, /Invalid request/)
+  await rejectsStatus(confirm({...body, planHash: previewResult.planHash, createdKeys: 'plain', skippedKeys: []}), 400, /Invalid request/)
   const staleTarget = await course('S7 synthetic stale target')
   const staleBody = {...body, targetCourseId: String(staleTarget.id)}
   const stalePreview = await previewJson(staleBody)
   const welcomeSource = one(await emailsFor(source.id), 'welcome')
   await db.query('UPDATE course_emails SET updated_at = $1 WHERE id = $2',
     [new Date(Date.now() + 86_400_000).toISOString(), welcomeSource.id])
-  await rejectsStatus(confirmPlan(staleBody, stalePreview), 409, /הנתונים השתנו/)
+  await rejectsStatus(confirmPlan(staleBody, stalePreview), 409, /The data changed. Run the preview again/)
   assert.equal((await emailsFor(staleTarget.id)).length, 0, 'a stale plan wrote nothing')
   await db.query('UPDATE course_emails SET updated_at = $1 WHERE id = $2', [iso(welcomeSource.updatedAt), welcomeSource.id])
 
@@ -300,9 +300,9 @@ try {
   const gapBody = {sourceCourseId: String(gapSource.id), targetCourseId: String(gapTarget.id), shiftDays: 1}
   const gapPlan = await previewJson(gapBody)
   assert.equal(gapPlan.created.length, 1)
-  assert.match(String(gapPlan.created[0].error), /המועד המקומי אינו קיים אחרי המעבר לשעון קיץ/)
+  assert.match(String(gapPlan.created[0].error), /This local time does not exist after the daylight-saving transition/)
   assert.equal(gapPlan.created[0].data, null)
-  await rejectsStatus(confirmPlan(gapBody, gapPlan), 400, /לא ניתן לאשר/)
+  await rejectsStatus(confirmPlan(gapBody, gapPlan), 400, /Cannot confirm: some dates are invalid after shifting/)
   assert.equal((await emailsFor(gapTarget.id)).length, 0)
 
   // The repeated fall-back hour still exists: the source offset wins and the window stays valid.
@@ -397,7 +397,7 @@ END $$ LANGUAGE plpgsql`)
     const pending = assert.rejects(confirmPlan(midBody, midPlan), (error: unknown) => {
       const api = error as {status?: number; message?: string}
       const chain = errorChain(error)
-      return api.status === 409 && /הנתונים השתנו/.test(api.message ?? '')
+      return api.status === 409 && /The data changed. Run the preview again/.test(api.message ?? '')
         && !chain.includes('aaa-blocked') && !/created/i.test(chain)
     })
     // The transaction blocks on the advisory lock only after its initial empty
@@ -435,13 +435,13 @@ END $$ LANGUAGE plpgsql`)
   }
 
   // Admin-only, origin-checked, valid courses and exactly one shift mode.
-  await assert.rejects(preview(body, {id: 2, role: 'learner', disabled: false}), /אין הרשאה/)
-  await assert.rejects(preview(body, {id: 1, role: 'admin', disabled: true}), /אין הרשאה/)
-  await assert.rejects(preview(body, admin, {origin: 'https://other.example.invalid'}), /אין הרשאה/)
-  await assert.rejects(preview({...body, sourceCourseId: String(source.id), targetCourseId: String(source.id)}), /קורס/)
-  await assert.rejects(preview({...body, targetCourseId: '99999999'}), /קורס/)
-  await assert.rejects(preview({...body, shiftDays: 1.5}), /הבקשה אינה תקינה/)
-  await assert.rejects(preview({...body, newFirstDate: '2026-04-01'}), /הבקשה אינה תקינה/)
+  await assert.rejects(preview(body, {id: 2, role: 'learner', disabled: false}), /You do not have permission to perform this action/)
+  await assert.rejects(preview(body, {id: 1, role: 'admin', disabled: true}), /You do not have permission to perform this action/)
+  await assert.rejects(preview(body, admin, {origin: 'https://other.example.invalid'}), /You do not have permission to perform this action/)
+  await assert.rejects(preview({...body, sourceCourseId: String(source.id), targetCourseId: String(source.id)}), /Invalid source or target course/)
+  await assert.rejects(preview({...body, targetCourseId: '99999999'}), /Invalid source or target course/)
+  await assert.rejects(preview({...body, shiftDays: 1.5}), /Invalid request/)
+  await assert.rejects(preview({...body, newFirstDate: '2026-04-01'}), /Invalid request/)
   assert.equal(fingerprint(await emailsFor(source.id)), sourceBefore)
   console.log('PASS email set copy: transactional drafts only, idempotent replay, partial-conflict rejection, stale-plan rejection, DST-safe shifts, body markers, skipped keys, preview without writes and admin/origin checks.')
 } finally {

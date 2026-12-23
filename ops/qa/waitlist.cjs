@@ -93,12 +93,12 @@ async function assertAdminTable(page,width,theme){
    const bounds=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right}}
    el.scrollLeft=0
    const start={wrapper:bounds(el),cell:bounds(el.querySelector('th:first-child')),offset:el.scrollLeft}
-   el.scrollLeft=-el.scrollWidth
+   el.scrollLeft=el.scrollWidth
    const end={wrapper:bounds(el),cell:bounds(el.querySelector('th:last-child')),offset:el.scrollLeft,actions:[...el.querySelectorAll('td:last-child button,td:last-child select,td:last-child input,td:last-child label')].map(bounds)}
    return {start,end}
   })
-  assert.ok(endpoints.start.cell.right<=endpoints.start.wrapper.right+1&&endpoints.start.cell.left>=endpoints.start.wrapper.left-1,'RTL first column reachable')
-  assert.ok(endpoints.end.offset<endpoints.start.offset,'RTL horizontal scroll actually moved')
+  assert.ok(endpoints.start.cell.right<=endpoints.start.wrapper.right+1&&endpoints.start.cell.left>=endpoints.start.wrapper.left-1,'LTR first column reachable')
+  assert.ok(endpoints.end.offset>endpoints.start.offset,'LTR horizontal scroll actually moved')
   assert.ok(endpoints.end.cell.left>=endpoints.end.wrapper.left-1&&endpoints.end.cell.right<=endpoints.end.wrapper.right+1,'action column fully reachable')
   for(const action of endpoints.end.actions)assert.ok(action.left>=endpoints.end.wrapper.left-1&&action.right<=endpoints.end.wrapper.right+1,'narrow action controls fully reachable')
   geometry.endpoints=endpoints
@@ -187,16 +187,16 @@ async function assertAdminTable(page,width,theme){
    await page.locator('[data-waitlist-admin]').waitFor();await page.locator('[data-waitlist-interested]').filter({hasText:/\d/}).waitFor()
    assert.equal(await page.locator('meta[name=build-sha]').getAttribute('content'),expectedSha)
    const panel=page.locator('[data-waitlist-admin]')
-   assert.equal(await panel.evaluate(el=>getComputedStyle(el).direction),'rtl')
+   assert.equal(await panel.evaluate(el=>getComputedStyle(el).direction),'ltr')
    assert.equal(await panel.locator('fieldset').count(),0)
-   for(const name of ['סינון לפי סטטוס','סינון לפי מחזור']){
+   for(const name of ['Filter by status','Filter by cohort']){
     const select=panel.getByLabel(name)
     assert.equal(await select.evaluate(el=>getComputedStyle(el.parentElement).flexDirection),'column')
    }
    assert.equal(await page.locator('html').getAttribute('data-theme'),theme,'actual Payload theme')
    const longRow=panel.locator('tbody tr').filter({hasText:longEmail})
    assert.equal(await longRow.count(),1,'long contact fixture must render')
-   await longRow.getByLabel('סטטוס חדש').selectOption('converted')
+   await longRow.getByLabel('New status').selectOption('converted')
    const enrollment=longRow.locator('input[type=number]')
    await enrollment.fill('31001')
    await longRow.getByRole('checkbox').check()
@@ -220,13 +220,13 @@ async function assertAdminTable(page,width,theme){
   assert.equal(exportResult.status(),200);assert.match(exportResult.headers()['content-disposition'],/attachment/);assert.match(await exportResult.text(),/full_name/)
   await page.goto(base+'/admin/collections/courses/'+fixture.courseId,{waitUntil:'networkidle'})
   const panel=page.locator('[data-waitlist-admin]')
-  await panel.getByLabel('סינון לפי סטטוס').selectOption('waiting')
+  await panel.getByLabel('Filter by status').selectOption('waiting')
   const statusRow=panel.locator('tbody tr').first()
-  await statusRow.getByLabel('סטטוס חדש').selectOption('notified')
+  await statusRow.getByLabel('New status').selectOption('notified')
   await statusRow.getByRole('checkbox').check()
-  await statusRow.getByRole('button',{name:'שמירת סטטוס מאומת'}).click()
-  await panel.getByRole('status').filter({hasText:'השינויים נשמרו.'}).waitFor()
-  await panel.getByLabel('סינון לפי סטטוס').selectOption('notified')
+  await statusRow.getByRole('button',{name:'Save verified status'}).click()
+  await panel.getByRole('status').filter({hasText:'Changes saved. No messages were sent.'}).waitFor()
+  await panel.getByLabel('Filter by status').selectOption('notified')
   results.api.push({resource:'Admin UI status/filter',role:'admin',status:200})
   const stale=await context.request.post(base+'/admin/api/waitlist/courses/'+fixture.courseId+'/mode',{headers:{origin:base,'sec-fetch-site':'same-origin'},data:{mode:'closed',expectedRevision:999}})
   assert.equal(stale.status(),409)

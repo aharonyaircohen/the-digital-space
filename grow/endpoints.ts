@@ -9,7 +9,7 @@ import { newGrowToken, growHash } from './token'
 const json = (body: object, status = 200) => Response.json(body, {status,headers:{'Cache-Control':'no-store'}})
 
 const handler: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.',403,null,true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.',403,null,true)
   const url = new URL(req.url!)
   const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
   const pool = req.payload.db.pool
@@ -32,7 +32,7 @@ const handler: Endpoint['handler'] = async req => {
       default: return json({status:'invalid'},400)
     }
   }
-  if (req.headers.get('origin') !== origin) throw new APIError('אין הרשאה לפעולה זו.',403,null,true)
+  if (req.headers.get('origin') !== origin) throw new APIError('You do not have permission to perform this action.',403,null,true)
   try {
     const {body: bytes, oversized} = await readWebhookBody(req)
     if (oversized) return json({status:'invalid'},413)

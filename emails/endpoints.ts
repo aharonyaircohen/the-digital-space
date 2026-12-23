@@ -1,3 +1,4 @@
+import {emailsAdminMessage} from './admin-copy.ts'
 import { APIError, commitTransaction, initTransaction, killTransaction, type Endpoint, type PayloadRequest } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id.ts'
 import { readWebhookBody } from '../integrations/webhook-body.ts'
@@ -11,11 +12,11 @@ import { resolveEmailSend } from './worker.ts'
 type LessonInfo = {id: number; course: number; state: string | null; publishAt: string | null}
 
 const json = (body: object, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store'}})
-const forbidden = () => new APIError('אין הרשאה לפעולה זו.', 403, null, true)
-const invalid = () => new APIError('הבקשה אינה תקינה.', 400, null, true)
-const badCourse = () => new APIError('קורס המקור או קורס היעד אינו תקין.', 400, null, true)
-const stalePlan = () => new APIError('הנתונים השתנו. יש להריץ תצוגה מקדימה מחדש.', 409, null, true)
-const invalidDates = () => new APIError('לא ניתן לאשר: יש תאריכים שאינם תקפים אחרי ההזזה.', 400, null, true)
+const forbidden = () => new APIError('You do not have permission to perform this action.', 403, null, true)
+const invalid = () => new APIError('Invalid request.', 400, null, true)
+const badCourse = () => new APIError('Invalid source or target course.', 400, null, true)
+const stalePlan = () => new APIError('The data changed. Run the preview again.', 409, null, true)
+const invalidDates = () => new APIError('Cannot confirm: some dates are invalid after shifting.', 400, null, true)
 const hashPattern = /^[a-f0-9]{64}$/
 const headers = {'Cache-Control': 'no-store'}
 
@@ -61,14 +62,14 @@ const testSend: Endpoint['handler'] = async req => {
   const origin = req.payload.config.serverURL || `${url.protocol}//${req.headers.get('host') ?? url.host}`
   if (req.headers.get('origin') !== origin) throw forbidden()
   const config = readTestSendConfig()
-  if (!config.enabled) return Response.json({message: 'לא נמצא.'}, {status: 404, headers})
+  if (!config.enabled) return Response.json({message: 'Not found.'}, {status: 404, headers})
   const body = await readTestSendBody(req)
   const id = typeof body?.id === 'number' || typeof body?.id === 'string' ? learnerRecordId(String(body.id)) : null
   const to = typeof body?.to === 'string' ? body.to : ''
   if (id === null || !to) throw invalid()
   let provider
   try { provider = testSendProvider() } catch {
-    return Response.json({message: 'שליחת הניסיון אינה מוגדרת כרגע.'}, {status: 503, headers})
+    return Response.json({message: 'Test sending is not configured.'}, {status: 503, headers})
   }
   try {
     const result = await sendTestEmail({
@@ -76,11 +77,11 @@ const testSend: Endpoint['handler'] = async req => {
       input: {templateId: id, to, admin: {id: Number(req.user.id), email: String(req.user.email ?? ''), name: typeof req.user.name === 'string' ? req.user.name : null}},
     })
     return Response.json(
-      result.status === 200 ? {message: result.message, providerMessageId: result.providerMessageId} : {message: result.message},
+      result.status === 200 ? {message: emailsAdminMessage(result.message), providerMessageId: result.providerMessageId} : {message: emailsAdminMessage(result.message)},
       {status: result.status, headers},
     )
   } catch {
-    return Response.json({message: 'לא ניתן לשלוח כרגע.'}, {status: 503, headers})
+    return Response.json({message: 'Could not send right now.'}, {status: 503, headers})
   }
 }
 
@@ -138,13 +139,13 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
     // Seed copy belongs to masa only. A found course without templates must never
     // render masa's subjects under that course's id and title, even when its slug is missing.
     if (!templates.length && course.slug !== masaCourseSlug) {
-      return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
+      return json({status: 404, message: 'No email templates to preview for this course.', previews: []}, 404)
     }
   } else if (rawId !== null || (slug && slug !== masaCourseSlug)) {
     // Only an explicitly identified masa preview may use the seed copy when no course
     // exists: its slug, or the no-id/no-slug default. A supplied id that names no course
     // must 404 even with a title, instead of rendering masa emails under that id.
-    return json({status: 404, message: 'אין תבניות מייל להצגה בקורס הזה.', previews: []}, 404)
+    return json({status: 404, message: 'No email templates to preview for this course.', previews: []}, 404)
   }
   let lessons: readonly LessonInfo[] | null = null
   if (course) {
@@ -171,7 +172,7 @@ const courseEmailPreview: Endpoint['handler'] = async req => {
     lessons,
     surveyClosingEnabled: course?.surveyClosingEnabled ?? null,
   }, process.env)
-  return Response.json(result, {status: result.status, headers})
+  return Response.json({...result, ...('message' in result ? {message: emailsAdminMessage(result.message)} : {}), ...('previews' in result ? {previews: result.previews.map(preview => ({...preview, heldReason: preview.heldReason ? emailsAdminMessage(preview.heldReason) : null}))} : {})}, {status: result.status, headers})
 }
 
 async function readCopyRequest(req: PayloadRequest) {
@@ -295,7 +296,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
       try {
         shiftDays = shiftDaysForFirstDate(source, body.newFirstDate as string)
       } catch (error) {
-        throw new APIError(error instanceof Error ? error.message : 'אין בקורס המקור תאריך לחישוב מועד ראשון חדש.', 400, null, true)
+        throw new APIError(error instanceof Error ? emailsAdminMessage(error.message) : 'The source course has no date for calculating a new first send date.', 400, null, true)
       }
     }
     const targetRows = await targetEmails(req, targetId, source.map(email => String(email.key)))
@@ -313,7 +314,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
       if (isFullyCopied(submittedPlan.created, targetRows)) {
         if (shouldCommit) await commitTransaction(req)
         return json({created: [], skipped: plan.skipped, shiftDays: plan.shiftDays,
-          planHash: submitted.hash, note: 'כבר הועתק'})
+          planHash: submitted.hash, note: 'Already copied'})
       }
       if (currentHash !== submitted.hash) throw stalePlan()
       if (submittedPlan.created.some(item => item.error)) throw invalidDates()
@@ -323,7 +324,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
       }
     }
     if (shouldCommit) await commitTransaction(req)
-    return json({created: plan.created, skipped: plan.skipped, shiftDays: plan.shiftDays, planHash: currentHash})
+    return json({created: plan.created.map(row => ({...row, error: row.error ? emailsAdminMessage(row.error) : row.error})), skipped: plan.skipped, shiftDays: plan.shiftDays, planHash: currentHash})
   } catch (error) {
     // Rolls back every insert of this confirm, including one that failed mid-loop.
     await killTransaction(req)
@@ -332,7 +333,7 @@ const copyCourseEmails = (confirm: boolean): Endpoint['handler'] => async req =>
       // A partial target is a real conflict. Never report rolled-back drafts as created.
       if (!isFullyCopied(plannedCreated, rows)) throw stalePlan()
       return json({created: [], skipped: plannedCreated.map(item => ({key: item.key, title: item.title})),
-        shiftDays, planHash: submitted?.hash ?? '', note: 'כבר הועתק'})
+        shiftDays, planHash: submitted?.hash ?? '', note: 'Already copied'})
     }
     throw error
   }

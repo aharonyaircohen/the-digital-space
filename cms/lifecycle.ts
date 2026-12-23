@@ -145,13 +145,13 @@ export function protectContent(collection: CollectionConfig): void {
       if ('draft' in args && args.draft && 'data' in args && args.data && Object.hasOwn(args.data, 'archivedAt')) throw new APIError('Use archive/restore outside a draft save.', 400)
       return args
     }, ...(mediaSlugs.has(slug) ? [immutableUpload] : []), ...hooks.beforeOperation ?? []]}
-  if (slug === 'courses') collection.fields.push({name: 'registrationPaused', type: 'checkbox', defaultValue: false, label: 'ההרשמה לתשלום אינה זמינה כרגע.'})
+  if (slug === 'courses') collection.fields.push({name: 'registrationPaused', type: 'checkbox', defaultValue: false, label: 'Paid registration paused'})
   if (mediaSlugs.has(slug)) collection.fields.push({name: 'unlisted', type: 'checkbox', defaultValue: false, admin: {hidden: true}})
   collection.fields.push(
     {name: 'contentLifecycle', type: 'ui', admin: {position: 'sidebar', components: {Field: './app/(payload)/admin/_components/content-lifecycle#ContentLifecycle'}}},
-    {name: 'archivedAt', label: 'מועד', type: 'date', index: true, admin: {readOnly: true, position: 'sidebar', date: {pickerAppearance: 'dayAndTime'}}},
-    {name: 'archivedBy', label: 'משתמש', type: 'relationship', relationTo: 'users', admin: {readOnly: true, position: 'sidebar'}},
-    {name: 'archiveReason', label: 'הערות', type: 'textarea', maxLength: 1000, access: {read: ({req}) => enabledAdmin(req)}, admin: {position: 'sidebar'}},
+    {name: 'archivedAt', label: 'Archived at', type: 'date', index: true, admin: {readOnly: true, position: 'sidebar', date: {pickerAppearance: 'dayAndTime'}}},
+    {name: 'archivedBy', label: 'Archived by', type: 'relationship', relationTo: 'users', admin: {readOnly: true, position: 'sidebar'}},
+    {name: 'archiveReason', label: 'Archive reason', type: 'textarea', maxLength: 1000, access: {read: ({req}) => enabledAdmin(req)}, admin: {position: 'sidebar'}},
   )
   // Public file serving also evaluates read access; admin sees archived rows for
   // restore. Relationship pickers exclude archived rows for every actor.

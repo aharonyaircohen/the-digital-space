@@ -10,7 +10,7 @@ import {retentionSQL} from './cms/protections'
 import {articleBytes} from './storage/article-bytes'
 import {SiteArticles, SiteArticleMedia} from './site/articles'
 import { SitePages, SiteMenus, SiteSystems, SiteJourneys } from './site/collections'
-import { he } from '@payloadcms/translations/languages/he'
+import { en } from '@payloadcms/translations/languages/en'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -187,5 +187,5 @@ export default buildConfig({
   }),
   typescript: { outputFile: path.join(baseDir, 'payload-types.ts') },
   upload: { limits: { fileSize: 8 * 1024 * 1024 }, abortOnLimit: true },
-  i18n: { fallbackLanguage: 'he', supportedLanguages: {he} },
+  i18n: { fallbackLanguage: 'en', supportedLanguages: {en} },
 })

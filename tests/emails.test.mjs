@@ -419,7 +419,7 @@ test('test-send collection keeps stored status filterable and shows unresolved i
   assert.equal(displayStatus.admin.readOnly, true)
   assert.equal(displayStatus.admin.disableListFilter, true)
   assert.deepEqual(displayStatus.options.map(option => option.value), ['pending', 'sent', 'failed', 'unknown', 'unresolved'])
-  assert.deepEqual(displayStatus.options.map(option => option.label), ['בשליחה', 'נשלח', 'נכשל', 'לא ידוע', 'לא הוכרע'])
+  assert.deepEqual(displayStatus.options.map(option => option.label), ['Pending', 'Sent', 'Failed', 'Unknown', 'Unresolved'])
   assert.ok(EmailTestSends.admin.defaultColumns.includes('displayStatus'))
   assert.equal(EmailTestSends.admin.defaultColumns.includes('status'), false)
   assert.equal(EmailTestSends.hooks?.afterRead, undefined, 'no read hook overwrites the stored status')

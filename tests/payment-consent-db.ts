@@ -117,10 +117,10 @@ try {
   assert.equal(labels[8], 'כן, 2026-11-29T17:40:00.000Z, v2')
 
   const csv = await buildPayersCsv(db)
-  assert.match(csv, /הסכמה/)
-  assert.match(csv, new RegExp(matched.replaceAll('.', '\\.') + '.*כן, 2026-11-29T17:00:00.000Z, v1'))
-  assert.match(csv, new RegExp(missing.replaceAll('.', '\\.') + '.*' + CONSENT_MISSING))
-  assert.match(csv, new RegExp(couponBare.replaceAll('.', '\\.') + '.*' + CONSENT_YES))
+  assert.match(csv, /"Consent"/)
+  assert.match(csv, new RegExp(matched.replaceAll('.', '\\.') + '.*Yes, 2026-11-29T17:00:00.000Z, v1'))
+  assert.match(csv, new RegExp(missing.replaceAll('.', '\\.') + '.*Missing'))
+  assert.match(csv, new RegExp(couponBare.replaceAll('.', '\\.') + '.*Yes'))
   assert.doesNotMatch(csv, /synthetic wording/)
 
   const found = await payload.find({

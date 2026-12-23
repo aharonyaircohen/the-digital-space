@@ -20,5 +20,5 @@ export function LessonPublishAtCell({
   if (rowData?.state !== 'published' || !cellData) return '—'
   const at = cellData instanceof Date ? cellData : new Date(cellData)
   if (!Number.isFinite(at.getTime()) || at.getTime() <= clock) return '—'
-  return <span dir="rtl">{formatLessonPublishAt(at)}</span>
+  return <span dir="ltr">{formatLessonPublishAt(at)}</span>
 }

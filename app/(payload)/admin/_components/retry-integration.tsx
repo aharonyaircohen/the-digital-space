@@ -20,17 +20,17 @@ export function RetryIntegration() {
       const response = await fetch(`/admin/api/integration-retry?kind=${inbox ? 'inbox' : 'outbox'}&id=${id}`, {method: 'POST'})
       if (!response.ok) throw new Error('Retry unavailable')
       const {status} = await response.json()
-      if (status === 'failed') setMessage('האירוע עדיין נכשל. אפשר לבדוק את הגדרות הקורס ולנסות שוב.')
+      if (status === 'failed') setMessage('The event is still failing. Check the course settings and try again.')
       else window.location.reload()
     } catch {
-      setMessage('לא ניתן לנסות שוב כרגע.')
+      setMessage('Could not retry. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <div dir="rtl">
-    <button type="button" onClick={retry} disabled={busy}>{inbox ? 'עיבוד מחדש' : 'החזרה לתור המסירה'}</button>
+  return <div dir="ltr">
+    <button type="button" onClick={retry} disabled={busy}>{inbox ? 'Reprocess' : 'Requeue for delivery'}</button>
     <span role="status">{message}</span>
   </div>
 }
@@ -42,23 +42,23 @@ export function RequeueSkipped() {
   if (user?.role !== 'admin' || user.disabled) return null
 
   async function requeue() {
-    if (!window.confirm('להחזיר לתור את כל האירועים שדולגו כש-Brevo לא הוגדר?')) return
+    if (!window.confirm('Requeue all events skipped because Brevo was not configured?')) return
     setBusy(true)
     setMessage('')
     try {
       const response = await fetch('/admin/api/integration-retry?kind=skipped', {method: 'POST'})
       if (!response.ok) throw new Error('Retry unavailable')
       const {count} = await response.json()
-      setMessage(`אירועים שהוחזרו לתור: ${count}. אפשר לרענן את הרשימה.`)
+      setMessage(`Events requeued: ${count}. Refresh the list to see changes.`)
     } catch {
-      setMessage('לא ניתן להחזיר את האירועים לתור כרגע.')
+      setMessage('Could not requeue events. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  return <div dir="rtl">
-    <button type="button" onClick={requeue} disabled={busy}>החזרה לתור של אירועים שדולגו עקב חוסר הגדרה</button>
+  return <div dir="ltr">
+    <button type="button" onClick={requeue} disabled={busy}>Requeue events skipped because configuration was missing</button>
     <span role="status">{message}</span>
   </div>
 }
