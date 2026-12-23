@@ -176,7 +176,7 @@ async function assertAdminDashboardReady(page, state) {
   await overview.waitFor({ state: 'visible' })
   await page.locator('fieldset[aria-busy="true"]').first().waitFor({ state: 'hidden' })
   assert.equal(await overview.locator('[role="alert"]').count(), 0)
-  await page.locator('a[href="/admin/collections/courses"]').first().waitFor({ state: 'visible' })
+  await page.locator('a[href="/admin/collections/courses"]:visible').first().waitFor({ state: 'visible' })
   await settled(page, state)
 }
 async function assertAdminView(page, state, path, title, response) {

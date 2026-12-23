@@ -255,8 +255,9 @@ for (const width of [1280, 390]) {
               const links = Object.entries(names).map(([slug, name]) => `<a href="/admin/collections/${slug}">${name}</a>`).join('')
               const title = names[path.split('/').at(-1)] || 'Dashboard'
               await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en" dir="ltr"><body>
+                <nav style="display:none">${links}</nav>
                 <main><h1>${title}</h1>${path === '/admin' ? `<fieldset data-course-overview="compact">Overview</fieldset><div>${links}</div>` : '<table><tr><td>Authored content</td></tr></table>'}
-                <nav style="display:none">${links}</nav><button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
+                <button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
             })
             const page = await context.newPage()
             page.setDefaultTimeout(1000)
