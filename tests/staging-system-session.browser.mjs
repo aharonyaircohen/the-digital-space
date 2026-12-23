@@ -7,8 +7,18 @@ import guard from '../ops/qa/staging-system-tests/guard.cjs'
 import journeys from '../ops/qa/staging-system-tests/journeys.cjs'
 const { chromium } = createRequire(import.meta.url)('playwright')
 
+// Chromium may attach navigation cookies after the interception event. Exercise
+// that timing deterministically while keeping the real context jar and transport.
+async function interceptedHeaders(request) {
+  const headers = await request.allHeaders()
+  if (request.isNavigationRequest()) delete headers.cookie
+  return headers
+}
+
 test('real browser login, learner navigation and logout preserve browser session headers offline', async () => {
+  const learnerCookieNames = []
   const server = http.createServer((request, response) => {
+    if (request.url === '/learn/4') learnerCookieNames.push((request.headers.cookie || '').split('; ').map(pair => pair.split('=')[0]).sort())
     if (request.url === '/api/users/login' && request.method === 'POST') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'payload-token=offline-fixture; Path=/; HttpOnly; SameSite=Lax' })
       response.end(JSON.stringify({ user: { email: 'learner@example.invalid', role: 'learner', disabled: false } }))
@@ -32,6 +42,7 @@ test('real browser login, learner navigation and logout preserve browser session
     const origin = `http://127.0.0.1:${server.address().port}`
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
     const context = await browser.newContext({ serviceWorkers: 'block' })
+    await context.addCookies([{ name: 'fixture-gate', value: 'gate', url: origin }])
     const state = { origin: guard.STAGING_ORIGIN, loginScope: null, readScope: 'learner' }
     let learnerNavigations = 0
     await context.route('**/*', async route => {
@@ -42,17 +53,9 @@ test('real browser login, learner navigation and logout preserve browser session
       await policy.handleRoute({
         request: () => ({ url: () => guard.STAGING_ORIGIN + url.pathname + url.search,
           method: () => request.method(), resourceType: () => request.resourceType(),
-          redirectedFrom: () => request.redirectedFrom(), allHeaders: async () => {
-            const headers = await request.allHeaders()
-            // Simulate browser cookie suppression while the API jar remains populated.
-            if (url.pathname === '/learn') delete headers.cookie
-            return headers
-          } }),
+          redirectedFrom: () => request.redirectedFrom(), allHeaders: () => interceptedHeaders(request) }),
         fetch: async options => {
-          if (url.pathname === '/learn/4') {
-            assert.match(options.headers.cookie || '', /payload-token=offline-fixture/)
-            learnerNavigations++
-          }
+          if (url.pathname === '/learn/4') learnerNavigations++
           return route.fetch(options)
         },
         fulfill: options => route.fulfill(options), abort: () => route.abort(),
@@ -66,10 +69,61 @@ test('real browser login, learner navigation and logout preserve browser session
     assert.equal((await page.goto(origin + '/learn/4')).status(), 200)
     assert.equal(new URL(page.url()).pathname, '/learn/4')
     assert.equal(learnerNavigations, 1)
+    assert.deepEqual(learnerCookieNames, [['fixture-gate', 'payload-token']])
     assert.ok((await context.cookies(origin)).some(cookie => cookie.name === 'payload-token'))
-    assert.deepEqual(await (await page.goto(origin + '/learn')).json(), { hasSessionCookie: false })
+    assert.deepEqual(await (await page.goto(origin + '/learn')).json(), { hasSessionCookie: true })
     await journeys.logout(page, config, state)
     assert.equal(state.loginScope, null)
+  } finally {
+    await browser?.close()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
+
+test('navigation and fetch respect cookie paths and isolate anonymous contexts', async () => {
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify({ cookies: (request.headers.cookie || '').split('; ').filter(Boolean).sort() }))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  let browser
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+    for (const authenticated of [true, false]) {
+      const context = await browser.newContext({ serviceWorkers: 'block' })
+      try {
+        if (authenticated) await context.addCookies([
+          { name: 'fixture-root', value: 'root', domain: '127.0.0.1', path: '/' },
+          { name: 'fixture-admin', value: 'admin', domain: '127.0.0.1', path: '/admin' },
+          { name: 'fixture-admin-child', value: 'child', domain: '127.0.0.1', path: '/admin/collections' },
+        ])
+        let denied = 0
+        await context.route('**/*', async route => {
+          const request = route.request()
+          const url = new URL(request.url())
+          assert.equal(url.origin, origin, 'Fixture must only contact loopback')
+          await policy.handleRoute({
+            request: () => ({ url: () => guard.STAGING_ORIGIN + url.pathname,
+              method: () => request.method(), resourceType: () => request.resourceType(),
+              redirectedFrom: () => request.redirectedFrom(), allHeaders: () => interceptedHeaders(request) }),
+            fetch: options => route.fetch(options),
+            fulfill: options => route.fulfill(options), abort: () => route.abort(),
+          }, { origin: guard.STAGING_ORIGIN }, () => denied++)
+        })
+        const page = await context.newPage()
+        for (const path of ['/', '/admin', '/admin/collections/users', '/learn/4']) {
+          const expected = authenticated
+            ? ['fixture-root=root', ...(path.startsWith('/admin') ? ['fixture-admin=admin'] : []),
+              ...(path.startsWith('/admin/collections') ? ['fixture-admin-child=child'] : [])].sort()
+            : []
+          assert.deepEqual((await (await page.goto(origin + path)).json()).cookies, expected, `navigation ${path}`)
+          const result = await page.evaluate(async path => (await fetch(path)).json(), path)
+          assert.deepEqual(result.cookies, expected, `fetch ${path}`)
+        }
+        assert.equal(denied, 0)
+      } finally { await context.close() }
+    }
   } finally {
     await browser?.close()
     await new Promise(resolve => server.close(resolve))

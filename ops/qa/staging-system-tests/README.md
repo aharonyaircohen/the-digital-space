@@ -162,12 +162,12 @@ catch-all segments such as `[[...segments]]` are inert route names; all other
 double dots and every other path escape remain blocked. Mutations stay blocked.
 
 The routing transport passes `request.allHeaders()` explicitly to `route.fetch()`.
-Playwright's default uses its reduced `request.headers()` set, which is not the
-complete browser Cookie header. Learner navigation must forward the browser's
-actual session cookies, rather than rely on the API request context's cookie jar.
-An absent browser Cookie is forwarded explicitly as empty, disabling API-jar
-fallback. Raw paths that URL parsing would normalize are refused before any
-allowlist decision. No cookie is synthesized, copied between journeys, persisted, or logged; login
+Chromium can omit Cookie during navigation interception and attach cookies later
+at the network layer. When absent, leave Cookie unset so the route's isolated
+BrowserContext supplies its own URL-scoped cookies; an explicit empty Cookie
+would erase the authenticated session. Present headers are forwarded unchanged.
+Raw paths that URL parsing would normalize are refused before any allowlist
+decision. Cookies are never copied between journeys, persisted, or logged; login
 identity checks and refusal of authentication redirects remain in force.
 
 Offline follow-up regression command:
@@ -177,5 +177,6 @@ A loopback-only Chromium fixture also exercises the real `authenticate()` /
 `logout()` helpers and routed cookie headers through a real HTTP server:
 `NODE_PATH=/srv/ops/qa/node_modules node --test tests/staging-system-session.browser.mjs`.
 It uses synthetic cookies and credentials and never connects to Staging.
-The live learner 307 diagnosis remains provisional until the branch is tested
-against Staging; the fixture verifies the header-forwarding contract offline.
+The fixture verifies login followed by `/learn/4` navigation, logout, root and
+Admin cookie path filtering for navigation and fetch, and an isolated anonymous
+context with no cookie leakage. Live journey acceptance is a separate check.

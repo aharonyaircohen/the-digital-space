@@ -65,12 +65,10 @@ async function handleRoute(route, { origin, loginScope, readScope }, onDenied) {
     const request = route.request()
     const decision = requestDecision({ url: request.url(), method: request.method(), origin, loginScope, readScope, redirected: Boolean(request.redirectedFrom()), resourceType: request.resourceType?.() })
     if (decision === 'block') { onDenied(request); return await route.abort() }
-    // Request.headers() omits security headers, including Cookie. route.fetch()
-    // defaults to that reduced set and can fall back to its API cookie jar.
-    // Forward the browser's complete request headers so navigation authenticates
-    // with the exact cookies the browser sent, including their path restrictions.
-    // An explicit empty Cookie prevents API-jar fallback if the browser sent none.
-    const headers = { cookie: '', ...await request.allHeaders() }
+    // Chromium attaches navigation cookies after interception. Leave Cookie
+    // absent when allHeaders omits it so route.fetch uses this BrowserContext's
+    // URL-scoped cookie jar; an explicit empty header would erase the session.
+    const headers = await request.allHeaders()
     const response = await route.fetch({ headers, maxRedirects: 0, timeout: 30000 })
     if (decision === 'gate') {
       const headers = { ...response.headers() }
