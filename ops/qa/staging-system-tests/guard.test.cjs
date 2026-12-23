@@ -507,7 +507,7 @@ test('drain includes newly arriving requests without resetting its absolute dead
   } finally { global.clearTimeout = originalClearTimeout; mock.timers.reset() }
 })
 
-test('Admin dashboard waits for loading fieldset, compact overview and nav before discovering optional collection', async () => {
+test('Admin dashboard waits for loading fieldset, compact overview and dashboard links before discovering optional collection', async () => {
   const release = deferred()
   const dashboardGoto = deferred()
   const gotos = []
@@ -533,7 +533,7 @@ test('Admin dashboard waits for loading fieldset, compact overview and nav befor
     waitForFunction: async () => {},
     locator: selector => {
       if (selector === 'fieldset[aria-busy="true"]') return busy
-      if (selector === 'nav a[href="/admin/collections/course-waitlist-entries"]') return waitlist
+      if (selector === 'a[href="/admin/collections/course-waitlist-entries"]') return waitlist
       return base
     },
     getByRole: () => base,

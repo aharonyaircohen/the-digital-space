@@ -234,11 +234,14 @@ test('expected blocked view drains without requestfailed at both viewport widths
 })
 
 for (const width of [1280, 390]) {
-  test(`Admin journey accepts collapsed nav and rejects Hebrew chrome at ${width}px`, { timeout: 15000 }, async () => {
+  test(`Admin journey accepts unmounted nav and rejects Hebrew chrome and visible alerts at ${width}px`, { timeout: 15000 }, async () => {
     const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
     const origin = 'https://admin-fixture.invalid'
     try {
-      for (const invalidChrome of [false, true]) {
+      for (const scenario of ['valid', 'hebrew', 'dashboard-alert', 'courses-alert', 'users-alert', 'waitlist-alert']) {
+        const invalidChrome = scenario === 'hebrew'
+        const alertPath = { 'dashboard-alert': '/admin', 'courses-alert': '/admin/collections/courses',
+          'users-alert': '/admin/collections/users', 'waitlist-alert': '/admin/collections/course-waitlist-entries' }[scenario]
         const visited = []
         const isolated = async (_browser, _config, viewport, work) => {
           if (viewport !== width) return
@@ -255,8 +258,8 @@ for (const width of [1280, 390]) {
               const links = Object.entries(names).map(([slug, name]) => `<a href="/admin/collections/${slug}">${name}</a>`).join('')
               const title = names[path.split('/').at(-1)] || 'Dashboard'
               await route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="en" dir="ltr"><body>
-                <nav style="display:none">${links}</nav>
                 <main><h1>${title}</h1>${path === '/admin' ? `<fieldset data-course-overview="compact">Overview</fieldset><div>${links}</div>` : '<table><tr><td>Authored content</td></tr></table>'}
+                ${path === alertPath ? '<div role="alert">Failed to load collection data</div>' : '<div role="alert" hidden>Hidden historical notice</div>'}
                 <button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
             })
             const page = await context.newPage()
@@ -267,7 +270,7 @@ for (const width of [1280, 390]) {
           } finally { await context.close() }
         }
         const run = journeys.adminJourney(browser, { origin, adminEmail: 'admin@example.invalid', secret: 'fixture' }, isolated)
-        if (invalidChrome) await assert.rejects(run, /Viewport journey checks failed/)
+        if (scenario !== 'valid') await assert.rejects(run, /Viewport journey checks failed/)
         else {
           await run
           assert.deepEqual(visited, ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
@@ -276,3 +279,54 @@ for (const width of [1280, 390]) {
     } finally { await browser.close() }
   })
 }
+
+test('logout consumes a non-empty JSON body before the real request drain at both widths', { timeout: 15000 }, async () => {
+  const { isolated } = await import('../ops/qa/staging-system-tests/context.cjs')
+  const body = JSON.stringify({ message: 'Logged out', padding: 'x'.repeat(1024 * 1024) })
+  const server = http.createServer((request, response) => {
+    if (request.url === '/api/users/logout') {
+      response.writeHead(200, { 'Content-Type': 'application/json',
+        'Set-Cookie': 'payload-token=; Path=/; Max-Age=0; Secure' })
+      response.end(body)
+    } else {
+      response.writeHead(200, { 'Content-Type': 'text/html' })
+      response.end('<!doctype html><main><h1>Fixture</h1></main>')
+    }
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+  try {
+    for (const width of [1280, 390]) {
+      const browserAdapter = { newContext: async options => {
+        const context = await browser.newContext(options)
+        return new Proxy(context, { get(target, key) {
+          if (key === 'route') return (pattern, handler) => target.route(pattern, route => handler({
+            request: () => route.request(),
+            fetch: options => route.fetch({ ...options, url: `http://127.0.0.1:${server.address().port}${new URL(route.request().url()).pathname}` }),
+            fulfill: options => route.fulfill(options), abort: () => route.abort(),
+          }))
+          const value = target[key]
+          return typeof value === 'function' ? value.bind(target) : value
+        } })
+      } }
+      const config = { origin: guard.STAGING_ORIGIN,
+        gateSession: { attempted: true, storageState: { cookies: [], origins: [] } } }
+      await isolated(browserAdapter, config, width, async (page, state) => {
+        await page.context().addCookies([{ name: 'payload-token', value: 'fixture', url: config.origin }])
+        let finished = false
+        page.on('requestfinished', request => {
+          if (new URL(request.url()).pathname === '/api/users/logout') finished = true
+        })
+        await journeys.logout(page, config, state)
+        await state.settleRequests()
+        assert.equal(finished, true)
+        assert.equal(state.loginScope, null)
+        assert.equal(state.errors, false)
+        assert.equal(state.denied, 0)
+      })
+    }
+  } finally {
+    await browser.close()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
