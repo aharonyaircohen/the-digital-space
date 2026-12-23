@@ -1,3 +1,5 @@
+import {manualDemoPhoto} from '../content/manual-system-media'
+import {normalizePublicText} from './page-copy'
 import {publicLinkProps} from './link-policy'
 import {ArticleImage} from './article-image'
 import './article-image.css'
@@ -9,7 +11,7 @@ import {homeArticleEntry} from './home-article-image'
 import {CatalogAction} from './catalog-action'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
-import {courseOverviewPath, homeCatalogEntries, homeHeroForViewer} from './home'
+import {courseOverviewPath, homeHeroForViewer} from './home'
 import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
@@ -77,7 +79,7 @@ export function SectionRenderer({section: s, path, notice, first = false, reques
     <div className="site-wrap">
       <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} data-domain={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? e.icon : undefined} key={e.id || i}>
-        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img src={e.image} alt={e.imageAlt || ''} loading="lazy" width="800" height="680"/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
+        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img className={e.image === manualDemoPhoto.src ? 'site-card-photo-real' : undefined} src={e.image} alt={e.imageAlt || ''} loading="lazy" width={e.image === manualDemoPhoto.src ? manualDemoPhoto.width : 800} height={e.image === manualDemoPhoto.src ? manualDemoPhoto.height : 680}/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content">{s.note !== 'source:articles' && <div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>}
           <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}
@@ -125,7 +127,7 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
-  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries() : []
+  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(path) : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const uniqueImage = uniqueHomeImages()
   return <><div className="site-content">
@@ -133,10 +135,10 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
       {page.sections.map((source, i) => {
         const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <CatalogSection key={section.id || i} section={section} entries={path === '/' ? homeCatalogEntries(catalog).map(uniqueImage) : catalog} first={i === 0}/>
+          return <CatalogSection key={section.id || i} section={section} entries={normalizePublicText(path === '/' ? catalog.map(uniqueImage) : catalog)} first={i === 0}/>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
-          ? articles.map(homeArticleEntry)
+          ? normalizePublicText(articles.map(homeArticleEntry))
           : section.entries
         return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
           notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>

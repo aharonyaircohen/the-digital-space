@@ -34,3 +34,25 @@ SITE_SOURCE=/path/to/checkout BASE_URL=http://127.0.0.1:8866 OUT_DIR=/path/to/sh
 
 It allows same-origin reads and approved photo-host image reads only; it never
 submits forms, follows contact links, changes enrollments or sends mail.
+
+The 22 December 2026 approval (Chief ask-6tbcyf) supersedes the earlier Home and
+About body copy. Its source is retained in `tests/fixtures/approved-site-copy-cleanup.md`.
+`site/page-copy.ts` applies the same immutable public projection to Water,
+Systems, Courses and the journey overview. Catalog descriptions are selected by
+surface in `site/catalog-copy.ts`, using the original catalog destination before
+offering policy resolves the action. Existing visibility and registration rules
+continue to own whether a card or action appears. Seeds use the same approved
+constants and never overwrite existing editorial rows.
+
+The six-page acceptance runner is `ops/qa/approved-site-copy.cjs`. Its browser
+fixture uses the actual public data loader and renderers with deliberately old
+CMS content, including the journey's embedded overview. It checks exact copy,
+removed elements, navigation, RTL and overflow in 24 cells: all six routes at
+390x844 and 1280x900, each in light and dark. Screenshots mask contact addresses.
+This local fixture proves rendering and does not claim a staging deployment.
+
+```sh
+APPROVED_COPY_SHOTS=/path/to/shots NODE_PATH=/srv/ops/qa/node_modules \
+  PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
+  node --test ops/qa/approved-site-copy.browser.test.cjs
+```

@@ -1,4 +1,6 @@
+import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {homeCopy} from './home-about-copy.ts'
+import {approvedCatalogDescription} from './catalog-copy.ts'
 import {learningArea} from './learning-area.ts'
 import type {SitePage} from '../payload-types.ts'
 import type {Payload, RequiredDataFromCollectionSlug} from 'payload'
@@ -60,14 +62,15 @@ export function homeHeroForViewer(section: SitePage['sections'][number], signedI
 export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
   return {...page, seo: {...page.seo, description: homeCopy.hero.body},
     sections: page.sections.filter(section => section.anchor !== 'about').map(section => {
-      if (section.type === 'hero') return {...section, ...homeCopy.hero,
+      if (section.type === 'hero') return {...section, ...homeCopy.hero, note: null,
         primaryHref: '/courses', secondaryHref: '/about'}
-      if (section.anchor === 'explore') return {...section, title: homeCopy.explore.title, body: homeCopy.explore.body,
+      if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: homeCopy.explore.title, body: homeCopy.explore.body,
         entries: section.entries?.map(entry => {
           const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
-          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel} : entry
+          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
+            ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
         })}
-      if (section.anchor === 'catalog') return {...section, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
+      if (section.anchor === 'catalog') return {...section, eyebrow: null, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
       return section
     }),
   }
@@ -76,9 +79,7 @@ export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(p
 /** Keep offering visibility, pricing/status, destinations and images owned by the catalog. */
 export function homeCatalogEntries<T extends {href: string; body: string}>(entries: T[]): T[] {
   return entries.map(entry => {
-    const path = entry.href.split(/[?#]/)[0]
-    const body = path === '/courses/masa-banishima' ? homeCopy.catalog.breath
-      : path === '/water' ? homeCopy.catalog.water : null
+    const body = approvedCatalogDescription(entry.href, 'home')
     return body ? {...entry, body} : entry
   })
 }

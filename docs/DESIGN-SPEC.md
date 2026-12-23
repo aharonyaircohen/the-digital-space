@@ -377,6 +377,21 @@ No generated image, arbitrary iframe destination or new global theme rule is use
 Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
 390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.
 
+### Desktop lesson workspace
+
+At >=1024px, the opt-in `PortalFrame variant="lesson-workspace"` constrains
+only a mounted playable `VideoCourse`. Shared SiteChrome uses viewport grid rows
+for actual header, breadcrumbs, frame and footer heights, without viewport offsets.
+The course title stays anchored; optional surveys/tools occupy a bounded native
+scroll area and remain reachable. The remaining height belongs to the course grid;
+a continue card consumes its own auto row. Lesson media, body, progress and bottom
+navigation scroll in one native pane, independently of the RTL sidebar's native
+scrollport. Both panes retain focus padding and contained overscroll. Empty and
+written-only courses stay in natural flow. No Admin or global body overflow rules.
+Below1024px preserve the existing grid (MUI md=900), drawer, controls and copy
+exactly. PR #377's top mobile lessons discovery bar and RTL drawer contract are preserved on <1024px.
+Production-component fixture tests supplement, but do not replace, staging acceptance.
+
 ### Public navigation links
 
 Public anchors use `site/link-policy.ts`: external HTTP(S) URLs open with
@@ -450,3 +465,49 @@ The VPS entry `/srv/ops/qa/tds-pwa.cjs` requires both a loopback `PWA_BASE_URL`
 and `PUBLIC_SOCIAL_FIXTURES` from that runner, so authenticated coverage cannot
 silently skip. Staging gate integration and unreleased course landing/lesson
 renderers are excluded from this isolated main port.
+
+## Systems domain card photo
+
+The homepage Systems card reuses `manualDemoPhoto` from the demo detail page: the
+real supplied v3 JPEG and its existing alt text. The public homepage projection
+applies it to saved CMS entries and removes the previous stock-image credit.
+Use the shared card frame (8:5 mobile, 5:4 desktop), radius, lazy loading, spacing and theme surfaces;
+render this equipment photo full-bleed with `object-fit:cover` and `object-position:center`,
+with zero sidebars, natural colors (`filter:none`) and no hover zoom (`transform:none`).
+Intrinsic 1024×1024 dimensions and the reserved frame keep image and frame bounds
+identical for stable frames with no layout shift.
+Sibling imagery and all approved public copy remain owned by their existing sources.
+Verify `ops/qa/systems-card-photo.browser.test.cjs` at 390×844 and 1280×900 in light/dark.
+
+### Mobile lesson discovery (Issue18)
+
+VideoCourse owns the mobile lessons state and focus lifecycle; the presentation-only
+MobileLessonNavigation owns its navigation surface. Below md, this row precedes
+continue content, the selected lesson heading and video in DOM and visual order.
+Use the existing שיעורים label with a decorative list icon, 44px minimum target,
+night-2/night-3 surfaces, line border, r-md corners and shell focus role. The row
+pairs discovery with the existing lesson position; desktop keeps its original
+position metadata and outline. The shared SiteBreadcrumbs remains the single
+nearest-parent back-link owner above the course heading: do not duplicate it inside
+a video component or couple global navigation to playback state. Preview routes
+retain their existing navigation too. No new Hebrew copy is introduced.
+
+The modal retains the selected-step highlight, autofocus close control, Escape,
+focus containment and return to trigger (or new heading after selection). Inherit
+document direction rather than forcing RTL inside the portal. Both directions must
+wrap without horizontal overflow. Test real components with synthetic Lesson2 of10
+at 390x844 and 1280x900, both themes, plus LTR and viewport-change focus behavior.
+Run `NODE_PATH=/srv/ops/qa/node_modules PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers
+node --test ops/qa/mobile-lessons.browser.test.cjs`; set MOBILE_LESSONS_SHOTS for
+fixture screenshots. This does not prove authenticated route/CMS availability.
+
+### Mobile video lesson drawer containment (KOD-232 / tasks#18)
+
+The video lesson drawer keeps its existing RTL anchor and 330px / 92vw width,
+with an explicit viewport maximum and border-box padding. Match the shared
+site drawer's 250ms transition and zero duration under reduced motion. Focus
+arrives before a slide completes, so screenshot QA must await panel animations;
+reduced-motion QA additionally checks containment immediately after focus. At
+390px, panel, heading, close control, visible lesson cards and badges must stay
+within [0,390], with scrollWidth no greater than clientWidth. The top mobile
+lesson navigation and desktop outline remain governed by their existing layout.

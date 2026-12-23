@@ -98,7 +98,8 @@ test('landing keeps a back-to-top target and the layout supplies shared footer',
   const layout = read('../app/(landing)/layout.tsx')
   assert.match(layout, /<SiteShell>\{children\}<\/SiteShell>/)
   const shell = read('../app/(learner)/_components/site-shell.tsx')
-  assert.match(shell, /<SiteFooter\s*\/>/)
+  assert.match(shell, /<SiteChrome/)
+  assert.match(read('../app/(learner)/_components/site-chrome.tsx'), /<SiteFooter\s*\/>/)
 })
 
 test('hero CTA links point to existing sections', () => {
