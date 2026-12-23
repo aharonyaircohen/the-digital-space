@@ -62,7 +62,7 @@ test('auth scopes always reset after failed identity or logout checks', async ()
 })
 function fakeRoute(url, method, status, location, headers = {}) {
   const calls = []
-  const route = { calls, request: () => ({ url: () => url, method: () => method, redirectedFrom: () => null }), fetch: async options => { calls.push(['fetch', options]); return { status: () => status, headers: () => ({ location, ...headers }) } }, fulfill: async options => { calls.push(['fulfill']); route.fulfilled = options }, abort: async () => { calls.push(['abort']) } }
+  const route = { calls, request: () => ({ url: () => url, method: () => method, redirectedFrom: () => null, allHeaders: async () => ({}) }), fetch: async options => { calls.push(['fetch', options]); return { status: () => status, headers: () => ({ location, ...headers }) } }, fulfill: async options => { calls.push(['fulfill']); route.fulfilled = options }, abort: async () => { calls.push(['abort']) } }
   return route
 }
 test('transport never auto-follows redirects; external/credential/dangerous read hops abort', async () => {
@@ -71,18 +71,18 @@ test('transport never auto-follows redirects; external/credential/dangerous read
     let denied = 0
     await handleRoute(route, { origin }, () => denied++)
     assert.equal(denied, 1)
-    assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['abort']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
   }
   const gate = fakeRoute(origin + LOGIN_PATHS.gate, 'POST', 303, '/')
   await handleRoute(gate, { origin, loginScope: 'gate' }, () => assert.fail())
-  assert.deepEqual(gate.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(gate.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   const next = fakeRoute(origin + '/', 'GET', 302, 'https://evil.invalid/')
   await handleRoute(next, { origin }, () => {})
   assert.equal(next.calls.at(-1)[0], 'abort')
   for (const path of [LOGIN_PATHS.learner, LOGIN_PATHS.admin]) {
     const allowed = fakeRoute(origin + path, 'POST', 200)
     await handleRoute(allowed, { origin, loginScope: path === LOGIN_PATHS.admin ? 'admin' : 'learner' }, () => {})
-    assert.deepEqual(allowed.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(allowed.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
 })
 
@@ -110,7 +110,7 @@ test('safe first-hop redirects cannot expose an unchecked second hop to the brow
       await handleRoute(route, { origin }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -196,7 +196,7 @@ test('auth redirects never forward cookies or a second-hop POST', async () => {
       await handleRoute(route, { origin, loginScope }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -315,7 +315,7 @@ test('Admin hydration allows only reviewed query-free startup reads in Admin sco
     await handleRoute(route, state, denied => recordDenial(state, denied))
     assert.equal(state.errors, false)
     assert.equal(state.denied, 0)
-    assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
   assert.equal(decide({ url: origin + '/admin/api/anything-else', readScope: 'admin' }), 'block')
 })
@@ -383,7 +383,7 @@ test('learner survey-placement hydration reads only course 4 and one numeric les
   await handleRoute(route, state, denied => recordDenial(state, denied))
   assert.equal(state.errors, false)
   assert.equal(state.denied, 0)
-  assert.deepEqual(route.calls, [['fetch', { maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
 })
 
 function deferred() {
@@ -421,7 +421,7 @@ function isolatedHarness() {
 }
 function deferredRoute(url, deferredFetch) {
   const calls = []
-  const request = { url: () => url, method: () => 'GET', redirectedFrom: () => null }
+  const request = { url: () => url, method: () => 'GET', redirectedFrom: () => null, allHeaders: async () => ({}) }
   return {
     calls,
     request: () => request,
