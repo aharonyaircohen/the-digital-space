@@ -71,18 +71,18 @@ test('transport never auto-follows redirects; external/credential/dangerous read
     let denied = 0
     await handleRoute(route, { origin }, () => denied++)
     assert.equal(denied, 1)
-    assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
   }
   const gate = fakeRoute(origin + LOGIN_PATHS.gate, 'POST', 303, '/')
   await handleRoute(gate, { origin, loginScope: 'gate' }, () => assert.fail())
-  assert.deepEqual(gate.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(gate.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   const next = fakeRoute(origin + '/', 'GET', 302, 'https://evil.invalid/')
   await handleRoute(next, { origin }, () => {})
   assert.equal(next.calls.at(-1)[0], 'abort')
   for (const path of [LOGIN_PATHS.learner, LOGIN_PATHS.admin]) {
     const allowed = fakeRoute(origin + path, 'POST', 200)
     await handleRoute(allowed, { origin, loginScope: path === LOGIN_PATHS.admin ? 'admin' : 'learner' }, () => {})
-    assert.deepEqual(allowed.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(allowed.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
 })
 
@@ -110,7 +110,7 @@ test('safe first-hop redirects cannot expose an unchecked second hop to the brow
       await handleRoute(route, { origin }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -196,7 +196,7 @@ test('auth redirects never forward cookies or a second-hop POST', async () => {
       await handleRoute(route, { origin, loginScope }, () => denied++)
       assert.equal(denied, 1)
       assert.equal(route.fulfilled, undefined)
-      assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
+      assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['abort']])
     }
   }
 })
@@ -315,7 +315,7 @@ test('Admin hydration allows only reviewed query-free startup reads in Admin sco
     await handleRoute(route, state, denied => recordDenial(state, denied))
     assert.equal(state.errors, false)
     assert.equal(state.denied, 0)
-    assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+    assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
   }
   assert.equal(decide({ url: origin + '/admin/api/anything-else', readScope: 'admin' }), 'block')
 })
@@ -356,7 +356,6 @@ test('real isolated context observes blocked hydration and closes on success or 
       request.postDataJSON = () => ({ courseId: 4, lessonId: 99, action: 'view' })
       route.request = () => request
       await router(route)
-      listeners.requestfailed(request)
       listeners.console(browserError(url))
       assert.deepEqual(route.calls, [['abort']])
       assert.equal(state.errors, false)
@@ -383,7 +382,7 @@ test('learner survey-placement hydration reads only course 4 and one numeric les
   await handleRoute(route, state, denied => recordDenial(state, denied))
   assert.equal(state.errors, false)
   assert.equal(state.denied, 0)
-  assert.deepEqual(route.calls, [['fetch', { headers: { cookie: '' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
+  assert.deepEqual(route.calls, [['fetch', { headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }, maxRedirects: 0, timeout: 30000 }], ['fulfill']])
 })
 
 function deferred() {
@@ -453,10 +452,10 @@ for (const outcome of ['success', 'transport failure', 'HTTP 500']) {
     if (outcome === 'transport failure') fetchGate.reject(new Error('in-memory delayed failure'))
     else fetchGate.resolve({ status: () => outcome === 'HTTP 500' ? 500 : 200, headers: () => ({}) })
     await routed
-    // Route completion alone must not release the browser lifecycle barrier.
+    // Fulfilled routes retain the browser barrier; failed transports abort locally.
     await eventTurn()
-    assert.equal(completed, false)
-    assert.equal(harness.isClosed(), false)
+    assert.equal(completed, outcome === 'transport failure')
+    assert.equal(harness.isClosed(), outcome === 'transport failure')
     if (outcome === 'transport failure') harness.emit('requestfailed', route.request())
     else {
       harness.emit('response', { status: () => outcome === 'HTTP 500' ? 500 : 200 })
@@ -508,14 +507,15 @@ test('drain includes newly arriving requests without resetting its absolute dead
   } finally { global.clearTimeout = originalClearTimeout; mock.timers.reset() }
 })
 
-test('Admin dashboard waits for loading fieldset, compact overview and nav before discovering optional collection', async () => {
+test('Admin dashboard waits for loading fieldset, compact overview and dashboard links before discovering optional collection', async () => {
   const release = deferred()
   const dashboardGoto = deferred()
   const gotos = []
   let ready = false
   let drainCalls = 0
   let signedIn = false
-  const base = { waitFor: async () => {}, first: () => base, count: async () => 0, locator: () => base }
+  const base = { waitFor: async () => {}, first: () => base, count: async () => 0,
+    evaluateAll: async (fn, arg) => fn([], arg), locator: () => base }
   const busy = { ...base, first: () => ({ waitFor: async options => { assert.equal(options.state, 'hidden'); await release.promise; ready = true } }) }
   const waitlist = { ...base, count: async () => { assert.equal(ready, true, 'Optional collection discovered before dashboard settled'); return 1 } }
   const page = {
@@ -534,7 +534,7 @@ test('Admin dashboard waits for loading fieldset, compact overview and nav befor
     waitForFunction: async () => {},
     locator: selector => {
       if (selector === 'fieldset[aria-busy="true"]') return busy
-      if (selector === 'nav a[href="/admin/collections/course-waitlist-entries"]') return waitlist
+      if (selector === 'a[href="/admin/collections/course-waitlist-entries"]') return waitlist
       return base
     },
     getByRole: () => base,
@@ -552,4 +552,61 @@ test('Admin dashboard waits for loading fieldset, compact overview and nav befor
   assert.deepEqual([...new Set(gotos)], ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
   assert.equal(gotos.filter(path => path === '/admin').length, 2)
   assert.ok(drainCalls >= 8)
+})
+
+
+test('Fetch Metadata restores same-origin navigation and subresource headers only', async () => {
+  for (const [navigation, resourceType, mode, dest] of [[true, 'document', 'navigate', 'document'], [false, 'image', 'cors', 'image'], [false, undefined, 'cors', 'empty']]) {
+    const route = fakeRoute(origin + '/', 'GET', 200)
+    const request = route.request()
+    request.isNavigationRequest = () => navigation
+    request.resourceType = () => resourceType
+    route.request = () => request
+    await handleRoute(route, { origin }, () => assert.fail('Unexpected denial'))
+    assert.deepEqual(route.calls[0][1].headers, { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': mode, 'sec-fetch-dest': dest })
+  }
+  const route = fakeRoute('https://images.unsplash.com/fixture.png', 'GET', 200)
+  const request = route.request()
+  request.resourceType = () => 'image'
+  route.request = () => request
+  await handleRoute(route, { origin }, () => assert.fail('Allowed image denied'))
+  assert.deepEqual(route.calls[0][1].headers, {})
+})
+
+test('Fetch Metadata preserves existing values with case-insensitive header names', async () => {
+  for (const headers of [
+    { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
+    { 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' },
+    { 'SEC-FETCH-SITE': 'none' },
+    { 'Sec-Fetch-Mode': 'no-cors', 'SEC-FETCH-DEST': 'script', cookie: 'fixture=value' },
+  ]) {
+    const route = fakeRoute(origin + '/', 'GET', 200)
+    const request = route.request()
+    request.allHeaders = async () => ({ ...headers })
+    route.request = () => request
+    await handleRoute(route, { origin }, () => assert.fail('Unexpected denial'))
+    const expected = Object.keys(headers).some(name => name.toLowerCase() === 'sec-fetch-site') ? headers : { ...headers, 'sec-fetch-site': 'same-origin' }
+    assert.deepEqual(route.calls[0][1].headers, expected)
+  }
+})
+
+test('Admin page prefetches and Payload collection queries are GET-only and Admin-only', () => {
+  const paths = ['/admin/students', '/admin/students?_rsc=abc', '/admin/waitlist-conversion', '/admin/waitlist-conversion?_rsc=abc',
+    ...['courses', 'users', 'course-waitlist-entries'].flatMap(slug => [
+      `/admin/api/${slug}`, `/admin/api/${slug}?depth=0&draft=true&limit=250&where%5Bid%5D%5Bin%5D=10&`])]
+  for (const path of paths) {
+    assert.equal(decide({ url: origin + path, readScope: 'admin' }), 'read', path)
+    for (const readScope of [null, 'learner', 'gate']) assert.equal(decide({ url: origin + path, readScope }), 'block', path)
+    for (const method of ['HEAD', 'POST', 'DELETE', 'PUT', 'PATCH', 'OPTIONS']) {
+      assert.equal(decide({ url: origin + path, method, readScope: 'admin', loginScope: 'admin' }), 'block', method + path)
+    }
+  }
+  for (const query of ['draft=yes', 'draft=true&draft=false', 'depth=-1', 'limit=1e9', 'page=Infinity', 'sort=__x;delete',
+    'where[id][in]=', 'where[id][in]=10&where[id][in]=11', 'where[id][unknown]=10', 'delete=true', 'method=POST', 'overrideAccess=true', 'next=/admin']) {
+    assert.equal(decide({ url: origin + '/admin/api/courses?' + query, readScope: 'admin' }), 'block', query)
+  }
+  for (const query of ['_rsc=', '_rsc=a&_rsc=b', '_rsc=a&next=/admin', 'next=/admin']) {
+    assert.equal(decide({ url: origin + '/admin/students?' + query, readScope: 'admin' }), 'block', query)
+  }
+  assert.equal(decide({ url: origin + '/admin/api/courses?depth=1&draft=false&page=2&sort=-title&where[id][equals]=10', readScope: 'admin' }), 'read')
 })

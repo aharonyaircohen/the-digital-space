@@ -74,13 +74,13 @@ test('raw encoded dot segments cannot normalize into reviewed routes', () => {
   }
 })
 
-test('absent browser Cookie explicitly disables API cookie-jar fallback', async () => {
+test('absent navigation Cookie preserves context-scoped cookie-jar selection', async () => {
   let fulfilled = false
   const route = {
     request: () => ({ url: () => origin + '/learn/4', method: () => 'GET', redirectedFrom: () => null,
       allHeaders: async () => ({ accept: 'text/html' }) }),
     fetch: async options => {
-      assert.equal(options.headers.cookie, '')
+      assert.equal(Object.hasOwn(options.headers, 'cookie'), false)
       assert.equal(options.maxRedirects, 0)
       return { status: () => 200 }
     },

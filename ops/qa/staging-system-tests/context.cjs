@@ -60,7 +60,18 @@ async function isolated(browser, config, width, work) {
     await context.route('**/*', route => {
       const finished = new Promise(resolve => { requestCompletions.set(route.request(), resolve) })
       const handled = (async () => {
-        try { await handleRoute(route, state, deny) } catch { state.errors = true }
+        try {
+          await handleRoute({
+            request: () => route.request(),
+            fetch: options => route.fetch(options),
+            fulfill: options => route.fulfill(options),
+            // Aborts need no response-body drain, and may emit no lifecycle event.
+            abort: async () => {
+              try { return await route.abort() }
+              finally { completeRequest(route.request()) }
+            },
+          }, state, deny)
+        } catch { state.errors = true }
       })()
       const task = Promise.all([handled, finished]).then(() => { pending.delete(task) })
       pending.add(task)

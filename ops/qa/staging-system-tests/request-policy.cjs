@@ -4,6 +4,22 @@ const LOGIN_PATHS = Object.freeze({ gate: '/_staging-gate/login', learner: '/api
 const COURSE_ASSETS = new Set(['design.css', 'hero.webp', 'mark.svg', 'fonts/journey-serif-latin.woff2', 'fonts/journey-sans.woff2', 'fonts/journey-sans-latin.woff2', 'fonts/journey-serif.woff2'].map(path => '/courses/masa-banishima/' + path))
 const DOCUMENTS = new Set(['/', '/courses', '/water', '/systems', '/articles', '/about', '/learn', '/login', '/courses/masa-banishima', '/courses/masa-banishima/waitlist', '/learn/4', '/admin', '/admin/collections/courses', '/admin/collections/lessons', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
 const ADMIN_READS = new Set(['/admin/api/users/me', '/admin/api/email-job-heartbeat', '/admin/api/course-overview'])
+const ADMIN_PAGES = new Set(['/admin/students', '/admin/waitlist-conversion'])
+const ADMIN_COLLECTION_READS = new Set(['/admin/api/courses', '/admin/api/users', '/admin/api/course-waitlist-entries'])
+function adminReadQueryAllowed(params) {
+  const entries = [...params]
+  if (new Set(entries.map(([key]) => key)).size !== entries.length) return false
+  return entries.every(([key, value]) => {
+    if (['depth', 'limit', 'page'].includes(key)) return /^(?:0|[1-9]\d{0,5})$/.test(value)
+    if (key === 'draft') return ['true', 'false'].includes(value)
+    if (key === 'sort') return /^-?[a-zA-Z][a-zA-Z0-9_.]{0,79}$/.test(value)
+    // Payload collection filters select records; no arbitrary operation parameters.
+    if (/^where(?:\[(?:and|or)\]\[\d{1,2}\])?\[[a-zA-Z][a-zA-Z0-9_.]{0,79}\]\[(?:equals|not_equals|in|not_in|contains|like|exists|greater_than|greater_than_equal|less_than|less_than_equal)\]$/.test(key)) {
+      return value.length > 0 && value.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(value)
+    }
+    return false
+  })
+}
 function requestDecision({ url, method, origin, loginScope = null, readScope = null, redirected = false, resourceType = null }) {
   if (origin !== STAGING_ORIGIN || typeof url !== 'string' || /[\\\s#]/.test(url)) return 'block'
   let target
@@ -27,6 +43,15 @@ function requestDecision({ url, method, origin, loginScope = null, readScope = n
   if (method === 'POST' && loginScope === 'gate' && !redirected && url === origin + LOGIN_PATHS.gate) return 'gate'
   if (method === 'POST' && !redirected && ['learner', 'admin', 'logout'].includes(loginScope) && url === origin + LOGIN_PATHS[loginScope]) return 'auth'
   if (!['GET', 'HEAD'].includes(method)) return 'block'
+  // Admin-only page prefetches and Payload collection reads never permit HEAD or mutations.
+  if (method === 'GET' && readScope === 'admin') {
+    if (ADMIN_PAGES.has(path)) {
+      const entries = [...target.searchParams]
+      return entries.length === 0 || (entries.length === 1 && entries[0][0] === '_rsc' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(entries[0][1])) ? 'read' : 'block'
+    }
+    if (ADMIN_COLLECTION_READS.has(path)) return adminReadQueryAllowed(target.searchParams) ? 'read' : 'block'
+  }
   // Reviewed startup dependencies: Payload identity and SELECT-only Admin summaries.
   if (readScope === 'admin' && url === origin + path && ADMIN_READS.has(path)) return 'read'
   // Lesson hydration reads existing placements; submitting answers is never allowed.
@@ -65,12 +90,18 @@ async function handleRoute(route, { origin, loginScope, readScope }, onDenied) {
     const request = route.request()
     const decision = requestDecision({ url: request.url(), method: request.method(), origin, loginScope, readScope, redirected: Boolean(request.redirectedFrom()), resourceType: request.resourceType?.() })
     if (decision === 'block') { onDenied(request); return await route.abort() }
-    // Request.headers() omits security headers, including Cookie. route.fetch()
-    // defaults to that reduced set and can fall back to its API cookie jar.
-    // Forward the browser's complete request headers so navigation authenticates
-    // with the exact cookies the browser sent, including their path restrictions.
-    // An explicit empty Cookie prevents API-jar fallback if the browser sent none.
-    const headers = { cookie: '', ...await request.allHeaders() }
+    // Chromium attaches navigation cookies after interception. Leave Cookie
+    // absent when allHeaders omits it so route.fetch uses this BrowserContext's
+    // URL-scoped cookie jar; an explicit empty header would erase the session.
+    const headers = await request.allHeaders()
+    // route.fetch uses Node transport before Chromium adds Fetch Metadata.
+    // Restore it only after verifying the destination is this exact origin.
+    const headerNames = new Set(Object.keys(headers).map(name => name.toLowerCase()))
+    if (new URL(request.url()).origin === origin && !headerNames.has('sec-fetch-site')) {
+      headers['sec-fetch-site'] = 'same-origin'
+      if (!headerNames.has('sec-fetch-mode')) headers['sec-fetch-mode'] = request.isNavigationRequest?.() ? 'navigate' : 'cors'
+      if (!headerNames.has('sec-fetch-dest')) headers['sec-fetch-dest'] = request.resourceType?.() || 'empty'
+    }
     const response = await route.fetch({ headers, maxRedirects: 0, timeout: 30000 })
     if (decision === 'gate') {
       const headers = { ...response.headers() }

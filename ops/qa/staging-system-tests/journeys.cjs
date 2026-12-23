@@ -34,9 +34,13 @@ async function authenticate(page, config, state, scope) {
 async function logout(page, config, state) {
   state.loginScope = 'logout'
   try {
-    const status = await page.evaluate(async path => (await fetch(path, {
-      method: 'POST', credentials: 'same-origin', redirect: 'error',
-    })).status, LOGIN_PATHS.logout)
+    const status = await page.evaluate(async path => {
+      const response = await fetch(path, {
+        method: 'POST', credentials: 'same-origin', redirect: 'error',
+      })
+      await response.arrayBuffer()
+      return response.status
+    }, LOGIN_PATHS.logout)
     assert.equal(status, 200, 'Logout failed.')
     assert.ok(!(await page.context().cookies(config.origin)).some(cookie => cookie.name === 'payload-token' && cookie.value))
   } finally { state.loginScope = null }
@@ -175,17 +179,26 @@ async function assertAdminDashboardReady(page, state) {
   const overview = page.locator('fieldset[data-course-overview="compact"]')
   await overview.waitFor({ state: 'visible' })
   await page.locator('fieldset[aria-busy="true"]').first().waitFor({ state: 'hidden' })
-  assert.equal(await overview.locator('[role="alert"]').count(), 0)
-  await page.locator('nav a[href="/admin/collections/courses"]').first().waitFor({ state: 'visible' })
+  for (const collection of ['courses', 'users']) await page.locator(`a[href="/admin/collections/${collection}"]:visible`).first().waitFor({ state: 'visible' })
   await settled(page, state)
 }
 async function assertAdminView(page, state, path, title, response) {
   assert.equal(response?.status(), 200)
   assert.equal(new URL(page.url()).pathname, path)
   await page.getByRole('heading', title ? { name: title, exact: true } : {}).first().waitFor({ state: 'visible' })
-  for (const collection of ['courses', 'users']) await page.locator(`nav a[href="/admin/collections/${collection}"]`).first().waitFor({ state: 'visible' })
   if (title) await page.locator('table, [role="table"], .collection-list__no-results').first().waitFor({ state: 'visible' })
   await settled(page, state)
+  assert.equal(await page.locator('fieldset[data-course-overview="compact"] [role="alert"]').count(), 0,
+    'Admin compact overview must have zero alerts.')
+  const alertCount = await page.locator('[role="alert"]:visible').evaluateAll((alerts, path) => alerts.filter(alert => {
+    const text = alert.textContent.trim()
+    // Payload mounts an empty live region; Staging's dashboard heartbeat has no email runs.
+    const emptyLiveRegion = alert.tagName === 'DIV' && text === '' && alert.children.length === 0 &&
+      !['aria-label', 'aria-labelledby', 'title'].some(name => alert.hasAttribute(name))
+    return !emptyLiveRegion && !(path === '/admin' && text === 'No runs recorded' &&
+      !alert.closest('fieldset[data-course-overview="compact"]'))
+  }).length, path)
+  assert.equal(alertCount, 0, 'Admin view must have zero unexpected visible alerts.')
   assert.ok(await page.evaluate(() => {
     const root = document.documentElement
     if (!root.lang.startsWith('en') || root.dir !== 'ltr' || getComputedStyle(root).direction !== 'ltr') return false
@@ -209,7 +222,7 @@ async function assertAdminChrome(page, config, _width, state) {
   await assertAdminView(page, state, '/admin', null, dashboard)
   // Discover the optional collection only from the real settled dashboard navigation.
   const views = [['/admin/collections/courses', 'Courses'], ['/admin/collections/users', 'Users']]
-  const waitlist = page.locator('nav a[href="/admin/collections/course-waitlist-entries"]')
+  const waitlist = page.locator('a[href="/admin/collections/course-waitlist-entries"]')
   if (await waitlist.count()) views.push(['/admin/collections/course-waitlist-entries', 'Waitlist entries'])
   else console.log('NOT_ACTIVE Admin waitlist view absent')
   for (const [path, title] of views) {
