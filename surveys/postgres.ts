@@ -149,17 +149,17 @@ export async function lockSurveyEdits(req: PayloadRequest, original: {id: number
   const toggleOff = (data.surveyEnabled === false && row.survey_enabled === true)
     || (data.surveyClosingEnabled === false && row.survey_closing_enabled === true)
   if (toggleOff) {
-    throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
+    throw new APIError(req.user?.role === 'admin' ? 'Surveys cannot be disabled or edited after responses have been received.' : 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
   const currentBefore = row.before_questions
   const currentAfter = row.after_questions
   if ('surveyQuestions' in data && !isDeepStrictEqual(data.surveyQuestions, currentBefore)) {
-    throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
+    throw new APIError(req.user?.role === 'admin' ? 'Surveys cannot be disabled or edited after responses have been received.' : 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
   const incomingAfter = data.surveyQuestionsAfter
   const afterQuestions = Array.isArray(incomingAfter) && incomingAfter.length === 0 ? currentBefore : incomingAfter ?? currentBefore
   if ('surveyQuestionsAfter' in data && !isDeepStrictEqual(afterQuestions, currentAfter)) {
-    throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
+    throw new APIError(req.user?.role === 'admin' ? 'Surveys cannot be disabled or edited after responses have been received.' : 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
   }
   const envelopeMap: Record<string, keyof Survey> = {
     surveyBeforeTitle: 'survey_before_title', surveyBeforeIntro: 'survey_before_intro',
@@ -169,7 +169,7 @@ export async function lockSurveyEdits(req: PayloadRequest, original: {id: number
   }
   for (const [field, column] of Object.entries(envelopeMap)) {
     if (field in data && (data[field] || null) !== (row[column] || null)) {
-      throw new APIError('לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
+      throw new APIError(req.user?.role === 'admin' ? 'Surveys cannot be disabled or edited after responses have been received.' : 'לא ניתן לכבות את הסקר או לשנות את השאלות לאחר שהתקבלו תשובות.', 400, null, true)
     }
   }
 }

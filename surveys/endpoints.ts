@@ -38,23 +38,23 @@ const submit: Endpoint['handler'] = async req => {
 }
 
 const report: Endpoint['handler'] = async req => {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw forbidden()
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
   const params = new URL(req.url!).searchParams
   const id = learnerRecordId(params.get('id') ?? '')
-  if (id === null) throw invalid()
+  if (id === null) throw new APIError('Invalid survey request.', 400, null, true)
   const data = await readSurveyReport(req.payload.db.pool, id)
-  if (!data) throw new APIError('הקורס לא נמצא.', 404, null, true)
+  if (!data) throw new APIError('Course not found.', 404, null, true)
   const {beforeQuestions, afterQuestions, rows, locked} = data
   if (params.get('export') === 'csv') {
     const {pairs, beforeOnly, afterOnly} = pairQuestions(beforeQuestions, afterQuestions)
-    const columns = ['שם', 'דוא״ל']
+    const columns = ['Name', 'Email']
     const accessors: ((row: ReportRow) => unknown)[] = []
     for (const pair of pairs) {
       const question = beforeQuestions[pair.beforeIndex]
-      columns.push(`לפני: ${question.label}`, `אחרי: ${question.label}`)
+      columns.push(`Before: ${question.label}`, `After: ${question.label}`)
       accessors.push(row => row.before?.[pair.beforeIndex], row => row.after?.[pair.afterIndex])
       if (question.kind === 'scale') {
-        columns.push(`שינוי: ${question.label}`)
+        columns.push(`Change: ${question.label}`)
         accessors.push(row => {
           const a = row.before?.[pair.beforeIndex]
           const b = row.after?.[pair.afterIndex]
@@ -63,11 +63,11 @@ const report: Endpoint['handler'] = async req => {
       }
     }
     for (const index of beforeOnly) {
-      columns.push(`לפני: ${beforeQuestions[index].label}`)
+      columns.push(`Before: ${beforeQuestions[index].label}`)
       accessors.push(row => row.before?.[index])
     }
     for (const index of afterOnly) {
-      columns.push(`אחרי: ${afterQuestions[index].label}`)
+      columns.push(`After: ${afterQuestions[index].label}`)
       accessors.push(row => row.after?.[index])
     }
     const values = rows.map(row => [row.name, row.email, ...accessors.map(read => read(row))])

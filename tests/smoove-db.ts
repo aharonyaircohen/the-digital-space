@@ -32,7 +32,7 @@ try {
   const renamed = 'Noa,Updated,changed@example.invalid,not-a-phone,fixture-42,no,active,Pilot'
   const preview = await run('preview',renamed)
   assert.equal(preview.rows[0].action,'update')
-  assert.ok(preview.rows[0].warning.includes('נמצאה התאמה לפי מזהה Smoove לחשבון ' + user.email + '. כתובת הכניסה נשארה כפי שהיא.'))
+  assert.ok(preview.rows[0].warning.includes('Smoove ID matched account ' + user.email + '. The login email stays unchanged.'))
   assert.deepEqual((await run('confirm',renamed)).counts,{create:0,update:1,unchanged:0,enroll:0})
   const get = () => payload.findByID({collection:'users',id:user.id})
   const updated = await get()
@@ -50,7 +50,7 @@ try {
   const conflictEmail = 'conflicting-smoove@example.invalid'
   await enrollStudent(payload.db.pool, {email:conflictEmail,name:'Conflict',courseIds:[],source:'manual'})
   const conflict = await run('preview',row.replace(user.email,conflictEmail))
-  assert.match(conflict.rows[0].error,/רשומות שונות/)
+  assert.match(conflict.rows[0].error,/match different accounts/)
   const generic = new Request(origin + '/admin/api/students', {method:'POST',
     headers:{origin,'content-type':'application/json'},
     body:JSON.stringify({action:'confirm', csv:'name,email,smooveId\nTest,' + user.email + ',different-key',
@@ -58,7 +58,7 @@ try {
   })
   const rejected = await (await handler(Object.assign(generic,{payload,user:{role:'admin'}}) as unknown as PayloadRequest)).json()
   assert.equal(rejected.confirmed,false)
-  assert.match(rejected.rows[0].error,/אינו ניתן להחלפה/)
+  assert.match(rejected.rows[0].error,/cannot be replaced/)
   assert.equal(await intakeWebhook(payload.db.pool, Buffer.from(JSON.stringify({
     provider:'payment',externalEventId:'smoove-id-overwrite-proof',email:user.email,name:'Test',
     courseId:course.id,externalIds:{smooveId:'different-key'},
