@@ -36,7 +36,7 @@ try {
   const media = await payload.create({collection: 'site-article-media', ...options, data: {sourceKey: 'public-social-fixture'}, file: {data: bytes, mimetype: 'image/jpeg', name: 'social-fixture.jpg', size: bytes.length}})
   console.log('Owned fixture public media URL:', media.url)
   for (const sourceId of [900001, 900002,900003]) await payload.create({collection: 'site-articles', ...options, data: {sourceId, title: 'Article fixture ' + sourceId, topic: 'מים', publishedAt: '2026-01-01T00:00:00Z', body: '<p>Visible public article content for metadata parity.</p>', _status: 'published', ...(sourceId === 900001 ? {hero: media.id} : sourceId===900003?{seo:{image:media.url}}:{})}})
-  await payload.create({collection: 'courses', ...options, data: {slug: 'fixture-interest', title: 'Course fixture interest', format: 'document', state: 'draft', interestFormOpen: true}})
+  await payload.create({collection: 'courses', ...options, data: {slug: 'fixture-interest', title: 'Course fixture interest', format: 'document', state: 'draft', interestFormOpen: true, commerce: {registrationMode: 'interest'}, landing: {enabled: true, published: true}}})
   const learner = {email: 'learner@proof.invalid', password: randomBytes(24).toString('hex')}
   const enrolledLearner=await payload.create({collection: 'users', ...options, data: {...learner, name: privateTitle, role: 'learner', disabled: false, testUser: true}})
   const privateCourse=await payload.create({collection:'courses',...options,data:{slug:'fixture-private-course',title:privateTitle,format:'video',state:'draft'}})
