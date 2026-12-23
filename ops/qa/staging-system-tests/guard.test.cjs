@@ -589,3 +589,24 @@ test('Fetch Metadata preserves existing values with case-insensitive header name
     assert.deepEqual(route.calls[0][1].headers, expected)
   }
 })
+
+test('Admin page prefetches and Payload collection queries are GET-only and Admin-only', () => {
+  const paths = ['/admin/students', '/admin/students?_rsc=abc', '/admin/waitlist-conversion', '/admin/waitlist-conversion?_rsc=abc',
+    ...['courses', 'users', 'course-waitlist-entries'].flatMap(slug => [
+      `/admin/api/${slug}`, `/admin/api/${slug}?depth=0&draft=true&limit=250&where%5Bid%5D%5Bin%5D=10&`])]
+  for (const path of paths) {
+    assert.equal(decide({ url: origin + path, readScope: 'admin' }), 'read', path)
+    for (const readScope of [null, 'learner', 'gate']) assert.equal(decide({ url: origin + path, readScope }), 'block', path)
+    for (const method of ['HEAD', 'POST', 'DELETE', 'PUT', 'PATCH', 'OPTIONS']) {
+      assert.equal(decide({ url: origin + path, method, readScope: 'admin', loginScope: 'admin' }), 'block', method + path)
+    }
+  }
+  for (const query of ['draft=yes', 'draft=true&draft=false', 'depth=-1', 'limit=1e9', 'page=Infinity', 'sort=__x;delete',
+    'where[id][in]=', 'where[id][in]=10&where[id][in]=11', 'where[id][unknown]=10', 'delete=true', 'method=POST', 'overrideAccess=true', 'next=/admin']) {
+    assert.equal(decide({ url: origin + '/admin/api/courses?' + query, readScope: 'admin' }), 'block', query)
+  }
+  for (const query of ['_rsc=', '_rsc=a&_rsc=b', '_rsc=a&next=/admin', 'next=/admin']) {
+    assert.equal(decide({ url: origin + '/admin/students?' + query, readScope: 'admin' }), 'block', query)
+  }
+  assert.equal(decide({ url: origin + '/admin/api/courses?depth=1&draft=false&page=2&sort=-title&where[id][equals]=10', readScope: 'admin' }), 'read')
+})

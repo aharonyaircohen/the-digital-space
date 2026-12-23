@@ -193,10 +193,12 @@ async function assertAdminView(page, state, path, title, response) {
   const alertCount = await page.locator('[role="alert"]:visible').evaluateAll((alerts, path) => alerts.filter(alert => {
     const text = alert.textContent.trim()
     // Payload mounts an empty live region; Staging's dashboard heartbeat has no email runs.
-    return text && !(path === '/admin' && text === 'No runs recorded' &&
+    const emptyLiveRegion = alert.tagName === 'DIV' && text === '' && alert.children.length === 0 &&
+      !['aria-label', 'aria-labelledby', 'title'].some(name => alert.hasAttribute(name))
+    return !emptyLiveRegion && !(path === '/admin' && text === 'No runs recorded' &&
       !alert.closest('fieldset[data-course-overview="compact"]'))
   }).length, path)
-  assert.equal(alertCount, 0, 'Admin view must have zero visible non-empty alerts.')
+  assert.equal(alertCount, 0, 'Admin view must have zero unexpected visible alerts.')
   assert.ok(await page.evaluate(() => {
     const root = document.documentElement
     if (!root.lang.startsWith('en') || root.dir !== 'ltr' || getComputedStyle(root).direction !== 'ltr') return false

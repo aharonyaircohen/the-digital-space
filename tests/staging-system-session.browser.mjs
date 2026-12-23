@@ -234,15 +234,25 @@ test('expected blocked view drains without requestfailed at both viewport widths
 })
 
 for (const width of [1280, 390]) {
-  test(`Admin journey accepts benign dashboard alerts and rejects all other alerts at ${width}px`, { timeout: 30000 }, async () => {
+  test(`Admin journey accepts benign dashboard alerts and rejects all other alerts at ${width}px`, { timeout: 60000 }, async () => {
     const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
     const origin = 'https://admin-fixture.invalid'
     try {
+      const emptyAlertCases = Object.entries({
+        label: '<div role="alert" aria-label="Failed to load collection data"></div>',
+        labelledby: '<div role="alert" aria-labelledby="error-label"></div><span id="error-label">Failed to load collection data</span>',
+        title: '<div role="alert" title="Failed to load collection data"></div>',
+        icon: '<div role="alert"><svg width="24" height="24"><path d="M0 0h24v24H0z"/></svg></div>',
+        image: '<div role="alert"><img alt="Failed to load collection data" width="24" height="24"></div>',
+        nondiv: '<section role="alert"></section>',
+      }).flatMap(([kind, markup]) => ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries']
+        .map(path => ({ scenario: `${kind}-${path}`, path, markup })))
       for (const scenario of ['valid', 'benign-dashboard', 'whitespace-dashboard', 'hebrew', 'dashboard-alert', 'courses-alert', 'users-alert', 'waitlist-alert',
         'courses-no-runs', 'dashboard-last-run-failed', 'courses-last-run-failed', 'dashboard-other-notice',
-        'dashboard-near-match', 'overview-no-runs', 'overview-empty', 'overview-hidden', 'overview-error']) {
+        'dashboard-near-match', 'overview-no-runs', 'overview-empty', 'overview-hidden', 'overview-error', ...emptyAlertCases.map(item => item.scenario)]) {
+        const emptyAlertCase = emptyAlertCases.find(item => item.scenario === scenario)
         const invalidChrome = scenario === 'hebrew'
-        const alertPath = { 'dashboard-alert': '/admin', 'courses-alert': '/admin/collections/courses',
+        const alertPath = emptyAlertCase?.path || { 'dashboard-alert': '/admin', 'courses-alert': '/admin/collections/courses',
           'users-alert': '/admin/collections/users', 'waitlist-alert': '/admin/collections/course-waitlist-entries',
           'courses-no-runs': '/admin/collections/courses', 'dashboard-last-run-failed': '/admin',
           'courses-last-run-failed': '/admin/collections/courses', 'dashboard-other-notice': '/admin',
@@ -274,7 +284,7 @@ for (const width of [1280, 390]) {
                 <div role="alert"></div><div role="alert">   </div>
                 ${path === '/admin' && ['benign-dashboard', 'whitespace-dashboard'].includes(scenario)
                   ? `<div role="alert">${scenario === 'whitespace-dashboard' ? '  No runs recorded  ' : 'No runs recorded'}</div>` : ''}
-                ${path === alertPath ? `<div role="alert">${alertText}</div>` : '<div role="alert" hidden>Hidden historical notice</div>'}
+                ${path === alertPath ? (emptyAlertCase?.markup || `<div role="alert">${alertText}</div>`) : '<div role="alert" hidden>Hidden historical notice</div>'}
                 <button>${invalidChrome ? '\u05e9\u05dc\u05d5\u05dd' : 'Menu'}</button></main></body></html>` })
             })
             const page = await context.newPage()

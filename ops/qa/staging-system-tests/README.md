@@ -180,3 +180,15 @@ It uses synthetic cookies and credentials and never connects to Staging.
 The fixture verifies login followed by `/learn/4` navigation, logout, root and
 Admin cookie path filtering for navigation and fetch, and an isolated anonymous
 context with no cookie leakage. Live journey acceptance is a separate check.
+
+Admin-only GET reads additionally allow `/admin/students` and
+`/admin/waitlist-conversion`, with an optional single validated `_rsc` cache key,
+and the courses/users/course-waitlist-entries Payload collection endpoints.
+Collection queries accept bounded numeric depth/limit/page, boolean draft, field
+sort and explicit comparison filters under `where[...]`; duplicate or unknown
+parameters are rejected. URLSearchParams ignores empty trailing query segments.
+These additions reject HEAD and every mutation method, and all non-Admin scopes.
+Admin alerts may be ignored only for an empty childless DIV without label/title
+attributes, or the exact dashboard heartbeat text outside the compact overview.
+Offline browser regressions reject labeled, titled, icon/image and non-DIV empty
+alerts on dashboard and each collection at both 1280px and 390px.
