@@ -1,7 +1,7 @@
 import {metadataForContent} from '../../../../../site/seo'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
-import {readingTextStyles} from '../../../_components/reading-text'
+import {readingTextStyles, lessonRichTextStyles} from '../../../_components/reading-text'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -53,16 +53,7 @@ function LessonContent({
             maxWidth: 'var(--reading)', mx: 'auto',
             '& p:first-of-type': { mt: 0 },
             ...readingTextStyles,
-            '& .payload-richtext': {
-              color: 'var(--ink)',
-              '& h1, & h2, & h3, & h4, & h5, & h6, & p, & li, & strong, & em': { color: 'inherit' },
-              '& a': { color: 'var(--link-accent)', textDecoration: 'underline' },
-              '& hr': { border: 0, borderTop: '1px solid var(--line-paper-ui)' },
-              '& blockquote': {
-                color: 'var(--ink-muted)', borderInlineStart: '3px solid var(--line-paper-ui)',
-                marginInline: 0, paddingInlineStart: 'var(--s-4)',
-              },
-            },
+            ...lessonRichTextStyles,
             '& pre': { whiteSpace: 'pre-wrap' },
             '& img': { maxWidth: '100%' },
           }}>
@@ -117,8 +108,9 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   if (index === -1) notFound()
 
   if (course.format === 'video') {
-    if (!youtubeVideoId(lessons[index].youtubeUrl)) notFound()
-    redirect(`/learn/${course.id}?lesson=${lessonId}`)
+    // The approved closing unit is written-only; it stays on this lesson page.
+    if (youtubeVideoId(lessons[index].youtubeUrl)) redirect(`/learn/${course.id}?lesson=${lessonId}`)
+    if (!lessons[index].body?.root?.children?.length) notFound()
   }
 
   const { payload, user, overrideAccess } = session

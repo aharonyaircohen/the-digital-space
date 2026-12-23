@@ -44,11 +44,16 @@ import {
   shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
+import { RichText } from '@payloadcms/richtext-lexical/react'
+import { readingTextStyles, lessonRichTextStyles } from './reading-text'
+import type { Lesson } from '../../../payload-types'
 
 type VideoLesson = {
   id: number
   title: string
   videoId: string
+  // Approved written copy renders beside the video in a video course.
+  body?: Lesson['body']
   durationSeconds?: number | null
   publishAt?: string | null
   createdAt?: string | null
@@ -385,6 +390,12 @@ export function VideoCourse({ courseId, learnerId, lessons, initialLessonId, pro
           פתיחה ב־YouTube (לשונית חדשה)
         </Link>
       </Typography>}
+      {!!selected.body?.root?.children?.length && <Box component="article" sx={{
+        mt: 'var(--s-5)', p: {xs: 'var(--s-4)', sm: 'var(--s-5)'}, maxWidth: 'var(--reading)',
+        ...readingTextStyles, ...lessonRichTextStyles,
+      }}>
+        <RichText data={selected.body} />
+      </Box>}
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}
         onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}

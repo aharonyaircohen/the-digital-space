@@ -3,7 +3,7 @@ import { readLearnerSurvey, readLearnerSurveyComparison } from '../../../../surv
 import { CourseSurvey } from '../../_components/course-survey'
 import { SurveyComparisonSection } from '../../_components/survey-comparison'
 import { SURVEY_COMPARISON_COPY } from '../../_components/survey-comparison-copy'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -51,12 +51,16 @@ async function CourseContent({
   lessons: Awaited<ReturnType<typeof orderedLessons>>
   videoLessons: Array<{
     id: number; title: string; videoId: string
+    body?: Awaited<ReturnType<typeof orderedLessons>>[number]['body']
     durationSeconds?: number | null; publishAt?: string | null; createdAt?: string | null
   }>
   initialLessonId: number | undefined
   isTestUser: boolean
 }) {
   const survey = await readLearnerSurvey(session.payload.db.pool, session.user.id, course.id)
+  const writtenLessons = course.format === 'video'
+    ? lessons.filter(lesson => !youtubeVideoId(lesson.youtubeUrl) && lesson.body?.root?.children?.length)
+    : []
   if (survey?.showBefore) return <PortalFrame signedIn courseLabel={course.title}>
     <BackTo href="/learn">לקורסים שלי</BackTo>
     <PageHeading eyebrow="קורס" title={course.title} />
@@ -103,11 +107,15 @@ async function CourseContent({
     {comparison && <SurveyComparisonSection comparison={comparison} />}
     </Box>
     {course.format === 'video' ? (
+      <>
       <Suspense fallback={<Box sx={{ minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography variant="body2" color="text.secondary">טוען…</Typography></Box>}>
         <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress}
           playbackSeconds={playbackSeconds} playback={playback} statuses={statuses}
           courseId={course.id} learnerId={session.user.id} lessons={videoLessons} />
       </Suspense>
+      {writtenLessons.map(lesson => <Button key={lesson.id} component="a" variant="outlined"
+        href={`/learn/${course.id}/${lesson.id}`} sx={{mt: 'var(--s-4)', minHeight: 44}}>{lesson.title}</Button>)}
+      </>
     ) : (
       <>
         <ProgressMeter summary={progress} />
@@ -129,16 +137,21 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   // Load lessons for every enrolled course before Suspense boundary.
   const lessons = await orderedLessons(session, course.id)
-  const videoLessons = lessons.flatMap(({id, title, youtubeUrl, durationSeconds, publishAt, createdAt}) => {
+  const videoLessons = lessons.flatMap(({id, title, youtubeUrl, body, durationSeconds, publishAt, createdAt}) => {
     const videoId = youtubeVideoId(youtubeUrl)
-    return videoId ? [{id, title, videoId, durationSeconds, publishAt, createdAt}] : []
+    return videoId ? [{id, title, videoId, body, durationSeconds, publishAt, createdAt}] : []
   })
 
   // Validate ?lesson= query for video courses before Suspense boundary to avoid soft 404.
+  const writtenIds = lessons
+    .filter(lesson => !youtubeVideoId(lesson.youtubeUrl) && lesson.body?.root?.children?.length)
+    .map(lesson => lesson.id)
   let initialLessonId: number | undefined = undefined
   if (course.format === 'video' && explicit !== undefined) {
     if (typeof explicit !== 'string') notFound()
     initialLessonId = parseId(explicit)
+    // A written-only closing unit is opened on its own lesson page.
+    if (writtenIds.includes(initialLessonId)) redirect(`/learn/${course.id}/${initialLessonId}`)
     if (!videoLessons.some(({id}) => id === initialLessonId)) notFound()
   }
 

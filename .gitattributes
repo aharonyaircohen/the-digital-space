@@ -1,0 +1,2 @@
+# Preserve approved Markdown hard breaks and source-file ending whitespace verbatim.
+staging/content/chronic-dehydration-1/lessons/*.md whitespace=-blank-at-eol,-blank-at-eof
