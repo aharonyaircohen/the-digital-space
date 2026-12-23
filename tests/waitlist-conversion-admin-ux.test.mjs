@@ -15,7 +15,7 @@ test('workspace imports isolated native Payload styling, including responsive ca
  for (const [, group] of selectors) for (const selector of group.split(/,(?![^()]*\))/)) {
   assert.match(selector.trim(), /^(?:\[data-conversion-workspace\]|main:has\(> \[data-conversion-workspace\]\))/)
  }
- for (const [, token] of css.matchAll(/var\((--[^),]+)/g)) assert.match(token, /^--(?:theme-|style-radius-s$)/)
+ for (const [, token] of css.matchAll(/var\((--[^),]+)/g)) assert.match(token, /^--(?:theme-(?:bg|text|border-color|input-bg|(?:elevation|success|error)-[a-zA-Z0-9-]+)|style-radius-[a-zA-Z0-9-]+)$/)
  assert.doesNotMatch(css, /#[\da-f]{3,8}\b|\brgba?\(|\bhsla?\(/i)
  assert.match(css, /min-block-size: 44px/)
  assert.match(css, /@media \(max-width: 700px\)/)

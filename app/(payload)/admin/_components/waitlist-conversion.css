@@ -86,7 +86,7 @@ main:has(> [data-conversion-workspace]) > h1 { margin: 0 0 24px; }
 [data-conversion-workspace] [role=alert] { border-color: var(--theme-error-500); background: var(--theme-error-50); }
 [data-conversion-workspace] [role=alert] > p { margin-block-start: 8px; }
 [data-conversion-workspace] [role=alert] details { margin-block-start: 12px; font-size: .9rem; }
-[data-conversion-workspace] .conversion-expired { display: grid; gap: 12px; border-color: var(--theme-warning-500); background: var(--theme-warning-50); }
+[data-conversion-workspace] .conversion-expired { display: grid; gap: 12px; border-color: var(--theme-elevation-500); background: var(--theme-elevation-50); }
 [data-conversion-workspace] .conversion-busy { display: flex; align-items: center; gap: 12px; }
 [data-conversion-workspace] .conversion-busy > span { font-size: 1.6rem; line-height: 1; }
 @media (max-width: 700px) {
