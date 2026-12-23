@@ -313,11 +313,27 @@ test('logout consumes a non-empty JSON body before the real request drain at bot
         gateSession: { attempted: true, storageState: { cookies: [], origins: [] } } }
       await isolated(browserAdapter, config, width, async (page, state) => {
         await page.context().addCookies([{ name: 'payload-token', value: 'fixture', url: config.origin }])
+        // Small/fast responses can finish without explicit consumption on some
+        // Chromium versions; also verify the body was read before logout returns.
+        await page.evaluate(() => {
+          const fetch = window.fetch.bind(window)
+          window.fetch = async (...args) => {
+            const response = await fetch(...args)
+            const arrayBuffer = response.arrayBuffer.bind(response)
+            response.arrayBuffer = async () => {
+              const body = await arrayBuffer()
+              window.logoutBodyBytes = body.byteLength
+              return body
+            }
+            return response
+          }
+        })
         let finished = false
         page.on('requestfinished', request => {
           if (new URL(request.url()).pathname === '/api/users/logout') finished = true
         })
         await journeys.logout(page, config, state)
+        assert.equal(await page.evaluate(() => window.logoutBodyBytes), Buffer.byteLength(body))
         await state.settleRequests()
         assert.equal(finished, true)
         assert.equal(state.loginScope, null)
