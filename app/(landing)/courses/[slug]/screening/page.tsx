@@ -1,13 +1,15 @@
+import {loadPublicOffering, offeringMetadata} from '../../../../../site/seo-content'
 import {notFound} from 'next/navigation'
-import {publicOffering} from '../../../../../offering/runtime'
 import {approvedPolicy} from '../../../../../offering/store'
 import {parseScreeningConfig} from '../../../../../landing/screening-config'
 import {csrfToken} from '../../../../../offering/request'
 import {landingAsset} from '../../../../../landing/site'
 export const dynamic='force-dynamic'
-export const metadata={robots:{index:false,follow:false}}
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}) {
+ return offeringMetadata((await params).slug, 'screening')
+}
 export default async function GenericScreening({params}:{params:Promise<{slug:string}>}) {
- const {slug}=await params,data=await publicOffering(slug)
+ const {slug}=await params,data=await loadPublicOffering(slug)
  if(!data||data.offering.state!=='open'||!data.course.landing.screeningPolicy)notFound()
  const snapshot=await approvedPolicy(data.payload.db.pool,data.course.landing.screeningPolicy,'screening')
  const config=parseScreeningConfig(JSON.stringify(snapshot)),secret=process.env.PAYLOAD_SECRET||''

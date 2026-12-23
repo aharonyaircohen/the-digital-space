@@ -1,20 +1,19 @@
+import {loadPublicOffering, offeringMetadata} from '../../../../site/seo-content'
 /* eslint-disable @next/next/no-img-element */
 import {publicLinkProps} from '../../../../site/link-policy'
 import {notFound} from 'next/navigation'
 import type {Metadata} from 'next'
-import {publicOffering} from '../../../../offering/runtime'
 import {formatOfferingDate} from '../../../../offering/domain'
 import {landingAsset} from '../../../../landing/site'
 export const dynamic='force-dynamic'
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
- const data=await publicOffering((await params).slug)
- return data?{title:data.course.landing.seoTitle||data.course.title,description:data.course.landing.seoDescription||undefined,openGraph:{images:data.shareImageUrl?[data.shareImageUrl]:undefined}}:{}
+ return offeringMetadata((await params).slug)
 }
 function entries(value:unknown): {title:string;body:string}[] {
  return Array.isArray(value)?value.filter((v):v is {title:string;body:string}=>v&&typeof v==='object'&&typeof v.title==='string'&&typeof v.body==='string').slice(0,30):[]
 }
 export default async function CourseLanding({params}:{params:Promise<{slug:string}>}) {
- const data=await publicOffering((await params).slug)
+ const data=await loadPublicOffering((await params).slug)
  if (!data) notFound()
  const {course,offering}=data
  return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>

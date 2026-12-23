@@ -1,14 +1,16 @@
+import {loadPublicOffering, offeringMetadata} from '../../../../../site/seo-content'
 import {cookies} from 'next/headers'
 import {redirect} from 'next/navigation'
 import {freshScreeningPass,screeningCookie} from '../../../../../offering/screening'
 import {notFound} from 'next/navigation'
-import {publicOffering} from '../../../../../offering/runtime'
 import {csrfToken} from '../../../../../offering/request'
 import {landingAsset,scholarshipFieldLabel} from '../../../../../landing/site'
 export const dynamic='force-dynamic'
-export const metadata={robots:{index:false,follow:false}}
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}) {
+ return offeringMetadata((await params).slug, 'consent')
+}
 export default async function GenericConsent({params}:{params:Promise<{slug:string}>}) {
- const {slug}=await params,data=await publicOffering(slug)
+ const {slug}=await params,data=await loadPublicOffering(slug)
  if (!data) notFound()
  const {course,offering,consent}=data,secret=process.env.PAYLOAD_SECRET||''
  if(offering.state==='open'&&course.landing.screeningPolicy&&!await freshScreeningPass(data.payload.db.pool,(await cookies()).get(screeningCookie(slug))?.value,slug,course.id,course.landing.screeningPolicy,secret))redirect(`/courses/${encodeURIComponent(slug)}/screening`)
