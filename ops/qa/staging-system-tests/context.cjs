@@ -7,12 +7,18 @@ function waitForIdleUI(page, timeout = UI_TIMEOUT_MS) {
     return ![...document.querySelectorAll('[role="status"]')].some(el => /^(?:Loading|טוען)/.test((el.textContent || '').trim()))
   }, undefined, { timeout })
 }
+// The run owns this object; it never includes learner/Admin authentication.
+function createGateSession() { return { attempted: false, storageState: null } }
 async function isolated(browser, config, width, work) {
   const { handleRoute, LOGIN_PATHS } = require('./request-policy.cjs')
   const { recordDenial, recordConsole } = require('./observations.cjs')
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: false })
+  const gateSession = config.gateSession || createGateSession()
+  const firstGate = !gateSession.attempted
+  if (!firstGate && !gateSession.storageState) throw new Error('Gate bootstrap failed; refusing another login.')
+  gateSession.attempted = true
+  const context = await browser.newContext({ ...(firstGate ? {} : { storageState: gateSession.storageState }), viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: false })
   const pending = new Set()
-  const state = { origin: config.origin, loginScope: null, readScope: null, expectedDenied: 0, expectedAbortURLs: new Set(), errors: false, initialGate: true, gate401Seen: false, gateConsoleSeen: false, denied: 0 }
+  const state = { origin: config.origin, loginScope: null, readScope: null, expectedDenied: 0, expectedAbortURLs: new Set(), errors: false, initialGate: firstGate, gate401Seen: false, gateConsoleSeen: false, denied: 0 }
   // A fulfilled route can precede the browser's response event. Drain both
   // the handler and the browser lifecycle before evaluating observed errors.
   const requestCompletions = new Map()
@@ -64,27 +70,31 @@ async function isolated(browser, config, width, work) {
     page.setDefaultTimeout(15000)
     page.setDefaultNavigationTimeout(30000)
     const initial = await page.goto(config.origin + '/')
-    if (initial?.status() !== 401) throw new Error('Gate check failed.')
-    const gate = page.locator('form[action="/_staging-gate/login"]')
-    await gate.waitFor({ state: 'visible' })
-    await gate.locator('input[name="password"]').fill(config.secret)
-    state.loginScope = 'gate'
-    try {
-      const [response] = await Promise.all([
-        page.waitForResponse(response => new URL(response.url()).pathname === LOGIN_PATHS.gate && response.request().method() === 'POST'),
-        gate.locator('button[type="submit"]').click(),
-      ])
-      if (response.status() !== 200) throw new Error('Gate check failed.')
-      await response.finished()
-      await page.waitForURL(config.origin + LOGIN_PATHS.gate)
-      await page.waitForLoadState('domcontentloaded')
-    } finally { state.loginScope = null; state.initialGate = false }
-    const unlocked = await page.goto(config.origin + '/')
-    if (unlocked?.status() !== 200) throw new Error('Gate check failed.')
+    if (firstGate) {
+      if (initial?.status() !== 401) throw new Error('Gate check failed.')
+      const gate = page.locator('form[action="/_staging-gate/login"]')
+      await gate.waitFor({ state: 'visible' })
+      await gate.locator('input[name="password"]').fill(config.secret)
+      state.loginScope = 'gate'
+      try {
+        const [response] = await Promise.all([
+          page.waitForResponse(response => new URL(response.url()).pathname === LOGIN_PATHS.gate && response.request().method() === 'POST'),
+          gate.locator('button[type="submit"]').click(),
+        ])
+        if (response.status() !== 200) throw new Error('Gate check failed.')
+        await response.finished()
+        await page.waitForURL(config.origin + LOGIN_PATHS.gate)
+        await page.waitForLoadState('domcontentloaded')
+      } finally { state.loginScope = null; state.initialGate = false }
+      const unlocked = await page.goto(config.origin + '/')
+      if (unlocked?.status() !== 200) throw new Error('Gate check failed.')
+    } else if (initial?.status() !== 200) throw new Error('Gate check failed.')
     await page.locator('form[action="/_staging-gate/login"]').waitFor({ state: 'hidden' })
     await page.locator('main').first().waitFor({ state: 'visible' })
     await waitForIdleUI(page)
     await state.settleRequests()
+    if (state.errors) throw new Error('Gate check failed.')
+    if (firstGate) gateSession.storageState = await context.storageState()
     await work(page, state)
     await state.settleRequests()
     if (state.errors) throw new Error('Journey checks failed.')
@@ -93,4 +103,4 @@ async function isolated(browser, config, width, work) {
     await context.close()
   }
 }
-module.exports = { isolated, waitForIdleUI }
+module.exports = { isolated, waitForIdleUI, createGateSession }

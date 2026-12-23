@@ -1,0 +1,172 @@
+'use strict'
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { STAGING_ORIGIN: origin } = require('./guard.cjs')
+const { requestDecision, handleRoute } = require('./request-policy.cjs')
+const { isolated, createGateSession } = require('./context.cjs')
+const decide = (url, options = {}) => requestDecision({ origin, url, method: 'GET', ...options })
+
+test('route-group parentheses are limited to Next static assets with no query or traversal', () => {
+  for (const path of ['/_next/static/chunks/app/(landing)/layout-abc.js', '/_next/static/chunks/app/(learner)/learn/page-abc.js', '/_next/static/css/(landing)/abc.css']) {
+    for (const method of ['GET', 'HEAD']) assert.equal(decide(origin + path, { method }), 'read')
+    for (const suffix of ['?', '?v=1', '?_rsc=a', '#x']) assert.equal(decide(origin + path + suffix), 'block')
+  }
+  for (const path of ['/_next/static/%28landing%29/a.js', '/_next/static/a/../b.js', '/_next/static/a/./b.js', '/_next/static/a..js', '/_next/static/../static/b.js', '/_next/static/a\\b.js', '/_next/static/a.js?x=1', '/_next/static/a.mp4', '/images/(landing)/a.png', '/fonts/(landing)/a.woff2', '/(landing)/about']) assert.equal(decide(origin + path), 'block', path)
+})
+
+test('reviewed about and learn documents support only existing strict prefetch keys', () => {
+  for (const path of ['/about', '/learn']) {
+    for (const method of ['GET', 'HEAD']) {
+      for (const query of ['', '?_rsc=abc_-123', '?_rsc=' + 'a'.repeat(128)]) assert.equal(decide(origin + path + query, { method }), 'read')
+    }
+    for (const query of ['?_rsc=', '?_rsc=' + 'a'.repeat(129), '?_rsc=%2F', '?_rsc=a&_rsc=b', '?_rsc=a&other=b', '?lesson=1', '?next=%2Flearn']) assert.equal(decide(origin + path + query), 'block')
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) assert.equal(decide(origin + path, { method }), 'block')
+  }
+  assert.equal(decide(origin + '/unknown?_rsc=a'), 'block')
+})
+
+test('external reads require exact HTTPS reviewed image hosts and image resource type', async () => {
+  const hosts = ['images.unsplash.com', 'i.ytimg.com', 'img.youtube.com', 'gravatar.com', 'www.gravatar.com', 'secure.gravatar.com', 'a.b.gravatar.com']
+  for (const host of hosts) {
+    const url = `https://${host}/image.jpg?w=100`
+    for (const method of ['GET', 'HEAD']) assert.equal(decide(url, { method, resourceType: 'image' }), 'read')
+    for (const resourceType of [null, 'script', 'media', 'document', 'fetch', 'xhr', 'stylesheet']) assert.equal(decide(url, { resourceType }), 'block')
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) assert.equal(decide(url, { resourceType: 'image', method }), 'block')
+    assert.equal(decide(url, { resourceType: 'image', redirected: true }), 'block')
+    for (const bad of [`http://${host}/a.jpg`, `https://${host}:443/a.jpg`, `https://${host}:444/a.jpg`, `https://user@${host}/a.jpg`, `https://${host}.evil.invalid/a.jpg`, `https://${host}./a.jpg`]) assert.equal(decide(bad, { resourceType: 'image' }), 'block')
+  }
+  for (const host of ['unsplash.com', 'www.images.unsplash.com', 'youtube.com', 'evilgravatar.com', 'gravatar.com.evil.invalid', 'evil.invalid']) assert.equal(decide(`https://${host}/a.jpg`, { resourceType: 'image' }), 'block')
+  for (const url of [origin + '/_next/image?url=https%3A%2F%2Fimages.unsplash.com%2Fa.jpg', 'https://%69mages.unsplash.com/a.jpg', 'https://IMAGES.UNSPLASH.COM/a.jpg']) assert.equal(decide(url, { resourceType: 'image' }), 'block')
+  // Exercise the real transport adapter, not just the decision function.
+  for (const resourceType of ['image', 'script', 'media']) {
+    const calls = []
+    const request = { url: () => 'https://i.ytimg.com/vi/fixture/hqdefault.jpg', method: () => 'GET', resourceType: () => resourceType, redirectedFrom: () => null }
+    const route = { request: () => request, fetch: async options => { assert.equal(options.maxRedirects, 0); calls.push('fetch'); return { status: () => 200 } }, fulfill: async () => calls.push('fulfill'), abort: async () => calls.push('abort') }
+    await handleRoute(route, { origin }, () => calls.push('denied'))
+    assert.deepEqual(calls, resourceType === 'image' ? ['fetch', 'fulfill'] : ['denied', 'abort'])
+  }
+})
+
+// Offline browser double: asserts storageState is never given a file path and
+// snapshots before any journey identity can enter the context.
+function gateHarness({ restoredStatus = 200, staleForm = false, bootstrapStatus = 200 } = {}) {
+  const saved = { cookies: [{ name: 'fixture-gate', value: 'fixture', domain: new URL(origin).hostname, path: '/' }], origins: [] }
+  const metrics = { contexts: 0, logins: 0, snapshots: 0, closed: 0, work: 0 }
+  const browser = { newContext: async options => {
+    const first = ++metrics.contexts === 1
+    assert.equal(Object.hasOwn(options, 'storageState'), !first)
+    if (!first) assert.deepEqual(options.storageState, saved)
+    const handlers = {}
+    let navigations = 0, journeyIdentity = false
+    const currentStorage = structuredClone(saved)
+    const gate = {
+      waitFor: async ({ state }) => {
+        if (state === 'visible') assert.equal(first, true)
+        if (state === 'hidden' && staleForm) throw new Error('Gate form still visible.')
+      },
+      locator: selector => ({
+        fill: async () => { assert.equal(selector, 'input[name="password"]'); assert.equal(first, true) },
+        click: async () => { assert.equal(first, true); metrics.logins++ },
+      }),
+    }
+    const visible = { waitFor: async () => {}, first: () => visible }
+    const page = {
+      on: (name, fn) => { handlers[name] = fn },
+      markJourney: () => { journeyIdentity = true; currentStorage.cookies.push({ name: 'payload-token', value: 'fixture' }) },
+      emitResponse: status => handlers.response({ status: () => status, request: () => ({ isNavigationRequest: () => false }), url: () => origin + '/courses' }),
+      setDefaultTimeout: () => {}, setDefaultNavigationTimeout: () => {},
+      goto: async () => {
+        const status = first && ++navigations === 1 ? 401 : first ? bootstrapStatus : restoredStatus
+        handlers.response({ status: () => status, request: () => ({ isNavigationRequest: () => true }), url: () => origin + '/' })
+        return { status: () => status }
+      },
+      locator: selector => selector.startsWith('form[') ? gate : visible,
+      waitForFunction: async () => {}, waitForResponse: async () => ({ status: () => 200, finished: async () => {} }),
+      waitForURL: async () => {}, waitForLoadState: async () => {},
+    }
+    return {
+      on: (name, fn) => { if (name === 'page') fn(page); else handlers[name] = fn },
+      routeWebSocket: async () => {}, route: async () => {}, newPage: async () => page,
+      storageState: async (...args) => { assert.deepEqual(args, []); assert.equal(journeyIdentity, false); metrics.snapshots++; return structuredClone(currentStorage) },
+      close: async () => { metrics.closed++ },
+      // page identity is deliberately not copied back to the saved gate state.
+    }
+  } }
+  const work = async (page, state) => {
+    metrics.work++
+    assert.equal(state.initialGate, false)
+    page.markJourney()
+  }
+  return { browser, metrics, work }
+}
+
+test('eight isolated contexts use one in-memory gate login and pre-journey snapshot', async () => {
+  const { browser, metrics, work } = gateHarness()
+  const config = { origin, secret: 'unit-fixture', gateSession: createGateSession() }
+  for (let index = 0; index < 8; index++) await isolated(browser, config, index % 2 ? 390 : 1280, work)
+  assert.deepEqual(metrics, { contexts: 8, logins: 1, snapshots: 1, closed: 8, work: 8 })
+})
+
+test('restored contexts reject 401, 429, 5xx and a visible gate form without retrying login', async () => {
+  for (const options of [{ restoredStatus: 401 }, { restoredStatus: 429 }, { restoredStatus: 500 }, { staleForm: true }]) {
+    const harness = gateHarness(options)
+    const config = { origin, secret: 'unit-fixture', gateSession: createGateSession() }
+    // stale form applies to both contexts, so bootstrap separately for that case.
+    if (options.staleForm) {
+      const good = gateHarness()
+      await isolated(good.browser, config, 1280, good.work)
+      // Advance the double to represent a subsequent context.
+      harness.metrics.contexts = 1
+    } else await isolated(harness.browser, config, 1280, harness.work)
+    await assert.rejects(isolated(harness.browser, config, 390, harness.work), /Gate/)
+    assert.equal(harness.metrics.logins, options.staleForm ? 0 : 1)
+  }
+})
+
+test('failed bootstrap refuses subsequent gate attempts and closes its context', async () => {
+  const { browser, metrics, work } = gateHarness({ bootstrapStatus: 429 })
+  const config = { origin, secret: 'unit-fixture', gateSession: createGateSession() }
+  await assert.rejects(isolated(browser, config, 1280, work), /Gate check failed/)
+  await assert.rejects(isolated(browser, config, 390, work), /refusing another login/)
+  assert.equal(metrics.contexts, 1)
+  assert.equal(metrics.logins, 1)
+  assert.equal(metrics.closed, 1)
+  assert.equal(config.gateSession.storageState, null)
+})
+
+
+test('later 401 and 5xx responses remain fatal after gate reuse', async () => {
+  for (const status of [401, 500, 503]) {
+    const { browser, metrics, work } = gateHarness()
+    const config = { origin, secret: 'unit-fixture', gateSession: createGateSession() }
+    await isolated(browser, config, 1280, work)
+    await assert.rejects(isolated(browser, config, 390, async page => page.emitResponse(status)), /Journey checks failed/)
+    assert.equal(metrics.logins, 1)
+    assert.equal(metrics.closed, 2)
+  }
+})
+
+test('runner passes the same gate session to all four journey dispatches', () => {
+  const { spawnSync } = require('node:child_process')
+  const preload = `
+    const assert = require('node:assert/strict');
+    const Module = require('node:module'); const load = Module._load;
+    let session, count = 0;
+    const journey = async (_browser, config) => {
+      assert.ok(config.gateSession);
+      if (!session) session = config.gateSession;
+      assert.equal(config.gateSession, session);
+      count++;
+    };
+    Module._load = function(id, ...args) {
+      if (id === './journeys.cjs') return { publicPagesJourney: journey, learnerCourseJourney: journey, realCourseJourney: journey, adminJourney: journey };
+      if (id === 'playwright') return { chromium: { launch: async () => ({ close: async () => { assert.equal(count, 4) } }) } };
+      return load.call(this, id, ...args);
+    };
+    process.argv = [process.execPath, ${JSON.stringify(require.resolve('./run.cjs'))}];
+    require(${JSON.stringify(require.resolve('./run.cjs'))});`;
+  const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000,
+    env: { PATH: process.env.PATH, WEB_APPS_PASSWORD: 'unit-fixture', STAGING_LEARNER_EMAIL: 'learner@example.invalid', STAGING_ADMIN_EMAIL: 'admin@example.invalid' } })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout.match(/PASS/g)?.length, 4)
+})

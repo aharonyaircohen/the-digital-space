@@ -6,6 +6,16 @@ Payload authentication state; this suite makes no claim of zero authentication
 writes. No courses, lessons, enrollments, waitlist entries, media or emails are
 created or modified by forwarded browser requests.
 
+The run logs into the Staging gate once, in its first isolated context, to avoid
+consuming the shared five-logins-per-15-minute limit. After the unlocked root
+settles and before any learner/Admin login, Playwright captures `storageState()`
+without a path. This gate-only snapshot stays in memory and seeds the seven later
+contexts. Each later initial `/` must return HTTP 200 with no gate form; only the
+first context receives the single initial 401 exemption. Failed bootstrap never
+retries the gate login. Account login/logout remains per journey; account cookies
+are never copied back into the shared snapshot. No storageState, cookies or
+secrets are written to disk or logs.
+
 Four journeys run in fresh contexts at 1280×900 and 390×844:
 
 1. Unlock the real Staging gate and inspect `/`, `/courses`, `/water`, `/systems`:
@@ -56,7 +66,7 @@ course-4 automatic `view` POST in learner scope and its correlated exact browser
 abort diagnostic are expected, counted and reported without failing navigation.
 Other mutations, malformed bodies, different courses, transport errors and
 unrelated console errors remain fatal. No successful progress response is mocked.
-External playback/dependencies remain blocked and their failures are reported.
+External playback and unreviewed dependencies remain blocked and their failures are reported.
 Progress persistence and playback are unverified.
 
 ## Target and request boundary
@@ -75,7 +85,15 @@ encoding, trailing slash or redirects:
 
 Every other non-GET/HEAD request is blocked in every scope, including OPTIONS,
 progress, waitlist submission and all business-data mutations. GET/HEAD use the
-reviewed document/static allowlist, plus three query-free Admin-scope startup
+reviewed document/static allowlist, including `/about` and `/learn` with the
+same strict `_rsc` prefetch keys as other reviewed documents. Literal parentheses
+are accepted only in `/_next/static/` assets; encoded paths, traversal, backslashes
+and asset query strings remain blocked. External GET/HEAD requests require the
+browser's image resource type and an exact canonical HTTPS host:
+`images.unsplash.com`, `i.ytimg.com`, `img.youtube.com`, `gravatar.com` or a
+subdomain of `gravatar.com`. External scripts, media/playback, alternate ports,
+credentials and every other external host remain blocked. No image proxy is
+allowed. The allowlist also permits three query-free Admin-scope startup
 reads: `/admin/api/users/me`, `/admin/api/email-job-heartbeat`, and
 `/admin/api/course-overview`. Source inspection confirms the latter two use
 SELECT-only summary reads; Payload me reads the existing user and token metadata.
@@ -101,6 +119,7 @@ export PATH=/root/.local/share/fnm/node-versions/v24.22.3/installation/bin:$PATH
 npm run typecheck
 npm run lint
 npm run test:staging-system:guard
+npm run test:unit
 ```
 
 Live runs require `WEB_APPS_PASSWORD` for gate and both account logins, plus
@@ -117,8 +136,8 @@ Run `npm run test:staging-system` with shared
 No live run was performed for this change; Kody runs it after merge.
 
 Output uses fixed labels/counts, never identities, credentials, cookies or raw
-errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, storage state
-or persistent browser artifacts. Nine-minute deadline. Browser routing is not a
+errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, on-disk
+storage state or persistent browser artifacts. Nine-minute deadline. Browser routing is not a
 process-wide egress sandbox or proof about server-side GET side effects.
 Guard tests use in-memory tripwires/fake routes without browser/network fixtures.
 Deterministic deferred-promise tests (no wall-time sleeps) prove that an actual
@@ -129,3 +148,8 @@ requests cannot reset the drain deadline, and that its timer is cleared. Admin
 dashboard readiness gates optional collection discovery
 without a duplicate dashboard visit.
 Independent Security review remains mandatory before merge.
+
+Offline regressions cover route-group assets, reviewed prefetch documents, exact
+image hosts and resource types, eight isolated contexts with one gate login and
+one pre-account in-memory snapshot, failed/expired gate state without retry,
+later fatal 401/5xx responses, and run-wide gate-session dispatch.

@@ -340,6 +340,7 @@ test('real isolated context observes blocked hydration and closes on success or 
       routeWebSocket: async () => {},
       route: async (_pattern, handler) => { router = handler },
       newPage: async () => page,
+      storageState: async () => ({ cookies: [], origins: [] }),
       close: async () => { closed = true },
     }
     const browser = { newContext: async options => {
@@ -408,6 +409,7 @@ function isolatedHarness() {
     routeWebSocket: async () => {},
     route: async (_pattern, handler) => { router = handler },
     newPage: async () => page,
+    storageState: async () => ({ cookies: [], origins: [] }),
     close: async () => { closed = true },
   }
   return {

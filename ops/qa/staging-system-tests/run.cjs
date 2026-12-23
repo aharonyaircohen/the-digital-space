@@ -25,12 +25,13 @@ async function main() {
   delete process.env.PWDEBUG
   const { chromium } = require('playwright')
   const { chromiumLaunchOptions } = require('../browser-launch.cjs')
-  const { isolated } = require('./context.cjs')
+  const { isolated, createGateSession } = require('./context.cjs')
   const browser = await chromium.launch(chromiumLaunchOptions())
+  const gateSession = createGateSession()
   try {
     for (const journey of [journeys.publicPagesJourney, journeys.learnerCourseJourney, journeys.realCourseJourney, journeys.adminJourney]) {
       let failed = false
-      try { await journey(browser, { origin, secret, learnerEmail, adminEmail }, isolated) } catch { failed = true }
+      try { await journey(browser, { origin, secret, learnerEmail, adminEmail, gateSession }, isolated) } catch { failed = true }
       if (failed) process.exitCode = 1
       console.log(`${failed ? 'FAIL' : 'PASS'} ${journey.name}`)
     }
