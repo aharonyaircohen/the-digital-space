@@ -51,9 +51,9 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
             const section=document.querySelector('section[aria-labelledby$="-playing"]'),media=section&&[...section.children].find(el=>getComputedStyle(el).aspectRatio==='16 / 9'),article=section?.querySelector('[data-lesson-body]'),first=article?.querySelector('.payload-richtext > :first-child'),nav=document.querySelector('[data-lesson-navigation]')
             const rect=el=>{const r=el?.getBoundingClientRect();return r?{top:r.top,bottom:r.bottom,width:r.width,height:r.height}:null}
             const anchors=[...document.querySelectorAll('a[href]')].filter(a=>{const host=new URL(a.href,location.href).hostname.toLowerCase().replace(/\.$/,'');return ['youtube.com','youtu.be','youtube-nocookie.com'].some(domain=>host===domain||host.endsWith('.'+domain))})
-            return{media:rect(media),first:rect(first),article:rect(article),nav:rect(nav),section:rect(section),sidebar:rect(document.querySelector('section[aria-labelledby$="-lessons-desktop"]')),outbound:anchors.length,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,dir:document.documentElement.dir}
+            return{media:rect(media),first:rect(first),article:rect(article),nav:rect(nav),section:rect(section),sidebar:rect(document.querySelector('section[aria-labelledby$="-lessons-desktop"]')),outbound:anchors.length,playerOutbound:anchors.filter(a=>!a.closest('[data-lesson-body]')).length,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,dir:document.documentElement.dir}
           })
-          assert.equal(value.outbound,0);assert.equal(value.overflow,false);assert.equal(value.dir,'rtl')
+          assert.equal(value.outbound,withBody?1:0);assert.equal(value.playerOutbound,0);assert.equal(value.overflow,false);assert.equal(value.dir,'rtl')
           if(value.media){assert.ok(Math.abs(value.media.height-value.media.width*9/16)<=1,JSON.stringify(value));assert.equal(!!value.article,withBody);if(withBody)assert.ok(Math.abs(value.first.top-value.media.bottom-16)<=1,JSON.stringify(value));if(withBody)assert.ok(value.nav.top>=value.article.bottom,'navigation follows the content independently of outline height')}
           measurements.push({width,theme,state,...value})
         }

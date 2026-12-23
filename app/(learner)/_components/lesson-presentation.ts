@@ -21,14 +21,6 @@ export function adjacentLessons<T extends LessonTarget>(lessons: readonly T[], c
   }
 }
 
-/** Match normalized hosts, never URL substrings; embeds remain allowed as resources. */
-export function isYouTubeHref(href: string): boolean {
-  try {
-    const host = new URL(href, 'https://lesson.invalid').hostname.toLowerCase().replace(/\.$/, '')
-    return ['youtube.com', 'youtu.be', 'youtube-nocookie.com'].some(domain => host === domain || host.endsWith(`.${domain}`))
-  } catch { return false }
-}
-
 type BodyNode = { type?: string; text?: string; children?: BodyNode[] }
 function blankParagraph(node: BodyNode): boolean {
   const blank = (child: BodyNode): boolean => {
