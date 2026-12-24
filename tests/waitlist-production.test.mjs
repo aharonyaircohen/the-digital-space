@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {activationReady,reportingPolicy,PRODUCTION_ORIGIN,STAGING_ORIGIN} from '../waitlist/policy.ts'
 import {clientIP,rateToken} from '../waitlist/rate.ts'
-import {sameOrigin} from '../waitlist/service.ts'
+import {handleSubmit,sameOrigin} from '../waitlist/service.ts'
 
 const ORIGIN = PRODUCTION_ORIGIN
 const rateFixture = 'synthetic-production-rate-fixture-32-characters'
@@ -90,10 +90,10 @@ test('production clientIP trusts only rightmost valid Render-appended IPv4 or IP
  assert.equal(clientIP(new Headers({'x-forwarded-for':'203.0.113.1, 10.0.0.5, 198.51.100.23'}),trustedEnv),'198.51.100.23')
  assert.equal(clientIP(new Headers({'x-forwarded-for':'198.51.100.23, 2001:db8::dead'}),trustedEnv),'2001:db8::dead')
  for(const value of ['','   ','not-an-ip','999.999.999.999','1.2.3.4:8080','1.2.3.4/24','1.2.3','[2001:db8::1]','2001:db8::1%eth0','unknown','198.51.100.23,','198.51.100.23, ','198.51.100.23, unknown','198.51.100.23, 999.999.999.999','198.51.100.23, [2001:db8::1]']){
-  assert.equal(clientIP(new Headers({'x-forwarded-for':value}),trustedEnv),'unknown')
+  assert.equal(clientIP(new Headers({'x-forwarded-for':value}),trustedEnv),null)
  }
- assert.equal(clientIP(new Headers(),trustedEnv),'unknown')
- assert.equal(clientIP(new Headers({'x-real-ip':'203.0.113.42',Forwarded:'for=203.0.113.42'}),trustedEnv),'unknown')
+ assert.equal(clientIP(new Headers(),trustedEnv),null)
+ assert.equal(clientIP(new Headers({'x-real-ip':'203.0.113.42',Forwarded:'for=203.0.113.42'}),trustedEnv),null)
  assert.equal(clientIP(new Headers({'x-forwarded-for':'198.51.100.23, 203.0.113.42','x-real-ip':'10.0.0.1',Forwarded:'for=10.0.0.1'}),trustedEnv),'203.0.113.42')
 })
 
@@ -117,7 +117,7 @@ test('production clientIP fails closed without explicit trust configuration',()=
   {...trustedEnv,SERVER_URL:`${ORIGIN}/`},
   {...trustedEnv,SERVER_URL:STAGING_ORIGIN},
   {...trustedEnv,NEXT_PUBLIC_SERVER_URL:'https://evil.invalid'},
- ])assert.equal(clientIP(headers,env),'unknown')
+ ])assert.equal(clientIP(headers,env),env.APP_ENV==='production'?null:'unknown')
  const keys=['APP_ENV','RENDER','WAITLIST_TRUST_RENDER_PROXY','WAITLIST_ORIGIN','SERVER_URL','NEXT_PUBLIC_SERVER_URL']
  const prior=new Map(keys.map(key=>[key,process.env[key]]))
  try{
@@ -188,7 +188,7 @@ test('two production clients each retain their own five-submission admission bud
  const pool={connect:async()=>connection}
  try{
   const ips=['203.0.113.10','2001:db8::42'].map(ip=>clientIP(new Headers({'x-forwarded-for':'192.0.2.1, '+ip}),trustedEnv))
-  assert.ok(ips.every(ip=>ip!=='unknown'))
+  assert.ok(ips.every(ip=>ip!==null && ip!=='unknown'))
   for(const ip of ips){
    for(let n=0;n<5;n++)assert.equal(await admit(pool,ip,5),true)
    assert.equal(await admit(pool,ip,5),false)
@@ -206,3 +206,63 @@ test('paid provider redirects remain hard-disabled regardless of environment fla
  assert.equal(checkoutProviderUrl('https://pay.grow.link/example','synthetic-intent'),null)
  assert.deepEqual(providerReference({id:'synthetic-intent'}),{kind:'missing'})
 })
+
+function withProductionEnv(work) {
+ const values={...prodEnv,NEXT_PUBLIC_SERVER_URL:undefined,EMAIL_TEST_SEND_ENABLED:'false',WAITLIST_CONVERSION_ENABLED:'false',WAITLIST_GLOBAL_LIMIT:'1000'}
+ const prior=new Map(Object.keys(values).map(key=>[key,process.env[key]]))
+ for(const [key,value] of Object.entries(values)){
+  if(value===undefined)delete process.env[key];else process.env[key]=value
+ }
+ return Promise.resolve().then(work).finally(()=>{
+  for(const [key,value] of prior){if(value===undefined)delete process.env[key];else process.env[key]=value}
+ })
+}
+function productionRequest(forwarded,accept='application/json') {
+ const headers={origin:ORIGIN,'sec-fetch-site':'same-origin','content-type':'application/json',accept}
+ if(forwarded!==undefined)headers['x-forwarded-for']=forwarded
+ return new Request(ORIGIN+'/courses/demo/waitlist/submit',{
+  method:'POST',headers,body:JSON.stringify({fullName:'Fixture',email:'fixture@example.invalid'}),
+ })
+}
+test('production submission rejects unresolved proxy identity before any admission or database access',()=>withProductionEnv(async()=>{
+ let accesses=0
+ const pool=new Proxy({}, {get(){accesses++;throw new Error('Database must not be accessed')}})
+ for(const forwarded of [undefined,'','invalid','999.999.999.999','203.0.113.1,','203.0.113.1, invalid','203.0.113.1, [2001:db8::1]','2001:db8::1%eth0']){
+  for(const accept of ['application/json','text/html']){
+   const response=await handleSubmit(productionRequest(forwarded,accept),pool,'demo')
+   assert.equal(response.status,503)
+   assert.deepEqual(await response.json(),{ok:false,error:'waitlist_unavailable'})
+   assert.equal(response.headers.get('cache-control'),'private, no-store')
+  }
+ }
+ assert.equal(accesses,0)
+}))
+test('production submission gives valid distinct clients five admissions and lead creations each',()=>withProductionEnv(async()=>{
+ const counters=new Map()
+ let leads=0
+ const connection={release(){},async query(sql,values){
+  if(sql.startsWith('INSERT INTO waitlist_rate_buckets')){
+   const count=(counters.get(values[0])||0)+1
+   counters.set(values[0],count)
+   return {rows:[{count}]}
+  }
+  if(sql.startsWith('SELECT * FROM courses WHERE slug='))return {rows:[{id:1,landing_enabled:true,landing_published:true}]}
+  if(sql.startsWith('SELECT * FROM course_registration_policies'))return {rows:[{mode:'waitlist'}]}
+  if(sql.startsWith('SELECT wording_version'))return {rows:[{wording_version:'fixture'}]}
+  if(sql.startsWith('INSERT INTO course_waitlist_entries'))return {rows:[{id:++leads}]}
+  return {rows:[]}
+ }}
+ const pool={connect:async()=>connection}
+ for(const ip of ['203.0.113.10','2001:db8::42']){
+  for(let n=0;n<5;n++){
+   const response=await handleSubmit(productionRequest('192.0.2.1, '+ip),pool,'demo')
+   assert.equal(response.status,200)
+   assert.deepEqual(await response.json(),{ok:true})
+  }
+  const before=leads
+  const response=await handleSubmit(productionRequest('192.0.2.1, '+ip),pool,'demo')
+  assert.equal(response.status,429)
+  assert.equal(leads,before)
+ }
+ assert.equal(leads,10)
+}))

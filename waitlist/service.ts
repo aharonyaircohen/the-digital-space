@@ -59,7 +59,9 @@ export async function handleSubmit(request: Request, pool: Pool, slug: string) {
   try {
     requireActivation()
     sameOrigin(request)
-    if (!await admit(pool,clientIP(request.headers),5)) throw new WaitlistError(429,'rate_limited')
+    const ip = clientIP(request.headers)
+    if (ip === null) throw new WaitlistError(503,'waitlist_unavailable')
+    if (!await admit(pool,ip,5)) throw new WaitlistError(429,'rate_limited')
     const type=request.headers.get('content-type')?.split(';')[0]
     const body=await boundedBody(request)
     let raw: unknown

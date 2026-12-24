@@ -19,7 +19,8 @@ export function clientIP(headers: Headers, env: Env = process.env) {
     const value = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? ''
     if (!value.includes('%') && isIP(value)) return value
   }
-  return 'unknown'
+  // Only non-Production fixtures may share the legacy fallback bucket.
+  return env.APP_ENV === 'production' ? null : 'unknown'
 }
 export async function admit(pool: Pool, key: string, limit: number, kind = 'ip', windowSeconds = 900) {
   try {

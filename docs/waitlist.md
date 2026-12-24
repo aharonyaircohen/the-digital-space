@@ -14,7 +14,7 @@ Default is disabled. Required server-only configuration:
 - `WAITLIST_RATE_SECRET`: at least 32 characters, managed as a secret. Rotation resets contact/IP token matching for future buckets.
 - `WAITLIST_EXCLUDED_EMAILS`: comma-separated **exact normalized mailboxes**. A masked identity is rejected. The actual identity was not supplied to this task and must be configured by its owner. No guessed Gmail pattern is used.
 - Optional `WAITLIST_EXCLUDED_ENTRY_IDS`: comma-separated positive IDs for explicitly identified phone-only fixtures; `WAITLIST_EXCLUDED_PHONES`: verified linked E.164 phones. Neither is inferred from anonymous submissions. A trusted Admin must configure verified links.
-- `WAITLIST_TRUST_RENDER_PROXY=true` only when the hosting proxy owns the rightmost forwarded address and strips untrusted suffixes. Without that explicit configuration, all requests share a bounded unknown-address bucket. Client headers are never trusted in local mode.
+- `WAITLIST_TRUST_RENDER_PROXY=true` only when the hosting proxy owns the rightmost forwarded address and strips untrusted suffixes. Without that explicit configuration, Production activation is disabled; only non-Production fixtures retain a bounded unknown-address bucket. Client headers are never trusted in local mode.
 - Optional `WAITLIST_GLOBAL_LIMIT` positive integer, default 1000 per 15-minute bucket. IP limit is fixed at 5/15 minutes. Limits use keyed tokens, not raw contacts or addresses; no physical cleanup is scheduled.
 
 Reporting and CSV refuse to run without valid exact exclusions. Native list access applies the same exclusions before pagination/counting; no include-test override exists. Distinct records are not a promise of unique-human counts: shared family phones deduplicate, while disconnected email-only/phone-only requests may be separate records. The course panel displays active interest (waiting + notified), eligible total, converted and unsubscribed separately. Dates in its workflow use Asia/Jerusalem; native fields are UTC storage.
@@ -73,7 +73,10 @@ that requests cannot bypass that proxy. Only then explicitly configure
 required for Production activation. The final valid IPv4/IPv6 address alone is
 authoritative. Earlier hops, `Forwarded`, `X-Real-IP`, malformed tails and scoped
 IPv6 addresses are ignored. Missing trust disables Production activation rather
-than placing ordinary users into one shared unknown bucket. No infrastructure or
+than placing ordinary users into one shared unknown bucket. Missing or invalid final
+proxy addresses return a sanitized `503 waitlist_unavailable` at submission, before
+rate admission, body parsing, contact processing or lead creation. The `unknown`
+fallback is scoped to non-Production environments. No infrastructure or
 allowlist changes are part of this PR. Staging trust also requires its exact
 existing origin and a matching `SERVER_URL` if set.
 
