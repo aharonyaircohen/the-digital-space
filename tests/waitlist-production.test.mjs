@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {createRequire} from 'node:module'
+import {build} from 'esbuild'
 import {activationReady,reportingPolicy,PRODUCTION_ORIGIN,STAGING_ORIGIN} from '../waitlist/policy.ts'
 import {clientIP,rateToken} from '../waitlist/rate.ts'
 import {handleSubmit,sameOrigin} from '../waitlist/service.ts'
@@ -259,4 +261,27 @@ test('production submission gives valid distinct clients five admissions and lea
   assert.equal(leads,before)
  }
  assert.equal(leads,10)
+}))
+
+
+test('HTTP route rejects unresolved Production identity without initializing Payload or reading the body',()=>withProductionEnv(async()=>{
+ const result=await build({
+  entryPoints:['app/(landing)/courses/[slug]/waitlist/submit/route.ts'],
+  bundle:true,write:false,platform:'node',format:'cjs',logLevel:'silent',
+  plugins:[{name:'inert-payload',setup(builder){
+   builder.onResolve({filter:/^(payload|@payload-config)$/},args=>({path:args.path,namespace:'fixture'}))
+   builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='payload'
+    ? 'export async function getPayload(){ throw new Error("Payload must not initialize") }'
+    : 'export default {}',loader:'js'}))
+  }}],
+ })
+ const routeModule={exports:{}}
+ new Function('module','exports','require',result.outputFiles[0].text)(routeModule,routeModule.exports,createRequire(import.meta.url))
+ for(const forwarded of [undefined,'invalid','203.0.113.1,','2001:db8::1%eth0']){
+  const request=productionRequest(forwarded)
+  Object.defineProperty(request,'body',{get(){throw new Error('Body must not be read')}})
+  const response=await routeModule.exports.POST(request,{params:Promise.resolve({slug:'demo'})})
+  assert.equal(response.status,503)
+  assert.deepEqual(await response.json(),{ok:false,error:'waitlist_unavailable'})
+ }
 }))

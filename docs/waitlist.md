@@ -63,7 +63,8 @@ for `WAITLIST_ORIGIN` and `SERVER_URL` (and `NEXT_PUBLIC_SERVER_URL` when set).
 Operators must first verify Render appends the peer IP and direct ingress is blocked.
 Only the rightmost valid IPv4/IPv6 address is used; scoped IPv6 is rejected.
 Unresolved Production identity returns `503 waitlist_unavailable` before admission,
-body parsing or lead creation. Only non-Production fixtures use `unknown`.
+body parsing or lead creation. The HTTP route defers Payload/pool initialization
+until after this preflight. Only non-Production fixtures use `unknown`.
 Staging trust requires its exact existing origin and matching `SERVER_URL` when set.
 Develop intentionally retains independently gated conversion and test-send workflows;
 main's rollout-only conversion/test-send activation vetoes are not backported.
