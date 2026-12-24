@@ -51,7 +51,7 @@ test('landing body reads the switch at render with request-time CMS and literal 
   assert.ok(page.includes('isRegistrationOpen') && page.includes("from '../../../../landing/site'"))
   const componentStart = page.indexOf('export function JourneyBody(')
   assert.ok(componentStart !== -1)
-  const callIndex = page.indexOf('const registrationOpen = isRegistrationOpen()')
+  const callIndex = page.indexOf("const registrationOpen = offering ? offering.state==='open' && checkoutActive : isRegistrationOpen() && checkoutActive")
   assert.ok(callIndex > componentStart, 'the switch must be read inside the render function')
   assert.equal(page.split('isRegistrationOpen()').length - 1, 1, 'no module-level env read')
   assert.ok(page.includes("export const dynamic = 'force-dynamic'"))
@@ -76,7 +76,7 @@ test('every public checkout CTA and price stays inside an open-only branch', () 
   assert.equal(landingPriceLabel, '520 ₪')
   assert.equal(page.split(unit).length - 1, 2, 'both OPEN CTAs keep the original markup')
   assert.equal(page.split('/courses/masa-banishima/consent').length - 1, 2)
-  assert.equal((page.match(/\{registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
+  assert.equal((page.match(/registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
   assert.match(page, /registrationOpen \? \(\s*<>\s*<span className="badge"><span className="pin"><\/span> ההרשמה פתוחה<\/span>/)
   assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\}\s*<\/>\s*\) : \(/)
 })
@@ -158,6 +158,7 @@ export function isScreeningEnabled() { return false }
 import {consentPath, isRegistrationOpen} from '${siteUrl}'
 import {isScreeningEnabled, screeningPath} from '${screeningConfigUrl}'
 export const legacyCheckoutIsActive = async () => true
+export const legacyOffering = async () => null
 export const calls = []
 export function getPayload() { calls.push('getPayload'); throw new Error('unexpected DB access') }
 export const config = {}
@@ -233,8 +234,9 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   }
 
   const load = async (path, replacements) => {
-    let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
+    source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

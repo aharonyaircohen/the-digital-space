@@ -67,6 +67,12 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'course-registration-policies': CourseRegistrationPolicy;
+    'course-waitlist-configurations': CourseWaitlistConfiguration;
+    'course-cohorts': CourseCohort;
+    'course-waitlist-entries': CourseWaitlistEntry;
+    'course-waitlist-status-events': CourseWaitlistStatusEvent;
+    'offering-policies': OfferingPolicy;
     'site-articles': SiteArticle;
     'site-article-media': SiteArticleMedia;
     'site-pages': SitePage;
@@ -101,6 +107,12 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    'course-registration-policies': CourseRegistrationPoliciesSelect<false> | CourseRegistrationPoliciesSelect<true>;
+    'course-waitlist-configurations': CourseWaitlistConfigurationsSelect<false> | CourseWaitlistConfigurationsSelect<true>;
+    'course-cohorts': CourseCohortsSelect<false> | CourseCohortsSelect<true>;
+    'course-waitlist-entries': CourseWaitlistEntriesSelect<false> | CourseWaitlistEntriesSelect<true>;
+    'course-waitlist-status-events': CourseWaitlistStatusEventsSelect<false> | CourseWaitlistStatusEventsSelect<true>;
+    'offering-policies': OfferingPoliciesSelect<false> | OfferingPoliciesSelect<true>;
     'site-articles': SiteArticlesSelect<false> | SiteArticlesSelect<true>;
     'site-article-media': SiteArticleMediaSelect<false> | SiteArticleMediaSelect<true>;
     'site-pages': SitePagesSelect<false> | SitePagesSelect<true>;
@@ -169,17 +181,125 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "site-articles".
+ * via the `definition` "course-registration-policies".
  */
-export interface SiteArticle {
+export interface CourseRegistrationPolicy {
   id: number;
-  sourceId: number;
+  course: number | Course;
+  mode: string;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "courses".
+ */
+export interface Course {
+  id: number;
+  catalog?: {
+    display?: ('hidden' | 'open' | 'comingSoon') | null;
+    listed?: boolean | null;
+    status?: ('open' | 'upcoming' | 'closed') | null;
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+    imageAlt?: string | null;
+    href?: string | null;
+    formatLabel?: string | null;
+    statusLabel?: string | null;
+    buttonLabel?: string | null;
+    imageCredit?: string | null;
+  };
+  commerce?: {
+    priceMinor?: number | null;
+    currency?: 'ILS' | null;
+    growPageUrl?: string | null;
+    growPageId?: string | null;
+    revision?: number | null;
+    registrationMode?: ('closed' | 'interest' | 'open' | 'scheduled') | null;
+    opensAt?: string | null;
+    closesAt?: string | null;
+    verificationPolicy?: ('legacyGrandfathered' | 'intentRequired') | null;
+    intentRequiredAt?: string | null;
+    reconciled?: boolean | null;
+  };
+  schedule?: {
+    datesAnnounced?: boolean | null;
+    startsAt?: string | null;
+    endsAt?: string | null;
+    introEveningAt?: string | null;
+    introEveningCutoff?: string | null;
+    timeZone?: string | null;
+  };
+  landing?: {
+    enabled?: boolean | null;
+    published?: boolean | null;
+    template?: ('generic' | 'legacyJourney') | null;
+    heroTitle?: string | null;
+    lead?: string | null;
+    sections?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    faqs?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
+    hero?: (number | null) | SiteArticleMedia;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
+    shareImage?: (number | null) | SiteArticleMedia;
+    /**
+     * Published approved revision key; evidence is immutable.
+     */
+    consentRevision?: string | null;
+    /**
+     * Published approved screening policy key, independent of learner surveys.
+     */
+    screeningPolicy?: string | null;
+    whatsAppUrl?: string | null;
+  };
   title: string;
-  topic: 'מים' | 'תודעה' | 'תזונה' | 'בריאות';
-  publishedAt: string;
-  body: string;
-  hero?: (number | null) | SiteArticleMedia;
-  assets?:
+  slug?: string | null;
+  description?: string | null;
+  format: 'document' | 'video';
+  state: 'draft' | 'published';
+  /**
+   * Opening this form publishes it. Aharon's approval is required. Off by default.
+   */
+  interestFormOpen?: boolean | null;
+  /**
+   * When enabled, enrolled learners see the opening survey immediately. It blocks lessons until submitted or skipped, if allowed. Draft surveys are hidden.
+   */
+  surveyEnabled?: boolean | null;
+  /**
+   * When enabled, enrolled learners see the closing survey after completing or skipping the opening survey, if enabled. Draft surveys are hidden. Lesson completion does not open it.
+   */
+  surveyClosingEnabled?: boolean | null;
+  /**
+   * When checked, the whole opening survey cannot be skipped. Required questions are configured independently.
+   */
+  surveyRequired?: boolean | null;
+  surveyAfterOpensAt?: string | null;
+  surveyBeforeTitle?: string | null;
+  surveyBeforeIntro?: string | null;
+  surveyBeforeThanks?: string | null;
+  surveyBeforeSubmitLabel?: string | null;
+  /**
+   * Opening survey questions. Matching rating questions or keys in the closing survey support comparison across stages.
+   */
+  surveyQuestions?:
     | {
         [k: string]: unknown;
       }
@@ -188,17 +308,32 @@ export interface SiteArticle {
     | number
     | boolean
     | null;
-  seo?: {
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-  };
+  surveyAfterTitle?: string | null;
+  surveyAfterIntro?: string | null;
+  surveyAfterThanks?: string | null;
+  surveyAfterSubmitLabel?: string | null;
+  /**
+   * Optional. When empty, the closing survey reuses opening questions. The nine shared rating questions are matched by wording or key.
+   */
+  surveyQuestionsAfter?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  growWebhookTokenHash?: string | null;
+  growPageUrl?: string | null;
+  growExpectedSum?: number | null;
+  growPageId?: string | null;
+  registrationPaused?: boolean | null;
   archivedAt?: string | null;
   archivedBy?: (number | null) | User;
   archiveReason?: string | null;
   updatedAt: string;
   createdAt: string;
-  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -235,7 +370,7 @@ export interface User {
   googleOwnerPrincipal?: boolean | null;
   googleSubject?: string | null;
   /**
-   * שם חובה בחשבון לומד.
+   * Required for learner accounts.
    */
   name?: string | null;
   phone?: string | null;
@@ -250,11 +385,11 @@ export interface User {
   notes?: string | null;
   disabled: boolean;
   /**
-   * למנהלים בלבד: מאפשר צפייה בקורסי טיוטה ובשיעורי הטיוטה שלהם רק בהרשמה פעילה. שיעורים מפורסמים עתידיים נשארים מתוזמנים. אינו מעניק הרשמה ואינו משפיע על דפים ציבוריים או משימות מערכת.
+   * Administrator-controlled. Allows previewing draft courses and their draft lessons with an active enrollment. Future published lessons remain scheduled. Does not grant enrollment or affect public pages or background jobs.
    */
   canPreviewDrafts?: boolean | null;
   /**
-   * חשבון בדיקה של הצוות: לא נספר בסטטיסטיקות ובנתוני הסקרים, יכול להיכנס בסיסמה דרך /login/test, ורואה תצוגה מקדימה של השאלונים.
+   * Team test account. Excluded from statistics and survey results. Can sign in with a password at /login/test and preview surveys.
    */
   testUser: boolean;
   loginEmailChangedAt?: string | null;
@@ -280,6 +415,156 @@ export interface User {
     | null;
   password?: string | null;
   collection: 'users';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations".
+ */
+export interface CourseWaitlistConfiguration {
+  id: number;
+  course: number | Course;
+  headline: string;
+  shortDescription: string;
+  estimatedPriceLabel?: string | null;
+  confirmationMessage: string;
+  cohortLabel?: string | null;
+  wordingVersion: string;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-cohorts".
+ */
+export interface CourseCohort {
+  id: number;
+  course: number | Course;
+  key: string;
+  label: string;
+  startsAt?: string | null;
+  timeZone: string;
+  mode?: string | null;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Distinct lead records, not unique humans. Shared contacts deduplicate. Dates are stored in UTC; workflow displays Asia/Jerusalem. Test identities never appear in reports.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-entries".
+ */
+export interface CourseWaitlistEntry {
+  id: number;
+  course: number | Course;
+  cohort?: (number | null) | CourseCohort;
+  fullName: string;
+  emailNormalized?: string | null;
+  phoneNormalized?: string | null;
+  status: string;
+  firstSource: string;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmTerm?: string | null;
+  utmContent?: string | null;
+  referrerOrigin?: string | null;
+  requestedAt: string;
+  notifiedAt?: string | null;
+  convertedAt?: string | null;
+  unsubscribedAt?: string | null;
+  statusChangedAt: string;
+  revision: number;
+  requestWordingVersion: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-status-events".
+ */
+export interface CourseWaitlistStatusEvent {
+  id: number;
+  entry: number | CourseWaitlistEntry;
+  fromStatus?: string | null;
+  toStatus: string;
+  reason: string;
+  actor?: (number | null) | User;
+  serviceActor?: string | null;
+  occurredAt: string;
+  enrollment?: (number | null) | Enrollment;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "enrollments".
+ */
+export interface Enrollment {
+  id: number;
+  revokedAt?: string | null;
+  revokedReason?: string | null;
+  emailsUnsubscribedAt?: string | null;
+  course: number | Course;
+  user: number | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "offering-policies".
+ */
+export interface OfferingPolicy {
+  id: number;
+  key: string;
+  kind: 'consent' | 'screening';
+  snapshot:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  approvalReference: string;
+  approvedBy?: string | null;
+  publishedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-articles".
+ */
+export interface SiteArticle {
+  id: number;
+  sourceId: number;
+  title: string;
+  topic: 'מים' | 'תודעה' | 'תזונה' | 'בריאות';
+  publishedAt: string;
+  body: string;
+  hero?: (number | null) | SiteArticleMedia;
+  assets?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  seo?: {
+    title?: string | null;
+    description?: string | null;
+    image?: string | null;
+  };
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -415,91 +700,6 @@ export interface SiteJourney {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "courses".
- */
-export interface Course {
-  id: number;
-  catalog?: {
-    display?: ('hidden' | 'open' | 'comingSoon') | null;
-    listed?: boolean | null;
-    status?: ('open' | 'upcoming' | 'closed') | null;
-    title?: string | null;
-    description?: string | null;
-    image?: string | null;
-    imageAlt?: string | null;
-    href?: string | null;
-    formatLabel?: string | null;
-    statusLabel?: string | null;
-    buttonLabel?: string | null;
-    imageCredit?: string | null;
-  };
-  title: string;
-  slug?: string | null;
-  description?: string | null;
-  format: 'document' | 'video';
-  state: 'draft' | 'published';
-  /**
-   * הפעלת הטופס היא פעולת פרסום. אין להפעיל בלי אישור של אהרון. ברירת המחדל כבויה.
-   */
-  interestFormOpen?: boolean | null;
-  /**
-   * כשפעיל, לומדים רשומים רואים את סקר הפתיחה מיד, והוא חוסם את השיעורים עד לשליחה או לדילוג (אם מותר). כשטיוטה, הוא לא מוצג לאף אחד.
-   */
-  surveyEnabled?: boolean | null;
-  /**
-   * כשפעיל, לומדים רשומים רואים את סקר הסיום מיד (אחרי שסקר הפתיחה הושלם או דולג, אם סקר הפתיחה גם פעיל). כשטיוטה, אף אחד לא רואה אותו. השלמת שיעורים לא פותחת אותו.
-   */
-  surveyClosingEnabled?: boolean | null;
-  /**
-   * אם מסומן, אי אפשר לדלג על כל סקר הפתיחה. חובה ברמת שאלה נקבעת בכל שאלה בנפרד.
-   */
-  surveyRequired?: boolean | null;
-  surveyAfterOpensAt?: string | null;
-  surveyBeforeTitle?: string | null;
-  surveyBeforeIntro?: string | null;
-  surveyBeforeThanks?: string | null;
-  surveyBeforeSubmitLabel?: string | null;
-  /**
-   * שאלות סקר הפתיחה. שאלות דירוג זהות (או עם אותו מפתח) בסקר הסיום יושוו לפני ואחרי.
-   */
-  surveyQuestions?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  surveyAfterTitle?: string | null;
-  surveyAfterIntro?: string | null;
-  surveyAfterThanks?: string | null;
-  surveyAfterSubmitLabel?: string | null;
-  /**
-   * אופציונלי. אם ריק, סקר הסיום משתמש בשאלות הפתיחה. תשע שאלות הדירוג המשותפות מזווגות לפי נוסח או מפתח.
-   */
-  surveyQuestionsAfter?:
-    | {
-        [k: string]: unknown;
-      }
-    | unknown[]
-    | string
-    | number
-    | boolean
-    | null;
-  growWebhookTokenHash?: string | null;
-  growPageUrl?: string | null;
-  growExpectedSum?: number | null;
-  growPageId?: string | null;
-  registrationPaused?: boolean | null;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lessons".
  */
 export interface Lesson {
@@ -508,23 +708,23 @@ export interface Lesson {
   title: string;
   state: 'published' | 'draft';
   /**
-   * ריק: גלוי ללומדים מיד כשהשיעור מפורסם. תאריך עתידי: יוצג ללומדים רק מאותו מועד.
+   * Leave blank to make a published lesson available immediately. A future date makes it available from that time.
    */
   publishAt?: string | null;
   /**
-   * הלומדים רואים תחילה את השיעורים שמספרם נמוך יותר. השתמשו ב-10, 20, 30 כדי להשאיר מקום לשיעורים נוספים.
+   * Learners see lower numbers first. Use 10, 20, 30 to leave space for additional lessons.
    */
   position: number;
   /**
-   * בקורס וידאו יש להדביק קישור HTTPS לסרטון שמאפשר הטמעה.
+   * For video courses, paste an HTTPS URL for a video that allows embedding.
    */
   youtubeUrl?: string | null;
   /**
-   * נשמר אוטומטית מהנגן כשהסרטון נטען.
+   * Saved automatically when the video loads in the player.
    */
   durationSeconds?: number | null;
   /**
-   * תוכן לשיעור בקורס טקסט בלבד.
+   * Content for text-based courses only.
    */
   body?: {
     root: {
@@ -542,7 +742,7 @@ export interface Lesson {
     [k: string]: unknown;
   } | null;
   /**
-   * קובץ עזר אופציונלי לקורס טקסט בלבד.
+   * Optional supporting file for text-based courses only.
    */
   attachment?: (number | null) | Media;
   archivedAt?: string | null;
@@ -575,20 +775,6 @@ export interface Media {
   height?: number | null;
   focalX?: number | null;
   focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "enrollments".
- */
-export interface Enrollment {
-  id: number;
-  revokedAt?: string | null;
-  revokedReason?: string | null;
-  emailsUnsubscribedAt?: string | null;
-  course: number | Course;
-  user: number | User;
-  updatedAt: string;
-  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -726,8 +912,15 @@ export interface Payment {
     | 'failed'
     | 'refunded_access_kept'
     | 'refunded_access_revoked';
+  verificationVersion?: string | null;
+  evaluatedPriceMinor?: number | null;
   reviewReason?:
     | (
+        | 'missing_reference'
+        | 'course_mismatch'
+        | 'intent_expired'
+        | 'evidence_missing'
+        | 'intent_already_used'
         | 'missing_email'
         | 'unknown_course'
         | 'sum_mismatch'
@@ -790,7 +983,7 @@ export interface CourseScreening {
   createdAt: string;
 }
 /**
- * רשומות התעניינות מהטופס הציבורי. ראיות בלבד: אין כאן משתמשים או הרשמות.
+ * Interest records from the public form. Evidence only; these are not users or enrollments.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-interest".
@@ -821,7 +1014,7 @@ export interface CourseInterestAttempt {
   createdAt: string;
 }
 /**
- * קופונים להנחה מלאה. בשלב 1 הקוד מוזן בפורטל ומקנה הרשמה בלי תשלום ב-Grow.
+ * Full scholarship coupons. Entering the code in the portal grants enrollment without Grow payment.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "coupons".
@@ -829,13 +1022,13 @@ export interface CourseInterestAttempt {
 export interface Coupon {
   id: number;
   /**
-   * מנורמל לאותיות גדולות. ייחודי לכל קורס.
+   * Normalized to uppercase. Unique within each course.
    */
   code: string;
   course: number | Course;
   maxUses: number;
   /**
-   * מתעדכן אוטומטית בזמן מימוש.
+   * Updated automatically on redemption.
    */
   uses?: number | null;
   active?: boolean | null;
@@ -869,7 +1062,7 @@ export interface CouponGuess {
   createdAt: string;
 }
 /**
- * מיילים שהפורטל שולח ללומדים. רק מייל במצב «מאושר» נשלח, ורק כשהשליחה מופעלת בשרת. כל לומד מקבל כל מייל פעם אחת לכל היותר.
+ * Emails sent by the portal to learners. Only approved templates send when server sending is enabled. Each learner receives each template at most once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-emails".
@@ -878,43 +1071,43 @@ export interface CourseEmail {
   id: number;
   course: number | Course;
   /**
-   * מזהה קבוע וייחודי בקורס, למשל day-1.
+   * Stable, unique key within the course, for example day-1.
    */
   key: string;
   title: string;
   status: 'draft' | 'approved' | 'paused';
   trigger: 'enrollment' | 'scheduled';
   /**
-   * למייל מתוזמן. מי שנרשם אחרי המועד מקבל את המייל עד סוף חלון השליחה.
+   * For scheduled emails. Learners enrolling after this time receive it until the send window closes.
    */
   sendAt?: string | null;
   /**
-   * ריק: 12 שעות אחרי מועד השליחה. במייל הרשמה, ריק: ללא הגבלה.
+   * Leave blank for 12 hours after the send time. For enrollment emails, blank means no limit.
    */
   sendUntil?: string | null;
   /**
-   * במייל הרשמה: הרשמות לפני המועד הזה לא יקבלו אותו.
+   * For enrollment emails, enrollments before this cutoff do not receive the email.
    */
   notBefore?: string | null;
   subject: string;
   /**
-   * טקסט רגיל. שורה ריקה מפרידה פסקאות. שדות: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. סימון [[...]] מסמן פרט חסר וחוסם אישור.
+   * Plain text. Separate paragraphs with a blank line. Variables: {{firstName}}, {{courseTitle}}, {{courseUrl}}, {{unsubscribeUrl}}. A [[...]] review marker indicates missing details and blocks approval.
    */
   body: string;
   ctaLabel?: string | null;
   /**
-   * למשל {{courseUrl}}.
+   * For example {{courseUrl}}.
    */
   ctaUrl?: string | null;
   /**
-   * המייל היומי מחכה להקלטת שיעור זה. השאירו ריק רק אם אינו רלוונטי – במצב זה המייל יוחזק.
+   * The daily email waits for this recording lesson. Leave blank only when not applicable; the email will be held in that case.
    */
   requiresLesson?: (number | null) | Lesson;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * רשומה אחת לכל לומד ומייל. «לא ידוע» פירושו שייתכן שהמייל נשלח (פסק זמן, ניתוק או שגיאת שרת אצל הספק). המערכת לא שולחת אותו שוב: בודקים ביומן של Brevo ומסמנים «נשלח» או «שליחה מחדש».
+ * One record per learner and template. Unknown means the email may have been sent after a timeout, disconnect or provider error. It is not resent automatically: check the Brevo sending log and mark as sent or resend.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-sends".
@@ -936,13 +1129,13 @@ export interface EmailSend {
   idempotencyKey?: string | null;
   firstAttemptedAt?: string | null;
   /**
-   * שליחה חוזרת שלא אושרה חייבת לצאת עד המועד הזה, כל עוד Brevo עוד מונע כפילות. אחרת היא חוזרת למצב «לא ידוע».
+   * An unverified resend must leave before this deadline while Brevo still prevents duplicates. Otherwise it returns to Unknown.
    */
   dedupeUntil?: string | null;
   resolvedBy?: (number | null) | User;
   resolvedAt?: string | null;
   /**
-   * מסומן מרגע שהמשלוח היה «לא ידוע», גם אם ניסיון חוזר נכשל אחר כך. שליחה מחדש אחרי חלון מניעת הכפילות דורשת אישור שלא נמסר.
+   * Set once delivery was Unknown, even if a later retry fails. Resending after the deduplication window requires verified nondelivery.
    */
   deliveryUncertain: boolean;
   resendConfirmedNotDelivered?: boolean | null;
@@ -950,7 +1143,7 @@ export interface EmailSend {
   createdAt: string;
 }
 /**
- * יומן שליחות ניסיון מתצוגת המייל. אינו חלק מיומן השליחה ללומדים.
+ * Test sends from the email preview, separate from the learner send log.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-test-sends".
@@ -961,7 +1154,7 @@ export interface EmailTestSend {
   admin?: (number | null) | User;
   recipient: string;
   /**
-   * מצב השליחה השמור במסד הנתונים. אפשר לסנן לפי הערכים השמורים בלבד.
+   * Persisted send status. Filters use stored values only.
    */
   status: 'pending' | 'sent' | 'failed' | 'unknown';
   displayStatus?: ('pending' | 'sent' | 'failed' | 'unknown' | 'unresolved') | null;
@@ -970,7 +1163,7 @@ export interface EmailTestSend {
   createdAt: string;
 }
 /**
- * כתובת ברשימה לא תקבל מייל מהמערכת (מיילי קורס ודיוור). אין ייבוא אוטומטי מ-Smoove או מ-Brevo.
+ * Suppressed addresses receive no system email, including course and marketing email. No automatic import from Smoove or Brevo.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-suppressions".
@@ -978,7 +1171,7 @@ export interface EmailTestSend {
 export interface EmailSuppression {
   id: number;
   /**
-   * מנורמלת לאותיות קטנות. חסימה לפי כתובת, לכל הקורסים.
+   * Normalized to lowercase. Suppression applies to this address across all courses.
    */
   email: string;
   reason: 'manual' | 'hard_bounce' | 'complaint' | 'invalid';
@@ -1014,6 +1207,30 @@ export interface PayloadKv {
 export interface PayloadLockedDocument {
   id: number;
   document?:
+    | ({
+        relationTo: 'course-registration-policies';
+        value: number | CourseRegistrationPolicy;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-configurations';
+        value: number | CourseWaitlistConfiguration;
+      } | null)
+    | ({
+        relationTo: 'course-cohorts';
+        value: number | CourseCohort;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-entries';
+        value: number | CourseWaitlistEntry;
+      } | null)
+    | ({
+        relationTo: 'course-waitlist-status-events';
+        value: number | CourseWaitlistStatusEvent;
+      } | null)
+    | ({
+        relationTo: 'offering-policies';
+        value: number | OfferingPolicy;
+      } | null)
     | ({
         relationTo: 'site-articles';
         value: number | SiteArticle;
@@ -1163,6 +1380,105 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registration-policies_select".
+ */
+export interface CourseRegistrationPoliciesSelect<T extends boolean = true> {
+  course?: T;
+  mode?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations_select".
+ */
+export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
+  course?: T;
+  headline?: T;
+  shortDescription?: T;
+  estimatedPriceLabel?: T;
+  confirmationMessage?: T;
+  cohortLabel?: T;
+  wordingVersion?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-cohorts_select".
+ */
+export interface CourseCohortsSelect<T extends boolean = true> {
+  course?: T;
+  key?: T;
+  label?: T;
+  startsAt?: T;
+  timeZone?: T;
+  mode?: T;
+  revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-entries_select".
+ */
+export interface CourseWaitlistEntriesSelect<T extends boolean = true> {
+  course?: T;
+  cohort?: T;
+  fullName?: T;
+  emailNormalized?: T;
+  phoneNormalized?: T;
+  status?: T;
+  firstSource?: T;
+  utmSource?: T;
+  utmMedium?: T;
+  utmCampaign?: T;
+  utmTerm?: T;
+  utmContent?: T;
+  referrerOrigin?: T;
+  requestedAt?: T;
+  notifiedAt?: T;
+  convertedAt?: T;
+  unsubscribedAt?: T;
+  statusChangedAt?: T;
+  revision?: T;
+  requestWordingVersion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-status-events_select".
+ */
+export interface CourseWaitlistStatusEventsSelect<T extends boolean = true> {
+  entry?: T;
+  fromStatus?: T;
+  toStatus?: T;
+  reason?: T;
+  actor?: T;
+  serviceActor?: T;
+  occurredAt?: T;
+  enrollment?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "offering-policies_select".
+ */
+export interface OfferingPoliciesSelect<T extends boolean = true> {
+  key?: T;
+  kind?: T;
+  snapshot?: T;
+  approvalReference?: T;
+  approvedBy?: T;
+  publishedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1411,6 +1727,49 @@ export interface CoursesSelect<T extends boolean = true> {
         buttonLabel?: T;
         imageCredit?: T;
       };
+  commerce?:
+    | T
+    | {
+        priceMinor?: T;
+        currency?: T;
+        growPageUrl?: T;
+        growPageId?: T;
+        revision?: T;
+        registrationMode?: T;
+        opensAt?: T;
+        closesAt?: T;
+        verificationPolicy?: T;
+        intentRequiredAt?: T;
+        reconciled?: T;
+      };
+  schedule?:
+    | T
+    | {
+        datesAnnounced?: T;
+        startsAt?: T;
+        endsAt?: T;
+        introEveningAt?: T;
+        introEveningCutoff?: T;
+        timeZone?: T;
+      };
+  landing?:
+    | T
+    | {
+        enabled?: T;
+        published?: T;
+        template?: T;
+        heroTitle?: T;
+        lead?: T;
+        sections?: T;
+        faqs?: T;
+        hero?: T;
+        seoTitle?: T;
+        seoDescription?: T;
+        shareImage?: T;
+        consentRevision?: T;
+        screeningPolicy?: T;
+        whatsAppUrl?: T;
+      };
   title?: T;
   slug?: T;
   description?: T;
@@ -1586,6 +1945,8 @@ export interface PaymentsSelect<T extends boolean = true> {
   user?: T;
   pageId?: T;
   outcome?: T;
+  verificationVersion?: T;
+  evaluatedPriceMinor?: T;
   reviewReason?: T;
   approveStatus?: T;
   consentStatus?: T;

@@ -120,7 +120,7 @@ try {
     [`s4-csv-${stamp}`, `s4-csv-${stamp}`, tickEmail, course.id],
   )
   const csv = await buildPayersCsv(db)
-  assert.match(csv, new RegExp(`${tickEmail.replace('.', '\\.')}".*,"לא"`))
+  assert.match(csv, new RegExp(`${tickEmail.replace('.', '\\.')}".*,"No"`))
 
   await clearSuppression(db, {email: tickEmail})
   const clearedTick = await latestMarketingOptInByEmail(db, [tickEmail])
@@ -205,7 +205,7 @@ try {
   assert.equal(restCreated.email, restEmail)
   await assert.rejects(
     restCreateSuppression(`  ${restEmail.toUpperCase()}  `, 'כפילות REST'),
-    (error: Error & {status?: number}) => error?.status === 409 && error.message === 'הכתובת כבר ברשימת החסימה.',
+    (error: Error & {status?: number}) => error?.status === 409 && error.message === 'The address is already suppressed.',
   )
 
   // A collection write must wait on the same advisory lock dispatch takes. Hold it on a second
@@ -484,7 +484,7 @@ try {
     stuckHolder.release()
   }
 
-  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is לא, complaint confirm and audit kept, post-claim suppression is skipped, collection 409 and lock wait, recovery after claim is not overwritten, deadlines rechecked after the lock, JS and SQL normalize agree.')
+  console.log('PASS email suppression: worker skips and resumes, marketing snapshot wins, CSV is No, complaint confirm and audit kept, post-claim suppression is skipped, collection 409 and lock wait, recovery after claim is not overwritten, deadlines rechecked after the lock, JS and SQL normalize agree.')
 } finally {
   await payload.destroy()
 }

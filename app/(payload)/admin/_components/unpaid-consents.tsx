@@ -13,10 +13,10 @@ export type UnpaidConsentRow = {
   course: string
   marketingOptIn: string
 }
-const title = 'הסכימו ולא שילמו'
-const notice = 'לפנייה אישית בלבד; לא לשלוח דיוור בלי הסכמה לדיוור'
-const columns = ['שם', 'אימייל', 'טלפון', 'מועד הסכמה', 'קורס', 'הסכמה לדיוור']
-const date = new Intl.DateTimeFormat('he-IL', {dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jerusalem'})
+const title = 'Consented but unpaid'
+const notice = 'For personal follow-up only. Do not send marketing email without marketing consent.'
+const columns = ['Name', 'Email', 'Phone', 'Consent date', 'Course', 'Marketing consent']
+const date = new Intl.DateTimeFormat('en-GB', {dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jerusalem'})
 
 function formatDate(value: string) {
   const parsed = new Date(value)
@@ -30,7 +30,7 @@ export function UnpaidConsentsLink() {
 
 /** Presentational only: no Payload hooks, no writes, and no action buttons. */
 export function UnpaidConsentsList({rows, error = ''}: {rows: readonly UnpaidConsentRow[]; error?: string}) {
-  return <main dir="rtl" style={{padding: '2rem', overflowX: 'auto'}}>
+  return <main dir="ltr" style={{padding: '2rem', overflowX: 'auto'}}>
     <style>{`
       .unpaid-consents-table { width: 100%; text-align: start; border-spacing: 0.75rem; }
       @media (max-width: 640px) {
@@ -46,20 +46,20 @@ export function UnpaidConsentsList({rows, error = ''}: {rows: readonly UnpaidCon
     <h1>{title}</h1>
     <p>{notice}</p>
     {/* CSV download, not an app page */}{/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-    <p><a href="/admin/api/unpaid-consents-export">ייצוא ל-CSV</a></p>
+    <p><a href="/admin/api/unpaid-consents-export">Export CSV</a></p>
     {error && <p role="alert">{error}</p>}
     <table className="unpaid-consents-table">
       <thead><tr>{columns.map(label => <th key={label} scope="col" style={{textAlign: 'start'}}>{label}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
-        <td data-label="שם">{row.name}</td>
-        <td data-label="אימייל" dir="ltr">{row.email}</td>
-        <td data-label="טלפון" dir="ltr">{row.phone}</td>
-        <td data-label="מועד הסכמה">{formatDate(row.consentDate)}</td>
-        <td data-label="קורס">{row.course}</td>
-        <td data-label="הסכמה לדיוור">{row.marketingOptIn}</td>
+        <td data-label="Name"><bdi data-admin-content="authored">{row.name}</bdi></td>
+        <td data-label="Email" dir="ltr">{row.email}</td>
+        <td data-label="Phone" dir="ltr">{row.phone}</td>
+        <td data-label="Consent date">{formatDate(row.consentDate)}</td>
+        <td data-label="Course"><bdi data-admin-content="authored">{row.course}</bdi></td>
+        <td data-label="Marketing consent">{row.marketingOptIn}</td>
       </tr>)}</tbody>
     </table>
-    {!rows.length && !error && <p>אין רשומות להצגה</p>}
+    {!rows.length && !error && <p>No records to display.</p>}
   </main>
 }
 
@@ -74,13 +74,13 @@ export function UnpaidConsentsView() {
     const controller = new AbortController()
     fetch('/admin/api/unpaid-consents', {cache: 'no-store', signal: controller.signal})
       .then(async response => {
-        if (!response.ok) throw new Error('לא ניתן לטעון את הרשימה.')
+        if (!response.ok) throw new Error('Could not load the list. Try again.')
         const data = await response.json() as {rows?: UnpaidConsentRow[]}
         return Array.isArray(data.rows) ? data.rows : []
       })
       .then(loaded => { setRows(loaded); setError('') })
       .catch(cause => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'לא ניתן לטעון את הרשימה.')
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load the list. Try again.')
       })
     return () => controller.abort()
   }, [admin])

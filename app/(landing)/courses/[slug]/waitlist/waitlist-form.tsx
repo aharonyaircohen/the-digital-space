@@ -1,0 +1,44 @@
+'use client'
+import {useEffect,useRef,useState, type FormEvent} from 'react'
+import {waitlistCopy as copy} from '../../../../../waitlist/copy'
+export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={}}: {slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
+  const [done,setDone]=useState(confirmed),[busy,setBusy]=useState(false),[error,setError]=useState(''),[invalid,setInvalid]=useState(false)
+  const heading=useRef<HTMLHeadingElement>(null), name=useRef<HTMLInputElement>(null),email=useRef<HTMLInputElement>(null)
+  useEffect(()=>{
+    if(!done)return
+    heading.current?.focus({preventScroll:true})
+    heading.current?.closest('.waitlist-card')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+  },[done])
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form=event.currentTarget
+    setError('');setInvalid(false);setBusy(true)
+    try {
+      const response=await fetch(form.action,{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(form) as unknown as Record<string,string>)})
+      if (response.ok) {setDone(true);return}
+      const invalid=response.status===422
+      setInvalid(invalid)
+      setError(invalid?copy.invalid:response.status===429?copy.rate:response.status===409?copy.closed:copy.retry)
+      if (invalid) (name.current?.value.trim()?email.current:name.current)?.focus()
+    } catch {setError(copy.retry)} finally {setBusy(false)}
+  }
+  if (done) return <section role="status" aria-live="polite"><h2 ref={heading} tabIndex={-1}>{confirmation}</h2></section>
+  return <form className="waitlist-form" action={'/courses/'+encodeURIComponent(slug)+'/waitlist/submit'} method="post" onSubmit={send} aria-busy={busy}>
+    <input type="hidden" name="source" value={attribution.source||'course_page'}/>
+    {Object.entries(attribution).filter(([key])=>key!=='source').map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
+    {cohortKey?<input type="hidden" name="cohortKey" value={cohortKey}/>:null}
+    <p id="waitlist-hint">{copy.hint}</p>
+    {error?<p id="waitlist-error" role="alert">{error}</p>:null}
+    <label htmlFor="waitlist-name">{copy.name}</label>
+    <input ref={name} id="waitlist-name" name="fullName" autoComplete="name" required maxLength={120} aria-invalid={invalid} aria-describedby={invalid?'waitlist-error':undefined}/>
+    <label htmlFor="waitlist-email">{copy.email}</label>
+    <input ref={email} id="waitlist-email" type="email" name="email" autoComplete="email" inputMode="email" dir="ltr" maxLength={254} aria-invalid={invalid} aria-describedby={'waitlist-hint'+(invalid?' waitlist-error':'')}/>
+    <label htmlFor="waitlist-phone">{copy.phone}</label>
+      <input id="waitlist-phone" type="tel" name="phone" autoComplete="tel" inputMode="tel" dir="ltr" placeholder="050-0000000" maxLength={40} aria-describedby="waitlist-hint"/>
+    <div hidden aria-hidden="true"><label>Website<input name="honeypot" tabIndex={-1} autoComplete="off"/></label></div>
+    <p>{copy.purpose}</p>
+    <button type="submit" disabled={busy}>{copy.cta}</button>
+    <span role="status" aria-live="polite">{busy?'…':''}</span>
+  </form>
+}

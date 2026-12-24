@@ -1,4 +1,7 @@
+import * as adminReconciliation from './20261222_120000_admin_reconciliation'
+import * as courseWaitlist from './20261221_150000_course_waitlist'
 import * as socialMetadata from './20261221_120000_article_social_image';
+import * as courseOfferings from './20261220_120000_course_offerings'
 import * as cmsLifecycle from './20261218_160000_cms_lifecycle'
 import * as articleBytes from './20261218_120000_article_bytes'
 import * as migration_20261216_120553_articles from './20261216_120553_articles';
@@ -210,4 +213,7 @@ export const migrations = [
   {up: articleBytes.up, down: articleBytes.down, name: '20261218_120000_article_bytes'},
   {up: cmsLifecycle.up, down: cmsLifecycle.down, name: '20261218_160000_cms_lifecycle'},
   {up:socialMetadata.up,down:socialMetadata.down,name:'20261221_120000_article_social_image'},
+  {up: courseOfferings.up, down: courseOfferings.down, name: '20261220_120000_course_offerings'},
+  {up:courseWaitlist.up,down:courseWaitlist.down,name:'20261221_150000_course_waitlist'},
+  {up:adminReconciliation.up,down:adminReconciliation.down,name:'20261222_120000_admin_reconciliation'},
 ];

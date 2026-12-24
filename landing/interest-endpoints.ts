@@ -3,14 +3,14 @@ import type {Pool} from '../database/transaction.ts'
 import {encodeStudentCsv} from '../students/csv.ts'
 
 export const COURSE_INTEREST_COLUMNS = [
-  'מועד',
-  'שם',
-  'אימייל',
-  'טלפון',
-  'מזהה קורס',
-  'הסכמה לדיוור',
-  'גרסת ניסוח',
-  'מקור',
+  'Submitted at',
+  'Name',
+  'Email',
+  'Phone',
+  'Course ID',
+  'Marketing consent',
+  'Wording version',
+  'Source',
 ] as const
 
 export type CourseInterestRow = {
@@ -63,7 +63,7 @@ export async function listCourseInterest(pool: Pick<Pool, 'query'>): Promise<Cou
       phone: row.phone ?? '',
       slug: row.slug ?? '',
       marketingOptIn,
-      marketingOptInLabel: marketingOptIn ? 'כן' : 'לא',
+      marketingOptInLabel: marketingOptIn ? 'Yes' : 'No',
       marketingWordingVersion: row.marketing_wording_version ?? '',
       source: row.source ?? '',
     }
@@ -85,7 +85,7 @@ export async function buildCourseInterestCsv(pool: Pick<Pool, 'query'>): Promise
 }
 
 export function requireCourseInterestAdmin(req: Pick<PayloadRequest, 'user'>) {
-  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('אין הרשאה לפעולה זו.', 403, null, true)
+  if (req.user?.role !== 'admin' || req.user.disabled) throw new APIError('You do not have permission to perform this action.', 403, null, true)
 }
 
 const privateHeaders = {'Cache-Control': 'no-store'}

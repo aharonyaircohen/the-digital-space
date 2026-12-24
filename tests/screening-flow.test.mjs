@@ -39,9 +39,10 @@ function replaceSpecifier(source, specifier, url) {
 
 async function loadTs(path, replacements) {
   const ts = await import('typescript')
-  let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
-    source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
-  for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
+  let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+  source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
+    source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
+    for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
     fileName: path,
     compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
@@ -271,8 +272,9 @@ import React from '${reactUrl}'
 export const ${name} = () => React.createElement('div', {'data-stub': '${name}'})
 `)
   const load = async (path, replacements) => {
-    let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+    let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
+    source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
     const js = ts.transpileModule(source, {
       fileName: path,

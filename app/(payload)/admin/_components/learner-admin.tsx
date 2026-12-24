@@ -29,13 +29,13 @@ export function CreateLearner() {
       setBusy(false)
     }
   }
-  if (!open) return <button type="button" onClick={() => setOpen(true)}>יצירת לומד לכניסה עם Google</button>
-  return <form dir="rtl" onSubmit={create}>
-    <label>שם <input name="name" required maxLength={120} /></label>{' '}
-    <label>אימייל <input name="email" type="email" required maxLength={254} dir="ltr" /></label>{' '}
-    <button type="submit" disabled={busy}>יצירת לומד</button>{' '}
-    <button type="button" disabled={busy} onClick={() => { setOpen(false); setError(false) }}>ביטול</button>
-    {error && <p role="alert">הלומד לא נוצר. יש לוודא שהאימייל תקין ופנוי.</p>}
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>Create learner for Google sign-in</button>
+  return <form dir="ltr" onSubmit={create}>
+    <label>Name <input name="name" required maxLength={120} /></label>{' '}
+    <label>Email <input name="email" type="email" required maxLength={254} dir="ltr" /></label>{' '}
+    <button type="submit" disabled={busy}>Create learner</button>{' '}
+    <button type="button" disabled={busy} onClick={() => { setOpen(false); setError(false) }}>Cancel</button>
+    {error && <p role="alert">Could not create the learner. Check that the email address is valid and available.</p>}
   </form>
 }
 
@@ -65,7 +65,7 @@ function BindingControls({endpoint}: {endpoint: string}) {
   }, [endpoint])
 
   async function unbind() {
-    if (!window.confirm('לנתק את חשבון Google ולסיים את ההתחברויות הפעילות שלו?')) return
+    if (!window.confirm('Disconnect Google and end its active sessions?')) return
     setBusy(true)
     setError(false)
     try {
@@ -79,11 +79,11 @@ function BindingControls({endpoint}: {endpoint: string}) {
     }
   }
 
-  return <div dir="rtl">
+  return <div dir="ltr">
     {binding && <span>{binding.bound
-      ? 'Google מקושר · ' + (binding.boundAt ? new Date(binding.boundAt).toLocaleString('he-IL') : 'מועד הקישור לא ידוע')
-      : 'Google לא מקושר'}</span>}{' '}
-    {binding?.bound && <button type="button" disabled={busy} onClick={unbind}>ניתוק Google</button>}
-    {error && <p role="alert">לא ניתן לעדכן את קישור Google כרגע.</p>}
+      ? 'Google linked · ' + (binding.boundAt ? new Date(binding.boundAt).toLocaleString('en-GB') : 'Link date unknown')
+      : 'Google not linked'}</span>}{' '}
+    {binding?.bound && <button type="button" disabled={busy} onClick={unbind}>Disconnect Google</button>}
+    {error && <p role="alert">Could not update the Google connection. Try again.</p>}
   </div>
 }

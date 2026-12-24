@@ -1,3 +1,4 @@
+import {legacyOfferingFixture} from './legacy-offering-fixture.ts'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
@@ -48,7 +49,9 @@ else {
 assert(admin, 'real built-in first user admin had JWT')
 const adminPage = await fetch(root + '/admin', {headers: {cookie: 'payload-token=' + admin}})
 assert.equal(adminPage.status, 200, 'real Payload admin dashboard returned 200')
-assert.match(await adminPage.text(), /לוח מחוונים/)
+const adminHtml = await adminPage.text()
+assert.match(adminHtml, /<html\b(?=[^>]*\blang="en")(?=[^>]*\bdir="ltr")[^>]*>/i, 'admin html lang="en" dir="LTR"')
+assert.match(adminHtml, /Dashboard/, 'English admin dashboard')
 const make = (path, json, token = admin) => read(path, {method: 'POST', json, token}, 201)
 // Exercise the migration on empty owned CMS tables before populating content.
 execFileSync('npm', ['exec', '--', 'payload', 'run', 'tests/site-foundation-db.ts'], {stdio: 'inherit', timeout: 45000})
@@ -75,7 +78,7 @@ const publish = (id, expected = 200) => read('/api/courses/' + id, {
   method: 'PATCH', token: admin, json: {state: 'published'}
 }, expected)
 const emptyPublish = await publish(course.id, 400)
-assert.match(JSON.stringify(emptyPublish.errors), /לפחות שיעור מפורסם אחד/)
+assert.match(JSON.stringify(emptyPublish.errors), /at least one published lesson with valid content/)
 assert.equal((await read('/api/courses/' + course.id, {token: admin}, 200)).state, 'draft')
 await make('/api/enrollments', {course: course.id, user: learnerUser.id})
 assert([401, 403, 404].includes((await query('/api/courses/' + course.id, {token: learner})).status))
@@ -209,7 +212,7 @@ assert.equal(prior.status,404)
 const currentPath = new URL(another.url).pathname
 if (process.env.GROW_ENABLED === 'true') {
   const processed = await read(currentPath,{method:'POST',json:growFixture},200)
-  assert.equal(processed.status,'processed')
+  assert.equal(processed.status,'needs_review','new courses require correlated intents even with authenticated callbacks')
   assert.equal((await read(currentPath,{method:'POST',json:growFixture},200)).status,'duplicate')
   await read('/api/payments',{token:learner},403)
 } else {
@@ -337,7 +340,7 @@ assert.equal(missingSafety.status, 303)
 assert.match(missingSafety.headers.get('location') ?? '', /error=/)
 
 const payUrl = 'https://example.invalid/pay-' + suffix
-const landingCourse = (await make('/api/courses', {title:'מסע בנשימה', slug:'masa-banishima', growPageUrl:payUrl})).doc
+const landingCourse = await legacyOfferingFixture({title:'Synthetic legacy landing',slug:'masa-banishima',growPageUrl:payUrl})
 const acceptedConsent = await postConsent({
   safety:'on', firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid', phone:'050-0000001',
 })
@@ -370,8 +373,8 @@ const exportCsv = await query('/admin/api/payments-export', {token:admin})
 assert.equal(exportCsv.status, 200)
 assert.match(exportCsv.headers.get('content-type') ?? '', /text\/csv/)
 const exportText = await exportCsv.text()
-assert.match(exportText, /אימייל/)
-assert.match(exportText, /הסכמה לדיוור/)
+assert.match(exportText, /"Email"/)
+assert.match(exportText, /"Marketing consent"/)
 console.log('PASS public landing, consent record and payments CSV export.')
 
 const welcomePage = await query('/courses/masa-banishima/welcome')
@@ -491,9 +494,9 @@ const csvAfter = await query('/admin/api/payments-export', {token:admin})
 assert.equal(csvAfter.status, 200)
 const csvBody = await csvAfter.text()
 assert.match(csvBody, new RegExp(couponEmail.replace('.', '\\.')))
-assert.match(csvBody, /קופון/)
-assert.match(csvBody, /הסכמה/)
-assert.match(csvBody, /כן/)
+assert.match(csvBody, /"Coupon"/)
+assert.match(csvBody, /"Consent"/)
+assert.match(csvBody, /"Yes(?:,|")/)
 assert.doesNotMatch(csvBody, new RegExp(couponCode, 'i'))
 console.log('PASS full-discount coupon enrollment, welcome page and CSV export.')
 

@@ -49,7 +49,8 @@ function replaceSpecifier(source, specifier, url) {
 
 async function loadTs(path, replacements) {
   const ts = await import('typescript')
-  let source = read(path).replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+  let source = read(path).replace(/^import .*GenericScreening.*$/mg, 'const GenericScreening = () => {throw Error("unexpected migrated screening")}; const GenericScreeningStop = GenericScreening').replace(/^import .*genericScreeningPost.*$/mg, 'const genericScreeningPost = () => {throw Error("unexpected migrated screening")}').replace(/^import .*GenericConsent.*$/mg, 'const GenericConsent = () => {throw Error("unexpected migrated consent")}').replace(/^import .*genericConsentPost.*$/mg, 'const genericConsentPost = () => {throw Error("unexpected migrated checkout")}').replace(/^import \{legacyOffering\} from .*$/mg, 'const legacyOffering = async () => null').replace(/^import \{legacyCheckoutIsActive\} from .*$/m, 'const legacyCheckoutIsActive = async () => true')
+  source = source.replace(/(['"])(\.\.\/offering\/[^'"]+)\1/g, (_,q,p) => `'${new URL(p, new URL(path, import.meta.url)).href}'`)
   for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
     fileName: path,
@@ -465,6 +466,7 @@ function couponPool() {
         inserts.push({sql, params})
         return {rows: []}
       }
+      if (sql.includes('FROM course_registration_policies')) return {rows: []}
       if (sql.includes('FROM courses WHERE slug')) return {rows: [{id: 7}]}
       if (sql.includes('FROM coupons')) {
         return {rows: [{id: 3, course_id: 7, code: 'FULL-1', max_uses: 5, uses: 0, active: true, expires_at: null}]}
@@ -506,8 +508,6 @@ async function loadGrow() {
 export function consentInputFromPaymentData() {}
 export function getPaymentConsentBatcher() {}
 `)],
-    ['../landing/screening-config', new URL('../landing/screening-config.ts', import.meta.url).href],
-    ['../landing/screening', new URL('../landing/screening.ts', import.meta.url).href],
   ])
 }
 
@@ -532,47 +532,14 @@ function growArgs({user = null, id, data = {}, findByID} = {}) {
   }
 }
 
-test('growPageUrl read hides only masa-banishima from non-admins when screening is on', async (t) => {
+test('Grow URL reads are admin-only for every course regardless of screening switch', async () => {
   const grow = await loadGrow()
-  const field = grow.growCourseFields.find((entry) => entry.name === 'growPageUrl')
+  const field = grow.growCourseFields.find(entry => entry.name === 'growPageUrl')
   assert.equal(field.access.read, grow.growPageUrlRead)
-
-  setEnv(t, {SCREENING_ENABLED: undefined})
-  let harness = growArgs({id: 9, data: {growPageUrl: 'https://example.invalid/pay'}})
-  assert.equal(await grow.growPageUrlRead(harness.args), true)
-  assert.equal(harness.calls(), 0, 'off returns true without DB')
-
-  setEnv(t, {SCREENING_ENABLED: 'true'})
-  harness = growArgs({user: {role: 'admin'}, id: 9, data: {slug: 'masa-banishima'}})
-  assert.equal(await grow.growPageUrlRead(harness.args), true)
-  assert.equal(harness.calls(), 0)
-
-  harness = growArgs({id: 9, data: {slug: 'masa-banishima'}})
-  assert.equal(await grow.growPageUrlRead(harness.args), false)
-  assert.equal(harness.calls(), 0)
-
-  harness = growArgs({id: 9, data: {slug: 'other-course'}})
-  assert.equal(await grow.growPageUrlRead(harness.args), true)
-  assert.equal(harness.calls(), 0)
-})
-
-test('selected growPageUrl projection resolves slug by id or fails closed', async (t) => {
-  const grow = await loadGrow()
-  setEnv(t, {SCREENING_ENABLED: 'true'})
-
-  let harness = growArgs({id: 9, data: {growPageUrl: 'https://example.invalid/pay'}, findByID: async () => ({slug: 'masa-banishima'})})
-  assert.equal(await grow.growPageUrlRead(harness.args), false)
-  assert.equal(harness.calls(), 1)
-
-  harness = growArgs({id: 9, data: {growPageUrl: 'https://example.invalid/pay'}, findByID: async () => ({slug: 'other-course'})})
-  assert.equal(await grow.growPageUrlRead(harness.args), true)
-
-  harness = growArgs({data: {growPageUrl: 'https://example.invalid/pay'}})
-  assert.equal(await grow.growPageUrlRead(harness.args), false)
-  assert.equal(harness.calls(), 0)
-
-  for (const findByID of [async () => null, async () => ({slug: ''}), async () => { throw new Error('synthetic DB error') }]) {
-    harness = growArgs({id: 9, data: {growPageUrl: 'https://example.invalid/pay'}, findByID})
-    assert.equal(await grow.growPageUrlRead(harness.args), false)
+  for (const slug of ['masa-banishima','other-course']) {
+    assert.equal(await grow.growPageUrlRead(growArgs({id:9,data:{slug}}).args),false)
+    assert.equal(await grow.growPageUrlRead(growArgs({id:9,data:{slug},user:{role:'learner'}}).args),false)
+    assert.equal(await grow.growPageUrlRead(growArgs({id:9,data:{slug},user:{role:'admin'}}).args),true)
+    assert.equal(await grow.growPageUrlRead(growArgs({id:9,data:{slug},user:{role:'admin',disabled:true}}).args),false)
   }
 })

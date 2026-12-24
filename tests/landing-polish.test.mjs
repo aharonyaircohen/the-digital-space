@@ -44,8 +44,8 @@ test('hero has one solid primary save-spot and one ghost details CTA', () => {
   )
   // The two screening branches render one primary CTA each; rendered counts
   // remain covered by the registration and screening flow tests.
-  assert.equal((hero.match(/className="button primary\b/g) ?? []).length, 2, 'Each exclusive screening branch keeps one primary button')
-  assert.equal((hero.match(/className="button secondary\b/g) ?? []).length, 1, 'Hero should have exactly one secondary button')
+  assert.equal((hero.match(/className="button primary\b/g) ?? []).length, 3, 'Open screening/consent and interest each retain their primary action')
+  assert.equal((hero.match(/className="button secondary\b/g) ?? []).length, 2, 'Interest and non-interest branches each retain the details action')
   assert.ok(hero.includes('לפרטי האתגר'), 'Details CTA label should stay unchanged')
   assert.ok(hero.includes('שמרו לי מקום'), 'Save-spot CTA label should stay unchanged')
 })

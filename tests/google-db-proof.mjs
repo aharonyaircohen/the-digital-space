@@ -29,7 +29,7 @@ let runtimeEnv
 const run = (args, settings = runtimeEnv) => execFileSync('npm', args, {stdio: 'inherit', env: settings, timeout: 45_000})
 run(['run', 'migrate'], env)
 run(['run', 'create-admin'], {...env, ADMIN_EMAIL: 'admin@proof.invalid', ADMIN_PASSWORD: process.env.PROOF_ADMIN_PASSWORD})
-runtimeEnv = await restrictedProofEnvironment(env)
+runtimeEnv = {...await restrictedProofEnvironment(env),PROOF_OWNER_DATABASE_URL:env.DATABASE_URL}
 run(['exec', '--', 'payload', 'run', 'tests/google-registration-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/google-learner-db.ts'])
 run(['exec', '--', 'payload', 'run', 'tests/test-login-db.ts'])

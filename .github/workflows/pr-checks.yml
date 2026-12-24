@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 12
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+      EMAIL_SENDING_ENABLED: 'false'
     steps:
       - name: Check out the PR merge candidate without persisting credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -51,6 +52,12 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
           TMPDIR: ${{ runner.temp }}/cms-phase1-proof/job
         run: timeout 180 bash tests/run-cms-lifecycle.sh
+      - name: Verify offering Phase 4 with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: ${{ runner.temp }}/cms-phase4-proof/job
+          EMAIL_SENDING_ENABLED: 'false'
+        run: timeout 120 bash tests/run-cms-offering-phase4.sh
       - name: Verify repeated staging startup with disposable PostgreSQL
         env:
           PG_BIN: /usr/lib/postgresql/16/bin
@@ -108,3 +115,27 @@ jobs:
           PUBLIC_SOCIAL_BROWSER_MODULE: ${{ runner.temp }}/social-browser/node_modules/playwright/index.mjs
           PWA_PLAYWRIGHT_CLI: ${{ runner.temp }}/social-browser/node_modules/playwright/cli.js
         run: timeout 720 bash tests/run-public-social.sh
+
+  course-waitlist:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PG_BIN: /usr/lib/postgresql/16/bin
+      NEXT_TELEMETRY_DISABLED: '1'
+      EMAIL_SENDING_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Install isolated waitlist browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/waitlist-browser" --no-save --no-audit --no-fund playwright@1.65.1
+          node "$RUNNER_TEMP/waitlist-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Verify real PostgreSQL, API and RTL browser matrix
+        env:
+          WAITLIST_QA_PACKAGE: ${{ runner.temp }}/waitlist-browser/package.json
+        run: timeout 600 bash tests/run-waitlist.sh

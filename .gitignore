@@ -11,3 +11,9 @@ tsconfig.tsbuildinfo
 # Approved immutable article assets are bundled for the insert-only CMS seed.
 !content/articles/**/media/
 !content/articles/**/media/**
+
+# Isolated concurrent waitlist browser proof output.
+.next-proof-waitlist-*/
+
+# Isolated Admin reconciliation browser proof output.
+.next-proof-admin-reconcile*/

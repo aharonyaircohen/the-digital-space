@@ -3,7 +3,7 @@ import test from 'node:test'
 import {mkdtemp, mkdir, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {publicRoutePolicies, routePolicyFor, allVisibleDocuments, enumeratePublicURLs, enumeratePublicInterestCourses} from '../site/public-route-policy.ts'
+import {publicRoutePolicies, routePolicyFor, allVisibleDocuments, enumeratePublicURLs, enumeratePublicInterestCourses, enumeratePublicOfferings} from '../site/public-route-policy.ts'
 import {discoverRoutes, assertRouteCoverage, normalizedRoute, assertSocial, assertExcludedResponse, assertImageBytes} from './public-social-metadata.integration.mjs'
 
 test('filesystem discovery and exact registry are exhaustive in both directions', async () => {
@@ -18,6 +18,10 @@ test('groups, static precedence and narrow exclusions', () => {
   assert.equal(routePolicyFor('/learn/new-public').template, '/learn/[courseId]')
   assert.equal(routePolicyFor('/future-legal').kind, 'public')
   assert.equal(routePolicyFor('/courses/future/interest').kind, 'public')
+  assert.equal(routePolicyFor('/courses/synthetic/waitlist').noindex, true)
+  assert.equal(routePolicyFor('/courses/synthetic/waitlist').kind, 'disabled')
+  assert.equal(routePolicyFor('/courses/synthetic/waitlist/submit').kind, 'non-html')
+  assert.equal(routePolicyFor('/courses/future/welcome').kind, 'public')
   assert.throws(() => assertExcludedResponse({kind: 'protected', template: '/learn'}, 200, 'text/html'), /protected/)
   assert.throws(() => assertExcludedResponse({kind: 'non-html', template: '/healthz'}, 200, 'text/html'), /unexpected HTML/)
 })
@@ -90,4 +94,21 @@ test('valid fallback cannot replace a configured article hero or its public desc
 test('staging assertions share the app image policy for approved CDN paths and queries',()=>{
  for(const image of ['https://images.unsplash.com/photo-1?auto=format&w=1200','https://images.pexels.com/photos/17/photo.jpeg?auto=compress'])assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin)
  for(const image of ['https://evil.test/image.jpg','/admin/api/media/file/private.jpg'])assert.throws(()=>assertSocial(html({...fields,'og:image':image,'twitter:image':image}),{path:'/legal'},origin))
+})
+
+
+test('offering marketing enumerates every newly added generic stage without widening legacy interest', async () => {
+  const offerings = await enumeratePublicOfferings({query: async (_sql, [after]) => ({rows: after ? [] : [{
+    id: 1, title: 'Synthetic offering', slug: 'fixture-screening', interest_form_open: false,
+    commerce_reconciled: true, commerce_registration_mode: 'open', commerce_price_minor: 52000,
+    commerce_currency: 'ILS', commerce_grow_page_id: 'fixture', commerce_grow_page_url: 'https://pay.grow.link/synthetic',
+    landing_enabled: true, landing_published: true, landing_consent_revision: 'approved', landing_screening_policy: 'screening',
+    landing_lead: 'Synthetic public description',
+  }]})})
+  const urls = await enumeratePublicURLs({find: async () => ({docs: [], hasNextPage: false})}, offerings)
+  for (const suffix of ['', '/consent', '/welcome', '/screening', '/screening/stop']) {
+    assert.ok(urls.some(url => url.path === '/courses/fixture-screening' + suffix), suffix)
+  }
+  assert.ok(!urls.some(url => url.path === '/courses/fixture-screening/interest'))
+  assert.equal(urls.find(url => url.path === '/courses/fixture-screening/consent').destination, '/courses/fixture-screening/screening')
 })

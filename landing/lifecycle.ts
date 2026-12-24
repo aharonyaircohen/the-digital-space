@@ -1,14 +1,19 @@
 import {getPayload} from 'payload'
 import config from '@payload-config'
-import {landingSlug} from './site'
-
-/** Fresh archive/pause guard, independent of learner release. Missing legacy
- * configuration retains the existing marketing/form behavior; the consent
- * service separately requires a real configured course and server-owned URL. */
+import {landingSlug,isRegistrationOpen} from './site'
+import {readOffering,offeringOptions} from '../offering/store'
+import {resolveCourseOffering} from '../offering/domain'
+/** Explicit reconciliation selects commerce. Unmigrated legacy behavior is retained. */
+export async function legacyOffering() {
+ const payload=await getPayload({config}),course=await readOffering(payload.db.pool,landingSlug)
+ return course?.commerce?.reconciled?resolveCourseOffering(course,new Date(),offeringOptions()):null
+}
+export async function legacyRegistrationOpen() {
+ const offering=await legacyOffering()
+ return offering?offering.state==='open':isRegistrationOpen()
+}
 export async function legacyCheckoutIsActive() {
-  const payload = await getPayload({config})
-  const result = await payload.find({collection: 'courses', overrideAccess: true, depth: 0, limit: 1,
-    where: {slug: {equals: landingSlug}}, select: {archivedAt: true, registrationPaused: true}})
-  const course = result.docs[0]
-  return !course || (!course.archivedAt && course.registrationPaused !== true)
+ const payload=await getPayload({config}),course=await readOffering(payload.db.pool,landingSlug)
+ if(course?.commerce?.reconciled)return resolveCourseOffering(course,new Date(),offeringOptions()).state==='open'
+ return !course||(!course.archivedAt&&course.registrationPaused!==true)
 }

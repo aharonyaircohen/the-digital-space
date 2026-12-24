@@ -1,3 +1,5 @@
+import {POST as genericScreeningPost} from '../../../[slug]/screening/submit/route'
+import {legacyOffering} from '../../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
 import {NextResponse} from 'next/server'
 import {readWebhookBody} from '../../../../../../integrations/webhook-body'
@@ -55,6 +57,7 @@ async function boundedFormData(request: Request, body: Buffer): Promise<FormData
 }
 
 export async function POST(request: Request) {
+  if(await legacyOffering()) return genericScreeningPost(request,{params:Promise.resolve({slug:'masa-banishima'})})
   const env = process.env
 
   // Registration being closed keeps priority and must not read the body.

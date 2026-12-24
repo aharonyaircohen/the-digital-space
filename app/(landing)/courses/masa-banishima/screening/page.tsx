@@ -1,4 +1,6 @@
 import {metadataForContent} from '../../../../../site/seo'
+import GenericScreening from '../../[slug]/screening/page'
+import {legacyOffering} from '../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../landing/lifecycle'
 import type {Metadata} from 'next'
 import {redirect} from 'next/navigation'
@@ -25,6 +27,7 @@ function errorMessageFor(error: string | undefined) {
 }
 
 export default async function ScreeningPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
+  if(await legacyOffering()) return GenericScreening({params:Promise.resolve({slug:'masa-banishima'})})
   const {error} = await searchParams
 
   // Registration being closed keeps priority over the screening switch.

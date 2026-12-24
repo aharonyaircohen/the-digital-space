@@ -1,0 +1,88 @@
+# Course waitlist
+
+Writer: Codex Executing Engineer fallback after two provider-limit failures. Independent review is owned by the coordinator; this document is not a review verdict.
+
+This additive subsystem is opt-in per course. Existing offerings, legacy interest evidence and general site/water signup keep their existing behavior. No historical interest is imported. Turning the feature off closes migrated registration without falling back to legacy writes. New tables retain evidence; migration down intentionally refuses destructive rollback. No mail transport, cron, queue, enrollment creation or automatic status changes are part of the waitlist.
+
+## Activation and reporting
+
+Default is disabled. Required server-only configuration:
+
+- `WAITLIST_ENABLED=true`
+- `APP_ENV=staging` with `WAITLIST_ORIGIN=https://course-hub-private-preview.onrender.com`; local disposable QA also permits `APP_ENV=local` with an exact IPv4 loopback HTTP origin and port.
+- `EMAIL_SENDING_ENABLED=false`
+- `WAITLIST_RATE_SECRET`: at least 32 characters, managed as a secret. Rotation resets contact/IP token matching for future buckets.
+- `WAITLIST_EXCLUDED_EMAILS`: comma-separated **exact normalized mailboxes**. A masked identity is rejected. The actual identity was not supplied to this task and must be configured by its owner. No guessed Gmail pattern is used.
+- Optional `WAITLIST_EXCLUDED_ENTRY_IDS`: comma-separated positive IDs for explicitly identified phone-only fixtures; `WAITLIST_EXCLUDED_PHONES`: verified linked E.164 phones. Neither is inferred from anonymous submissions. A trusted Admin must configure verified links.
+- `WAITLIST_TRUST_RENDER_PROXY=true` only when the hosting proxy owns the rightmost forwarded address and strips untrusted suffixes. Without that explicit configuration, Production activation is disabled; only non-Production fixtures retain a bounded unknown-address bucket. Client headers are never trusted in local mode.
+- Optional `WAITLIST_GLOBAL_LIMIT` positive integer, default 1000 per 15-minute bucket. IP limit is fixed at 5/15 minutes. Limits use keyed tokens, not raw contacts or addresses; no physical cleanup is scheduled.
+
+Reporting and CSV refuse to run without valid exact exclusions. Native list access applies the same exclusions before pagination/counting; no include-test override exists. Distinct records are not a promise of unique-human counts: shared family phones deduplicate, while disconnected email-only/phone-only requests may be separate records. The course panel displays active interest (waiting + notified), eligible total, converted and unsubscribed separately. Dates in its workflow use Asia/Jerusalem; native fields are UTC storage.
+
+## Admin workflow
+
+The existing course editor embeds **Course waitlist**, using Payload native styles. Save its configuration first, then explicitly confirm a mode change. The workflow edits headline, description, estimated-price label, confirmation, cohort presentation and wording version without changing transactional price. Opening requires existing offering readiness and published consent/screening evidence. Checkout still uses the established offering resolver and screening/consent path. Scheduled commerce stays closed until its valid window.
+
+Native lists/details are read-only and filterable. The course panel provides course/cohort/status filters, pagination, CSV links and revision-checked status actions. Exports default to waiting/notified; `status=all` explicitly exports all eligible statuses. Maximum 10,000 rows and 10 MiB, with query timeout and no silent truncation. Export does not change lead status. All text passes through the shared formula-safe CSV encoder.
+
+Status actions require explicit verified evidence: notification already approved and performed externally, verified request to unsubscribe/renew, or a verified existing active same-course enrollment ID. They never send notifications or create enrollments. Conversion is terminal even after suppression. Repeating current status does not add events. The first historical transition timestamps survive subsequent cycles.
+
+`/admin/api/waitlist/` endpoints independently authenticate enabled Admins. POST commands require canonical Origin and same-origin Fetch Metadata plus verified Payload session cookies. Native REST/GraphQL access and Local API reads enforce collection access. Native writes are denied even with Local API access overrides; SQL commands own writes, contact locks and immutable audit. Unmigrated commerce editors remain unchanged; migrated commerce mode/legacy-interest changes are guarded by the database facade.
+
+## Learner routes
+
+`/courses/[slug]/waitlist?cohort=<stable-key>` displays allowlisted public course/configuration data only. It is dynamic and noindex/nofollow. POST `/submit` supports JSON confirmation or progressive HTML 303 with no contact values in URLs. Validation, transient failure and rate feedback preserve values in browser memory. Confirmation is deliberately generic and is not proof of a stored record. Duplicate contacts, cross-contact collision and honeypots expose no row identity. The old course `/interest` GET safely redirects opted-in courses; its POST rejects them instead of writing parallel legacy evidence.
+
+## Staging demo seed
+
+Do not run automatically. `payload run staging/waitlist-demo.ts` requires all activation guards plus:
+
+- feature branch `feat/course-waitlist*`, exact private staging origin, approved Render internal DB shape;
+- `WAITLIST_SEED_DATABASE` equal to the verified staging database name;
+- `WAITLIST_SEED_ADMIN_ID` of an enabled Admin, excluding protected user 4;
+- `WAITLIST_SEED_MANIFEST` in a dedicated `/tmp/` job directory.
+
+It creates only namespaced issue-31 synthetic course fixtures, configuration and optional undated cohort, no people or contacts. The draft learner courses have explicitly published marketing landing pages. Hebrew demo content and price estimates follow the authorized architecture brief (520 and 147-247 shekels). Existing protected courses are not looked up by title or edited. Reruns verify manifest ownership and exact revisions, then do nothing. Unknown slug ownership or an interrupted/changed manifest stops for review instead of adopting or overwriting data. The seed was not run against live staging in this task.
+
+## Verification
+
+- `node --test tests/waitlist.test.mjs`: normalization, config guard, CSV, input and access boundaries.
+- With a **new disposable local database** on 127.0.0.1:55439 named `waitlist`, activate using synthetic exclusions, then `payload run tests/waitlist-postgres.ts`: actual concurrency, contacts, SQL constraints, native Local API access, reporting fixtures, closure races, HTTP boundary, limiter outage/concurrency and zero-send checks. The test intentionally retains its owned fixtures for browser proof. It must not be pointed at existing data.
+- `payload run tests/waitlist-bootstrap.ts`: local schema push/restart parity. The versioned migration uses the same SQL source; all named constraints/indexes are represented in the local schema adapter.
+- `ops/qa/waitlist.cjs`: versioned runner pending independent QA installation review. It requires the synthetic fixture manifest, owned disposable DB and local server, captures both courses at 390/1280 in light/dark, and exercises error/confirmation/phone/duplicate, API access, export, CSRF, native Admin and mode closure. It uses `/srv/ops/qa` browser tooling, blocks external network requests, and verifies unchanged mail/queue/user/enrollment counts. It resets only rate counters in its explicitly required owned disposable DB; never use on staging.
+
+No production, main, push, PR, merge, deployment, external messages or live demo configuration are authorized by this implementation. Independent PM/security review and exact secret identity configuration remain coordinator rollout gates.
+
+UX polish: phone is always visible; name and at least one contact remain required. Confirmation focuses its heading without browser scrolling and scrolls the card below the sticky header, respecting reduced motion. The progressive 303 targets the same card fragment without JavaScript. The Hebrew RTL course panel uses scoped Payload theme variables; filter labels are stacked above their controls. The QA runner verifies both submission paths, visible phone and native Admin layout at 390/1280.
+
+## Focused production preparation (tasks#44)
+
+Production activation uses `APP_ENV=production` and the exact canonical
+`https://gameofcreation.tech` for both `WAITLIST_ORIGIN` and `SERVER_URL`. If
+`NEXT_PUBLIC_SERVER_URL` is set, it must match exactly. Aliases, paths, trailing
+slashes, ports, credentials and mismatched environment labels fail closed.
+Existing explicit activation, reporting exclusions and rate-secret requirements
+remain mandatory. Both email switches and conversion stay off; unset independent
+flags retain their existing disabled defaults. Paid provider redirects remain
+hard-disabled by `correlationReady=false`. Conversion code is excluded.
+
+Before a future authorized activation, verify that Production runs behind Render,
+that Render appends the actual peer IP as the last `X-Forwarded-For` value and
+that requests cannot bypass that proxy. Only then explicitly configure
+`WAITLIST_TRUST_RENDER_PROXY=true`; `RENDER=true` and canonical origins are also
+required for Production activation. The final valid IPv4/IPv6 address alone is
+authoritative. Earlier hops, `Forwarded`, `X-Real-IP`, malformed tails and scoped
+IPv6 addresses are ignored. Missing trust disables Production activation rather
+than placing ordinary users into one shared unknown bucket. Missing or invalid final
+proxy addresses return a sanitized `503 waitlist_unavailable` at submission, before
+rate admission, body parsing, contact processing or lead creation. The `unknown`
+fallback is scoped to non-Production environments. No infrastructure or
+allowlist changes are part of this PR. Staging trust also requires its exact
+existing origin and a matching `SERVER_URL` if set.
+
+Masa (`masa-banishima`) must be verified with `schedule.datesAnnounced=false`,
+no announced introduction date and no open cohort override before any separately
+authorized release. Reconciliation does not clear dates. Use only approved public
+copy. Retain all data/schema on rollback and explicitly close legacy
+`REGISTRATION_OPEN` before returning to old main. See the task report for the
+concrete verification and non-destructive rollback sequence.

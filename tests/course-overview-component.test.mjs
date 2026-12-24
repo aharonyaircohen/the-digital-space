@@ -14,7 +14,7 @@ test('real overview components preserve group/table semantics across data, empty
     for (const scenario of overviewScenarios()) {
       window.document.body.innerHTML = component.render(scenario.component, scenario.props)
       const field = window.document.querySelector('fieldset')
-      assert.equal(field.dir, 'rtl', scenario.key)
+      assert.equal(field.dir, 'ltr', scenario.key)
       assert.ok(field.querySelector('legend')?.textContent.trim(), scenario.key)
       if (!scenario.key.endsWith('loading')) assert.equal(field.tabIndex, 0, 'scroll group is keyboard reachable')
       assert.equal(field.querySelectorAll('thead th[scope=col]').length, scenario.columns, scenario.key)
@@ -24,8 +24,8 @@ test('real overview components preserve group/table semantics across data, empty
         const notes = field.querySelectorAll('[role=note]')
         assert.equal(notes.length, 1, 'exactly one warning for the unlinked day-N template')
         assert.match(notes[0].textContent, /day-3/)
-        assert.match(notes[0].textContent, /מייל זה מוחזק כי לא מקושר אליו שיעור הקלטה/)
-        assert.match(notes[0].textContent, /לשחרור המייל: יש לפרסם את שיעור ההקלטה באותו קורס ולקשר אותו בשדה requiresLesson/)
+        assert.match(notes[0].textContent, /This email is held because no recording lesson is linked/)
+        assert.match(notes[0].textContent, /To release this email, publish the recording lesson in the same course and link it in the template requiresLesson/)
       } else {
         assert.equal(field.querySelectorAll('[role=note]').length, 0, scenario.key)
       }

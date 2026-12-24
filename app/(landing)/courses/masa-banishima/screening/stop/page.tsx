@@ -1,4 +1,6 @@
 import {metadataForContent} from '../../../../../../site/seo'
+import GenericScreeningStop from '../../../[slug]/screening/stop/page'
+import {legacyOffering} from '../../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
 import type {Metadata} from 'next'
 import {redirect} from 'next/navigation'
@@ -14,6 +16,7 @@ export const metadata: Metadata = metadataForContent({
 })
 
 export default async function ScreeningStopPage() {
+  if(await legacyOffering()) return GenericScreeningStop({params:Promise.resolve({slug:'masa-banishima'})})
   if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) redirect(landingPath)
   if (!isScreeningEnabled()) redirect(landingPath)
 

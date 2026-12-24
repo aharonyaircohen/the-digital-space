@@ -1,0 +1,35 @@
+import {loadPublicOffering, offeringMetadata} from '../../../../../site/seo-content'
+import {cookies} from 'next/headers'
+import {redirect} from 'next/navigation'
+import {freshScreeningPass,screeningCookie} from '../../../../../offering/screening'
+import {notFound} from 'next/navigation'
+import {csrfToken} from '../../../../../offering/request'
+import {landingAsset,scholarshipFieldLabel} from '../../../../../landing/site'
+export const dynamic='force-dynamic'
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}) {
+ return offeringMetadata((await params).slug, 'consent')
+}
+export default async function GenericConsent({params}:{params:Promise<{slug:string}>}) {
+ const {slug}=await params,data=await loadPublicOffering(slug)
+ if (!data) notFound()
+ const {course,offering,consent}=data,secret=process.env.PAYLOAD_SECRET||''
+ if(offering.state==='open'&&course.landing.screeningPolicy&&!await freshScreeningPass(data.payload.db.pool,(await cookies()).get(screeningCookie(slug))?.value,slug,course.id,course.landing.screeningPolicy,secret))redirect(`/courses/${encodeURIComponent(slug)}/screening`)
+ const ready=offering.state==='open'&&consent&&secret.length>=32
+ return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
+ <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame">
+ <h1>{course.title}</h1><h2>אישור והרשמה לתשלום</h2>
+ {(!ready||!offering.checkoutReady)&&<p>ההרשמה לתשלום אינה זמינה כרגע. אפשר לנסות שוב מאוחר יותר.</p>}
+ {ready&&<form id="consent-form" className="consent-form" method="post" action={`/courses/${encodeURIComponent(slug)}/consent/submit`}>
+ <input type="hidden" name="csrf" value={csrfToken(slug,secret)}/><input type="hidden" name="consentRevision" value={course.landing.consentRevision!}/>
+ <label><input type="checkbox" name="safety" value="on" required/>{String(consent.wording)}</label>
+ <label><input type="checkbox" name="marketing" value="on"/>{String(consent.marketingWording)}</label>
+ <label>שם פרטי<input name="firstName" autoComplete="given-name" required maxLength={80}/></label>
+ <label>שם משפחה<input name="lastName" autoComplete="family-name" required maxLength={80}/></label>
+ <label>אימייל<input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160}/></label>
+ <label>טלפון <span className="consent-optional">(רשות)</span><input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30}/></label>
+ <label>{scholarshipFieldLabel}<input name="scholarshipCode" dir="ltr" maxLength={40} required={!offering.checkoutReady}/></label>
+ <button className="button primary" type="submit">{offering.checkoutReady?'המשך לתשלום':scholarshipFieldLabel}</button>{offering.checkoutReady&&<span className="cta-price">{offering.priceLabel}</span>}
+ </form>}
+ <a href={`/courses/${encodeURIComponent(slug)}`}>חזרה לדף הקורס</a>
+ </section></main></>
+}
