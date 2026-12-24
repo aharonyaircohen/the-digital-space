@@ -36,7 +36,7 @@ function Fixture() {
   return <LearnerTheme><SiteChrome signedIn courses={[]} breadcrumbLinks={[{href: '/learn', label: 'קורס'}]}><RouteFade><PortalFrame wide variant={written ? undefined : 'lesson-workspace'}>
     <Typography component="h1" variant="h1" id="course-heading-4" tabIndex={-1} sx={{fontSize: {xs: 29, sm: 40}, mb: {xs: 1.5, sm: 2.5}}}>{written ? closing.title : params.has('extras') ? 'קורס '.repeat(24) : 'קורס'}</Typography>
     {params.has('extras') && <Box data-course-extras sx={{display: 'contents'}}>{Array.from({length: 12}, (_,index) => <p key={index}><Button data-extra-control={index}>Fixture optional tool {index + 1}</Button></p>)}</Box>}
-    {written ? <><WrittenLessonFocus /><LessonBody body={body} framed /><LessonNavigation courseId={4} currentId={7} lessons={outline} /></>
+    {written ? <><WrittenLessonFocus /><LessonBody body={body} title={closing.title} framed /><LessonNavigation courseId={4} currentId={7} lessons={outline} /></>
       : <VideoCourse courseId={4} learnerId={6} lessons={noVideos ? [] : single ? videoLessons.slice(0, 1) : videoLessons} outline={outline} initialLessonId={51} progress={progress} playbackSeconds={params.has('continue') ? {51: 120} : {}} playback={params.has('continue') ? [{lessonId: 51, positionSeconds: 120, lastPositionCapturedAt: '2026-12-22T00:00:00.000Z'}] : []} />}
   </PortalFrame></RouteFade></SiteChrome></LearnerTheme>
 }

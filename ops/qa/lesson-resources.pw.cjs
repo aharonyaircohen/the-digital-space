@@ -18,6 +18,11 @@ for(const width of [390,1280,320,768])for(const theme of ['light','dark'])test(`
     await page.evaluate(()=>document.fonts.ready)
     await expect(page.locator('html')).toHaveAttribute(`data-${theme}`,'')
     expect(await page.evaluate(()=>document.fonts.check('400 17px JourneySans','תוכן'))).toBe(true)
+    await expect(page.getByRole('heading',{name:await page.locator('h1').innerText(),exact:true})).toHaveCount(1)
+    const nav=page.locator('[data-lesson-navigation]')
+    await expect(nav.getByText('השיעור הבא',{exact:true})).toHaveCount(0)
+    await expect(nav.locator('button:disabled')).toHaveCount(0)
+    expect(await nav.innerText()).not.toMatch(/[A-Za-z]/)
     const resources=page.locator('[data-lesson-resources]')
     await expect(resources).toHaveCount(1)
     const cards=resources.locator('a')
@@ -54,6 +59,10 @@ for(const width of [390,1280,320,768])for(const theme of ['light','dark'])test(`
       const popup=await opened;await popup.waitForLoadState();expect(await popup.evaluate(()=>window.opener===null)).toBe(true);expect(await popup.evaluate(()=>document.referrer)).toBe('');await popup.close()
     }
     await expect(page.locator('[data-lesson-navigation] a[href="/learn/4?lesson=19"]')).toBeVisible()
+    await page.goto(baseURL+'/learn/4/20?first=1',{waitUntil:'networkidle'})
+    await expect(nav.getByText('השיעור הקודם',{exact:true})).toHaveCount(0)
+    await expect(nav.getByRole('link',{name:'השיעור הבא',exact:true})).toBeVisible()
+    await expect(nav.locator('button:disabled')).toHaveCount(0)
   }finally{await context.close()}
 })
 test('safe inline and internal links preserve native navigation; unsafe lesson links are noninteractive',async({browser,baseURL})=>{

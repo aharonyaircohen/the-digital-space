@@ -2,7 +2,6 @@
 
 import { useId, useEffect, type MouseEvent, type Ref } from 'react'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { LearnerButton } from './learner-link'
 import { adjacentLessons, lessonHref, type LessonTarget } from './lesson-presentation'
@@ -24,16 +23,15 @@ export function LessonNavigation({ courseId, currentId, lessons, onNavigate, onC
     gap: 'var(--s-3)', alignItems: { xs: 'stretch', md: 'start' }, minWidth: 0,
   }}>
     {([{ target: next, label: 'השיעור הבא', key: 'next', variant: 'contained' },
-      { target: previous, label: 'השיעור הקודם', key: 'previous', variant: 'outlined' }] as const).map(({ target, label, key, variant }) => <Box key={key} sx={{
+      { target: previous, label: 'השיעור הקודם', key: 'previous', variant: 'outlined' }] as const).map(({ target, label, key, variant }) => target ? <Box key={key} sx={{
         minWidth: 0, flex: { md: '1 1 10rem' }, display: 'grid', gap: 'var(--s-2)',
       }}>
-      {target ? <LearnerButton ref={key === 'next' ? nextRef : undefined} variant={variant} disableElevation
+      <LearnerButton ref={key === 'next' ? nextRef : undefined} variant={variant} disableElevation
         href={lessonHref(courseId, target)} aria-describedby={`${uid}-${key}`} sx={{ minHeight: 44, minWidth: 44, whiteSpace: 'normal' }}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => { if (plainLessonClick(event)) onNavigate?.(event, target) }}>{label}</LearnerButton>
-        : <Button variant={variant} disabled sx={{ minHeight: 44, minWidth: 44, whiteSpace: 'normal' }}>{label}</Button>}
-      {target && <Typography id={`${uid}-${key}`} component="span" variant="body2" color="text.secondary"
-        sx={{ textAlign: 'start', overflowWrap: 'anywhere' }}>{target.title}</Typography>}
-    </Box>)}
+      <Typography id={`${uid}-${key}`} component="span" variant="body2" color="text.secondary"
+        sx={{ textAlign: 'start', overflowWrap: 'anywhere' }}>{target.title}</Typography>
+    </Box> : null)}
     <LearnerButton variant="text" href={`/learn/${courseId}`} sx={{ minHeight: 44, minWidth: 44, whiteSpace: 'normal', marginInlineStart: { md: 'auto' } }}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => { if (plainLessonClick(event)) onCourseReturn?.(event) }}>חזרה לעמוד הקורס</LearnerButton>
   </Box>

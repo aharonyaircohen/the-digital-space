@@ -14,7 +14,7 @@ Default is disabled. Required server-only configuration:
 - `WAITLIST_RATE_SECRET`: at least 32 characters, managed as a secret. Rotation resets contact/IP token matching for future buckets.
 - `WAITLIST_EXCLUDED_EMAILS`: comma-separated **exact normalized mailboxes**. A masked identity is rejected. The actual identity was not supplied to this task and must be configured by its owner. No guessed Gmail pattern is used.
 - Optional `WAITLIST_EXCLUDED_ENTRY_IDS`: comma-separated positive IDs for explicitly identified phone-only fixtures; `WAITLIST_EXCLUDED_PHONES`: verified linked E.164 phones. Neither is inferred from anonymous submissions. A trusted Admin must configure verified links.
-- `WAITLIST_TRUST_RENDER_PROXY=true` only when the hosting proxy owns the rightmost forwarded address and strips untrusted suffixes. Without that explicit configuration, all requests share a bounded unknown-address bucket. Client headers are never trusted in local mode.
+- `WAITLIST_TRUST_RENDER_PROXY=true` only when the hosting proxy owns the rightmost forwarded address and strips untrusted suffixes. Without that explicit configuration, Production activation is disabled; only non-Production fixtures retain a bounded unknown-address bucket. Client headers are never trusted in local mode.
 - Optional `WAITLIST_GLOBAL_LIMIT` positive integer, default 1000 per 15-minute bucket. IP limit is fixed at 5/15 minutes. Limits use keyed tokens, not raw contacts or addresses; no physical cleanup is scheduled.
 
 Reporting and CSV refuse to run without valid exact exclusions. Native list access applies the same exclusions before pagination/counting; no include-test override exists. Distinct records are not a promise of unique-human counts: shared family phones deduplicate, while disconnected email-only/phone-only requests may be separate records. The course panel displays active interest (waiting + notified), eligible total, converted and unsubscribed separately. Dates in its workflow use Asia/Jerusalem; native fields are UTC storage.
@@ -54,3 +54,17 @@ It creates only namespaced issue-31 synthetic course fixtures, configuration and
 No production, main, push, PR, merge, deployment, external messages or live demo configuration are authorized by this implementation. Independent PM/security review and exact secret identity configuration remain coordinator rollout gates.
 
 UX polish: phone is always visible; name and at least one contact remain required. Confirmation focuses its heading without browser scrolling and scrolls the card below the sticky header, respecting reduced motion. The progressive 303 targets the same card fragment without JavaScript. The Hebrew RTL course panel uses scoped Payload theme variables; filter labels are stacked above their controls. The QA runner verifies both submission paths, visible phone and native Admin layout at 390/1280.
+
+## Production proxy identity backport (BM-2412)
+
+Production activation requires `APP_ENV=production`, `RENDER=true`, explicit
+`WAITLIST_TRUST_RENDER_PROXY=true`, and exact `https://gameofcreation.tech`
+for `WAITLIST_ORIGIN` and `SERVER_URL` (and `NEXT_PUBLIC_SERVER_URL` when set).
+Operators must first verify Render appends the peer IP and direct ingress is blocked.
+Only the rightmost valid IPv4/IPv6 address is used; scoped IPv6 is rejected.
+Unresolved Production identity returns `503 waitlist_unavailable` before admission,
+body parsing or lead creation. Only non-Production fixtures use `unknown`.
+Staging trust requires its exact existing origin and matching `SERVER_URL` when set.
+Develop intentionally retains independently gated conversion and test-send workflows;
+main's rollout-only conversion/test-send activation vetoes are not backported.
+No feature activation or infrastructure change is performed by this backport.

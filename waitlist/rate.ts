@@ -1,19 +1,26 @@
 import {createHmac} from 'node:crypto'
 import {isIP} from 'node:net'
 import {inTransaction, type Pool} from '../database/transaction.ts'
-import {WaitlistError} from './policy.ts'
+import {WaitlistError, productionProxyReady, STAGING_ORIGIN, type Env} from './policy.ts'
 export function rateToken(kind: string, value: string) {
   const secret = process.env.WAITLIST_RATE_SECRET
   if (!secret || secret.length<32) throw new WaitlistError(503,'rate_unavailable')
   return createHmac('sha256', secret).update(kind+'\0'+value).digest('hex')
 }
-export function clientIP(headers: Headers) {
-  // Forwarded values are trusted only behind the explicitly configured hosting proxy.
-  if (process.env.APP_ENV === 'staging' && process.env.WAITLIST_TRUST_RENDER_PROXY === 'true') {
+export function clientIP(headers: Headers, env: Env = process.env) {
+  // Render appends the peer address to X-Forwarded-For. The operator must verify
+  // that boundary and prevent direct ingress before opting in; earlier hops and
+  // alternate client-controlled headers are never authoritative.
+  const trustedProduction = productionProxyReady(env)
+  const trustedStaging = env.APP_ENV === 'staging' && env.WAITLIST_TRUST_RENDER_PROXY === 'true'
+    && env.WAITLIST_ORIGIN === STAGING_ORIGIN
+    && (env.SERVER_URL === undefined || env.SERVER_URL === STAGING_ORIGIN)
+  if (trustedProduction || trustedStaging) {
     const value = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? ''
-    if (isIP(value)) return value
+    if (!value.includes('%') && isIP(value)) return value
   }
-  return 'unknown'
+  // Only non-Production fixtures may share the legacy fallback bucket.
+  return env.APP_ENV === 'production' ? null : 'unknown'
 }
 export async function admit(pool: Pool, key: string, limit: number, kind = 'ip', windowSeconds = 900) {
   try {

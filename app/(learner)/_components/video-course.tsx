@@ -410,7 +410,7 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
           </Stack>
       )}
       </Box>
-      <LessonBody body={selected.body} afterMedia />
+      <LessonBody body={selected.body} title={selected.title} afterMedia />
       <LessonPlacementSurveys course={courseId} lesson={selected.id} />
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}
