@@ -71,8 +71,8 @@ function assertNotFoundNavigation(page) {
 
 test('lesson prev/next and the other in-app learner buttons use Next Link', () => {
   const lesson = source('app/(learner)/learn/[courseId]/[lessonId]/page.tsx')
-  assert.match(lesson, /import \{ LearnerButton \} from '\.\.\/\.\.\/\.\.\/_components\/learner-link'/)
-  assert.match(lesson, /<LearnerButton variant="outlined" fullWidth href={`\/learn\/\$\{course.id\}\/\$\{neighbor.id\}`}/)
+  assert.match(lesson, /import \{ LessonNavigation, WrittenLessonFocus \} from/)
+  assert.match(lesson, /<LessonNavigation courseId=\{course\.id\} currentId=\{lesson\.id\}/)
   assert.match(lesson, /<Button href=\{pdfHref\}/)
   assert.match(lesson, /\/learn\/\$\{course.id\}\?lesson=\$\{lessonId\}/, 'video ?lesson= behavior is untouched')
   assert.doesNotMatch(lesson, /import NextLink from 'next\/link'/)
@@ -261,6 +261,10 @@ test('Server Components under app/(learner) do not pass NextLink as component pr
     assert.doesNotMatch(text, /component=\{NextLink\}/, file)
     if (file === 'app/(learner)/not-found.tsx') {
       assertNotFoundNavigation(text)
+      continue
+    }
+    if (file === 'app/(learner)/learn/[courseId]/[lessonId]/page.tsx') {
+      assert.match(text, /<LessonNavigation/); assert.match(source('app/(learner)/_components/lesson-navigation.tsx'), /<LearnerButton/)
       continue
     }
     // They should use the learner-link wrapper instead

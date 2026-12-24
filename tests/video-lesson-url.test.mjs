@@ -216,9 +216,9 @@ const source = (path) => readFileSync(new URL('../' + path, import.meta.url), 'u
 test('video lesson rows stay ListItemButton controls that call choose(), not document links', () => {
   const video = source('app/(learner)/_components/video-course.tsx')
   assert.match(video, /function choose\(lesson: VideoLesson, fromDrawer = false\)/)
-  assert.match(video, /<ListItemButton\s+component="button"[\s\S]{0,400}?onClick=\{\(\) => choose\(lesson, fromDrawer\)\}/)
-  assert.match(video, /onClick=\{\(\) => choose\(nextLesson\)\}/)
-  assert.doesNotMatch(video, /<ListItemButton[\s\S]{0,400}?href=/)
+  assert.match(video, /<ListItemButton\s+component="button"[\s\S]{0,400}?onClick=\{\(\) => choose\(video, fromDrawer\)\}/)
+  assert.match(video, /if \(ready && video\) \{ event\.preventDefault\(\); choose\(video\) \}/)
+  assert.match(video, /component="a" href=\{lessonHref\(courseId, lesson\)\}/)
   assert.doesNotMatch(video, /href=\{`\/learn\/\$\{courseId\}\/\$\{lesson\.id\}`\}/)
   assert.doesNotMatch(video, /component=\{Link\}/)
 })
@@ -276,7 +276,7 @@ test('choose and auto-next navigate through the router without a client lesson s
     assert.match(navigation, /else if \(action === 'replace'\) \{\s*router\.replace\(buildLessonUrl\(courseId, lesson\.id\), \{ scroll: false \}\)/)
     assert.doesNotMatch(navigation, /\b(?:setChoice|setSelected|setLesson)\b/)
   }
-  assert.match(video, /onClick=\{\(\) => choose\(nextLesson\)\}/)
+  assert.match(video, /if \(ready && video\) \{ event\.preventDefault\(\); choose\(video\) \}/)
   assert.match(video, /if \(!hasUrlLessonParam && !hasHydratedWithUrl\.current && selectedId != null\) \{\s*router\.replace\(buildLessonUrl\(courseId, selectedId, window\.location\.hash\), \{ scroll: false \}\)/)
 })
 

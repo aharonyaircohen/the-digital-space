@@ -517,3 +517,77 @@ lesson navigation and desktop outline remain governed by their existing layout.
 The dedicated Masa journey uses resolved offering state for hero, details and registration FAQ. Interest is independent of checkout activation. Reuse waitlistCopy CTA/headline/purpose and the resolver's local course destination (including legacy /interest); missing or malformed destinations render no action. Hero reading order is primary, described purpose, secondary details link. Details retains badge, described purpose, primary and subordinate sharing. No price wrapper accompanies interest actions. Preserve open and legacy branches and preview-only Dmama Haya learner access.
 
 Reuse Journey tokens, primary/secondary buttons, badge and registration-note typography in both RTL themes. Interest actions stack with --s-3 gaps, intrinsic desktop widths and full mobile widths; minimum 52px button height and wrapping labels. Notes have unique hero-waitlist-note/details-waitlist-note IDs. No CMS keys, new copy, admin or operational reconciliation changes.
+
+### Lesson pages: compact media, reading and mixed navigation
+
+Learner video and written routes share `LessonBody`, the scoped lesson link policy,
+and `LessonNavigation`. Keep heading → optional media → meaningful written body →
+existing surveys/progress → navigation in intrinsic normal flow. Only media reserves
+16:9 (`width:100%; min-height:0`), including inactive, active and fallback states.
+The first meaningful rich-text block starts exactly `--s-4` (16px) below media;
+there is no stacked top padding/margin. Empty bodies render no article. Trim only
+semantically empty edge paragraphs in presentation, preserving internal paragraph
+breaks, lists, rules, uploads, downloads and stored content. Reset first/last block
+margins. Use existing theme roles and reading width; no viewport spacer or clipping.
+
+The full authorized ordered lesson sequence supplies the outline and manual
+adjacency, including written-only lessons. If no video is released, retain the shared
+written outline rather than replacing it with a no-videos alert. Written access
+must not wait below the
+entire desktop sidebar/grid row. The main player column owns body and navigation;
+a longer outline may extend beside it without delaying either. Access/publication,
+survey gates and embedded playback/progress/resume semantics stay with their
+existing owners. Auto-next remains video-specific; manual next/previous crosses
+video/written boundaries without ID arithmetic, looping or hidden neighbors.
+
+Navigation DOM/tab order is `השיעור הבא`, `השיעור הקודם`,
+`חזרה לעמוד הקורס`. At 390px use full-width controls, 12px gaps and 44px minimum
+targets, starting 24px after preceding content. At 1280px use that same order in
+RTL wrapping flex: next physically right, previous left, course-return at inline
+end. Titles describe enabled neighbors; endpoint controls are native disabled
+buttons. Enabled controls are real same-origin links with normal modified-click
+behavior. Video links use `/learn/C?lesson=L`; written links `/learn/C/L`;
+return always uses canonical `/learn/C`. A same-path return cancels auto-next,
+closes the mobile drawer and focuses/scrolls the course heading. Committed lesson
+selection, including browser history, focuses the new lesson heading.
+
+Remove portal-owned outbound YouTube watch CTAs and secondary activation captions.
+Authored lesson RichText resources remain clickable, including YouTube and Facebook.
+The lesson URL resolver accepts credential-free HTTPS on any host and internal
+HTTP(S), relative paths, queries and fragments. External HTTP, scheme-relative,
+unsafe protocols, controls, backslashes and unresolved document references remain
+escaped noninteractive text. Apply publicLinkProps at the final anchor boundary:
+external destinations open with noopener noreferrer; internal destinations stay
+in the same tab regardless of the editor newTab flag. Provider
+iframe/API/thumbnail resources remain allowed. Third-party iframe chrome is outside
+the portal-owned anchor guarantee; never cover or intercept its controls.
+
+Standalone external lesson links and autolinks become stacked semantic resource
+lists, including linebreak-separated links following prose in a single paragraph.
+Partition only root paragraphs into valid block siblings; preserve inline links,
+lists, unknown blocks, authored order and stored source. One native anchor fills
+each card. Prefer authored titles; raw-URL-only labels use YouTube/Facebook or the
+parsed hostname. Show the hostname in a separate LTR bdi, never the URL path/query.
+No remote previews, nested controls or invented course copy. No CMS migration is
+needed: the source/seed remains authoritative and unchanged. No existing approved
+localized new-tab announcement was found; adding new Hebrew copy needs approval.
+
+Cards use learner theme roles --night-2, --on-night, --on-night-muted, --line and
+--link-accent. Use --s-3 gaps, --s-4 inset, --s-5 prose separation and --r-md corners;
+keep a quiet single column at 390 and 1280, RTL logical alignment, intrinsic height,
+44px minimum targets, full wrapping and a 3px unclipped --focus-on-shell ring.
+Title/domain contrast is at least 4.5:1. Scoped lesson styles never reach /admin.
+
+`ops/qa/lesson-resources.pw.cjs` and its dedicated Playwright config exercise the
+actual source-generated closing unit and production LessonBody/LearnerTheme in a
+clearly synthetic shell. See `docs/lesson-resources.md` for the one-worker runner,
+screenshots and verification limits.
+
+`ops/qa/lesson-ux.browser.test.cjs` renders the real components with inert local
+provider/routing fixtures at 390/1280 light/dark and 320/768 stress widths. Run via
+`LESSON_UX_REPO=/absolute/reviewed/checkout node /srv/ops/qa/kod-l4-lesson-ux.cjs`.
+Set `LESSON_UX_SHOTS` to a job-owned directory for synthetic screenshots/geometry.
+This proof never authenticates live users or writes staging data. Live staging
+acceptance separately requires its normal preview gate and verified approved test
+learner identity; record actual deployed SHA, lesson mapping, masked screenshots
+and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.
