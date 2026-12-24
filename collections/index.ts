@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
 import { googleLearnerStrategy } from '../auth/google-store'
 import { hasReadyLesson, needsPublicationCheck } from './course-readiness'
+import { lessonValidationErrors } from './lesson-validation.mjs'
 import { courseContent, databaseNow, learnerViewer, lessonContent, visibilitySql, visibilityWhere } from '../content/visibility'
 import { youtubeVideoId } from './youtube-url'
 import { appEnvironment, isRenderStaging, mediaDirectory } from '../staging/environment'
@@ -286,8 +287,11 @@ export const Lessons: CollectionConfig = {
         collection: 'courses', id: courseId, req, overrideAccess: true, depth: 0,
       })
       const youtubeUrl = value('youtubeUrl')
-      const invalidVideo = (course.format === 'video' || Boolean(youtubeUrl)) && !youtubeVideoId(youtubeUrl)
-      const missingText = course.format !== 'video' && !value('body')?.root?.children?.length
+      const {invalidVideo, missingText} = lessonValidationErrors(course.format as 'video' | 'document', {
+        videoId: youtubeVideoId(youtubeUrl),
+        hasVideoUrl: typeof youtubeUrl === 'string' && youtubeUrl.trim().length > 0,
+        hasText: Boolean(value('body')?.root?.children?.length),
+      })
       if (invalidVideo || missingText) {
         throw new ValidationError({collection: 'lessons', errors: [
           ...(invalidVideo ? [{path: 'youtubeUrl', message: 'יש להזין קישור HTTPS תקין לסרטון YouTube.'}] : []),
