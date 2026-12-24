@@ -32,11 +32,18 @@ function blankParagraph(node: BodyNode): boolean {
 }
 
 /** Trim only empty edge paragraphs; preserve internal breaks, lists and unknown blocks. */
-export function lessonBody(body: Lesson['body']): Lesson['body'] | null {
+export function lessonBody(body: Lesson['body'], title?: string): Lesson['body'] | null {
   if (!body?.root?.children?.length) return null
   const children = body.root.children
   let first = 0, last = children.length
   while (first < last && blankParagraph(children[first])) first++
+  // Compare rendered heading text, including inline formatting, without editing CMS nodes.
+  const text = (node: BodyNode): string => node.text ?? (node.children ?? []).map(text).join('')
+  const normalize = (value: string) => value.normalize('NFKC').replace(/[\u200B\u200E\u200F\uFEFF]/gu, '').replace(/\s+/gu, ' ').trim()
+  if (title && children[first]?.type === 'heading' && normalize(text(children[first])) === normalize(title)) {
+    first++
+    while (first < last && blankParagraph(children[first])) first++
+  }
   while (last > first && blankParagraph(children[last - 1])) last--
   if (first === last) return null
   return { ...body, root: { ...body.root, children: children.slice(first, last) } }

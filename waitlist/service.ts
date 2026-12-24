@@ -54,12 +54,16 @@ export function errorResponse(error: unknown) {
   const code=error instanceof WaitlistError?error.code:status===422?'invalid_input':'temporarily_unavailable'
   return Response.json({ok:false,error:code},{status,headers:{...privateHeaders,...(status===429?{'Retry-After':'900'}:{})}})
 }
-export async function handleSubmit(request: Request, pool: Pool, slug: string) {
+export async function handleSubmit(request: Request, poolSource: Pool | (() => Promise<Pool>), slug: string) {
   const json=request.headers.get('accept')?.includes('application/json')===true
   try {
     requireActivation()
     sameOrigin(request)
-    if (!await admit(pool,clientIP(request.headers),5)) throw new WaitlistError(429,'rate_limited')
+    const ip = clientIP(request.headers)
+    if (ip === null) throw new WaitlistError(503,'waitlist_unavailable')
+    // Defer HTTP-route Payload initialization until request identity is resolved.
+    const pool = typeof poolSource === 'function' ? await poolSource() : poolSource
+    if (!await admit(pool,ip,5)) throw new WaitlistError(429,'rate_limited')
     const type=request.headers.get('content-type')?.split(';')[0]
     const body=await boundedBody(request)
     let raw: unknown

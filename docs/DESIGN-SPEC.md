@@ -385,8 +385,10 @@ existing surveys/progress → navigation in intrinsic normal flow. Only media re
 16:9 (`width:100%; min-height:0`), including inactive, active and fallback states.
 The first meaningful rich-text block starts exactly `--s-4` (16px) below media;
 there is no stacked top padding/margin. Empty bodies render no article. Trim only
-semantically empty edge paragraphs in presentation, preserving internal paragraph
-breaks, lists, rules, uploads, downloads and stored content. Reset first/last block
+semantically empty edge paragraphs in presentation. Omit a leading rich-text heading
+only when its normalized rendered text matches the displayed lesson title; preserve
+internal paragraph breaks, subsequent headings, lists, rules, uploads, downloads
+and stored content. Reset first/last block
 margins. Use existing theme roles and reading width; no viewport spacer or clipping.
 
 The full authorized ordered lesson sequence supplies the outline and manual
@@ -403,8 +405,8 @@ Navigation DOM/tab order is `השיעור הבא`, `השיעור הקודם`,
 `חזרה לעמוד הקורס`. At 390px use full-width controls, 12px gaps and 44px minimum
 targets, starting 24px after preceding content. At 1280px use that same order in
 RTL wrapping flex: next physically right, previous left, course-return at inline
-end. Titles describe enabled neighbors; endpoint controls are native disabled
-buttons. Enabled controls are real same-origin links with normal modified-click
+end. Titles describe available neighbors; omit unavailable directions at course
+boundaries, including single-lesson courses. Available controls are real same-origin links with normal modified-click
 behavior. Video links use `/learn/C?lesson=L`; written links `/learn/C/L`;
 return always uses canonical `/learn/C`. A same-path return cancels auto-next,
 closes the mobile drawer and focuses/scrolls the course heading. Committed lesson

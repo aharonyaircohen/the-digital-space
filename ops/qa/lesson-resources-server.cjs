@@ -8,7 +8,7 @@ async function startResourceServer({root=path.resolve(__dirname,'../..'),port=34
   const unit=loadPlan().units[9]
   const build=await require(require.resolve('esbuild',{paths:[root]})).build({absWorkingDir:root,entryPoints:['tests/lesson-resources-fixture.tsx'],bundle:true,write:false,platform:'browser',jsx:'automatic',alias:{'next/navigation':path.join(root,'tests/lesson-ux-router.mjs'),'next/link':path.join(root,'tests/lesson-ux-router.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
   const tokens=fs.readFileSync(path.join(root,'app/tokens.css'),'utf8')
-  const fixture=JSON.stringify({body:unit.body,title:unit.title}).replace(/</g,'\\u003c')
+  const fixture=JSON.stringify({body:unit.body,title:unit.title,previousTitle:loadPlan().units[8].title}).replace(/</g,'\\u003c')
   const assets=new Map([
     ...['journey-serif','journey-serif-latin','journey-sans','journey-sans-latin'].map(name=>[`/courses/masa-banishima/fonts/${name}.woff2`,'font/woff2']),
     ['/courses/masa-banishima/mark.svg','image/svg+xml'],

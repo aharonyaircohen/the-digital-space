@@ -53,3 +53,10 @@ existing package metadata and runners. Run with `LESSON_LINK_REPO` naming the
 reviewed fixed checkout, `NODE_PATH=/srv/ops/qa/node_modules` and Node 24.22.3.
 The wrapper invokes the repository-owned spec with `--workers=1`. Record source
 and installed SHA-256 hashes in the job evidence; no app deployment is involved.
+
+The shared renderer accepts the displayed lesson title and omits only a matching
+leading rich-text heading after Unicode/whitespace normalization. Stored CMS copy,
+subsequent headings and nonmatching headings remain intact. Navigation omits an
+unavailable direction at either boundary, including single-lesson courses.
+The fixture uses the preceding source unit's Hebrew title. Browser assertions
+cover a single closing heading, Hebrew navigation subtitles and both boundaries.

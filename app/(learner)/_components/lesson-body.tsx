@@ -29,8 +29,8 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => {
 }
 
 /** One intrinsic-height presentation for video and written lesson content. */
-export function LessonBody({ body, afterMedia = false, framed = false }: { framed?: boolean; body: Lesson['body']; afterMedia?: boolean }) {
-  const data = lessonBody(body)
+export function LessonBody({ body, title, afterMedia = false, framed = false }: { title?: string; framed?: boolean; body: Lesson['body']; afterMedia?: boolean }) {
+  const data = lessonBody(body, title)
   if (!data) return null
   return <Box component="article" data-lesson-body sx={{
     mt: afterMedia ? 'var(--s-4)' : 0, px: { xs: 'var(--s-4)', sm: 'var(--s-5)' }, py: 0,

@@ -9,16 +9,16 @@ import {resolveLessonLink} from '../app/(learner)/_components/lesson-link-policy
 import {prepareLessonResources, segmentLessonParagraph} from '../app/(learner)/_components/lesson-resources.ts'
 import {loadPlan} from '../staging/chronic-dehydration-full-import.mjs'
 
-const result = await build({stdin:{contents:"export {LessonBody} from './app/(learner)/_components/lesson-body.tsx'",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',mainFields:['module','main'],format:'cjs',external:['react','react-dom','react/jsx-runtime'],jsx:'automatic',logLevel:'silent'})
+const result = await build({stdin:{contents:"export {LessonBody} from './app/(learner)/_components/lesson-body.tsx'; export {LessonNavigation} from './app/(learner)/_components/lesson-navigation.tsx'",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',mainFields:['module','main'],format:'cjs',external:['react','react-dom','react/jsx-runtime'],jsx:'automatic',logLevel:'silent'})
 const bundledModule = {exports:{}}
 new Function('module','exports','require',result.outputFiles[0].text)(bundledModule,bundledModule.exports,createRequire(import.meta.url))
-const {LessonBody} = bundledModule.exports
+const {LessonBody, LessonNavigation} = bundledModule.exports
 const text = value => ({type:'text',version:1,text:value,format:0})
 const link = (url, label='Resource', extra={}) => ({type:'link',version:1,children:[text(label)],fields:{url,linkType:'custom',...extra}})
 const paragraph = (...children) => ({type:'paragraph',version:1,children})
 const body = (...children) => ({root:{type:'root',version:1,children,direction:'rtl',format:'',indent:0}})
-function inspect(data, assertions) {
-  const html = renderToStaticMarkup(createElement(LessonBody,{body:data,framed:true}))
+function inspect(data, assertions, title) {
+  const html = renderToStaticMarkup(createElement(LessonBody,{body:data,title,framed:true}))
   const window = new Window()
   try {window.document.body.innerHTML=html; assertions(window.document,html)} finally {window.happyDOM.abort()}
 }
@@ -86,4 +86,28 @@ test('serialized resource descriptors are validated at the final anchor boundary
   const input=body(authored,paragraph(link('https://second.invalid','Next'))),before=structuredClone(input)
   inspect(input,doc=>{assert.equal(doc.querySelectorAll('[data-lesson-resources] a').length,2);assert.equal(doc.querySelector('bdi').textContent,'outside.invalid')})
   assert.deepEqual(input,before)
+})
+
+
+test('lesson navigation omits unavailable directions at both ends and for a single lesson',()=>{
+  const lessons=[{id:19,title:'שיעור 19'},{id:20,title:'שיעור 20'}]
+  for(const [currentId,rows,expected] of [[19,lessons,['השיעור הבא','חזרה לעמוד הקורס']],[20,lessons,['השיעור הקודם','חזרה לעמוד הקורס']],[19,[lessons[0]],['חזרה לעמוד הקורס']]]) {
+    const window=new Window()
+    try {
+      window.document.body.innerHTML=renderToStaticMarkup(createElement(LessonNavigation,{courseId:4,currentId,lessons:rows}))
+      assert.deepEqual([...window.document.querySelectorAll('nav a')].map(a=>a.textContent),expected)
+      assert.equal(window.document.querySelectorAll('button').length,0)
+    } finally {window.happyDOM.abort()}
+  }
+})
+
+
+test('closing unit renderer omits its repeated title while preserving source and resources',()=>{
+  const unit=loadPlan().units[9], before=structuredClone(unit.body)
+  inspect(unit.body,doc=>{
+    assert.equal(doc.querySelectorAll('h1,h2,h3,h4,h5,h6').length,0)
+    assert.equal(doc.querySelectorAll('[data-lesson-resources] a').length,2)
+    assert.equal(doc.body.textContent.includes(unit.title),false)
+  },unit.title)
+  assert.deepEqual(unit.body,before)
 })

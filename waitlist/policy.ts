@@ -1,6 +1,8 @@
 import type {Where} from 'payload'
 import {normalizeEmail} from './normalize.ts'
-type Env = Readonly<Record<string,string | undefined>>
+export type Env = Readonly<Record<string,string | undefined>>
+export const PRODUCTION_ORIGIN = 'https://gameofcreation.tech'
+export const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 export class WaitlistError extends Error {
   status: number
   code: string
@@ -29,11 +31,27 @@ export function reportingSQL(alias = 'e', offset = 0, env: Env = process.env) {
   const p = reportingPolicy(env)
   return {text:`(${alias}.email_normalized IS NULL OR NOT (${alias}.email_normalized=ANY($${offset+1}::text[]))) AND NOT (${alias}.id=ANY($${offset+2}::int[])) AND (${alias}.phone_normalized IS NULL OR NOT (${alias}.phone_normalized=ANY($${offset+3}::text[])))`, values:[p.emails,p.ids,p.phones]}
 }
+export function productionConfigured(env: Env = process.env) {
+  return env.APP_ENV === 'production'
+    && env.WAITLIST_ORIGIN === PRODUCTION_ORIGIN
+    && env.SERVER_URL === PRODUCTION_ORIGIN
+    && (env.NEXT_PUBLIC_SERVER_URL === undefined || env.NEXT_PUBLIC_SERVER_URL === PRODUCTION_ORIGIN)
+}
+/** Production is supported only behind Render's operator-verified append-only proxy. */
+export function productionProxyReady(env: Env = process.env) {
+  return productionConfigured(env) && env.RENDER === 'true' && env.WAITLIST_TRUST_RENDER_PROXY === 'true'
+}
 export function activationReady(env: Env = process.env) {
+  if (env.WAITLIST_ENABLED !== 'true' || env.EMAIL_SENDING_ENABLED !== 'false') return false
+  if ((env.WAITLIST_RATE_SECRET?.length ?? 0) < 32) return false
+  // Develop retains independently gated conversion and test-send workflows.
   const origin = env.WAITLIST_ORIGIN
-  const local = env.APP_ENV === 'local' && origin && /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
-  const staging = env.APP_ENV === 'staging' && origin === 'https://course-hub-private-preview.onrender.com'
-  if (env.WAITLIST_ENABLED !== 'true' || env.EMAIL_SENDING_ENABLED !== 'false' || !(local || staging) || (env.WAITLIST_RATE_SECRET?.length ?? 0)<32) return false
+  if (!origin || (origin === PRODUCTION_ORIGIN && env.APP_ENV !== 'production')) return false
+  const ok = env.APP_ENV === 'local' ? /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
+    : env.APP_ENV === 'staging' ? origin === STAGING_ORIGIN
+    : env.APP_ENV === 'production' ? productionProxyReady(env)
+    : false
+  if (!ok) return false
   try {reportingPolicy(env);return true} catch {return false}
 }
 export function requireActivation() {if (!activationReady()) throw new WaitlistError(503,'waitlist_unavailable')}

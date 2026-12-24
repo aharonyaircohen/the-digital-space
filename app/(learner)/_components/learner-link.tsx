@@ -11,6 +11,6 @@ export function LearnerLink(props: LinkProps) {
   return <Link component={NextLink} {...props} {...publicLinkProps(props.href, props.rel)} />
 }
 
-export function LearnerButton(props: ButtonProps<'a'>) {
+export function LearnerButton(props: ButtonProps<'a'> & {ref?: React.Ref<HTMLAnchorElement>}) {
   return <Button component={NextLink} {...props} {...publicLinkProps(props.href, props.rel)} />
 }
