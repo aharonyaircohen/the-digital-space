@@ -39,3 +39,19 @@ test('route owners share mixed-outline eligibility without changing stored order
   assert.equal(lessonOutline(rows, true)[0].videoId, 'abcdefghijk')
   assert.equal(Object.hasOwn(lessonOutline(rows, true)[1], 'body'), false, 'outline does not duplicate written bodies in client props')
 })
+
+
+test('only the matching leading heading is omitted; normalization and inline text preserve CMS data', () => {
+  const title='לקריאה ולצפייה נוספת'
+  const heading={type:'heading',tag:'h2',version:1,children:[text('  לקריאה\u200f '),text('ולצפייה\n נוספת  ')]}
+  const input=body(para(),heading,para(),para(text('תוכן')),heading)
+  const before=structuredClone(input)
+  assert.deepEqual(lessonBody(input,title).root.children,input.root.children.slice(3))
+  assert.deepEqual(input,before)
+  assert.deepEqual(lessonBody(input,'כותרת אחרת').root.children,input.root.children.slice(1))
+  assert.deepEqual(lessonBody(input).root.children,input.root.children.slice(1))
+  assert.equal(lessonBody(body(heading),title),null)
+  assert.deepEqual(lessonBody(body(para(text(title))),title).root.children,[para(text(title))])
+  assert.deepEqual(lessonBody(body(para(text('תוכן')),heading),title).root.children,[para(text('תוכן')),heading])
+  assert.equal(lessonBody(body({...heading,children:[text('Ａ  B')]}),'A B'),null)
+})

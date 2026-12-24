@@ -45,7 +45,7 @@ function LessonContent({
       <WrittenLessonFocus />
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
       <Stack sx={{ gap: 'var(--s-5)' }}>
-        <LessonBody body={lesson.body} framed />
+        <LessonBody body={lesson.body} title={lesson.title} framed />
         {pdfHref && media && <Card variant="outlined">
           <CardContent sx={{ p: { xs: 'var(--s-5)', sm: 'var(--s-6)' } }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 'var(--s-4)', alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>

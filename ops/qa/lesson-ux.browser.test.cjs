@@ -68,7 +68,7 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
           const popup=await popupPromise;await popup.waitForURL('**/learn/4/7');await popup.close()
           assert.equal(new URL(page.url()).searchParams.get('lesson'),'51','modified-click preserves source selection')
         }
-        assert.equal(await nav.getByRole('button',{name:'השיעור הקודם',exact:true}).isDisabled(),true)
+        assert.equal(await nav.getByText('השיעור הקודם',{exact:true}).count(),0)
         assert.equal(await nav.getByRole('link',{name:'השיעור הבא',exact:true}).getAttribute('href'),'/learn/4/7')
         assert.equal(await nav.getByRole('link',{name:'חזרה לעמוד הקורס',exact:true}).getAttribute('href'),'/learn/4')
         const colors=await nav.locator('a').evaluateAll(nodes=>nodes.map(el=>{
@@ -81,8 +81,8 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
         assert.equal(focus.visible,true);assert.ok(focus.width>=3&&focus.style!=='none')
         const boxes=await nav.locator('a,button').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}))
         assert.ok(boxes.every(box=>box.w>=44&&box.h>=44))
-        if(width===390){assert.ok(boxes[0].y<boxes[1].y&&boxes[1].y<boxes[2].y);assert.ok(boxes.every(box=>Math.abs(box.w-boxes[0].w)<=1))}
-        if(width===1280)assert.ok(boxes[0].x>boxes[1].x&&boxes[1].x>boxes[2].x)
+        if(width===390){assert.equal(boxes.length,2);assert.ok(boxes[0].y<boxes[1].y);assert.ok(boxes.every(box=>Math.abs(box.w-boxes[0].w)<=1))}
+        if(width===1280){assert.equal(boxes.length,2);assert.ok(boxes[0].x>boxes[1].x)}
         if(width<900){await page.getByRole('button',{name:'שיעורים',exact:true}).click();const drawer=page.getByRole('dialog');await drawer.waitFor();assert.equal(await drawer.locator('a[href="/learn/4/7"]').count(),1);await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});assert.equal(await page.getByRole('button',{name:'שיעורים',exact:true}).evaluate(el=>el===document.activeElement),true)}
         if(process.env.LESSON_UX_SHOTS&&[390,1280].includes(width)){fs.mkdirSync(process.env.LESSON_UX_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.LESSON_UX_SHOTS,`${width}-${theme}-inactive.png`),fullPage:true})}
         await page.getByRole('button',{name:'לצפייה בשיעור',exact:true}).click();await page.locator('iframe[title^="נגן וידאו:"]').waitFor();await inspect('active')
@@ -101,9 +101,9 @@ test('lesson geometry, scoped links and mixed RTL navigation in both themes', {t
         await page.goBack();await page.waitForURL('**?lesson=83');await page.waitForFunction(()=>document.activeElement?.textContent==='שיעור 2')
         await page.goForward();await page.waitForURL('**?lesson=102');await page.waitForFunction(()=>document.activeElement?.textContent==='שיעור 3')
         await page.getByRole('link',{name:'חזרה לעמוד הקורס',exact:true}).click();await page.waitForURL('**/learn/4');await page.waitForFunction(()=>document.activeElement?.id==='course-heading-4')
-        await page.goto(base+'/learn/4?lesson=129',{waitUntil:'networkidle'});await heading.waitFor();assert.equal(await page.getByRole('button',{name:'השיעור הבא',exact:true}).isDisabled(),true);await inspect('last')
+        await page.goto(base+'/learn/4?lesson=129',{waitUntil:'networkidle'});await heading.waitFor();assert.equal(await page.getByText('השיעור הבא',{exact:true}).count(),0);await inspect('last')
         await page.goto(base+'/learn/4?lesson=51&single=1',{waitUntil:'networkidle'});await heading.waitFor()
-        assert.equal(await page.locator('[data-lesson-navigation] button:disabled').count(),2)
+        assert.equal(await page.locator('[data-lesson-navigation] button:disabled').count(),0)
         assert.equal(await page.locator('[data-lesson-navigation] a').count(),1)
         await page.evaluate(()=>{delete window.YT})
         await page.getByRole('button',{name:'לצפייה בשיעור',exact:true}).click()

@@ -258,7 +258,7 @@ test('transport pins origin, login and exact planned reads/writes only', async (
 test('learner UI renders full copy beside video and permits the written closing unit', () => {
   const videoCourse = readFileSync(new URL('../app/(learner)/_components/video-course.tsx', import.meta.url), 'utf8')
   assert.match(videoCourse, /body\?: Lesson\['body'\]/)
-  assert.match(videoCourse, /<LessonBody body=\{selected\.body\} afterMedia \/>/)
+  assert.match(videoCourse, /<LessonBody body=\{selected\.body\} title=\{selected\.title\} afterMedia \/>/)
   assert.match(videoCourse, /<VideoThumbnail videoId=\{lesson\.videoId\} width=\{80\} \/>/)
   const lessonPage = readFileSync(new URL('../app/(learner)/learn/[courseId]/[lessonId]/page.tsx', import.meta.url), 'utf8')
   assert.match(lessonPage, /if \(youtubeVideoId\(lessons\[index\]\.youtubeUrl\)\) redirect/)
