@@ -70,7 +70,7 @@ and removes internal Telegram/archive/local-file notes and author documentation
 TODOs. Direct hydrogen measurement and absent RO footage caveats remain.
 
 The real photo is copied byte-for-byte from Aharon's supplied wider crop
-`manual-ro-vortex-hero.jpg` (720x666, 64,010 bytes). Its provenance and the three
+`manual-ro-vortex-hero-v3.jpg` (1024x1024, 530,458 bytes). Its provenance and the three
 approved recordings are declared in `content/manual-system-media.ts`. None is a
 component product photograph. The binding split-hero layout is in DESIGN-SPEC.md.
 

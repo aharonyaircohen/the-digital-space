@@ -55,17 +55,38 @@ No production, main, push, PR, merge, deployment, external messages or live demo
 
 UX polish: phone is always visible; name and at least one contact remain required. Confirmation focuses its heading without browser scrolling and scrolls the card below the sticky header, respecting reduced motion. The progressive 303 targets the same card fragment without JavaScript. The Hebrew RTL course panel uses scoped Payload theme variables; filter labels are stacked above their controls. The QA runner verifies both submission paths, visible phone and native Admin layout at 390/1280.
 
-## Production proxy identity backport (BM-2412)
+## Focused production preparation (tasks#44)
 
-Production activation requires `APP_ENV=production`, `RENDER=true`, explicit
-`WAITLIST_TRUST_RENDER_PROXY=true`, and exact `https://gameofcreation.tech`
-for `WAITLIST_ORIGIN` and `SERVER_URL` (and `NEXT_PUBLIC_SERVER_URL` when set).
-Operators must first verify Render appends the peer IP and direct ingress is blocked.
-Only the rightmost valid IPv4/IPv6 address is used; scoped IPv6 is rejected.
-Unresolved Production identity returns `503 waitlist_unavailable` before admission,
-body parsing or lead creation. The HTTP route defers Payload/pool initialization
-until after this preflight. Only non-Production fixtures use `unknown`.
-Staging trust requires its exact existing origin and matching `SERVER_URL` when set.
-Develop intentionally retains independently gated conversion and test-send workflows;
-main's rollout-only conversion/test-send activation vetoes are not backported.
-No feature activation or infrastructure change is performed by this backport.
+Production activation uses `APP_ENV=production` and the exact canonical
+`https://gameofcreation.tech` for both `WAITLIST_ORIGIN` and `SERVER_URL`. If
+`NEXT_PUBLIC_SERVER_URL` is set, it must match exactly. Aliases, paths, trailing
+slashes, ports, credentials and mismatched environment labels fail closed.
+Existing explicit activation, reporting exclusions and rate-secret requirements
+remain mandatory. Both email switches and conversion stay off; unset independent
+flags retain their existing disabled defaults. Paid provider redirects remain
+hard-disabled by `correlationReady=false`. Develop retains conversion code behind its own flag; active waitlist intake
+requires both independent flags to be unset or exactly `false`.
+
+Before a future authorized activation, verify that Production runs behind Render,
+that Render appends the actual peer IP as the last `X-Forwarded-For` value and
+that requests cannot bypass that proxy. Only then explicitly configure
+`WAITLIST_TRUST_RENDER_PROXY=true`; `RENDER=true` and canonical origins are also
+required for Production activation. The final valid IPv4/IPv6 address alone is
+authoritative. Earlier hops, `Forwarded`, `X-Real-IP`, malformed tails and scoped
+IPv6 addresses are ignored. Missing trust disables Production activation rather
+than placing ordinary users into one shared unknown bucket. Missing or invalid final
+proxy addresses return a sanitized `503 waitlist_unavailable` at submission, before
+rate admission, body parsing, contact processing or lead creation. The `unknown`
+fallback is scoped to non-Production environments. No infrastructure or
+allowlist changes are part of this PR. Staging trust also requires its exact
+existing origin and a matching `SERVER_URL` if set.
+
+Masa (`masa-banishima`) must be verified with `schedule.datesAnnounced=false`,
+no announced introduction date and no open cohort override before any separately
+authorized release. Reconciliation does not clear dates. Use only approved public
+copy. Retain all data/schema on rollback and explicitly close legacy
+`REGISTRATION_OPEN` before returning to old main. See the task report for the
+concrete verification and non-destructive rollback sequence.
+
+The develop HTTP route additionally defers Payload/pool initialization until after
+activation and client-identity preflight. No flag is enabled by this merge.

@@ -44,7 +44,8 @@ export function productionProxyReady(env: Env = process.env) {
 export function activationReady(env: Env = process.env) {
   if (env.WAITLIST_ENABLED !== 'true' || env.EMAIL_SENDING_ENABLED !== 'false') return false
   if ((env.WAITLIST_RATE_SECRET?.length ?? 0) < 32) return false
-  // Develop retains independently gated conversion and test-send workflows.
+  if (env.EMAIL_TEST_SEND_ENABLED !== undefined && env.EMAIL_TEST_SEND_ENABLED !== 'false') return false
+  if (env.WAITLIST_CONVERSION_ENABLED !== undefined && env.WAITLIST_CONVERSION_ENABLED !== 'false') return false
   const origin = env.WAITLIST_ORIGIN
   if (!origin || (origin === PRODUCTION_ORIGIN && env.APP_ENV !== 'production')) return false
   const ok = env.APP_ENV === 'local' ? /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)

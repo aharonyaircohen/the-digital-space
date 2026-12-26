@@ -114,3 +114,19 @@ test('unsigned waitlist opt-out is checked as a tokenized action, not an indexab
     async response => new Response((await response.text()).replaceAll('noindex', 'index'), {status: 400, headers: response.headers}),
   ]) await assert.rejects(assertTokenizedResponse(await mutate(invalidResponse()), entry.template))
 })
+
+test('offering marketing enumerates every newly added generic stage without widening legacy interest', async () => {
+  const offerings = await enumeratePublicOfferings({query: async (_sql, [after]) => ({rows: after ? [] : [{
+    id: 1, title: 'Synthetic offering', slug: 'fixture-screening', interest_form_open: false,
+    commerce_reconciled: true, commerce_registration_mode: 'open', commerce_price_minor: 52000,
+    commerce_currency: 'ILS', commerce_grow_page_id: 'fixture', commerce_grow_page_url: 'https://pay.grow.link/synthetic',
+    landing_enabled: true, landing_published: true, landing_consent_revision: 'approved', landing_screening_policy: 'screening',
+    landing_lead: 'Synthetic public description',
+  }]})})
+  const urls = await enumeratePublicURLs({find: async () => ({docs: [], hasNextPage: false})}, offerings)
+  for (const suffix of ['', '/consent', '/welcome', '/screening', '/screening/stop']) {
+    assert.ok(urls.some(url => url.path === '/courses/fixture-screening' + suffix), suffix)
+  }
+  assert.ok(!urls.some(url => url.path === '/courses/fixture-screening/interest'))
+  assert.equal(urls.find(url => url.path === '/courses/fixture-screening/consent').destination, '/courses/fixture-screening/screening')
+})

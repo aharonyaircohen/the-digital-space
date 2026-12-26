@@ -74,8 +74,6 @@ test('existing activation requirements and fail-closed feature flags',()=>{
   {...prodEnv,WAITLIST_EXCLUDED_EMAILS:'a***@gmail.com'},
  ])assert.equal(activationReady(env),false)
  assert.equal(activationReady({...prodEnv,EMAIL_TEST_SEND_ENABLED:'false',WAITLIST_CONVERSION_ENABLED:'false'}),true)
- // Develop conversion remains independently gated; waitlist activation must not disable it.
- for(const env of [localEnv,stagingEnv,prodEnv])assert.equal(activationReady({...env,WAITLIST_CONVERSION_ENABLED:'true'}),true)
  assert.throws(()=>reportingPolicy({...prodEnv,WAITLIST_EXCLUDED_EMAILS:undefined}))
 })
 
@@ -285,3 +283,15 @@ test('HTTP route rejects unresolved Production identity without initializing Pay
   assert.deepEqual(await response.json(),{ok:false,error:'waitlist_unavailable'})
  }
 }))
+
+
+test('waitlist intake enforces both independent safety flags in every environment',()=>{
+ for(const env of [localEnv,stagingEnv,prodEnv]){
+  for(const flag of ['EMAIL_TEST_SEND_ENABLED','WAITLIST_CONVERSION_ENABLED']){
+   const other=flag==='EMAIL_TEST_SEND_ENABLED'?'WAITLIST_CONVERSION_ENABLED':'EMAIL_TEST_SEND_ENABLED'
+   for(const value of [undefined,'false'])assert.equal(activationReady({...env,[other]:'false',[flag]:value}),true,`${env.APP_ENV}: ${flag} permits disabled default`)
+   for(const value of ['true','1','TRUE','','False',' false','false '])assert.equal(activationReady({...env,[other]:'false',[flag]:value}),false,`${env.APP_ENV}: ${flag} rejects ${JSON.stringify(value)}`)
+  }
+  assert.equal(activationReady({...env,EMAIL_TEST_SEND_ENABLED:'true',WAITLIST_CONVERSION_ENABLED:'true'}),false)
+ }
+})
