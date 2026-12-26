@@ -89,7 +89,8 @@ function fixture(){
     const intent=state.intents.find(i=>i.id===args[0]);if(intent.status!=='paid')Object.assign(intent,{status:args[1],payment_id:args[2]});return rows()
    }
    if(q.startsWith('UPDATE webhook_inbox SET status=')){Object.assign(state.inboxes.find(i=>i.id===args[0]),{status:args[1],error:args[2]});return rows()}
-   if(q.startsWith('SELECT id FROM courses WHERE id='))return rows({id:42})
+   if(q.startsWith('SELECT id,commerce_reconciled FROM courses WHERE id='))return rows({id:42})
+   if(q.startsWith('SELECT id,manifest FROM offering_approved_manifests'))return rows()
    if(q.startsWith('SELECT * FROM offering_migration_journal'))return state.journal?rows(structuredClone(state.journal)):rows()
    if(q.startsWith("SELECT set_config('offering.reconcile'"))return rows()
    if(q.startsWith('UPDATE offering_migration_journal SET original_effective_config=')){Object.assign(state.journal,{original_effective_config:JSON.parse(args[1]),reconciliation:JSON.parse(args[2])});return rows()}
