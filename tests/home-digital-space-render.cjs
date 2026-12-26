@@ -72,9 +72,9 @@ async function createHomeRenderer({baseline = false} = {}) {
   return evaluate(built.outputFiles[0].text)
 }
 async function browserClient() {
-  const built = await require('esbuild').build({absWorkingDir: root, stdin: {resolveDir: root, loader: 'tsx', contents: `import {hydrateRoot} from 'react-dom/client';${shell}
+  const built = await require('esbuild').build({absWorkingDir: root, stdin: {resolveDir: root, loader: 'tsx', contents: `import {createRoot} from 'react-dom/client';${shell}
     globalThis.__U2_PATHNAME='/';const data=JSON.parse(document.getElementById('home-props').textContent);
-    hydrateRoot(document.getElementById('app'),<Shell {...data}/>);
+    createRoot(document.getElementById('app')).render(<Shell {...data}/>);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{document.documentElement.dataset.hydrated='true'}));`},
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent', alias: aliases, plugins: plugins(false, true), define: {'process.env.NODE_ENV': '"production"'}})
   return built.outputFiles[0].text

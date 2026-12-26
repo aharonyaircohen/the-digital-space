@@ -75,7 +75,7 @@ function preservedSlots(document) {
   const slots = []
   const regions = [...document.querySelectorAll('[data-site-header],[data-site-footer],main > section')]
   const shell=document.body.cloneNode(true)
-  for(const node of shell.querySelectorAll('[data-site-header],[data-site-footer],main > section'))node.remove()
+  for(const node of shell.querySelectorAll('[data-site-header],[data-site-footer],main > section,link[rel=preload]'))node.remove()
   shell.id='preserved-shell';regions.push(shell)
   for (const region of regions) {
     if (region.classList.contains('home-canonical-section')) continue
@@ -142,7 +142,14 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
           if(box.left < -1 || box.right > innerWidth+1)violations.push(el.tagName+'.'+el.className)
           for(const node of el.childNodes)if(node.nodeType===3&&node.textContent.trim()){
             const range=document.createRange();range.selectNodeContents(node)
-            for(const r of range.getClientRects())if(r.left < -1||r.right > innerWidth+1)violations.push('text:'+el.tagName)
+            for(const r of range.getClientRects()) {
+              if(r.left < -1||r.right > innerWidth+1)violations.push('text:'+el.tagName)
+              for(let ancestor=el;ancestor;ancestor=ancestor.parentElement){
+                const clip=getComputedStyle(ancestor),bounds=ancestor.getBoundingClientRect()
+                if(['hidden','clip','auto','scroll'].includes(clip.overflowX)&&(r.left < bounds.left-1 || r.right > bounds.right+1))violations.push('horizontal clipping:'+el.tagName)
+                if(['hidden','clip','auto','scroll'].includes(clip.overflowY)&&(r.top < bounds.top-1 || r.bottom > bounds.bottom+1))violations.push('vertical clipping:'+el.tagName)
+              }
+            }
           }
         }
         const grid=document.querySelector('.home-canonical-sentences')
@@ -151,6 +158,17 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
       const geometry=await page.evaluate(measure)
       assert.equal(geometry.rtl,'rtl');assert.equal(geometry.overflow,false);assert.deepEqual(geometry.violations,[]);assert.equal(geometry.theme,theme);assert.equal(geometry.fonts,'loaded')
       assert.equal(geometry.wrap,width===390?350:1200)
+      // Prove the geometry guard fails when a paragraph is actually cropped.
+      const paragraph=page.locator('#space-key .home-canonical-prose')
+      const priorStyle=await paragraph.getAttribute('style')
+      await paragraph.evaluate(node=>{node.style.height='1px';node.style.overflow='hidden'})
+      assert.ok((await page.evaluate(measure)).violations.some(value=>value.startsWith('vertical clipping:')),'vertical clipping mutation fails')
+      await paragraph.evaluate((node,style)=>{if(style===null)node.removeAttribute('style');else node.setAttribute('style',style)},priorStyle)
+      for(const target of await page.locator('main a[href],main button,main label,[data-site-header] a[href],[data-site-header] button,[data-site-footer] a[href]').all()){
+        if(!await target.isVisible())continue
+        const box=await target.boundingBox()
+        assert.ok(box.width>=44 && box.height>=44,'44px target '+await target.evaluate(node=>node.tagName+'.'+node.className+' '+node.getAttribute('href')+' minH='+getComputedStyle(node).minHeight+' display='+getComputedStyle(node).display)+' '+box.width+'x'+box.height)
+      }
       if (width === 390) {
         const trigger = page.locator('#learner-mobile-nav-trigger')
         await trigger.focus();await page.keyboard.press('Enter')
@@ -189,6 +207,28 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
         })
       })
       for(const sample of contrast)assert.ok(sample.ratio>=4.5,'canonical text contrast '+sample.ratio)
+      const control=page.locator('.site-hero .site-actions a').first()
+      await page.keyboard.press('Tab');await control.focus()
+      const controlContrast=await control.evaluate(node=>{
+        const rgb=value=>(value.match(/[\d.]+/g)||[]).map(Number)
+        const lum=values=>values.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)
+        const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+        const style=getComputedStyle(node)
+        // The opaque hero shade covers its theme-dependent fallback canvas.
+        const probe=document.createElement('span');node.closest('.site-hero').append(probe)
+        const surfaces=['--hero-deep-1','--hero-deep-2','--hero-deep-3'].map(token=>{probe.style.color='var('+token+')';return getComputedStyle(probe).color})
+        probe.remove()
+        return {focus:Math.min(...surfaces.map(surface=>ratio(lum(rgb(style.outlineColor)),lum(rgb(surface))))),control:ratio(lum(rgb(style.color)),lum(rgb(style.backgroundColor))),outline:parseFloat(style.outlineWidth),focusVisible:node.matches(':focus-visible')}
+      })
+      assert.equal(controlContrast.focusVisible,true);assert.ok(controlContrast.outline>=2)
+      assert.ok(controlContrast.focus>=3 && controlContrast.control>=3,'focus/control contrast '+JSON.stringify(controlContrast))
+      await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)})
+      const stableGeometry=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve([...document.querySelectorAll('main *')].map(node=>{
+        const box=node.getBoundingClientRect();return [box.x,box.y,box.width,box.height].map(value=>Math.round(value*100)/100)
+      }))))
+      const before=await page.evaluate(stableGeometry),after=await page.evaluate(stableGeometry)
+      assert.deepEqual(after,before,'full descendant geometry stable before capture')
+
 
       const prefix=viewer+'-'+width+'-'+theme
       const shot=await captureMaskedScreenshot(page,{fullPage:true})
@@ -204,7 +244,7 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
         const result=await page.evaluate(measure)
         assert.equal(result.overflow,false,'stress '+stress);assert.deepEqual(result.violations,[],'stress descendant bounds '+stress);assert.equal(result.columns.split(' ').length,stress<=600?1:2)
       }
-      cells.push({viewer,width,theme,geometry,contrast,audit,screenshot:prefix+'.png',masking:shot.masking})
+      cells.push({viewer,width,theme,geometry,contrast,controlContrast,audit,screenshot:prefix+'.png',masking:shot.masking})
     }finally{await context.close()}
   }
   fs.writeFileSync(path.join(outDir,'home-digital-space-copy.json'),JSON.stringify({source:'local synthetic CMS/auth; real public components',cells},null,2))

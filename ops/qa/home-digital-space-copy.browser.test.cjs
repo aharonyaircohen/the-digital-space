@@ -39,6 +39,13 @@ test('hydrated real homepage: 390/1280, both themes, guest/learner and breakpoin
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
     browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
     assert.ok(process.env.HOME_DIGITAL_SPACE_SHOTS,'HOME_DIGITAL_SPACE_SHOTS required')
+    if(process.env.HOME_DIGITAL_SPACE_INSTALLED_CLI){
+      const {promisify}=require('node:util'),{execFile}=require('node:child_process')
+      await promisify(execFile)(process.execPath,[process.env.HOME_DIGITAL_SPACE_INSTALLED_CLI],{timeout:180000,
+        env:{...process.env,SITE_SOURCE:root,BASE_URL:'http://127.0.0.1:'+server.address().port,OUT_DIR:process.env.HOME_DIGITAL_SPACE_SHOTS}})
+      const report=JSON.parse(fs.readFileSync(path.join(process.env.HOME_DIGITAL_SPACE_SHOTS,'home-digital-space-copy.json'),'utf8'))
+      assert.equal(report.cells.length,8);return
+    }
     const cells=await runHomeDigitalSpace({browser,root,baseUrl:'http://127.0.0.1:'+server.address().port,outDir:process.env.HOME_DIGITAL_SPACE_SHOTS,baseline})
     assert.equal(cells.length,8)
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));delete globalThis.__homePayload;delete globalThis.__homeUser}
