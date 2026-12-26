@@ -65,8 +65,8 @@ function Signup({section: s, path, notice, requestLabel}: {section: Section; pat
     </form>
   </div>
 }
-export function SectionRenderer({section: s, path, notice, first = false, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean; requestLabel?: string | null}) {
-  if (s.type === 'hero') return <section id={s.anchor || undefined} className="site-hero" aria-labelledby={'title-' + s.id}>
+export function SectionRenderer({section: s, path, notice, first = false, requestLabel, compact = false}: {section: Section; path: string; compact?: boolean; notice?: 'sent' | 'error'; first?: boolean; requestLabel?: string | null}) {
+  if (s.type === 'hero') return <section id={s.anchor || undefined} className={'site-hero' + (compact ? ' home-hero' : '')} aria-labelledby={'title-' + s.id}>
     {s.image && <img className="site-hero-image" src={s.image} alt={s.imageAlt || ''} fetchPriority="high" width="1800" height="1100"/>}
     <div className="site-hero-shade"/><div className="site-hero-orbit" aria-hidden="true"/>
     <div className="site-wrap site-hero-copy">
@@ -76,13 +76,13 @@ export function SectionRenderer({section: s, path, notice, first = false, reques
     </div>
     {s.imageCredit && <small className="site-image-credit">{s.imageCredit}</small>}
   </section>
-  return <section id={s.anchor || undefined} className={'site-section site-' + s.type} data-site-reveal>
+  return <section id={s.anchor || undefined} className={'site-section site-' + s.type + (compact ? ' home-compact-articles' : '')} data-site-reveal>
     <div className="site-wrap">
       <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} data-domain={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? e.icon : undefined} key={e.id || i}>
-        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img className={e.image === manualDemoPhoto.src ? 'site-card-photo-real' : undefined} src={e.image} alt={e.imageAlt || ''} loading="lazy" width={e.image === manualDemoPhoto.src ? manualDemoPhoto.width : 800} height={e.image === manualDemoPhoto.src ? manualDemoPhoto.height : 680}/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
+        {(e.image || compact && s.note === 'source:articles') && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image || ''} alt={e.imageAlt || ''} variant="compact"/> : <img className={e.image === manualDemoPhoto.src ? 'site-card-photo-real' : undefined} src={e.image || undefined} alt={e.imageAlt || ''} loading="lazy" width={e.image === manualDemoPhoto.src ? manualDemoPhoto.width : 800} height={e.image === manualDemoPhoto.src ? manualDemoPhoto.height : 680}/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
         <div className="site-card-content">{s.note !== 'source:articles' && <div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>}
-          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
+          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={compact ? null : e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}
       {s.type === 'steps' && <ol className="site-step-grid">{s.entries?.map((e, i) => <li key={e.id || i}>
         <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>
@@ -101,18 +101,19 @@ export function SectionRenderer({section: s, path, notice, first = false, reques
     </div>
   </section>
 }
-export function CatalogSection({section, entries, first}: {section: Section; entries: Awaited<ReturnType<typeof loadCatalogEntries>>; first: boolean}) {
+export function CatalogSection({section, entries, first, compact = false}: {section: Section; compact?: boolean; entries: Awaited<ReturnType<typeof loadCatalogEntries>>; first: boolean}) {
   const Heading = first ? 'h2' : 'h3'
-  return <section id={section.anchor || undefined} className="site-section site-catalog">
+  return <section id={section.anchor || undefined} className={'site-section site-catalog' + (compact ? ' home-compact-courses' : '')}>
     <div className="site-wrap">
       <SectionHeading section={section} first={first}/>
       <div className="site-catalog-grid">{entries.map(entry => <article className="site-card site-course-card" key={entry.href}>
-        {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
+        {entry.image && (!compact || !entry.imageCredit) && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
         <div className="site-card-content">
-          {!entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
-          <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
-          <Heading>{entry.title}</Heading><Paragraphs text={entry.body}/>
-          {entry.linkLabel && <CatalogAction href={entry.href} label={entry.linkLabel} upcoming={entry.status === 'upcoming'}/>}
+          {!compact && !entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
+          {!compact && <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>}
+          {compact ? <h3><a href={entry.href} {...publicLinkProps(entry.href)}>{entry.title}</a></h3> : <Heading>{entry.title}</Heading>}
+          {!compact && <Paragraphs text={entry.body}/>}
+          {!compact && entry.linkLabel && <CatalogAction href={entry.href} label={entry.linkLabel} upcoming={entry.status === 'upcoming'}/>}
         </div>
       </article>)}</div>
       <Actions section={section}/>
@@ -132,23 +133,22 @@ export async function ContentPage({path, search = {}, signedIn = false}: {path: 
   const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(home ? '/' : path) : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const uniqueImage = uniqueHomeImages()
-  let originalPosition = 0
   return <><div className={'site-content' + (home ? ' home-canonical-composition' : '')}>
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
         const section = home ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (home && canonicalHomeAnchors.has(section.anchor || '')) return <HomeCanonicalSection key={section.id} section={section}/>
-        const position = originalPosition++
+        if (home && (section.note === 'source:courses' && !catalog.length || section.note === 'source:articles' && !articles.length)) return null
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <Fragment key={section.id || i}>{home ? homeCompositionBand(CatalogSection({section, entries: normalizePublicText(catalog.map(uniqueImage)), first: i === 0}), position) : <CatalogSection section={section} entries={normalizePublicText(catalog)} first={i === 0}/>}</Fragment>
+          return <Fragment key={section.id || i}>{home ? homeCompositionBand(CatalogSection({section, entries: catalog.slice(0, 2).map(uniqueImage), first: i === 0, compact: true}), section.anchor) : <CatalogSection section={section} entries={normalizePublicText(catalog)} first={i === 0}/>}</Fragment>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
-          ? normalizePublicText(articles.map(homeArticleEntry))
+          ? (home ? articles.slice(0, 3).map(article => homeArticleEntry(article)) : normalizePublicText(articles.map(article => homeArticleEntry(article, false))))
           : section.entries
-        const props = {section: {...section, entries: home && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}, path, first: i === 0,
+        const props = {compact: home, section: {...section, entries: home && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}, path, first: i === 0,
           requestLabel: waterRequestLabel(path, page.sections, section),
           notice: search.sent === section.id ? 'sent' as const : search.error === section.id ? 'error' as const : undefined}
-        return <Fragment key={section.id || i}>{home ? homeCompositionBand(SectionRenderer(props), position) : <SectionRenderer {...props}/>}</Fragment>
+        return <Fragment key={section.id || i}>{home ? homeCompositionBand(SectionRenderer(props), section.anchor) : <SectionRenderer {...props}/>}</Fragment>
       })}
     </main>
     <SiteMotion home={path === '/'}/>

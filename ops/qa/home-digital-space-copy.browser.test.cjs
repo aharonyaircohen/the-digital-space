@@ -13,7 +13,7 @@ test('hydrated real homepage: 390/1280, both themes, guest/learner and breakpoin
   const pages={},baseline={}
   const {Window}=await import('happy-dom')
   for(const viewer of ['guest','learner']){
-    pages[viewer]=await renderer.render({viewer});pages['baseline-'+viewer]=await prior.render({viewer})
+    pages[viewer]=await renderer.render({viewer,articleCount:3});pages['long-'+viewer]=await renderer.render({viewer,courseCount:1,articleCount:1,courseTitle:'Existing course title '.repeat(16),articleTitle:'Existing article title '.repeat(16)});pages['baseline-'+viewer]=await prior.render({viewer})
     const window=new Window();window.document.body.innerHTML=(await prior.render({viewer})).html
     baseline[viewer]=preservedSlots(window.document);await window.happyDOM.abort()
   }
@@ -29,8 +29,8 @@ test('hydrated real homepage: 390/1280, both themes, guest/learner and breakpoin
       response.setHeader('Content-Type',file.endsWith('.svg')?'image/svg+xml':file.endsWith('.woff2')?'font/woff2':file.endsWith('.jpg')?'image/jpeg':'application/octet-stream')
       response.end(fs.readFileSync(file));return
     }
-    const viewer=url.searchParams.get('viewer')==='learner'?'learner':'guest',page=pages[(url.pathname==='/baseline'?'baseline-':'')+viewer]
-    const data=JSON.stringify({main:page.main,signedIn:viewer==='learner'}).replaceAll('<','\\u003c')
+    const viewer=url.searchParams.get('viewer')==='learner'?'learner':'guest',page=pages[(url.pathname==='/baseline'?'baseline-':url.searchParams.get('fixture')==='long'?'long-':'')+viewer]
+    const data=JSON.stringify({main:page.main,signedIn:viewer==='learner',sources:page.sources}).replaceAll('<','\\u003c')
     response.setHeader('Content-Type','text/html; charset=utf-8')
     response.end('<!doctype html><html lang="he" dir="rtl"><head><style>'+css+'</style></head><body><div id="app">'+page.html+'</div><script type="application/json" id="home-props">'+data+'</script><script src="/client.js"></script></body></html>')
   })

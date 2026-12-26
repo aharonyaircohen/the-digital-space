@@ -7,7 +7,7 @@ import {readArticles} from '../site/articles.ts'
 test('home has ordered approved brand sections and no course stages or results', () => {
   const page = buildSiteHome(homeSeed, catalogSeed)
   assert.equal(page.path, homeContentPath)
-  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'space-key', 'explore', 'catalog', 'latest-articles', 'space-guidance', 'space-play'])
+  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'catalog', 'latest-articles', 'explore'])
   assert.equal(page.sections.find(s => s.anchor === 'explore').entries.length, 3)
   assert.equal(page.sections.find(s => s.anchor === 'catalog').note, 'source:courses')
   assert.equal(page.sections.find(s => s.anchor === 'latest-articles').note, 'source:articles')

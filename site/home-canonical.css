@@ -1,15 +1,41 @@
-/* Preserve original named composition bands regardless of inserted section parity. */
-.site-content:where(.home-canonical-composition) .site-section:where(.home-composition-band):not(:where(.site-richText,.site-cta,.site-stats)){--teal-text:var(--teal-on-band);--sapphire-text:var(--sapphire-on-band);background-color:var(--section-band)}
-.site-content:where(.home-canonical-composition) .site-section:where(.home-composition-base):not(:where(.site-richText,.site-cta,.site-stats)){--teal-text:inherit;--sapphire-text:inherit;background-color:var(--night)}
-.site-content .home-canonical-section{background:var(--night);color:var(--on-night)}
-.site-content .home-canonical-section .home-canonical-reading{max-inline-size:730px;min-inline-size:0}
-.site-content .home-canonical-section p{font-size:var(--fs-body);line-height:var(--lh-body);max-inline-size:650px;margin:0;color:var(--on-night-muted)}
-.site-content .home-canonical-section .home-canonical-prose{margin-block-start:var(--s-6);line-height:1.8}
-.site-content .home-canonical-section .home-canonical-sentences{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-6);margin-block-start:var(--s-8)}
-.site-content .home-canonical-section .home-canonical-sentence{padding:var(--s-6);border-radius:var(--r-lg);min-inline-size:0;cursor:default;transform:none;transition:none}
-.site-content .home-canonical-section .home-canonical-sentence p{margin:0}
-.site-content .home-canonical-section.home-canonical-closing{--night:var(--feature-surface);--night-2:var(--feature-raised);--on-night:var(--feature-ink);--on-night-muted:var(--feature-muted);--line:var(--feature-line);--accent-text:var(--feature-gold);--focus-on-shell:var(--feature-gold)}
-.site-content .home-canonical-section .home-canonical-emphasis{margin-block:var(--s-8)}
-.site-content .home-canonical-section .site-pullquote{color:var(--on-night)}
-.site-content .home-canonical-section .home-canonical-finish p{margin-block-start:var(--s-4)}
-@media(max-width:600px){.site-content .home-canonical-section .home-canonical-sentences{grid-template-columns:minmax(0,1fr);gap:var(--s-4)}}
+/* Homepage v2 variants. Shared route typography and geometry remain authoritative elsewhere. */
+.home-canonical-composition .site-section.home-composition-band{--teal-text:var(--teal-on-band);--sapphire-text:var(--sapphire-on-band);background-color:var(--section-band)}
+.home-canonical-composition .site-section.home-composition-base{background-color:var(--night);color:var(--on-night)}
+.home-canonical-composition .site-section{padding-block:64px}
+.home-canonical-composition .site-section-heading{margin-block-end:32px}
+.home-canonical-composition .site-card{border-radius:var(--r-lg)}
+.home-canonical-composition h2{font-size:var(--fs-h2)}
+.home-canonical-composition h3{font-size:var(--fs-h3);overflow-wrap:anywhere}
+.home-canonical-composition .home-hero{min-height:480px}
+.home-canonical-composition .home-hero .site-hero-copy{padding-block:64px}
+.home-canonical-composition .home-hero h1{line-height:1.04;max-inline-size:700px}
+.home-canonical-composition .home-hero .site-hero-copy>p{font-size:var(--fs-lead);line-height:1.75;margin-block-start:16px}
+.home-canonical-composition .home-hero .site-actions{margin-block-start:24px}
+.home-canonical-composition .home-compact-courses .site-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.home-canonical-composition .home-compact-courses .site-course-card{padding:24px;min-inline-size:0}
+.home-canonical-composition .home-compact-courses .site-card-photo{aspect-ratio:16/9;border-radius:var(--r-sm)}
+.home-canonical-composition .home-compact-courses .site-card-content{padding:24px 0 0;gap:0;min-inline-size:0}
+.home-compact-courses h3{margin:0;width:100%}
+.home-compact-courses h3 a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.home-canonical-composition .home-compact-articles .site-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.home-canonical-composition .home-compact-articles .site-article-card{display:flex;flex-direction:row;align-items:stretch;gap:16px;padding:16px}
+.home-canonical-composition .home-compact-articles .site-card-photo{width:96px;height:72px;min-height:0;aspect-ratio:4/3;background:var(--night-2)}
+.home-canonical-composition .home-compact-articles .site-card-content{padding:0;min-inline-size:0}
+.home-canonical-composition .home-compact-articles .site-card-content>a{margin-block-start:auto}
+.home-canonical-composition .home-canonical-sentences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-block-start:32px}
+.home-canonical-composition .home-canonical-sentence{padding:24px;min-inline-size:0;transform:none;transition:none;cursor:default;border-radius:var(--r-lg)}
+.home-canonical-composition .home-canonical-sentence p{margin:0;color:var(--on-night-muted);font-size:var(--fs-body);line-height:var(--lh-body)}
+@media(max-width:900px){.home-canonical-composition .home-compact-articles .site-card-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+.home-canonical-composition .site-section{padding-block:48px}
+.home-canonical-composition .site-section-heading{margin-block-end:24px}
+.home-canonical-composition .home-hero{min-height:440px}
+.home-canonical-composition .home-hero .site-hero-copy{padding-block:48px}
+.home-canonical-composition .home-hero h1{font-size:var(--fs-h1);line-height:1.2}
+.home-canonical-composition .home-hero .site-actions{max-width:none;width:100%}
+.home-canonical-composition .home-compact-courses .site-catalog-grid{grid-template-columns:minmax(0,1fr)}
+.home-canonical-composition .home-compact-articles .site-card-grid,.home-canonical-composition .home-canonical-sentences{grid-template-columns:minmax(0,1fr);gap:16px}
+.home-canonical-composition .home-canonical-sentences{margin-block-start:24px}
+}
+/* Browser zoom can reduce the layout viewport below the supported 320px baseline. */
+@media(max-width:319px){.home-canonical-composition .home-compact-articles .site-article-card{flex-direction:column}}

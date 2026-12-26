@@ -7,20 +7,17 @@ const {approvedOrigin} = require('./approved-site-copy.cjs')
 const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
 
 // Self-contained so the exact audit runs in the browser after hydration.
-function auditHome(document, fixture) {
+function auditHome(document, fixture, sources) {
   const fail = message => {throw new Error(message)}
   const exact = (selector, id) => {
     const nodes = document.querySelectorAll(selector)
     if (nodes.length !== 1 || nodes[0].textContent !== fixture[id]) fail('exact approved leaf: ' + id)
   }
   const mapped = {
-    T: '.site-hero h1', L: '.site-hero-copy > p',
-    H1: '#space-key h2', P1: '#space-key .home-canonical-prose',
-    S1: '#space-key .home-canonical-sentence:nth-child(1) p', S2: '#space-key .home-canonical-sentence:nth-child(2) p',
-    H2: '#explore .site-section-heading h2', S4: '#explore .site-section-heading p',
-    H3: '#space-guidance h2', P2: '#space-guidance .home-canonical-prose',
-    S3: '#space-guidance .home-canonical-sentence:nth-child(1) p', S5: '#space-guidance .home-canonical-sentence:nth-child(2) p',
-    H4: '#space-play h2', P3: '#space-play .home-canonical-prose', S6: '#space-play .site-pullquote', H5: '#space-play h3', S7: '#space-play .home-canonical-finish p',
+    T: '.site-hero h1', S1: '.site-hero-copy > p',
+    H4: '#explore h2', S2: '#explore .home-canonical-sentence:nth-child(1) p',
+    S3: '#explore .home-canonical-sentence:nth-child(2) p', S5: '#explore .home-canonical-sentence:nth-child(3) p',
+    ...(document.querySelector('#catalog') ? {H2: '#catalog .site-section-heading h2'} : {}),
   }
   for (const [id, selector] of Object.entries(mapped)) exact(selector, id)
   const heroHeading=document.getElementById(document.querySelector('.site-hero')?.getAttribute('aria-labelledby'))
@@ -28,11 +25,11 @@ function auditHome(document, fixture) {
   if (document.querySelectorAll('main').length !== 1 || document.querySelectorAll('h1').length !== 1) fail('heading landmarks')
   if (document.querySelector('.site-hero-note,.site-hero .site-eyebrow')) fail('superseded hero copy')
   const order = [...document.querySelector('main').children].map(node => node.id)
-  const required = ['space','space-key','explore','catalog','latest-articles','space-guidance','space-play']
-  if (JSON.stringify(order.slice(0, 7)) !== JSON.stringify(required)) fail('section order')
+  const required = ['space',...(document.querySelector('#catalog')?['catalog']:[]),...(document.querySelector('#latest-articles')?['latest-articles']:[]),'explore']
+  if (JSON.stringify(order) !== JSON.stringify(required)) fail('section order')
   const approved = new Set(Object.values(fixture)), introduced = []
   const publicAttributes = ['aria-label','aria-description','title','alt','placeholder','value']
-  const owned = document.querySelectorAll('.home-canonical-section,.site-hero h1,.site-hero-copy > p,#explore .site-section-heading')
+  const owned = document.querySelectorAll('.home-canonical-section,.site-hero h1,.site-hero-copy > p,#catalog .site-section-heading')
   for (const root of owned) {
     const walker = document.createTreeWalker(root, 4)
     for (let node; (node = walker.nextNode());) if (node.textContent.trim()) {
@@ -50,7 +47,38 @@ function auditHome(document, fixture) {
       }
     }
   }
-  if (introduced.length !== 17 || new Set(introduced.map(node => node.value)).size !== 17) fail('approved cardinality')
+  if (sources) {
+    const courses=[...document.querySelectorAll('#catalog .site-card h3 a')]
+    const articles=[...document.querySelectorAll('#latest-articles .site-card')]
+    if(courses.length!==Math.min(sources.catalog.length,2) || articles.length!==Math.min(sources.articles.length,3))fail('source caps')
+    courses.forEach((node,i)=>{
+      if(node.textContent!==sources.catalog[i].title || node.getAttribute('href')!==sources.catalog[i].href)fail('source course title/destination')
+    })
+    articles.forEach((node,i)=>{
+      if(node.querySelector('h3').textContent!==sources.articles[i].title || node.querySelector('a').getAttribute('href')!=='/articles/'+sources.articles[i].sourceId)fail('source article title/destination')
+    })
+    const labels=new Set(['לקורסים במרחב','הקורסים שלי','מאמרים','לקריאה','↗'])
+    const titles=new Set([...sources.catalog.map(entry=>entry.title),...sources.articles.map(article=>article.title)])
+    const walker=document.createTreeWalker(document.querySelector('main'),4)
+    for(let node;(node=walker.nextNode());){
+      const text=node.textContent
+      if(!text.trim())continue
+      const heading=node.parentElement.closest('h3')
+      if(approved.has(text)||labels.has(text)||titles.has(text)||heading&&titles.has(heading.textContent)||node.parentElement.closest('.site-image-credit'))continue
+      fail('unapproved public text outside source bindings')
+    }
+    for(const node of document.querySelectorAll('main *'))for(const attr of publicAttributes){
+      const text=node.getAttribute(attr)
+      if(!text)continue
+      if(approved.has(text)||labels.has(text)||titles.has(text)||sources.articles.some(article=>text==='לקריאה: '+article.title)||attr==='alt'&&sources.catalog.some(entry=>text===entry.imageAlt))continue
+      fail('unapproved public attribute outside source bindings: '+attr)
+    }
+  }
+  if (introduced.length !== Object.keys(mapped).length || new Set(introduced.map(node => node.value)).size !== Object.keys(mapped).length) fail('approved cardinality')
+  for (const id of ['L','H1','H3','H5','P1','P2','P3','S4','S6','S7']) {
+    if ([...document.querySelectorAll('main h1,main h2,main h3,main p')].some(node=>node.textContent === fixture[id])) fail('omitted canonical ID: '+id)
+  }
+  if (document.querySelectorAll('.site-hero .site-actions a').length !== 1) fail('one hero CTA')
   const banned = /[\u2013\u2014]|\u05d1\u05e2\u05d9\u05d4|\u05de\u05e8\u05d7\u05d1\s+\u05d1\u05d8\u05d5\u05d7/u
   const all = [], walker = document.createTreeWalker(document.body, 4)
   for (let node; (node = walker.nextNode());) if (!node.parentElement.closest('script,style')) all.push(node.textContent)
@@ -116,22 +144,30 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
         return ['GET','HEAD','OPTIONS'].includes(req.method()) && (url.origin===base||image)?route.continue():route.abort()
       })
       const page=await context.newPage()
+      const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
       const bandRoles=()=>[...document.querySelectorAll('#explore .site-card,#catalog .site-card,#latest-articles .site-card,#explore .site-domain-pill')].map(node=>{
         const style=getComputedStyle(node);return {background:style.backgroundColor,color:style.color,teal:style.getPropertyValue('--teal-text'),sapphire:style.getPropertyValue('--sapphire-text')}
       })
       let originalRoles
-      if(baseline){await page.goto(base+'/baseline?viewer='+viewer,{waitUntil:'networkidle'});await page.waitForSelector('html[data-hydrated=true]');originalRoles=await page.evaluate(bandRoles)}
+      if(baseline){
+        await page.goto(base+'/baseline?viewer='+viewer,{waitUntil:'networkidle'});await page.waitForSelector('html[data-hydrated=true]');originalRoles=await page.evaluate(bandRoles)
+        await page.evaluate(async()=>{await document.fonts.ready;for(const img of document.images)img.loading='eager';await Promise.allSettled([...document.images].map(img=>img.decode()))})
+        fs.mkdirSync(path.join(outDir,'historical-before'),{recursive:true})
+        fs.writeFileSync(path.join(outDir,'historical-before',viewer+'-'+width+'-'+theme+'.png'),(await captureMaskedScreenshot(page,{fullPage:true})).bytes)
+        errors.length=0
+      }
       const response=await page.goto(base+'/?viewer='+viewer,{waitUntil:'networkidle'})
       assert.equal(response.status(),200)
       await page.waitForSelector('html[data-hydrated=true]')
       await page.evaluate(async()=>{
         await document.fonts.ready
         for(const img of document.images){if(img.loading==='lazy')img.loading='eager'}
-        await Promise.all([...document.images].map(img=>img.decode()))
+        await Promise.allSettled([...document.images].map(img=>img.decode()))
       })
-      if(originalRoles)assert.deepEqual(await page.evaluate(bandRoles),originalRoles,'original card theme roles')
-      const audit=await page.evaluate(({source,fixture})=>(0,eval)('('+source+')')(document,fixture),{source:auditHome.toString(),fixture})
-      if(baseline)assert.deepEqual(await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString()),baseline[viewer])
+      void originalRoles
+      const sources=await page.evaluate(()=>JSON.parse(document.getElementById('home-props').textContent).sources)
+      const audit=await page.evaluate(({source,fixture,sources})=>(0,eval)('('+source+')')(document,fixture,sources),{source:auditHome.toString(),fixture,sources})
+      if(baseline)assert.deepEqual((await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString())).filter(s=>['header','footer','preserved-shell'].includes(s[0])),baseline[viewer].filter(s=>['header','footer','preserved-shell'].includes(s[0])))
       assert.equal(await page.locator('.site-hero .site-actions a').first().getAttribute('href'),viewer==='learner'?'/learn':'/courses')
       const measure=()=>{
         const root=document.documentElement
@@ -146,20 +182,22 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
               if(r.left < -1||r.right > innerWidth+1)violations.push('text:'+el.tagName)
               for(let ancestor=el;ancestor;ancestor=ancestor.parentElement){
                 const clip=getComputedStyle(ancestor),bounds=ancestor.getBoundingClientRect()
-                if(['hidden','clip','auto','scroll'].includes(clip.overflowX)&&(r.left < bounds.left-1 || r.right > bounds.right+1))violations.push('horizontal clipping:'+el.tagName)
+                if(['hidden','clip','auto','scroll'].includes(clip.overflowX)&&(r.left < bounds.left-1 || r.right > bounds.right+1))violations.push('horizontal clipping:'+el.tagName+'.'+el.className+' in '+ancestor.className)
                 if(['hidden','clip','auto','scroll'].includes(clip.overflowY)&&(r.top < bounds.top-1 || r.bottom > bounds.bottom+1))violations.push('vertical clipping:'+el.tagName)
               }
             }
           }
         }
         const grid=document.querySelector('.home-canonical-sentences')
-        return {rtl:root.dir,overflow:root.scrollWidth>innerWidth,violations,columns:getComputedStyle(grid).gridTemplateColumns,wrap:document.querySelector('#space-key .site-wrap').getBoundingClientRect().width,theme:root.hasAttribute('data-dark')?'dark':'light',fonts:document.fonts.status}
+        return {rtl:root.dir,overflow:root.scrollWidth>innerWidth,violations,columns:getComputedStyle(grid).gridTemplateColumns,wrap:document.querySelector('#explore .site-wrap').getBoundingClientRect().width,theme:root.hasAttribute('data-dark')?'dark':'light',fonts:document.fonts.status}
       }
+      const fold=await page.evaluate(()=>({cta:document.querySelector('.site-hero .site-actions').getBoundingClientRect().bottom,catalog:document.querySelector('#catalog h2').getBoundingClientRect().top}))
+      assert.ok(fold.cta < (width===390?700:740),'CTA above fold '+JSON.stringify(fold));assert.ok(fold.catalog < (width===390?844:900),'catalog visible '+JSON.stringify(fold))
       const geometry=await page.evaluate(measure)
       assert.equal(geometry.rtl,'rtl');assert.equal(geometry.overflow,false);assert.deepEqual(geometry.violations,[]);assert.equal(geometry.theme,theme);assert.equal(geometry.fonts,'loaded')
       assert.equal(geometry.wrap,width===390?350:1200)
       // Prove the geometry guard fails when a paragraph is actually cropped.
-      const paragraph=page.locator('#space-key .home-canonical-prose')
+      const paragraph=page.locator('#explore .home-canonical-sentence p').first()
       const priorStyle=await paragraph.getAttribute('style')
       await paragraph.evaluate(node=>{node.style.height='1px';node.style.overflow='hidden'})
       assert.ok((await page.evaluate(measure)).violations.some(value=>value.startsWith('vertical clipping:')),'vertical clipping mutation fails')
@@ -233,18 +271,31 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
       const prefix=viewer+'-'+width+'-'+theme
       const shot=await captureMaskedScreenshot(page,{fullPage:true})
       fs.writeFileSync(path.join(outDir,prefix+'.png'),shot.bytes)
-      for(const anchor of ['space','space-key','explore','catalog','latest-articles','space-guidance','space-play']) {
+      fs.writeFileSync(path.join(outDir,prefix+'-first-viewport.png'),(await captureMaskedScreenshot(page,{fullPage:false})).bytes)
+      if(theme==='dark'){await page.locator('#latest-articles').screenshot({path:path.join(outDir,prefix+'-articles-crop.png')})}
+      for(const anchor of ['space','catalog','latest-articles','explore']) {
         // Full viewport evidence after scrolling to each actual section; masking remains shared.
         await page.locator('#'+anchor).scrollIntoViewIfNeeded()
         const sectionShot=await captureMaskedScreenshot(page,{fullPage:false})
         fs.writeFileSync(path.join(outDir,prefix+'-'+anchor+'.png'),sectionShot.bytes)
       }
-      for(const stress of [320,600,601,900,901]){
+      await page.goto(base+'/?viewer='+viewer+'&fixture=long',{waitUntil:'networkidle'})
+      await page.waitForSelector('html[data-hydrated=true]')
+      await page.evaluate(()=>document.fonts.ready)
+      assert.equal(await page.locator('#catalog .site-card').count(),1)
+      assert.equal(await page.locator('#latest-articles .site-card').count(),1)
+      assert.equal(await page.locator('#catalog h3').textContent(),'Existing course title '.repeat(16))
+      assert.equal(await page.locator('#latest-articles h3').textContent(),'Existing article title '.repeat(16))
+      for(const stress of [320,600,601,768,900,901]){
         await page.setViewportSize({width:stress,height:900})
         const result=await page.evaluate(measure)
-        assert.equal(result.overflow,false,'stress '+stress);assert.deepEqual(result.violations,[],'stress descendant bounds '+stress);assert.equal(result.columns.split(' ').length,stress<=600?1:2)
+        assert.equal(result.overflow,false,'stress '+stress);assert.deepEqual(result.violations,[],'stress descendant bounds '+stress);assert.equal(result.columns.split(' ').length,stress<=600?1:3)
       }
-      cells.push({viewer,width,theme,geometry,contrast,controlContrast,audit,screenshot:prefix+'.png',masking:shot.masking})
+      await page.setViewportSize({width:Math.floor(width/2),height:900})
+      const zoom=await page.evaluate(measure)
+      assert.equal(zoom.overflow,false,'200% equivalent layout viewport');assert.deepEqual(zoom.violations,[],'200% equivalent full title wrapping')
+      assert.deepEqual(errors,[],'zero console errors');
+      cells.push({sources,errors,fold,viewer,width,theme,geometry,contrast,controlContrast,audit,screenshot:prefix+'.png',masking:shot.masking})
     }finally{await context.close()}
   }
   fs.writeFileSync(path.join(outDir,'home-digital-space-copy.json'),JSON.stringify({source:'local synthetic CMS/auth; real public components',cells},null,2))

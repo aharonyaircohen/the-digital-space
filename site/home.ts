@@ -1,4 +1,3 @@
-import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {homeDigitalSpaceCopy as digitalSpace} from './home-digital-space-copy.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
@@ -53,40 +52,35 @@ export async function seedSiteHome(payload: Payload, original: PageData, catalog
   }
 }
 
-/** Signed-in learners keep their learning action and the approved About destination. */
+/** Only enabled learners receive the existing learning action from the route auth guard. */
 export function homeHeroForViewer(section: SitePage['sections'][number], signedIn: boolean) {
   if (!signedIn || section.type !== 'hero') return section
   return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label}
 }
 
-export const canonicalHomeAnchors: ReadonlySet<string> = new Set(['space-key', 'space-guidance', 'space-play'])
+export const canonicalHomeAnchors: ReadonlySet<string> = new Set(['explore'])
 
-/** Public projection also updates previously seeded CMS documents without changing drafts. */
+/** Immutable public-only composition. Stored CMS sections and other routes stay intact. */
 export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
-  const sections = page.sections.filter(section => section.anchor !== 'about' && !canonicalHomeAnchors.has(section.anchor || '')).map(section => {
-    if (section.type === 'hero') return {...section, ...homeCopy.hero, note: null,
-      primaryHref: '/courses', secondaryHref: '/about'}
-    if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: homeCopy.explore.title, body: homeCopy.explore.body,
-      entries: section.entries?.map(entry => {
-        const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
-        return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
-          ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
-      })}
-    if (section.anchor === 'catalog') return {...section, eyebrow: null, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
-    return section
-  })
-  const key: PageData['sections'][number] = {id: 'home-space-key', type: 'richText', anchor: 'space-key', title: digitalSpace.H1, body: digitalSpace.P1,
-    entries: [{title: digitalSpace.S1}, {title: digitalSpace.S2}]}
-  const guidance: PageData['sections'][number] = {id: 'home-space-guidance', type: 'richText', anchor: 'space-guidance', title: digitalSpace.H3, body: digitalSpace.P2,
-    entries: [{title: digitalSpace.S3}, {title: digitalSpace.S5}]}
-  const play: PageData['sections'][number] = {id: 'home-space-play', type: 'richText', anchor: 'space-play', title: digitalSpace.H4, body: digitalSpace.P3,
-    note: digitalSpace.S6, entries: [{title: digitalSpace.H5, body: digitalSpace.S7}]}
-  const hero = sections.findIndex(section => section.type === 'hero')
-  sections.splice(hero < 0 ? 0 : hero + 1, 0, key)
-  const articles = sections.findIndex(section => section.anchor === 'latest-articles')
-  // In incomplete CMS records, keep editorial closing after the available operational content.
-  sections.splice(articles < 0 ? sections.length : articles + 1, 0, guidance, play)
-  return {...page, seo: {...page.seo, description: homeCopy.hero.body}, sections}
+  const source = (anchor: string, type: PageData['sections'][number]['type']): PageData['sections'][number] =>
+    page.sections.find(section => section.anchor === anchor) || {type, anchor, title: ''}
+  const hero = source('space', 'hero')
+  const catalog = source('catalog', 'cards')
+  const articles = source('latest-articles', 'cards')
+  // Whitelist fields so omitted CMS copy cannot leak through notes, forms or alt text.
+  const sections: PageData['sections'] = [
+    {id: hero.id || 'home-space', type: 'hero', anchor: 'space', title: digitalSpace.T, body: digitalSpace.S1,
+      image: hero.image, imageAlt: '', imageCredit: hero.imageCredit,
+      primaryLabel: homeCopy.hero.primaryLabel, primaryHref: '/courses'},
+    {id: catalog.id || 'home-catalog', type: 'cards', anchor: 'catalog', title: digitalSpace.H2,
+      note: 'source:courses', primaryLabel: homeCopy.hero.primaryLabel, primaryHref: '/courses'},
+    {id: articles.id || 'home-articles', type: 'cards', anchor: 'latest-articles', title: 'מאמרים',
+      note: 'source:articles', primaryLabel: 'מאמרים', primaryHref: '/articles'},
+    {id: page.sections.find(section => section.anchor === 'explore')?.id || 'home-values',
+      type: 'richText', anchor: 'explore', title: digitalSpace.H4,
+      entries: [digitalSpace.S2, digitalSpace.S3, digitalSpace.S5].map(title => ({title}))},
+  ]
+  return {...page, seo: {...page.seo, description: digitalSpace.S1}, sections}
 }
 
 /** Keep offering visibility, pricing/status, destinations and images owned by the catalog. */

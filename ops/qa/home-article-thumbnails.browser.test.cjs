@@ -1,100 +1,110 @@
 'use strict'
-// Real ContentPage with read-only CMS fixtures; all network stays local.
+// Real public projection, renderer and client image component; synthetic read-only CMS.
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+const {createHomeRenderer, browserClient} = require('../../tests/home-digital-space-render.cjs')
 
-test('home articles render hero and repeated fallback thumbnails in RTL at 390/768/1280, light/dark', {timeout: 90000}, async () => {
+test('compact cover absence, HTTP/decode/hydration errors and valid replacement recovery', {timeout: 120000}, async () => {
   const root = path.resolve(__dirname, '../..')
-  const built = await require('esbuild').build({absWorkingDir: root,
-    stdin: {contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ContentPage} from './site/renderer';export async function html(){return renderToStaticMarkup(await ContentPage({path:'/'}))}`, resolveDir: root, loader: 'tsx'},
-    bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent',
-    plugins: [{name: 'read-only-home-fixtures', setup(b) {
-      b.onLoad({filter: /site\/data\.ts$/}, () => ({contents: `
-        export const loadSitePage=async()=>({sections:[{id:'articles',type:'cards',anchor:'latest-articles',title:'Articles',note:'source:articles'}]});
-        export const loadCatalogEntries=async()=>[];
-        export const loadLatestArticles=async()=>[
-          {sourceId:1,title:'Hero article',topic:'מים',hero:{url:'/hero.svg',mimeType:'image/svg+xml'}},
-          {sourceId:2,title:'Fallback article',topic:'מים',hero:null},
-          {sourceId:3,title:'כותרת מאמר ארוכה בעברית '+ 'מילים מלאות 2026 '.repeat(12),topic:'מים',hero:12}
-        ];`, loader: 'js'}))
-      b.onLoad({filter: /site\/motion\.tsx$/}, () => ({contents: 'export const SiteMotion=()=>null', loader: 'js'}))
-    }}]})
-  const mod = {exports: {}}
-  new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require)
-  const html = await mod.exports.html()
-  const css = ['app/tokens.css', 'site/site.css', 'site/article-image.css'].map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n')
-    .replace(/url\(\/courses\/masa-banishima\/fonts\/([^)]*)\)/g, (_, name) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(root, 'public/courses/masa-banishima/fonts', name)).toString('base64')})`)
-  const server = http.createServer((req, res) => {
-    if (req.url === '/hero.svg') {res.setHeader('Content-Type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#648c99"/></svg>'); return}
-    res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    res.end(`<html lang="he" dir="rtl"><style>${css}</style><body>${html}</body></html>`)
-  })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  let browser
-  try {
-    browser = await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
-    const page = await browser.newPage({reducedMotion: 'reduce', serviceWorkers: 'block'})
-    const origin = `http://127.0.0.1:${server.address().port}`
-    await page.route('**/*', r => {
-      if (new URL(r.request().url()).hostname === 'images.unsplash.com') return r.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#7e9c85"/></svg>'})
-      return new URL(r.request().url()).origin === origin && r.request().method() === 'GET' ? r.continue() : r.abort()
-    })
-    for (const width of [390, 768, 1280]) for (const theme of ['light', 'dark']) {
-      await page.setViewportSize({width, height: 900})
-      await page.goto(origin)
-      await page.evaluate(t => document.documentElement.setAttribute('data-' + t, ''), theme)
-      await page.evaluate(() => document.fonts.ready)
-      const cards = page.locator('#latest-articles .site-article-card')
-      assert.equal(await cards.count(), 3)
-      assert.equal(await cards.nth(0).locator('img').getAttribute('src'), '/hero.svg')
-      assert.match(await cards.nth(1).locator('img').getAttribute('src'), /images\.unsplash\.com/)
-      assert.equal(await cards.nth(1).locator('img').getAttribute('src'), await cards.nth(2).locator('img').getAttribute('src'))
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-      for (const card of await cards.all()) {
-        const image = card.locator('img')
-        await image.scrollIntoViewIfNeeded()
-        await image.evaluate(i => i.decode())
-        assert.equal(await image.getAttribute('alt'), '')
-        assert.equal(await image.evaluate(i => getComputedStyle(i).objectFit), 'cover')
-        const frame = await card.locator('.article-image-compact').evaluate(el => {
-          const box = el.getBoundingClientRect(), style = getComputedStyle(el)
-          return {width: box.width, height: box.height, display: style.display, overflow: style.overflow}
-        })
-        assert.deepEqual(frame, {width: 96, height: 72, display: 'flex', overflow: 'hidden'})
-        const box = await image.boundingBox(), title = await card.locator('h3').boundingBox()
-        assert.ok(Math.abs(box.width / box.height - 4 / 3) < 0.02)
-        assert.ok(box.width <= 100 && box.width >= 80)
-        if (width === 768) assert.ok(box.y + box.height <= title.y, 'tablet thumbnail sits above title')
-        else assert.ok(box.x >= title.x + title.width, 'thumbnail sits to the right of title in RTL')
-        assert.ok(title.width > 80)
-        const action = card.locator('a')
-        assert.ok(await action.getAttribute('href'))
-        const headline = await card.locator('h3').textContent()
-        assert.equal((await action.innerText()).replace('↗', '').trim(), 'לקריאה')
-        assert.equal(await action.getAttribute('aria-label'), 'לקריאה: ' + headline)
-        const target = await action.boundingBox()
-        assert.ok(target.height >= 44 && target.width >= 44, '44px article action')
-        assert.equal(await card.locator('p').evaluate(p => getComputedStyle(p).marginBottom), '8px')
-        const headlineBox = await card.locator('h3').evaluate(h => ({scrollHeight: h.scrollHeight, height: h.clientHeight, scrollWidth: h.scrollWidth, width: h.clientWidth, overflow: getComputedStyle(h).overflow, clamp: getComputedStyle(h).webkitLineClamp}))
-        assert.ok(headlineBox.scrollWidth <= headlineBox.width && headlineBox.overflow === 'visible' && headlineBox.clamp === 'none', 'full headline wraps without clipping: ' + JSON.stringify(headlineBox))
-        await action.focus()
-        assert.equal(await action.evaluate(a => a === document.activeElement), true)
-
-      }
-      if (process.env.HOME_THUMB_SHOTS) {
-        fs.mkdirSync(process.env.HOME_THUMB_SHOTS, {recursive: true})
-        await page.screenshot({path: path.join(process.env.HOME_THUMB_SHOTS, `home-thumbnails-${width}-${theme}.png`), fullPage: true})
-      }
-      // A homepage with only one published article keeps the same compact layout.
-      await cards.evaluateAll(nodes => nodes.slice(1).forEach(n => n.remove()))
-      const singleImage = await cards.first().locator('img').boundingBox()
-      assert.ok(Math.abs(singleImage.width / singleImage.height - 4 / 3) < 0.02)
-      assert.ok(singleImage.width <= 100 && singleImage.height < 80)
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-
+  const renderer = await createHomeRenderer(), client = await browserClient()
+  const cases = {absent: null, blank: {mimeType:'image/png',url:'   '}, unresolved: 12,
+    attachment: {mimeType:'application/pdf',url:'/attachment.pdf'},
+    before404: {mimeType:'image/png',url:'/404.png'}, before500: {mimeType:'image/png',url:'/500.png'},
+    after404: {mimeType:'image/png',url:'/404.png'}, after500: {mimeType:'image/png',url:'/500.png'},
+    decode: {mimeType:'image/png',url:'/decode.png'}, rejected: {mimeType:'image/png',url:'/rejected.png'},
+    valid: {mimeType:'image/svg+xml',url:'/courses/masa-banishima/mark.svg'}}
+  const pages = {}
+  for (const [name, articleHero] of Object.entries(cases)) pages[name] = await renderer.render({articleHero,articleCount:3})
+  const css = ['app/tokens.css','site/article-image.css','site/site.css','site/home-canonical.css','site/brand-footer.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const server = http.createServer((req,res)=>{
+    const url = new URL(req.url,'http://127.0.0.1')
+    if(req.method!=='GET'){res.writeHead(405).end();return}
+    if(url.pathname==='/client.js'){res.setHeader('Content-Type','text/javascript');res.end(client);return}
+    if(url.pathname==='/404.png'||url.pathname==='/500.png'){res.writeHead(url.pathname==='/404.png'?404:500).end();return}
+    if(url.pathname==='/decode.png'){res.setHeader('Content-Type','image/png');res.end('not an image');return}
+    if(url.pathname==='/'){
+      const name=url.searchParams.get('case') || 'absent', page=pages[name]
+      if(!page){res.writeHead(404).end();return}
+      const data=JSON.stringify({main:page.main,signedIn:false}).replaceAll('<','\\u003c')
+      res.setHeader('Content-Type','text/html; charset=utf-8')
+      // Explicitly defer hydration in the before cases; images load before ref/onError attach.
+      const script=name.startsWith('before')?'<script>setTimeout(()=>{const s=document.createElement("script");s.src="/client.js";document.body.append(s)},150)</script>':'<script src="/client.js"></script>'
+      res.end('<!doctype html><html lang="he" dir="rtl"><style>'+css+'</style><body><div id="app">'+page.html+'</div><script type="application/json" id="home-props">'+data+'</script>'+script+'</body></html>');return
     }
-  } finally {await browser?.close(); await new Promise(resolve => server.close(resolve))}
+    const file=path.resolve(root,'public','.'+decodeURIComponent(url.pathname))
+    if(!file.startsWith(path.join(root,'public')+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return}
+    res.setHeader('Content-Type',file.endsWith('.svg')?'image/svg+xml':file.endsWith('.woff2')?'font/woff2':'image/jpeg')
+    res.end(fs.readFileSync(file))
+  })
+  let browser
+  const results=[]
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    const base='http://127.0.0.1:'+server.address().port
+    browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
+    for (const width of [390,1280]) for (const theme of ['light','dark']) for (const name of Object.keys(cases)) {
+      const context=await browser.newContext({viewport:{width,height:900},colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'})
+      try {
+        await context.addInitScript(mode=>{localStorage.setItem('tdspace-preview-theme',mode);document.cookie='tdspace-theme='+mode+'; path=/'},theme)
+        const page=await context.newPage(), requests=[],failed=[],errors=[]
+        page.on('request',req=>{if(req.resourceType()==='image')requests.push(new URL(req.url()).pathname)})
+        page.on('response',response=>{if(response.status()>=400)failed.push({path:new URL(response.url()).pathname,status:response.status()})})
+        page.on('pageerror',error=>errors.push(error.message))
+        // Force early completion for before-hydration checks; delay after cases until React attaches.
+        await page.route('**/*',async route=>{
+          const req=route.request(), url=new URL(req.url())
+          if(req.method()!=='GET'||url.origin!==base && !['images.unsplash.com','images.pexels.com'].includes(url.hostname)){await route.abort();return}
+          if(req.resourceType()==='image' && /\/(404|500|decode|rejected)\.png$/.test(url.pathname)){
+            if(name.startsWith('after')||name==='rejected')await page.waitForSelector('html[data-hydrated=true]')
+            if(name==='rejected'){await route.abort();return}
+          }
+          await route.continue()
+        })
+        await page.goto(base+'/?case='+name,{waitUntil:'domcontentloaded'})
+        await page.locator('#latest-articles').scrollIntoViewIfNeeded()
+        await page.waitForSelector('html[data-hydrated=true]')
+        await page.evaluate(async()=>{await document.fonts.ready;for(const img of document.images)img.loading='eager';await Promise.allSettled([...document.images].map(img=>img.decode()))})
+        const images=page.locator('#latest-articles .article-image')
+        await page.waitForFunction(valid=>[...document.querySelectorAll('#latest-articles .article-image')].every(node=>valid?node.querySelector('img')?.naturalWidth>0:node.dataset.imageState==='error'),name==='valid')
+        assert.equal(await images.count(),3)
+        const surface=await images.first().evaluate(node=>{
+          const frame=node.parentElement,b=node.getBoundingClientRect(),outer=frame.getBoundingClientRect(),style=getComputedStyle(node)
+          return {width:b.width,height:b.height,outerWidth:outer.width,outerHeight:outer.height,
+            bg:style.backgroundColor,outerBg:getComputedStyle(frame).backgroundColor,border:style.borderTopWidth,
+            img:!!node.querySelector('img'),svg:node.querySelector('svg')?.getAttribute('aria-hidden')}
+        })
+        assert.equal(surface.width,96);assert.equal(surface.height,72);assert.equal(surface.outerWidth,96);assert.equal(surface.outerHeight,72)
+        assert.equal(surface.bg,surface.outerBg);assert.equal(surface.border,'1px')
+        if(theme==='dark'){assert.notEqual(surface.bg,'rgb(255, 255, 255)');assert.ok(Number(surface.bg.match(/\d+/)[0])<100,'dark shell surface')}
+        if(name==='valid'){
+          assert.equal(surface.img,true)
+          assert.equal(await images.first().locator('img').evaluate(node=>getComputedStyle(node).objectFit),'cover')
+        }else{
+          assert.equal(surface.img,false);assert.equal(surface.svg,'true')
+          assert.equal(await images.first().textContent(),'')
+        }
+        if(['absent','blank','unresolved','attachment'].includes(name))assert.equal(requests.some(p=>p.includes('photo-1505142468610')||p.includes('photo-1441974231531')||p==='/attachment.pdf'),false,'no article stock or attachment request '+name)
+        if(name.includes('404')||name.includes('500'))assert.ok(failed.some(item=>item.status===(name.includes('404')?404:500)))
+        assert.deepEqual(errors,[],'no React/page errors '+name)
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+        if(process.env.HOME_THUMB_SHOTS && (name==='absent'||name==='before500'||name==='valid')){
+          fs.mkdirSync(process.env.HOME_THUMB_SHOTS,{recursive:true})
+          await page.locator('#latest-articles').screenshot({path:path.join(process.env.HOME_THUMB_SHOTS,`thumbnail-${name}-${width}-${theme}.png`)})
+        }
+        if(name!=='valid'){
+          const before=await images.first().boundingBox()
+          await page.evaluate(()=>globalThis.__replaceHomeCover('/courses/masa-banishima/mark.svg'))
+          await page.waitForFunction(()=>document.querySelector('#latest-articles .article-image img')?.naturalWidth>0)
+          assert.equal(await images.first().getAttribute('data-image-state'),'ready')
+          assert.equal(await images.first().locator('svg').count(),0)
+          assert.deepEqual(await images.first().boundingBox(),before,'source replacement reserves identical bounds')
+        }
+        results.push({name,width,theme,surface,failed,replacementRecovered:true})
+      } finally {await context.close()}
+    }
+    if(process.env.HOME_THUMB_SHOTS)fs.writeFileSync(path.join(process.env.HOME_THUMB_SHOTS,'thumbnail-cases.json'),JSON.stringify(results,null,2))
+  } finally {await browser?.close();await new Promise(resolve=>server.close(resolve))}
 })
