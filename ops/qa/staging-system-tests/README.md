@@ -122,7 +122,9 @@ npm run test:staging-system:guard
 npm run test:unit
 ```
 
-Live runs require `WEB_APPS_PASSWORD` for gate and both account logins, plus
+Live runs accept optional `STAGING_GATE_PASSWORD`, `STAGING_LEARNER_PASSWORD`,
+and `STAGING_ADMIN_PASSWORD`, each defaulting to `WEB_APPS_PASSWORD` when unset.
+Explicit blank values fail closed. They also require
 `STAGING_LEARNER_EMAIL` and `STAGING_ADMIN_EMAIL` identifying the existing accounts.
 The brief's masked defaults (`r***@gmail.com`, `a***@gmail.com`) are retained as
 placeholders; the runner refuses them before loading Playwright. Supply actual
@@ -133,7 +135,7 @@ Run `npm run test:staging-system` with shared
 `NODE_PATH=/srv/ops/qa/node_modules` and
 `PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers`. Optional
 `STAGING_SYSTEM_BASE_URL` accepts only the canonical Staging target.
-No live run was performed for this change; Kody runs it after merge.
+Live acceptance was verified before merge; see the tasks#51 acceptance note below.
 
 Output uses fixed labels/counts, never identities, credentials, cookies or raw
 errors. Playwright DEBUG/PWDEBUG are cleared. No traces, HAR, video, on-disk
@@ -192,3 +194,49 @@ Admin alerts may be ignored only for an empty childless DIV without label/title
 attributes, or the exact dashboard heartbeat text outside the compact overview.
 Offline browser regressions reject labeled, titled, icon/image and non-DIV empty
 alerts on dashboard and each collection at both 1280px and 390px.
+
+Before Admin logout, the runner navigates to the reviewed public root, unmounting
+Payload table relationship providers, then waits for idle UI and drains routed
+requests while authentication remains valid. Payload RelationshipProvider uses a
+100ms debounce before its depth=0/draft=true/limit=250 relationship GET. Its
+non-OK branch does not consume the response body; a fulfilled 403 can therefore
+remain without a browser completion event. Unmounting before cookie revocation
+prevents that race without changing the 30s drain or ignoring errors.
+
+Tasks#51 live acceptance against Staging develop `0ab3d824` passed **4/4** on
+2026-12-26, from 16:57:01 to 16:58:23 UTC (18:57:01 to 18:58:23
+Asia/Jerusalem), using Node 24.22.3 and runner commit
+`984f46574a60c7d78d2372080bcb62292ed7ec51`. The full suite ran once after
+the Admin lockout window: public pages, the dedicated course-4 learner, the real
+course/waitlist, and Admin all passed at both 1280×900 and 390×844; exit code 0.
+The active waitlist was inspected without submission. Each learner viewport
+reported two expected blocked automatic view requests; progress persistence and
+playback remain unverified. No assertions, timeouts or allowlists were relaxed.
+
+The verified environment mapping uses variable names only:
+
+- `STAGING_GATE_PASSWORD` ← `WEB_APPS_PASSWORD`.
+- `STAGING_ADMIN_PASSWORD` ← `WEB_APPS_PASSWORD`.
+- `STAGING_LEARNER_EMAIL` ← `STAGING_TEST_USER_EMAIL`.
+- `STAGING_LEARNER_PASSWORD` ← `STAGING_TEST_USER_PASSWORD`.
+- `STAGING_ADMIN_EMAIL` identifies the approved existing Staging Admin.
+- `STAGING_SYSTEM_BASE_URL` selects the canonical Staging target above.
+- `NODE_PATH` and `PLAYWRIGHT_BROWSERS_PATH` select the shared QA installation.
+- `EMAIL_SENDING_ENABLED` remains disabled.
+
+Writer: Codex; reviewer: none. Independent review remains required before merge.
+
+### Primary failures and cleanup
+
+Authenticated journeys revoke a session only after authentication succeeds.
+Drain and logout failures are retained alongside the primary journey failure in
+an `AggregateError`; viewport failures retain their underlying causes. Cookie
+removal remains mandatory after a successful logout. Failed authentication never
+runs the protected journey or an unauthenticated logout.
+
+The earlier learner blocker was a fixture mismatch: the demo viewer was enrolled
+only in course 1, outside this runner's scope. The verified run used the dedicated
+Staging QA learner enrolled in course 4. The earlier Admin 401s followed attempts
+with a different password and the resulting ten-minute login lockout. Waiting
+until after 16:57 UTC and using the mapping above resolved live authentication;
+no course access expansion or cleanup relaxation was required.

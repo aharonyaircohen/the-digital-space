@@ -85,7 +85,7 @@ async function isolated(browser, config, width, work) {
       if (initial?.status() !== 401) throw new Error('Gate check failed.')
       const gate = page.locator('form[action="/_staging-gate/login"]')
       await gate.waitFor({ state: 'visible' })
-      await gate.locator('input[name="password"]').fill(config.secret)
+      await gate.locator('input[name="password"]').fill(config.gatePassword ?? config.secret)
       state.loginScope = 'gate'
       try {
         const [response] = await Promise.all([

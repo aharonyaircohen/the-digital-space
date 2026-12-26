@@ -11,9 +11,9 @@ async function forViewports(browser, config, isolated, work) {
   const failed = []
   for (const width of [1280, 390]) {
     try { await isolated(browser, config, width, (page, state) => work(page, state, width)) }
-    catch { failed.push(width) }
+    catch (cause) { failed.push(new Error(`Viewport ${width} journey failed.`, { cause })) }
   }
-  assert.deepEqual(failed, [], 'Viewport journey checks failed.')
+  if (failed.length) throw new AggregateError(failed, 'Viewport journey checks failed.')
 }
 // Browser fetches pass through the same context route as every page request.
 async function authenticate(page, config, state, scope) {
@@ -26,12 +26,19 @@ async function authenticate(page, config, state, scope) {
       if (response.status !== 200) return false
       const { user } = await response.json()
       return user?.email?.toLowerCase() === email.toLowerCase() && user.role === role && user.disabled !== true
-    }, { path: LOGIN_PATHS[scope], email, password: config.secret, role: scope })
+    }, { path: LOGIN_PATHS[scope], email, password: config[scope + 'Password'] ?? config.secret, role: scope })
     assert.equal(valid, true, 'Authentication identity check failed.')
     assert.ok((await page.context().cookies(config.origin)).some(cookie => cookie.name === 'payload-token' && cookie.value))
   } finally { state.loginScope = null }
 }
 async function logout(page, config, state) {
+  if (state.readScope === 'admin') {
+    // Payload table relationships load on a debounce after visible UI settles.
+    // Leave the Admin document before draining, while its auth cookie is valid.
+    const response = await page.goto(config.origin + '/')
+    assert.equal(response?.status(), 200)
+    await settled(page, state)
+  }
   state.loginScope = 'logout'
   try {
     const status = await page.evaluate(async path => {
@@ -48,14 +55,25 @@ async function logout(page, config, state) {
 async function authenticatedJourney(browser, config, isolated, scope, work) {
   await forViewports(browser, config, isolated, async (page, state, width) => {
     state.readScope = scope
+    let authenticated = false
+    const errors = []
     try {
       await authenticate(page, config, state, scope)
+      authenticated = true
       await work(page, config, width, state)
-    } finally {
-      try { await settled(page, state) } finally {
-        try { await logout(page, config, state) } finally { state.readScope = null }
-      }
+    } catch (error) { errors.push(error) }
+    finally {
+      try {
+        try { await settled(page, state) } catch (error) { errors.push(error) }
+        // A failed login has no authenticated session to revoke. Cleanup must
+        // retain the primary failure, even when draining or logout also fails.
+        if (authenticated) {
+          try { await logout(page, config, state) } catch (error) { errors.push(error) }
+        }
+      } finally { state.readScope = null }
     }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length > 1) throw new AggregateError(errors, 'Authenticated journey and cleanup failed.')
   })
 }
 async function cleanPage(page, state, origin, path, response) {
@@ -229,4 +247,4 @@ async function assertAdminChrome(page, config, _width, state) {
     await assertAdminView(page, state, path, title, await page.goto(config.origin + path))
   }
 }
-module.exports = { authenticate, logout, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }
+module.exports = { authenticate, logout, authenticatedJourney, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }
