@@ -98,7 +98,7 @@ test('missing password exits nonzero before Playwright or networking', () => {
   const result = spawnSync(process.execPath, ['-e', preload], { encoding: 'utf8', timeout: 5000, env: { PATH: process.env.PATH } })
   assert.equal(result.status, 1)
   assert.equal(result.stdout, '')
-  assert.equal(result.stderr, 'Staging journeys BLOCKED: WEB_APPS_PASSWORD missing.\n')
+  assert.equal(result.stderr, 'Staging journeys BLOCKED: required password missing.\n')
 })
 
 
@@ -223,7 +223,7 @@ test('learner and Admin dispatch both viewports and clean up authentication afte
           assert.ok(['learner', 'admin'].includes(state.loginScope)); signedIn = true; return true
         },
         context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
-        goto: async () => { throw new Error('in-memory view failure') },
+        goto: async url => { if (url === origin + '/') return { status: () => 200 }; throw new Error('in-memory view failure') },
         waitForFunction: async () => {},
         waitForFunction: async () => {},
       }
@@ -549,7 +549,7 @@ test('Admin dashboard waits for loading fieldset, compact overview and dashboard
   assert.equal(drainCalls, 0)
   release.resolve()
   await run
-  assert.deepEqual([...new Set(gotos)], ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries'])
+  assert.deepEqual([...new Set(gotos)], ['/admin', '/admin/collections/courses', '/admin/collections/users', '/admin/collections/course-waitlist-entries', '/'])
   assert.equal(gotos.filter(path => path === '/admin').length, 2)
   assert.ok(drainCalls >= 8)
 })

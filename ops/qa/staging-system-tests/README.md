@@ -122,7 +122,9 @@ npm run test:staging-system:guard
 npm run test:unit
 ```
 
-Live runs require `WEB_APPS_PASSWORD` for gate and both account logins, plus
+Live runs accept optional `STAGING_GATE_PASSWORD`, `STAGING_LEARNER_PASSWORD`,
+and `STAGING_ADMIN_PASSWORD`, each defaulting to `WEB_APPS_PASSWORD` when unset.
+Explicit blank values fail closed. They also require
 `STAGING_LEARNER_EMAIL` and `STAGING_ADMIN_EMAIL` identifying the existing accounts.
 The brief's masked defaults (`r***@gmail.com`, `a***@gmail.com`) are retained as
 placeholders; the runner refuses them before loading Playwright. Supply actual
@@ -192,3 +194,18 @@ Admin alerts may be ignored only for an empty childless DIV without label/title
 attributes, or the exact dashboard heartbeat text outside the compact overview.
 Offline browser regressions reject labeled, titled, icon/image and non-DIV empty
 alerts on dashboard and each collection at both 1280px and 390px.
+
+Before Admin logout, the runner navigates to the reviewed public root, unmounting
+Payload table relationship providers, then waits for idle UI and drains routed
+requests while authentication remains valid. Payload RelationshipProvider uses a
+100ms debounce before its depth=0/draft=true/limit=250 relationship GET. Its
+non-OK branch does not consume the response body; a fulfilled 403 can therefore
+remain without a browser completion event. Unmounting before cookie revocation
+prevents that race without changing the 30s drain or ignoring errors.
+
+Tasks#51 live validation against Staging develop `0ab3d824` remains incomplete:
+public pages and real-course/waitlist journeys pass at both widths, but learner
+course and Admin journeys fail. The learner failure reaches the `/learn/4`
+HTTP-200 assertion; Admin cleanup reaches the logout HTTP-200 assertion.
+No assertion or deadline was relaxed. Independent review and live 4/4 are still
+required before this change can be accepted.

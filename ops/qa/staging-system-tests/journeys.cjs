@@ -26,12 +26,19 @@ async function authenticate(page, config, state, scope) {
       if (response.status !== 200) return false
       const { user } = await response.json()
       return user?.email?.toLowerCase() === email.toLowerCase() && user.role === role && user.disabled !== true
-    }, { path: LOGIN_PATHS[scope], email, password: config.secret, role: scope })
+    }, { path: LOGIN_PATHS[scope], email, password: config[scope + 'Password'] ?? config.secret, role: scope })
     assert.equal(valid, true, 'Authentication identity check failed.')
     assert.ok((await page.context().cookies(config.origin)).some(cookie => cookie.name === 'payload-token' && cookie.value))
   } finally { state.loginScope = null }
 }
 async function logout(page, config, state) {
+  if (state.readScope === 'admin') {
+    // Payload table relationships load on a debounce after visible UI settles.
+    // Leave the Admin document before draining, while its auth cookie is valid.
+    const response = await page.goto(config.origin + '/')
+    assert.equal(response?.status(), 200)
+    await settled(page, state)
+  }
   state.loginScope = 'logout'
   try {
     const status = await page.evaluate(async path => {
