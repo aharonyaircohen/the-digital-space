@@ -1,4 +1,5 @@
 import {manualDemoPhoto} from '../content/manual-system-media.ts'
+import {homeDigitalSpaceCopy as digitalSpace} from './home-digital-space-copy.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
 import {learningArea} from './learning-area.ts'
@@ -58,22 +59,34 @@ export function homeHeroForViewer(section: SitePage['sections'][number], signedI
   return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label}
 }
 
+export const canonicalHomeAnchors: ReadonlySet<string> = new Set(['space-key', 'space-guidance', 'space-play'])
+
 /** Public projection also updates previously seeded CMS documents without changing drafts. */
 export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
-  return {...page, seo: {...page.seo, description: homeCopy.hero.body},
-    sections: page.sections.filter(section => section.anchor !== 'about').map(section => {
-      if (section.type === 'hero') return {...section, ...homeCopy.hero, note: null,
-        primaryHref: '/courses', secondaryHref: '/about'}
-      if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: homeCopy.explore.title, body: homeCopy.explore.body,
-        entries: section.entries?.map(entry => {
-          const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
-          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
-            ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
-        })}
-      if (section.anchor === 'catalog') return {...section, eyebrow: null, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
-      return section
-    }),
-  }
+  const sections = page.sections.filter(section => section.anchor !== 'about' && !canonicalHomeAnchors.has(section.anchor || '')).map(section => {
+    if (section.type === 'hero') return {...section, ...homeCopy.hero, note: null,
+      primaryHref: '/courses', secondaryHref: '/about'}
+    if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: homeCopy.explore.title, body: homeCopy.explore.body,
+      entries: section.entries?.map(entry => {
+        const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
+        return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
+          ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
+      })}
+    if (section.anchor === 'catalog') return {...section, eyebrow: null, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
+    return section
+  })
+  const key: PageData['sections'][number] = {id: 'home-space-key', type: 'richText', anchor: 'space-key', title: digitalSpace.H1, body: digitalSpace.P1,
+    entries: [{title: digitalSpace.S1}, {title: digitalSpace.S2}]}
+  const guidance: PageData['sections'][number] = {id: 'home-space-guidance', type: 'richText', anchor: 'space-guidance', title: digitalSpace.H3, body: digitalSpace.P2,
+    entries: [{title: digitalSpace.S3}, {title: digitalSpace.S5}]}
+  const play: PageData['sections'][number] = {id: 'home-space-play', type: 'richText', anchor: 'space-play', title: digitalSpace.H4, body: digitalSpace.P3,
+    note: digitalSpace.S6, entries: [{title: digitalSpace.H5, body: digitalSpace.S7}]}
+  const hero = sections.findIndex(section => section.type === 'hero')
+  sections.splice(hero < 0 ? 0 : hero + 1, 0, key)
+  const articles = sections.findIndex(section => section.anchor === 'latest-articles')
+  // In incomplete CMS records, keep editorial closing after the available operational content.
+  sections.splice(articles < 0 ? sections.length : articles + 1, 0, guidance, play)
+  return {...page, seo: {...page.seo, description: homeCopy.hero.body}, sections}
 }
 
 /** Keep offering visibility, pricing/status, destinations and images owned by the catalog. */

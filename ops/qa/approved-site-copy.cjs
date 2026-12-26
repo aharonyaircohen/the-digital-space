@@ -14,11 +14,12 @@ function expectedCopy(root) {
     assert.ok(line, 'approval field exists: ' + label)
     return line.match(/`([^`]+)`/)[1]
   }
+  const digital = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/home-digital-space-approved.json'), 'utf8'))
   const home = section(1)
   const about = section(5).split('Replace with this exact text:\n')[1].trim().split('\n\n')
   const [intro, ...areas] = about[1].split('\n')
   return {
-    home: {title: field(1, 'H1'), body: field(1, 'Hero subtitle'),
+    home: {title: digital.T, body: digital.L, explore: digital.S4,
       domains: ['01', '02', '03'].map(n => home.split('- Card ' + n)[1].match(/: `([^`]+)`/)[1]),
       catalog: home.match(/Keep paragraph: `([^`]+)`/)[1],
       courses: [...home.matchAll(/- Course card [^\n]+: `([^`]+)`/g)].map(m => m[1])},
@@ -51,7 +52,7 @@ async function verifyCopy(page, route, expected) {
     await exact(page.locator('h1'), expected.home.title)
     await exact(page.locator('.site-hero-copy > p:not(.site-eyebrow)'), expected.home.body)
     assert.equal(await page.locator('.site-hero-note').count(), 0)
-    assert.equal(await heading('explore').locator('p').count(), 0)
+    await exact(heading('explore').locator('p'), expected.home.explore)
     assert.equal(await page.locator('#explore .site-actions a').count(), 0)
     assert.equal(await heading('catalog').locator('.site-eyebrow').count(), 0)
     await exact(heading('catalog').locator('p'), expected.home.catalog)

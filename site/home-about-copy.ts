@@ -1,15 +1,16 @@
+import {homeDigitalSpaceCopy as digitalSpace} from './home-digital-space-copy.ts'
 // Aharon-approved copy, 22 December 2026 (ask-6tbcyf). Retained approval: tests/fixtures/approved-site-copy-cleanup.md.
 export const homeCopy = {
   "hero": {
-    "eyebrow": "משחק היצירה · המרחב הדיגיטלי",
-    "title": "נשימה, מים ומערכות - מבט אחר על מה שנראה מובן מאליו",
-    "body": "אני אהרון כהן. כאן אני מרכז את מה שאני חוקר, בודק ובונה - בעבודת נשימה, במים ובמערכות מעשיות.",
+    "eyebrow": "",
+    "title": digitalSpace.T,
+    "body": digitalSpace.L,
     "primaryLabel": "לקורסים במרחב",
     "secondaryLabel": "מי אני"
   },
   "explore": {
-    "title": "מה יש במרחב",
-    "body": "",
+    "title": digitalSpace.H2,
+    "body": digitalSpace.S4,
     "entries": [
       {
         "title": "נשימה",

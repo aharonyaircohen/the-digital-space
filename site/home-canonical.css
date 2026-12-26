@@ -1,0 +1,15 @@
+/* Preserve original named composition bands regardless of inserted section parity. */
+.site-content:where(.home-canonical-composition) .site-section:where(.home-composition-band):not(:where(.site-richText,.site-cta,.site-stats)){--teal-text:var(--teal-on-band);--sapphire-text:var(--sapphire-on-band);background-color:var(--section-band)}
+.site-content:where(.home-canonical-composition) .site-section:where(.home-composition-base):not(:where(.site-richText,.site-cta,.site-stats)){--teal-text:inherit;--sapphire-text:inherit;background-color:var(--night)}
+.site-content .home-canonical-section{background:var(--night);color:var(--on-night)}
+.site-content .home-canonical-section .home-canonical-reading{max-inline-size:730px;min-inline-size:0}
+.site-content .home-canonical-section p{font-size:var(--fs-body);line-height:var(--lh-body);max-inline-size:650px;margin:0;color:var(--on-night-muted)}
+.site-content .home-canonical-section .home-canonical-prose{margin-block-start:var(--s-6);line-height:1.8}
+.site-content .home-canonical-section .home-canonical-sentences{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-6);margin-block-start:var(--s-8)}
+.site-content .home-canonical-section .home-canonical-sentence{padding:var(--s-6);border-radius:var(--r-lg);min-inline-size:0;cursor:default;transform:none;transition:none}
+.site-content .home-canonical-section .home-canonical-sentence p{margin:0}
+.site-content .home-canonical-section.home-canonical-closing{--night:var(--feature-surface);--night-2:var(--feature-raised);--on-night:var(--feature-ink);--on-night-muted:var(--feature-muted);--line:var(--feature-line);--accent-text:var(--feature-gold);--focus-on-shell:var(--feature-gold)}
+.site-content .home-canonical-section .home-canonical-emphasis{margin-block:var(--s-8)}
+.site-content .home-canonical-section .site-pullquote{color:var(--on-night)}
+.site-content .home-canonical-section .home-canonical-finish p{margin-block-start:var(--s-4)}
+@media(max-width:600px){.site-content .home-canonical-section .home-canonical-sentences{grid-template-columns:minmax(0,1fr);gap:var(--s-4)}}
