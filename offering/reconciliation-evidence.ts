@@ -20,6 +20,9 @@ export function reconciliationEvidence(courseId:number,reconciled:unknown,journa
   if(reconciled===true||!parsed.success||parsed.data.courseId!==courseId||!isDeepStrictEqual(parsed.data,reviewed.manifest))return fail('evidence_conflict','candidate')
   manifest=reviewed.manifest
  } else if(decimalToMinor(prices.verification)===null)return fail('evidence_conflict','price')
+ // Null projections must match explicit captured nulls on every price path.
+ if(manifest.growPageId===null&&(manifest.policy!=='legacyGrandfathered'||!object(journal.original_course)||!Object.hasOwn(journal.original_course,'grow_page_id')||journal.original_course.grow_page_id!==null))return fail('evidence_conflict','candidate')
+ if(manifest.effectiveConfig===null&&(manifest.policy!=='legacyGrandfathered'||!Object.hasOwn(journal,'original_effective_config')||journal.original_effective_config!==null))return fail('evidence_conflict','candidate')
  const hashes=journal.hashes
  if(!object(hashes)||['verification','landing','journey'].some(key=>typeof hashes[key]!=='string'||hashes[key]!==manifest.hashes[key]))return fail('evidence_conflict','hashes')
  return {ok:true,manifest}
