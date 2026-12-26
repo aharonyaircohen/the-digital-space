@@ -58,3 +58,25 @@ test('restored custom Admin JSX keeps static chrome English without inspecting r
   }
   assert.deepEqual(violations,[])
 })
+
+test('shared reconciliation evidence enforces the explicit-null decision table',async()=>{
+ const {reconciliationEvidence:decide}=await import('../offering/reconciliation-evidence.ts')
+ const hashes={verification:'a'.repeat(64),landing:'b'.repeat(64),journey:'c'.repeat(64)}
+ const manifest={courseId:1,actor:'Reviewer',approvalReference:'review',hashes,priceMinor:52000,growPageId:'page',growPageUrl:'https://pay.grow.link/test',effectiveConfig:{nested:{a:1,b:2}},policy:'intentRequired'}
+ const reviewed={id:'1',manifest}
+ const journal={prices:{verification:null},hashes}
+ const run=(j=journal,c=manifest,r=reviewed,reconciled=false,admin=false)=>decide(1,reconciled,j,c,r,admin)
+ assert.equal(run().ok,true)
+ assert.equal(run({...journal,reconciliation:{}}).reason,'repeat')
+ assert.equal(run(null).code,'evidence_required')
+ assert.equal(run(journal,manifest,null).code,'evidence_required')
+ assert.equal(run(journal,manifest,reviewed,true).code,'evidence_conflict')
+ for(const prices of [null,[],1,false,{}, {verification:undefined},...['','abc',-1,{},[],false].map(verification=>({verification}))])assert.equal(run({...journal,prices}).code,'evidence_conflict')
+ for(const container of [null,[],1,{},undefined,...Object.keys(hashes).map(key=>({...hashes,[key]:'d'.repeat(64)}))])assert.equal(run({...journal,hashes:container}).code,'evidence_conflict')
+ for(const value of ['0',0,'520.00','1.00']) {
+  assert.equal(run({...journal,prices:{verification:value}},manifest,null).ok,true)
+  assert.equal(run({...journal,prices:{verification:value}},manifest,null,false,true).code,'evidence_required')
+ }
+ for(const candidate of [{...manifest,priceMinor:0},{...manifest,policy:'bad'},{...manifest,priceMinor:1},{...manifest,actor:'Other'},{...manifest,extra:true}])assert.equal(run(journal,candidate).code,'evidence_conflict')
+ assert.equal(run(journal,{...manifest,effectiveConfig:{nested:{b:2,a:1}},hashes:{journey:hashes.journey,landing:hashes.landing,verification:hashes.verification}}).ok,true)
+})

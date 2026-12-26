@@ -3,7 +3,7 @@ import type {Connection,Pool} from '../database/transaction.ts'
 import {inTransaction} from '../database/transaction.ts'
 import {activationReady,WaitlistError} from '../waitlist/policy.ts'
 import {available,audit,setModeOnConnection} from '../waitlist/postgres.ts'
-import {decimalToMinor} from './domain.ts'
+import {reconciliationEvidence} from './reconciliation-evidence.ts'
 import {reconcileOfferingOnConnection} from './store.ts'
 import {approvedManifest} from './approved-manifests.ts'
 import {syncInput,type SyncStatus,type SyncCode} from './admin-sync-contract.ts'
@@ -28,9 +28,8 @@ function status(state:State):SyncStatus {
   if (!available(c)) blockers.push('course_blocked')
   if (!state.configuration) blockers.push('configuration_required')
   if (c.commerce_reconciled!==true) {
-    if (j?.reconciliation) blockers.push('evidence_conflict')
-    else if (!j || !a) blockers.push('evidence_required')
-    else if (decimalToMinor((j.prices as Record<string,unknown>)?.verification)===null || ['verification','landing','journey'].some(k=>(j.hashes as Record<string,string>)?.[k]!==a.manifest.hashes[k])) blockers.push('evidence_conflict')
+    const evidence=reconciliationEvidence(Number(c.id),c.commerce_reconciled,j,a?.manifest,a,true)
+    if (!evidence.ok) blockers.push(evidence.code)
   }
   const secret=process.env.PAYLOAD_SECRET
   if (!secret) throw new WaitlistError(503,'temporarily_unavailable')

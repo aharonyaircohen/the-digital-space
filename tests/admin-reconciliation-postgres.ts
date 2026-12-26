@@ -27,7 +27,7 @@ try {
  const initialCounts=await untouched()
  const snapshot=async(id:number)=>({course:(await pool.query('SELECT * FROM courses WHERE id=$1',[id])).rows[0],policy:(await pool.query('SELECT * FROM course_registration_policies WHERE course_id=$1',[id])).rows[0],history:(await pool.query('SELECT * FROM offering_policy_history WHERE course_id=$1 ORDER BY revision',[id])).rows})
  const initial=await reconciliationStatus(pool,course.id)
- assert.equal(initial.reconciled,true);assert.equal(initial.policyMode,null);assert.equal(initial.eligible,true)
+ assert.equal(initial.reconciled,true);assert.equal(initial.policyMode,null);assert.equal(initial.eligible,true,JSON.stringify(initial.blockers))
  const input={slug:course.slug,expectedVersion:initial.version}
  const results=await Promise.all([syncCourseWaitlist(pool,course.id,admin.id,input,'parallel-1'),syncCourseWaitlist(pool,course.id,admin.id,input,'parallel-2')])
  assert.deepEqual(results.map(r=>r.changed).sort(),[false,true])
@@ -101,6 +101,79 @@ try {
  await assert.rejects(()=>reconcileOffering(pool,manifest))
  await assert.rejects(()=>pool.query('UPDATE offering_approved_manifests SET approved_at=now() WHERE course_id=$1',[legacy!.id]))
  proof.legacy='Reviewed evidence reconciled exactly once; standalone repeat still rejects; policy/audit injection rolls all writes back with real triggers'
+ // Each immutable evidence variant owns a separate legacy fixture.
+ const ownedLegacy=async(label:string,prices:unknown,journalHashes:unknown=hashes,approved:Record<string,unknown>={},insertApproved=true)=>{
+  const db=await pool.connect()
+  let row:{id:number;slug:string}
+  try {
+   await db.query('BEGIN')
+   await db.query('ALTER TABLE courses DISABLE TRIGGER offering_course_guard')
+   row=(await db.query("INSERT INTO courses(title,slug,format,state,commerce_reconciled,commerce_revision,landing_enabled,landing_published,commerce_verification_policy) VALUES('Synthetic null legacy',$1,'document','draft',false,0,true,true,'legacyGrandfathered') RETURNING id,slug",['null-'+label.toLowerCase()+'-'+suffix])).rows[0]
+   await db.query('ALTER TABLE courses ENABLE TRIGGER offering_course_guard')
+   await db.query('INSERT INTO offering_migration_journal(course_id,original_course,prices,hashes) VALUES($1,$2,$3,$4)',[row.id,JSON.stringify({grow_page_id:null}),JSON.stringify(prices),JSON.stringify(journalHashes)])
+   await db.query('COMMIT')
+  }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
+  await configure(row!.id)
+  const reviewed={...manifest,courseId:row!.id,...approved}
+  if(insertApproved)await pool.query('INSERT INTO offering_approved_manifests(course_id,manifest) VALUES($1,$2)',[row!.id,JSON.stringify(reviewed)])
+  return {...row!,manifest:reviewed as typeof manifest}
+ }
+ const fullSnapshot=async(id:number)=>({...await snapshot(id),journal:(await pool.query('SELECT * FROM offering_migration_journal WHERE course_id=$1',[id])).rows[0],audit:(await pool.query('SELECT * FROM waitlist_command_audit WHERE course_id=$1 ORDER BY id',[id])).rows})
+ for(const policy of ['legacyGrandfathered','intentRequired'] as const) {
+  const fixture=await ownedLegacy(policy,{verification:null},hashes,{policy})
+  const before=await fullSnapshot(fixture.id)
+  assert.equal(before.journal.original_course.grow_page_id,null)
+  assert.equal(before.journal.original_effective_config,null)
+  const status=await reconciliationStatus(pool,fixture.id)
+  assert.equal(status.eligible,true)
+  const request={slug:fixture.slug,expectedVersion:status.version}
+  await assert.rejects(()=>syncCourseWaitlist(failingPool('final_success_audit'),fixture.id,admin.id,request,'null-rollback'))
+  assert.deepEqual(await fullSnapshot(fixture.id),before)
+  assert.equal((await syncCourseWaitlist(pool,fixture.id,admin.id,request,'null-success')).changed,true)
+  const after=await fullSnapshot(fixture.id)
+  assert.equal(Number(after.course.commerce_price_minor),fixture.manifest.priceMinor)
+  assert.equal(after.course.commerce_grow_page_id,fixture.manifest.growPageId)
+  assert.equal(after.course.grow_page_id,fixture.manifest.growPageId)
+  assert.equal(after.course.commerce_grow_page_url,fixture.manifest.growPageUrl)
+  assert.equal(after.course.commerce_verification_policy,policy)
+  assert.deepEqual(after.journal.prices,before.journal.prices)
+  assert.deepEqual(after.journal.hashes,before.journal.hashes)
+  assert.deepEqual(after.journal.original_effective_config,fixture.manifest.effectiveConfig)
+  assert.deepEqual(after.journal.reconciliation,fixture.manifest)
+  assert.ok(after.history.length>before.history.length)
+  assert.ok(after.audit.length>before.audit.length)
+  const stable=await snapshot(fixture.id)
+  assert.equal((await syncCourseWaitlist(pool,fixture.id,admin.id,request,'null-repeat')).changed,false)
+  assert.deepEqual(await snapshot(fixture.id),stable)
+  await assert.rejects(()=>reconcileOffering(pool,fixture.manifest))
+ }
+ const invalidCases:[string,unknown,unknown,Record<string,unknown>?,boolean?][]=[
+  ...['verification','landing','journey'].map(key=>['hash-'+key,{verification:null},{...hashes,[key]:'d'.repeat(64)}] as [string,unknown,unknown]),
+  ...['','abc',-1,{},[],false].map((value,index)=>['invalid-'+index,{verification:value},hashes] as [string,unknown,unknown]),
+  ...[{},null,1,[],false].map((value,index)=>['container-'+index,value,hashes] as [string,unknown,unknown]),
+  ['missing-reviewed',{verification:null},hashes,{},false],
+  ['invalid-price',{verification:null},hashes,{priceMinor:0}],
+  ['invalid-policy',{verification:null},hashes,{policy:'invalid'}],
+ ]
+ for(const [label,prices,journalHashes,overrides,insert] of invalidCases) {
+  const fixture=await ownedLegacy(label,prices,journalHashes,overrides,insert)
+  const before=await fullSnapshot(fixture.id)
+  const status=await reconciliationStatus(pool,fixture.id)
+  const code=['missing-reviewed','invalid-price','invalid-policy'].includes(label)?'evidence_required':'evidence_conflict'
+  assert.ok(status.blockers.includes(code),label)
+  await assert.rejects(()=>syncCourseWaitlist(pool,fixture.id,admin.id,{slug:fixture.slug,expectedVersion:status.version},label),e=>(e as {code:string}).code===code)
+  if(label==='missing-reviewed')await assert.rejects(()=>reconcileOffering(pool,fixture.manifest))
+  assert.deepEqual(await fullSnapshot(fixture.id),before,label)
+ }
+ const direct=await ownedLegacy('direct',{verification:null})
+ const directBefore=await fullSnapshot(direct.id)
+ for(const candidate of [{...direct.manifest,priceMinor:1},{...direct.manifest,priceMinor:0},{...direct.manifest,actor:'Different reviewer'}]) {
+  await assert.rejects(()=>reconcileOffering(pool,candidate))
+  assert.deepEqual(await fullSnapshot(direct.id),directBefore)
+ }
+ await reconcileOffering(pool,direct.manifest)
+ await assert.rejects(()=>reconcileOffering(pool,direct.manifest))
+ proof.nullEvidence='Both policies, exact reviewed projections, all hash conflicts, malformed prices, missing/invalid review, standalone binding, rollback, repeat and immutable snapshots verified'
  const lock=await pool.connect()
  try {
   await lock.query('BEGIN');await lock.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[other.id])
