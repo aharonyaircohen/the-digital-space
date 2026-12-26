@@ -123,3 +123,19 @@ test('interest actions use the resolver destination independently of checkout ac
     assert.ok(html.includes(journeySeedCopy.detailsClosedBadge))
   }
 })
+
+test('masa-banishima waitlist has no announced cycle or introduction date', () => {
+  const Component = journeyComponent(body, {dates:true,intro:true,open:true,screening:true}, 'JourneyBody')
+  const html = renderToStaticMarkup(createElement(Component, {
+    copy: journeySeedCopy,
+    checkoutActive: false,
+    offering: {state:'interest',cta:'/courses/masa-banishima/waitlist',datesAnnounced:false,introEveningVisible:false},
+  }))
+  assert.ok(html.includes('/courses/masa-banishima/waitlist'))
+  assert.ok(!html.includes('id="intro-evening"'))
+  assert.ok(!html.includes('hero-intro-link'))
+  assert.ok(!html.includes(journeySeedCopy.introDate))
+  assert.ok(!html.includes('cta-price'))
+  assert.ok(!html.includes('href="/courses/masa-banishima/consent"'))
+  assert.ok(!html.includes('href="/courses/masa-banishima/screening"'))
+})
