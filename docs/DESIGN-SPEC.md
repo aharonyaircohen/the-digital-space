@@ -607,53 +607,59 @@ within [0,390], with scrollWidth no greater than clientWidth. The top mobile
 lesson navigation and desktop outline remain governed by their existing layout.
 
 
-## Homepage supersession, 26.12.2026 (tasks#54)
+## Homepage v2 supersession, 26.12.2026 (tasks#58)
 
-The approved homepage mapping supersedes the earlier hero and explore heading only.
-[Canonical approval](brand/digital-space-canonical-copy.md) is the copy authority.
-The immutable read projection in `site/home.ts` interleaves sections without writes:
+[Canonical approval](brand/digital-space-canonical-copy.md) remains byte-for-byte authoritative.
+The immutable homepage projection has four sections: `space` (T + S1 + one existing
+Hero CTA), `catalog` (H2, at most two eligible source-ordered courses),
+`latest-articles` (existing articles label, at most three published articles),
+`explore` (H4 + three static sentence cards S2/S3/S5). Courses and articles omit
+empty sections and final links. All other CMS sections remain stored but are not
+projected on the homepage. L/H1/H3/H5/P1/P2/P3/S4/S6/S7 are omitted as slots;
+H3 is necessarily a substring of the authorized S5 sentence, not an extra heading.
+The full approved dictionary and historical fixtures are retained. Other routes,
+shared shell, `/home` redirect, catalog visibility and offering resolver are unchanged.
 
-| Anchor | Approved IDs | Structure |
-| --- | --- | --- |
-| space | T, L | One h1, lead, unchanged photograph and actions |
-| space-key | H1, P1, S1, S2 | h2, prose, two static sentence cards |
-| explore | H2, S4 | h2, prose; three existing domain cards unchanged |
-| catalog | Prior approval | Catalog state, actions, images and descriptions unchanged |
-| latest-articles | Source-owned | Existing dynamic articles and accessible-name template |
-| space-guidance | H3, P2, S3, S5 | h2, prose, two static sentence cards |
-| space-play | H4, P3, S6, H5, S7 | h2, prose, emphasized paragraph, nested h3 and prose |
-| trailing CMS sections | Source-owned | Preserve all IDs, unknown fields, forms, entries and order |
+At 390px use 20px gutters, 48px section padding, 24px heading/grid gaps and one
+column. At 1280px use 40px gutters, 64px padding and 32px heading/grid gaps.
+Hero natural-height targets are 440-500px and 480-560px, with 48/64px copy padding,
+16px subtitle gap and 24px CTA gap. Mobile h1 uses `--fs-h1` / 1.2;
+desktop uses `--fs-hero` / 1.04. Subtitle uses `--fs-lead` / 1.75.
+CTA is full-width mobile, intrinsic desktop, at least 52/54px high, above y=700/740.
+Courses heading begins in the first viewport. No clipping or fixed maximum heights;
+200% zoom may expand content beyond fold targets.
 
-`HomeCanonicalSection` is presentation only. Its named variants are scoped under
-`.site-content .home-canonical-section`, with no Admin imports. Reading measure is
-730px, prose 650px, inline-start alignment, intrinsic heights and logical spacing.
-At 390px the shared wrap is 350px with 20px gutters, section padding 65px;
-at 1280px it is 1200px with 40px gutters, section padding 100px.
-Headings retain the shared serif roles (mobile h2 40px); body uses the body token
-and 1.8 prose line height. Heading/prose gap is 24px, prose/card gap 32px.
-Static sentence cards have 24px inset, large radius and no hover transform or
-focus stop; two minmax(0,1fr) columns have 24px gap, stacking at <=600px with 16px
-gap. Closing spacing is 32px before/after emphasis and 16px below its h3.
-Closing rebinds feature surface AND text roles together. Original operational and
-trailing section bands use named home composition variants, based on their
-original position excluding synthetic sections; insertions cannot flip card roles.
-The existing hero geometry, palette, photo, typography, action dimensions and
-reduced-motion behavior remain authoritative. No new CTA or image is introduced.
+Courses use two equal desktop columns, 24px gap/inset, 16:9 photos only when
+credit-free, and a single full-title h3 link with a decorative entry arrow to the resolved destination.
+Restore the existing course Icon and catalog statusLabel badge in a compact top row;
+use intrinsic content height, 16px gaps and no empty photo padding. No body, prices,
+dates or extra action. Articles use three equal desktop columns,
+16px inset/gap, reserved 96x72 thumbnail, full h3 and bottom-aligned existing
+reading action (44px target). Intermediate widths through 900px stack article
+cards to retain horizontal thumbnail/text geometry. Values use three columns,
+24px inset/gaps, mobile 16px gaps, no hover lift or interaction. Grids use
+`minmax(0,1fr)` and children `min-inline-size:0`; one result fills a normal column.
 
-Guest, disabled and admin viewers retain catalog/About hero actions; only enabled
-learners use the shared /learn primary label. `/home` receives the same projection
-and content, with `/` retained as canonical. Native form path fields keep their
-requested path. Synthetic anchors are removed/reinserted on repeat projection,
-with stable IDs; no seed, schema migration or database write is involved.
+Named bands are stable: courses/values base, articles alternating. Existing
+photography, orbit, gradients, gold CTA, amethyst focus, heading families and tokens
+remain authoritative. Raised cards use shell theme roles `--night-2`, `--on-night`,
+`--on-night-muted`, `--line`, `--r-lg`, `--sh-card`; no new palette or global overflow fix.
 
-Validation (Node 24.22.3): `node --test tests/home-digital-space-copy.test.mjs
- tests/home-about.test.mjs tests/approved-site-copy.test.mjs`, `npm run typecheck`,
-`npm run lint`, `npm run test:unit`. Browser matrix:
-`HOME_DIGITAL_SPACE_SHOTS=/path/to/shots NODE_PATH=/srv/ops/qa/node_modules
- PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test
- ops/qa/home-digital-space-copy.browser.test.cjs`.
-The eight hydrated local cells cover 390/1280 light/dark guest/learner, with
-320/600/601/900/901 wrapping stress. Only CMS/auth/config reads are synthetic.
-The immutable develop renderer at d21db3785ccd9eb98147b8645820e998ea425c16 supplies
-the unchanged per-node baseline through byte-for-byte, SHA256-checked archived source fixtures, so shallow CI checkouts need no history fetch. Independent PM/UX and Security review remain
-pre-merge gates; local fixture screenshots do not prove deployed CMS state.
+Compact article absent/blank/unresolved/non-image covers request no stock image.
+The shared `ArticleImage` owns pre-hydration naturalWidth checks, errors and source-keyed
+recovery. Placeholder is decorative wave SVG, with shell-aware outer and inner frame,
+muted icon and border. Successful images retain cover fit. Scientific hero figures
+retain their 16:9 paper frame and contain fit.
+
+Verification: copy tests independently parse canonical Markdown and verify SHA256;
+projection tests cover immutability, repeat projection, viewer actions, caps, empty
+and long-title data; shared image regression covers missing/error/replacement states.
+`npm run typecheck`, `npm run lint`, `npm run test:unit` and the real-component browser
+matrix at 390/1280 light/dark guest/learner are required. Browser evidence includes
+320/600/601/768/900/901 wrapping stress, RTL, fold, overflow, target, focus, contrast,
+console and screenshot checks. Local synthetic CMS/auth evidence does not establish
+live database titles or deployed Staging state. Coordinator owns independent PM/UX,
+Architect and Security review and CI before merge. This job does not merge or deploy.
+At layout widths below 320px (for example 390px at 200% equivalent zoom), article
+cards stack the same reserved thumbnail above text so reading actions remain
+unclipped. This zoom-only geometry exception preserves the 390px horizontal contract.

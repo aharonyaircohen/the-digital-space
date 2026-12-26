@@ -49,7 +49,7 @@ async function createHomeRenderer({baseline = false} = {}) {
   const built = await require('esbuild').build({absWorkingDir: root, stdin: {resolveDir: root, loader: 'tsx', contents: `
     import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';
     import Home from './app/(learner)/page';import {ContentPage} from './site/renderer';
-    import {loadSitePage} from './site/data';import {homeSeed,catalogSeed,catalogMetadataSeed} from './site/seed';
+    import {loadSitePage,loadCatalogEntries,loadLatestArticles} from './site/data';import {homeSeed,catalogSeed,catalogMetadataSeed} from './site/seed';
     import {buildSiteHome} from './site/home';${shell}
     const page=structuredClone(buildSiteHome(homeSeed,catalogSeed));
     page.sections=page.sections.filter(s=>!['space-key','space-guidance','space-play'].includes(s.anchor));
@@ -58,24 +58,29 @@ async function createHomeRenderer({baseline = false} = {}) {
     if(trailing){trailing.id='fixture-updates';trailing.anchor='fixture-updates';page.sections.push(trailing)}
     page.sections.push({id:'fixture-editorial',type:'richText',anchor:'fixture-editorial',title:'Existing editorial',body:'Existing source-owned text',unknown:{retained:true}});
     export const input=page;
-    export async function render({viewer='guest',route='/',notice,missing=false,empty=false}={}){
+    export async function render({viewer='guest',route='/',notice,missing=false,empty=false,courseCount,courseTitle,articleCount=1,articleHero,articleTitle='Existing article title'}={}){
       globalThis.__U2_PATHNAME=route;
       globalThis.__homeUser=viewer==='learner'?{role:'learner'}:viewer==='disabled'?{role:'learner',disabled:true}:viewer==='admin'?{role:'admin'}:null;
-      globalThis.__homePayload={find:async q=>({docs:q.collection==='site-pages'?(missing?[]:[structuredClone(page)]):q.collection==='courses'?(empty?[]:catalogMetadataSeed.map((catalog,i)=>({id:900+i,catalog}))):q.collection==='site-articles'?(empty?[]:[{sourceId:901,title:'Existing article title',topic:'מים',body:'Existing article body',hero:{mimeType:'image/png',url:'/courses/masa-banishima/mark.svg'}}]):[]})};
+      globalThis.__homePayload={find:async q=>({docs:q.collection==='site-pages'?(missing?[]:[structuredClone(page)]):q.collection==='courses'?(empty?[]:Array.from({length:courseCount ?? catalogMetadataSeed.length},(_,i)=>({id:900+i,catalog:{...catalogMetadataSeed[i%catalogMetadataSeed.length],...(courseTitle?{title:courseTitle}:{})}}))):q.collection==='site-articles'?(empty?[]:Array.from({length:articleCount},(_,i)=>({sourceId:901+i,title:articleTitle,topic:'מים',body:'Existing article body',hero:articleHero===undefined?{mimeType:'image/png',url:'/courses/masa-banishima/mark.svg'}:articleHero}))):[]})};
       const search=notice?{[notice]:'fixture-updates'}:{};
       let element=route==='/'?await Home({searchParams:Promise.resolve(search)}):null;
       const content=element?await element.type(element.props):await ContentPage({path:route,search,signedIn:viewer==='learner'});
       const main=renderToStaticMarkup(content);
-      return {main,html:renderToStaticMarkup(<Shell main={main} signedIn={viewer==='learner'}/>),loaded:await loadSitePage(route)};
+      return {main,html:renderToStaticMarkup(<Shell main={main} signedIn={viewer==='learner'}/>),loaded:await loadSitePage(route),sources:{catalog:await loadCatalogEntries('/'),articles:await loadLatestArticles()}};
     }`},
     bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent', alias: aliases, plugins: plugins(baseline)})
   return evaluate(built.outputFiles[0].text)
 }
 async function browserClient() {
-  const built = await require('esbuild').build({absWorkingDir: root, stdin: {resolveDir: root, loader: 'tsx', contents: `import {createRoot} from 'react-dom/client';${shell}
+  const built = await require('esbuild').build({absWorkingDir: root, stdin: {resolveDir: root, loader: 'tsx', contents: `import {createRoot,hydrateRoot} from 'react-dom/client';import {ArticleImage} from './site/article-image';${shell}
     globalThis.__U2_PATHNAME='/';const data=JSON.parse(document.getElementById('home-props').textContent);
     createRoot(document.getElementById('app')).render(<Shell {...data}/>);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{document.documentElement.dataset.hydrated='true'}));`},
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const imageRoots=[];for(const frame of document.querySelectorAll('.article-image')){
+        const img=frame.querySelector('img');imageRoots.push(hydrateRoot(frame.parentElement,<ArticleImage src={img?.getAttribute('src') || ''} alt={img?.getAttribute('alt') || ''} variant="compact"/>));
+      }
+      globalThis.__replaceHomeCover=src=>imageRoots[0].render(<ArticleImage src={src} variant="compact"/>);document.documentElement.dataset.hydrated='true';
+    }));`},
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent', alias: aliases, plugins: plugins(false, true), define: {'process.env.NODE_ENV': '"production"'}})
   return built.outputFiles[0].text
 }

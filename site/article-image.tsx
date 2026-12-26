@@ -8,7 +8,7 @@ export function ArticleImage(props: Props) {
   return <ImageState key={props.src} {...props}/>
 }
 function ImageState({src, alt = '', variant}: Props) {
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState(!src.trim())
   // An image can finish with HTTP 404 before React attaches onError during
   // hydration; inspect the completed element on mount (same pattern as VideoThumbnail).
   const inspectImage = useCallback((image: HTMLImageElement | null) => {

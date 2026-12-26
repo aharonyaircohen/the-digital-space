@@ -5,6 +5,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
 import {buildSystemsPage} from '../site/systems.ts'
 import {buildSiteHome} from '../site/home.ts'
+import {homeDigitalSpaceCopy} from '../site/home-digital-space-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import { minimalPDF } from './fixture-pdf.mjs'
 import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
@@ -277,9 +278,13 @@ for (const [path, title] of [
     assert.ok(html.includes('href="/about"'))
     assert.ok(!html.includes('id="about"'))
     assert.ok(!html.includes('נעים להכיר'))
-    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles']) {
-      assert.ok(html.includes('id="' + anchor + '"'), 'rebuilt homepage section ' + anchor)
-    }
+    // V2 omits catalog/articles when no eligible public entries exist.
+    const homeAnchors = [...html.matchAll(/<section\b[^>]*\bid="([^"]+)"/g)].map(match => match[1])
+    assert.deepEqual(homeAnchors, ['space', ...['catalog', 'latest-articles'].filter(anchor => homeAnchors.includes(anchor)), 'explore'], 'v2 homepage section order; empty data sections omitted')
+    for (const id of ['T', 'S1', 'H4', 'S2', 'S3', 'S5']) assert.ok(html.includes(homeDigitalSpaceCopy[id]), 'v2 homepage copy ' + id)
+    if (homeAnchors.includes('catalog')) assert.ok(html.includes(homeDigitalSpaceCopy.H2), 'v2 catalog heading')
+    // H3 is a substring of approved S5; reject standalone omitted copy, not substrings.
+    for (const id of ['L', 'P1', 'P2', 'P3', 'H1', 'H3', 'H5', 'S4', 'S6', 'S7']) assert.ok(!html.includes('>' + homeDigitalSpaceCopy[id] + '<'), 'v2 omits standalone ' + id)
   }
   if (path === '/about') {
     for (const text of [...aboutCopy.paragraphs, aboutCopy.intro, ...aboutCopy.areas, aboutCopy.disclaimer]) {

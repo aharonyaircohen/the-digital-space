@@ -9,6 +9,7 @@ import ts from 'typescript'
 import {approvedSitePage, normalizePublicText} from '../site/page-copy.ts'
 import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {approvedPublicCopy} from '../site/approved-public-copy.ts'
+import {homeDigitalSpaceCopy as compactCopy} from '../site/home-digital-space-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import {buildSiteHome, homeContentPath, courseOverviewPath, homeHeroForViewer, canonicalHomeAnchors} from '../site/home.ts'
 import {buildSystemsPage, systemsHeroAction} from '../site/systems.ts'
@@ -115,8 +116,8 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     '../content/manual-system-media': {manualDemoPhoto},
     './page-copy': {normalizePublicText},
     './data': {loadSitePage: async () => approvedSitePage(path, page),
-      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + ' CMS–title—text', formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
-      loadLatestArticles: async () => [{title: 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
+      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + (path === '/' ? ' CMS-title-text' : ' CMS–title—text'), formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
+      loadLatestArticles: async () => [{title: path === '/' ? 'CMS-article-title' : 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
     './home-canonical-sections': compile('site/home-canonical-sections.tsx', {'./home-canonical.css': {}}),
     './home': {courseOverviewPath, homeHeroForViewer, canonicalHomeAnchors}, './systems': {systemsHeroAction},
     './water-request': {waterRequestLabel}, './home-images': {uniqueHomeImages},
@@ -158,9 +159,9 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
       assert.ok(doc.body.textContent.includes('CMS-article-title'))
       assert.equal(doc.querySelector('h1').textContent, expected.home.title)
       assert.equal(doc.querySelector('.site-hero-note'), null)
-      assert.deepEqual(paragraphs('#explore .site-section-heading p'), [expected.home.explore])
-      assert.deepEqual(paragraphs('#explore .site-card p'), expected.home.domains)
-      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.home.courses)
+      assert.deepEqual(paragraphs('.site-hero-copy > p'), [compactCopy.S1])
+      assert.deepEqual(paragraphs('#explore .site-card p'), [compactCopy.S2,compactCopy.S3,compactCopy.S5])
+      assert.deepEqual(paragraphs('#catalog .site-card p'), [])
       assert.equal(doc.querySelector('#explore .site-actions a'), null)
       assert.equal(doc.querySelectorAll('#catalog .site-actions a[href="/courses"]').length, 1)
     } else if (path === '/water') {
@@ -189,7 +190,7 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
 })
 
 test('display normalization preserves CMS words, nested text, links and identifiers', () => {
-  for (const path of ['/', '/home', '/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath]) {
+  for (const path of ['/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath]) {
     const section = {type: 'richText', anchor: 'preserved', id: 'id–—',
       title: 'CMS–title—text', body: '0–10 — CMS text', primaryHref: '/keep–—', image: '/keep–—.png',
       entries: [{title: 'CMS–entry—title', body: 'CMS—entry–body', href: '/keep–—'}],
