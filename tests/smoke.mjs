@@ -283,7 +283,8 @@ for (const [path, title] of [
     assert.deepEqual(homeAnchors, ['space', ...['catalog', 'latest-articles'].filter(anchor => homeAnchors.includes(anchor)), 'explore'], 'v2 homepage section order; empty data sections omitted')
     for (const id of ['T', 'S1', 'H4', 'S2', 'S3', 'S5']) assert.ok(html.includes(homeDigitalSpaceCopy[id]), 'v2 homepage copy ' + id)
     if (homeAnchors.includes('catalog')) assert.ok(html.includes(homeDigitalSpaceCopy.H2), 'v2 catalog heading')
-    for (const id of ['L', 'P1', 'P2', 'P3', 'H1', 'H3', 'H5', 'S4', 'S6', 'S7']) assert.ok(!html.includes(homeDigitalSpaceCopy[id]), 'v2 omits ' + id)
+    // H3 is a substring of approved S5; reject standalone omitted copy, not substrings.
+    for (const id of ['L', 'P1', 'P2', 'P3', 'H1', 'H3', 'H5', 'S4', 'S6', 'S7']) assert.ok(!html.includes('>' + homeDigitalSpaceCopy[id] + '<'), 'v2 omits standalone ' + id)
   }
   if (path === '/about') {
     for (const text of [...aboutCopy.paragraphs, aboutCopy.intro, ...aboutCopy.areas, aboutCopy.disclaimer]) {
