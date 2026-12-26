@@ -64,8 +64,10 @@ test('compact cover absence, HTTP/decode/hydration errors and valid replacement 
           await route.continue()
         })
         await page.goto(base+'/?case='+name,{waitUntil:'domcontentloaded'})
-        await page.locator('#latest-articles').scrollIntoViewIfNeeded()
+        // The client replaces the server shell before attaching image roots.
+        // Wait for that replacement before Playwright resolves a scroll target.
         await page.waitForSelector('html[data-hydrated=true]')
+        await page.locator('#latest-articles').scrollIntoViewIfNeeded()
         await page.evaluate(async()=>{await document.fonts.ready;for(const img of document.images)img.loading='eager';await Promise.allSettled([...document.images].map(img=>img.decode()))})
         const images=page.locator('#latest-articles .article-image')
         await page.waitForFunction(valid=>[...document.querySelectorAll('#latest-articles .article-image')].every(node=>valid?node.querySelector('img')?.naturalWidth>0:node.dataset.imageState==='error'),name==='valid')

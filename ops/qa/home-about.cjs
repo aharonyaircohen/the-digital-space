@@ -75,25 +75,14 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           const actions = page.locator('.site-hero .site-actions a')
           assert.equal(await actions.first().getAttribute('href'), '/courses')
           assert.equal((await actions.first().innerText()).replace('↗', '').trim(), expected.hero.primaryLabel)
-          assert.equal(await actions.last().getAttribute('href'), '/about')
-          assert.equal((await actions.last().innerText()).replace('↙', '').trim(), expected.hero.secondaryLabel)
-          for (const [anchor, copy] of [['explore', expected.explore], ['catalog', expected.catalog]]) {
-            await exactVisible(page.locator('#' + anchor + ' .site-section-heading h2'), copy.title)
-            const body = page.locator('#' + anchor + ' .site-section-heading p:not(.site-eyebrow)')
-            if (copy.body) await exactVisible(body, copy.body)
-            else assert.equal(await body.count(), 0)
-          }
-          for (const [index, entry] of expected.explore.entries.entries()) {
-            const card = page.locator('#explore .site-card').nth(index)
-            await exactVisible(card.locator('p'), entry.body)
-            assert.equal((await card.locator('a').innerText()).replace('↗', '').trim(), entry.linkLabel)
-          }
-          for (const [index, description] of expected.catalog.descriptions.entries()) await exactVisible(page.locator('#catalog .site-card').nth(index).locator('p'), description)
-          const aboutAction = actions.last()
-          await aboutAction.click()
-          assert.equal(new URL(page.url()).pathname, '/about')
-          await exactVisible(page.locator('h1'), expected.about.title)
-          await page.goBack({waitUntil: 'networkidle'})
+          assert.equal(await actions.count(), 1, 'v2 has one Hero action')
+          await exactVisible(page.locator('#catalog .site-section-heading h2'), expected.catalog.title)
+          assert.equal(await page.locator('#catalog .site-section-heading p, #catalog .site-card p').count(), 0)
+          await exactVisible(page.locator('#explore h2'), expected.values.title)
+          assert.deepEqual(await page.locator('#explore .site-card p').allInnerTexts(), expected.values.sentences)
+          assert.equal(await page.locator('#explore a, #explore button, #explore .site-card h3').count(), 0)
+          const anchors = await page.locator('main section[id]').evaluateAll(nodes => nodes.map(node => node.id))
+          assert.deepEqual(anchors, ['space', 'catalog', ...(anchors.includes('latest-articles') ? ['latest-articles'] : []), 'explore'])
         } else {
           await exactVisible(page.locator('h1'), expected.about.title)
           const paragraphs = page.locator('main p')

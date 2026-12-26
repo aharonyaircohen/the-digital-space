@@ -18,7 +18,7 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
   const mod={exports:{}};new Function('module','exports','require',serverBuild.outputFiles[0].text)(mod,mod.exports,require)
   const homeHTML=await mod.exports.home()
   const built=await require('esbuild').build({absWorkingDir:root,stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {LearnerTheme} from './app/(learner)/_components/learner-theme';import {SiteHeader} from './app/(learner)/_components/site-header';import {NotFoundContent} from './app/(learner)/_components/not-found-content';import {ArticleTitle} from './site/article-title';globalThis.__U2_PATHNAME='/courses/masa-banishima';const view=new URLSearchParams(location.search).get('view');createRoot(document.getElementById('root')).render(<LearnerTheme><SiteHeader/>{view==='home'?<div dangerouslySetInnerHTML={{__html:${JSON.stringify(homeHTML)}}}/>:view.startsWith('404')?<main id="learner-main" style={{padding:24}}><NotFoundContent title="העמוד לא נמצא" subtitle="ייתכן שהקישור שגוי או שהעמוד הועבר." href="/" label="לעמוד הבית" signedIn={view==='404-signed'}/></main>:<main id="learner-main" className="site-content"><div className="site-wrap article-main">{${JSON.stringify([title,'סיום ״','בדיקה (סיום)!','ללא סימן'])}.map((title,i)=><h1 key={i}><ArticleTitle title={title}/></h1>)}</div></main>}</LearnerTheme>);`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'browser',jsx:'automatic',loader:{'.css':'empty'},alias:{'next/navigation':path.join(root,'tests/next-navigation-mock.mjs'),'next/link':path.join(root,'tests/next-navigation-mock.mjs')},define:{'process.env.NODE_ENV':'"test"'},logLevel:'silent'})
-  const css=['app/tokens.css','site/site.css', 'site/article-image.css','site/articles.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
+  const css=['app/tokens.css','site/site.css', 'site/article-image.css','site/articles.css','site/home-canonical.css'].map(p=>fs.readFileSync(path.join(root,p),'utf8')).join('\n')
   const server=http.createServer((req,res)=>{
     const asset=/^\/courses\/masa-banishima\/(mark\.svg|fonts\/journey-(?:serif|sans)(?:-latin)?\.woff2)$/.exec(req.url)
     if(asset){res.setHeader('Content-Type',asset[1].endsWith('svg')?'image/svg+xml':'font/woff2');res.end(fs.readFileSync(path.join(root,'public/courses/masa-banishima',asset[1])))}
@@ -56,8 +56,9 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
         if(view==='home'){
           const images=await page.locator('main img').evaluateAll(es=>es.map(e=>e.getAttribute('src').split(/[?#]/)[0]))
           assert.equal(new Set(images).size,images.length,label+' unique photography')
-          assert.equal(images.filter(s=>s.includes('photo-1441974231531')).length,1,label+' forest once')
-          assert.ok(await page.locator('.site-course-card .site-card-top svg').count()>0,label+' intentional text-led catalog')
+          assert.equal(images.filter(s=>s.includes('photo-1441974231531')).length,0,label+' v2 omits domain forest photo')
+          assert.equal(await page.locator('#catalog .site-course-card h3 a').count(),2,label+' v2 title-only catalog links')
+          assert.equal(await page.locator('#catalog .site-card-top, #catalog .site-course-details, #catalog .site-card p').count(),0,label+' v2 omits catalog decoration and descriptions')
           const credits=await page.locator('.site-image-credit,.site-card-photo small').evaluateAll(es=>es.map(e=>({size:parseFloat(getComputedStyle(e).fontSize),ink:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor})))
           assert.ok(credits.length>0&&credits.every(c=>c.size>=12&&c.ink==='rgb(255, 255, 255)'&&c.bg!=='rgba(0, 0, 0, 0)'),label+' readable credits')
         }
