@@ -68,7 +68,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
         assert.equal(await page.locator('h1').count(), 1)
         if (route === '/') {
           await exactVisible(page.locator('h1'), expected.hero.title)
-          await exactVisible(page.locator('.site-hero .site-eyebrow'), expected.hero.eyebrow)
+          assert.equal(await page.locator('.site-hero .site-eyebrow').count(), 0)
           await exactVisible(page.locator('.site-hero-copy > p:not(.site-eyebrow):not(.site-hero-note)'), expected.hero.body)
           assert.equal(await page.locator('#about').count(), 0)
           assert.equal(await page.locator('main').innerText().then(text => text.includes('נעים להכיר')), false)

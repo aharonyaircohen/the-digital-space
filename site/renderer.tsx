@@ -4,14 +4,15 @@ import {publicLinkProps} from './link-policy'
 import {ArticleImage} from './article-image'
 import './article-image.css'
 /* eslint-disable @next/next/no-img-element */
-import type {CSSProperties} from 'react'
+import {Fragment, type CSSProperties} from 'react'
 import type {SitePage, SiteMenu} from '../payload-types'
 import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
 import {homeArticleEntry} from './home-article-image'
 import {CatalogAction} from './catalog-action'
 import {ArticleTitle} from './article-title'
 import {uniqueHomeImages} from './home-images'
-import {courseOverviewPath, homeHeroForViewer} from './home'
+import {HomeCanonicalSection, homeCompositionBand} from './home-canonical-sections'
+import {canonicalHomeAnchors, courseOverviewPath, homeHeroForViewer} from './home'
 import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
@@ -127,21 +128,27 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
-  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(path) : []
+  const home = path === '/' || path === '/home'
+  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(home ? '/' : path) : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const uniqueImage = uniqueHomeImages()
-  return <><div className="site-content">
+  let originalPosition = 0
+  return <><div className={'site-content' + (home ? ' home-canonical-composition' : '')}>
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
-        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
+        const section = home ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
+        if (home && canonicalHomeAnchors.has(section.anchor || '')) return <HomeCanonicalSection key={section.id} section={section}/>
+        const position = originalPosition++
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <CatalogSection key={section.id || i} section={section} entries={normalizePublicText(path === '/' ? catalog.map(uniqueImage) : catalog)} first={i === 0}/>
+          return <Fragment key={section.id || i}>{home ? homeCompositionBand(CatalogSection({section, entries: normalizePublicText(catalog.map(uniqueImage)), first: i === 0}), position) : <CatalogSection section={section} entries={normalizePublicText(catalog)} first={i === 0}/>}</Fragment>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
           ? normalizePublicText(articles.map(homeArticleEntry))
           : section.entries
-        return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
-          notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>
+        const props = {section: {...section, entries: home && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}, path, first: i === 0,
+          requestLabel: waterRequestLabel(path, page.sections, section),
+          notice: search.sent === section.id ? 'sent' as const : search.error === section.id ? 'error' as const : undefined}
+        return <Fragment key={section.id || i}>{home ? homeCompositionBand(SectionRenderer(props), position) : <SectionRenderer {...props}/>}</Fragment>
       })}
     </main>
     <SiteMotion home={path === '/'}/>

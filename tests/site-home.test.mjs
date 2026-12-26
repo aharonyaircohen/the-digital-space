@@ -4,15 +4,15 @@ import {buildSiteHome, seedSiteHome, freshSection, homeContentPath, courseOvervi
 import {homeSeed, catalogSeed} from '../site/seed.ts'
 import {readArticles} from '../site/articles.ts'
 
-test('home has four ordered brand sections and no course stages or results', () => {
+test('home has ordered approved brand sections and no course stages or results', () => {
   const page = buildSiteHome(homeSeed, catalogSeed)
   assert.equal(page.path, homeContentPath)
-  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'explore', 'catalog', 'latest-articles'])
-  assert.equal(page.sections[1].entries.length, 3)
-  assert.equal(page.sections[2].note, 'source:courses')
-  assert.equal(page.sections[3].note, 'source:articles')
-  assert.equal(page.sections[2].primaryHref, '/courses')
-  assert.equal(page.sections[3].primaryHref, '/articles')
+  assert.deepEqual(page.sections.map(s => s.anchor), ['space', 'space-key', 'explore', 'catalog', 'latest-articles', 'space-guidance', 'space-play'])
+  assert.equal(page.sections.find(s => s.anchor === 'explore').entries.length, 3)
+  assert.equal(page.sections.find(s => s.anchor === 'catalog').note, 'source:courses')
+  assert.equal(page.sections.find(s => s.anchor === 'latest-articles').note, 'source:articles')
+  assert.equal(page.sections.find(s => s.anchor === 'catalog').primaryHref, '/courses')
+  assert.equal(page.sections.find(s => s.anchor === 'latest-articles').primaryHref, '/articles')
   assert.ok(page.sections.every(s => !['steps', 'stats', 'faq', 'cta'].includes(s.type)))
   assert.equal(page.sections[0].primaryHref, '/courses')
 })

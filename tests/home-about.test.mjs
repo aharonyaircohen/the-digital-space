@@ -30,27 +30,27 @@ test('approved Home copy applies verbatim to existing CMS data without mutating 
   existing.sections[0].title = 'Old published hero'
   existing.sections[0].body = 'Old published subtitle'
   existing.sections[0].secondaryHref = '#about'
-  existing.sections[1].body = 'Old published domains intro'
-  existing.sections[1].entries.forEach(entry => {entry.body = 'Old domain description'; entry.linkLabel = 'Old action'})
-  existing.sections[2].body = 'Old published catalog intro'
+  existing.sections.find(s => s.anchor === 'explore').body = 'Old published domains intro'
+  existing.sections.find(s => s.anchor === 'explore').entries.forEach(entry => {entry.body = 'Old domain description'; entry.linkLabel = 'Old action'})
+  existing.sections.find(s => s.anchor === 'catalog').body = 'Old published catalog intro'
   const before = structuredClone(existing)
   const result = approvedHomePage(existing)
   assert.deepEqual(existing, before)
-  assert.deepEqual(result.sections.map(section => section.anchor), ['space', 'explore', 'catalog', 'latest-articles'])
+  assert.deepEqual(result.sections.map(section => section.anchor), ['space', 'space-key', 'explore', 'catalog', 'latest-articles', 'space-guidance', 'space-play'])
   for (const [key, value] of Object.entries(expected.hero)) assert.equal(result.sections[0][key], value)
   assert.equal(result.sections[0].primaryHref, '/courses')
   assert.equal(result.sections[0].secondaryHref, '/about')
   assert.equal(result.seo.description, expected.hero.body)
-  assert.equal(result.sections[1].title, expected.explore.title)
-  assert.equal(result.sections[1].body, expected.explore.body)
+  assert.equal(result.sections.find(s => s.anchor === 'explore').title, expected.explore.title)
+  assert.equal(result.sections.find(s => s.anchor === 'explore').body, expected.explore.body)
   expected.explore.entries.forEach((entry, index) => {
-    for (const [key, value] of Object.entries(entry)) assert.equal(result.sections[1].entries[index][key], value)
-    assert.equal(result.sections[1].entries[index].image, before.sections[1].entries[index].image)
-    assert.equal(result.sections[1].entries[index].href, before.sections[1].entries[index].href)
+    for (const [key, value] of Object.entries(entry)) assert.equal(result.sections.find(s => s.anchor === 'explore').entries[index][key], value)
+    assert.equal(result.sections.find(s => s.anchor === 'explore').entries[index].image, before.sections.find(s => s.anchor === 'explore').entries[index].image)
+    assert.equal(result.sections.find(s => s.anchor === 'explore').entries[index].href, before.sections.find(s => s.anchor === 'explore').entries[index].href)
   })
-  assert.equal(result.sections[2].title, expected.catalog.title)
-  assert.equal(result.sections[2].body, expected.catalog.body)
-  assert.deepEqual(result.sections[3], before.sections[3], 'articles remain editor owned')
+  assert.equal(result.sections.find(s => s.anchor === 'catalog').title, expected.catalog.title)
+  assert.equal(result.sections.find(s => s.anchor === 'catalog').body, expected.catalog.body)
+  assert.deepEqual(result.sections.find(s => s.anchor === 'latest-articles'), before.sections.find(s => s.anchor === 'latest-articles'), 'articles remain editor owned')
   assert.deepEqual(approvedHomePage(result), result, 'projection is idempotent')
   for (const signedIn of [false, true]) {
     const hero = homeHeroForViewer(result.sections[0], signedIn)

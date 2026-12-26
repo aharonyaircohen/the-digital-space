@@ -1,0 +1,219 @@
+'use strict'
+// Read-only copy contract shared by component tests and the installed browser case.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const {approvedOrigin} = require('./approved-site-copy.cjs')
+const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
+
+// Self-contained so the exact audit runs in the browser after hydration.
+function auditHome(document, fixture) {
+  const fail = message => {throw new Error(message)}
+  const exact = (selector, id) => {
+    const nodes = document.querySelectorAll(selector)
+    if (nodes.length !== 1 || nodes[0].textContent !== fixture[id]) fail('exact approved leaf: ' + id)
+  }
+  const mapped = {
+    T: '.site-hero h1', L: '.site-hero-copy > p',
+    H1: '#space-key h2', P1: '#space-key .home-canonical-prose',
+    S1: '#space-key .home-canonical-sentence:nth-child(1) p', S2: '#space-key .home-canonical-sentence:nth-child(2) p',
+    H2: '#explore .site-section-heading h2', S4: '#explore .site-section-heading p',
+    H3: '#space-guidance h2', P2: '#space-guidance .home-canonical-prose',
+    S3: '#space-guidance .home-canonical-sentence:nth-child(1) p', S5: '#space-guidance .home-canonical-sentence:nth-child(2) p',
+    H4: '#space-play h2', P3: '#space-play .home-canonical-prose', S6: '#space-play .site-pullquote', H5: '#space-play h3', S7: '#space-play .home-canonical-finish p',
+  }
+  for (const [id, selector] of Object.entries(mapped)) exact(selector, id)
+  const heroHeading=document.getElementById(document.querySelector('.site-hero')?.getAttribute('aria-labelledby'))
+  if (!heroHeading || heroHeading.textContent !== fixture.T) fail('approved hero accessible heading')
+  if (document.querySelectorAll('main').length !== 1 || document.querySelectorAll('h1').length !== 1) fail('heading landmarks')
+  if (document.querySelector('.site-hero-note,.site-hero .site-eyebrow')) fail('superseded hero copy')
+  const order = [...document.querySelector('main').children].map(node => node.id)
+  const required = ['space','space-key','explore','catalog','latest-articles','space-guidance','space-play']
+  if (JSON.stringify(order.slice(0, 7)) !== JSON.stringify(required)) fail('section order')
+  const approved = new Set(Object.values(fixture)), introduced = []
+  const publicAttributes = ['aria-label','aria-description','title','alt','placeholder','value']
+  const owned = document.querySelectorAll('.home-canonical-section,.site-hero h1,.site-hero-copy > p,#explore .site-section-heading')
+  for (const root of owned) {
+    const walker = document.createTreeWalker(root, 4)
+    for (let node; (node = walker.nextNode());) if (node.textContent.trim()) {
+      if (!approved.has(node.textContent)) fail('unapproved new text node')
+      introduced.push({kind:'text',value:node.textContent})
+    }
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      for (const attr of publicAttributes) if (node.hasAttribute(attr) && node.getAttribute(attr)) {
+        if (!approved.has(node.getAttribute(attr))) fail('unapproved new accessible copy: ' + attr)
+        introduced.push({kind:attr,value:node.getAttribute(attr)})
+      }
+      if (node.hasAttribute('aria-labelledby')) {
+        const heading = document.getElementById(node.getAttribute('aria-labelledby'))
+        if (!heading || !root.contains(heading) || !approved.has(heading.textContent)) fail('visible approved accessible heading')
+      }
+    }
+  }
+  if (introduced.length !== 17 || new Set(introduced.map(node => node.value)).size !== 17) fail('approved cardinality')
+  const banned = /[\u2013\u2014]|\u05d1\u05e2\u05d9\u05d4|\u05de\u05e8\u05d7\u05d1\s+\u05d1\u05d8\u05d5\u05d7/u
+  const all = [], walker = document.createTreeWalker(document.body, 4)
+  for (let node; (node = walker.nextNode());) if (!node.parentElement.closest('script,style')) all.push(node.textContent)
+  if (banned.test(all.join(' ').replace(/\s+/gu,' '))) fail('banned aggregate public text')
+  for (const node of document.querySelectorAll('body *:not(script):not(style)')) {
+    for (const attr of publicAttributes) if (node.hasAttribute(attr) && banned.test(node.getAttribute(attr))) fail('banned public attribute: ' + attr)
+    if (document.defaultView?.getComputedStyle && typeof document.defaultView.innerWidth === 'number' && document.defaultView.navigator?.userAgent?.includes('Chrome')) {
+      for (const pseudo of ['::before','::after']) {
+        const text = document.defaultView.getComputedStyle(node,pseudo).content
+        if (!text || ['none','normal','""','\'\''].includes(text)) continue
+        const value = text.replace(/^["']|["']$/g,'')
+        if (banned.test(value) || node.closest('.home-canonical-section') && !approved.has(value)) fail('unapproved generated public copy')
+      }
+    }
+  }
+  return {introduced, order}
+}
+
+// Exhaustive per-node unchanged baseline, by semantic region and structural slot.
+function preservedSlots(document) {
+  const attrs = ['aria-label','aria-description','title','alt','placeholder','value','href','src','action','method','name','type']
+  const slots = []
+  const regions = [...document.querySelectorAll('[data-site-header],[data-site-footer],main > section')]
+  const shell=document.body.cloneNode(true)
+  for(const node of shell.querySelectorAll('[data-site-header],[data-site-footer],main > section'))node.remove()
+  shell.id='preserved-shell';regions.push(shell)
+  for (const region of regions) {
+    if (region.classList.contains('home-canonical-section')) continue
+    const name = region.id || (region.hasAttribute('data-site-footer') ? 'footer' : 'header')
+    const copy = region.cloneNode(true)
+    if (name === 'space') {copy.removeAttribute('aria-labelledby');for (const node of copy.querySelectorAll('h1,.site-hero-copy > p')) node.remove()}
+    if (name === 'explore') copy.querySelector('.site-section-heading')?.remove()
+    const visit = (node, slot) => {
+      if (['STYLE','SCRIPT'].includes(node.tagName)) return
+      if (node.nodeType === 3) {if (node.textContent.trim()) slots.push([name,slot,'text',node.textContent]);return}
+      if (node.nodeType !== 1) return
+      for (const attr of attrs) if (node.hasAttribute(attr)) slots.push([name,slot,attr,node.getAttribute(attr)])
+      for(const attr of ['aria-labelledby','aria-describedby']) if(node.hasAttribute(attr)) {
+        const value=node.getAttribute(attr).split(/\s+/).map(id=>document.getElementById(id)?.textContent || id).join(' ')
+        slots.push([name,slot,attr,value])
+      }
+      let i=0
+      for (const child of node.childNodes) if (!['STYLE','SCRIPT'].includes(child.tagName)) visit(child,slot+'/'+i++)
+    }
+    const start=slots.length
+    visit(copy,'')
+    if(name==='preserved-shell')for(let i=start;i<slots.length;i++)slots[i][1]='slot-'+(i-start)
+  }
+  return slots
+}
+async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
+  const base = approvedOrigin(baseUrl)
+  const fixture = JSON.parse(fs.readFileSync(path.join(root,'tests/fixtures/home-digital-space-approved.json'),'utf8'))
+  fs.mkdirSync(outDir,{recursive:true})
+  const cells=[]
+  for (const width of [390,1280]) for (const theme of ['light','dark']) for (const viewer of ['guest','learner']) {
+    const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'})
+    try {
+      await context.addInitScript(mode=>{localStorage.setItem('tdspace-preview-theme',mode);document.cookie='tdspace-theme='+mode+'; path=/'},theme)
+      await context.route('**/*',route=>{
+        const req=route.request(),url=new URL(req.url())
+        const image=req.resourceType()==='image' && url.protocol==='https:' && ['images.unsplash.com','images.pexels.com'].includes(url.hostname)
+        return ['GET','HEAD','OPTIONS'].includes(req.method()) && (url.origin===base||image)?route.continue():route.abort()
+      })
+      const page=await context.newPage()
+      const bandRoles=()=>[...document.querySelectorAll('#explore .site-card,#catalog .site-card,#latest-articles .site-card,#explore .site-domain-pill')].map(node=>{
+        const style=getComputedStyle(node);return {background:style.backgroundColor,color:style.color,teal:style.getPropertyValue('--teal-text'),sapphire:style.getPropertyValue('--sapphire-text')}
+      })
+      let originalRoles
+      if(baseline){await page.goto(base+'/baseline?viewer='+viewer,{waitUntil:'networkidle'});await page.waitForSelector('html[data-hydrated=true]');originalRoles=await page.evaluate(bandRoles)}
+      const response=await page.goto(base+'/?viewer='+viewer,{waitUntil:'networkidle'})
+      assert.equal(response.status(),200)
+      await page.waitForSelector('html[data-hydrated=true]')
+      await page.evaluate(async()=>{
+        await document.fonts.ready
+        for(const img of document.images){if(img.loading==='lazy')img.loading='eager'}
+        await Promise.all([...document.images].map(img=>img.decode()))
+      })
+      if(originalRoles)assert.deepEqual(await page.evaluate(bandRoles),originalRoles,'original card theme roles')
+      const audit=await page.evaluate(({source,fixture})=>(0,eval)('('+source+')')(document,fixture),{source:auditHome.toString(),fixture})
+      if(baseline)assert.deepEqual(await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString()),baseline[viewer])
+      assert.equal(await page.locator('.site-hero .site-actions a').first().getAttribute('href'),viewer==='learner'?'/learn':'/courses')
+      const measure=()=>{
+        const root=document.documentElement
+        const violations=[]
+        for(const el of document.querySelectorAll('main *')){
+          const box=el.getBoundingClientRect(),style=getComputedStyle(el)
+          if(style.display==='none'||style.visibility==='hidden'||!box.width||!box.height||el.closest('.site-hero-orbit,.site-honeypot')||el.classList.contains('site-hero-image'))continue
+          if(box.left < -1 || box.right > innerWidth+1)violations.push(el.tagName+'.'+el.className)
+          for(const node of el.childNodes)if(node.nodeType===3&&node.textContent.trim()){
+            const range=document.createRange();range.selectNodeContents(node)
+            for(const r of range.getClientRects())if(r.left < -1||r.right > innerWidth+1)violations.push('text:'+el.tagName)
+          }
+        }
+        const grid=document.querySelector('.home-canonical-sentences')
+        return {rtl:root.dir,overflow:root.scrollWidth>innerWidth,violations,columns:getComputedStyle(grid).gridTemplateColumns,wrap:document.querySelector('#space-key .site-wrap').getBoundingClientRect().width,theme:root.hasAttribute('data-dark')?'dark':'light',fonts:document.fonts.status}
+      }
+      const geometry=await page.evaluate(measure)
+      assert.equal(geometry.rtl,'rtl');assert.equal(geometry.overflow,false);assert.deepEqual(geometry.violations,[]);assert.equal(geometry.theme,theme);assert.equal(geometry.fonts,'loaded')
+      assert.equal(geometry.wrap,width===390?350:1200)
+      if (width === 390) {
+        const trigger = page.locator('#learner-mobile-nav-trigger')
+        await trigger.focus();await page.keyboard.press('Enter')
+        await page.locator('#learner-mobile-nav').waitFor({state:'visible'})
+        await page.keyboard.press('Escape')
+        await page.locator('#learner-mobile-nav').waitFor({state:'hidden'})
+        assert.equal(await trigger.evaluate(node=>document.activeElement===node),true,'drawer restores keyboard focus')
+        await trigger.click()
+        const other=theme==='light'?'dark':'light'
+        await page.locator('[data-testid="drawer-theme-mode-'+other+'"]').click()
+        await page.waitForFunction(mode=>document.documentElement.hasAttribute('data-'+mode),other)
+        await page.locator('[data-testid="drawer-theme-mode-'+theme+'"]').click()
+        await page.locator('#learner-mobile-nav button[aria-label="סגירת תפריט"]').click()
+        await page.locator('#learner-mobile-nav').waitFor({state:'detached'})
+      } else {
+        const trigger=page.locator('button[aria-haspopup="menu"]').filter({has:page.locator('svg')}).first()
+        await trigger.click()
+        const other=theme==='light'?'dark':'light'
+        await page.locator('#site-theme-menu [data-theme-mode="'+other+'"]').click()
+        await page.waitForFunction(mode=>document.documentElement.hasAttribute('data-'+mode),other)
+        await trigger.click();await page.locator('#site-theme-menu [data-theme-mode="'+theme+'"]').click()
+      }
+      assert.equal(await page.evaluate(()=>localStorage.getItem('tdspace-preview-theme')),theme)
+      await page.waitForFunction(mode=>document.documentElement.hasAttribute('data-'+mode),theme)
+      await page.keyboard.press('Tab')
+      assert.ok(await page.evaluate(()=>document.activeElement!==document.body),'keyboard has an actionable target')
+      await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,0)})
+      const contrast=await page.evaluate(()=>{
+        const rgb=value=>(value.match(/[\d.]+/g)||[]).map(Number)
+        const lum=values=>values.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)
+        return [...document.querySelectorAll('.home-canonical-section h2,.home-canonical-section h3,.home-canonical-section p')].map(node=>{
+          let parent=node,bg
+          while(parent){bg=rgb(getComputedStyle(parent).backgroundColor);if(bg.length>=3&&(bg.length<4||bg[3]>0))break;parent=parent.parentElement}
+          const fg=lum(rgb(getComputedStyle(node).color)),back=lum(bg)
+          return {slot:node.tagName,ratio:(Math.max(fg,back)+.05)/(Math.min(fg,back)+.05)}
+        })
+      })
+      for(const sample of contrast)assert.ok(sample.ratio>=4.5,'canonical text contrast '+sample.ratio)
+
+      const prefix=viewer+'-'+width+'-'+theme
+      const shot=await captureMaskedScreenshot(page,{fullPage:true})
+      fs.writeFileSync(path.join(outDir,prefix+'.png'),shot.bytes)
+      for(const anchor of ['space','space-key','explore','catalog','latest-articles','space-guidance','space-play']) {
+        // Full viewport evidence after scrolling to each actual section; masking remains shared.
+        await page.locator('#'+anchor).scrollIntoViewIfNeeded()
+        const sectionShot=await captureMaskedScreenshot(page,{fullPage:false})
+        fs.writeFileSync(path.join(outDir,prefix+'-'+anchor+'.png'),sectionShot.bytes)
+      }
+      for(const stress of [320,600,601,900,901]){
+        await page.setViewportSize({width:stress,height:900})
+        const result=await page.evaluate(measure)
+        assert.equal(result.overflow,false,'stress '+stress);assert.deepEqual(result.violations,[],'stress descendant bounds '+stress);assert.equal(result.columns.split(' ').length,stress<=600?1:2)
+      }
+      cells.push({viewer,width,theme,geometry,contrast,audit,screenshot:prefix+'.png',masking:shot.masking})
+    }finally{await context.close()}
+  }
+  fs.writeFileSync(path.join(outDir,'home-digital-space-copy.json'),JSON.stringify({source:'local synthetic CMS/auth; real public components',cells},null,2))
+  return cells
+}
+module.exports={auditHome,preservedSlots,runHomeDigitalSpace}
+if(require.main===module)(async()=>{
+  const root=process.env.SITE_SOURCE||path.resolve(__dirname,'../..')
+  assert.ok(process.env.OUT_DIR,'OUT_DIR required')
+  const browser=await require('playwright').chromium.launch(require('./browser-launch.cjs').chromiumLaunchOptions())
+  try{await runHomeDigitalSpace({browser,baseUrl:process.env.BASE_URL,outDir:process.env.OUT_DIR,root})}finally{await browser.close()}
+})().catch(error=>{console.error(error.message);process.exitCode=1})

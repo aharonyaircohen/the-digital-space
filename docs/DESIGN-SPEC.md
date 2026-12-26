@@ -605,3 +605,55 @@ reduced-motion QA additionally checks containment immediately after focus. At
 390px, panel, heading, close control, visible lesson cards and badges must stay
 within [0,390], with scrollWidth no greater than clientWidth. The top mobile
 lesson navigation and desktop outline remain governed by their existing layout.
+
+
+## Homepage supersession, 26.12.2026 (tasks#54)
+
+The approved homepage mapping supersedes the earlier hero and explore heading only.
+[Canonical approval](brand/digital-space-canonical-copy.md) is the copy authority.
+The immutable read projection in `site/home.ts` interleaves sections without writes:
+
+| Anchor | Approved IDs | Structure |
+| --- | --- | --- |
+| space | T, L | One h1, lead, unchanged photograph and actions |
+| space-key | H1, P1, S1, S2 | h2, prose, two static sentence cards |
+| explore | H2, S4 | h2, prose; three existing domain cards unchanged |
+| catalog | Prior approval | Catalog state, actions, images and descriptions unchanged |
+| latest-articles | Source-owned | Existing dynamic articles and accessible-name template |
+| space-guidance | H3, P2, S3, S5 | h2, prose, two static sentence cards |
+| space-play | H4, P3, S6, H5, S7 | h2, prose, emphasized paragraph, nested h3 and prose |
+| trailing CMS sections | Source-owned | Preserve all IDs, unknown fields, forms, entries and order |
+
+`HomeCanonicalSection` is presentation only. Its named variants are scoped under
+`.site-content .home-canonical-section`, with no Admin imports. Reading measure is
+730px, prose 650px, inline-start alignment, intrinsic heights and logical spacing.
+At 390px the shared wrap is 350px with 20px gutters, section padding 65px;
+at 1280px it is 1200px with 40px gutters, section padding 100px.
+Headings retain the shared serif roles (mobile h2 40px); body uses the body token
+and 1.8 prose line height. Heading/prose gap is 24px, prose/card gap 32px.
+Static sentence cards have 24px inset, large radius and no hover transform or
+focus stop; two minmax(0,1fr) columns have 24px gap, stacking at <=600px with 16px
+gap. Closing spacing is 32px before/after emphasis and 16px below its h3.
+Closing rebinds feature surface AND text roles together. Original operational and
+trailing section bands use named home composition variants, based on their
+original position excluding synthetic sections; insertions cannot flip card roles.
+The existing hero geometry, palette, photo, typography, action dimensions and
+reduced-motion behavior remain authoritative. No new CTA or image is introduced.
+
+Guest, disabled and admin viewers retain catalog/About hero actions; only enabled
+learners use the shared /learn primary label. `/home` receives the same projection
+and content, with `/` retained as canonical. Native form path fields keep their
+requested path. Synthetic anchors are removed/reinserted on repeat projection,
+with stable IDs; no seed, schema migration or database write is involved.
+
+Validation (Node 24.22.3): `node --test tests/home-digital-space-copy.test.mjs
+ tests/home-about.test.mjs tests/approved-site-copy.test.mjs`, `npm run typecheck`,
+`npm run lint`, `npm run test:unit`. Browser matrix:
+`HOME_DIGITAL_SPACE_SHOTS=/path/to/shots NODE_PATH=/srv/ops/qa/node_modules
+ PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers node --test
+ ops/qa/home-digital-space-copy.browser.test.cjs`.
+The eight hydrated local cells cover 390/1280 light/dark guest/learner, with
+320/600/601/900/901 wrapping stress. Only CMS/auth/config reads are synthetic.
+The immutable develop renderer at d21db3785ccd9eb98147b8645820e998ea425c16 supplies
+the unchanged per-node baseline through byte-for-byte, SHA256-checked archived source fixtures, so shallow CI checkouts need no history fetch. Independent PM/UX and Security review remain
+pre-merge gates; local fixture screenshots do not prove deployed CMS state.
