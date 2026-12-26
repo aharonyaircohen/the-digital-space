@@ -9,10 +9,10 @@ async function main() {
   } catch { console.error(TARGET_ERROR); process.exitCode = 1; return }
   // No network-capable dependency is loaded before the target guard.
   const journeys = require('./journeys.cjs')
-  const secret = process.env.WEB_APPS_PASSWORD
-  if (typeof secret !== 'string' || !secret.trim()) {
-    console.error('Staging journeys BLOCKED: WEB_APPS_PASSWORD missing.'); process.exitCode = 1; return
-  }
+  const { credentialsFromEnv } = require('./credentials.cjs')
+  let credentials
+  try { credentials = credentialsFromEnv(process.env) }
+  catch { console.error('Staging journeys BLOCKED: required password missing.'); process.exitCode = 1; return }
   const learnerEmail = process.env.STAGING_LEARNER_EMAIL || 'r***@gmail.com'
   const adminEmail = process.env.STAGING_ADMIN_EMAIL || 'a***@gmail.com'
   // The brief provides masked defaults, not usable account addresses. Fail closed
@@ -31,7 +31,7 @@ async function main() {
   try {
     for (const journey of [journeys.publicPagesJourney, journeys.learnerCourseJourney, journeys.realCourseJourney, journeys.adminJourney]) {
       let failed = false
-      try { await journey(browser, { origin, secret, learnerEmail, adminEmail, gateSession }, isolated) } catch { failed = true }
+      try { await journey(browser, { origin, ...credentials, learnerEmail, adminEmail, gateSession }, isolated) } catch { failed = true }
       if (failed) process.exitCode = 1
       console.log(`${failed ? 'FAIL' : 'PASS'} ${journey.name}`)
     }
