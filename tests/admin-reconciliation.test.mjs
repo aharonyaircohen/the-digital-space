@@ -80,3 +80,30 @@ test('shared reconciliation evidence enforces the explicit-null decision table',
  for(const candidate of [{...manifest,priceMinor:0},{...manifest,policy:'bad'},{...manifest,priceMinor:1},{...manifest,actor:'Other'},{...manifest,extra:true}])assert.equal(run(journal,candidate).code,'evidence_conflict')
  assert.equal(run(journal,{...manifest,effectiveConfig:{nested:{b:2,a:1}},hashes:{journey:hashes.journey,landing:hashes.landing,verification:hashes.verification}}).ok,true)
 })
+
+test('nullable legacy manifest fields require explicit matching journal nulls on every price path',async()=>{
+ const {reconciliationManifest:schema}=await import('../offering/approved-manifests.ts')
+ const {reconciliationEvidence:decide}=await import('../offering/reconciliation-evidence.ts')
+ const hashes={verification:'a'.repeat(64),landing:'b'.repeat(64),journey:'c'.repeat(64)}
+ const manifest={courseId:1,actor:'Reviewer',approvalReference:'review',hashes,priceMinor:52000,growPageId:null,growPageUrl:'https://pay.grow.link/test',effectiveConfig:null,policy:'legacyGrandfathered'}
+ assert.equal(schema.safeParse(manifest).success,true)
+ for(const field of ['growPageId','effectiveConfig']) {
+  const candidate={...manifest,policy:'intentRequired',growPageId:'page',effectiveConfig:{a:1},[field]:null}
+  const parsed=schema.safeParse(candidate)
+  assert.equal(parsed.success,false)
+  assert.ok(parsed.error.issues.some(issue=>issue.path[0]===field))
+ }
+ for(const candidate of [{...manifest,growPageId:''},{...manifest,growPageId:'   '},{...manifest,effectiveConfig:{}},{...manifest,extra:true}])assert.equal(schema.safeParse(candidate).success,false)
+ for(const verification of [null,'520.00']) {
+  const journal={original_course:{grow_page_id:null},original_effective_config:null,prices:{verification},hashes}
+  const run=(j=journal,c=manifest)=>decide(1,false,j,c,{id:'1',manifest:c})
+  assert.equal(run().ok,true)
+  for(const candidate of [{...manifest,policy:'intentRequired'},{...manifest,policy:'intentRequired',growPageId:'page'},{...manifest,policy:'intentRequired',effectiveConfig:{a:1}}])assert.equal(run(journal,candidate).code,'evidence_conflict')
+  for(const original_course of [{grow_page_id:'real-page'},{},{grow_page_id:undefined},null,[],1])assert.deepEqual(run({...journal,original_course}),{ok:false,code:'evidence_conflict',reason:'candidate'})
+  for(const original_effective_config of [{a:1},{},undefined,[],false])assert.deepEqual(run({...journal,original_effective_config}),{ok:false,code:'evidence_conflict',reason:'candidate'})
+  for(const field of ['original_course','original_effective_config']) {
+   const missing={...journal};delete missing[field]
+   assert.deepEqual(run(missing),{ok:false,code:'evidence_conflict',reason:'candidate'})
+  }
+ }
+})
