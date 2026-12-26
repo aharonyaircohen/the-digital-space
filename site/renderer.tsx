@@ -109,9 +109,9 @@ export function CatalogSection({section, entries, first, compact = false}: {sect
       <div className="site-catalog-grid">{entries.map(entry => <article className="site-card site-course-card" key={entry.href}>
         {entry.image && (!compact || !entry.imageCredit) && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
         <div className="site-card-content">
-          {!compact && !entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
-          {!compact && <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>}
-          {compact ? <h3><a href={entry.href} {...publicLinkProps(entry.href)}>{entry.title}</a></h3> : <Heading>{entry.title}</Heading>}
+          {(compact || !entry.image) && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
+          <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{normalizePublicText(entry).statusLabel}</span>{!compact && <span>{entry.formatLabel}</span>}</div>
+          {compact ? <h3><a href={entry.href} {...publicLinkProps(entry.href)}>{entry.title}<svg className="home-course-arrow" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></h3> : <Heading>{entry.title}</Heading>}
           {!compact && <Paragraphs text={entry.body}/>}
           {!compact && entry.linkLabel && <CatalogAction href={entry.href} label={entry.linkLabel} upcoming={entry.status === 'upcoming'}/>}
         </div>

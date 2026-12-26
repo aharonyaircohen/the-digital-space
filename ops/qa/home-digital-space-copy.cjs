@@ -52,6 +52,7 @@ function auditHome(document, fixture, sources) {
     const articles=[...document.querySelectorAll('#latest-articles .site-card')]
     if(courses.length!==Math.min(sources.catalog.length,2) || articles.length!==Math.min(sources.articles.length,3))fail('source caps')
     courses.forEach((node,i)=>{
+      if(node.closest('article').querySelector('.site-course-status')?.textContent!==sources.catalog[i].statusLabel)fail('source course status')
       if(node.textContent!==sources.catalog[i].title || node.getAttribute('href')!==sources.catalog[i].href)fail('source course title/destination')
     })
     articles.forEach((node,i)=>{
@@ -64,6 +65,7 @@ function auditHome(document, fixture, sources) {
       const text=node.textContent
       if(!text.trim())continue
       const heading=node.parentElement.closest('h3')
+      if(node.parentElement.matches('.site-course-status')&&sources.catalog.slice(0,2).some(entry=>text===entry.statusLabel))continue
       if(approved.has(text)||labels.has(text)||titles.has(text)||heading&&titles.has(heading.textContent)||node.parentElement.closest('.site-image-credit'))continue
       fail('unapproved public text outside source bindings')
     }

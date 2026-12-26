@@ -14,9 +14,14 @@
 .home-canonical-composition .home-compact-courses .site-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .home-canonical-composition .home-compact-courses .site-course-card{padding:24px;min-inline-size:0}
 .home-canonical-composition .home-compact-courses .site-card-photo{aspect-ratio:16/9;border-radius:var(--r-sm)}
-.home-canonical-composition .home-compact-courses .site-card-content{padding:24px 0 0;gap:0;min-inline-size:0}
-.home-compact-courses h3{margin:0;width:100%}
-.home-compact-courses h3 a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.home-canonical-composition .home-compact-courses .site-card-content{padding:0;gap:16px;min-inline-size:0;display:grid;grid-template-columns:40px minmax(0,1fr);align-content:start;align-items:center}
+.home-canonical-composition .home-compact-courses .site-card-photo+.site-card-content{padding-block-start:24px}
+.home-canonical-composition .home-compact-courses .site-card-top{margin:0}
+.home-canonical-composition .home-compact-courses .site-course-details{min-inline-size:0;justify-content:flex-end}
+.home-canonical-composition .home-compact-courses .site-course-status{font-size:var(--fs-caption);line-height:1.5;padding:6px 12px;overflow-wrap:anywhere}
+.home-compact-courses h3{margin:0;width:100%;grid-column:1/-1}
+.home-compact-courses h3 a{display:flex;align-items:center;min-height:44px;text-decoration:none;justify-content:space-between;gap:16px}
+.home-compact-courses .home-course-arrow{flex:none;color:var(--accent-text)}
 .home-canonical-composition .home-compact-articles .site-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .home-canonical-composition .home-compact-articles .site-article-card{display:flex;flex-direction:row;align-items:stretch;gap:16px;padding:16px}
 .home-canonical-composition .home-compact-articles .site-card-photo{width:96px;height:72px;min-height:0;aspect-ratio:4/3;background:var(--night-2)}

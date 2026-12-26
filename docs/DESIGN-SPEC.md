@@ -630,8 +630,10 @@ Courses heading begins in the first viewport. No clipping or fixed maximum heigh
 200% zoom may expand content beyond fold targets.
 
 Courses use two equal desktop columns, 24px gap/inset, 16:9 photos only when
-credit-free, and a single full-title h3 link to the resolved destination. No badges,
-body, prices, dates or extra action. Articles use three equal desktop columns,
+credit-free, and a single full-title h3 link with a decorative entry arrow to the resolved destination.
+Restore the existing course Icon and catalog statusLabel badge in a compact top row;
+use intrinsic content height, 16px gaps and no empty photo padding. No body, prices,
+dates or extra action. Articles use three equal desktop columns,
 16px inset/gap, reserved 96x72 thumbnail, full h3 and bottom-aligned existing
 reading action (44px target). Intermediate widths through 900px stack article
 cards to retain horizontal thumbnail/text geometry. Values use three columns,

@@ -94,9 +94,10 @@ test('audit rejects changed words, hidden slogans and every prohibited public co
       assert.equal(win.document.querySelectorAll('#catalog .site-card').length,Math.min(count,2))
       assert.equal(win.document.querySelectorAll('#latest-articles .site-card').length,Math.min(count,3))
       assert.equal(!!win.document.querySelector('#catalog'),count>0)
+      assert.deepEqual([...win.document.querySelectorAll('#catalog .site-course-status')].map(e=>e.textContent),result.sources.catalog.slice(0,2).map(e=>e.statusLabel))
       assert.equal(!!win.document.querySelector('#latest-articles'),count>0)
       for(const heading of win.document.querySelectorAll('#latest-articles h3'))assert.equal(heading.textContent,title)
-      assert.equal(win.document.querySelector('#catalog p,#catalog .site-course-details,#catalog .site-card .site-button,#latest-articles p'),null)
+      assert.equal(win.document.querySelector('#catalog p,#catalog .site-card .site-button,#latest-articles p'),null)
     }finally{await win.happyDOM.abort()}
   }
 })
