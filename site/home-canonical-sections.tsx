@@ -18,7 +18,7 @@ export function HomeCanonicalSection({section}: {section: SitePage['sections'][n
             <h3>{entry.title}</h3><p>{entry.body}</p>
           </div>)}
         </> : <div className="home-canonical-sentences">{section.entries?.map(entry =>
-          <div className="site-card home-canonical-sentence" key={entry.body}><p>{entry.body}</p></div>,
+          <div className="site-card home-canonical-sentence" key={entry.title}><p>{entry.title}</p></div>,
         )}</div>}
       </div>
     </div>

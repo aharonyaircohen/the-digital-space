@@ -32,6 +32,7 @@ test('projection is immutable, deterministic and idempotent including incomplete
     assert.deepEqual(input,before);assert.deepEqual(approvedHomePage(result),result)
     assert.deepEqual(result.unknown,before.unknown)
     assert.equal(new Set(result.sections.map(s=>s.id).filter(Boolean)).size,3)
+    for(const section of result.sections)for(const entry of section.entries || [])assert.ok(entry.title,'synthetic entries retain required CMS titles without rendering card headings')
     for(const anchor of ['space-key','space-guidance','space-play'])assert.equal(result.sections.filter(s=>s.anchor===anchor).length,1)
     if(sections.some(s=>s.anchor==='extra'))assert.deepEqual(result.sections.at(-1),sections.at(-1))
   }

@@ -76,9 +76,9 @@ export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(p
     return section
   })
   const key: PageData['sections'][number] = {id: 'home-space-key', type: 'richText', anchor: 'space-key', title: digitalSpace.H1, body: digitalSpace.P1,
-    entries: [{title: '', body: digitalSpace.S1}, {title: '', body: digitalSpace.S2}]}
+    entries: [{title: digitalSpace.S1}, {title: digitalSpace.S2}]}
   const guidance: PageData['sections'][number] = {id: 'home-space-guidance', type: 'richText', anchor: 'space-guidance', title: digitalSpace.H3, body: digitalSpace.P2,
-    entries: [{title: '', body: digitalSpace.S3}, {title: '', body: digitalSpace.S5}]}
+    entries: [{title: digitalSpace.S3}, {title: digitalSpace.S5}]}
   const play: PageData['sections'][number] = {id: 'home-space-play', type: 'richText', anchor: 'space-play', title: digitalSpace.H4, body: digitalSpace.P3,
     note: digitalSpace.S6, entries: [{title: digitalSpace.H5, body: digitalSpace.S7}]}
   const hero = sections.findIndex(section => section.type === 'hero')
