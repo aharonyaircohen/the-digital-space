@@ -209,3 +209,17 @@ course and Admin journeys fail. The learner failure reaches the `/learn/4`
 HTTP-200 assertion; Admin cleanup reaches the logout HTTP-200 assertion.
 No assertion or deadline was relaxed. Independent review and live 4/4 are still
 required before this change can be accepted.
+
+### Primary failures and cleanup
+
+Authenticated journeys revoke a session only after authentication succeeds.
+Drain and logout failures are retained alongside the primary journey failure in
+an `AggregateError`; viewport failures retain their underlying causes. Cookie
+removal remains mandatory after a successful logout. Failed authentication never
+runs the protected journey or an unauthenticated logout.
+
+The follow-up Staging diagnosis found `/learn/4` returns 404 for the demo viewer;
+its authenticated `/learn` page exposes only course 1. Course 1 is outside this
+runner's approved scope. Both supplied Admin credential candidates returned 401
+in the bounded diagnostic. These fixture/credential blockers remain unresolved;
+this cleanup correction does not establish live 4/4 acceptance.

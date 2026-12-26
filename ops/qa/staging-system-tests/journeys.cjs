@@ -11,9 +11,9 @@ async function forViewports(browser, config, isolated, work) {
   const failed = []
   for (const width of [1280, 390]) {
     try { await isolated(browser, config, width, (page, state) => work(page, state, width)) }
-    catch { failed.push(width) }
+    catch (cause) { failed.push(new Error(`Viewport ${width} journey failed.`, { cause })) }
   }
-  assert.deepEqual(failed, [], 'Viewport journey checks failed.')
+  if (failed.length) throw new AggregateError(failed, 'Viewport journey checks failed.')
 }
 // Browser fetches pass through the same context route as every page request.
 async function authenticate(page, config, state, scope) {
@@ -55,14 +55,25 @@ async function logout(page, config, state) {
 async function authenticatedJourney(browser, config, isolated, scope, work) {
   await forViewports(browser, config, isolated, async (page, state, width) => {
     state.readScope = scope
+    let authenticated = false
+    const errors = []
     try {
       await authenticate(page, config, state, scope)
+      authenticated = true
       await work(page, config, width, state)
-    } finally {
-      try { await settled(page, state) } finally {
-        try { await logout(page, config, state) } finally { state.readScope = null }
-      }
+    } catch (error) { errors.push(error) }
+    finally {
+      try {
+        try { await settled(page, state) } catch (error) { errors.push(error) }
+        // A failed login has no authenticated session to revoke. Cleanup must
+        // retain the primary failure, even when draining or logout also fails.
+        if (authenticated) {
+          try { await logout(page, config, state) } catch (error) { errors.push(error) }
+        }
+      } finally { state.readScope = null }
     }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length > 1) throw new AggregateError(errors, 'Authenticated journey and cleanup failed.')
   })
 }
 async function cleanPage(page, state, origin, path, response) {
@@ -236,4 +247,4 @@ async function assertAdminChrome(page, config, _width, state) {
     await assertAdminView(page, state, path, title, await page.goto(config.origin + path))
   }
 }
-module.exports = { authenticate, logout, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }
+module.exports = { authenticate, logout, authenticatedJourney, publicPagesJourney, learnerCourseJourney, realCourseJourney, adminJourney }

@@ -224,3 +224,92 @@ test('Admin leaves document and drains late relationship reads before revoking c
   await assert.rejects(logout(page, { origin }, state), /drain failed/)
   assert.equal(calls.filter(call => call === 'logout').length, 1)
 })
+
+test('failed authentication is preserved at both widths without logout or journey work', async () => {
+  const { authenticatedJourney } = require('./journeys.cjs')
+  const widths = []
+  const states = []
+  const config = { origin, adminEmail: 'admin@example.invalid', adminPassword: 'fixture' }
+  await assert.rejects(authenticatedJourney(null, config, async (_browser, _config, width, work) => {
+    widths.push(width)
+    const state = { settleRequests: async () => {} }
+    states.push(state)
+    const page = {
+      evaluate: async (_fn, args) => { assert.equal(args.path, '/api/users/login'); return false },
+      waitForFunction: async () => {},
+      goto: async () => { assert.fail('Unauthenticated logout navigation') },
+    }
+    await work(page, state)
+  }, 'admin', async () => assert.fail('Unauthenticated journey work')), error => {
+    assert.equal(error.errors.length, 2)
+    for (const viewport of error.errors) assert.match(viewport.cause.message, /Authentication identity check failed/)
+    return true
+  })
+  assert.deepEqual(widths, [1280, 390])
+  for (const state of states) {
+    assert.equal(state.readScope, null)
+    assert.equal(state.loginScope, null)
+  }
+})
+
+test('primary journey, drain and logout errors all survive cleanup at both widths', async () => {
+  const { authenticatedJourney } = require('./journeys.cjs')
+  const primary = new Error('Primary course failure')
+  const drain = new Error('Drain failure')
+  let logoutCalls = 0
+  await assert.rejects(authenticatedJourney(null, { origin, learnerEmail: 'learner@example.invalid', learnerPassword: 'fixture' },
+    async (_browser, _config, _width, work) => {
+      const state = { settleRequests: async () => { throw drain } }
+      const page = {
+        evaluate: async (_fn, args) => {
+          if (typeof args === 'object') return true
+          assert.equal(args, '/api/users/logout'); logoutCalls++; return 400
+        },
+        context: () => ({ cookies: async () => [{ name: 'payload-token', value: 'fixture' }] }),
+        waitForFunction: async () => {},
+      }
+      try { await work(page, state) } finally { assert.equal(state.readScope, null); assert.equal(state.loginScope, null) }
+    }, 'learner', async () => { throw primary }), error => {
+      for (const viewport of error.errors) {
+        assert.equal(viewport.cause.errors[0], primary)
+        assert.equal(viewport.cause.errors[1], drain)
+        assert.match(viewport.cause.errors[2].message, /Logout failed/)
+      }
+      return true
+    })
+  assert.equal(logoutCalls, 2)
+})
+
+test('successful logout still rejects a surviving authentication cookie', async () => {
+  const { logout } = require('./journeys.cjs')
+  const state = { readScope: 'learner', loginScope: null }
+  const page = { evaluate: async () => 200, context: () => ({ cookies: async () => [{ name: 'payload-token', value: 'fixture' }] }) }
+  await assert.rejects(logout(page, { origin }, state), { code: 'ERR_ASSERTION' })
+  assert.equal(state.loginScope, null)
+})
+
+test('authenticated journey runs work, drains, logs out and clears scope at both widths', async () => {
+  const { authenticatedJourney } = require('./journeys.cjs')
+  const calls = []
+  await authenticatedJourney(null, { origin, learnerEmail: 'learner@example.invalid', learnerPassword: 'fixture' },
+    async (_browser, _config, width, work) => {
+      let signedIn = false
+      const state = { settleRequests: async () => { calls.push([width, 'drain']) } }
+      const page = {
+        evaluate: async (_fn, args) => {
+          signedIn = typeof args === 'object'
+          calls.push([width, signedIn ? 'login' : 'logout'])
+          return signedIn ? true : 200
+        },
+        context: () => ({ cookies: async () => signedIn ? [{ name: 'payload-token', value: 'fixture' }] : [] }),
+        waitForFunction: async () => {},
+      }
+      await work(page, state)
+      assert.equal(state.readScope, null)
+      assert.equal(state.loginScope, null)
+    }, 'learner', async (_page, _config, width, state) => {
+      assert.equal(state.readScope, 'learner')
+      calls.push([width, 'work'])
+    })
+  assert.deepEqual(calls, [1280, 390].flatMap(width => ['login', 'work', 'drain', 'logout'].map(step => [width, step])))
+})
