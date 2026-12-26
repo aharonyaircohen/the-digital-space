@@ -1,3 +1,5 @@
+import {approvedManifest} from './approved-manifests.ts'
+import {reconciliationEvidence} from './reconciliation-evidence.ts'
 import {freshScreeningPass} from './screening.ts'
 import type {Connection, Pool} from '../database/transaction.ts'
 import {inTransaction} from '../database/transaction.ts'
@@ -78,10 +80,12 @@ export async function reconcileOffering(pool: Pool, manifest: Reconciliation) {
 /** Caller owns the transaction; standalone callers retain repeat rejection. */
 export async function reconcileOfferingOnConnection(db: Connection, manifest: Reconciliation) {
  if (!manifest.actor.trim() || !manifest.approvalReference.trim() || !Object.keys(manifest.effectiveConfig).length) throw new Error('Review and captured effective config required')
- await db.query('SELECT id FROM courses WHERE id=$1 FOR UPDATE',[manifest.courseId])
+ const {rows:[course]}=await db.query('SELECT id,commerce_reconciled FROM courses WHERE id=$1 FOR UPDATE',[manifest.courseId])
  const {rows:[journal]}=await db.query('SELECT * FROM offering_migration_journal WHERE course_id=$1 FOR UPDATE',[manifest.courseId])
- if (!journal || journal.reconciliation || ['verification','landing','journey'].some(k=>journal.hashes[k]!==manifest.hashes[k])) throw new Error('Unreviewed or stale manifest')
- if (decimalToMinor(journal.prices.verification) === null) throw new Error('Invalid original verification price; manual evidence required')
+ const reviewed=await approvedManifest(db,manifest.courseId,true)
+ const evidence=reconciliationEvidence(manifest.courseId,course?.commerce_reconciled,journal??null,manifest,reviewed)
+ if (!evidence.ok) throw new Error(evidence.reason==='price'?'Invalid original verification price; manual evidence required':'Unreviewed or stale manifest')
+ manifest=evidence.manifest
  await db.query("SELECT set_config('offering.reconcile','reviewed',true)")
  await db.query('UPDATE offering_migration_journal SET original_effective_config=$2,reconciliation=$3 WHERE course_id=$1',[manifest.courseId,JSON.stringify(manifest.effectiveConfig),JSON.stringify(manifest)])
  // Stay closed: opening is a separate, explicit Admin operation after parity review.
