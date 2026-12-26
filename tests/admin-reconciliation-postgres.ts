@@ -5,6 +5,10 @@ import config from '../payload.config'
 import {reconciliationStatus,syncCourseWaitlist} from '../offering/admin-sync.ts'
 import {saveConfiguration} from '../waitlist/postgres.ts'
 import {reconcileOffering} from '../offering/store.ts'
+import type {Reconciliation} from '../offering/store.ts'
+import {verifyOfferingReceipt} from '../offering/verification.ts'
+import {growNotification} from '../grow/notification.ts'
+import {inTransaction} from '../database/transaction.ts'
 
 const database=new URL(process.env.DATABASE_URL!)
 assert.equal(process.env.APP_ENV,'local');assert.equal(database.hostname,'127.0.0.1');assert.equal(database.port,'55481');assert.equal(database.pathname,'/admin_reconcile');assert.equal(process.env.EMAIL_SENDING_ENABLED,'false')
@@ -102,7 +106,7 @@ try {
  await assert.rejects(()=>pool.query('UPDATE offering_approved_manifests SET approved_at=now() WHERE course_id=$1',[legacy!.id]))
  proof.legacy='Reviewed evidence reconciled exactly once; standalone repeat still rejects; policy/audit injection rolls all writes back with real triggers'
  // Each immutable evidence variant owns a separate legacy fixture.
- const ownedLegacy=async(label:string,prices:unknown,journalHashes:unknown=hashes,approved:Record<string,unknown>={},insertApproved=true)=>{
+ const ownedLegacy=async(label:string,prices:unknown,journalHashes:unknown=hashes,approved:Record<string,unknown>={},insertApproved=true,originalCourse:Record<string,unknown>={grow_page_id:null},originalEffectiveConfig:Record<string,unknown>|null=null)=>{
   const db=await pool.connect()
   let row:{id:number;slug:string}
   try {
@@ -110,13 +114,13 @@ try {
    await db.query('ALTER TABLE courses DISABLE TRIGGER offering_course_guard')
    row=(await db.query("INSERT INTO courses(title,slug,format,state,commerce_reconciled,commerce_revision,landing_enabled,landing_published,commerce_verification_policy) VALUES('Synthetic null legacy',$1,'document','draft',false,0,true,true,'legacyGrandfathered') RETURNING id,slug",['null-'+label.toLowerCase()+'-'+suffix])).rows[0]
    await db.query('ALTER TABLE courses ENABLE TRIGGER offering_course_guard')
-   await db.query('INSERT INTO offering_migration_journal(course_id,original_course,prices,hashes) VALUES($1,$2,$3,$4)',[row.id,JSON.stringify({grow_page_id:null}),JSON.stringify(prices),JSON.stringify(journalHashes)])
+   await db.query('INSERT INTO offering_migration_journal(course_id,original_course,prices,hashes,original_effective_config) VALUES($1,$2,$3,$4,$5)',[row.id,JSON.stringify(originalCourse),JSON.stringify(prices),JSON.stringify(journalHashes),originalEffectiveConfig===null?null:JSON.stringify(originalEffectiveConfig)])
    await db.query('COMMIT')
   }catch(e){await db.query('ROLLBACK');throw e}finally{db.release()}
   await configure(row!.id)
   const reviewed={...manifest,courseId:row!.id,...approved}
   if(insertApproved)await pool.query('INSERT INTO offering_approved_manifests(course_id,manifest) VALUES($1,$2)',[row!.id,JSON.stringify(reviewed)])
-  return {...row!,manifest:reviewed as typeof manifest}
+  return {...row!,manifest:reviewed as Reconciliation}
  }
  const fullSnapshot=async(id:number)=>({...await snapshot(id),journal:(await pool.query('SELECT * FROM offering_migration_journal WHERE course_id=$1',[id])).rows[0],audit:(await pool.query('SELECT * FROM waitlist_command_audit WHERE course_id=$1 ORDER BY id',[id])).rows})
  for(const policy of ['legacyGrandfathered','intentRequired'] as const) {
@@ -147,6 +151,65 @@ try {
   assert.deepEqual(await snapshot(fixture.id),stable)
   await assert.rejects(()=>reconcileOffering(pool,fixture.manifest))
  }
+ // Only explicitly captured legacy null projections may stay null.
+ const nullFields={policy:'legacyGrandfathered',growPageId:null,effectiveConfig:null}
+ const nullable=await ownedLegacy('null-fields',{verification:null},hashes,nullFields)
+ const nullableBefore=await fullSnapshot(nullable.id)
+ const nullableStatus=await reconciliationStatus(pool,nullable.id)
+ assert.equal(nullableStatus.eligible,true)
+ const nullableInput={slug:nullable.slug,expectedVersion:nullableStatus.version}
+ for(const marker of ['INSERT INTO course_registration_policies','INSERT INTO waitlist_command_audit','final_success_audit']) {
+  await assert.rejects(()=>syncCourseWaitlist(failingPool(marker),nullable.id,admin.id,nullableInput,'nullable-rollback'))
+  assert.deepEqual(await fullSnapshot(nullable.id),nullableBefore)
+ }
+ assert.equal((await syncCourseWaitlist(pool,nullable.id,admin.id,nullableInput,'nullable-success')).changed,true)
+ const nullableAfter=await fullSnapshot(nullable.id)
+ assert.equal(nullableAfter.course.commerce_reconciled,true)
+ assert.equal(Number(nullableAfter.course.commerce_price_minor),52000)
+ assert.equal(nullableAfter.course.commerce_grow_page_id,null)
+ assert.equal(nullableAfter.course.grow_page_id,null)
+ assert.equal(nullableAfter.policy.mode,'waitlist')
+ assert.equal(nullableAfter.journal.original_effective_config,null)
+ assert.deepEqual(nullableAfter.journal.reconciliation,nullable.manifest)
+ assert.equal((await pool.query('SELECT original_effective_config IS NULL AS sql_null FROM offering_migration_journal WHERE course_id=$1',[nullable.id])).rows[0].sql_null,true)
+ assert.ok(nullableAfter.history.length>0)
+ assert.equal(nullableAfter.history.at(-1).expected_page_id,null)
+ assert.equal(nullableAfter.history.at(-1).policy,'legacyGrandfathered')
+ const receivedAt=(await pool.query('SELECT clock_timestamp() AS time')).rows[0].time.toISOString()
+ const {receipt}=growNotification({data:{transactionId:'nullable-receipt',statusCode:'2',sum:'520.00',payerEmail:'receipt@example.invalid'}})
+ const verification=await inTransaction(pool,db=>verifyOfferingReceipt(db,nullable.id,receipt,receivedAt))
+ assert.equal(verification.reason,'evidence_missing')
+ assert.equal(String(verification.historyId),String(nullableAfter.history.at(-1).id))
+ assert.equal((await syncCourseWaitlist(pool,nullable.id,admin.id,nullableInput,'nullable-repeat')).changed,false)
+ assert.deepEqual(await snapshot(nullable.id),{course:nullableAfter.course,policy:nullableAfter.policy,history:nullableAfter.history})
+ await assert.rejects(()=>reconcileOffering(pool,nullable.manifest))
+ for(const price of [null,'520.00']) {
+  for(const [label,originalCourse,originalConfig] of [
+   ['page',{grow_page_id:'real-page'},null],
+   ['page-missing',{},null],
+   ['config',{grow_page_id:null},{a:1}],
+  ] as const) {
+   const fixture=await ownedLegacy('conflict-'+label+'-'+(price===null?'null':'numeric'),{verification:price},hashes,nullFields,true,originalCourse,originalConfig)
+   const before=await fullSnapshot(fixture.id)
+   const status=await reconciliationStatus(pool,fixture.id)
+   assert.equal(status.eligible,false)
+   assert.ok(status.blockers.includes('evidence_conflict'))
+   await assert.rejects(()=>syncCourseWaitlist(pool,fixture.id,admin.id,{slug:fixture.slug,expectedVersion:status.version},'null-conflict'),e=>(e as {code:string}).code==='evidence_conflict')
+   await assert.rejects(()=>reconcileOffering(pool,fixture.manifest))
+   assert.deepEqual(await fullSnapshot(fixture.id),before)
+  }
+ }
+ for(const field of ['growPageId','effectiveConfig']) {
+  const fixture=await ownedLegacy('intent-null-'+field.toLowerCase(),{verification:null},hashes,{policy:'intentRequired',[field]:null})
+  const before=await fullSnapshot(fixture.id)
+  const status=await reconciliationStatus(pool,fixture.id)
+  assert.equal(status.eligible,false)
+  assert.ok(status.blockers.includes('evidence_required'))
+  await assert.rejects(()=>syncCourseWaitlist(pool,fixture.id,admin.id,{slug:fixture.slug,expectedVersion:status.version},'intent-null'),e=>(e as {code:string}).code==='evidence_required')
+  await assert.rejects(()=>reconcileOffering(pool,fixture.manifest))
+  assert.deepEqual(await fullSnapshot(fixture.id),before)
+ }
+ proof.nullFields='Captured legacy null page and SQL NULL config retained; history stays unpinned and payment verification returns evidence_missing; both price paths reject conflicts, intentRequired rejects nulls, rollback and repeats verified'
  const invalidCases:[string,unknown,unknown,Record<string,unknown>?,boolean?][]=[
   ...['verification','landing','journey'].map(key=>['hash-'+key,{verification:null},{...hashes,[key]:'d'.repeat(64)}] as [string,unknown,unknown]),
   ...['','abc',-1,{},[],false].map((value,index)=>['invalid-'+index,{verification:value},hashes] as [string,unknown,unknown]),
