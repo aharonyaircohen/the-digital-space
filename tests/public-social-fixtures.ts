@@ -10,6 +10,8 @@ import {buildSystemsPage} from '../site/systems.ts'
 import {journeySeedCopy} from '../site/journey.ts'
 import {enumeratePublicURLs, enumeratePublicOfferings} from '../site/public-route-policy.ts'
 import {unsubscribeUrl} from '../emails/links.ts'
+import {saveConfiguration, setMode, createCohort} from '../waitlist/postgres.ts'
+import {waitlistCopy} from '../waitlist/copy.ts'
 import {safetyWording, safetyWordingVersion} from '../landing/site.ts'
 import {marketingOptInWording, marketingOptInVersion} from '../landing/marketing-opt-in.ts'
 
@@ -76,6 +78,11 @@ try {
   stop.destination = '/courses/masa-banishima'; stop.status = 307
   const denied = ['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture', '/learn/preview', '/learn/preview?step=lesson', '/learn/preview/dmama-haya', '/learn/preview/dmama-haya?step=lesson', '/fixture-draft', '/systems/fixture-draft', '/systems/fixture-archived', '/systems/missing-fixture', '/articles/999999999', '/courses/fixture-disabled', '/courses/fixture-open/waitlist'].map(path => ({path, ...(!['/account', '/learn', '/learn/999999', '/learn/999999/999999', '/learn/999999/survey', '/surveys/fixture'].includes(path) ? {status: 404} : {})}))
   denied.push(...protectedLessons.flatMap(entry=>[{path:entry.path},...(entry.destination?[{path:entry.destination}]:[])]))
+  // Separate from fixture-open: its disabled-route expectation remains unchanged.
+  const waitlist = await payload.create({collection: 'courses', ...options, data: {slug: 'fixture-social-waitlist', title: 'Course fixture waitlist', format: 'document', state: 'draft', landing: {enabled: true, published: true, heroTitle: 'Course fixture waitlist', lead: 'Visible course fixture lead'}}})
+  await saveConfiguration(payload.db.pool, waitlist.id, admin.id, {headline: waitlistCopy.headline, shortDescription: 'Visible course fixture lead', confirmationMessage: waitlistCopy.confirmation, wordingVersion: 'social-fixture', expectedRevision: 0})
+  await setMode(payload.db.pool, waitlist.id, admin.id, {mode: 'waitlist', expectedRevision: 0})
+  await createCohort(payload.db.pool, waitlist.id, admin.id, {key: 'next', label: 'Synthetic cohort'})
   await writeFile(process.env.PUBLIC_SOCIAL_FIXTURES!, JSON.stringify({urls, denied, forbidden: [privateTitle,'PRIVATESAFE','PRIVATEFUTR','PRIVATEDRFT'], learner,protectedLessons}))
   console.log('Prepared owned public-social fixture records and exhaustive URL inventory')
 } finally {await payload.destroy()}
