@@ -13,7 +13,7 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
   const home=seed.slice(seed.indexOf('const mountain ='),seed.indexOf('export const waterSeed')).replace('export const homeSeed: PageData','const homeSeed')
   const catalog=seed.slice(seed.indexOf('export const catalogMetadataSeed'),seed.indexOf('export const systemSeeds')).replaceAll('export const','const').replace(': PageData','')
   const title=JSON.parse(fs.readFileSync(path.join(root,'content/articles/posts/5007-no-distilled-water-in-nature-myth/metadata.json'),'utf8')).title
-  const noData={name:'no-db',setup(b){b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`import {buildSiteHome} from './home';import {homeCopy} from './home-about-copy';import {approvedPublicCopy} from './approved-public-copy';${home}\n${catalog}\nexport const loadSitePage=()=>buildSiteHome(homeSeed,catalogSeed);export const loadCatalogEntries=()=>catalogMetadataSeed.map(c=>({...c,body:c.description,linkLabel:c.buttonLabel,status:c.display==='open'?'open':'upcoming'}));export const loadLatestArticles=()=>[];export const sitePayload=()=>null;`,loader:'ts',resolveDir:path.join(root,'site')}));b.onLoad({filter:/site\/motion\.tsx$/},()=>({contents:'export const SiteMotion=()=>null;',loader:'js'}))}}
+  const noData={name:'no-db',setup(b){b.onLoad({filter:/site\/data\.ts$/},()=>({contents:`import {buildSiteHome,homeCatalogEntries} from './home';import {homeCopy} from './home-about-copy';import {approvedPublicCopy} from './approved-public-copy';${home}\n${catalog}\nexport const loadSitePage=()=>buildSiteHome(homeSeed,catalogSeed);export const loadCatalogEntries=()=>homeCatalogEntries(catalogMetadataSeed.map(c=>({...c,body:c.description,linkLabel:c.buttonLabel,status:c.display==='open'?'open':'upcoming'})));export const loadLatestArticles=()=>[];export const sitePayload=()=>null;`,loader:'ts',resolveDir:path.join(root,'site')}));b.onLoad({filter:/site\/motion\.tsx$/},()=>({contents:'export const SiteMotion=()=>null;',loader:'js'}))}}
   const serverBuild=await require('esbuild').build({absWorkingDir:root,stdin:{contents:`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ContentPage} from './site/renderer';export const home=async()=>renderToStaticMarkup(await ContentPage({path:'/'}));`,resolveDir:root,loader:'tsx'},bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic',loader:{'.css':'empty'},plugins:[noData],logLevel:'silent'})
   const mod={exports:{}};new Function('module','exports','require',serverBuild.outputFiles[0].text)(mod,mod.exports,require)
   const homeHTML=await mod.exports.home()
@@ -56,14 +56,16 @@ test('P3 navigation, credits, unique home photos, 404 and mobile title punctuati
         if(view==='home'){
           const images=await page.locator('main img').evaluateAll(es=>es.map(e=>e.getAttribute('src').split(/[?#]/)[0]))
           assert.equal(new Set(images).size,images.length,label+' unique photography')
-          assert.equal(images.filter(s=>s.includes('photo-1441974231531')).length,0,label+' v2 omits domain forest photo')
-          assert.equal(await page.locator('#catalog .site-course-card h3 a').count(),2,label+' complete catalog title links')
+          assert.equal(images.filter(s=>s.includes('photo-1441974231531')).length,1,label+' restored domain forest photo')
+          assert.equal(await page.locator('#catalog .site-course-card h3').count(),2,label+' complete catalog titles')
           assert.equal(await page.locator('#catalog .site-card-top svg').count(),2,label+' existing course icons')
           assert.deepEqual(await page.locator('#catalog .site-course-status').allTextContents(),catalog.match(/statusLabel: '([^']+)'/g).map(s=>s.slice(14,-1)),label+' source status labels')
-          assert.equal(await page.locator('#catalog h3 a svg[aria-hidden="true"]').count(),2,label+' decorative entry arrows')
-          assert.equal(await page.locator('#catalog .site-card p, #catalog .site-course-action').count(),0,label+' no descriptions or extra CTA')
-          const cards=await page.locator('#catalog .site-course-card').evaluateAll(es=>es.map(e=>({height:e.getBoundingClientRect().height,content:e.querySelector('.site-card-content').getBoundingClientRect().height})))
-          assert.ok(cards.every(c=>c.height-c.content<=50),label+' balanced intrinsic card inset')
+          assert.equal(await page.locator('#explore .site-card-photo img').count(),3,label+' restored domain photo cards')
+          const expected=require('../../tests/home-about-expected.cjs')(root)
+          assert.deepEqual(await page.locator('#catalog .site-card p').allInnerTexts(),expected.catalog.descriptions,label+' full course descriptions')
+          assert.equal(await page.locator('#catalog .site-course-action a').count(),2,label+' per-card actions')
+          const formats=await page.locator('#catalog .site-course-details > span:last-child').allInnerTexts()
+          assert.equal(formats.length,2);assert.ok(formats.every(format=>format.trim()),label+' course formats')
           const credits=await page.locator('.site-image-credit,.site-card-photo small').evaluateAll(es=>es.map(e=>({size:parseFloat(getComputedStyle(e).fontSize),ink:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor})))
           assert.ok(credits.length>0&&credits.every(c=>c.size>=12&&c.ink==='rgb(255, 255, 255)'&&c.bg!=='rgba(0, 0, 0, 0)'),label+' readable credits')
         }
