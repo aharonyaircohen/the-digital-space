@@ -36,15 +36,15 @@ test('approved Home copy applies verbatim to existing CMS data without mutating 
   const before = structuredClone(existing)
   const result = approvedHomePage(existing)
   assert.deepEqual(existing, before)
-  assert.deepEqual(result.sections.map(section => section.anchor), ['space', 'catalog', 'latest-articles', 'explore'])
+  assert.deepEqual(result.sections.map(section => section.anchor), ['space', 'explore', 'catalog', 'latest-articles'])
   assert.equal(result.sections[0].title, expected.hero.title)
   assert.equal(result.sections[0].primaryHref, '/courses')
-  assert.equal(result.sections[0].secondaryHref, undefined)
+  assert.equal(result.sections[0].secondaryHref, '/about')
   assert.equal(result.sections.find(s => s.anchor === 'explore').entries.length, 3)
   assert.deepEqual(approvedHomePage(result), result, 'projection is idempotent')
   for (const signedIn of [false, true]) {
     const hero = homeHeroForViewer(result.sections[0], signedIn)
-    assert.equal(hero.secondaryLabel, undefined)
+    assert.equal(hero.secondaryLabel, expected.hero.secondaryLabel)
     assert.equal(hero.primaryHref, signedIn ? '/learn' : '/courses')
   }
 })

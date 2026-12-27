@@ -9,94 +9,55 @@ const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
 // Self-contained so the exact audit runs in the browser after hydration.
 function auditHome(document, fixture, sources) {
   const fail = message => {throw new Error(message)}
-  const exact = (selector, id) => {
+  const mapped = {T: '.site-hero h1', L: '.site-hero-copy > p:not(.site-eyebrow):not(.site-hero-note)', H2: '#catalog .site-section-heading h2'}
+  const introduced = []
+  for (const [id, selector] of Object.entries(mapped)) {
     const nodes = document.querySelectorAll(selector)
     if (nodes.length !== 1 || nodes[0].textContent !== fixture[id]) fail('exact approved leaf: ' + id)
+    introduced.push({kind:'text',value:nodes[0].textContent})
   }
-  const mapped = {
-    T: '.site-hero h1', S1: '.site-hero-copy > p',
-    H4: '#explore h2', S2: '#explore .home-canonical-sentence:nth-child(1) p',
-    S3: '#explore .home-canonical-sentence:nth-child(2) p', S5: '#explore .home-canonical-sentence:nth-child(3) p',
-    ...(document.querySelector('#catalog') ? {H2: '#catalog .site-section-heading h2'} : {}),
-  }
-  for (const [id, selector] of Object.entries(mapped)) exact(selector, id)
-  const heroHeading=document.getElementById(document.querySelector('.site-hero')?.getAttribute('aria-labelledby'))
-  if (!heroHeading || heroHeading.textContent !== fixture.T) fail('approved hero accessible heading')
+  const hero = document.querySelector('.site-hero')
+  if (document.getElementById(hero?.getAttribute('aria-labelledby'))?.textContent !== fixture.T) fail('approved accessible heading')
   if (document.querySelectorAll('main').length !== 1 || document.querySelectorAll('h1').length !== 1) fail('heading landmarks')
-  if (document.querySelector('.site-hero-note,.site-hero .site-eyebrow')) fail('superseded hero copy')
   const order = [...document.querySelector('main').children].map(node => node.id)
-  const required = ['space',...(document.querySelector('#catalog')?['catalog']:[]),...(document.querySelector('#latest-articles')?['latest-articles']:[]),'explore']
-  if (JSON.stringify(order) !== JSON.stringify(required)) fail('section order')
-  const approved = new Set(Object.values(fixture)), introduced = []
-  const publicAttributes = ['aria-label','aria-description','title','alt','placeholder','value']
-  const owned = document.querySelectorAll('.home-canonical-section,.site-hero h1,.site-hero-copy > p,#catalog .site-section-heading')
-  for (const root of owned) {
-    const walker = document.createTreeWalker(root, 4)
-    for (let node; (node = walker.nextNode());) if (node.textContent.trim()) {
-      if (!approved.has(node.textContent)) fail('unapproved new text node')
-      introduced.push({kind:'text',value:node.textContent})
-    }
-    for (const node of [root, ...root.querySelectorAll('*')]) {
-      for (const attr of publicAttributes) if (node.hasAttribute(attr) && node.getAttribute(attr)) {
-        if (!approved.has(node.getAttribute(attr))) fail('unapproved new accessible copy: ' + attr)
-        introduced.push({kind:attr,value:node.getAttribute(attr)})
-      }
-      if (node.hasAttribute('aria-labelledby')) {
-        const heading = document.getElementById(node.getAttribute('aria-labelledby'))
-        if (!heading || !root.contains(heading) || !approved.has(heading.textContent)) fail('visible approved accessible heading')
-      }
-    }
-  }
+  if (JSON.stringify(order.slice(0,4)) !== JSON.stringify(['space','explore','catalog','latest-articles'])) fail('Prod section order')
+  if (document.querySelectorAll('.site-hero .site-actions a').length !== 2) fail('two hero actions')
+  if (document.querySelector('.home-canonical-section,.home-compact-courses,.home-compact-articles')) fail('compact layout regression')
+  if (document.querySelectorAll('#explore [data-domain] img').length !== 3) fail('three domain photos')
   if (sources) {
-    const courses=[...document.querySelectorAll('#catalog .site-card h3 a')]
-    const articles=[...document.querySelectorAll('#latest-articles .site-card')]
-    if(courses.length!==Math.min(sources.catalog.length,2) || articles.length!==Math.min(sources.articles.length,3))fail('source caps')
-    courses.forEach((node,i)=>{
-      if(node.closest('article').querySelector('.site-course-status')?.textContent!==sources.catalog[i].statusLabel)fail('source course status')
-      if(node.textContent!==sources.catalog[i].title || node.getAttribute('href')!==sources.catalog[i].href)fail('source course title/destination')
+    const courses = [...document.querySelectorAll('#catalog .site-course-card')]
+    const articles = [...document.querySelectorAll('#latest-articles .site-article-card')]
+    if (courses.length !== sources.catalog.length || articles.length !== sources.articles.length) fail('source cardinality')
+    courses.forEach((node,i) => {
+      const entry = sources.catalog[i]
+      if (node.querySelector('h3')?.textContent !== entry.title || node.querySelector('.site-course-status')?.textContent !== entry.statusLabel) fail('source course title/status')
+      if (node.querySelector('p')?.textContent !== entry.body || !node.querySelector('.site-course-details')?.textContent.includes(entry.formatLabel)) fail('full course description/schedule')
+      if (entry.linkLabel && node.querySelector('a')?.getAttribute('href') !== entry.href) fail('per-course action')
     })
-    articles.forEach((node,i)=>{
-      if(node.querySelector('h3').textContent!==sources.articles[i].title || node.querySelector('a').getAttribute('href')!=='/articles/'+sources.articles[i].sourceId)fail('source article title/destination')
+    articles.forEach((node,i) => {
+      const article = sources.articles[i]
+      if (node.querySelector('h3')?.textContent !== article.title || node.querySelector('p')?.textContent !== article.topic || node.querySelector('a')?.getAttribute('href') !== '/articles/'+article.sourceId) fail('source article title/topic/action')
     })
-    const labels=new Set(['לקורסים במרחב','הקורסים שלי','מאמרים','לקריאה','↗'])
-    const titles=new Set([...sources.catalog.map(entry=>entry.title),...sources.articles.map(article=>article.title)])
-    const walker=document.createTreeWalker(document.querySelector('main'),4)
-    for(let node;(node=walker.nextNode());){
-      const text=node.textContent
-      if(!text.trim())continue
-      const heading=node.parentElement.closest('h3')
-      if(node.parentElement.matches('.site-course-status')&&sources.catalog.slice(0,2).some(entry=>text===entry.statusLabel))continue
-      if(approved.has(text)||labels.has(text)||titles.has(text)||heading&&titles.has(heading.textContent)||node.parentElement.closest('.site-image-credit'))continue
-      fail('unapproved public text outside source bindings')
-    }
-    for(const node of document.querySelectorAll('main *'))for(const attr of publicAttributes){
-      const text=node.getAttribute(attr)
-      if(!text)continue
-      if(approved.has(text)||labels.has(text)||titles.has(text)||sources.articles.some(article=>text==='לקריאה: '+article.title)||attr==='alt'&&sources.catalog.some(entry=>text===entry.imageAlt))continue
-      fail('unapproved public attribute outside source bindings: '+attr)
+    if (sources.preservedSlots) {
+      // Independent archived Prod slots cover all prior copy and accessible attributes.
+      const actual = sources.slotReader(document)
+      if (JSON.stringify(actual) !== JSON.stringify(sources.preservedSlots)) fail('preserved Prod public slots')
     }
   }
-  if (introduced.length !== Object.keys(mapped).length || new Set(introduced.map(node => node.value)).size !== Object.keys(mapped).length) fail('approved cardinality')
-  for (const id of ['L','H1','H3','H5','P1','P2','P3','S4','S6','S7']) {
-    if ([...document.querySelectorAll('main h1,main h2,main h3,main p')].some(node=>node.textContent === fixture[id])) fail('omitted canonical ID: '+id)
-  }
-  if (document.querySelectorAll('.site-hero .site-actions a').length !== 1) fail('one hero CTA')
   const banned = /[\u2013\u2014]|\u05d1\u05e2\u05d9\u05d4|\u05de\u05e8\u05d7\u05d1\s+\u05d1\u05d8\u05d5\u05d7/u
-  const all = [], walker = document.createTreeWalker(document.body, 4)
-  for (let node; (node = walker.nextNode());) if (!node.parentElement.closest('script,style')) all.push(node.textContent)
+  const all = [], walker = document.createTreeWalker(document.body,4)
+  for (let node; (node=walker.nextNode());) if (!node.parentElement.closest('script,style')) all.push(node.textContent)
   if (banned.test(all.join(' ').replace(/\s+/gu,' '))) fail('banned aggregate public text')
-  for (const node of document.querySelectorAll('body *:not(script):not(style)')) {
-    for (const attr of publicAttributes) if (node.hasAttribute(attr) && banned.test(node.getAttribute(attr))) fail('banned public attribute: ' + attr)
-    if (document.defaultView?.getComputedStyle && typeof document.defaultView.innerWidth === 'number' && document.defaultView.navigator?.userAgent?.includes('Chrome')) {
-      for (const pseudo of ['::before','::after']) {
-        const text = document.defaultView.getComputedStyle(node,pseudo).content
-        if (!text || ['none','normal','""','\'\''].includes(text)) continue
-        const value = text.replace(/^["']|["']$/g,'')
-        if (banned.test(value) || node.closest('.home-canonical-section') && !approved.has(value)) fail('unapproved generated public copy')
-      }
+  for (const node of document.querySelectorAll('body *:not(script):not(style)')) for (const attr of ['aria-label','aria-description','title','alt','placeholder','value']) {
+    if (banned.test(node.getAttribute(attr)||'')) fail('banned public attribute')
+  }
+  if (document.defaultView?.navigator?.userAgent?.includes('Chrome')) {
+    for (const node of document.querySelectorAll('main *')) for (const pseudo of ['::before','::after']) {
+      const text = document.defaultView.getComputedStyle(node,pseudo).content
+      if (text && banned.test(text)) fail('banned generated public copy')
     }
   }
-  return {introduced, order}
+  return {introduced,order}
 }
 
 // Exhaustive per-node unchanged baseline, by semantic region and structural slot.
@@ -111,8 +72,8 @@ function preservedSlots(document) {
     if (region.classList.contains('home-canonical-section')) continue
     const name = region.id || (region.hasAttribute('data-site-footer') ? 'footer' : 'header')
     const copy = region.cloneNode(true)
-    if (name === 'space') {copy.removeAttribute('aria-labelledby');for (const node of copy.querySelectorAll('h1,.site-hero-copy > p')) node.remove()}
-    if (name === 'explore') copy.querySelector('.site-section-heading')?.remove()
+    if (name === 'space') {copy.removeAttribute('aria-labelledby');for (const node of copy.querySelectorAll('h1,.site-hero-copy > p:not(.site-eyebrow)')) node.remove()}
+    if (name === 'catalog') copy.querySelector('.site-section-heading h2')?.remove()
     const visit = (node, slot) => {
       if (['STYLE','SCRIPT'].includes(node.tagName)) return
       if (node.nodeType === 3) {if (node.textContent.trim()) slots.push([name,slot,'text',node.textContent]);return}
@@ -152,7 +113,7 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
       })
       let originalRoles
       if(baseline){
-        await page.goto(base+'/baseline?viewer='+viewer,{waitUntil:'networkidle'});await page.waitForSelector('html[data-hydrated=true]');originalRoles=await page.evaluate(bandRoles)
+        await page.goto(base+'/baseline?viewer='+viewer,{waitUntil:'networkidle'});await page.waitForSelector('html[data-hydrated=true]');originalRoles=await page.evaluate(bandRoles);baseline[viewer]=await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString())
         await page.evaluate(async()=>{await document.fonts.ready;for(const img of document.images)img.loading='eager';await Promise.allSettled([...document.images].map(img=>img.decode()))})
         fs.mkdirSync(path.join(outDir,'historical-before'),{recursive:true})
         fs.writeFileSync(path.join(outDir,'historical-before',viewer+'-'+width+'-'+theme+'.png'),(await captureMaskedScreenshot(page,{fullPage:true})).bytes)
@@ -166,10 +127,10 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
         for(const img of document.images){if(img.loading==='lazy')img.loading='eager'}
         await Promise.allSettled([...document.images].map(img=>img.decode()))
       })
-      void originalRoles
+      if(baseline)assert.deepEqual(await page.evaluate(bandRoles),originalRoles,'preserved Prod card palette')
       const sources=await page.evaluate(()=>JSON.parse(document.getElementById('home-props').textContent).sources)
-      const audit=await page.evaluate(({source,fixture,sources})=>(0,eval)('('+source+')')(document,fixture,sources),{source:auditHome.toString(),fixture,sources})
-      if(baseline)assert.deepEqual((await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString())).filter(s=>['header','footer','preserved-shell'].includes(s[0])),baseline[viewer].filter(s=>['header','footer','preserved-shell'].includes(s[0])))
+      const audit=await page.evaluate(({source,reader,fixture,sources,slots})=>(0,eval)('('+source+')')(document,fixture,{...sources,preservedSlots:slots,slotReader:(0,eval)('('+reader+')')}),{source:auditHome.toString(),reader:preservedSlots.toString(),fixture,sources,slots:baseline?.[viewer]})
+      if(baseline)assert.deepEqual((await page.evaluate(source=>(0,eval)('('+source+')')(document),preservedSlots.toString())),baseline[viewer])
       assert.equal(await page.locator('.site-hero .site-actions a').first().getAttribute('href'),viewer==='learner'?'/learn':'/courses')
       const measure=()=>{
         const root=document.documentElement
@@ -190,16 +151,27 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
             }
           }
         }
-        const grid=document.querySelector('.home-canonical-sentences')
+        const grid=document.querySelector('#explore .site-card-grid')
         return {rtl:root.dir,overflow:root.scrollWidth>innerWidth,violations,columns:getComputedStyle(grid).gridTemplateColumns,wrap:document.querySelector('#explore .site-wrap').getBoundingClientRect().width,theme:root.hasAttribute('data-dark')?'dark':'light',fonts:document.fonts.status}
       }
-      const fold=await page.evaluate(()=>({cta:document.querySelector('.site-hero .site-actions').getBoundingClientRect().bottom,catalog:document.querySelector('#catalog h2').getBoundingClientRect().top}))
-      assert.ok(fold.cta < (width===390?700:740),'CTA above fold '+JSON.stringify(fold));assert.ok(fold.catalog < (width===390?844:900),'catalog visible '+JSON.stringify(fold))
+      const fold=await page.evaluate(()=>({hero:document.querySelector('.site-hero').getBoundingClientRect().height,h1:parseFloat(getComputedStyle(document.querySelector('.site-hero h1')).fontSize),padding:parseFloat(getComputedStyle(document.querySelector('#catalog')).paddingTop),cta:document.querySelector('.site-hero .site-actions').getBoundingClientRect().bottom,catalog:document.querySelector('#catalog h2').getBoundingClientRect().top}))
+      assert.equal(fold.hero,width===390?747:720,'full Prod hero height')
+      assert.equal(fold.h1,width===390?60:89.6,'Prod H1 size')
+      assert.equal(fold.padding,width===390?65:100,'full section spacing')
+      const headingLines=await page.locator('#catalog h2').evaluate(node=>{
+        const lines=new Map(),text=node.firstChild
+        for(const match of text.textContent.matchAll(/\S+/gu)){
+          const range=document.createRange();range.setStart(text,match.index);range.setEnd(text,match.index+match[0].length)
+          const y=range.getBoundingClientRect().y;lines.set(y,[...(lines.get(y)||[]),match[0]])
+        }
+        return [...lines.values()]
+      })
+      assert.ok(headingLines.at(-1).length>1,'catalog heading has no single-word orphan')
       const geometry=await page.evaluate(measure)
       assert.equal(geometry.rtl,'rtl');assert.equal(geometry.overflow,false);assert.deepEqual(geometry.violations,[]);assert.equal(geometry.theme,theme);assert.equal(geometry.fonts,'loaded')
       assert.equal(geometry.wrap,width===390?350:1200)
       // Prove the geometry guard fails when a paragraph is actually cropped.
-      const paragraph=page.locator('#explore .home-canonical-sentence p').first()
+      const paragraph=page.locator('#explore .site-card p').first()
       const priorStyle=await paragraph.getAttribute('style')
       await paragraph.evaluate(node=>{node.style.height='1px';node.style.overflow='hidden'})
       assert.ok((await page.evaluate(measure)).violations.some(value=>value.startsWith('vertical clipping:')),'vertical clipping mutation fails')
@@ -239,7 +211,7 @@ async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
       const contrast=await page.evaluate(()=>{
         const rgb=value=>(value.match(/[\d.]+/g)||[]).map(Number)
         const lum=values=>values.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)
-        return [...document.querySelectorAll('.home-canonical-section h2,.home-canonical-section h3,.home-canonical-section p')].map(node=>{
+        return [...document.querySelectorAll('#explore h2,#explore p,#catalog h2,#catalog h3,#catalog p')].map(node=>{
           let parent=node,bg
           while(parent){bg=rgb(getComputedStyle(parent).backgroundColor);if(bg.length>=3&&(bg.length<4||bg[3]>0))break;parent=parent.parentElement}
           const fg=lum(rgb(getComputedStyle(node).color)),back=lum(bg)

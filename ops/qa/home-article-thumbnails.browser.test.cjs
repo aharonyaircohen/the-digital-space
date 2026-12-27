@@ -7,7 +7,7 @@ const path = require('node:path')
 const http = require('node:http')
 const {createHomeRenderer, browserClient} = require('../../tests/home-digital-space-render.cjs')
 
-test('compact cover absence, HTTP/decode/hydration errors and valid replacement recovery', {timeout: 120000}, async () => {
+test('full article cards with topic fallback, HTTP/decode/hydration errors and valid replacement recovery', {timeout: 120000}, async () => {
   const root = path.resolve(__dirname, '../..')
   const renderer = await createHomeRenderer(), client = await browserClient()
   const cases = {absent: null, blank: {mimeType:'image/png',url:'   '}, unresolved: 12,
@@ -61,8 +61,10 @@ test('compact cover absence, HTTP/decode/hydration errors and valid replacement 
             if(name.startsWith('after')||name==='rejected')await page.waitForSelector('html[data-hydrated=true]')
             if(name==='rejected'){await route.abort();return}
           }
+          if(url.hostname==='images.unsplash.com' || url.hostname==='images.pexels.com'){await route.fulfill({status:200,contentType:'image/svg+xml',body:fs.readFileSync(path.join(root,'public/courses/masa-banishima/mark.svg'))});return}
           await route.continue()
         })
+        const topicFallback=['absent','blank','unresolved','attachment'].includes(name)
         await page.goto(base+'/?case='+name,{waitUntil:'domcontentloaded'})
         // The client replaces the server shell before attaching image roots.
         // Wait for that replacement before Playwright resolves a scroll target.
@@ -70,7 +72,7 @@ test('compact cover absence, HTTP/decode/hydration errors and valid replacement 
         await page.locator('#latest-articles').scrollIntoViewIfNeeded()
         await page.evaluate(async()=>{await document.fonts.ready;for(const img of document.images)img.loading='eager';await Promise.allSettled([...document.images].map(img=>img.decode()))})
         const images=page.locator('#latest-articles .article-image')
-        await page.waitForFunction(valid=>[...document.querySelectorAll('#latest-articles .article-image')].every(node=>valid?node.querySelector('img')?.naturalWidth>0:node.dataset.imageState==='error'),name==='valid')
+        await page.waitForFunction(valid=>[...document.querySelectorAll('#latest-articles .article-image')].every(node=>valid?node.querySelector('img')?.naturalWidth>0:node.dataset.imageState==='error'),name==='valid'||topicFallback)
         assert.equal(await images.count(),3)
         const surface=await images.first().evaluate(node=>{
           const frame=node.parentElement,b=node.getBoundingClientRect(),outer=frame.getBoundingClientRect(),style=getComputedStyle(node)
@@ -81,14 +83,19 @@ test('compact cover absence, HTTP/decode/hydration errors and valid replacement 
         assert.equal(surface.width,96);assert.equal(surface.height,72);assert.equal(surface.outerWidth,96);assert.equal(surface.outerHeight,72)
         assert.equal(surface.bg,surface.outerBg);assert.equal(surface.border,'1px')
         if(theme==='dark'){assert.notEqual(surface.bg,'rgb(255, 255, 255)');assert.ok(Number(surface.bg.match(/\d+/)[0])<100,'dark shell surface')}
-        if(name==='valid'){
+        if(name==='valid'||topicFallback){
           assert.equal(surface.img,true)
           assert.equal(await images.first().locator('img').evaluate(node=>getComputedStyle(node).objectFit),'cover')
         }else{
           assert.equal(surface.img,false);assert.equal(surface.svg,'true')
           assert.equal(await images.first().textContent(),'')
         }
-        if(['absent','blank','unresolved','attachment'].includes(name))assert.equal(requests.some(p=>p.includes('photo-1505142468610')||p.includes('photo-1441974231531')||p==='/attachment.pdf'),false,'no article stock or attachment request '+name)
+        if(topicFallback){
+          assert.ok(requests.some(p=>p.includes('photo-1505142468610')),'approved topic image requested '+name)
+          assert.equal(requests.includes('/attachment.pdf'),false,'attachment is never used as an image')
+        }
+        assert.equal(await page.locator('#latest-articles .site-article-card h3').count(),3)
+        assert.deepEqual(await page.locator('#latest-articles .site-article-card p').allInnerTexts(),Array(3).fill(require('../../tests/home-about-expected.cjs')(root).explore.entries[1].title))
         if(name.includes('404')||name.includes('500'))assert.ok(failed.some(item=>item.status===(name.includes('404')?404:500)))
         assert.deepEqual(errors,[],'no React/page errors '+name)
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
@@ -96,6 +103,7 @@ test('compact cover absence, HTTP/decode/hydration errors and valid replacement 
           fs.mkdirSync(process.env.HOME_THUMB_SHOTS,{recursive:true})
           await page.locator('#latest-articles').screenshot({path:path.join(process.env.HOME_THUMB_SHOTS,`thumbnail-${name}-${width}-${theme}.png`)})
         }
+        assert.equal(await page.locator('#latest-articles .site-card-content > a[href^="/articles/"]').count(),3)
         if(name!=='valid'){
           const before=await images.first().boundingBox()
           await page.evaluate(()=>globalThis.__replaceHomeCover('/courses/masa-banishima/mark.svg'))

@@ -5,7 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const {createHash} = require('node:crypto')
 const root = path.resolve(__dirname, '..')
-const baselineRef = 'd21db3785ccd9eb98147b8645820e998ea425c16'
+const baselineRef = 'ca4d85f99d7284f94e611fe18b4a6c782f247f76'
 const aliases = {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')}
 const shell = `import React from 'react';
 import {SiteHeader} from './app/(learner)/_components/site-header';

@@ -1,4 +1,5 @@
 import {homeDigitalSpaceCopy as digitalSpace} from './home-digital-space-copy.ts'
+import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
 import {learningArea} from './learning-area.ts'
@@ -52,35 +53,28 @@ export async function seedSiteHome(payload: Payload, original: PageData, catalog
   }
 }
 
-/** Only enabled learners receive the existing learning action from the route auth guard. */
+/** Signed-in learners keep their learning action and the approved About destination. */
 export function homeHeroForViewer(section: SitePage['sections'][number], signedIn: boolean) {
   if (!signedIn || section.type !== 'hero') return section
   return {...section, primaryHref: learningArea.href, primaryLabel: learningArea.label}
 }
 
-export const canonicalHomeAnchors: ReadonlySet<string> = new Set(['explore'])
-
-/** Immutable public-only composition. Stored CMS sections and other routes stay intact. */
+/** Public projection also updates previously seeded CMS documents without changing drafts. */
 export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
-  const source = (anchor: string, type: PageData['sections'][number]['type']): PageData['sections'][number] =>
-    page.sections.find(section => section.anchor === anchor) || {type, anchor, title: ''}
-  const hero = source('space', 'hero')
-  const catalog = source('catalog', 'cards')
-  const articles = source('latest-articles', 'cards')
-  // Whitelist fields so omitted CMS copy cannot leak through notes, forms or alt text.
-  const sections: PageData['sections'] = [
-    {id: hero.id || 'home-space', type: 'hero', anchor: 'space', title: digitalSpace.T, body: digitalSpace.S1,
-      image: hero.image, imageAlt: '', imageCredit: hero.imageCredit,
-      primaryLabel: homeCopy.hero.primaryLabel, primaryHref: '/courses'},
-    {id: catalog.id || 'home-catalog', type: 'cards', anchor: 'catalog', title: digitalSpace.H2,
-      note: 'source:courses', primaryLabel: homeCopy.hero.primaryLabel, primaryHref: '/courses'},
-    {id: articles.id || 'home-articles', type: 'cards', anchor: 'latest-articles', title: 'מאמרים',
-      note: 'source:articles', primaryLabel: 'מאמרים', primaryHref: '/articles'},
-    {id: page.sections.find(section => section.anchor === 'explore')?.id || 'home-values',
-      type: 'richText', anchor: 'explore', title: digitalSpace.H4,
-      entries: [digitalSpace.S2, digitalSpace.S3, digitalSpace.S5].map(title => ({title}))},
-  ]
-  return {...page, seo: {...page.seo, description: digitalSpace.S1}, sections}
+  return {...page, seo: {...page.seo, description: homeCopy.hero.body},
+    sections: page.sections.filter(section => section.anchor !== 'about').map(section => {
+      if (section.type === 'hero') return {...section, ...homeCopy.hero, eyebrow: "משחק היצירה · המרחב הדיגיטלי", title: digitalSpace.T, body: digitalSpace.L, note: null,
+        primaryHref: '/courses', secondaryHref: '/about'}
+      if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: "מה יש במרחב", body: "",
+        entries: section.entries?.map(entry => {
+          const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
+          return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
+            ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
+        })}
+      if (section.anchor === 'catalog') return {...section, eyebrow: null, title: digitalSpace.H2, body: homeCopy.catalog.body}
+      return section
+    }),
+  }
 }
 
 /** Keep offering visibility, pricing/status, destinations and images owned by the catalog. */
