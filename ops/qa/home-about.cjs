@@ -101,6 +101,17 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           assert.equal(await paragraphs.count(), expectedParagraphs.length)
           for (const [index, paragraph] of expectedParagraphs.entries()) await exactVisible(paragraphs.nth(index), paragraph)
           assert.deepEqual(await page.locator('main li').allInnerTexts(), expected.about.areas)
+          if (expected.about.areas.length === 0) {
+            assert.equal(await page.locator('main ul:empty').count(), 0, 'About has no empty lists when areas is empty')
+            const spacing = await page.locator('.site-about > p').evaluateAll(nodes => {
+              const [p1, p2, p3] = nodes.map(node => node.getBoundingClientRect())
+              return {normal: p2.top - p1.bottom, p2ToP3: p3.top - p2.bottom,
+                margin: parseFloat(getComputedStyle(nodes[2]).marginBlockStart)}
+            })
+            assert.ok(spacing.normal > 0, 'normal paragraph spacing is positive')
+            assert.ok(Math.abs(spacing.p2ToP3 - spacing.normal) < 1, 'P2-to-P3 matches normal paragraph spacing')
+            assert.ok(Math.abs(spacing.p2ToP3 - spacing.margin) < 1, 'P2-to-P3 uses only the paragraph margin')
+          }
           const contact = page.locator('main a[href^="mailto:"]')
           await exactVisible(contact, expected.about.email)
           assert.equal(await contact.getAttribute('href'), 'mailto:' + expected.about.email)
