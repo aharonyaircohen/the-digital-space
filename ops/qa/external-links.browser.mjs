@@ -16,7 +16,7 @@ mkdirSync(shots, {recursive:true})
 const fixture = await linkFixture()
 const client = await build({entryPoints:['tests/external-links-client-fixture.tsx'],bundle:true,write:false,platform:'browser',format:'iife',banner:{js:'var process = {env: {}};'},jsx:'automatic',define:{'process.env.NODE_ENV':'"development"','process.env.NEXT_PUBLIC_LINK_ORIGIN':'"https://fixture.example.invalid"'},loader:{'.css':'empty'}})
 const css = ['app/tokens.css','site/site.css','site/brand-footer.css','site/system-detail.css','site/article-image.css'].filter(existsSync).map(file=>readFileSync(file,'utf8')).join('\n')
-const html = '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><style>'+css+'</style></head><body><div class="site-content">'+fixture.renderFixture(articleSource())+'</div><div id="hydrate-links">'+fixture.renderAdapters('https://outside.example.invalid/resource')+'</div><script src="/client.js"></script></body></html>'
+const html = '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><style>'+css+'</style></head><body><div class="site-content">'+fixture.renderFixture(articleSource())+await fixture.renderGenericLanding('/inside')+'</div><div id="hydrate-links">'+fixture.renderAdapters('https://outside.example.invalid/resource')+'</div><script src="/client.js"></script></body></html>'
 const server = createServer((req,res)=>{
   const path = new URL(req.url,'http://fixture.local').pathname
   if(path==='/client.js'){res.setHeader('content-type','text/javascript');res.end(client.outputFiles[0].text);return}

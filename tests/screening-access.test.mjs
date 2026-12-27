@@ -173,6 +173,7 @@ export class NextResponse extends Response {
 `)
   const proxy = await loadTs('../proxy.ts', [
     ['next/server', nextServerUrl],
+    ['./staging/gate/config', moduleUrl(`export const gateIntent = () => false`)],
     ['./staging/environment', moduleUrl(`export function appEnvironment() { return 'local' }`)],
     ['./ops/log', moduleUrl(`export function opsLog() {}`)],
     ['./staging/canonical-redirect', moduleUrl(`export function canonicalRedirect() { return null }`)],
@@ -391,6 +392,7 @@ async function loadConsent() {
 export const calls = []
 export function getPayload() {
   return {
+    db: {pool: {async query(sql) {if(sql !== 'SELECT id FROM registration_offerings WHERE course_id=$1') throw Error('Unexpected SQL');return {rows: []}}}},
     find: async (args) => { calls.push(['find', args]); return {docs: [{id: 7, growPageUrl: 'https://example.invalid/pay'}]} },
     create: async (args) => { calls.push(['create', args]); return {id: 1} },
   }

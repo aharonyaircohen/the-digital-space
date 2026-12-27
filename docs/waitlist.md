@@ -64,7 +64,8 @@ slashes, ports, credentials and mismatched environment labels fail closed.
 Existing explicit activation, reporting exclusions and rate-secret requirements
 remain mandatory. Both email switches and conversion stay off; unset independent
 flags retain their existing disabled defaults. Paid provider redirects remain
-hard-disabled by `correlationReady=false`. Conversion code is excluded.
+hard-disabled by `correlationReady=false`. Develop retains conversion code behind its own flag; active waitlist intake
+requires both independent flags to be unset or exactly `false`.
 
 Before a future authorized activation, verify that Production runs behind Render,
 that Render appends the actual peer IP as the last `X-Forwarded-For` value and
@@ -86,3 +87,6 @@ authorized release. Reconciliation does not clear dates. Use only approved publi
 copy. Retain all data/schema on rollback and explicitly close legacy
 `REGISTRATION_OPEN` before returning to old main. See the task report for the
 concrete verification and non-destructive rollback sequence.
+
+The develop HTTP route additionally defers Payload/pool initialization until after
+activation and client-identity preflight. No flag is enabled by this merge.

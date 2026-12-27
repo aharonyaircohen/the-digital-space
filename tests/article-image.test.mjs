@@ -117,3 +117,13 @@ test('the hero fallback keeps the 16:9 paper frame and contain fit', () => {
   assert.match(css, /\.article-image-hero\{[^}]*aspect-ratio:16\/9/)
   assert.match(css, /\.article-image-hero img\{[^}]*object-fit:contain/)
 })
+
+for (const src of ['', '   ']) test('blank compact source has a decorative placeholder without an img: '+JSON.stringify(src), async () => {
+  const view = await mount(src, 'compact')
+  assertFallback(view.frame(), 'compact', 'absent source')
+  metrics({complete: true, naturalWidth: 960})
+  await replace(view, '/replacement.png', 'compact')
+  assert.equal(view.img().getAttribute('src'), '/replacement.png')
+  assert.equal(view.frame().dataset.imageState, 'ready')
+  await unmount(view)
+})

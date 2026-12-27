@@ -1,3 +1,6 @@
+import {conversionConsent} from '../../../../../../conversion/public-checkout'
+import {readOffering} from '../../../../../../offering/store'
+import {createHash} from 'node:crypto'
 import {redeemFullDiscountCoupon} from '../../../../../../landing/redeem'
 import {cookies} from 'next/headers'
 import {screeningCookie} from '../../../../../../offering/screening'
@@ -22,6 +25,9 @@ export async function POST(request:Request,{params}:{params:Promise<{slug:string
  if(!parsed.ok)return back()
  const payload=await getPayload({config})
  const screeningPass=(await cookies()).get(screeningCookie(slug))?.value
+ if((await readOffering(payload.db.pool,slug))?.conversion){
+  try {const {user}=await payload.auth({headers:request.headers});const result=await conversionConsent(payload.db.pool,user,{slug,fields:parsed.value,revision:String(form.get('consentRevision')||''),screeningPass,requestId:((h:string)=>h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32))(createHash('sha256').update(slug+':'+String(form.get('csrf'))).digest('hex')),headers:request.headers});return new Response(null,{status:303,headers:{Location:result.url,'Cache-Control':'no-store'}})}catch{return back()}
+ }
  if(parsed.value.scholarshipCode) {
   const result=await redeemFullDiscountCoupon({...parsed.value,scholarshipCode:parsed.value.scholarshipCode},request.headers,payload.db.pool,undefined,undefined,{slug,revision:String(form.get('consentRevision')||''),screeningPass})
   return result.ok?new Response(null,{status:303,headers:{Location:result.welcomeUrl,'Cache-Control':'no-store'}}):back()

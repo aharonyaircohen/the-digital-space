@@ -2,7 +2,7 @@ import {readOffering, approvedPolicy, offeringOptions, type ConsentSnapshot} fro
 import {resolveCourseOffering} from '../offering/domain.ts'
 import {freshScreeningPass} from '../offering/screening.ts'
 import type {PoolClient} from 'pg'
-import {inTransaction, type Pool} from '../database/transaction.ts'
+import {inTransaction, type Pool, type Connection} from '../database/transaction.ts'
 import {createEnrollStudent, StudentInputError} from '../students/enroll.ts'
 import {studentRepository} from '../students/postgres.ts'
 import {landingSlug, safetyWording, safetyWordingVersion, welcomePath} from './site.ts'
@@ -64,14 +64,14 @@ export async function redeemFullDiscountCoupon(
   pool: Pool,
   now = () => new Date(),
   screeningId?: number,
-  offeringInput?: {slug:string; revision:string; screeningPass?:string},
+  offeringInput?: {slug:string; revision:string; screeningPass?:string;connection?:Connection;conversion?:{checkoutId:string;learnerId:number;offeringId:number}},
 ): Promise<RedeemResult> {
   const code = fields.scholarshipCode
   if (!isValidCouponCode(code)) return fail('invalid')
   const ip = clientIpFromHeaders(headers)
 
   try {
-    return await inTransaction(pool, async db => {
+    const work=async (db:Connection):Promise<RedeemResult> => {
       await lockCouponGuessKeys(db, ip, fields.email)
       const at = now()
       if (isGuessLimited(await countRecentGuesses(db, ip, fields.email, at))) {
@@ -88,7 +88,7 @@ export async function redeemFullDiscountCoupon(
       let snapshot: ConsentSnapshot | undefined
       if (offeringInput) {
         const fresh = await readOffering(db, offeringInput.slug, true)
-        if (!fresh || resolveCourseOffering(fresh, at, offeringOptions()).state !== 'open' || fresh.landing.consentRevision !== offeringInput.revision) return fail('unavailable')
+        if (!fresh || (fresh.conversion ? !offeringInput.conversion : resolveCourseOffering(fresh, at, offeringOptions()).state !== 'open') || fresh.landing.consentRevision !== offeringInput.revision) return fail('unavailable')
         const policy = await approvedPolicy(db, offeringInput.revision, 'consent')
         if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'||!policy[k])) return fail('unavailable')
         snapshot = policy as ConsentSnapshot
@@ -101,6 +101,7 @@ export async function redeemFullDiscountCoupon(
       } else {
         // Legacy endpoint cannot bypass a reconciled offering's policies.
         const fresh = await readOffering(db, landingSlug, true)
+        if(fresh?.conversion)return fail('unavailable')
         if (fresh?.commerce?.reconciled) return fail('unavailable')
       }
       const targetWelcome = offeringInput ? `/courses/${encodeURIComponent(offeringInput.slug)}/welcome` : welcomePath
@@ -208,8 +209,17 @@ export async function redeemFullDiscountCoupon(
         [coupon.id, courseId, fields.email, payment.rows[0].id, result.studentId],
       )
       await writeConsent()
+      if(offeringInput?.conversion){
+       const c=offeringInput.conversion
+       if(result.studentId!==c.learnerId)throw Error('Conversion identity mismatch')
+       await db.query("UPDATE payments SET conversion_checkout_id=$2,verification_version='intent-v1' WHERE id=$1",[payment.rows[0].id,c.checkoutId])
+       const {rows:[enrollment]}=await db.query('UPDATE enrollments SET conversion_offering_id=$3,conversion_checkout_id=$4 WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL RETURNING id',[c.learnerId,courseId,c.offeringId,c.checkoutId])
+       const {settleCheckout}=await import('../conversion/checkout.ts')
+       await settleCheckout(db,c.checkoutId,{paymentId:payment.rows[0].id,enrollmentId:enrollment.id,providerReference:'coupon:'+coupon.id+':'+payment.rows[0].id})
+      }
       return {ok: true as const, welcomeUrl: targetWelcome}
-    })
+    }
+    return offeringInput?.connection?await work(offeringInput.connection):await inTransaction(pool,work)
   } catch (error) {
     if (error instanceof StudentInputError) return fail('denied')
     throw error

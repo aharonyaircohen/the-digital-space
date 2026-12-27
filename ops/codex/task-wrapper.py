@@ -79,7 +79,7 @@ def is_test_domain(domain: str) -> bool:
 
 def _mask_email(match: re.Match[str]) -> str:
     local, domain = match.group(1), match.group(2)
-    if is_test_domain(domain):
+    if (len(local) <= 5 and local.endswith('***')) or is_test_domain(domain):
         return match.group(0)
     head = local[:2] or 'x'
     return f'{head}***@{domain}'
@@ -536,11 +536,23 @@ def safe_run(command: list[str], out_dir: str | Path,
         status = 128 - status
     duration = time.monotonic() - started
 
-    def decoded(raw: bytes) -> str:
-        return mask_text(raw[:MAX_TEXT].decode('utf-8', 'replace'), mask_env)
+    def decoded(name: str) -> str:
+        text = bytes(buffers[name]).decode('utf-8', 'replace')
+        if truncated[name]:
+            # The crop may split an email/token or a multiline secret. Skip
+            # every possible secret suffix, then the remaining partial line.
+            # Later complete lines (including terminal JSON events) survive.
+            overlap = max((len(s) - 1 for s in _env_spellings(mask_env)), default=0)
+            boundary = text.find('\n', overlap)
+            if boundary < 0:
+                return '[OUTPUT SUPPRESSED: capture limit exceeded]\n'
+            text = text[boundary + 1:]
+        # Masking can expand short addresses. Bound only after masking so
+        # cropping cannot expose a fragment of an unmasked value.
+        return mask_text(text, mask_env).encode('utf-8')[-MAX_TEXT:].decode('utf-8', 'ignore')
 
-    safe_stdout = decoded(bytes(buffers['stdout']))
-    safe_stderr = decoded(bytes(buffers['stderr']))
+    safe_stdout = decoded('stdout')
+    safe_stderr = decoded('stderr')
     _write_private(out / 'stdout.txt', safe_stdout)
     _write_private(out / 'stderr.txt', safe_stderr)
     evidence = dict(schemaVersion=1, command=mask_command(command, env),
@@ -561,6 +573,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='task-wrapper.py', description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command')
+
+    sub.add_parser('mask', help='mask stdin before file content reaches a reader')
 
     lit = sub.add_parser('validate-literal', help='literal containment check')
     lit.add_argument('--text', required=True)
@@ -602,6 +616,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return 2
     try:
+        if args.command == 'mask':
+            # Environment secrets may contain newlines. Mask the complete
+            # input so splitting it into lines cannot hide a secret match.
+            sys.stdout.write(mask_text(sys.stdin.read()))
+            return 0
+
         if args.command == 'phase-done':
             try:
                 status_bytes, _ = read_log_window(args.status_file, 0)

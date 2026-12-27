@@ -5,6 +5,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import {homeSeed, waterSeed, catalogSeed, menuSeeds, systemSeeds} from '../site/seed.ts'
 import {buildSystemsPage} from '../site/systems.ts'
 import {buildSiteHome} from '../site/home.ts'
+import {homeDigitalSpaceCopy} from '../site/home-digital-space-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import { minimalPDF } from './fixture-pdf.mjs'
 import { runThemeSitewideHttpSmoke } from './theme-sitewide-smoke.mjs'
@@ -277,9 +278,10 @@ for (const [path, title] of [
     assert.ok(html.includes('href="/about"'))
     assert.ok(!html.includes('id="about"'))
     assert.ok(!html.includes('נעים להכיר'))
-    for (const anchor of ['space', 'explore', 'catalog', 'latest-articles']) {
-      assert.ok(html.includes('id="' + anchor + '"'), 'rebuilt homepage section ' + anchor)
-    }
+    const homeAnchors = [...html.matchAll(/<section\b[^>]*\bid="([^"]+)"/g)].map(match => match[1])
+    assert.deepEqual(homeAnchors, ['space', 'explore', 'catalog', 'latest-articles'], 'approved Prod homepage section order')
+    for (const id of ['T', 'L', 'H2']) assert.ok(html.includes('>' + homeDigitalSpaceCopy[id] + '<'), 'exact canonical homepage copy ' + id)
+    for (const id of ['S1', 'H4', 'S2', 'S3', 'S5']) assert.ok(!html.includes('>' + homeDigitalSpaceCopy[id] + '<'), 'no superseded v2 standalone copy ' + id)
   }
   if (path === '/about') {
     for (const text of [...aboutCopy.paragraphs, aboutCopy.intro, ...aboutCopy.areas, aboutCopy.disclaimer]) {
@@ -544,3 +546,20 @@ if (webhookSecret) {
   execFileSync(process.execPath, ['staging/pilot-smoke.mjs'], {stdio:'inherit',timeout:35000,
     env:{...process.env,PILOT_BASE_URL:root,PILOT_MEDIA_PATH:mediaDownloadPath,PILOT_WEBHOOK_EXPECT:'enabled'}})
 }
+
+// Exercise the registered route through real Payload authentication, not only
+// its handler. These requests must never provision fixtures or accept IDs.
+for (const opts of [{}, {token:learner}, {token:learner, path:'?userId=1&role=admin'}]) {
+  const denied=await query('/admin/api/survey-parity-verify'+(opts.path || ''),opts)
+  assert.equal(denied.status,403)
+  assert.equal(denied.headers.get('cache-control'),'private, no-store')
+}
+const liveParity=await query('/admin/api/survey-parity-verify',{token:admin})
+assert.equal(liveParity.status,200)
+assert.equal(liveParity.headers.get('cache-control'),'private, no-store')
+const liveParityProof=await liveParity.json()
+assert.equal(liveParityProof.ok,true)
+assert.deepEqual(Object.keys(liveParityProof).sort(),['catalog','ok','parity','state'])
+assert.equal((await query('/admin/api/survey-parity-verify?assignment=1',{token:admin})).status,400)
+assert.equal((await query('/admin/api/survey-staging-fixture',{method:'POST',token:admin})).status,403,'local HTTP cannot seed staging fixtures')
+console.log('PASS real HTTP admin parity route, learner/IDOR denial, no-store aggregates and staging fixture gate')

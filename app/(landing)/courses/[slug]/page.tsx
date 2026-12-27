@@ -1,6 +1,6 @@
+import {publicLinkProps} from '../../../../site/link-policy'
 import {loadPublicOffering, offeringMetadata} from '../../../../site/seo-content'
 /* eslint-disable @next/next/no-img-element */
-import {publicLinkProps} from '../../../../site/link-policy'
 import {notFound} from 'next/navigation'
 import type {Metadata} from 'next'
 import {formatOfferingDate} from '../../../../offering/domain'
@@ -9,6 +9,7 @@ export const dynamic='force-dynamic'
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
  return offeringMetadata((await params).slug)
 }
+
 function entries(value:unknown): {title:string;body:string}[] {
  return Array.isArray(value)?value.filter((v):v is {title:string;body:string}=>v&&typeof v==='object'&&typeof v.title==='string'&&typeof v.body==='string').slice(0,30):[]
 }

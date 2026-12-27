@@ -1,3 +1,6 @@
+import {headers} from 'next/headers'
+import {transaction} from '../../../../../conversion/store'
+import {publicConversionAccess} from '../../../../../conversion/public-checkout'
 import {loadPublicOffering, offeringMetadata} from '../../../../../site/seo-content'
 import {cookies} from 'next/headers'
 import {redirect} from 'next/navigation'
@@ -12,7 +15,10 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 export default async function GenericConsent({params}:{params:Promise<{slug:string}>}) {
  const {slug}=await params,data=await loadPublicOffering(slug)
  if (!data) notFound()
- const {course,offering,consent}=data,secret=process.env.PAYLOAD_SECRET||''
+ const {course,consent}=data
+ let offering=data.offering
+ if(course.conversion){const {user}=await data.payload.auth({headers:await headers()});if(!user)redirect('/login?next='+encodeURIComponent('/courses/'+slug+'/consent'));try{await transaction(data.payload.db.pool,db=>publicConversionAccess(db,course.id,user));offering={...offering,state:'open'}}catch{offering={...offering,state:'closed'}}}
+ const secret=process.env.PAYLOAD_SECRET||''
  if(offering.state==='open'&&course.landing.screeningPolicy&&!await freshScreeningPass(data.payload.db.pool,(await cookies()).get(screeningCookie(slug))?.value,slug,course.id,course.landing.screeningPolicy,secret))redirect(`/courses/${encodeURIComponent(slug)}/screening`)
  const ready=offering.state==='open'&&consent&&secret.length>=32
  return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>

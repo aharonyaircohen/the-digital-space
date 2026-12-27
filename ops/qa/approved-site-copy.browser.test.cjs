@@ -58,7 +58,7 @@ test('approved copy replaces existing CMS rows across all six pages in both them
   })
   const routes = ['/', '/about', '/water', '/systems', '/courses', '/courses/masa-banishima']
   const pages = Object.fromEntries(await Promise.all(routes.map(async route => [route, await mod.exports.html(route)])))
-  const sharedCSS = ['app/tokens.css', 'site/site.css', 'site/about.css', 'site/brand-footer.css', 'site/article-image.css'].map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
+  const sharedCSS = ['app/tokens.css', 'site/site.css', 'site/home-canonical.css', 'site/about.css', 'site/brand-footer.css', 'site/article-image.css'].map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
   const server = http.createServer((request, response) => {
     const pathname = new URL(request.url, 'http://127.0.0.1').pathname
     if (pathname.startsWith('/courses/masa-banishima/') && !routes.includes(pathname)) {

@@ -1,6 +1,7 @@
 'use client'
 
 import { MobileLessonNavigation } from './mobile-lesson-navigation'
+import {LessonPlacementSurveys} from './lesson-placement-surveys'
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Alert from '@mui/material/Alert'
@@ -342,7 +343,7 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
       <Typography ref={playerHeading} id={`${uid}-playing`} tabIndex={-1} component="h2" variant="h6"
         sx={{
           fontFamily: 'var(--font-heading)', fontSize: 'var(--fs-h3)', fontWeight: 500,
-          lineHeight: 'var(--lh-heading)', mb: 'var(--s-3)', scrollMarginBlockStart: 'var(--s-3)',
+          lineHeight: 'var(--lh-heading)', mb: 'var(--s-3)', scrollMarginBlockStart: courseId === 4 ? 'calc(var(--site-header-height) + var(--s-3))' : 'var(--s-3)',
         }}>
         {selected.title}
       </Typography>
@@ -410,6 +411,7 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
       )}
       </Box>
       <LessonBody body={selected.body} title={selected.title} afterMedia />
+      <LessonPlacementSurveys course={courseId} lesson={selected.id} />
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}
         onStatus={(lessonId, status) => setLiveStatuses(current => ({...current, [lessonId]: status}))} />}

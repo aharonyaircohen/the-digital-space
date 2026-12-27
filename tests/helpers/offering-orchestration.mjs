@@ -47,6 +47,7 @@ function fixture(){
    if(q.startsWith('SELECT count(*)::text n FROM offering_attempts'))return rows({n:String(state.attempts.length)})
    if(q.startsWith('INSERT INTO offering_attempts')){state.attempts.push(args);return rows()}
    if(q.startsWith('SELECT mode FROM course_registration_policies'))return rows()
+   if(q.startsWith('SELECT id FROM registration_offerings'))return rows()
    if(q.startsWith('SELECT * FROM courses WHERE slug='))return args[0]===state.course.slug?rows(structuredClone(state.course)):rows()
    if(q.startsWith('SELECT snapshot FROM offering_policies'))return args[0]===input.revision?rows({snapshot:structuredClone(state.policy)}):rows()
    if(q.startsWith('INSERT INTO course_consents')){const consent={id:state.consents.length+1,values:structuredClone(args)};state.consents.push(consent);return rows({id:consent.id})}

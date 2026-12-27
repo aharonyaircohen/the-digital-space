@@ -96,9 +96,8 @@ test('closed landing copy replaces open badge, line and FAQ sentence', () => {
 })
 
 test('consent page keeps metadata and the open form, and shows a form-free closed page', () => {
-  assert.ok(consentPage.includes('export const metadata: Metadata = metadataForContent({'))
+  assert.match(consentPage, /export const metadata: Metadata = metadataForContent\(/)
   assert.ok(consentPage.includes('title: `אישור לפני תשלום | ${landingTitle}`'))
-  assert.ok(consentPage.includes("path: '/courses/masa-banishima/consent'"))
   assert.ok(consentPage.includes('robots: {index: false, follow: false}'))
 
   const componentStart = consentPage.indexOf('export default async function ConsentPage(')

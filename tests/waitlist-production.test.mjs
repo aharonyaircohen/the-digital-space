@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {createRequire} from 'node:module'
+import {build} from 'esbuild'
 import {activationReady,reportingPolicy,PRODUCTION_ORIGIN,STAGING_ORIGIN} from '../waitlist/policy.ts'
 import {clientIP,rateToken} from '../waitlist/rate.ts'
 import {handleSubmit,sameOrigin} from '../waitlist/service.ts'
@@ -70,14 +72,6 @@ test('existing activation requirements and fail-closed feature flags',()=>{
   {...prodEnv,WAITLIST_RATE_SECRET:undefined},
   {...prodEnv,WAITLIST_EXCLUDED_EMAILS:undefined},
   {...prodEnv,WAITLIST_EXCLUDED_EMAILS:'a***@gmail.com'},
-  {...prodEnv,EMAIL_TEST_SEND_ENABLED:'true'},
-  {...prodEnv,EMAIL_TEST_SEND_ENABLED:'1'},
-  {...prodEnv,EMAIL_TEST_SEND_ENABLED:'TRUE'},
-  {...prodEnv,EMAIL_TEST_SEND_ENABLED:''},
-  {...prodEnv,WAITLIST_CONVERSION_ENABLED:'true'},
-  {...prodEnv,WAITLIST_CONVERSION_ENABLED:'1'},
-  {...prodEnv,WAITLIST_CONVERSION_ENABLED:'TRUE'},
-  {...prodEnv,WAITLIST_CONVERSION_ENABLED:''},
  ])assert.equal(activationReady(env),false)
  assert.equal(activationReady({...prodEnv,EMAIL_TEST_SEND_ENABLED:'false',WAITLIST_CONVERSION_ENABLED:'false'}),true)
  assert.throws(()=>reportingPolicy({...prodEnv,WAITLIST_EXCLUDED_EMAILS:undefined}))
@@ -266,3 +260,38 @@ test('production submission gives valid distinct clients five admissions and lea
  }
  assert.equal(leads,10)
 }))
+
+
+test('HTTP route rejects unresolved Production identity without initializing Payload or reading the body',()=>withProductionEnv(async()=>{
+ const result=await build({
+  entryPoints:['app/(landing)/courses/[slug]/waitlist/submit/route.ts'],
+  bundle:true,write:false,platform:'node',format:'cjs',logLevel:'silent',
+  plugins:[{name:'inert-payload',setup(builder){
+   builder.onResolve({filter:/^(payload|@payload-config)$/},args=>({path:args.path,namespace:'fixture'}))
+   builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='payload'
+    ? 'export async function getPayload(){ throw new Error("Payload must not initialize") }'
+    : 'export default {}',loader:'js'}))
+  }}],
+ })
+ const routeModule={exports:{}}
+ new Function('module','exports','require',result.outputFiles[0].text)(routeModule,routeModule.exports,createRequire(import.meta.url))
+ for(const forwarded of [undefined,'invalid','203.0.113.1,','2001:db8::1%eth0']){
+  const request=productionRequest(forwarded)
+  Object.defineProperty(request,'body',{get(){throw new Error('Body must not be read')}})
+  const response=await routeModule.exports.POST(request,{params:Promise.resolve({slug:'demo'})})
+  assert.equal(response.status,503)
+  assert.deepEqual(await response.json(),{ok:false,error:'waitlist_unavailable'})
+ }
+}))
+
+
+test('waitlist intake enforces both independent safety flags in every environment',()=>{
+ for(const env of [localEnv,stagingEnv,prodEnv]){
+  for(const flag of ['EMAIL_TEST_SEND_ENABLED','WAITLIST_CONVERSION_ENABLED']){
+   const other=flag==='EMAIL_TEST_SEND_ENABLED'?'WAITLIST_CONVERSION_ENABLED':'EMAIL_TEST_SEND_ENABLED'
+   for(const value of [undefined,'false'])assert.equal(activationReady({...env,[other]:'false',[flag]:value}),true,`${env.APP_ENV}: ${flag} permits disabled default`)
+   for(const value of ['true','1','TRUE','','False',' false','false '])assert.equal(activationReady({...env,[other]:'false',[flag]:value}),false,`${env.APP_ENV}: ${flag} rejects ${JSON.stringify(value)}`)
+  }
+  assert.equal(activationReady({...env,EMAIL_TEST_SEND_ENABLED:'true',WAITLIST_CONVERSION_ENABLED:'true'}),false)
+ }
+})

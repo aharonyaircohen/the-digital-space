@@ -2,18 +2,21 @@
 # Sourced helpers. Callers own TMPDIR; this module never removes it.
 _tw_py() { printf '%s' "${TW_WRAPPER_PY:-$(dirname "${BASH_SOURCE[0]}")/task-wrapper.py}"; }
 
+# Pipe every file read (including rules, briefs and logs) through this filter.
+tw_mask() { python3 "$(_tw_py)" mask; }
+
 tw_fresh_session() {
   local log=$1 out=$2 timeout=$3
   shift 3
   [[ ${1-} == -- ]] && shift
   export HOME=/root
-  if [[ -n ${TW_PROMPT_FILE:-} ]]; then
-    python3 "$(_tw_py)" safe-run --out-dir "$out" --timeout "$timeout" \
-      -- "$@" < "$TW_PROMPT_FILE" >> "$log" 2>&1
-  else
-    python3 "$(_tw_py)" safe-run --out-dir "$out" --timeout "$timeout" \
-      -- "$@" >> "$log" 2>&1
-  fi
+  ( set -o pipefail
+    if [[ -n ${TW_PROMPT_FILE:-} ]]; then
+      tw_mask < "$TW_PROMPT_FILE"
+    else
+      tw_mask
+    fi | python3 "$(_tw_py)" safe-run --out-dir "$out" --timeout "$timeout" -- "$@"
+  ) >> "$log" 2>&1
 }
 
 tw_decision_field() {

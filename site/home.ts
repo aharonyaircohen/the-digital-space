@@ -1,3 +1,4 @@
+import {homeDigitalSpaceCopy as digitalSpace} from './home-digital-space-copy.ts'
 import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
@@ -62,15 +63,15 @@ export function homeHeroForViewer(section: SitePage['sections'][number], signedI
 export function approvedHomePage<T extends Pick<PageData, 'sections' | 'seo'>>(page: T): T {
   return {...page, seo: {...page.seo, description: homeCopy.hero.body},
     sections: page.sections.filter(section => section.anchor !== 'about').map(section => {
-      if (section.type === 'hero') return {...section, ...homeCopy.hero, note: null,
+      if (section.type === 'hero') return {...section, ...homeCopy.hero, eyebrow: "משחק היצירה · המרחב הדיגיטלי", title: digitalSpace.T, body: digitalSpace.L, note: null,
         primaryHref: '/courses', secondaryHref: '/about'}
-      if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: homeCopy.explore.title, body: homeCopy.explore.body,
+      if (section.anchor === 'explore') return {...section, eyebrow: null, primaryLabel: null, primaryHref: null, secondaryLabel: null, secondaryHref: null, title: "מה יש במרחב", body: "",
         entries: section.entries?.map(entry => {
           const copy = homeCopy.explore.entries.find(copy => copy.icon === entry.icon)
           return copy ? {...entry, title: copy.title, body: copy.body, linkLabel: copy.linkLabel,
             ...(entry.icon === 'system' ? {image: manualDemoPhoto.src, imageAlt: manualDemoPhoto.alt, imageCredit: null} : {})} : entry
         })}
-      if (section.anchor === 'catalog') return {...section, eyebrow: null, title: homeCopy.catalog.title, body: homeCopy.catalog.body}
+      if (section.anchor === 'catalog') return {...section, eyebrow: null, title: digitalSpace.H2, body: homeCopy.catalog.body}
       return section
     }),
   }

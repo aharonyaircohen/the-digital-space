@@ -67,6 +67,10 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    'registration-offerings': RegistrationOffering;
+    'waitlist-invitations': WaitlistInvitation;
+    'conversion-dispatches': ConversionDispatch;
+    'conversion-journal': ConversionJournal;
     'course-registration-policies': CourseRegistrationPolicy;
     'course-waitlist-configurations': CourseWaitlistConfiguration;
     'course-cohorts': CourseCohort;
@@ -86,6 +90,9 @@ export interface Config {
     media: Media;
     'lesson-progress': LessonProgress;
     'domain-events': DomainEvent;
+    surveys: Survey;
+    'survey-revisions': SurveyRevision;
+    'survey-assignments': SurveyAssignment;
     'survey-responses': SurveyResponse;
     'webhook-inbox': WebhookInbox;
     payments: Payment;
@@ -105,8 +112,23 @@ export interface Config {
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
   };
-  collectionsJoins: {};
+  collectionsJoins: {
+    courses: {
+      surveyAssignments: 'survey-assignments';
+    };
+    lessons: {
+      surveyAssignments: 'survey-assignments';
+    };
+    surveys: {
+      revisions: 'survey-revisions';
+      assignments: 'survey-assignments';
+    };
+  };
   collectionsSelect: {
+    'registration-offerings': RegistrationOfferingsSelect<false> | RegistrationOfferingsSelect<true>;
+    'waitlist-invitations': WaitlistInvitationsSelect<false> | WaitlistInvitationsSelect<true>;
+    'conversion-dispatches': ConversionDispatchesSelect<false> | ConversionDispatchesSelect<true>;
+    'conversion-journal': ConversionJournalSelect<false> | ConversionJournalSelect<true>;
     'course-registration-policies': CourseRegistrationPoliciesSelect<false> | CourseRegistrationPoliciesSelect<true>;
     'course-waitlist-configurations': CourseWaitlistConfigurationsSelect<false> | CourseWaitlistConfigurationsSelect<true>;
     'course-cohorts': CourseCohortsSelect<false> | CourseCohortsSelect<true>;
@@ -126,6 +148,9 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     'lesson-progress': LessonProgressSelect<false> | LessonProgressSelect<true>;
     'domain-events': DomainEventsSelect<false> | DomainEventsSelect<true>;
+    surveys: SurveysSelect<false> | SurveysSelect<true>;
+    'survey-revisions': SurveyRevisionsSelect<false> | SurveyRevisionsSelect<true>;
+    'survey-assignments': SurveyAssignmentsSelect<false> | SurveyAssignmentsSelect<true>;
     'survey-responses': SurveyResponsesSelect<false> | SurveyResponsesSelect<true>;
     'webhook-inbox': WebhookInboxSelect<false> | WebhookInboxSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
@@ -181,13 +206,31 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "course-registration-policies".
+ * via the `definition` "registration-offerings".
  */
-export interface CourseRegistrationPolicy {
+export interface RegistrationOffering {
   id: number;
-  course: number | Course;
-  mode: string;
+  course?: (number | null) | Course;
+  cohort?: (number | null) | CourseCohort;
+  deliveryType?: string | null;
+  state?: string | null;
+  priority?: boolean | null;
+  capacity?: number | null;
+  recommendedMinimum?: number | null;
   revision: number;
+  openingRevision: number;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  publicOpenedAt?: string | null;
+  draft?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -324,6 +367,11 @@ export interface Course {
     | number
     | boolean
     | null;
+  surveyAssignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   growWebhookTokenHash?: string | null;
   growPageUrl?: string | null;
   growExpectedSum?: number | null;
@@ -418,20 +466,192 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "course-waitlist-configurations".
+ * via the `definition` "survey-assignments".
  */
-export interface CourseWaitlistConfiguration {
+export interface SurveyAssignment {
   id: number;
-  course: number | Course;
-  headline: string;
-  shortDescription: string;
-  estimatedPriceLabel?: string | null;
-  confirmationMessage: string;
-  cohortLabel?: string | null;
-  wordingVersion: string;
-  revision: number;
+  key: string;
+  survey: number | Survey;
+  revision: number | SurveyRevision;
+  /**
+   * course, lesson or standalone
+   */
+  targetType: string;
+  course?: (number | null) | Course;
+  lesson?: (number | null) | Lesson;
+  standaloneSlug?: string | null;
+  /**
+   * before, after or custom
+   */
+  stage: string;
+  enabled: boolean;
+  required: boolean;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  audience: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  legacySource?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys".
+ */
+export interface Survey {
+  id: number;
+  slug: string;
+  title: string;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  currentRevision?: (number | null) | SurveyRevision;
+  legacyIdentity?: string | null;
+  revisions?: {
+    docs?: (number | SurveyRevision)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  assignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions".
+ */
+export interface SurveyRevision {
+  id: number;
+  survey: number | Survey;
+  revision: number;
+  status: string;
+  title?: string | null;
+  intro?: string | null;
+  thanks?: string | null;
+  submitLabel?: string | null;
+  questions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  rawQuestions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  envelopeProvenance: string;
+  schemaHash: string;
+  publishedAt?: string | null;
+  publishedBy?: (number | null) | User;
+  legacySnapshotKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "lessons".
+ */
+export interface Lesson {
+  id: number;
+  surveyAssignments?: {
+    docs?: (number | SurveyAssignment)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  course: number | Course;
+  title: string;
+  state: 'published' | 'draft';
+  /**
+   * Leave blank to make a published lesson available immediately. A future date makes it available from that time.
+   */
+  publishAt?: string | null;
+  /**
+   * Learners see lower numbers first. Use 10, 20, 30 to leave space for additional lessons.
+   */
+  position: number;
+  /**
+   * For video courses, paste an HTTPS URL for a video that allows embedding.
+   */
+  youtubeUrl?: string | null;
+  /**
+   * Saved automatically when the video loads in the player.
+   */
+  durationSeconds?: number | null;
+  /**
+   * Content for text-based courses only.
+   */
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Optional supporting file for text-based courses only.
+   */
+  attachment?: (number | null) | Media;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media".
+ */
+export interface Media {
+  id: number;
+  course: number | Course;
+  unlisted?: boolean | null;
+  archivedAt?: string | null;
+  archivedBy?: (number | null) | User;
+  archiveReason?: string | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -440,12 +660,28 @@ export interface CourseWaitlistConfiguration {
 export interface CourseCohort {
   id: number;
   course: number | Course;
+  deliveryType: 'recorded' | 'live';
   key: string;
   label: string;
   startsAt?: string | null;
   timeZone: string;
   mode?: string | null;
   revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist-invitations".
+ */
+export interface WaitlistInvitation {
+  id: number;
+  entry?: (number | null) | CourseWaitlistEntry;
+  offering?: (number | null) | RegistrationOffering;
+  openingRevision: number;
+  expiresAt?: string | null;
+  status?: string | null;
+  learner?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -477,6 +713,83 @@ export interface CourseWaitlistEntry {
   statusChangedAt: string;
   revision: number;
   requestWordingVersion: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-dispatches".
+ */
+export interface ConversionDispatch {
+  id: number;
+  offering?: (number | null) | RegistrationOffering;
+  openingRevision: number;
+  kind?: string | null;
+  status?: string | null;
+  snapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  digest?: string | null;
+  approvedBy?: (number | null) | User;
+  approvedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-journal".
+ */
+export interface ConversionJournal {
+  id: number;
+  offering?: (number | null) | RegistrationOffering;
+  kind?: string | null;
+  actor?: string | null;
+  commandId?: string | null;
+  details?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  occurredAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-registration-policies".
+ */
+export interface CourseRegistrationPolicy {
+  id: number;
+  course: number | Course;
+  mode: string;
+  revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "course-waitlist-configurations".
+ */
+export interface CourseWaitlistConfiguration {
+  id: number;
+  course: number | Course;
+  headline: string;
+  shortDescription: string;
+  estimatedPriceLabel?: string | null;
+  confirmationMessage: string;
+  cohortLabel?: string | null;
+  wordingVersion: string;
+  revision: number;
   updatedAt: string;
   createdAt: string;
 }
@@ -700,84 +1013,6 @@ export interface SiteJourney {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "lessons".
- */
-export interface Lesson {
-  id: number;
-  course: number | Course;
-  title: string;
-  state: 'published' | 'draft';
-  /**
-   * Leave blank to make a published lesson available immediately. A future date makes it available from that time.
-   */
-  publishAt?: string | null;
-  /**
-   * Learners see lower numbers first. Use 10, 20, 30 to leave space for additional lessons.
-   */
-  position: number;
-  /**
-   * For video courses, paste an HTTPS URL for a video that allows embedding.
-   */
-  youtubeUrl?: string | null;
-  /**
-   * Saved automatically when the video loads in the player.
-   */
-  durationSeconds?: number | null;
-  /**
-   * Content for text-based courses only.
-   */
-  body?: {
-    root: {
-      type: string;
-      children: {
-        type: any;
-        version: number;
-        [k: string]: unknown;
-      }[];
-      direction: ('ltr' | 'rtl') | null;
-      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-      indent: number;
-      version: number;
-    };
-    [k: string]: unknown;
-  } | null;
-  /**
-   * Optional supporting file for text-based courses only.
-   */
-  attachment?: (number | null) | Media;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media".
- */
-export interface Media {
-  id: number;
-  course: number | Course;
-  unlisted?: boolean | null;
-  archivedAt?: string | null;
-  archivedBy?: (number | null) | User;
-  archiveReason?: string | null;
-  prefix?: string | null;
-  _objectKey?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "lesson-progress".
  */
 export interface LessonProgress {
@@ -832,8 +1067,23 @@ export interface DomainEvent {
 export interface SurveyResponse {
   id: number;
   user: number | User;
-  course: number | Course;
-  stage: 'before' | 'after';
+  course?: (number | null) | Course;
+  stage: 'before' | 'after' | 'custom';
+  assignment?: (number | null) | SurveyAssignment;
+  revision?: (number | null) | SurveyRevision;
+  definitionHash?: string | null;
+  submittedAt?: string | null;
+  status?: string | null;
+  contextSnapshot?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  legacyCourseStage: boolean;
   questions:
     | {
         [k: string]: unknown;
@@ -1208,6 +1458,22 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
+        relationTo: 'registration-offerings';
+        value: number | RegistrationOffering;
+      } | null)
+    | ({
+        relationTo: 'waitlist-invitations';
+        value: number | WaitlistInvitation;
+      } | null)
+    | ({
+        relationTo: 'conversion-dispatches';
+        value: number | ConversionDispatch;
+      } | null)
+    | ({
+        relationTo: 'conversion-journal';
+        value: number | ConversionJournal;
+      } | null)
+    | ({
         relationTo: 'course-registration-policies';
         value: number | CourseRegistrationPolicy;
       } | null)
@@ -1282,6 +1548,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'domain-events';
         value: number | DomainEvent;
+      } | null)
+    | ({
+        relationTo: 'surveys';
+        value: number | Survey;
+      } | null)
+    | ({
+        relationTo: 'survey-revisions';
+        value: number | SurveyRevision;
+      } | null)
+    | ({
+        relationTo: 'survey-assignments';
+        value: number | SurveyAssignment;
       } | null)
     | ({
         relationTo: 'survey-responses';
@@ -1383,6 +1661,71 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "registration-offerings_select".
+ */
+export interface RegistrationOfferingsSelect<T extends boolean = true> {
+  course?: T;
+  cohort?: T;
+  deliveryType?: T;
+  state?: T;
+  priority?: T;
+  capacity?: T;
+  recommendedMinimum?: T;
+  revision?: T;
+  openingRevision?: T;
+  startsAt?: T;
+  expiresAt?: T;
+  publicOpenedAt?: T;
+  draft?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "waitlist-invitations_select".
+ */
+export interface WaitlistInvitationsSelect<T extends boolean = true> {
+  entry?: T;
+  offering?: T;
+  openingRevision?: T;
+  expiresAt?: T;
+  status?: T;
+  learner?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-dispatches_select".
+ */
+export interface ConversionDispatchesSelect<T extends boolean = true> {
+  offering?: T;
+  openingRevision?: T;
+  kind?: T;
+  status?: T;
+  snapshot?: T;
+  digest?: T;
+  approvedBy?: T;
+  approvedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "conversion-journal_select".
+ */
+export interface ConversionJournalSelect<T extends boolean = true> {
+  offering?: T;
+  kind?: T;
+  actor?: T;
+  commandId?: T;
+  details?: T;
+  occurredAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "course-registration-policies_select".
  */
 export interface CourseRegistrationPoliciesSelect<T extends boolean = true> {
@@ -1414,6 +1757,7 @@ export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
  */
 export interface CourseCohortsSelect<T extends boolean = true> {
   course?: T;
+  deliveryType?: T;
   key?: T;
   label?: T;
   startsAt?: T;
@@ -1790,6 +2134,7 @@ export interface CoursesSelect<T extends boolean = true> {
   surveyAfterThanks?: T;
   surveyAfterSubmitLabel?: T;
   surveyQuestionsAfter?: T;
+  surveyAssignments?: T;
   growWebhookTokenHash?: T;
   growPageUrl?: T;
   growExpectedSum?: T;
@@ -1806,6 +2151,7 @@ export interface CoursesSelect<T extends boolean = true> {
  * via the `definition` "lessons_select".
  */
 export interface LessonsSelect<T extends boolean = true> {
+  surveyAssignments?: T;
   course?: T;
   title?: T;
   state?: T;
@@ -1894,12 +2240,84 @@ export interface DomainEventsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "surveys_select".
+ */
+export interface SurveysSelect<T extends boolean = true> {
+  slug?: T;
+  title?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
+  currentRevision?: T;
+  legacyIdentity?: T;
+  revisions?: T;
+  assignments?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-revisions_select".
+ */
+export interface SurveyRevisionsSelect<T extends boolean = true> {
+  survey?: T;
+  revision?: T;
+  status?: T;
+  title?: T;
+  intro?: T;
+  thanks?: T;
+  submitLabel?: T;
+  questions?: T;
+  rawQuestions?: T;
+  envelopeProvenance?: T;
+  schemaHash?: T;
+  publishedAt?: T;
+  publishedBy?: T;
+  legacySnapshotKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "survey-assignments_select".
+ */
+export interface SurveyAssignmentsSelect<T extends boolean = true> {
+  key?: T;
+  survey?: T;
+  revision?: T;
+  targetType?: T;
+  course?: T;
+  lesson?: T;
+  standaloneSlug?: T;
+  stage?: T;
+  enabled?: T;
+  required?: T;
+  opensAt?: T;
+  closesAt?: T;
+  audience?: T;
+  archivedAt?: T;
+  archivedBy?: T;
+  archiveReason?: T;
+  legacySource?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "survey-responses_select".
  */
 export interface SurveyResponsesSelect<T extends boolean = true> {
   user?: T;
   course?: T;
   stage?: T;
+  assignment?: T;
+  revision?: T;
+  definitionHash?: T;
+  submittedAt?: T;
+  status?: T;
+  contextSnapshot?: T;
+  legacyCourseStage?: T;
   questions?: T;
   answers?: T;
   preview?: T;

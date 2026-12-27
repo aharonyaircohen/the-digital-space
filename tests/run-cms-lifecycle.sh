@@ -11,14 +11,26 @@ mkdir -p "$TMPDIR"
 scratch=$(mktemp -d "$TMPDIR/cms.XXXXXX")
 db_pid=
 cleanup() {
-  if [[ -n "$db_pid" ]]; then kill "$db_pid" 2>/dev/null || true; wait "$db_pid" 2>/dev/null || true; fi
+  local status=$?
+  if [[ -n "$db_pid" ]]; then
+    kill "$db_pid" 2>/dev/null || true
+    wait "$db_pid" 2>/dev/null || true
+    db_pid=
+  fi
+  return "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$PG_BIN/initdb" -D "$scratch/db" --encoding UTF8 --locale C.UTF-8 --username cms_owner --auth trust --no-instructions > "$scratch/init.log" 2>&1
 "$PG_BIN/postgres" -D "$scratch/db" -p 55472 -h 127.0.0.1 -c unix_socket_directories= -c jit=off > "$scratch/postgres.log" 2>&1 &
 db_pid=$!
 for i in {1..35}; do
-  kill -0 "$db_pid"
+  if ! kill -0 "$db_pid" 2>/dev/null; then
+    echo 'Disposable PostgreSQL exited before readiness' >&2
+    cat "$scratch/postgres.log" >&2
+    exit 1
+  fi
   if "$PG_BIN/pg_isready" -h 127.0.0.1 -p 55472 >/dev/null; then break; fi
   sleep 1
 done

@@ -56,3 +56,8 @@ APPROVED_COPY_SHOTS=/path/to/shots NODE_PATH=/srv/ops/qa/node_modules \
   PLAYWRIGHT_BROWSERS_PATH=/srv/ops/qa/browsers \
   node --test ops/qa/approved-site-copy.browser.test.cjs
 ```
+
+
+## Homepage approval update, 26.12.2026
+
+Homepage hero and mapped sections now follow tasks#54 and [canonical copy](brand/digital-space-canonical-copy.md). About approval and historical evidence remain unchanged. The binding homepage appendix in docs/DESIGN-SPEC.md records the section order, projection, preserved guest/learner actions, geometry and test commands. The old four-anchor homepage contract is superseded; existing catalog, domains, articles and trailing CMS sections retain their source-owned content.

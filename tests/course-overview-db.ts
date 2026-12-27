@@ -127,14 +127,14 @@ try {
   await insertPayment({provider: 'grow', transactionId: `s2-grow-other-${stamp}`, courseId: otherId, email: emailOf('pay-other'), paidAt})
 
   await db.query(
-    `INSERT INTO survey_responses (user_id, course_id, stage, questions, answers) VALUES
-      ($1, $5, 'before', $6, '[1]'),
-      ($2, $5, 'before', $6, '[2]'),
-      ($3, $5, 'after', $6, '[3]'),
-      ($4, $5, 'before', $6, '[4]'),
-      ($7, $8, 'before', $6, '[5]'),
-      ($9, $5, 'before', $6, NULL),
-      ($10, $5, 'before', $6, NULL)`,
+    `INSERT INTO survey_responses (legacy_course_stage,user_id, course_id, stage, questions, answers) VALUES
+      (true,$1, $5, 'before', $6, '[1]'),
+      (true,$2, $5, 'before', $6, '[2]'),
+      (true,$3, $5, 'after', $6, '[3]'),
+      (true,$4, $5, 'before', $6, '[4]'),
+      (true,$7, $8, 'before', $6, '[5]'),
+      (true,$9, $5, 'before', $6, NULL),
+      (true,$10, $5, 'before', $6, NULL)`,
     [bound, sessioned, bound, revoked, courseId, questions, otherLearner, otherId, password, skipFormer],
   )
 
@@ -227,9 +227,9 @@ try {
   await db.query('UPDATE users SET test_user=true WHERE id=$1', [qaTest])
   await db.query('UPDATE enrollments SET emails_unsubscribed_at=now() WHERE user_id=$1 AND course_id=$2', [qaTest, qaCourseId])
   await db.query(
-    `INSERT INTO survey_responses (user_id, course_id, stage, questions, answers) VALUES
-      ($1, $2, 'before', $3, '[7]'),
-      ($1, $2, 'after', $3, '[8]')`,
+    `INSERT INTO survey_responses (legacy_course_stage,user_id, course_id, stage, questions, answers) VALUES
+      (true,$1, $2, 'before', $3, '[7]'),
+      (true,$1, $2, 'after', $3, '[8]')`,
     [qaTest, qaCourseId, questions],
   )
   await db.query(

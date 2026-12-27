@@ -157,9 +157,9 @@ try {
   for (const actor of actors) {
     for (const course of courses) {
       await db.query(
-        `INSERT INTO survey_responses (user_id, course_id, stage, questions, answers)
-         VALUES ($1,$2,'after',$3,$4)
-         ON CONFLICT (user_id, course_id, stage) DO NOTHING`,
+        `INSERT INTO survey_responses (legacy_course_stage,user_id, course_id, stage, questions, answers)
+         VALUES (true,$1,$2,'after',$3,$4)
+         ON CONFLICT (user_id, course_id, stage) WHERE legacy_course_stage IS TRUE AND course_id IS NOT NULL AND stage IN ('before','after') DO NOTHING`,
         [actor.id, course.id, afterQuestions, afterAnswers],
       )
     }

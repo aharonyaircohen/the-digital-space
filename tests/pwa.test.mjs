@@ -6,6 +6,9 @@ import sharp from 'sharp'
 import {pwaMetadata} from '../pwa/metadata.ts'
 import {allowsPwa, isIosSafari, isStandalone} from '../pwa/install-policy.ts'
 import {watchInstallBrowser} from '../pwa/browser-lifecycle.ts'
+import {finalizeActiveGateResponse} from '../staging/gate/response.ts'
+import {decorateServerResponse} from '../staging/gate/server.mjs'
+import {createServer, get} from 'node:http'
 
 const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'
@@ -125,4 +128,35 @@ test('worker executes skipWaiting/claim and deletes obsolete owned caches only; 
   for(const name of ['install','activate']){let work;listeners.get(name)({waitUntil:value=>{work=value}});await work}
   assert.equal(skipped,1);assert.equal(claimed,1);assert.deepEqual(deleted,['tds-pwa-v0'])
   assert.doesNotMatch(code,/caches\.open|\.put\(|indexedDB|localStorage|importScripts|respondWith/)
+})
+
+test('gate worker exception is exact authenticated successful JavaScript only',async()=>{
+  for(const context of [undefined,{pathname:'/sw.js',authenticated:false},{pathname:'/sw.js',authenticated:true},{pathname:'/sw.js/extra',authenticated:true}])for(const status of [200,401,503])for(const mime of ['application/javascript; charset=utf-8','text/html']) {
+    const response=finalizeActiveGateResponse(new Response('',{status,headers:{'Content-Type':mime,'Vary':'RSC','Content-Security-Policy':"default-src 'none'"}}),context)
+    const worker=context?.pathname==='/sw.js'&&context.authenticated&&status===200&&mime.startsWith('application/javascript')
+    assert.equal(response.headers.get('Cache-Control'),worker?'no-cache, no-store, must-revalidate':'private, no-store, max-age=0')
+    assert.equal(response.headers.get('CDN-Cache-Control'),'no-store');assert.equal(response.headers.get('Surrogate-Control'),'no-store')
+    assert.equal(response.headers.get('Content-Security-Policy'),"default-src 'none'")
+    assert.match(response.headers.get('Vary'),/RSC, Cookie/)
+  }
+})
+
+test('outer server final wire headers retain trusted worker exception and all gate controls',async()=>{
+  const server=createServer((req,res)=>{
+    const [path]=req.url.split('?')
+    const context={pathname:path,authenticated:req.headers['x-fixture-auth']==='1'}
+    decorateServerResponse(res,context)
+    const mime=req.headers['x-fixture-mime']||'application/javascript'
+    res.setHeader('Vary','RSC')
+    res.writeHead(Number(req.headers['x-fixture-status']||200),{'Content-Type':mime,'Cache-Control':'public, max-age=31536000, immutable'})
+    res.end('fixture')
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  try {
+    for(const [path,headers,worker]of [['/sw.js',{},false],['/sw.js',{'x-fixture-auth':'1'},true],['/sw.js?build=2',{'x-fixture-auth':'1'},true],['/sw.js',{'x-fixture-auth':'1','x-fixture-status':'401'},false],['/sw.js',{'x-fixture-auth':'1','x-fixture-mime':'text/html'},false],['/manifest.webmanifest',{'x-fixture-auth':'1'},false]]) {
+      const response=await new Promise((resolve,reject)=>get({host:'127.0.0.1',port:server.address().port,path,headers},res=>{res.resume();res.on('end',()=>resolve(res))}).on('error',reject))
+      assert.equal(response.headers['cache-control'],worker?'no-cache, no-store, must-revalidate':'private, no-store, max-age=0')
+      assert.equal(response.headers['x-robots-tag'],'noindex, nofollow');assert.equal(response.headers['cdn-cache-control'],'no-store');assert.equal(response.headers['surrogate-control'],'no-store');assert.match(response.headers.vary,/RSC, Cookie/)
+    }
+  }finally{await new Promise(resolve=>server.close(resolve))}
 })

@@ -1,3 +1,4 @@
+import {phase3Endpoints} from './phase3-endpoints'
 import { APIError, type Endpoint } from 'payload'
 import { learnerRecordId } from '../app/(learner)/_components/learner-record-id'
 import { encodeStudentCsv } from '../students/csv'
@@ -79,6 +80,7 @@ const report: Endpoint['handler'] = async req => {
 }
 
 export const surveyEndpoints: Endpoint[] = [
+  ...phase3Endpoints,
   {path: '/survey-submit', method: 'post', handler: submit},
   {path: '/survey-report', method: 'get', handler: report},
 ]

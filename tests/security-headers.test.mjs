@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match.js'
 import { securityHeaderConfig, securityHeaders } from '../ops/security-headers.ts'
 
 const production = {APP_ENV: 'production'}
@@ -12,7 +13,7 @@ test('baseline headers are sent on every path without a powered-by header', asyn
   const config = securityHeaderConfig(production)
   assert.equal(config.poweredByHeader, false)
   const rules = await config.headers()
-  assert.equal(rules.length, 1)
+  assert.equal(rules.length, 2)
   assert.equal(rules[0].source, '/:path*')
   const headers = byKey(rules[0].headers)
   assert.equal(headers['x-content-type-options'], 'nosniff')
@@ -64,6 +65,28 @@ test('CSP contains only frame-ancestors self', () => {
       'frame-src', 'form-action', 'base-uri', 'object-src', 'Permissions-Policy',
     ]) {
       assert.equal(csp.includes(directive), false)
+    }
+  }
+})
+
+// Use Next's matcher and last-matching-rule precedence, including query-bearing links.
+test('opt-out overrides the global referrer policy without changing other routes', async () => {
+  for (const env of [production, local, staging]) {
+    const rules = await securityHeaderConfig(env).headers()
+    const effectiveHeaders = path => byKey(rules
+      .filter(rule => getPathMatch(rule.source)(new URL(path, 'http://localhost').pathname))
+      .flatMap(rule => rule.headers))
+    assert.deepEqual(rules[1], {
+      source: '/waitlist/opt-out',
+      headers: [{key: 'Referrer-Policy', value: 'no-referrer'}],
+    })
+    for (const path of ['/waitlist/opt-out', '/waitlist/opt-out?token=fixture', '/waitlist/opt-out/']) {
+      const headers = effectiveHeaders(path)
+      assert.equal(headers['referrer-policy'], 'no-referrer', path)
+      assert.deepEqual(headers, {...byKey(securityHeaders(env)), 'referrer-policy': 'no-referrer'})
+    }
+    for (const path of ['/', '/courses/example/waitlist', '/waitlist/opt-out-other', '/waitlist/opt-out/child']) {
+      assert.deepEqual(effectiveHeaders(path), byKey(securityHeaders(env)), path)
     }
   }
 })

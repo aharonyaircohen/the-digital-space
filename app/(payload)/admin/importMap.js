@@ -42,6 +42,9 @@ import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { RetryIntegration as RetryIntegration_743e6d3a7acb4c164f3fb5d8b3558672 } from '../../../app/(payload)/admin/_components/retry-integration'
 import { RequeueSkipped as RequeueSkipped_743e6d3a7acb4c164f3fb5d8b3558672 } from '../../../app/(payload)/admin/_components/retry-integration'
+import { SurveyTools as SurveyTools_705ecf9793b59819634e30f8af48107e } from '../../../app/(payload)/admin/_components/survey-revision'
+import { RevisionTools as RevisionTools_705ecf9793b59819634e30f8af48107e } from '../../../app/(payload)/admin/_components/survey-revision'
+import { AssignmentTools as AssignmentTools_705ecf9793b59819634e30f8af48107e } from '../../../app/(payload)/admin/_components/survey-revision'
 import { ConsentCell as ConsentCell_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { ConsentField as ConsentField_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
 import { PaymentActions as PaymentActions_540c0de291ef8552107c2b88bf6061b4 } from '../../../app/(payload)/admin/_components/grow-admin'
@@ -54,6 +57,7 @@ import { ClearEmailSuppression as ClearEmailSuppression_eec9402e66ff9c10eb4d3226
 import { EmailJobHeartbeatBanner as EmailJobHeartbeatBanner_fc79cb99c1114c36679a0316ed15e8d3 } from '../../../app/(payload)/admin/_components/email-job-heartbeat'
 import { DashboardCourseOverview as DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503 } from '../../../app/(payload)/admin/_components/course-overview'
 import { CourseEmailPreviewLink as CourseEmailPreviewLink_ccae1bb9f1c1e23152d3045c0dcd5d82 } from '../../../app/(payload)/admin/_components/course-email-preview'
+import { WaitlistConversionView as WaitlistConversionView_f54584ad17970cdff93bfc00d83175ca } from '../../../app/(payload)/admin/_components/waitlist-conversion'
 import { StudentsView as StudentsView_4863c274a7d3ade6a25dacb1e1badae0 } from '../../../app/(payload)/admin/_components/students'
 import { UnpaidConsentsView as UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75 } from '../../../app/(payload)/admin/_components/unpaid-consents'
 import { CourseEmailPreviewView as CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82 } from '../../../app/(payload)/admin/_components/course-email-preview'
@@ -106,6 +110,9 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#ItalicFeatureClient": ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "./app/(payload)/admin/_components/retry-integration#RetryIntegration": RetryIntegration_743e6d3a7acb4c164f3fb5d8b3558672,
   "./app/(payload)/admin/_components/retry-integration#RequeueSkipped": RequeueSkipped_743e6d3a7acb4c164f3fb5d8b3558672,
+  "./app/(payload)/admin/_components/survey-revision#SurveyTools": SurveyTools_705ecf9793b59819634e30f8af48107e,
+  "./app/(payload)/admin/_components/survey-revision#RevisionTools": RevisionTools_705ecf9793b59819634e30f8af48107e,
+  "./app/(payload)/admin/_components/survey-revision#AssignmentTools": AssignmentTools_705ecf9793b59819634e30f8af48107e,
   "./app/(payload)/admin/_components/grow-admin#ConsentCell": ConsentCell_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#ConsentField": ConsentField_540c0de291ef8552107c2b88bf6061b4,
   "./app/(payload)/admin/_components/grow-admin#PaymentActions": PaymentActions_540c0de291ef8552107c2b88bf6061b4,
@@ -118,6 +125,7 @@ export const importMap = {
   "./app/(payload)/admin/_components/email-job-heartbeat#EmailJobHeartbeatBanner": EmailJobHeartbeatBanner_fc79cb99c1114c36679a0316ed15e8d3,
   "./app/(payload)/admin/_components/course-overview#DashboardCourseOverview": DashboardCourseOverview_d4c0318f0fd8b468ca02cab7d9395503,
   "./app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewLink": CourseEmailPreviewLink_ccae1bb9f1c1e23152d3045c0dcd5d82,
+  "./app/(payload)/admin/_components/waitlist-conversion#WaitlistConversionView": WaitlistConversionView_f54584ad17970cdff93bfc00d83175ca,
   "./app/(payload)/admin/_components/students#StudentsView": StudentsView_4863c274a7d3ade6a25dacb1e1badae0,
   "./app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView": UnpaidConsentsView_becf427d822bba09e889f6adc3ac2f75,
   "./app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView": CourseEmailPreviewView_ccae1bb9f1c1e23152d3045c0dcd5d82,

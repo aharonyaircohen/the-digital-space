@@ -1,0 +1,6 @@
+/* Homepage-only refinement; Prod geometry remains owned by site.css. */
+.home-canonical-composition .site-section-heading h2{text-wrap:balance}
+.home-canonical-composition .site-catalog{padding-block:100px}
+@media(max-width:600px){.home-canonical-composition .site-hero{min-height:747px}.home-canonical-composition .site-catalog{padding-block:65px}}
+/* Preserve readable article actions when browser zoom narrows the layout viewport. */
+@media(max-width:319px){.home-canonical-composition .site-card-grid>.site-article-card{flex-direction:column}}

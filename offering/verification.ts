@@ -1,3 +1,4 @@
+import {conversionReceiptGate} from '../conversion/checkout.ts'
 import type {Connection} from '../database/transaction.ts'
 import type {GrowReceipt} from '../grow/notification.ts'
 import {decimalToMinor} from './domain.ts'
@@ -5,6 +6,7 @@ import {providerReference} from './provider.ts'
 import {intentReceiptReason, loadIntent} from './store.ts'
 /** Uses only persisted inbox time or a proven provider reference. Browser dates and email never correlate. */
 export async function verifyOfferingReceipt(db:Connection,courseId:number,receipt:GrowReceipt,receivedAt:string) {
+ const gate=await conversionReceiptGate(db,courseId);if(gate)return gate
  const ref=providerReference(receipt)
  if (ref.kind==='verified') {
   const intent=await loadIntent(db,ref.id)

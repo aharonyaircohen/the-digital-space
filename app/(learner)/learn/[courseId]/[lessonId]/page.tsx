@@ -1,4 +1,6 @@
 import {metadataForContent} from '../../../../../site/seo'
+import {readPlacements} from '../../../../../surveys/runtime'
+import {PlacementSurveys} from '../../../_components/placement-surveys'
 import { readLearnerSurvey } from '../../../../../surveys/postgres'
 import { notFound, redirect } from 'next/navigation'
 import { lessonOutline } from '../../../_components/lesson-presentation'
@@ -21,6 +23,7 @@ import type { Lesson } from '../../../../../payload-types'
 export const dynamic = 'force-dynamic'
 
 interface LessonPageProps {
+  surveys: Awaited<ReturnType<typeof readPlacements>>
   lesson: Lesson
   lessons: Awaited<ReturnType<typeof orderedLessons>>
   index: number
@@ -30,6 +33,7 @@ interface LessonPageProps {
 }
 
 function LessonContent({
+  surveys,
   lesson,
   lessons,
   index,
@@ -44,6 +48,7 @@ function LessonContent({
       <BackTo href={`/learn/${course.id}`}>חזרה לעמוד הקורס</BackTo>
       <WrittenLessonFocus />
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
+      <PlacementSurveys surveys={surveys} />
       <Stack sx={{ gap: 'var(--s-5)' }}>
         <LessonBody body={lesson.body} title={lesson.title} framed />
         {pdfHref && media && <Card variant="outlined">
@@ -97,6 +102,8 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   const progress = readCourseProgress(await learnerCourseProgress(payload.db.pool, user.id, [course.id]), course.id)
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
   const pdfHref = protectedPdfHref(media, course.id, payload.config.serverURL)
-  return <LessonContent lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} course={course} />
+
+  const surveys = await readPlacements(session.payload.db.pool, session.user.id, course.id, lesson.id)
+  return <LessonContent surveys={surveys} lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} course={course} />
 }
 export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

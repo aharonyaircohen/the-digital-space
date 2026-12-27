@@ -75,25 +75,25 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           const actions = page.locator('.site-hero .site-actions a')
           assert.equal(await actions.first().getAttribute('href'), '/courses')
           assert.equal((await actions.first().innerText()).replace('↗', '').trim(), expected.hero.primaryLabel)
-          assert.equal(await actions.last().getAttribute('href'), '/about')
-          assert.equal((await actions.last().innerText()).replace('↙', '').trim(), expected.hero.secondaryLabel)
-          for (const [anchor, copy] of [['explore', expected.explore], ['catalog', expected.catalog]]) {
-            await exactVisible(page.locator('#' + anchor + ' .site-section-heading h2'), copy.title)
-            const body = page.locator('#' + anchor + ' .site-section-heading p:not(.site-eyebrow)')
-            if (copy.body) await exactVisible(body, copy.body)
-            else assert.equal(await body.count(), 0)
+          assert.equal(await actions.count(), 2, 'both approved Hero actions')
+          assert.equal(await actions.nth(1).getAttribute('href'), '/about')
+          assert.equal((await actions.nth(1).innerText()).replace('↙', '').trim(), expected.hero.secondaryLabel)
+          await exactVisible(page.locator('#catalog .site-section-heading h2'), expected.catalog.title)
+          await exactVisible(page.locator('#catalog .site-section-heading p'), expected.catalog.body)
+          assert.deepEqual(await page.locator('#catalog .site-card p').allInnerTexts(), expected.catalog.descriptions)
+          const courses = page.locator('#catalog .site-course-card')
+          assert.equal(await courses.count(), expected.catalog.descriptions.length)
+          for (const card of await courses.all()) {
+            assert.ok((await card.locator('.site-course-details > span').nth(1).innerText()).trim())
+            assert.equal(await card.locator('.site-course-action a').count(), 1)
           }
-          for (const [index, entry] of expected.explore.entries.entries()) {
-            const card = page.locator('#explore .site-card').nth(index)
-            await exactVisible(card.locator('p'), entry.body)
-            assert.equal((await card.locator('a').innerText()).replace('↗', '').trim(), entry.linkLabel)
-          }
-          for (const [index, description] of expected.catalog.descriptions.entries()) await exactVisible(page.locator('#catalog .site-card').nth(index).locator('p'), description)
-          const aboutAction = actions.last()
-          await aboutAction.click()
-          assert.equal(new URL(page.url()).pathname, '/about')
-          await exactVisible(page.locator('h1'), expected.about.title)
-          await page.goBack({waitUntil: 'networkidle'})
+          await exactVisible(page.locator('#explore h2'), expected.explore.title)
+          assert.equal(await page.locator('#explore .site-card-photo img').count(), 3)
+          assert.deepEqual(await page.locator('#explore .site-card h3').allInnerTexts(), expected.explore.entries.map(entry => entry.title))
+          assert.deepEqual(await page.locator('#explore .site-card p').allInnerTexts(), expected.explore.entries.map(entry => entry.body))
+          assert.deepEqual(await page.locator('#explore .site-card-content > a').allInnerTexts().then(labels => labels.map(label => label.replace('↗', '').trim())), expected.explore.entries.map(entry => entry.linkLabel))
+          const anchors = await page.locator('main section[id]').evaluateAll(nodes => nodes.map(node => node.id))
+          assert.deepEqual(anchors, ['space', 'explore', 'catalog', 'latest-articles'])
         } else {
           await exactVisible(page.locator('h1'), expected.about.title)
           const paragraphs = page.locator('main p')
@@ -101,6 +101,17 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           assert.equal(await paragraphs.count(), expectedParagraphs.length)
           for (const [index, paragraph] of expectedParagraphs.entries()) await exactVisible(paragraphs.nth(index), paragraph)
           assert.deepEqual(await page.locator('main li').allInnerTexts(), expected.about.areas)
+          if (expected.about.areas.length === 0) {
+            assert.equal(await page.locator('main ul:empty').count(), 0, 'About has no empty lists when areas is empty')
+            const spacing = await page.locator('.site-about > p').evaluateAll(nodes => {
+              const [p1, p2, p3] = nodes.map(node => node.getBoundingClientRect())
+              return {normal: p2.top - p1.bottom, p2ToP3: p3.top - p2.bottom,
+                margin: parseFloat(getComputedStyle(nodes[2]).marginBlockStart)}
+            })
+            assert.ok(spacing.normal > 0, 'normal paragraph spacing is positive')
+            assert.ok(Math.abs(spacing.p2ToP3 - spacing.normal) < 1, 'P2-to-P3 matches normal paragraph spacing')
+            assert.ok(Math.abs(spacing.p2ToP3 - spacing.margin) < 1, 'P2-to-P3 uses only the paragraph margin')
+          }
           const contact = page.locator('main a[href^="mailto:"]')
           await exactVisible(contact, expected.about.email)
           assert.equal(await contact.getAttribute('href'), 'mailto:' + expected.about.email)

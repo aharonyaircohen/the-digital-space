@@ -95,3 +95,37 @@ test('canonical projection cannot create access to missing, empty, draft or arch
     for (const fn of Object.values(entry(async () => record))) await assert.rejects(fn(params('manual-ro-vortex')), /NOT_FOUND/)
   }
 })
+
+const offeringSource = readFileSync(new URL('../site/seo-content.ts', import.meta.url), 'utf8')
+const offeringCode = transformSync(offeringSource.replace(/^import .*$/gm, '').replaceAll('export ', ''), {loader:'ts', format:'cjs'}).code
+const offeringAdapter = new Function('cache', 'publicOffering', 'metadataForContent', offeringCode + '; return {offeringMetadata, loadPublicOffering}')
+
+test('public course and stage adapters use approved landing fields and complete social metadata', async () => {
+  const data = {
+    course: {title:'Course title', landing:{heroTitle:'Visible hero',lead:'Approved public lead',seoTitle:'SEO title',seoDescription:'Approved SEO description'}},
+    heroUrl:'/images/social/brand-default.jpg',
+    payload:{privateParticipant:'DO_NOT_EXPOSE'}, consent:{answers:'DO_NOT_EXPOSE'},
+  }
+  const {offeringMetadata} = offeringAdapter(fn => fn, async slug => {assert.equal(slug,'public-course'); return data}, metadataForContent)
+  const landing = await offeringMetadata('public-course')
+  assertSocial(landing)
+  assert.equal(landing.title.absolute, 'SEO title')
+  assert.equal(landing.description, 'Approved SEO description')
+  for (const stage of ['consent','interest','screening','screening/stop','welcome']) {
+    const result = await offeringMetadata('public-course',stage)
+    assertSocial(result)
+    assert.match(result.title.absolute, /Course title/)
+    assert.equal(result.description, 'Approved public lead')
+    assert.deepEqual(result.robots,{index:false,follow:false})
+    assert.equal(new URL(result.alternates.canonical).pathname, '/courses/public-course/' + stage)
+    assert.doesNotMatch(JSON.stringify(result), /DO_NOT_EXPOSE/)
+  }
+})
+test('missing public course metadata fails closed with complete generic noindex tags', async () => {
+  const {offeringMetadata} = offeringAdapter(fn => fn, async () => null, metadataForContent)
+  for (const stage of [undefined,'consent','screening','screening/stop','welcome']) {
+    const result = await offeringMetadata('missing',stage)
+    assertSocial(result)
+    assert.deepEqual(result.robots,{index:false,follow:false})
+  }
+})

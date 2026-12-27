@@ -104,6 +104,22 @@ export function assertExcludedResponse(entry, status, contentType = '') {
   else if (entry.kind === 'disabled') assert.equal(status, 404, entry.template)
   else if (entry.kind === 'non-html') assert.ok(status >= 300 || !contentType.includes('text/html'), entry.template + ': unexpected HTML GET')
 }
+// Action endpoints are not indexable public pages; never relax assertSocial for them.
+export async function assertTokenizedResponse(response, path) {
+  assert.equal(response.status, 400, path + ': unsigned action must reject missing token')
+  assert.match(response.headers.get('content-type') || '', /text\/html/)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer')
+  assert.match(response.headers.get('x-robots-tag') || '', /noindex/)
+  const html = await response.text()
+  const window = new Window()
+  const document = new window.DOMParser().parseFromString(html, 'text/html')
+  assert.ok(document.querySelector('title')?.textContent.trim(), path + ': clean error title')
+  assert.ok(document.querySelector('h1')?.textContent.trim(), path + ': clean error heading')
+  assert.match(document.querySelector('meta[name="robots"]')?.getAttribute('content') || '', /noindex/)
+  assert.equal(document.querySelectorAll('form').length, 0, path + ': invalid link cannot confirm an action')
+  return html
+}
 async function boundedFetch(url, options = {}) {
   return fetch(url, {...options, redirect: 'manual', signal: AbortSignal.timeout(20000)})
 }
@@ -219,6 +235,13 @@ export async function runIntegration() {
     const response = await boundedFetch(root + path)
     assertExcludedResponse(entry, response.status, response.headers.get('content-type') || '')
     await response.arrayBuffer()
+  }
+  for (const entry of publicRoutePolicies.filter(p => p.kind === 'tokenized')) {
+    for (const agent of ['Mozilla/5.0', 'Twitterbot/1.0']) {
+      const response = await boundedFetch(root + entry.template, {headers: {'user-agent': agent}})
+      const html = await assertTokenizedResponse(response, entry.template)
+      for (const secret of fixture.forbidden) assert.ok(!html.includes(secret), entry.template + ': private fixture leaked')
+    }
   }
   for (const [url, tags] of images) await imageProof(url, origin, tags)
   // A signed-in fixture request followed by a fresh anonymous public request must not poison metadata.

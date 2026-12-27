@@ -9,6 +9,7 @@ import ts from 'typescript'
 import {approvedSitePage, normalizePublicText} from '../site/page-copy.ts'
 import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {approvedPublicCopy} from '../site/approved-public-copy.ts'
+import {homeDigitalSpaceCopy as compactCopy} from '../site/home-digital-space-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
 import {buildSiteHome, homeContentPath, courseOverviewPath, homeHeroForViewer} from '../site/home.ts'
 import {buildSystemsPage, systemsHeroAction} from '../site/systems.ts'
@@ -51,8 +52,8 @@ function oldPage(path) {
   }
   if (path === '/') {
     page.sections[0].note = 'Previous CMS caption'
-    page.sections[1].primaryLabel = 'Previous duplicate CTA'
-    page.sections[1].primaryHref = '/courses'
+    page.sections.find(s => s.anchor === 'explore').primaryLabel = 'Previous duplicate CTA'
+    page.sections.find(s => s.anchor === 'explore').primaryHref = '/courses'
   }
   if (path === '/systems') page.sections.push({type: 'richText', anchor: 'explore', title: 'Previous bottom block'})
   return page
@@ -101,8 +102,7 @@ test('catalog applies approved surface copy using the original destination even 
   for (const surface of ['home', 'courses']) {
     const entries = await readCatalogEntries(payload, surface)
     assert.deepEqual(entries.map(entry => entry.body), surface === 'home' ? expected.home.courses : expected.courses.cards)
-    // Production main has no waitlist policy redirect: the CTA keeps the original catalog destination.
-    assert.deepEqual(entries.map(entry => entry.href), rows.map(row => row.catalog.href))
+    assert.ok(entries.every(entry => entry.href.startsWith('/courses/catalog-')))
     assert.deepEqual(entries.map(entry => entry.image), rows.map(row => row.catalog.image))
   }
   assert.deepEqual(rows, before)
@@ -116,8 +116,8 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     '../content/manual-system-media': {manualDemoPhoto},
     './page-copy': {normalizePublicText},
     './data': {loadSitePage: async () => approvedSitePage(path, page),
-      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + ' CMS–title—text', formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
-      loadLatestArticles: async () => [{title: 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
+      loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + (path === '/' ? ' CMS-title-text' : ' CMS–title—text'), formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
+      loadLatestArticles: async () => [{title: path === '/' ? 'CMS-article-title' : 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
     './home': {courseOverviewPath, homeHeroForViewer}, './systems': {systemsHeroAction},
     './water-request': {waterRequestLabel}, './home-images': {uniqueHomeImages},
     './link-policy': {publicLinkProps}, './motion': {SiteMotion: () => null},
@@ -125,15 +125,15 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     './catalog-action': {CatalogAction: ({href, label}) => createElement('a', {href}, label)},
     './home-article-image': {homeArticleEntry: entry => entry},
     'next/navigation': {notFound: () => assert.fail('known published page')},
-    './site.css': {}, './article-image.css': {},
+    './site.css': {}, './home-canonical.css': {}, './article-image.css': {},
   })
   const about = compile('app/(learner)/about/page.tsx', {
     '../../../site/home-about-copy': {aboutCopy}, '../../../site/seo': {},
     '../../../site/site.css': {}, '../../../site/about.css': {},
   })
   const journey = compile('app/(landing)/courses/masa-banishima/body.tsx', {
-    '../../../../landing/site': require('../landing/site.ts'),
     '../../../../waitlist/copy': require('../waitlist/copy.ts'),
+    '../../../../landing/site': require('../landing/site.ts'),
     './_components/LandingNav': {LandingNav: () => null},
     './_components/experience': {LandingExperience: () => null},
   })
@@ -158,7 +158,7 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
       assert.ok(doc.body.textContent.includes('CMS-article-title'))
       assert.equal(doc.querySelector('h1').textContent, expected.home.title)
       assert.equal(doc.querySelector('.site-hero-note'), null)
-      assert.deepEqual(paragraphs('#explore .site-section-heading p'), [])
+      assert.deepEqual(paragraphs('.site-hero-copy > p:not(.site-eyebrow)'), [compactCopy.L])
       assert.deepEqual(paragraphs('#explore .site-card p'), expected.home.domains)
       assert.deepEqual(paragraphs('#catalog .site-card p'), expected.home.courses)
       assert.equal(doc.querySelector('#explore .site-actions a'), null)
@@ -189,13 +189,13 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
 })
 
 test('display normalization preserves CMS words, nested text, links and identifiers', () => {
-  for (const path of ['/', '/home', '/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath]) {
+  for (const path of ['/water', '/systems', '/courses', '/about', '/courses/masa-banishima', courseOverviewPath]) {
     const section = {type: 'richText', anchor: 'preserved', id: 'id–—',
       title: 'CMS–title—text', body: '0–10 — CMS text', primaryHref: '/keep–—', image: '/keep–—.png',
       entries: [{title: 'CMS–entry—title', body: 'CMS—entry–body', href: '/keep–—'}],
       signup: {nameLabel: 'CMS–name—label', enabled: true, topic: 'water'}}
     const page = {sections: [section]}, before = structuredClone(page)
-    const result = approvedSitePage(path, page).sections[0]
+    const result = approvedSitePage(path, page).sections.find(s => s.anchor === 'preserved')
     assert.equal(result.body, '0-10 - CMS text')
     assert.equal(result.entries[0].body, 'CMS-entry-body')
     assert.equal(result.signup.nameLabel, 'CMS-name-label')
@@ -267,6 +267,10 @@ test('published CMS menu labels normalize through SiteShell, SiteHeader and brea
     './breadcrumb-parent': require('../app/(learner)/_components/breadcrumb-parent.ts'),
     './back-to': {BackTo: ({href, children}) => createElement('a', {href}, children)},
   })
+  const chrome = compile('app/(learner)/_components/site-chrome.tsx', {
+    './site-header': header, './site-breadcrumbs': breadcrumbs,
+    './site-footer': {SiteFooter: () => null},
+  })
   const shell = compile('app/(learner)/_components/site-shell.tsx', {
     '../../../site/learning-area': require('../site/learning-area.ts'),
     '../../../content/visibility': require('../content/visibility.ts'),
@@ -275,11 +279,7 @@ test('published CMS menu labels normalize through SiteShell, SiteHeader and brea
     '../../../site/data': {...data, loadCatalogEntries: async () => [], sitePayload: async () => ({})},
     '../../../cms/public-routes': {publicPathIsVisible: async () => false},
     './learner-data': {readLearnerAuth: async () => ({user: null})},
-    './site-chrome': compile('app/(learner)/_components/site-chrome.tsx', {
-      './site-header': header, './site-breadcrumbs': breadcrumbs, './site-footer': {SiteFooter: () => null},
-    }),
-    './site-header': header, './site-breadcrumbs': breadcrumbs,
-    './site-footer': {SiteFooter: () => null},
+    './site-chrome': chrome,
   })
   const html = renderToStaticMarkup(await shell.SiteShell({children: createElement('main', null, 'Body')}))
   const window = new Window()

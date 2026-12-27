@@ -15,7 +15,7 @@ export default function About() {
         </header>
         {aboutCopy.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
         <p>{aboutCopy.intro}</p>
-        <ul>{aboutCopy.areas.map(area => <li key={area}>{area}</li>)}</ul>
+        {aboutCopy.areas.length > 0 && <ul>{aboutCopy.areas.map(area => <li key={area}>{area}</li>)}</ul>}
         <p>{aboutCopy.disclaimer}</p>
         <p>{closingStart}<a href={'mailto:' + aboutCopy.email} dir="ltr">{aboutCopy.email}</a>{closingEnd}</p>
       </article>

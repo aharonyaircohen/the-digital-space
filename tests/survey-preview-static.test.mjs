@@ -13,7 +13,7 @@ test('CourseSurvey submit handler returns early in preview mode without fetch', 
   // Check that the submit function has a preview branch that returns before fetch
   assert.match(courseSurveySource, /if \(preview\) \{[\s\S]*?setThanks\(true\)[\s\S]*?return[\s\S]*?\}/)
   // Verify fetch is only in the non-preview branch
-  const fetchIndex = courseSurveySource.indexOf("fetch('/admin/api/survey-submit'")
+  const fetchIndex = courseSurveySource.indexOf('const response = await fetch(')
   const previewBranchIndex = courseSurveySource.indexOf('if (preview)')
   assert.ok(previewBranchIndex !== -1, 'Preview branch should exist')
   assert.ok(fetchIndex > previewBranchIndex, 'fetch should be after the preview branch check')

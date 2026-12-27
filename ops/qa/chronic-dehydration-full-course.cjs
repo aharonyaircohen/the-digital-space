@@ -61,7 +61,7 @@ async function main() {
           const token = readFileSync(process.env.COURSE_QA_TOKEN_FILE,'utf8').trim()
           await context.addCookies([{name:'payload-token',value:token,url:base.origin,httpOnly:true,sameSite:'Lax'}])
         }
-        const me = await context.request.get(new URL('/admin/api/users/me',base).href, {maxRedirects:0,timeout:45000})
+        const me = await context.request.get(new URL('/admin/api/users/me',base).href, {headers:{Origin:base.origin},maxRedirects:0,timeout:45000})
         const user = (await me.json()).user
         assert.equal(user?.id,userId); assert.equal(user.role,'learner'); assert.equal(user.testUser,true); assert(!user.disabled)
         await context.addInitScript(mode => {localStorage.setItem('tdspace-preview-theme',mode);document.cookie=`tdspace-theme=${mode}; path=/; SameSite=Lax`},theme)

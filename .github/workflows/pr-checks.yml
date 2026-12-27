@@ -13,7 +13,7 @@ jobs:
   typecheck-and-smoke:
     runs-on: ubuntu-24.04
     # Two HTTP smoke environments, migrated DB proofs and lifecycle checks exceed eight minutes cold.
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       EMAIL_SENDING_ENABLED: 'false'
@@ -52,6 +52,18 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
           TMPDIR: ${{ runner.temp }}/cms-phase1-proof/job
         run: timeout 180 bash tests/run-cms-lifecycle.sh
+      - name: Verify survey Phase 2 migration with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: ${{ runner.temp }}/cms-phase2-proof/job
+          EMAIL_SENDING_ENABLED: 'false'
+        run: timeout 180 bash tests/run-cms-survey-phase2.sh
+      - name: Verify survey Phase 3 authoring and scoped runtime with disposable PostgreSQL
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          TMPDIR: ${{ runner.temp }}/cms-phase2-proof/phase3
+          EMAIL_SENDING_ENABLED: 'false'
+        run: timeout 120 bash tests/run-cms-survey-phase3.sh
       - name: Verify offering Phase 4 with disposable PostgreSQL
         env:
           PG_BIN: /usr/lib/postgresql/16/bin
@@ -68,7 +80,7 @@ jobs:
           timeout 180 bash tests/run-staging-startup-proof.sh
   article-table-layout:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     env:
       NODE_OPTIONS: --max-old-space-size=1536
     steps:
@@ -84,7 +96,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/article-browser" --no-save --no-audit --no-fund playwright@1.65.1
           node "$RUNNER_TEMP/article-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Check article tables, masa and editorial layouts in both themes
-        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-hero-responsive.browser.test.cjs ops/qa/article-hero-404.browser.test.cjs ops/qa/home-article-thumbnails.browser.test.cjs ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs ops/qa/systemic-tokens.browser.test.cjs ops/qa/midnight-palette.browser.test.cjs ops/qa/cosmic-amethyst.browser.test.cjs ops/qa/cosmic-enrichment.browser.test.cjs ops/qa/p3-polish.browser.test.cjs ops/qa/learner-not-found.browser.test.cjs ops/qa/ux-p1-*.browser.test.cjs ops/qa/ux-p2-*.browser.test.cjs ops/qa/cms-phase1-safety.browser.test.cjs ops/qa/mobile-drawer.browser.test.cjs
+        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-hero-responsive.browser.test.cjs ops/qa/article-hero-404.browser.test.cjs ops/qa/home-article-thumbnails.browser.test.cjs ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs ops/qa/systemic-tokens.browser.test.cjs ops/qa/midnight-palette.browser.test.cjs ops/qa/cosmic-amethyst.browser.test.cjs ops/qa/cosmic-enrichment.browser.test.cjs ops/qa/p3-polish.browser.test.cjs ops/qa/learner-not-found.browser.test.cjs ops/qa/ux-p1-*.browser.test.cjs ops/qa/ux-p2-*.browser.test.cjs ops/qa/cms-phase1-safety.browser.test.cjs ops/qa/mobile-drawer.browser.test.cjs ops/qa/cms-phase3-capture.browser.test.cjs ops/qa/lesson-ux.browser.test.cjs
 
   public-social-metadata:
     runs-on: ubuntu-24.04

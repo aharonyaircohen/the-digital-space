@@ -14,11 +14,13 @@ function expectedCopy(root) {
     assert.ok(line, 'approval field exists: ' + label)
     return line.match(/`([^`]+)`/)[1]
   }
+  const digital = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/home-digital-space-approved.json'), 'utf8'))
   const home = section(1)
   const about = section(5).split('Replace with this exact text:\n')[1].trim().split('\n\n')
-  const [intro, ...areas] = about[1].split('\n')
+  const canonical = fs.readFileSync(path.join(root, 'docs/brand/digital-space-canonical-copy.md'), 'utf8')
+  const canonicalParagraphs = [1, 2, 3].map(number => canonical.split('## P' + number + '\n\n')[1].split('\n')[0])
   return {
-    home: {title: field(1, 'H1'), body: field(1, 'Hero subtitle'),
+    home: {title: digital.T, body: digital.L, explore: digital.S4,
       domains: ['01', '02', '03'].map(n => home.split('- Card ' + n)[1].match(/: `([^`]+)`/)[1]),
       catalog: home.match(/Keep paragraph: `([^`]+)`/)[1],
       courses: [...home.matchAll(/- Course card [^\n]+: `([^`]+)`/g)].map(m => m[1])},
@@ -26,7 +28,7 @@ function expectedCopy(root) {
       updates: section(2).split('H2: `')[2].split('`')[0]},
     systems: {body: field(3, 'Hero'), card: field(3, 'Card 01')},
     courses: {body: field(4, 'Intro paragraph'), cards: [...section(4).matchAll(/- Card [^\n]+: `([^`]+)`/g)].map(m => m[1])},
-    about: {paragraphs: [about[0], intro, about[2], about[3]], areas: areas.map(line => line.slice(2))},
+    about: {paragraphs: [...canonicalParagraphs, about[3]], areas: []},
     method: section(6).split('clean heading: `')[1].split('`')[0],
   }
 }
@@ -51,7 +53,7 @@ async function verifyCopy(page, route, expected) {
     await exact(page.locator('h1'), expected.home.title)
     await exact(page.locator('.site-hero-copy > p:not(.site-eyebrow)'), expected.home.body)
     assert.equal(await page.locator('.site-hero-note').count(), 0)
-    assert.equal(await heading('explore').locator('p').count(), 0)
+    await exact(heading('explore').locator('p'), expected.home.explore)
     assert.equal(await page.locator('#explore .site-actions a').count(), 0)
     assert.equal(await heading('catalog').locator('.site-eyebrow').count(), 0)
     await exact(heading('catalog').locator('p'), expected.home.catalog)

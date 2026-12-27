@@ -24,7 +24,7 @@ import {
   emptySurveyValues, missingSurveyAnswers, surveyPayload, surveyProgress, surveySummaryHeading, type SurveyValue,
 } from './course-survey-form'
 
-const fieldId = (stage: Stage, index: number) => `survey-field-${stage}-${index}`
+const fieldId = (stage: string, index: number) => `survey-field-${stage}-${index}`
 const labelStyle = {color: 'var(--ink)', fontWeight: 700, fontSize: 'var(--fs-control)', lineHeight: 1.5}
 const fieldsetStyle = {border: 0, p: 0, m: 0, minWidth: 0}
 const focusRing = {
@@ -43,9 +43,10 @@ function Pill({score, selected}: {score: number; selected: boolean}) {
   }}>{score}</Box>
 }
 
-export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope, preview}: {
-  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null; preview?: boolean
+export function CourseSurvey({courseId, stage, questions, version, allowSkip, envelope, preview, assignment, onComplete}: {
+  courseId: number; stage: Stage; questions: Question[]; version: string; allowSkip?: boolean; envelope?: Envelope | null; preview?: boolean; assignment?: number; onComplete?: () => void
 }) {
+  const formId = assignment ? `${stage}-${assignment}` : stage
   const router = useRouter()
   const [values, setValues] = useState<SurveyValue[]>(() => emptySurveyValues(questions))
   const [invalid, setInvalid] = useState<Record<number, string>>({})
@@ -56,6 +57,11 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
   const copy = resolveEnvelope(stage, envelope)
   const progress = surveyProgress(questions, values)
   const missing = missingSurveyAnswers(questions, values).filter(issue => invalid[issue.index])
+
+  function refreshPlacement() {
+    onComplete?.()
+    router.refresh()
+  }
 
   function setField(index: number, value: SurveyValue) {
     setValues(current => current.map((old, i) => i === index ? value : old))
@@ -80,7 +86,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
           return acc
         }, {}))
         setError('')
-        const first = document.getElementById(fieldId(stage, issues[0].index))
+        const first = document.getElementById(fieldId(formId, issues[0].index))
         if (first) {
           // A rating field id belongs to the RadioGroup container; focus a radio instead.
           const focusTarget = first.querySelector<HTMLInputElement>('input[type="radio"]:checked')
@@ -114,9 +120,9 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
     setError('')
     let succeeded = false
     try {
-      const response = await fetch('/admin/api/survey-submit', {
+      const response = await fetch(assignment ? '/admin/api/survey-placement-submit' : '/admin/api/survey-submit', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(surveyPayload({courseId, stage, version, questions, values, skip})),
+        body: JSON.stringify({...surveyPayload({courseId, stage, version, questions, values, skip}), ...(assignment ? {assignment} : {})}),
       })
       if (response.status === 409) {
         setError('השאלות עודכנו. יש לטעון את הדף מחדש לפני השליחה.')
@@ -125,6 +131,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       if (!response.ok) throw new Error('Survey submission failed')
       succeeded = true
       if (!skip && copy.thanks) setThanks(true)
+      else if (assignment) refreshPlacement()
       else if (!skip && stage === 'after') continueSurvey(router, stage, courseId)
       else router.refresh()
     } catch {
@@ -139,16 +146,16 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
   }
 
   if (thanks) {
-    return <Paper component="section" id={`survey-${stage}-thanks`} dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3}}>
+    return <Paper component="section" id={`survey-${formId}-thanks`} dir="rtl" variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3}}>
       <Typography component="h2" variant="h5" sx={{whiteSpace: 'pre-wrap'}}>{copy.thanks}</Typography>
       <Button type="button" variant="contained" sx={{mt: 2, minHeight: 44}}
-        onClick={() => continueSurvey(router, stage, courseId)}>המשך</Button>
+        onClick={() => assignment ? refreshPlacement() : continueSurvey(router, stage, courseId)}>המשך</Button>
     </Paper>
   }
 
-  return <Paper component="section" id={`survey-${stage}`} dir="rtl" aria-labelledby={`survey-heading-${stage}`}
+  return <Paper component="section" id={`survey-${formId}`} dir="rtl" aria-labelledby={`survey-heading-${formId}`}
     variant="outlined" sx={{p: {xs: 2, sm: 3}, mb: 3}}>
-    <Typography id={`survey-heading-${stage}`} component="h2" variant="h5">{copy.title}</Typography>
+    <Typography id={`survey-heading-${formId}`} component="h2" variant="h5">{copy.title}</Typography>
     {copy.intro && <Typography sx={{mt: 1, whiteSpace: 'pre-wrap'}}>{copy.intro}</Typography>}
     <Stack component="form" spacing={2} onSubmit={submit} noValidate sx={{mt: 2}}>
       {progress.show && <Box>
@@ -164,11 +171,11 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
       {error && <Alert severity="error">{error}</Alert>}
       {questions.map((question, i) => {
         const required = questionRequired(question)
-        const labelId = `survey-label-${stage}-${i}`
-        const optionalId = `survey-optional-${stage}-${i}`
-        const errorId = `survey-error-${stage}-${i}`
-        const endsId = `survey-ends-${stage}-${i}`
-        const helperId = `${fieldId(stage, i)}-helper`
+        const labelId = `survey-label-${formId}-${i}`
+        const optionalId = `survey-optional-${formId}-${i}`
+        const errorId = `survey-error-${formId}-${i}`
+        const endsId = `survey-ends-${formId}-${i}`
+        const helperId = `${fieldId(formId, i)}-helper`
         const helper = question.kind === 'text'
           ? [question.help, !required ? '(רשות)' : ''].filter(Boolean).join(' ') : ''
         const describedBy = [optionalId, endsId, errorId, helperId].filter(id => {
@@ -183,7 +190,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
             <FormLabel component="legend" id={labelId} sx={labelStyle}>{question.label}</FormLabel>
             {!required && <FormHelperText id={optionalId} sx={{mx: 0, mt: 0.25}}>(רשות)</FormHelperText>}
             <Box sx={{display: 'inline-flex', flexDirection: 'column', maxWidth: '100%', alignSelf: 'flex-start'}}>
-              <RadioGroup row role="radiogroup" name={`survey-${stage}-${i}`} id={fieldId(stage, i)} tabIndex={-1}
+              <RadioGroup row role="radiogroup" name={`survey-${formId}-${i}`} id={fieldId(formId, i)} tabIndex={-1}
                 aria-labelledby={labelId} aria-describedby={describedBy} aria-invalid={!!invalid[i]} aria-required={required}
                 value={typeof values[i] === 'number' ? values[i] : ''}
                 onChange={event => setField(i, Number(event.target.value))}
@@ -205,7 +212,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
           return <FormControl component="fieldset" key={i} sx={fieldsetStyle}>
             <FormLabel component="legend" id={labelId} sx={labelStyle}>{question.label}</FormLabel>
             {!required && <FormHelperText id={optionalId} sx={{mx: 0, mt: 0.25}}>(רשות)</FormHelperText>}
-            <Select fullWidth displayEmpty required={required} error={!!invalid[i]} labelId={labelId} id={fieldId(stage, i)}
+            <Select fullWidth displayEmpty required={required} error={!!invalid[i]} labelId={labelId} id={fieldId(formId, i)}
               aria-describedby={describedBy}
               value={typeof values[i] === 'string' ? values[i] : ''}
               onChange={event => setField(i, event.target.value)}
@@ -220,7 +227,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
         }
         return <FormControl component="fieldset" key={i} sx={fieldsetStyle}>
           <FormLabel component="legend" id={labelId} sx={labelStyle}>{question.label}</FormLabel>
-          <TextField id={fieldId(stage, i)} value={typeof values[i] === 'string' ? values[i] : ''}
+          <TextField id={fieldId(formId, i)} value={typeof values[i] === 'string' ? values[i] : ''}
             onChange={event => setField(i, event.target.value)} fullWidth multiline minRows={3}
             error={!!invalid[i]} helperText={invalid[i] || helper}
             slotProps={{htmlInput: {'aria-labelledby': labelId, 'aria-describedby': describedBy,
@@ -239,7 +246,7 @@ export function CourseSurvey({courseId, stage, questions, version, allowSkip, en
             {busy ? 'שולח…' : copy.submitLabel}
           </Button>
           {allowSkip && !preview && <Button type="submit" value="skip" formNoValidate disabled={busy}
-            sx={{minHeight: 44, flex: '1 1 auto'}}>דילוג והמשך לקורס</Button>}
+            sx={{minHeight: 44, flex: '1 1 auto'}}>{assignment ? 'המשך' : 'דילוג והמשך לקורס'}</Button>}
         </Stack>
       </Box>
     </Stack>

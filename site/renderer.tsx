@@ -16,6 +16,7 @@ import {systemsHeroAction} from './systems'
 import {SiteMotion} from './motion'
 import {notFound} from 'next/navigation'
 import './site.css'
+import './home-canonical.css'
 import {courseOpeningRequest, waterRequestLabel} from './water-request'
 
 type Section = SitePage['sections'][number]
@@ -127,20 +128,21 @@ export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; foot
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {
   const page = await loadSitePage(path)
   if (!page) notFound()
-  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(path) : []
+  const home = path === '/' || path === '/home'
+  const catalog = path === '/courses' || page.sections.some(s => s.type === 'cards' && s.note === 'source:courses') ? await loadCatalogEntries(home ? '/' : path) : []
   const articles = page.sections.some(s => s.type === 'cards' && s.note === 'source:articles') ? await loadLatestArticles() : []
   const uniqueImage = uniqueHomeImages()
-  return <><div className="site-content">
+  return <><div className={'site-content' + (home ? ' home-canonical-composition' : '')}>
     <main id="learner-main" tabIndex={-1}>
       {page.sections.map((source, i) => {
-        const section = path === '/' ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
+        const section = home ? homeHeroForViewer(uniqueImage(source), signedIn) : path === '/systems' ? systemsHeroAction(source) : source
         if (section.type === 'cards' && (path === '/courses' || section.note === 'source:courses')) {
-          return <CatalogSection key={section.id || i} section={section} entries={normalizePublicText(path === '/' ? catalog.map(uniqueImage) : catalog)} first={i === 0}/>
+          return <CatalogSection key={section.id || i} section={section} entries={normalizePublicText(home ? catalog.map(uniqueImage) : catalog)} first={i === 0}/>
         }
         const entries: Section['entries'] = section.type === 'cards' && section.note === 'source:articles'
-          ? normalizePublicText(articles.map(homeArticleEntry))
+          ? normalizePublicText(articles.map(article => homeArticleEntry(article, false)))
           : section.entries
-        return <SectionRenderer key={section.id || i} section={{...section, entries: path === '/' && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
+        return <SectionRenderer key={section.id || i} section={{...section, entries: home && section.note !== 'source:articles' ? entries?.map(uniqueImage) : entries}} path={path} first={i === 0} requestLabel={waterRequestLabel(path, page.sections, section)}
           notice={search.sent === section.id ? 'sent' : search.error === section.id ? 'error' : undefined}/>
       })}
     </main>

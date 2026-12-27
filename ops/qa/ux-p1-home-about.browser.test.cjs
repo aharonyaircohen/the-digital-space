@@ -36,7 +36,7 @@ test('approved Home and About render and navigate at 390/1280 in light/dark', {t
     return name.startsWith('@mui/') && value.default ? value.default : value
   })
   const pages = {'/': await mod.exports.html('/'), '/about': await mod.exports.html('/about')}
-  const css = ['app/tokens.css', 'site/site.css', 'site/about.css', 'site/brand-footer.css', 'site/article-image.css'].map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
+  const css = ['app/tokens.css', 'site/site.css', 'site/about.css', 'site/brand-footer.css', 'site/article-image.css', 'site/home-canonical.css'].map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n')
   const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
   const previous = process.env.SERVER_URL
   const server = http.createServer((request, response) => {

@@ -1,12 +1,14 @@
 import {legacyRegistrationAccess} from '../waitlist/access'
 import {offeringFields} from '../offering/model'
+import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
+import {surveyPlacementField} from '../surveys/model'
 import {enabledAdmin} from '../cms/admin.ts'
 import {protectContent} from '../cms/lifecycle.ts'
 import { catalogFields } from '../site/collections'
 import { growCourseFields } from '../grow/collection'
 import { surveyCourseFields } from '../surveys/collection'
 import { lockSurveyEdits, readableLessonCourses } from '../surveys/postgres'
-import type { Access, CollectionConfig, PayloadRequest } from 'payload'
+import type { Access, CollectionConfig, Field, PayloadRequest } from 'payload'
 import { APIError, ValidationError } from 'payload'
 import { randomBytes } from 'node:crypto'
 import { googleBindingEndpoints, restrictProductionRecovery, nativePasswordLoginAllowed, passwordLoginAllowed } from '../auth/user-access'
@@ -203,7 +205,9 @@ export const Courses: CollectionConfig = {
     {name: 'state', type: 'select', label: 'Publication status', options: [{value:'draft',label:'Draft'}, {value:'published',label:'Published'}], defaultValue: 'draft', required: true},
     {name: 'interestFormOpen', type: 'checkbox', access:{update:legacyRegistrationAccess}, label: 'Interest form open', defaultValue: false,
      admin: {description: 'Opening this form publishes it. Aharon\'s approval is required. Off by default.'}},
-    ...surveyCourseFields,
+    // Phase 2: preserve legacy storage and runtime fallback; hide only Admin editors.
+    ...surveyCourseFields.map(field => ({...field, admin: {...field.admin, hidden: true}} as Field)),
+    surveyPlacementField('course'),
     ...growCourseFields,
     {name: 'courseProgressReport', label: "Course progress report", type: 'ui',
      admin: {components: {Field: './app/(payload)/admin/_components/progress-report#CourseProgressReport'}}},
@@ -214,6 +218,7 @@ export const Courses: CollectionConfig = {
   ],
   hooks: {
     beforeChange: [async ({data, originalDoc, operation, req}) => {
+      requireSurveyWritesOpen()
       if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
       const fail = () => new APIError('Save a draft and add at least one published lesson with valid content before publishing.', 400, null, true)
@@ -247,6 +252,7 @@ export const Lessons: CollectionConfig = {
     return {and: [scope, visibilityWhere(lessonContent, await databaseNow(args.req.payload.db.pool), viewer)]}
   }, create: admin, update: admin, delete: admin},
   fields: [
+    surveyPlacementField('lesson'),
     {name: 'course', type: 'relationship', label: 'Course', relationTo: 'courses', required: true, index: true},
     {name: 'title', type: 'text', label: 'Title', required: true},
     {name: 'state', type: 'select', label: 'Publication status', required: true, defaultValue: 'published',

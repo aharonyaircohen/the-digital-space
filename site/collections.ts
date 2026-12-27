@@ -82,7 +82,7 @@ export const catalogFields: Field[] = [{name: 'catalog', label: "Catalog", type:
   // Catalog publication is explicit and independent of lesson/course release.
   {name: 'display', label: "Display", type: 'select', defaultValue: 'hidden', options: [{value:'hidden',label:"Hidden"}, {value:'open',label:"Open"}, {value:'comingSoon',label:"Coming soon"}]},
   {name: 'listed', label: "Listed", type: 'checkbox', admin: {hidden: true}},
-  {name: 'status', label: "Status", type: 'select', options: [{value:'open',label:"Open"}, {value:'upcoming',label:"Upcoming"}, {value:'closed',label:"Closed"}]},
+  {name: 'status', label: "Status", type: 'select', admin: {hidden: true}, options: [{value:'open',label:"Open"}, {value:'upcoming',label:"Upcoming"}, {value:'closed',label:"Closed"}]},
   catalogText('title'), {name: 'description', label: "Description", type: 'textarea', validate: catalogText('description').validate as TextareaField['validate']}, image, catalogText('imageAlt'), link('href'),
   catalogText('formatLabel'), catalogText('statusLabel'), catalogText('buttonLabel'), catalogText('imageCredit'),
 ]}]

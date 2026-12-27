@@ -137,6 +137,13 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
+  {file:'surveys/model.ts',kind:'payload-state-equals-published',lineIncludes:"filterOptions: ({data})",reason:'Assignment picker restricts to immutable published revisions; independent of content publication visibility.'},
+  ...["originalDoc?.status ===", "data.publishedAt =", "data.publishedBy =", "collection.slug === 'survey-revisions'"].map(lineIncludes => ({file:'surveys/admin.ts',kind:'js-state-published-compare',lineIncludes,reason:'Immutable revision authoring/publication invariant, not course or lesson visibility.'})),
+  {file:'surveys/model.ts',kind:'js-state-published-compare',lineIncludes:"validate: (v: unknown)",reason:'Survey revision status input validator, not learner content visibility.'},
+  {file:'surveys/runtime.ts',kind:'sql-state-published',lineIncludes:"r.status='published'",reason:'Pinned immutable survey definition eligibility; course and lesson visibility use the canonical owner.'},
+
+  {file:'surveys/phase2.mjs',kind:'sql-state-published',lineIncludes:"OR v.status<>'published'",reason:'Migration parity verifies immutable published response evidence, not learner visibility.'},
+  ...["to_jsonb(OLD)->>'status'", 'IF NOT EXISTS(SELECT 1 FROM survey_revisions', 'IF a.survey_id<>r.survey_id', 'IF r.survey_id<>a.survey_id'].map(lineIncludes => ({file: 'surveys/phase2.sql', kind: 'sql-state-published', lineIncludes, reason: 'Immutable survey evidence and assignment write validation; not content visibility.'})),
 
   {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'export const publishedContent:', reason: 'Shared public editorial lifecycle owner.'},
   {file: 'cms/lifecycle.ts', kind: 'payload-state-equals-published', lineIncludes: 'where: {and: [{[collection', reason: 'Write guard: retain published media references.'},
@@ -225,6 +232,14 @@ const ALLOWED = [
     reason: 'operator/writer precondition: reschedule planner validates existing linked lesson is published same-course (not runtime learner visibility)',
   },
 
+  // Reserved staging fixture identity/publication assertions are writer guards,
+  // not learner eligibility decisions (runtime continues to use visibility.ts).
+  ...["AND c.title='Fixture' AND c.state='published'", "AND l.title='Fixture' AND l.position=1 AND l.state='published'",
+    "AND s.title='Fixture' AND s._status='published'", "AND r.status='published' AND r.envelope_provenance=$2",
+    "UPDATE courses SET state='published' WHERE id=$1"].map(lineIncludes => ({
+    file: 'staging/survey-fixture.ts', kind: 'sql-state-published', lineIncludes,
+    reason: 'Gated synthetic fixture writer verifies exact reserved identities and publishes only its newly inserted course; no learner visibility policy.',
+  })),
   // staging/pilot-fixture.ts — fixture/bootstrap writer (idempotent publish-state setup).
   {
     file: 'staging/pilot-fixture.ts',

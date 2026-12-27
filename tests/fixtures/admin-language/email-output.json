@@ -1,0 +1,27 @@
+{
+  "fixtures": [
+    {
+      "subject": "Hello {{firstName}}",
+      "body": "Course: {{courseTitle}}",
+      "ctaLabel": "Enter",
+      "ctaUrl": "{{courseUrl}}"
+    },
+    {
+      "subject": "שלום {{firstName}}",
+      "body": "היי {{firstName}},\n\nהקורס {{courseTitle}}",
+      "ctaLabel": "כניסה",
+      "ctaUrl": "{{courseUrl}}"
+    },
+    {
+      "subject": "Preview <>&",
+      "body": "<script>test</script> https://example.invalid/a",
+      "ctaLabel": "",
+      "ctaUrl": ""
+    }
+  ],
+  "hashes": [
+    "0f1e8d02aa0e60d52c06df8a1f52cc753f26f0c6e1efb86037c0b0bb4cf32e7a",
+    "32d01d563c8b61e0c784a55132431818867fc094a558ad79948919cc4630d13e",
+    "e40824bc2e27ac7580724dba38b25d7e34864b9acafdf931bc7438842a483c7b"
+  ]
+}

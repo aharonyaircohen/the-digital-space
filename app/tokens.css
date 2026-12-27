@@ -165,7 +165,7 @@
   --lh-heading:1.15; --lh-body:1.75;
   /* spacing (4-based) */
   --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px; --s-8:64px; --s-9:96px;
-  --section-pad:clamp(56px,8vw,104px); --frame:1120px; --reading:68ch; --header-h:64px; --header-h-shrunk:56px;
+  --section-pad:clamp(56px,8vw,104px); --frame:1120px; --reading:68ch; --site-header-height:77px; --header-h:64px; --header-h-shrunk:56px;
   /* radius */
   --r-sm:8px; --r-md:16px; --r-lg:24px; --r-pill:var(--r-lg);
   /* shadow */

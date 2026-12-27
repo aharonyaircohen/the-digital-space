@@ -60,6 +60,7 @@ const ENVIRONMENT_RESTRICTIONS = {
   '(landing)/courses/[slug]/welcome/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/screening/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/screening/stop/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
+  '(learner)/surveys/[standaloneSlug]/page.tsx': 'Generic survey routes fail closed before authorized cutover; verify with Phase3 disposable fixtures and the dedicated Phase3 QA steps, never cut over staging for a screenshot.',
   '(payload)/admin/[[...segments]]/page.tsx': 'Separate Payload admin palette and admin-only baseline in visual-baseline-admin.cjs; not a brand page.',
   '(learner)/courses/dmama-haya/page.tsx': 'Synthetic development fixture requires loopback and an explicit fixture flag; unavailable on approved staging.',
   '(learner)/learn/preview/page.tsx': 'Private preview restricted to a different service by requirePrivatePreview; unavailable on approved staging.',

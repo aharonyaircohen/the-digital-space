@@ -22,7 +22,7 @@ export const offeringFields: Field[] = [
  ]},
  {name:'landing', label: "Landing",type:'group',fields:[
   {name:'enabled', label: "Enabled",type:'checkbox',defaultValue:false}, {name:'published', label: "Published",type:'checkbox',defaultValue:false},
-  {name:'template', label: "Template",type:'select',defaultValue:'generic',options:[{value:'generic',label:"Generic"},{value:'legacyJourney',label:"Legacy journey"}]},
+  {name:'template', label: "Template",type:'select',admin:{hidden:true},defaultValue:'generic',options:[{value:'generic',label:"Generic"},{value:'legacyJourney',label:"Legacy journey"}]},
   {name:'heroTitle', label: "Hero title",type:'text'}, {name:'lead', label: "Lead text",type:'textarea'},
   {name:'sections', label: "Sections",type:'json'}, {name:'faqs', label: "FAQs",type:'json'},
   {name:'hero', label: "Hero image",type:'upload',relationTo:'site-article-media'},

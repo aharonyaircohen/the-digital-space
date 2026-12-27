@@ -29,6 +29,17 @@ test('actual MUI/Next adapters force policy after caller props and retain ARIA, 
     assert.ok(anchors[1].relList.contains('author'))
   }
 })
+test('actual Lexical links/autolinks enforce lesson safety and retain unresolved document text', () => {
+  const anchors = check(fixture.renderRichBody())
+  assert.equal(anchors.length, (fixture.hrefs.length - 2) * 4)
+  assert.equal(anchors.filter(a => a.getAttribute('href') === 'https://youtube.com/watch?v=fixture').length,4)
+  assert.equal(window.document.querySelectorAll('a:not([href])').length,0)
+  assert.equal(anchors.filter(a => a.textContent === 'internal document').length,0)
+  assert.equal(window.document.body.textContent.split('internal document').length - 1,2)
+  assert.equal(anchors.some(a => /^(mailto|tel):/.test(a.getAttribute('href'))),false)
+  assert.ok(window.document.querySelector('strong,b'))
+  assert.match(window.document.body.textContent,/link:https:\/\/youtube.com\/watch/)
+})
 test('manual-ro-vortex actual component headings, inline vendor and video links are secure', () => {
   const anchors = check(fixture.renderManual())
   const manual = JSON.parse(readFileSync('content/manual-ro-vortex.json','utf8')).markdown
@@ -37,10 +48,18 @@ test('manual-ro-vortex actual component headings, inline vendor and video links 
   for (const component of vm.components) assert.ok(anchors.some(a => a.getAttribute('href') === component.href), component.href)
   assert.equal(window.document.querySelectorAll('h3 a').length,vm.components.length)
 })
-test('real menu, section cards, footer and catalog fixture obey the same initial markup policy', () => {
+test('real menu, section cards, footer, catalog and lesson fixture obey the same initial markup policy', () => {
   const anchors = check(fixture.renderFixture())
-  assert.ok(anchors.length > 20)
+  assert.ok(anchors.length > 40)
   assert.ok(window.document.querySelector('.brand-social a[target="_blank"]'))
   assert.ok(window.document.querySelector('.site-actions a[target="_blank"]'))
+})
+test('actual generic course landing secures WhatsApp and classifies dynamic CTA', async () => {
+  for (const href of ['https://outside.example.invalid/checkout', '/inside']) {
+    const anchors = check(await fixture.renderGenericLanding(href))
+    assert.equal(anchors.length,2)
+    assert.equal(anchors[1].getAttribute('href'),'https://wa.me/123456789')
+    assert.equal(anchors[1].target,'_blank')
+  }
 })
 test.after(() => window.happyDOM.abort())

@@ -6,11 +6,18 @@ export const SurveyResponses: CollectionConfig = {
   slug: 'survey-responses', labels: {singular:"Survey response", plural:"Survey responses"},
   admin: {hidden: true},
   access: {create: deny, read: deny, update: deny, delete: deny},
-  indexes: [{fields: ['user', 'course', 'stage'], unique: true}],
+  indexes: [{fields: ['user', 'assignment'], unique: true}],
   fields: [
     {name: 'user', label: "User", type: 'relationship', relationTo: 'users', required: true},
-    {name: 'course', type: 'relationship', relationTo: 'courses', required: true, index: true},
-    {name: 'stage', type: 'select', options: ['before', 'after'], required: true},
+    {name: 'course', label: "Course", type: 'relationship', relationTo: 'courses', index: true},
+    {name: 'stage', label: "Stage", type: 'select', options: [{value:'before',label:"Opening"}, {value:'after',label:"Closing"}, {value:'custom',label:"Custom"}], required: true},
+    {name: 'assignment', label: "Assignment", type: 'relationship', relationTo: 'survey-assignments'},
+    {name: 'revision', label: "Revision", type: 'relationship', relationTo: 'survey-revisions'},
+    {name: 'definitionHash', label: "Definition hash", type: 'text'},
+    {name: 'submittedAt', label: "Submitted at", type: 'date'},
+    {name: 'status', label: "Status", type: 'text'},
+    {name: 'contextSnapshot', label: "Context snapshot", type: 'json'},
+    {name: 'legacyCourseStage', label: "Legacy course stage", type: 'checkbox', required: true, defaultValue: false, admin: {hidden: true}},
     {name: 'questions', label: "Questions", type: 'json', required: true},
     {name: 'answers', label: "Answers", type: 'json'},
     // Server-only provenance: preview answers never freeze or enter baseline reports.
@@ -30,7 +37,7 @@ export const surveyCourseFields: Field[] = [
     admin: {description: 'When enabled, enrolled learners see the closing survey after completing or skipping the opening survey, if enabled. Draft surveys are hidden. Lesson completion does not open it.'}},
   {name: 'surveyRequired', type: 'checkbox', label: 'Required before starting the course', defaultValue: true,
     admin: {description: 'When checked, the whole opening survey cannot be skipped. Required questions are configured independently.'}},
-  // Later cleanup may drop the unused surveyAfterOpensAt column; keep DB values and do not use it in runtime logic.
+  // Retained legacy provenance; runtime intentionally ignores this date.
   {name: 'surveyAfterOpensAt', type: 'date', label: 'Closing survey opens at',
     admin: {hidden: true, readOnly: true, date: {pickerAppearance: 'dayAndTime'}}},
   {name: 'surveyBeforeTitle', type: 'text', label: 'Opening survey title', maxLength: 120},

@@ -377,6 +377,82 @@ No generated image, arbitrary iframe destination or new global theme rule is use
 Browser QA stubs provider responses, verifies iframe URLs/geometry and captures
 390/1280 light/dark RTL screenshots; it does not claim real YouTube playback.
 
+### Lesson pages: compact media, reading and mixed navigation
+
+Learner video and written routes share `LessonBody`, the scoped lesson link policy,
+and `LessonNavigation`. Keep heading → optional media → meaningful written body →
+existing surveys/progress → navigation in intrinsic normal flow. Only media reserves
+16:9 (`width:100%; min-height:0`), including inactive, active and fallback states.
+The first meaningful rich-text block starts exactly `--s-4` (16px) below media;
+there is no stacked top padding/margin. Empty bodies render no article. Trim only
+semantically empty edge paragraphs in presentation. Omit a leading rich-text heading
+only when its normalized rendered text matches the displayed lesson title; preserve
+internal paragraph breaks, subsequent headings, lists, rules, uploads, downloads
+and stored content. Reset first/last block
+margins. Use existing theme roles and reading width; no viewport spacer or clipping.
+
+The full authorized ordered lesson sequence supplies the outline and manual
+adjacency, including written-only lessons. If no video is released, retain the shared
+written outline rather than replacing it with a no-videos alert. Written access
+must not wait below the
+entire desktop sidebar/grid row. The main player column owns body and navigation;
+a longer outline may extend beside it without delaying either. Access/publication,
+survey gates and embedded playback/progress/resume semantics stay with their
+existing owners. Auto-next remains video-specific; manual next/previous crosses
+video/written boundaries without ID arithmetic, looping or hidden neighbors.
+
+Navigation DOM/tab order is `השיעור הבא`, `השיעור הקודם`,
+`חזרה לעמוד הקורס`. At 390px use full-width controls, 12px gaps and 44px minimum
+targets, starting 24px after preceding content. At 1280px use that same order in
+RTL wrapping flex: next physically right, previous left, course-return at inline
+end. Titles describe available neighbors; omit unavailable directions at course
+boundaries, including single-lesson courses. Available controls are real same-origin links with normal modified-click
+behavior. Video links use `/learn/C?lesson=L`; written links `/learn/C/L`;
+return always uses canonical `/learn/C`. A same-path return cancels auto-next,
+closes the mobile drawer and focuses/scrolls the course heading. Committed lesson
+selection, including browser history, focuses the new lesson heading.
+
+Remove portal-owned outbound YouTube watch CTAs and secondary activation captions.
+Authored lesson RichText resources remain clickable, including YouTube and Facebook.
+The lesson URL resolver accepts credential-free HTTPS on any host and internal
+HTTP(S), relative paths, queries and fragments. External HTTP, scheme-relative,
+unsafe protocols, controls, backslashes and unresolved document references remain
+escaped noninteractive text. Apply publicLinkProps at the final anchor boundary:
+external destinations open with noopener noreferrer; internal destinations stay
+in the same tab regardless of the editor newTab flag. Provider
+iframe/API/thumbnail resources remain allowed. Third-party iframe chrome is outside
+the portal-owned anchor guarantee; never cover or intercept its controls.
+
+Standalone external lesson links and autolinks become stacked semantic resource
+lists, including linebreak-separated links following prose in a single paragraph.
+Partition only root paragraphs into valid block siblings; preserve inline links,
+lists, unknown blocks, authored order and stored source. One native anchor fills
+each card. Prefer authored titles; raw-URL-only labels use YouTube/Facebook or the
+parsed hostname. Show the hostname in a separate LTR bdi, never the URL path/query.
+No remote previews, nested controls or invented course copy. No CMS migration is
+needed: the source/seed remains authoritative and unchanged. No existing approved
+localized new-tab announcement was found; adding new Hebrew copy needs approval.
+
+Cards use learner theme roles --night-2, --on-night, --on-night-muted, --line and
+--link-accent. Use --s-3 gaps, --s-4 inset, --s-5 prose separation and --r-md corners;
+keep a quiet single column at 390 and 1280, RTL logical alignment, intrinsic height,
+44px minimum targets, full wrapping and a 3px unclipped --focus-on-shell ring.
+Title/domain contrast is at least 4.5:1. Scoped lesson styles never reach /admin.
+
+`ops/qa/lesson-resources.pw.cjs` and its dedicated Playwright config exercise the
+actual source-generated closing unit and production LessonBody/LearnerTheme in a
+clearly synthetic shell. See `docs/lesson-resources.md` for the one-worker runner,
+screenshots and verification limits.
+
+`ops/qa/lesson-ux.browser.test.cjs` renders the real components with inert local
+provider/routing fixtures at 390/1280 light/dark and 320/768 stress widths. Run via
+`LESSON_UX_REPO=/absolute/reviewed/checkout node /srv/ops/qa/kod-l4-lesson-ux.cjs`.
+Set `LESSON_UX_SHOTS` to a job-owned directory for synthetic screenshots/geometry.
+This proof never authenticates live users or writes staging data. Live staging
+acceptance separately requires its normal preview gate and verified approved test
+learner identity; record actual deployed SHA, lesson mapping, masked screenshots
+and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.
+
 ### Desktop lesson workspace
 
 At >=1024px, the opt-in `PortalFrame variant="lesson-workspace"` constrains
@@ -392,6 +468,17 @@ Below1024px preserve the existing grid (MUI md=900), drawer, controls and copy
 exactly. PR #377's top mobile lessons discovery bar and RTL drawer contract are preserved on <1024px.
 Production-component fixture tests supplement, but do not replace, staging acceptance.
 
+## Course waitlist extension
+
+The opt-in course waitlist consumes the existing shell, Hebrew typography and
+semantic tokens directly. Learner forms use 20px mobile gutters, at most 560px
+content width, 52px controls, visible either-contact guidance, logical RTL layout,
+LTR contact inputs, estimated-price context and generic course-specific request
+confirmation. Errors preserve local values and success focuses its heading.
+The Payload course workflow and native lists retain Payload's own theme; website
+CSS/tokens are never imported into Admin. Domain and activation contracts are in
+`docs/waitlist.md`; this section creates no independent palette or visual owner.
+
 ### Public navigation links
 
 Public anchors use `site/link-policy.ts`: external HTTP(S) URLs open with
@@ -402,8 +489,8 @@ default ports), and the exact configured public origin stay in the current tab.
 Other subdomains, trailing-dot aliases and nondefault canonical ports are external.
 Next injects the validated `siteOrigin()` as `NEXT_PUBLIC_LINK_ORIGIN` at its build
 boundary for identical server/client classification; rebuild when that origin changes.
-This policy does not replace URL validation or HTML sanitation. Article attachment
-URLs are classified after rewrite.
+This policy does not replace URL validation or HTML sanitation. Lesson links pass
+through their dedicated URL validator; article attachment URLs are classified after rewrite.
 Payload Admin and outbound email renderers are excluded.
 
 New dynamic anchors/Next/MUI renderers must apply `publicLinkProps` after caller
@@ -425,6 +512,13 @@ System component primary, inline and backup anchors share this policy. The vorte
 backup destinations and uniqueness metadata from PR #366 remain unchanged. Set
 `QA_SHOTS_DIR` when running browser QA to retain screenshots in the job directory.
 
+
+### Masa interest offering
+
+The dedicated Masa journey uses resolved offering state for hero, details and registration FAQ. Interest is independent of checkout activation. Reuse waitlistCopy CTA/headline/purpose and the resolver's local course destination (including legacy /interest); missing or malformed destinations render no action. Hero reading order is primary, described purpose, secondary details link. Details retains badge, described purpose, primary and subordinate sharing. No price wrapper accompanies interest actions. Preserve open and legacy branches and preview-only Dmama Haya learner access.
+
+Reuse Journey tokens, primary/secondary buttons, badge and registration-note typography in both RTL themes. Interest actions stack with --s-3 gaps, intrinsic desktop widths and full mobile widths; minimum 52px button height and wrapping labels. Notes have unique hero-waitlist-note/details-waitlist-note IDs. No CMS keys, new copy, admin or operational reconciliation changes.
+
 ### Optional PWA installation (tasks#36)
 
 Public and learner roots share `pwa/metadata.ts` and one `InstallProvider`;
@@ -445,8 +539,8 @@ no content storage, no offline course availability**. Activation removes obsolet
 `tds-pwa-` caches only, preserves `tds-pwa-v1` and unrelated storage, then claims
 clients. Bump its version marker for each worker change. Registration bypasses
 the HTTP cache; update checks run on registration and foreground at most once a
-minute without page reloads. Next serves exact no-store worker headers.
-Root scope can control an Admin tab
+minute without page reloads. Exact no-store worker headers survive authenticated
+staging finalization; PWA assets remain gated. Root scope can control an Admin tab
 opened after a public tab, but never intercepts any request. Root scope cannot
 express a negative `/admin` exclusion.
 
@@ -463,8 +557,8 @@ The production proof reuses the owned disposable PostgreSQL/public-social runner
 events (incognito suppresses installation), and requires no engagement bypass.
 The VPS entry `/srv/ops/qa/tds-pwa.cjs` requires both a loopback `PWA_BASE_URL`
 and `PUBLIC_SOCIAL_FIXTURES` from that runner, so authenticated coverage cannot
-silently skip. Staging gate integration and unreleased course landing/lesson
-renderers are excluded from this isolated main port.
+silently skip. The staging browser matrix permits the worker and checks empty
+content caches plus offline denial after gate-session expiry.
 
 ## Systems domain card photo
 
@@ -512,82 +606,26 @@ reduced-motion QA additionally checks containment immediately after focus. At
 within [0,390], with scrollWidth no greater than clientWidth. The top mobile
 lesson navigation and desktop outline remain governed by their existing layout.
 
-### Masa interest offering
 
-The dedicated Masa journey uses resolved offering state for hero, details and registration FAQ. Interest is independent of checkout activation. Reuse waitlistCopy CTA/headline/purpose and the resolver's local course destination (including legacy /interest); missing or malformed destinations render no action. Hero reading order is primary, described purpose, secondary details link. Details retains badge, described purpose, primary and subordinate sharing. No price wrapper accompanies interest actions. Preserve open and legacy branches and preview-only Dmama Haya learner access.
+## Homepage Prod restoration (tasks#58)
 
-Reuse Journey tokens, primary/secondary buttons, badge and registration-note typography in both RTL themes. Interest actions stack with --s-3 gaps, intrinsic desktop widths and full mobile widths; minimum 52px button height and wrapping labels. Notes have unique hero-waitlist-note/details-waitlist-note IDs. No CMS keys, new copy, admin or operational reconciliation changes.
+The homepage uses the full shared layout from `ca4d85f9`: hero, photo domain
+cards, full course cards and full article cards with topic badges. Preserve the
+Prod spacing, photography, orbit, gradients, actions, course schedule/description
+and all existing approved domain/catalog/article copy. The only copy overrides
+are canonical T (hero title), L (hero subtitle), and H2 (catalog heading).
+The hero retains its approved eyebrow and primary/secondary actions. Enabled
+learners retain the existing learning destination. No sentence-box strip or
+compact homepage variants. Other stored editorial sections retain Prod behavior.
 
-### Lesson pages: compact media, reading and mixed navigation
+Shared CSS owns 720px desktop hero minimum height, 747px at 390px mobile,
+89.6px desktop / 60px mobile H1, and 100px desktop / 65px mobile section padding.
+Homepage section headings use balanced wrapping without altering their text.
+No fixed content maximum height: long copy and zoom can expand naturally.
+Payload Admin and About are outside this change.
 
-Learner video and written routes share `LessonBody`, the scoped lesson link policy,
-and `LessonNavigation`. Keep heading → optional media → meaningful written body →
-existing surveys/progress → navigation in intrinsic normal flow. Only media reserves
-16:9 (`width:100%; min-height:0`), including inactive, active and fallback states.
-The first meaningful rich-text block starts exactly `--s-4` (16px) below media;
-there is no stacked top padding/margin. Empty bodies render no article. Trim only
-semantically empty edge paragraphs in presentation, preserving internal paragraph
-breaks, lists, rules, uploads, downloads and stored content. Reset first/last block
-margins. Use existing theme roles and reading width; no viewport spacer or clipping.
-
-The full authorized ordered lesson sequence supplies the outline and manual
-adjacency, including written-only lessons. If no video is released, retain the shared
-written outline rather than replacing it with a no-videos alert. Written access
-must not wait below the
-entire desktop sidebar/grid row. The main player column owns body and navigation;
-a longer outline may extend beside it without delaying either. Access/publication,
-survey gates and embedded playback/progress/resume semantics stay with their
-existing owners. Auto-next remains video-specific; manual next/previous crosses
-video/written boundaries without ID arithmetic, looping or hidden neighbors.
-
-Navigation DOM/tab order is `השיעור הבא`, `השיעור הקודם`,
-`חזרה לעמוד הקורס`. At 390px use full-width controls, 12px gaps and 44px minimum
-targets, starting 24px after preceding content. At 1280px use that same order in
-RTL wrapping flex: next physically right, previous left, course-return at inline
-end. Titles describe enabled neighbors; endpoint controls are native disabled
-buttons. Enabled controls are real same-origin links with normal modified-click
-behavior. Video links use `/learn/C?lesson=L`; written links `/learn/C/L`;
-return always uses canonical `/learn/C`. A same-path return cancels auto-next,
-closes the mobile drawer and focuses/scrolls the course heading. Committed lesson
-selection, including browser history, focuses the new lesson heading.
-
-Remove portal-owned outbound YouTube watch CTAs and secondary activation captions.
-Authored lesson RichText resources remain clickable, including YouTube and Facebook.
-The lesson URL resolver accepts credential-free HTTPS on any host and internal
-HTTP(S), relative paths, queries and fragments. External HTTP, scheme-relative,
-unsafe protocols, controls, backslashes and unresolved document references remain
-escaped noninteractive text. Apply publicLinkProps at the final anchor boundary:
-external destinations open with noopener noreferrer; internal destinations stay
-in the same tab regardless of the editor newTab flag. Provider
-iframe/API/thumbnail resources remain allowed. Third-party iframe chrome is outside
-the portal-owned anchor guarantee; never cover or intercept its controls.
-
-Standalone external lesson links and autolinks become stacked semantic resource
-lists, including linebreak-separated links following prose in a single paragraph.
-Partition only root paragraphs into valid block siblings; preserve inline links,
-lists, unknown blocks, authored order and stored source. One native anchor fills
-each card. Prefer authored titles; raw-URL-only labels use YouTube/Facebook or the
-parsed hostname. Show the hostname in a separate LTR bdi, never the URL path/query.
-No remote previews, nested controls or invented course copy. No CMS migration is
-needed: the source/seed remains authoritative and unchanged. No existing approved
-localized new-tab announcement was found; adding new Hebrew copy needs approval.
-
-Cards use learner theme roles --night-2, --on-night, --on-night-muted, --line and
---link-accent. Use --s-3 gaps, --s-4 inset, --s-5 prose separation and --r-md corners;
-keep a quiet single column at 390 and 1280, RTL logical alignment, intrinsic height,
-44px minimum targets, full wrapping and a 3px unclipped --focus-on-shell ring.
-Title/domain contrast is at least 4.5:1. Scoped lesson styles never reach /admin.
-
-`ops/qa/lesson-resources.pw.cjs` and its dedicated Playwright config exercise the
-actual source-generated closing unit and production LessonBody/LearnerTheme in a
-clearly synthetic shell. See `docs/lesson-resources.md` for the one-worker runner,
-screenshots and verification limits.
-
-`ops/qa/lesson-ux.browser.test.cjs` renders the real components with inert local
-provider/routing fixtures at 390/1280 light/dark and 320/768 stress widths. Run via
-`LESSON_UX_REPO=/absolute/reviewed/checkout node /srv/ops/qa/kod-l4-lesson-ux.cjs`.
-Set `LESSON_UX_SHOTS` to a job-owned directory for synthetic screenshots/geometry.
-This proof never authenticates live users or writes staging data. Live staging
-acceptance separately requires its normal preview gate and verified approved test
-learner identity; record actual deployed SHA, lesson mapping, masked screenshots
-and computed geometry. Synthetic evidence is not a diagnosis of a live huge void.
+Tests compare every preserved public slot with archived, SHA256-verified Prod
+sources. Canonical Markdown remains byte-for-byte unchanged. Browser QA covers
+390/1280 light/dark RTL guest/learner and breakpoint stress; synthetic CMS/auth
+fixtures do not establish deployment or live CMS state. Writer: Codex; independent
+reviewer: none. Independent PM/UX and Security review remain pre-merge gates.

@@ -228,6 +228,11 @@ printf 'KOD_PROBE_OK\\n'; printf 'quota exhausted\\n' >&2; exit 9
 
     def test_cli_permission_failure_before_model_command(self):
         self.base.chmod(0o755)
+        # The launcher allocates scratch before CLI validation. Give the
+        # demoted process its own writable parent even under private TMPDIR.
+        scratch = self.base / 'scratch'
+        scratch.mkdir()
+        scratch.chmod(0o777)
         parent = self.base / 'denied'
         parent.mkdir(mode=0o500)
         def unprivileged():
@@ -236,6 +241,7 @@ printf 'KOD_PROBE_OK\\n'; printf 'quota exhausted\\n' >&2; exit 9
                 os.setuid(65534)
         r = subprocess.run(['sh', str(self.package / 'ocdev-writer'), 'probe', '--profile', 'box',
                             '--artifacts-parent', str(parent)], capture_output=True, text=True,
+                           env=dict(os.environ, TMPDIR=str(scratch)),
                            preexec_fn=unprivileged, timeout=4)
         self.assertEqual(r.returncode, 2)
         self.assertIn('Permission denied', r.stderr)
