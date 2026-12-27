@@ -11,7 +11,7 @@ import {manualDemoPhoto} from '../content/manual-system-media.ts'
 import {approvedPublicCopy} from '../site/approved-public-copy.ts'
 import {homeDigitalSpaceCopy as compactCopy} from '../site/home-digital-space-copy.ts'
 import {homeCopy, aboutCopy} from '../site/home-about-copy.ts'
-import {buildSiteHome, homeContentPath, courseOverviewPath, homeHeroForViewer, canonicalHomeAnchors} from '../site/home.ts'
+import {buildSiteHome, homeContentPath, courseOverviewPath, homeHeroForViewer} from '../site/home.ts'
 import {buildSystemsPage, systemsHeroAction} from '../site/systems.ts'
 import {homeSeed, waterSeed, catalogSeed, catalogMetadataSeed} from '../site/seed.ts'
 import {readCatalogEntries} from '../site/catalog.ts'
@@ -118,15 +118,14 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     './data': {loadSitePage: async () => approvedSitePage(path, page),
       loadCatalogEntries: route => readCatalogEntries({find: async () => ({docs: catalogMetadataSeed.map(catalog => ({catalog: {...catalog, title: catalog.title + (path === '/' ? ' CMS-title-text' : ' CMS–title—text'), formatLabel: 'CMS–format—label', statusLabel: 'CMS–status—label', description: 'Previous description'}}))})}, route === '/' ? 'home' : 'courses'),
       loadLatestArticles: async () => [{title: path === '/' ? 'CMS-article-title' : 'CMS–article—title', body: 'CMS—article–body', href: '/articles/keep–—'}]},
-    './home-canonical-sections': compile('site/home-canonical-sections.tsx', {'./home-canonical.css': {}}),
-    './home': {courseOverviewPath, homeHeroForViewer, canonicalHomeAnchors}, './systems': {systemsHeroAction},
+    './home': {courseOverviewPath, homeHeroForViewer}, './systems': {systemsHeroAction},
     './water-request': {waterRequestLabel}, './home-images': {uniqueHomeImages},
     './link-policy': {publicLinkProps}, './motion': {SiteMotion: () => null},
     './article-title': {ArticleTitle: ({title}) => title}, './article-image': {ArticleImage: () => null},
     './catalog-action': {CatalogAction: ({href, label}) => createElement('a', {href}, label)},
     './home-article-image': {homeArticleEntry: entry => entry},
     'next/navigation': {notFound: () => assert.fail('known published page')},
-    './site.css': {}, './article-image.css': {},
+    './site.css': {}, './home-canonical.css': {}, './article-image.css': {},
   })
   const about = compile('app/(learner)/about/page.tsx', {
     '../../../site/home-about-copy': {aboutCopy}, '../../../site/seo': {},
@@ -159,9 +158,9 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
       assert.ok(doc.body.textContent.includes('CMS-article-title'))
       assert.equal(doc.querySelector('h1').textContent, expected.home.title)
       assert.equal(doc.querySelector('.site-hero-note'), null)
-      assert.deepEqual(paragraphs('.site-hero-copy > p'), [compactCopy.S1])
-      assert.deepEqual(paragraphs('#explore .site-card p'), [compactCopy.S2,compactCopy.S3,compactCopy.S5])
-      assert.deepEqual(paragraphs('#catalog .site-card p'), [])
+      assert.deepEqual(paragraphs('.site-hero-copy > p:not(.site-eyebrow)'), [compactCopy.L])
+      assert.deepEqual(paragraphs('#explore .site-card p'), expected.home.domains)
+      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.home.courses)
       assert.equal(doc.querySelector('#explore .site-actions a'), null)
       assert.equal(doc.querySelectorAll('#catalog .site-actions a[href="/courses"]').length, 1)
     } else if (path === '/water') {

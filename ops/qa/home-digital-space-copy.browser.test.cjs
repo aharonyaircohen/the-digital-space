@@ -13,8 +13,8 @@ test('hydrated real homepage: 390/1280, both themes, guest/learner and breakpoin
   const pages={},baseline={}
   const {Window}=await import('happy-dom')
   for(const viewer of ['guest','learner']){
-    pages[viewer]=await renderer.render({viewer,articleCount:3});pages['long-'+viewer]=await renderer.render({viewer,courseCount:1,articleCount:1,courseTitle:'Existing course title '.repeat(16),articleTitle:'Existing article title '.repeat(16)});pages['baseline-'+viewer]=await prior.render({viewer})
-    const window=new Window();window.document.body.innerHTML=(await prior.render({viewer})).html
+    pages[viewer]=await renderer.render({viewer,articleCount:3});pages['long-'+viewer]=await renderer.render({viewer,courseCount:1,articleCount:1,courseTitle:'Existing course title '.repeat(16),articleTitle:'Existing article title '.repeat(16)});pages['baseline-'+viewer]=await prior.render({viewer,articleCount:3})
+    const window=new Window();window.document.body.innerHTML=(await prior.render({viewer,articleCount:3})).html
     baseline[viewer]=preservedSlots(window.document);await window.happyDOM.abort()
   }
   const client=await browserClient()

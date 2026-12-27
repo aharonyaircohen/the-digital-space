@@ -7,7 +7,7 @@ import {approvedHomePage} from '../site/home.ts'
 import {homeSeed} from '../site/seed.ts'
 import renderHome from './fixtures/systems-card-render.mjs'
 
-test('homepage v2 omits legacy domain photos without changing stored CMS records', () => {
+test('homepage restores approved domain photos without changing stored CMS records', () => {
   for (const image of [null, undefined, 'https://images.unsplash.com/old']) {
     const page = structuredClone(homeSeed)
     Object.assign(page.sections.find(s => s.anchor === 'explore').entries.find(e => e.icon === 'system'),
@@ -16,18 +16,23 @@ test('homepage v2 omits legacy domain photos without changing stored CMS records
     const result = approvedHomePage(page)
     const entries = result.sections.find(s => s.anchor === 'explore').entries
     assert.equal(entries.length, 3)
-    assert.ok(entries.every(entry => !entry.image && !entry.href && !entry.icon))
+    const system = entries.find(entry => entry.icon === 'system')
+    assert.equal(system.image, manualDemoPhoto.src)
+    assert.equal(system.imageAlt, manualDemoPhoto.alt)
+    assert.equal(system.imageCredit, null)
     assert.deepEqual(page, before)
     assert.deepEqual(approvedHomePage(result), result)
   }
 })
 
-test('real homepage renders static values without legacy domain photos or actions', async () => {
+test('real homepage renders full domain photos and actions', async () => {
   const w = new Window()
   try {
     w.document.body.innerHTML = await renderHome()
     assert.equal(w.document.querySelectorAll('#explore .site-card').length, 3)
-    assert.equal(w.document.querySelector('#explore img,#explore a,#explore [data-domain]'), null)
+    assert.equal(w.document.querySelectorAll('#explore img').length, 3)
+    assert.equal(w.document.querySelectorAll('#explore a').length, 3)
+    assert.equal(w.document.querySelector('[data-domain=system] img').getAttribute('src'), manualDemoPhoto.src)
   } finally {w.happyDOM.abort()}
 })
 

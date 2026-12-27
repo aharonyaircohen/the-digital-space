@@ -32,10 +32,10 @@ test('projection is immutable, deterministic and idempotent including incomplete
     const result=approvedHomePage(input)
     assert.deepEqual(input,before);assert.deepEqual(approvedHomePage(result),result)
     assert.deepEqual(result.unknown,before.unknown)
-    assert.equal(new Set(result.sections.map(s=>s.id).filter(Boolean)).size,4)
+    assert.equal(result.sections.length,sections.length)
     for(const section of result.sections)for(const entry of section.entries || [])assert.ok(entry.title,'synthetic entries retain required CMS titles without rendering card headings')
-    for(const anchor of ['space','catalog','latest-articles','explore'])assert.equal(result.sections.filter(s=>s.anchor===anchor).length,1)
-    assert.equal(result.sections.some(s=>s.anchor==='extra'),false)
+    assert.deepEqual(result.sections.map(s=>s.anchor),sections.map(s=>s.anchor))
+    assert.equal(result.sections.some(s=>s.anchor==='extra'),sections.some(s=>s.anchor==='extra'))
   }
 })
 
@@ -46,14 +46,15 @@ test('real route and loader render exact approved leaves; unchanged baseline cov
     const result=await current.render({viewer,notice}),old=await baseline.render({viewer,notice})
     const win=documentFor(result.html), prior=documentFor(old.html)
     try{
-      const evidence=audit.auditHome(win.document,fixture,result.sources)
-      assert.equal(evidence.introduced.length,7)
-      assert.deepEqual(audit.preservedSlots(win.document).filter(s=>['header','footer','preserved-shell'].includes(s[0])),audit.preservedSlots(prior.document).filter(s=>['header','footer','preserved-shell'].includes(s[0])))
+      const evidence=audit.auditHome(win.document,fixture,{...result.sources,preservedSlots:audit.preservedSlots(prior.document),slotReader:audit.preservedSlots})
+      assert.equal(evidence.introduced.length,3)
+      assert.deepEqual(audit.preservedSlots(win.document),audit.preservedSlots(prior.document))
       assert.equal(win.document.querySelector('.site-hero .site-actions a').getAttribute('href'),viewer==='learner'?'/learn':'/courses')
-      assert.equal(win.document.querySelectorAll('.site-hero .site-actions a').length,1)
+      assert.equal(win.document.querySelectorAll('.site-hero .site-actions a').length,2)
       assert.equal(win.document.querySelectorAll('#explore .site-card').length,3)
       assert.equal(win.document.querySelectorAll('#catalog .site-card').length,2)
-      assert.equal(win.document.querySelector('#fixture-editorial,#fixture-updates'),null)
+      assert.ok(win.document.querySelector('#fixture-editorial'))
+      assert.ok(win.document.querySelector('#fixture-updates'))
       const alias=await current.render({viewer,notice,route:'/home'})
       assert.equal(alias.main.replace('name="path" value="/home"','name="path" value="/"'),result.main)
       assert.deepEqual(alias.loaded,result.loaded)
@@ -68,9 +69,12 @@ test('real route and loader render exact approved leaves; unchanged baseline cov
 
 test('audit rejects changed words, hidden slogans and every prohibited public codepoint or phrase',async()=>{
   const current=await renderer.createHomeRenderer(),result=await current.render(),html=result.html
+  const baseline=await renderer.createHomeRenderer({baseline:true}),prior=documentFor((await baseline.render()).html)
+  const sources={...result.sources,preservedSlots:audit.preservedSlots(prior.document),slotReader:audit.preservedSlots}
+  await prior.happyDOM.abort()
   const mutations=[
-    doc=>{doc.querySelector('#explore .home-canonical-sentence p').textContent+=' altered'},
-    doc=>{doc.querySelector('#catalog h3 a').textContent='Unapproved title'},
+    doc=>{doc.querySelector('#explore .site-card p').textContent+=' altered'},
+    doc=>{doc.querySelector('#catalog h3').textContent='Unapproved title'},
     doc=>{doc.querySelector('#latest-articles').setAttribute('aria-label','unapproved hidden text')},
     doc=>{doc.querySelector('#latest-articles').append(doc.createTextNode('unapproved marketing text'))},
     doc=>{doc.querySelector('#explore').setAttribute('aria-label','unapproved hidden slogan')},
@@ -81,23 +85,24 @@ test('audit rejects changed words, hidden slogans and every prohibited public co
     ]),
     doc=>{doc.querySelector('#latest-articles h3').innerHTML='<span>מרחב</span> <span>בטוח</span>'},
   ]
-  for(const mutate of mutations){const win=documentFor(html);try{mutate(win.document);assert.throws(()=>audit.auditHome(win.document,fixture,result.sources))}finally{await win.happyDOM.abort()}}
+  for(const mutate of mutations){const win=documentFor(html);try{mutate(win.document);assert.throws(()=>audit.auditHome(win.document,fixture,sources))}finally{await win.happyDOM.abort()}}
 })
 
- test('home caps follow source order, omit zero sections and preserve full long titles',async()=>{
+ test('full home cards follow source order and preserve empty sections and full long titles',async()=>{
   const current=await renderer.createHomeRenderer()
   for(const count of [0,1,7]){
     const title='Existing article title '.repeat(15)
     const result=await current.render({courseCount:count,articleCount:count,articleTitle:title})
     const win=documentFor(result.html)
     try{
-      assert.equal(win.document.querySelectorAll('#catalog .site-card').length,Math.min(count,2))
-      assert.equal(win.document.querySelectorAll('#latest-articles .site-card').length,Math.min(count,3))
-      assert.equal(!!win.document.querySelector('#catalog'),count>0)
-      assert.deepEqual([...win.document.querySelectorAll('#catalog .site-course-status')].map(e=>e.textContent),result.sources.catalog.slice(0,2).map(e=>e.statusLabel))
-      assert.equal(!!win.document.querySelector('#latest-articles'),count>0)
+      assert.equal(win.document.querySelectorAll('#catalog .site-card').length,count)
+      assert.equal(win.document.querySelectorAll('#latest-articles .site-card').length,count)
+      assert.equal(!!win.document.querySelector('#catalog'),true)
+      assert.deepEqual([...win.document.querySelectorAll('#catalog .site-course-status')].map(e=>e.textContent),result.sources.catalog.map(e=>e.statusLabel))
+      assert.equal(!!win.document.querySelector('#latest-articles'),true)
       for(const heading of win.document.querySelectorAll('#latest-articles h3'))assert.equal(heading.textContent,title)
-      assert.equal(win.document.querySelector('#catalog p,#catalog .site-card .site-button,#latest-articles p'),null)
+      assert.ok(win.document.querySelector('#catalog .site-section-heading p'))
+      if(count){assert.ok(win.document.querySelector('#catalog .site-card .site-button'));assert.ok(win.document.querySelector('#latest-articles p'))}
     }finally{await win.happyDOM.abort()}
   }
 })
