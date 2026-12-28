@@ -11,6 +11,20 @@ const reply = (value: unknown, status = 200) => Response.json(value, {status, he
 const admin = (req: PayloadRequest) => req.user?.collection === 'users' && req.user.role === 'admin'
   && !req.user.disabled && Number.isSafeInteger(req.user.id) && req.user.id > 0
 const noParameters = (req: PayloadRequest) => !new URL(req.url!).search && !req.body
+const noPostParameters = async (req: PayloadRequest) => {
+  if (new URL(req.url!).search) return false
+  if (!req.body) return true
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  try {
+    reader = req.body.getReader()
+    // Probe once; never buffer or drain caller-controlled request bodies.
+    const {done, value} = await reader.read()
+    if (done) return true
+    await reader.cancel()
+    return value?.byteLength === 0
+  } catch { return false }
+  finally { reader?.releaseLock() }
+}
 
 export async function surveyParityVerification(req: PayloadRequest) {
   if (!admin(req)) return reply({error:'Forbidden'}, 403)
@@ -28,7 +42,7 @@ export async function surveyStagingFixture(req: PayloadRequest) {
   if (!surveyFixtureAllowed()) return reply({error:'Forbidden'}, 403)
   const origin = req.payload.config.serverURL
   if (!origin || req.headers.get('origin') !== origin) return reply({error:'Forbidden'}, 403)
-  if (req.method !== 'POST' || !noParameters(req)) return reply({error:'Invalid request'}, 400)
+  if (req.method !== 'POST' || !await noPostParameters(req)) return reply({error:'Invalid request'}, 400)
   try {
     return reply({ok:true, ...await seedSurveyFixture(req.payload.db.pool, req.user!.id)})
   } catch { return reply({error:'Staging fixture unavailable'}, 503) }
@@ -67,7 +81,7 @@ export async function surveyStagingCloseRollback(req: PayloadRequest) {
   if (!admin(req) || !surveyStagingAllowed()) return reply({error:'Forbidden'}, 403)
   const origin = req.payload.config.serverURL
   if (!origin || req.headers.get('origin') !== origin) return reply({error:'Forbidden'}, 403)
-  if (req.method !== 'POST' || !noParameters(req)) return reply({error:'Invalid request'}, 400)
+  if (req.method !== 'POST' || !await noPostParameters(req)) return reply({error:'Invalid request'}, 400)
   try {
     return reply({ok:true, ...await closeStagingSurveyRollback(req.payload.db.pool, req.user!.id)})
   } catch { return reply({error:'Staging rollback closure unavailable'}, 503) }

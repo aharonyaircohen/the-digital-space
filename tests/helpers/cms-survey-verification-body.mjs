@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import {mock, test} from 'node:test'
+import * as fixture from '../../staging/survey-fixture.ts'
+
+const calls = []
+mock.module('../../staging/survey-fixture.ts', {exports:{...fixture,
+  seedSurveyFixture:async (...args) => { calls.push(args); return {courseId:10} },
+}})
+mock.module('../../staging/survey-close-rollback.ts', {exports:{
+  closeStagingSurveyRollback:async (...args) => { calls.push(args); return {changed:true} },
+}})
+const {surveyStagingFixture, surveyStagingCloseRollback} = await import('../../surveys/verification-endpoints.ts')
+const origin = 'https://staging.example.test'
+const pool = {connect(){throw Error('No live database access')}}
+const environment = {APP_ENV:'staging', RENDER:'true', RENDER_SERVICE_ID:'srv-dc3hk5gu01pc73emb7n0',
+  RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com',
+  DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
+  EMAIL_SENDING_ENABLED:'false', CMS_SURVEY_QA_FIXTURE_ENABLED:'true', CMS_SURVEY_QA_LEARNER_ID:'6'}
+function request(body, {query='', contentLength, user, requestOrigin=origin} = {}) {
+  const headers = new Headers({origin:requestOrigin})
+  if (contentLength !== undefined) headers.set('content-length',contentLength)
+  return Object.assign(new Request(origin+'/admin/api/survey-staging-close-rollback'+query,
+    {method:'POST', body, duplex:'half', headers}), {
+    user:user ?? {id:5,collection:'users',role:'admin',disabled:false},
+    payload:{config:{serverURL:origin},db:{pool}},
+  })
+}
+const empty = () => new ReadableStream({start(controller){controller.close()}})
+
+test('parameterless staging POSTs accept empty bodies and reject input before operations', async t => {
+  const saved = {...process.env}
+  Object.assign(process.env,environment)
+  try {
+    for (const handler of [surveyStagingCloseRollback,surveyStagingFixture]) {
+      await t.test(handler.name, async t => {
+        for (const contentLength of [undefined,'0']) {
+          for (const body of [null,empty()]) {
+            await t.test(`accept ${body === null ? 'null' : 'empty stream'}, length ${contentLength}`, async () => {
+              const before = calls.length
+              const req = request(body,{contentLength})
+              assert.equal(req.body,body)
+              const response = await handler(req)
+              assert.equal(response.status,200)
+              assert.equal((await response.json()).ok,true)
+              assert.deepEqual(calls.slice(before),[[pool,5]])
+              if (body) assert.equal(body.locked,false)
+            })
+          }
+        }
+        await t.test('reject one byte and cancel without draining', async () => {
+          let cancelled = false
+          const body = new ReadableStream({start(c){c.enqueue(new Uint8Array([1]))},cancel(){cancelled=true}})
+          const before = calls.length
+          const response = await handler(request(body))
+          assert.equal(response.status,400)
+          assert.deepEqual(await response.json(),{error:'Invalid request'})
+          assert.equal(cancelled,true)
+          assert.equal(body.locked,false)
+          assert.equal(calls.length,before)
+        })
+        await t.test('reject query even with an empty stream', async () => {
+          const before = calls.length
+          const body = empty()
+          const response = await handler(request(body,{query:'?write=true'}))
+          assert.equal(response.status,400)
+          assert.deepEqual(await response.json(),{error:'Invalid request'})
+          assert.equal(body.locked,false)
+          assert.equal(calls.length,before)
+        })
+        await t.test('reject unreadable stream', async () => {
+          const body = new ReadableStream({start(c){c.error(Error('unreadable'))}})
+          const before = calls.length
+          const response = await handler(request(body))
+          assert.equal(response.status,400)
+          assert.deepEqual(await response.json(),{error:'Invalid request'})
+          assert.equal(body.locked,false)
+          assert.equal(calls.length,before)
+        })
+      })
+    }
+  } finally {
+    for (const key of Object.keys(environment)) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+  }
+})
