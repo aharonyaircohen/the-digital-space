@@ -29,6 +29,12 @@ try {
   payload = await getPayload({config: {...loaded, logger}, ...(mode === 'production' ? {disableOnInit: true} : {})})
   phase = 'content-seed'
   await seedSite(payload, 'deploy')
+  if (mode === 'production') {
+    phase = 'chronic-dehydration-seed'
+    const {seedChronicDehydration} = await import('./seed-chronic-dehydration.ts')
+    const counts = await seedChronicDehydration(payload)
+    console.log(`[site-seed] chronic-dehydration courses=${counts.courses} lessons=${counts.lessons} enrollments=${counts.enrollments} enrollment=${counts.enrollment}`)
+  }
   console.log('[site-seed] insert-if-missing complete')
 } catch (error) {
   fail(error)
