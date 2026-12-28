@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
+import {createHash} from 'node:crypto'
 import ts from 'typescript'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
@@ -52,7 +53,7 @@ test('approved copy renders exactly and in order with same-tab article link', ()
 
 test('JourneyBody change is only an optional slot, preserving default source output', () => {
   const current=read('body.tsx')
-  const before=require('node:child_process').execFileSync('git',['show','HEAD:app/(landing)/courses/masa-banishima/body.tsx'],{encoding:'utf8',timeout:10000})
-  assert.equal(current.replace(',offering,silenceLevels}',',offering}').replace(' silenceLevels?: ReactNode;','').replace('        {silenceLevels}\n\n',''),before)
+  const original=current.replace(',offering,silenceLevels}',',offering}').replace(' silenceLevels?: ReactNode;','').replace('        {silenceLevels}\n\n','')
+  assert.equal(createHash('sha256').update(original).digest('hex'),'88eb6a2eafe6cb4af2aca16d15fb7388cd04d8177fd8dbec30f5101e884d7ef6')
   assert.match(current,/<\/section>\s*\{silenceLevels\}\s*<section className="practice"/)
 })
