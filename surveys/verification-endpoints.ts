@@ -1,3 +1,5 @@
+import {closeStagingSurveyRollback} from '../staging/survey-close-rollback.ts'
+import {surveyStagingAllowed} from '../staging/survey-operations.mjs'
 import type {Endpoint, PayloadRequest} from 'payload'
 import {verifyReadOnly} from './parity-readonly.mjs'
 import {seedSurveyFixture, surveyFixtureAllowed} from '../staging/survey-fixture.ts'
@@ -61,7 +63,18 @@ export async function surveyStagingReconcile(req: PayloadRequest) {
   }
 }
 
+export async function surveyStagingCloseRollback(req: PayloadRequest) {
+  if (!admin(req) || !surveyStagingAllowed()) return reply({error:'Forbidden'}, 403)
+  const origin = req.payload.config.serverURL
+  if (!origin || req.headers.get('origin') !== origin) return reply({error:'Forbidden'}, 403)
+  if (req.method !== 'POST' || !noParameters(req)) return reply({error:'Invalid request'}, 400)
+  try {
+    return reply({ok:true, ...await closeStagingSurveyRollback(req.payload.db.pool, req.user!.id)})
+  } catch { return reply({error:'Staging rollback closure unavailable'}, 503) }
+}
+
 export const surveyVerificationEndpoints: Endpoint[] = [
+  {path:'/survey-staging-close-rollback', method:'post', handler:surveyStagingCloseRollback},
   {path:'/survey-parity-verify', method:'get', handler:surveyParityVerification},
   {path:'/survey-staging-fixture', method:'post', handler:surveyStagingFixture},
   {path:'/survey-staging-reconcile', method:'post', handler:surveyStagingReconcile},

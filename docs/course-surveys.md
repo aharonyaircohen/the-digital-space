@@ -22,3 +22,14 @@ The learner form uses the MUI theme: 0–10 rating scales are wrapped pill radio
 
 To load the מסע בנשימה cycle-2 copy (from smoove forms 627083 and 628061, with the course name "מסע בנשימה" in titles, intro and thank-you only), run `npx payload run surveys/seed-masa-cycle2.ts` on a non-production database. The seed never enables the survey and never overwrites a locked question set. Do not run it against production without approval.
 
+
+The explicit admin `POST /admin/api/survey-staging-close-rollback` operation closes
+mirrored rollback only on the identified Staging deployment and database. It
+requires a current active admin, the exact configured server origin, open survey
+writes, independent mode with epoch at least one, and clean parity. The fenced
+transaction records one audit entry with the actor and parity proof; retries do
+not add entries. Nothing invokes this operation automatically. Once closed,
+legacy assignments can reference a new published revision while existing response
+snapshots remain immutable. The course report projects each response from its own
+snapshot onto the current questions by key, questionId, then compatible kind and
+label; newly inserted questions have null historical answers.
