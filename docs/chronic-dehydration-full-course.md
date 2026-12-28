@@ -134,3 +134,42 @@ No English Chronic Dehydration course pages, seed or English video map exist in
 this repository. CMS inventory requires an authenticated staging password-gate
 session and is separately recorded in the task REPORT; repository absence alone
 does not establish CMS absence. No English course is created by this polish.
+
+## Production insert-only deploy seed (tasks#43)
+
+The production branch of `deployment/seed-site.ts` runs
+`seedChronicDehydration` after the existing CMS seed. Staging never invokes this
+new seed. It uses Payload's internal database connection and Local API, with no
+Admin credentials, network imports, new schema, or dependencies. The pinned
+manifest hashes and existing rich-text plan builder validate all ten units
+before any database write. Course metadata comes from the approved `COURSE`
+constant; only the explicitly approved publication state and hidden catalog
+visibility differ. The exact test identity is read from the existing approved
+`docs/testing/test-user.md` account entry and is never logged.
+
+A single database transaction and transaction-scoped advisory lock serialize
+repeat deploy seeds. The course is created published only when its slug is
+absent; missing lessons are created published by course ID and position (the
+lesson collection has no slug field). Existing courses and lessons are skipped
+regardless of their content or lifecycle state. A private request-identity grant
+allows only this exact hidden course to pass the published-course creation
+check inside the transaction. Normal publication checks and lesson validation
+remain active. Failure rolls back the new course, lessons and enrollment
+together, so the new course cannot become visible with only some units saved.
+
+Only the documented test account can receive an enrollment. A missing account
+or existing active enrollment is a no-op. An existing revoked enrollment is
+preserved and reported as `revoked-preserved`: the unique `(course,user)` index
+prevents inserting a second row, and insert-only authorization does not permit
+reactivation. No other user or enrollment is changed. The seed never queries
+or writes `site-catalog-water`, so its public coming-soon card is retained.
+Email and waitlist-conversion flags are untouched.
+
+The additive-seed unit suite exercises exact content, first/repeat/partial
+states, missing accounts, revocations, ordinary publication denial, scoped
+grants, transaction commit/rollback and source tampering. It does not claim a
+live production or staging proof. Before merge, an independent fresh review
+must examine the publication grant and transaction boundary. Rollback before
+release is to close the PR; a later code rollback disables future seed runs
+without deleting or overwriting retained course data. Any change to deployed
+content requires separate owner approval.
