@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import {headers} from 'next/headers'
 import {notFound, redirect} from 'next/navigation'
 import {getPayload} from 'payload'
@@ -11,7 +10,6 @@ import {chronicDehydrationEntry, chronicDehydrationOpenEnabled, chronicDehydrati
 import {chronicDehydrationNotice, chronicDehydrationNoticeTitle} from '../../../../../courses/chronic-dehydration-notice.ts'
 import {chronicDehydrationCopy as copy} from '../../../../../site/chronic-dehydration-draft-copy.ts'
 import {landingAsset} from '../../../../../landing/site.ts'
-import {catalogSeed} from '../../../../../site/seed.ts'
 export const dynamic = 'force-dynamic'
 export const metadata = {robots: {index: false, follow: false}}
 export default async function FreeCourseEntry({searchParams}: {searchParams: Promise<{notice?: string}>}) {
@@ -29,16 +27,17 @@ export default async function FreeCourseEntry({searchParams}: {searchParams: Pro
   const ready = !!googleConfig() && !!course
   const notice = revoked ? authCopy.noAccessTitle : loginNotice((await searchParams).notice)
   return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
-    <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame">
+    <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame free-course-entry">
       <h1>{copy['entry.title']}</h1><p>{copy['entry.body']}</p>
-      <h2>{chronicDehydrationNoticeTitle}</h2>
-      {chronicDehydrationNotice.map(text => <p key={text}>{text}</p>)}
+      <section className="free-course-notice" aria-labelledby="free-course-notice-title">
+        <h2 id="free-course-notice-title">{chronicDehydrationNoticeTitle}</h2>
+        {chronicDehydrationNotice.map(text => <p key={text}>{text}</p>)}
+      </section>
       {notice && <p role="status">{notice}</p>}
       {!ready && <p>{authCopy.googleUnavailable}</p>}
       {ready && !revoked && <form method="post" action={userId ? chronicDehydrationEntry + '/submit'
         : '/auth/google/attempt?next=' + encodeURIComponent(chronicDehydrationEntry)}>
         <button className="button primary" type="submit">{copy['entry.button']}</button>
       </form>}
-      <Link href="/courses">{catalogSeed.title}</Link>
     </section></main></>
 }
