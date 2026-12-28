@@ -112,7 +112,8 @@ from a GET or parity verification. All of these server settings must match:
 
 - `APP_ENV=staging`, `RENDER=true`, service `srv-dc3hk5gu01pc73emb7n0`, hostname
   `course-hub-private-preview.onrender.com`, internal DB host
-  `dpg-dc3hje8u01pc73em9lh0-a`.
+  `dpg-dcnam6lckfvc73db38e0-a`, SQL database
+  `course_hub_private_preview_db_20261225`, port 5432.
 - `EMAIL_SENDING_ENABLED=false`, `CMS_SURVEY_QA_FIXTURE_ENABLED=true`.
 - `CMS_SURVEY_QA_LEARNER_ID` identifies an existing active `testUser` learner
   above ID 4 at `example.test` or `example.invalid`. A `testUser` flag alone
@@ -140,41 +141,27 @@ fingerprints, PostgreSQL rejection of an injected UPDATE in READ ONLY,
 concurrent/idempotent seeds, scoped runtime reads and collision rollback.
 The full HTTP smoke also exercises the registered authenticated parity route.
 
-## Staging reconciliation learner preflight (Issue #2)
+## Staging reconciliation (SURV-2812)
 
-Reconciliation checks the configured fixture learner inside the transaction,
-after the current admin/database checks and before response-table locks,
-backfill, cutover DDL or fixture writes. It reuses the direct seed's exact
-reserved-domain query and keeps its row lock until commit/rollback. An invalid
-learner returns HTTP 503 with the fixed admin-only reason
-`synthetic-learner-required`; other failures keep the generic response. No email,
-user record, SQL or database exception is included.
+Reconciliation is independent of synthetic fixture provisioning. It requires the
+shared staging service/hostname/database identity, `EMAIL_SENDING_ENABLED=false`,
+`CMS_SURVEY_QA_RECONCILE_ENABLED=true`, and the existing signed, fresh,
+deployment-bound operations manifest and maintenance hold. The replacement DB is
+`dpg-dcnam6lckfvc73db38e0-a`, resource name
+`course-hub-private-preview-db-20261225`, SQL database
+`course_hub_private_preview_db_20261225`, internal port 5432. URL connection
+identity overrides are rejected by the shared guard, including direct fixtures.
 
-The observed staging configuration selected an active `testUser` learner with
-an external mailbox. The fixture's domain guard rejected that identity after
-cutover, so the complete transaction rolled back: epoch stayed zero, all three
-legacy responses had no evidence/references (parity 503, unmatched 3), and the
-absent fixture placement returned survey 404. Schema-push and forward-migrated
-disposable proofs both pass with a valid reserved-domain learner; catalog
-validation and synthetic identity guards must remain intact.
+The transaction backfills compatibility placements against existing courses and
+performs the guarded initial cutover. It never invokes the fixture seeder,
+creates courses/lessons, authors survey copy, or changes enrollments. Neither
+`CMS_SURVEY_QA_FIXTURE_ENABLED` nor `CMS_SURVEY_QA_LEARNER_ID` is required. The
+separate opt-in fixture endpoint retains its synthetic learner restrictions;
+do not call it for real-course-only staging work.
 
-For an explicitly authorized staging repair:
-
-1. Keep email sending disabled and acquire the existing exclusive staging
-   operations hold. Inspect the selected learner's active role, `testUser` and
-   reserved domain. Never modify a real account or re-enable a disabled account.
-2. If no eligible identity exists, create a **new** dedicated learner using the
-   established admin user creation flow: reserved `example.test`/`example.invalid`
-   mailbox, `testUser=true`, `disabled=false`, no marketing consent, new private
-   password, ID above 4. Set `CMS_SURVEY_QA_LEARNER_ID` to that ID. Do not copy or
-   change the existing external QA learner's email.
-3. Follow the signed operations collector, live-deploy/commit binding, inventory,
-   maintenance and one-operation workflow already used for staging cutover.
-   Changing a learner ID never bypasses those requirements. Submit only the
-   fresh authorized reconciliation envelope.
-4. Require parity HTTP 200, independent epoch 1, equal response/evidence counts,
-   zero changed/unmatched, and hydrated HTTP 200 on the returned standalone and
-   lesson paths as the dedicated learner. Retain the requested RTL/theme/width
-   screenshots. Disable both fixture/reconcile flags, clear the temporary hold
-   and redeploy; the synthetic fixture remains available. Leave email sending
-   disabled. Production and main are outside this procedure.
+The result contains only parity evidence. After an independently reviewed,
+authorized staging deployment, require authenticated parity HTTP 200, then
+verify an existing real course assignment with an already enrolled learner.
+Retain build SHA and 390px/1280px light/dark RTL screenshots. No live acceptance
+is implied by local tests. Keep email disabled; production and Phase 4 are out
+of scope.

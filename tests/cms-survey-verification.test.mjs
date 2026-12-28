@@ -5,7 +5,7 @@ import {surveyFixtureAllowed, seedSurveyFixture} from '../staging/survey-fixture
 
 const admin = {id:5, collection:'users', role:'admin', disabled:false}
 const allowed = {APP_ENV:'staging', RENDER:'true', RENDER_SERVICE_ID:'srv-dc3hk5gu01pc73emb7n0',
-  RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com', DATABASE_URL:'postgres://fixture:fixture@dpg-dc3hje8u01pc73em9lh0-a/fixture',
+  RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com', DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
   EMAIL_SENDING_ENABLED:'false', CMS_SURVEY_QA_FIXTURE_ENABLED:'true', CMS_SURVEY_QA_LEARNER_ID:'6'}
 function request(user, {query='', method='GET', body, pool, origin} = {}) {
   const req = new Request('https://staging.example.test/admin/api/survey-parity-verify'+query,

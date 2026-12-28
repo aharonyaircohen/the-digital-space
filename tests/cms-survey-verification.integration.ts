@@ -61,7 +61,7 @@ export async function verifySurveyHttpSupport(payload: Payload, adminId: number,
       password:randomBytes(24).toString('base64url'),name:'Fixture',role:'learner',testUser:true,disabled:false}})
   } while(learner.id<=4)
   const env={APP_ENV:'staging',RENDER:'true',RENDER_SERVICE_ID:'srv-dc3hk5gu01pc73emb7n0',
-    RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com',DATABASE_URL:'postgres://fixture:fixture@dpg-dc3hje8u01pc73em9lh0-a/fixture',
+    RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com',DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
     EMAIL_SENDING_ENABLED:'false',CMS_SURVEY_QA_FIXTURE_ENABLED:'true',CMS_SURVEY_QA_LEARNER_ID:String(learner.id)}
   await assert.rejects(seedSurveyFixture(pool,learner.id,env),/Forbidden/)
   const [first,second]=await Promise.all([seedSurveyFixture(pool,adminId,env),seedSurveyFixture(pool,adminId,env)])

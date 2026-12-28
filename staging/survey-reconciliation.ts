@@ -1,20 +1,14 @@
 import type {Pool} from '../database/transaction.ts'
 import {inTransaction} from '../database/transaction.ts'
-import {parsePostgresUrl} from '../deployment/migration-urls.mjs'
 import {backfillInTransaction, cutoverInTransaction, guardCutoverCatalog, parity, surveyFence} from '../surveys/phase2.mjs'
-import {verifyOperationsManifest, requireFreshManifest, deadlineConnection} from './survey-operations.mjs'
-import {seedSurveyFixtureInTransaction, surveyFixtureAllowed, requireSurveyFixtureLearner} from './survey-fixture.ts'
+import {verifyOperationsManifest, requireFreshManifest, deadlineConnection, stagingIdentity, surveyStagingAllowed} from './survey-operations.mjs'
 
 type Environment = Readonly<Record<string, string | undefined>>
-const stagingDatabase = 'course_hub_private_preview_db'
+const stagingDatabase = stagingIdentity.database
 const batchSize = 100
 
 export function surveyReconciliationAllowed(env: Environment = process.env) {
-  if (!surveyFixtureAllowed(env) || env.CMS_SURVEY_QA_RECONCILE_ENABLED !== 'true') return false
-  try {
-    const identity = parsePostgresUrl(env.DATABASE_URL, 'DATABASE_URL')
-    return identity.database === stagingDatabase && identity.port === '5432'
-  } catch { return false }
+  return surveyStagingAllowed(env) && env.CMS_SURVEY_QA_RECONCILE_ENABLED === 'true'
 }
 
 /** Bounded, explicit staging operation. Never promotes migration credentials. */
@@ -33,8 +27,6 @@ export async function reconcileStagingSurveys(pool: Pool, admin: number, env: En
     if (identity?.database !== stagingDatabase) throw new Error('Staging database identity mismatch')
     const active = await db.query("SELECT id FROM users WHERE id=$1 AND role='admin' AND NOT disabled FOR SHARE", [admin])
     if (!active.rowCount) throw new Error('Forbidden')
-    // Reject a misconfigured learner before response locks, backfill or cutover DDL.
-    await requireSurveyFixtureLearner(db, env)
     await db.query('LOCK TABLE public.survey_responses IN ACCESS EXCLUSIVE MODE')
     fresh()
     await guardCutoverCatalog(db)
@@ -54,15 +46,13 @@ export async function reconcileStagingSurveys(pool: Pool, admin: number, env: En
       fresh()
       await cutoverInTransaction(db, {batchSize, authorization:manifest})
     }
-    const fixture = await seedSurveyFixtureInTransaction(db, admin, env)
-    // New synthetic courses also receive the established compatibility placements.
-    await backfillInTransaction(db, {batchSize})
-    if (!(await backfillInTransaction(db, {batchSize})).done) throw new Error('Backfill incomplete')
+    // Backfill only compatibility placements for existing courses. Reconciliation
+    // never authors courses, lessons, survey content or learner enrollments.
     const proof = await parity(db)
     if (proof.changed || proof.unmatched || proof.responses !== proof.evidence || proof.responses !== original.responses) {
       throw new Error('Survey parity failed')
     }
     fresh()
-    return {parity:proof, ...fixture}
+    return {parity:proof}
   })
 }
