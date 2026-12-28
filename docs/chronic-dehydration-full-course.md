@@ -173,3 +173,25 @@ must examine the publication grant and transaction boundary. Rollback before
 release is to close the PR; a later code rollback disables future seed runs
 without deleting or overwriting retained course data. Any change to deployed
 content requires separate owner approval.
+
+### Open-course QA runner (tasks#76)
+
+`ops/qa/chronic-dehydration-open.cjs` is exposed through
+`/srv/ops/qa/chronic-dehydration-open.cjs`. Call `runChronicDehydrationOpenCase`
+with the existing browser, exact Staging origin, absolute `outDir`, deployed
+`expectedSHA`, trusted `attest` callback, `courseID`, `lastLessonID`, and
+`resourceLessonID` (resolve lesson position 7). Pass `stagingGateCookies` as a
+Playwright cookie array obtained by the caller through the authorized Staging
+access flow; never log cookie values. Cookies are installed before navigation.
+
+The runner captures anonymous home/catalog/entry pages in all four viewport/theme
+combinations before signing in once. The same context and synthetic identity then
+capture the first lesson, lesson 7 resources, final lesson, referral viewport, and
+water waitlist in all four combinations. It checks forged confirmation before
+returning to the attributed waitlist URL for its single submission. The operator
+attestation must confirm one learner, only the intended course enrollment, one
+waitlist entry, and no email/job deltas. Same-origin GET image/media requests and
+`_next/image` are allowed; external requests remain blocked. Screenshots blur
+focus and mask email text and filled controls, retaining empty form fields.
+Local screenshots and mock orchestration tests do not attest a deployed journey
+or live Google authentication.
