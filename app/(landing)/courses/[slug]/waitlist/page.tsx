@@ -52,12 +52,12 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   }
   if(search.source&&['course_page','catalog','direct'].includes(search.source))attribution.source=search.source
   return <main id="learner-main" className="waitlist-main" dir="rtl">
-    <article id="waitlist-card" className="waitlist-card">
+    <article id="waitlist-card" className={`waitlist-card${profile ? ' waitlist-card--water' : ''}`}>
       <p className="waitlist-context"><span>{course.title}</span>{course.cohortLabel || course.config.cohort_label ? <><span aria-hidden="true">·</span><span>{course.cohortLabel || course.config.cohort_label}</span></>:null}</p>
-      <h1>{profile ? draft['waitlist.headline'] : course.config.headline}</h1>
-      <p>{profile ? draft['waitlist.description'] : course.config.short_description}</p>
+      <h1>{profile ? <>{draft['waitlist.headline'].split(' - ')[0]}{' '}<span className="waitlist-headline-tail">{'- ' + draft['waitlist.headline'].split(' - ')[1]}</span></> : course.config.headline}</h1>
+      {!profile || course.mode !== 'waitlist' ? <p>{profile ? draft['waitlist.description'] : course.config.short_description}</p> : null}
       {!profile && course.config.estimated_price_label?<p className="waitlist-price"><bdi>{course.config.estimated_price_label}</bdi></p>:null}
-      {course.mode==='waitlist'?<WaitlistForm slug={slug} cohortKey={search.cohort} profile={profile} confirmation={profile ? draft['waitlist.confirmation'] : course.config.confirmation_message} confirmed={!profile && search.sent==='1'} attribution={attribution}/>:<p role="status">{copy.closed}</p>}
+      {course.mode==='waitlist'?<WaitlistForm description={profile ? draft['waitlist.description'] : undefined} slug={slug} cohortKey={search.cohort} profile={profile} confirmation={profile ? draft['waitlist.confirmation'] : course.config.confirmation_message} confirmed={!profile && search.sent==='1'} attribution={attribution}/>:<p role="status">{copy.closed}</p>}
       <a className="waitlist-back" href={backHref} {...publicLinkProps(backHref)}><span aria-hidden="true">→</span>חזרה לדף הקורס</a>
     </article>
   </main>

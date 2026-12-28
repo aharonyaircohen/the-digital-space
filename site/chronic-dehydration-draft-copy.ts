@@ -1,7 +1,7 @@
 // Draft for Staging, pending Aharon approval. Values copied verbatim from tasks#76 copy.json.
 export const chronicDehydrationCopy = {
   "card.title": "התייבשות כרונית",
-  "card.description": "עשרה שיעורים שמכירים את ההתייבשות הכרונית בשגרה, את הצמא השקט ואת ההבדל בין לשתות מים לבין רוויה של הגוף.",
+  "card.description": "עשרה שיעורים על התייבשות כרונית בשגרה, על צמא שקט ועל ההבדל בין לשתות מים לבין רוויה של הגוף.",
   "card.formatLabel": "קורס דיגיטלי",
   "card.statusLabel": "פתוח בחינם",
   "card.buttonLabel": "לכניסה לקורס",

@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import type {waterWaitlistProfile} from '../../../../../waitlist/course-profile'
 import {waitlistCopy as copy} from '../../../../../waitlist/copy'
-export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={},profile}: {profile?: ReturnType<typeof waterWaitlistProfile>;slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
+export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={},profile,description}: {description?:string;profile?: ReturnType<typeof waterWaitlistProfile>;slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
   const [done,setDone]=useState(confirmed),[busy,setBusy]=useState(false),[error,setError]=useState(''),[invalid,setInvalid]=useState(false)
   const heading=useRef<HTMLHeadingElement>(null), name=useRef<HTMLInputElement>(null),email=useRef<HTMLInputElement>(null)
   useEffect(()=>{
@@ -24,8 +24,9 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
       if (invalid) (name.current?.value.trim()?email.current:name.current)?.focus()
     } catch {setError(copy.retry)} finally {setBusy(false)}
   }
-  if (done) return <section role="status" aria-live="polite"><h2 ref={heading} tabIndex={-1}>{confirmation}</h2></section>
-  return <form className="waitlist-form" action={'/courses/'+encodeURIComponent(slug)+'/waitlist/submit'} method="post" onSubmit={send} aria-busy={busy}>
+  const descriptionText = profile && description ? <p>{done ? description.split('. ')[0] + '.' : description}</p> : null
+  if (done) return <>{descriptionText}<section role="status" aria-live="polite"><h2 ref={heading} tabIndex={-1}>{confirmation}</h2></section></>
+  return <>{descriptionText}<form className="waitlist-form" action={'/courses/'+encodeURIComponent(slug)+'/waitlist/submit'} method="post" onSubmit={send} aria-busy={busy}>
     <input type="hidden" name="source" value={attribution.source||'course_page'}/>
     {Object.entries(attribution).filter(([key])=>key!=='source').map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
     {cohortKey?<input type="hidden" name="cohortKey" value={cohortKey}/>:null}
@@ -41,5 +42,5 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
     {!profile && <p>{copy.purpose}</p>}
     {profile ? <div className="waitlist-submit"><button type="submit" disabled={busy}>{profile.cta}</button><bdi>{profile.price}</bdi></div> : <button type="submit" disabled={busy}>{copy.cta}</button>}
     <span role="status" aria-live="polite">{busy?'…':''}</span>
-  </form>
+  </form></>
 }
