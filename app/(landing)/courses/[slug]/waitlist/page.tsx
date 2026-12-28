@@ -1,3 +1,7 @@
+import {publicLinkProps} from '../../../../../site/link-policy'
+import {waterWaitlistProfile} from '../../../../../waitlist/course-profile'
+import {chronicDehydrationCopy as draft} from '../../../../../site/chronic-dehydration-draft-copy'
+import {chronicDehydrationSlug} from '../../../../../courses/chronic-dehydration-policy'
 import type {Metadata} from 'next'
 import {loadPublicOffering} from '../../../../../site/seo-content'
 import {metadataForContent} from '../../../../../site/seo'
@@ -31,6 +35,16 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   const {slug}=await params, search=await searchParams
   const course=await publicCourse((await getPayload({config})).db.pool,slug,search.cohort)
   if (!course) notFound()
+  const profile = waterWaitlistProfile(slug)
+  const payload = await getPayload({config})
+  let backHref = '/courses/' + encodeURIComponent(slug)
+  if (profile) {
+    const target = (await payload.find({collection: 'courses', overrideAccess: true, depth: 0, limit: 1, where: {slug: {equals: chronicDehydrationSlug}}})).docs[0]
+    if (target) {
+      const last = (await payload.find({collection: 'lessons', overrideAccess: true, depth: 0, limit: 1, sort: ['-position', '-id'], where: {course: {equals: target.id}}})).docs[0]
+      if (last) backHref = `/learn/${target.id}/${last.id}`
+    }
+  }
   const attribution:Record<string,string>={}
   for(const [query,key] of Object.entries({utm_source:'utmSource',utm_medium:'utmMedium',utm_campaign:'utmCampaign',utm_term:'utmTerm',utm_content:'utmContent'})) {
     const value=search[query]
@@ -40,11 +54,11 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   return <main id="learner-main" className="waitlist-main" dir="rtl">
     <article id="waitlist-card" className="waitlist-card">
       <p className="waitlist-context"><span>{course.title}</span>{course.cohortLabel || course.config.cohort_label ? <><span aria-hidden="true">·</span><span>{course.cohortLabel || course.config.cohort_label}</span></>:null}</p>
-      <h1>{course.config.headline}</h1>
-      <p>{course.config.short_description}</p>
-      {course.config.estimated_price_label?<p className="waitlist-price"><bdi>{course.config.estimated_price_label}</bdi></p>:null}
-      {course.mode==='waitlist'?<WaitlistForm slug={slug} cohortKey={search.cohort} confirmation={course.config.confirmation_message} confirmed={search.sent==='1'} attribution={attribution}/>:<p role="status">{copy.closed}</p>}
-      <a className="waitlist-back" href={'/courses/'+encodeURIComponent(slug)}><span aria-hidden="true">→</span>חזרה לדף הקורס</a>
+      <h1>{profile ? draft['waitlist.headline'] : course.config.headline}</h1>
+      <p>{profile ? draft['waitlist.description'] : course.config.short_description}</p>
+      {!profile && course.config.estimated_price_label?<p className="waitlist-price"><bdi>{course.config.estimated_price_label}</bdi></p>:null}
+      {course.mode==='waitlist'?<WaitlistForm slug={slug} cohortKey={search.cohort} profile={profile} confirmation={profile ? draft['waitlist.confirmation'] : course.config.confirmation_message} confirmed={!profile && search.sent==='1'} attribution={attribution}/>:<p role="status">{copy.closed}</p>}
+      <a className="waitlist-back" href={backHref} {...publicLinkProps(backHref)}><span aria-hidden="true">→</span>חזרה לדף הקורס</a>
     </article>
   </main>
 }

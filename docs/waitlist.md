@@ -90,3 +90,32 @@ concrete verification and non-destructive rollback sequence.
 
 The develop HTTP route additionally defers Payload/pool initialization until after
 activation and client-identity preflight. No flag is enabled by this merge.
+
+Tasks#76 adds a Staging-only `mayim-marvim` profile. The existing capability
+predicate gates reads and submissions, offering loaders and public route
+inventory. The shared waitlist activation gate still applies. Name and required
+email are the only visible personal inputs; the server rejects phone fields,
+including empty forged fields, before honeypot/contact handling. Direct store
+submissions enforce email/no phone too. Other offerings keep their original form
+and contact rules. Supplied draft price sits beside submit. Query `sent=1` is
+ignored for water: JS confirms a successful POST; non-JS POST renders a private
+no-store confirmation rather than accepting a query-only success claim.
+
+Create the dedicated offering and configuration after deployment through the
+existing authenticated Admin API and waitlist configuration/mode commands. The
+job REPORT.md records the exact idempotent procedure; no content apply tool,
+seed, migration, email setting or production data change is part of this PR.
+The offering has no lessons, catalog display hidden, draft learner state and no
+checkout configuration. Its marketing landing flags enable only the existing
+waitlist availability contract; they do not grant learning access or purchase.
+
+`ops/qa/chronic-dehydration-open.cjs` exports `runChronicDehydrationOpenCase`.
+The trusted operator supplies browser, exact Staging origin, screenshot directory,
+resolved course/last-lesson ids, expected SHA and an `attest` callback. This
+callback verifies saved runtime readiness before each fresh synthetic identity
+and DB/email/job deltas afterward. The runner reuses the existing Google QA
+state-bound code, identity derivation and privacy screenshots, intercepting only
+provider navigation. It blocks other writes and all external requests. It covers
+390/1280 light/dark RTL, both cards, entry, first and last lessons, referral,
+name/email form, forged confirmation, submission and repeat entry. Synthetic
+provider evidence is distinct from live Google verification.

@@ -61,3 +61,10 @@ Focused checks: `node --test tests/chronic-dehydration-free.test.mjs` and
 on an empty migrated owned PostgreSQL 16 database. The DB proof retains its
 fixtures and refuses other database names/hosts. UI runner:
 `ops/qa/chronic-dehydration-free.cjs` (read-only; captures 390/1280 light/dark).
+
+Tasks#76 part 2 projects terminal lesson-title suffixes only on the free learning
+slug and Staging. Shared lesson ordering retains ordinals; persisted titles and
+all lesson bodies/headings remain unchanged. Exact supplied resource URLs receive
+draft display labels through the existing rich-text converter/card preparation,
+with the held academic URL unchanged. A final-lesson referral appears only when
+the dedicated water waitlist passes its existing availability/mode checks.

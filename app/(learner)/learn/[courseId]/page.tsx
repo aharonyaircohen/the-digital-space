@@ -1,3 +1,5 @@
+import {chronicResourceLabels} from '../../../../courses/chronic-dehydration-presentation'
+import {chronicReferralAvailable} from '../../../../courses/chronic-dehydration-referral'
 import {metadataForContent} from '../../../../site/seo'
 import {readPlacements} from '../../../../surveys/runtime'
 import {PlacementSurveys} from '../../_components/placement-surveys'
@@ -114,6 +116,9 @@ async function CourseContent({
           <VideoCourse key={course.id} initialLessonId={initialLessonId ?? resumeVideoId} progress={progress}
             playbackSeconds={playbackSeconds} playback={playback} statuses={statuses}
             courseId={course.id} learnerId={session.user.id} lessons={videoLessons}
+            preserveBodyHeadings={!!chronicResourceLabels(course.slug || '')}
+            resourceLabels={chronicResourceLabels(course.slug || '')}
+            referralLessonId={await chronicReferralAvailable(session.payload.db.pool, course.slug || '') ? lessons.at(-1)?.id : undefined}
             outline={lessonOutline(lessons, true)} />
         </Suspense>
 

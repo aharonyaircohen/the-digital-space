@@ -1,3 +1,5 @@
+import {chronicDehydrationOpenEnabled} from '../../../courses/chronic-dehydration-policy'
+import {chronicLessonTitle} from '../../../courses/chronic-dehydration-presentation'
 import {contentIsVisible, courseContent, type Viewer} from '../../../content/visibility'
 import config from '@payload-config'
 import { headers } from 'next/headers'
@@ -73,6 +75,10 @@ export async function orderedLessons(session: LearnerSession, courseId: number) 
     select: { title: true, position: true, youtubeUrl: true, body: true, publishAt: true, createdAt: true, durationSeconds: true },
     where: { course: { equals: courseId } },
   }))
+  if (chronicDehydrationOpenEnabled()) {
+    const course = await enrolledCourse(session, courseId)
+    for (const lesson of lessons) lesson.title = chronicLessonTitle(lesson.title, course.slug || '')
+  }
   // Earlier test documents may not have a stored value yet.
   return lessons.sort((a, b) => (a.position ?? 100) - (b.position ?? 100) || a.id - b.id)
 }

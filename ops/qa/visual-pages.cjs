@@ -54,6 +54,7 @@ const ROUTE_COVERAGE = {
   '(landing)/courses/[slug]/interest/page.tsx': 'interest',
 }
 const ENVIRONMENT_RESTRICTIONS = {
+  '(landing)/courses/chronic-dehydration-1/enroll/page.tsx': 'Staging-only tasks76 draft; capture using chronic-dehydration-open.cjs with the existing Google QA seam and run-owned identities.',
   '(landing)/courses/[slug]/waitlist/page.tsx': 'Issue-31 synthetic fixtures only; feature and exact reporting-exclusion gates must pass. Capture using the dedicated waitlist QA scenario on an owned disposable database.',
   '(landing)/courses/[slug]/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',
   '(landing)/courses/[slug]/consent/page.tsx': 'Synthetic Phase 4 course only; capture with ops/qa/cms-phase4-checkout.cjs on an owned disposable database.',

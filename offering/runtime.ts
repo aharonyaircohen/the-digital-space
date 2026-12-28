@@ -2,7 +2,9 @@ import {getPayload} from 'payload'
 import config from '@payload-config'
 import {readOffering, approvedPolicy, offeringOptions} from './store'
 import {resolveCourseOffering} from './domain'
+import {waitlistCourseAllowed} from '../waitlist/course-profile'
 export async function publicOffering(slug:string) {
+ if (!waitlistCourseAllowed(slug)) return null
  const payload=await getPayload({config}),course=await readOffering(payload.db.pool,slug)
  if (!course||course.archivedAt||!course.landing.enabled||!course.landing.published) return null
  const offering=resolveCourseOffering(course,new Date(),offeringOptions())

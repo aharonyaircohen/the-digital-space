@@ -281,5 +281,5 @@ async function runGoogleRegistrationCase(options) {
 module.exports = {
   QA_ORIGIN, SERVICE_ID, ENTRIES, PROTECTED_COURSES, PROTECTED_USER,
   requestAllowed, checkQaOrigin, isRunID, newRunID, mockCode, maskEmail, syntheticEmail, couponFor,
-  runGoogleRegistrationCase,
+  runGoogleRegistrationCase, authorizeCapture, screenshot,
 }
