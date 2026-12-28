@@ -1,3 +1,4 @@
+import {assertChronicDehydration76Positions} from './chronic-dehydration-76-positions.ts'
 import type {Payload} from 'payload'
 import {isDeepStrictEqual} from 'node:util'
 import {inTransaction, type Connection, type Pool} from '../database/transaction.ts'
@@ -61,16 +62,16 @@ export async function releaseChronicDehydration76OnPool(pool: Pool) {
     const {rows: courses} = await db.query('SELECT * FROM courses WHERE slug=$1 FOR UPDATE', [chronicDehydrationSlug])
     if (courses.length !== 1) throw new Error('TASKS76_COURSE_MISSING_OR_DUPLICATE')
     const course = courses[0]
-    const {rows: lessons} = await db.query('SELECT * FROM lessons WHERE course_id=$1 ORDER BY position FOR UPDATE', [course.id])
-    if (lessons.length !== 10 || lessons.some((lesson, i) => Number(lesson.position) !== i+1)) throw new Error('TASKS76_LESSON_POSITIONS_INVALID')
+    const {rows: lessons} = await db.query('SELECT * FROM lessons WHERE course_id=$1 ORDER BY position ASC FOR UPDATE', [course.id])
+    assertChronicDehydration76Positions(lessons.map(lesson => Number(lesson.position)))
     // Snapshot full rows, including bodies, video URLs and every protected field.
     // This is the first mutation. A conflict is never overwritten.
     await db.query(`INSERT INTO course_release_backups(release_key,course_snapshot,lesson_snapshots)
       VALUES($1,$2::jsonb,$3::jsonb)`, [releaseKey,JSON.stringify(course),JSON.stringify(lessons)])
     if (course.title === 'קורס 1: התייבשות כרונית') await db.query('UPDATE courses SET title=$2,updated_at=now() WHERE id=$1', [course.id,'התייבשות כרונית'])
     else if (course.title !== 'התייבשות כרונית') throw new Error('TASKS76_COURSE_TITLE_DRIFT')
-    for (const lesson of lessons) {
-      const body = releaseLessonBody(lesson.body, Number(lesson.position))
+    for (const [index, lesson] of lessons.entries()) {
+      const body = releaseLessonBody(lesson.body, index + 1)
       if (!isDeepStrictEqual(body,lesson.body)) await db.query('UPDATE lessons SET body=$3::jsonb,updated_at=now() WHERE course_id=$1 AND position=$2', [course.id,lesson.position,JSON.stringify(body)])
     }
     await db.query("SELECT set_config('waitlist.command','authorized',true)")

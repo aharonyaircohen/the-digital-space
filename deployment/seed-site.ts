@@ -3,12 +3,23 @@ import type {Payload, SanitizedConfig} from 'payload'
 import {deploySeedEnvironment} from './seed-environment.ts'
 import {UnsafeCmsRuntimeError} from '../cms/runtime-role.ts'
 
+const releaseReasons = new Map([
+  ['TASKS76_RELEASE_ENVIRONMENT_UNSAFE', 'unsafe-environment'],
+  ['TASKS76_LESSON_POSITIONS_INVALID', 'lesson-positions-invalid'],
+  ['TASKS76_COURSE_MISSING_OR_DUPLICATE', 'course-missing-or-duplicate'],
+  ['TASKS76_COURSE_TITLE_DRIFT', 'course-title-drift'],
+  ['TASKS76_WAITLIST_DUPLICATE', 'waitlist-duplicate'],
+  ['TASKS76_WAITLIST_DRIFT', 'waitlist-drift'],
+  ['TASKS76_WAITLIST_POLICY_DRIFT', 'waitlist-policy-drift'],
+])
+
 let payload: Payload | undefined
 let phase = 'authorization'
 function fail(error: unknown) {
   // Only application-owned labels cross the logging boundary. Never print an
   // exception message, stack, DB detail, URL, or editor content here.
-  const reason = error instanceof UnsafeCmsRuntimeError ? 'unsafe-runtime' : 'unavailable'
+  const reason = error instanceof UnsafeCmsRuntimeError ? 'unsafe-runtime'
+    : error instanceof Error ? releaseReasons.get(error.message) ?? 'unavailable' : 'unavailable'
   console.error(`[site-seed] failed; deployment halted phase=${phase} reason=${reason}`)
   process.exitCode = 1
 }
