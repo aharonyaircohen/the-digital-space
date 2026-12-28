@@ -1,3 +1,4 @@
+import {isSeedCoursePublication} from '../deployment/seed-course-publication.ts'
 import {legacyRegistrationAccess} from '../waitlist/access'
 import {offeringFields} from '../offering/model'
 import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
@@ -222,7 +223,10 @@ export const Courses: CollectionConfig = {
       if (originalDoc) await lockSurveyEdits(req, originalDoc, data)
       if (!needsPublicationCheck(operation, data, originalDoc)) return data
       const fail = () => new APIError('Save a draft and add at least one published lesson with valid content before publishing.', 400, null, true)
-      if (!originalDoc?.id) throw fail()
+      if (!originalDoc?.id) {
+        if (operation === 'create' && isSeedCoursePublication(req, data)) return data
+        throw fail()
+      }
       const format = data.format ?? originalDoc.format
       for (let page = 1; ; page += 1) {
         const lessons = await req.payload.find({
