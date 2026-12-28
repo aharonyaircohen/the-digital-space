@@ -3,6 +3,7 @@ import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import {releaseLessonBody} from '../deployment/chronic-dehydration-76-body.ts'
 import {chronicDehydrationOpenEnabled} from '../courses/chronic-dehydration-policy.ts'
+import {assertChronicDehydration76Environment} from '../deployment/release-chronic-dehydration-76.ts'
 import {chronicLessonTitle, chronicReferralVisible} from '../courses/chronic-dehydration-presentation.ts'
 import {waitlistCourseAllowed, waterWaitlistProfile} from '../waitlist/course-profile.ts'
 const fixtures = JSON.parse(readFileSync(new URL('./fixtures/chronic-dehydration-76.json', import.meta.url)))
@@ -31,3 +32,26 @@ test('production presentation and water profile open only with both consistent H
   assert.equal(chronicDehydrationOpenEnabled(),false)
   assert.equal(waitlistCourseAllowed('mayim-marvim'),false)
 })
+
+for (const APP_ENV of ['production', 'staging']) {
+  test(`${APP_ENV} rejects HTTPS local and loopback origins in the gate and release assertion`, t => {
+    const keys = ['APP_ENV', 'SERVER_URL', 'NEXT_PUBLIC_SERVER_URL', 'EMAIL_SENDING_ENABLED', 'WAITLIST_CONVERSION_ENABLED']
+    const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+    t.after(() => {for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }})
+    Object.assign(process.env, {APP_ENV, EMAIL_SENDING_ENABLED: 'false', WAITLIST_CONVERSION_ENABLED: 'false'})
+    for (const host of ['localhost', 'sub.localhost', '127.0.0.1', '[::1]', '0.0.0.0', 'localhost.', 'sub.localhost.', '127.2.3.4']) {
+      const origin = 'https://' + host
+      Object.assign(process.env, {SERVER_URL: origin, NEXT_PUBLIC_SERVER_URL: origin})
+      assert.equal(chronicDehydrationOpenEnabled(), false, origin)
+      assert.throws(() => assertChronicDehydration76Environment(), {message: 'TASKS76_RELEASE_ENVIRONMENT_UNSAFE'}, origin)
+    }
+    if (APP_ENV === 'production') {
+      Object.assign(process.env, {SERVER_URL: 'https://gameofcreation.tech', NEXT_PUBLIC_SERVER_URL: 'https://gameofcreation.tech'})
+      assert.equal(chronicDehydrationOpenEnabled(), true)
+      assert.doesNotThrow(() => assertChronicDehydration76Environment())
+    }
+  })
+}

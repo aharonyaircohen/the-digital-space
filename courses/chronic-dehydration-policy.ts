@@ -11,7 +11,9 @@ export function chronicDehydrationOpenEnabled(env: Readonly<Record<string, strin
     return origins.every(raw => {
       const url = new URL(raw)
       const host = url.hostname.replace(/\.$/, '')
-      return url.protocol === 'https:' && !url.username && !url.password && url.href === url.origin + '/'
+      const isLocalHost = host === 'localhost' || host.endsWith('.localhost') || host.startsWith('127.')
+        || host === '0.0.0.0' || host === '::1' || host === '[::1]'
+      return !isLocalHost && url.protocol === 'https:' && !url.username && !url.password && url.href === url.origin + '/'
         && (env.APP_ENV === 'production' || (host !== 'gameofcreation.tech' && !host.endsWith('.gameofcreation.tech') && host !== 'tdspace.onrender.com'))
     }) && new Set(origins.map(raw => new URL(raw).origin)).size === 1
   } catch { return false }
