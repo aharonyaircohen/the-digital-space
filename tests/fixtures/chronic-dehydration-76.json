@@ -1,0 +1,1343 @@
+[
+  {
+    "position": 1,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "פתיח (לפני שיעור 1)",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "פתיח",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 2,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 1: מהי התייבשות כרונית",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 2: איך המושג נולד",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מהי התייבשות כרונית",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "איך המושג נולד",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 3,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 3: צמא שקט",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "בספרה ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "Drink Yourself Healthy",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 2,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ", טינה פיטרס מפרקת כמה מיתוסים נפוצים בנוגע לשתיית מים - ומשלימה את הגישה של ד\"ר באטמן מהכיוון המעשי:",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 1: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"אם אני לא צמא/ה - אין צורך לשתות\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 2: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"כל הנוזלים שווים\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 3: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"שתייה מרובה גורמת לנפיחות\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 4: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"מים הם רק לרוויה - לא לבריאות כללית\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "צמא שקט",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "בספרה ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "Drink Yourself Healthy",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 2,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ", טינה פיטרס מפרקת כמה מיתוסים נפוצים בנוגע לשתיית מים - ומשלימה את הגישה של ד\"ר באטמן מהכיוון המעשי:",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 1: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"אם אני לא צמא/ה - אין צורך לשתות\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 2: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"כל הנוזלים שווים\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 3: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"שתייה מרובה גורמת לנפיחות\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h4",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מיתוס 4: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"מים הם רק לרוויה - לא לבריאות כללית\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 3,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 4,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 4: מה קורה בגוף כשחסרים מים",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "כשיש ירידה קטנה - אפילו של 1% - הגוף עובר למצב פיצוי, וכל המערכת נכנסת למה שמכונה בפיזיולוגיה: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"מצב שימור\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ". (נרחיב בשיעור 6)",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חוסר מים אינו רק סימפטום - הוא טריגר להפעלת מנגנון הישרדות חכם. (נרחיב בשיעור 6)",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מה קורה בגוף כשחסרים מים",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "כשיש ירידה קטנה - אפילו של 1% - הגוף עובר למצב פיצוי, וכל המערכת נכנסת למה שמכונה בפיזיולוגיה: ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "\"מצב שימור\"",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ". (נרחיב בשיעור 6)",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חוסר מים אינו רק סימפטום - הוא טריגר להפעלת מנגנון הישרדות חכם. (נרחיב בשיעור 6)",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 5,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 5: מים בגוף ובתא",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "מים בגוף ובתא",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 6,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 6: התייבשות תוך־תאית ו«בצורת תאית»",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "התייבשות תוך־תאית ו«בצורת תאית»",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 7,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 7: סימנים וקשרים בגוף ובנפש",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h3",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חלק א: גוף",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h3",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חלק ב: נפש ורגש",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "💧 מחקר נוסף, שפורסם בשנת ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "2022",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " ב־",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "International Journal of Exercise Science",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 2,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ",  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " מצא שצריכת מים גבוהה יותר ומצב הידרציה טוב יותר  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " קשורים לסיכון נמוך יותר לעמידות לאינסולין גם בקרב אנשים בריאים.  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "link",
+                "fields": {
+                  "url": "https://digitalcommons.wku.edu/ijes/vol15/iss4/4/",
+                  "newTab": true,
+                  "linkType": "custom"
+                },
+                "format": "",
+                "indent": 0,
+                "version": 2,
+                "children": [
+                  {
+                    "mode": "normal",
+                    "text": "קישור למחקר",
+                    "type": "text",
+                    "style": "",
+                    "detail": 0,
+                    "format": 1,
+                    "version": 1
+                  }
+                ],
+                "direction": "rtl"
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "סימנים וקשרים בגוף ובנפש",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h3",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חלק א: גוף",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "tag": "h3",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "חלק ב: נפש ורגש",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "💧 מחקר נוסף, שהוצג ב-",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "2016",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " בכנס של ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "International Journal of Exercise Science",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 2,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": ",  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " מצא שצריכת מים גבוהה יותר ומצב הידרציה טוב יותר  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " קשורים לסיכון נמוך יותר לעמידות לאינסולין גם בקרב אנשים בריאים.  ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": " ",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              },
+              {
+                "type": "link",
+                "fields": {
+                  "url": "https://digitalcommons.wku.edu/ijesab/vol11/iss4/31/",
+                  "newTab": true,
+                  "linkType": "custom"
+                },
+                "format": "",
+                "indent": 0,
+                "version": 2,
+                "children": [
+                  {
+                    "mode": "normal",
+                    "text": "מחקר: צריכת מים גבוהה יותר קשורה לסיכון נמוך יותר לעמידות לאינסולין",
+                    "type": "text",
+                    "style": "",
+                    "detail": 0,
+                    "format": 1,
+                    "version": 1
+                  }
+                ],
+                "direction": "rtl"
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 8,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "שיעור 8: גוף רווי",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "tag": "h2",
+            "type": "heading",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "גוף רווי",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  },
+  {
+    "position": 9,
+    "before": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "ויהיו עוד",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "להמשך הדרך יש קורס המשך: שיטת רוויה תאית.",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "horizontalrule",
+            "version": 1
+          }
+        ],
+        "direction": "rtl"
+      }
+    },
+    "after": {
+      "root": {
+        "type": "root",
+        "format": "",
+        "indent": 0,
+        "version": 1,
+        "children": [
+          {
+            "type": "paragraph",
+            "format": "",
+            "indent": 0,
+            "version": 1,
+            "children": [
+              {
+                "mode": "normal",
+                "text": "ויהיו עוד",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 0,
+                "version": 1
+              }
+            ],
+            "direction": "rtl"
+          },
+          {
+            "type": "horizontalrule",
+            "version": 1
+          }
+        ],
+        "direction": "rtl"
+      }
+    }
+  }
+]

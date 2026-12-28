@@ -24,7 +24,7 @@ function staging(t) {
   delete process.env.NEXT_PUBLIC_SERVER_URL
 }
 
-test('gate requires explicit staging and a valid nonproduction public origin, without a new flag', () => {
+test('gate requires explicit release environment and consistent HTTPS origins', () => {
   for (const APP_ENV of [undefined, 'local', 'production', 'unknown']) assert.equal(enabled({APP_ENV, SERVER_URL: origin}), false)
   for (const SERVER_URL of [undefined, '', 'not-url', 'http://staging.example.invalid', 'https://gameofcreation.tech', 'https://www.gameofcreation.tech', 'https://gameofcreation.tech:8443', 'https://gameofcreation.tech.', 'https://www.gameofcreation.tech.', 'https://tdspace.onrender.com', 'https://user@staging.example.invalid', origin + '/extra']) assert.equal(enabled({APP_ENV: 'staging', SERVER_URL}), false)
   for (const host of ['gameofcreation.tech.', 'www.gameofcreation.tech.', 'nested.www.gameofcreation.tech.', 'gameofcreation.tech.:8443', 'tdspace.onrender.com']) {
@@ -33,6 +33,9 @@ test('gate requires explicit staging and a valid nonproduction public origin, wi
   assert.equal(enabled({APP_ENV: 'staging', SERVER_URL: origin}), true)
   assert.equal(enabled({APP_ENV: 'staging', NEXT_PUBLIC_SERVER_URL: origin}), true)
   assert.equal(enabled({APP_ENV: 'staging', SERVER_URL: origin, NEXT_PUBLIC_SERVER_URL: 'https://gameofcreation.tech'}), false)
+  const prod = {APP_ENV: 'production', SERVER_URL: 'https://gameofcreation.tech', NEXT_PUBLIC_SERVER_URL: 'https://gameofcreation.tech'}
+  assert.equal(enabled(prod), true)
+  for (const key of ['SERVER_URL', 'NEXT_PUBLIC_SERVER_URL']) for (const value of [undefined, '', 'http://gameofcreation.tech', 'https://other.example.invalid', 'https://gameofcreation.tech/path', 'https://user@gameofcreation.tech']) assert.equal(enabled({...prod,[key]:value}), false)
 })
 
 test('exact free intent only; destination tampering cannot request a free grant', () => {
@@ -117,6 +120,14 @@ test('verified free callback preserves stored intent, bypasses Masa and redirect
   assert.equal(f.intents.length, 1)
 })
 
+test('production verified free OAuth callback completes with both matching HTTPS origins', async t => {
+  staging(t)
+  Object.assign(process.env, {APP_ENV: 'production', NEXT_PUBLIC_SERVER_URL: origin})
+  const f = flow(), attempt = await f.start(), response = await f.callback(attempt)
+  assert.equal(response.headers.get('location'), origin + '/learn/44')
+  assert.deepEqual(f.intents, [entry])
+})
+
 test('cancellation, revoked/denied identity and exchange failure return to entry with no Masa consent', async t => {
   staging(t)
   for (const options of [{cancelled: true}, {refusal: 'revoked'}, {refusal: 'unverified'}, {failExchange: true}]) {
@@ -127,7 +138,7 @@ test('cancellation, revoked/denied identity and exchange failure return to entry
   }
 })
 
-test('production free OAuth intent denied before store access', async t => {
+test('incomplete production origin configuration denies free OAuth before store access', async t => {
   staging(t); process.env.APP_ENV = 'production'
   const f = flow()
   const response = await f.handlers.attempt(new Request(origin + '/auth/google/attempt?next=' + encodeURIComponent(entry), {method: 'POST', headers: {origin}}))
