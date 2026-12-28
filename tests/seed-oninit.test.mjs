@@ -20,6 +20,7 @@ for (const mode of ['staging', 'production']) test(`${mode} seed preserves its i
     './seed-environment.ts': 'export const deploySeedEnvironment=()=> process.env.APP_ENV',
     '../payload.config': 'export default {onInit: async()=>{}}',
     './seed-chronic-dehydration.ts': 'export async function seedChronicDehydration(){console.log("COURSE_SEEDED"); return {courses:1,lessons:10,enrollments:0,enrollment:"missing-user"}}',
+    './release-chronic-dehydration-76.ts': 'export function assertChronicDehydration76Environment(){}; export async function releaseChronicDehydration76(){console.log("COURSE_RELEASED")}',
     '../site/seed': 'export async function seedSite(){console.log("SEEDED")}',
   }
   const urls = Object.fromEntries(Object.entries(modules).map(([name, text]) => [name, 'data:text/javascript,' + encodeURIComponent(text)]))
@@ -48,6 +49,8 @@ for (const mode of ['staging', 'production']) test(`${mode} seed preserves its i
   if (mode === 'production') {
     assert.match(result.stdout, /COURSE_SEEDED/)
     assert.ok(result.stdout.indexOf('COURSE_SEEDED') > result.stdout.indexOf('SEEDED'))
+    assert.match(result.stdout, /COURSE_RELEASED/)
+    assert.ok(result.stdout.indexOf('COURSE_RELEASED') > result.stdout.indexOf('COURSE_SEEDED'))
     assert.ok(result.stdout.indexOf('PAYLOAD_DESTROYED') > result.stdout.indexOf('COURSE_SEEDED'))
   } else assert.doesNotMatch(result.stdout, /COURSE_SEEDED/)
   assert.ok(result.stdout.indexOf('POOL_CLOSED') > result.stdout.indexOf('PAYLOAD_DESTROYED'))

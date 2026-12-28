@@ -197,3 +197,26 @@ test('Payload checkbox defaults do not prevent the exact hidden-course seed gran
       catalog: {display: 'hidden', listed: false}}), true)
   })
 })
+
+
+test('release seed creates only new 1..10 positions, skips enrollments and preserves all existing rows on replay', async () => {
+  const db = database()
+  const result = await seedChronicDehydration(db.payload, {release76:true})
+  assert.equal(result.lessons,10)
+  assert.equal(result.enrollments,0)
+  assert.deepEqual(db.rows.lessons.map(row=>row.position),[1,2,3,4,5,6,7,8,9,10])
+  const before=structuredClone(db.rows), writes=db.writes.length
+  await seedChronicDehydration(db.payload, {release76:true})
+  assert.deepEqual(db.rows,before)
+  assert.equal(db.writes.length,writes)
+})
+
+test('release seed rejects legacy or incomplete positions before any course or lesson writes', async () => {
+  for (const positions of [[5,10,20,30,40,50,60,70,80,100],[1,2,3]]) {
+    const db=database({courses:[course],lessons:positions.map((position,i)=>({id:100+i,course:course.id,position}))})
+    const before=structuredClone(db.rows)
+    await assert.rejects(seedChronicDehydration(db.payload,{release76:true}),/TASKS76_LESSON_POSITIONS_INVALID/)
+    assert.deepEqual(db.rows,before)
+    assert.equal(db.writes.length,0)
+  }
+})

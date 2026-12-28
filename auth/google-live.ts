@@ -38,14 +38,14 @@ export const googleHandlers = buildGoogleHandlers({
       ...sessions,
       // The production resolver is untouched; the seam only refuses unsafe
       // linking before it runs.
-      async signIn(identity, previousHash) {
+      async signIn(identity, previousHash, intent) {
         const refusal = await qaSignInGuard(identity, async email => {
           const {rows} = await payload.db.pool.query(
             'SELECT id, role, disabled, google_subject FROM users WHERE lower(btrim(email))=$1 ORDER BY id LIMIT 2', [email])
           return rows
         })
         if (refusal) return refusal
-        return sessions.signIn(identity, previousHash)
+        return sessions.signIn(identity, previousHash, intent)
       },
     }
   },

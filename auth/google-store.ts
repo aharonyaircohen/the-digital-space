@@ -8,6 +8,9 @@ import { isRegistrationOpen } from '../landing/site.ts'
 import { createEnrollStudent } from '../students/enroll.ts'
 import { studentRepository } from '../students/postgres.ts'
 
+import {chronicDehydrationEntry, chronicDehydrationOpenEnabled} from '../courses/chronic-dehydration-policy.ts'
+import {enrollFreeCourse} from '../courses/free-enrollment-postgres.ts'
+
 const generation = 'google-oauth-v1'
 const sessionIdle = 30 * 60
 
@@ -26,7 +29,7 @@ export function store(payload: Payload) {
         AND session_generation=$3 AND expires_at>now() RETURNING return_path, prior_session_hash`, [hash(browser), hash(state), generation])
       return rows[0] ? {next: rows[0].return_path, previousHash: rows[0].prior_session_hash} : null
     },
-    async signIn(identity: Identity, previousHash: string | null): Promise<{reason: string} | {id: number; session: string}> {
+    async signIn(identity: Identity, previousHash: string | null, intent?: string): Promise<{reason: string} | {id: number; session: string; courseId?: number}> {
       const connection = await pool.connect()
       try {
         await connection.query('BEGIN')
@@ -54,10 +57,15 @@ export function store(payload: Payload) {
           async bind(id, sub) {
             await connection.query('UPDATE users SET google_subject=$1, google_bound_at=now(), updated_at=now() WHERE id=$2', [sub, id])
           },
-        }, isRegistrationOpen())
+        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()))
         if ('reason' in result) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}
+        }
+        const free = intent === chronicDehydrationEntry ? await enrollFreeCourse(connection, result.id) : null
+        if (free && 'reason' in free) {
+          await connection.query('ROLLBACK')
+          return {reason: free.reason!}
         }
         const session = opaque()
         await connection.query('DELETE FROM google_learner_sessions WHERE expires_at<=now() OR idle_until<=now() OR session_hash=$1', [previousHash])
@@ -65,7 +73,7 @@ export function store(payload: Payload) {
           VALUES($1,$2,now()+$3 * interval '1 second',now()+$4 * interval '1 second',$5)`,
         [hash(session), result.id, sessionLifetime, sessionIdle, generation])
         await connection.query('COMMIT')
-        return {id: result.id, session}
+        return {id: result.id, session, ...(free && 'courseId' in free ? {courseId: free.courseId} : {})}
       } catch (error) {
         await connection.query('ROLLBACK').catch(() => {})
         throw error
@@ -89,14 +97,17 @@ export function store(payload: Payload) {
     async revoke(session: string | null) {
       if (isOpaque(session)) await pool.query('DELETE FROM google_learner_sessions WHERE session_hash=$1', [hash(session)])
     },
-    async userID(session: string): Promise<number | null> {
+    async userID(session: string, touch = true): Promise<number | null> {
       if (!isOpaque(session)) return null
-      const {rows} = await pool.query(`UPDATE google_learner_sessions AS session
-        SET idle_until=LEAST(session.expires_at, now()+$3 * interval '1 second')
-        FROM users AS learner WHERE learner.id=session.user_id AND session.session_hash=$1
+      // Entry GET can inspect the live Google session without extending it.
+      const lookup = touch ? `UPDATE google_learner_sessions AS session
+        SET idle_until=LEAST(session.expires_at, now()+$3 * interval '1 second') FROM users AS learner`
+        : 'SELECT session.user_id FROM google_learner_sessions AS session, users AS learner'
+      const {rows} = await pool.query(`${lookup}
+        WHERE learner.id=session.user_id AND session.session_hash=$1
           AND session.session_generation=$2 AND session.expires_at>now() AND session.idle_until>now()
           AND learner.role='learner' AND NOT learner.disabled AND learner.google_subject IS NOT NULL
-        RETURNING session.user_id`, [hash(session), generation, sessionIdle])
+        ${touch ? 'RETURNING session.user_id' : ''}`, touch ? [hash(session), generation, sessionIdle] : [hash(session), generation])
       return rows[0]?.user_id ?? null
     },
   }

@@ -14,19 +14,30 @@ function approvedTestEmail() {
 
 // All content is validated before the first database write. Every operation
 // below is a scoped read or create; existing records are never repaired.
-export async function insertChronicDehydration(payload: Payload, req: PayloadRequest) {
+export async function insertChronicDehydration(payload: Payload, req: PayloadRequest, options: {release76?: boolean} = {}) {
   if (!await req.transactionID) throw new Error('Course seed requires a transaction')
   const plan = loadChronicDehydrationPlan()
   const email = approvedTestEmail()
   const result = {courses: 0, lessons: 0, enrollments: 0, enrollment: 'missing-user'}
   let course = (await payload.find({collection: 'courses', req, overrideAccess: true, depth: 0, limit: 1,
     where: {slug: {equals: plan.course.slug}}})).docs[0]
+  if (course && options.release76) {
+    // Existing production rows must be snapshotted before any content mutation.
+    // Never let the legacy seed add its different position layout to this course.
+    const existing = await payload.find({collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 11,
+      sort: 'position', where: {course: {equals: course.id}}})
+    const positions = existing.docs.map(lesson => Number(lesson.position)).sort((a,b) => a-b)
+    if (existing.totalDocs !== 10 || positions.some((position,i) => position !== i+1)) throw new Error('TASKS76_LESSON_POSITIONS_INVALID')
+    return {...result, enrollment: 'release-preserved'}
+  }
   if (!course) {
     course = await withSeedCoursePublication(req, () => payload.create({collection: 'courses', req,
       overrideAccess: true, data: chronicDehydrationCourseData}))
     result.courses++
   }
-  for (const unit of plan.units) {
+  for (const [index, original] of plan.units.entries()) {
+    // New rows use the release brief's positions; persisted positions never change.
+    const unit = options.release76 ? {...original, position: index+1} : original
     // Lessons have no slug field: position within this course is their identity.
     const existing = await payload.find({collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 1,
       where: {and: [{course: {equals: course.id}}, {position: {equals: unit.position}}]}})
@@ -38,6 +49,7 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
       result.lessons++
     }
   }
+  if (options.release76) return {...result, enrollment: 'release-no-enrollment'}
   const user = (await payload.find({collection: 'users', req, overrideAccess: true, depth: 0, limit: 1,
     where: {email: {equals: email}}})).docs[0]
   if (user) {
@@ -57,7 +69,7 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
   return result
 }
 
-export async function seedChronicDehydration(payload: Payload) {
+export async function seedChronicDehydration(payload: Payload, options: {release76?: boolean} = {}) {
   const transactionID = await payload.db.beginTransaction()
   if (transactionID === null) throw new Error('Course seed requires a transaction')
   try {
@@ -66,7 +78,7 @@ export async function seedChronicDehydration(payload: Payload) {
     // creates share a transaction; readers cannot observe an incomplete course.
     const adapter = payload.db as unknown as import('@payloadcms/db-postgres').PostgresAdapter
     await adapter.sessions[transactionID].db.execute(sql`SELECT pg_advisory_xact_lock(734843, 43)`)
-    const result = await insertChronicDehydration(payload, req)
+    const result = await insertChronicDehydration(payload, req, options)
     await payload.db.commitTransaction(transactionID)
     return result
   } catch (error) {

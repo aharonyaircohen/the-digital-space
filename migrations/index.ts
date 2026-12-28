@@ -1,3 +1,4 @@
+import * as chronicReleaseBackup from './20261228_160000_chronic_dehydration_release_backup.ts'
 import * as waitlistConversion from './20261222_160000_waitlist_conversion'
 import * as adminReconciliation from './20261222_120000_admin_reconciliation'
 import * as courseWaitlist from './20261221_150000_course_waitlist'
@@ -220,4 +221,5 @@ export const migrations = [
   {up:courseWaitlist.up,down:courseWaitlist.down,name:'20261221_150000_course_waitlist'},
   {up:adminReconciliation.up,down:adminReconciliation.down,name:'20261222_120000_admin_reconciliation'},
   {up:waitlistConversion.up,down:waitlistConversion.down,name:'20261222_160000_waitlist_conversion'},
+  {up:chronicReleaseBackup.up,down:chronicReleaseBackup.down,name:'20261228_160000_chronic_dehydration_release_backup'},
 ];

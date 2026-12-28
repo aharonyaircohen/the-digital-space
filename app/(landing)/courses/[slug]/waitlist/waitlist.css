@@ -16,3 +16,19 @@
 
 html:has(.waitlist-main) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.waitlist-main) { scroll-behavior: auto; } }
+
+.waitlist-submit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+
+.waitlist-submit button { width: auto; flex: 1 1 220px; }
+
+.waitlist-submit bdi { font-weight: 700; white-space: nowrap; }
+@media (max-width: 600px) {
+  .waitlist-submit { flex-direction: column-reverse; align-items: stretch; gap: var(--s-2); }
+  .waitlist-submit button { flex: auto; width: 100%; }
+  .waitlist-submit bdi { text-align: center; }
+}
+
+/* Water profile keeps the approved title and confirmation quiet on narrow cards. */
+.waitlist-card--water h1 { font-size: clamp(1.25rem, 5vw, 1.75rem); text-wrap: initial; }
+.waitlist-card--water .waitlist-headline-tail { white-space: nowrap; overflow-wrap: normal; }
+.waitlist-card--water h2 { font-size: 1.125rem; line-height: 1.75; font-weight: 400; }
