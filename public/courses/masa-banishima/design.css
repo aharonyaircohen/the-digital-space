@@ -337,3 +337,16 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
 #learner-main .waitlist-actions>.button,#learner-main a.waitlist-action[href]{min-height:52px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .status>.waitlist-action{margin-block-end:var(--s-3)}
 @media(max-width:620px){.waitlist-actions{align-items:stretch}.waitlist-actions>.button,.status>.waitlist-action{width:100%}}
+
+/* Optional staging-only silence levels; all rules are section-scoped. */
+.silence-levels{padding-block:clamp(3rem,6vw,5rem);background:var(--night);color:var(--pale);border-block-start:1px solid var(--line)}
+.silence-levels h2{max-width:24ch;font-size:var(--fs-feature);line-height:1.12}
+.silence-levels .silence-levels-intro{max-width:52ch;margin-block:var(--s-5);font-size:var(--fs-lead);color:var(--soft)}
+.silence-levels ol{padding-inline-start:1.5rem;display:grid;gap:var(--s-4)}
+.silence-levels li{padding-block:var(--s-4);padding-inline-start:var(--s-2);border-block-start:1px solid var(--line);min-width:0;font-size:var(--fs-body)}
+.silence-levels li::marker{color:var(--gold);font-weight:700}
+.silence-levels li strong{color:var(--pale)}
+.silence-levels li p{margin-block-start:var(--s-2);color:var(--soft);max-width:48ch}
+.silence-levels a{display:inline-flex;align-items:center;min-height:44px;max-width:100%;margin-block-start:var(--s-5);padding-block:var(--s-2);color:var(--gold);text-decoration:underline;text-underline-offset:.2em}
+.silence-levels a:hover{color:var(--pale)}
+@media(min-width:760px){.silence-levels ol{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s-8)}}

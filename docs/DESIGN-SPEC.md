@@ -629,3 +629,13 @@ sources. Canonical Markdown remains byte-for-byte unchanged. Browser QA covers
 390/1280 light/dark RTL guest/learner and breakpoint stress; synthetic CMS/auth
 fixtures do not establish deployment or live CMS state. Writer: Codex; independent
 reviewer: none. Independent PM/UX and Security review remain pre-merge gates.
+
+## Optional silence levels (tasks#85)
+
+`SilenceLevels` follows the landing heading, night/pale/gold, spacing and RTL
+contracts. Its four ordered items use the approved copy module verbatim, and its
+same-tab article link has a 44px minimum target. All new CSS is scoped to
+`.silence-levels`. JourneyBody only exposes an optional slot after journey; the
+page supplies it at render time exclusively for the identified private-preview
+Render Staging service. Unknown configuration fails closed. Verify with
+`tests/silence-levels.test.mjs` and `ops/qa/masa-silence-levels.cjs`.

@@ -22,6 +22,8 @@ export const metadata: Metadata = {
 import {notFound} from 'next/navigation'
 import {CourseOverview} from '../../../../site/renderer'
 import {JourneyBody} from './body'
+import {SilenceLevels} from './_components/SilenceLevels'
+import {silenceLevelsEnabled} from './_components/silence-levels-gate'
 import {legacyCheckoutIsActive,legacyOffering} from '../../../../landing/lifecycle'
 import {loadSiteJourney} from '../../../../site/data'
 import {journeyCopy} from '../../../../site/journey'
@@ -31,5 +33,5 @@ export default async function MasaBanishimaLanding() {
   if (!journey) notFound()
   const offering=await legacyOffering()
   const copy=journeyCopy(journey.copy)
-  return <JourneyBody offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={<CourseOverview/>} />
+  return <JourneyBody silenceLevels={silenceLevelsEnabled() ? <SilenceLevels/> : undefined} offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={<CourseOverview/>} />
 }
