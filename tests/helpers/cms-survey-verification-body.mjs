@@ -16,11 +16,11 @@ const environment = {APP_ENV:'staging', RENDER:'true', RENDER_SERVICE_ID:'srv-dc
   RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com',
   DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
   EMAIL_SENDING_ENABLED:'false', CMS_SURVEY_QA_FIXTURE_ENABLED:'true', CMS_SURVEY_QA_LEARNER_ID:'6'}
-function request(body, {query='', contentLength, user, requestOrigin=origin} = {}) {
+function request(body, {query='', contentLength, user, requestOrigin=origin, signal} = {}) {
   const headers = new Headers({origin:requestOrigin})
   if (contentLength !== undefined) headers.set('content-length',contentLength)
   return Object.assign(new Request(origin+'/admin/api/survey-staging-close-rollback'+query,
-    {method:'POST', body, duplex:'half', headers}), {
+    {method:'POST', body, duplex:'half', headers, signal}), {
     user:user ?? {id:5,collection:'users',role:'admin',disabled:false},
     payload:{config:{serverURL:origin},db:{pool}},
   })
@@ -72,6 +72,50 @@ test('parameterless staging POSTs accept empty bodies and reject input before op
           assert.equal(body.locked,false)
           assert.equal(calls.length,before)
         })
+        for (const scenario of ['empty chunk cap', 'stalled read', 'already aborted', 'mid-read abort', 'stalled cancel', 'rejecting cancel', 'eight empty chunks']) {
+          await t.test(scenario, {timeout:3000}, async () => {
+            const abort = new AbortController()
+            let pulls = 0
+            let cancelled = false
+            let abortTimer
+            const body = new ReadableStream({
+              start(c) {
+                if (scenario.includes('cancel')) c.enqueue(new Uint8Array([1]))
+                if (scenario === 'eight empty chunks') {
+                  for (let i = 0; i < 8; i++) c.enqueue(new Uint8Array(0))
+                  c.close()
+                }
+              },
+              pull(c) {
+                pulls++
+                if (scenario === 'empty chunk cap') c.enqueue(new Uint8Array(0))
+                if (scenario === 'mid-read abort') abortTimer = setTimeout(() => abort.abort(), 20)
+              },
+              cancel() {
+                cancelled = true
+                if (scenario === 'rejecting cancel') return Promise.reject(Error('cancel failed'))
+                return new Promise(() => {})
+              },
+            })
+            if (scenario === 'already aborted') abort.abort()
+            const before = calls.length
+            const started = performance.now()
+            try {
+              const response = await handler(request(body,{signal:abort.signal}))
+              const accepted = scenario === 'eight empty chunks'
+              assert.equal(response.status,accepted ? 200 : 400)
+              assert.deepEqual(await response.json(),accepted
+                ? {ok:true,...(handler === surveyStagingFixture ? {courseId:10} : {changed:true})}
+                : {error:'Invalid request'})
+              assert.equal(calls.length,before + Number(accepted))
+              assert.equal(body.locked,false)
+              assert.ok(performance.now()-started < (scenario === 'stalled read' ? 2000 : 500), 'response must be bounded')
+              if (scenario === 'stalled read') assert.ok(performance.now()-started >= 900)
+              if (!accepted && scenario !== 'already aborted') assert.equal(cancelled,true)
+              if (scenario === 'empty chunk cap') assert.ok(pulls <= 10,'empty chunk work must be capped')
+            } finally { clearTimeout(abortTimer) }
+          })
+        }
         await t.test('reject query even with an empty stream', async () => {
           const before = calls.length
           const body = empty()

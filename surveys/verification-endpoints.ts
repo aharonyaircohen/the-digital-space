@@ -12,22 +12,39 @@ const admin = (req: PayloadRequest) => req.user?.collection === 'users' && req.u
   && !req.user.disabled && Number.isSafeInteger(req.user.id) && req.user.id > 0
 const noParameters = (req: PayloadRequest) => !new URL(req.url!).search && !req.body
 const noPostParameters = async (req: PayloadRequest) => {
-  if (new URL(req.url!).search) return false
+  if (new URL(req.url!).search || req.signal?.aborted) return false
   if (!req.body) return true
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  let complete = false
+  let stop!: () => void
+  const interrupted = new Promise<null>(resolve => {
+    stop = () => { stopped = true; resolve(null) }
+  })
   try {
     reader = req.body.getReader()
-    // Skip empty chunks, but stop at the first byte without buffering the body.
-    for (;;) {
-      const {done, value} = await reader.read()
-      if (done) return true
-      if (value.byteLength) {
-        await reader.cancel()
-        return false
-      }
+    req.signal?.addEventListener('abort', stop, {once:true})
+    deadline = setTimeout(stop, 1000)
+    if (req.signal?.aborted) stop()
+    // Bound both stream work and total wait; a closed stream alone proves emptiness.
+    let emptyChunks = 0
+    while (!stopped) {
+      const result = await Promise.race([reader.read(), interrupted])
+      if (!result || stopped || req.signal?.aborted) return false
+      if (result.done) { complete = true; return true }
+      if (result.value.byteLength || ++emptyChunks > 8) return false
     }
+    return false
   } catch { return false }
-  finally { reader?.releaseLock() }
+  finally {
+    clearTimeout(deadline)
+    req.signal?.removeEventListener('abort', stop)
+    try {
+      // Cancellation is best effort: an uncooperative source must not delay rejection.
+      if (reader && !complete) void reader.cancel().catch(() => {})
+    } finally { reader?.releaseLock() }
+  }
 }
 
 export async function surveyParityVerification(req: PayloadRequest) {
