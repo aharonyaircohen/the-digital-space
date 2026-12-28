@@ -1,7 +1,22 @@
 import {compactVerify, importSPKI} from 'jose'
 import {createPublicKey} from 'node:crypto'
+import {parsePostgresUrl} from '../deployment/migration-urls.mjs'
 
-export const stagingIdentity = Object.freeze({service:'srv-dc3hk5gu01pc73emb7n0', hostname:'course-hub-private-preview.onrender.com', databaseId:'dpg-dc3hje8u01pc73em9lh0-a', databaseHost:'dpg-dc3hje8u01pc73em9lh0-a', database:'course_hub_private_preview_db', port:5432})
+export const stagingIdentity = Object.freeze({service:'srv-dc3hk5gu01pc73emb7n0', hostname:'course-hub-private-preview.onrender.com', databaseId:'dpg-dcnam6lckfvc73db38e0-a', databaseHost:'dpg-dcnam6lckfvc73db38e0-a', database:'course_hub_private_preview_db_20261225', port:5432})
+/** Shared fail-closed deployment boundary; operation flags remain caller-owned.
+ * @param {Readonly<Record<string, string | undefined>>} env
+ */
+export function surveyStagingAllowed(env = process.env) {
+  try {
+    const db = parsePostgresUrl(env.DATABASE_URL, 'DATABASE_URL')
+    return env.APP_ENV === 'staging' && env.RENDER === 'true'
+      && env.RENDER_SERVICE_ID === stagingIdentity.service
+      && env.RENDER_EXTERNAL_HOSTNAME === stagingIdentity.hostname
+      && env.EMAIL_SENDING_ENABLED === 'false'
+      && db.hostname === stagingIdentity.databaseHost && db.database === stagingIdentity.database
+      && db.port === String(stagingIdentity.port)
+  } catch { return false }
+}
 export const manifestFields = ['version','purpose','environment',...Object.keys(stagingIdentity),'deploy','commit','expectedEpoch','operationId','holdId','operatorRecord','evidenceHash','observedStart','observedEnd','issuedAt','expiresAt']
 export function requireFreshManifest(m, now = Date.now()) {
   if (![m.observedStart,m.observedEnd,m.issuedAt,m.expiresAt].every(Number.isSafeInteger)

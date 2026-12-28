@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {generateKeyPair, exportSPKI, CompactSign} from 'jose'
-import {surveyReconciliationAllowed} from '../staging/survey-reconciliation.ts'
+import {reconcileStagingSurveys, surveyReconciliationAllowed} from '../staging/survey-reconciliation.ts'
 import {surveyStagingReconcile} from '../surveys/verification-endpoints.ts'
 import {verifyOperationsManifest, stagingIdentity, requireFreshManifest, surveyMaintenanceHeld} from '../staging/survey-operations.mjs'
 import {collectPages,checkProviderEvidence,readProviderJson,collectProviderEvidence} from '../staging/collect-survey-operations.mjs'
@@ -79,7 +79,7 @@ test('collector rejects transition deployments, extra instances, external access
 
 test('database URL overrides, exact staging flags and external hosts refuse',()=>{
  assert.equal(surveyReconciliationAllowed(allowed),true)
- for(const field of ['APP_ENV','RENDER','RENDER_SERVICE_ID','RENDER_EXTERNAL_HOSTNAME','EMAIL_SENDING_ENABLED','CMS_SURVEY_QA_FIXTURE_ENABLED','CMS_SURVEY_QA_RECONCILE_ENABLED','CMS_SURVEY_QA_LEARNER_ID'])assert.equal(surveyReconciliationAllowed({...allowed,[field]:undefined}),false,field)
+ for(const field of ['APP_ENV','RENDER','RENDER_SERVICE_ID','RENDER_EXTERNAL_HOSTNAME','EMAIL_SENDING_ENABLED','CMS_SURVEY_QA_RECONCILE_ENABLED'])assert.equal(surveyReconciliationAllowed({...allowed,[field]:undefined}),false,field)
  for(const url of [allowed.DATABASE_URL+'?host=external.invalid',allowed.DATABASE_URL+'?options=-crole=owner',allowed.DATABASE_URL.replace(stagingIdentity.databaseHost,'external.invalid'),allowed.DATABASE_URL.replace(stagingIdentity.database,'other'),allowed.DATABASE_URL.replace('-a/','-a:5433/')])assert.equal(surveyReconciliationAllowed({...allowed,DATABASE_URL:url}),false)
 })
 
@@ -88,12 +88,12 @@ test('collector uses the exact staging database resource and jq removes private 
  const paths=[]
  const result=await collectProviderEvidence(async path=>{
   paths.push(path)
-  if(path.includes('/postgres/')) return {id:'dpg-dc3hje8u01pc73em9lh0-a'}
+  if(path.includes('/postgres/')) return {id:'dpg-dcnam6lckfvc73db38e0-a'}
   if(path.includes('?')) return []
   return {id:stagingIdentity.service}
  })
- assert(paths.includes('/postgres/dpg-dc3hje8u01pc73em9lh0-a'))
- assert.equal(result.database.id,'dpg-dc3hje8u01pc73em9lh0-a')
+ assert(paths.includes('/postgres/dpg-dcnam6lckfvc73db38e0-a'))
+ assert.equal(result.database.id,'dpg-dcnam6lckfvc73db38e0-a')
  let calls=0
  const projected=await readProviderJson('/services/'+stagingIdentity.service+'/deploys?limit=100','fixture-key',async(url,options)=>{
   calls++;assert.equal(options.method,'GET');assert.match(url,/^https:\/\/api[.]render[.]com\/v1\/services\//)
@@ -109,7 +109,7 @@ test('collector uses the exact staging database resource and jq removes private 
 test('retirement accepts realistic terminal deployment history but rejects transitional and unknown states',()=>{
  const service={id:stagingIdentity.service,type:'web_service',branch:'develop',autoDeploy:'no',suspended:'not_suspended',serviceDetails:{numInstances:1,plan:'free',url:`https://${stagingIdentity.hostname}`}}
  const live={id:'dep-fixture',status:'live',commit:{id:manifest.commit}}
- const db={id:'dpg-dc3hje8u01pc73em9lh0-a',databaseName:stagingIdentity.database,ipAllowList:[],status:'available'}
+ const db={id:'dpg-dcnam6lckfvc73db38e0-a',databaseName:stagingIdentity.database,ipAllowList:[],status:'available'}
  const services=[{id:service.id}]
  const record={holdId:manifest.holdId,reviewedServices:[service.id],statement:manifest.operatorRecord}
  const history=['deactivated','canceled','build_failed','update_failed'].map(status=>({id:'dep-history-'+status,status}))
@@ -135,18 +135,14 @@ test('fixture learner preflight keeps production/protected gates ahead of DB and
  await assert.rejects(requireSurveyFixtureLearner({query:async()=>({rowCount:0})},allowed),SurveyFixtureLearnerError)
 })
 
-test('reconciliation HTTP preflight returns only its fixed reason; unexpected DB failures remain generic', async () => {
+test('reconciliation admin revalidation rolls back and keeps DB failures generic', async () => {
  await environment({},async()=>{
   for(const unavailable of [true,false]){
    const queries=[]
    const client={query:async(sql)=>{
     queries.push(sql)
     if(sql.includes('current_database()'))return {rows:[{database:stagingIdentity.database}]}
-    if(sql.includes("role='admin'"))return {rowCount:1}
-    if(sql.includes("role='learner'")){
-     if(!unavailable)throw Error('Private fixture database diagnostic')
-     return {rowCount:0}
-    }
+    if(sql.includes("role='admin'")){ if(!unavailable)throw Error('Private database diagnostic'); return {rowCount:0} }
     return {rows:[],rowCount:0}
    },release(){}}
    const req=request({body:JSON.stringify(await sign())})
@@ -154,7 +150,7 @@ test('reconciliation HTTP preflight returns only its fixed reason; unexpected DB
    const response=await surveyStagingReconcile(req)
    assert.equal(response.status,503)
    assert.equal(response.headers.get('cache-control'),'private, no-store')
-   assert.deepEqual(await response.json(),{error:'Staging reconciliation unavailable',...(unavailable?{reason:'synthetic-learner-required'}:{})})
+   assert.deepEqual(await response.json(),{error:'Staging reconciliation unavailable'})
    assert.ok(!queries.some(sql=>/LOCK TABLE|cms_survey_sync_course|INSERT|UPDATE|ALTER|DROP|CREATE/.test(sql)))
    assert.equal(queries.at(-1),'ROLLBACK')
   }
@@ -164,7 +160,7 @@ test('reconciliation HTTP preflight returns only its fixed reason; unexpected DB
 test('legacy fixture refuses connection overrides before importing Payload or accessing a database', async () => {
  const {assertReconciliationFixtureEnvironment}=await import('./reconciliation-fixture-environment.mjs')
  const {spawnSync}=await import('node:child_process')
- const fixture={DATABASE_URL:'postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db',
+ const fixture={DATABASE_URL:'postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db_20261225',
   TMPDIR:'/tmp/cms-phase2-proof/job',EMAIL_SENDING_ENABLED:'false'}
  assert.equal(assertReconciliationFixtureEnvironment(fixture).hostname,'127.0.0.1')
  for(const query of ['host=remote.example.invalid','port=5432','database=unowned','options=-crole=owner']){
@@ -176,4 +172,26 @@ test('legacy fixture refuses connection overrides before importing Payload or ac
   assert.match(result.stderr,/Owned disposable reconciliation proof only/)
   assert.doesNotMatch(result.stderr,/PAYLOAD_SECRET must|ECONNREFUSED|ENOTFOUND/)
  }
+})
+
+
+test('replacement DB is accepted without fixture flags; retired/prod identities fail closed', async () => {
+ const env={...allowed};delete env.CMS_SURVEY_QA_FIXTURE_ENABLED;delete env.CMS_SURVEY_QA_LEARNER_ID
+ assert.equal(surveyReconciliationAllowed(env),true)
+ for(const change of [{RENDER_SERVICE_ID:'tdspace'},{APP_ENV:'production'},
+   {DATABASE_URL:'postgres://fixture:fixture@dpg-dc3hje8u01pc73em9lh0-a/course_hub_private_preview_db'},
+   {EMAIL_SENDING_ENABLED:'true'}]) {
+  assert.equal(surveyReconciliationAllowed({...env,...change}),false)
+  await assert.rejects(reconcileStagingSurveys({connect(){assert.fail('Forbidden DB access')}},5,{...env,...change}),/disabled/)
+ }
+ await assert.rejects(reconcileStagingSurveys({connect(){assert.fail('Invalid manifest DB access')}},5,env,{}),/Invalid manifest/)
+})
+
+test('reconciliation cannot seed synthetic courses or change enrollments', async () => {
+ const {readFile}=await import('node:fs/promises')
+ const source=await readFile(new URL('../staging/survey-reconciliation.ts',import.meta.url),'utf8')
+ assert.doesNotMatch(source,/survey-fixture|seedSurveyFixture|requireSurveyFixtureLearner|CMS_SURVEY_QA_FIXTURE_ENABLED/)
+ assert.doesNotMatch(source,/(INSERT INTO|UPDATE|DELETE FROM)\s+(courses|lessons|enrollments)\b/i)
+ assert.match(source,/backfillInTransaction/)
+ assert.match(source,/return \{parity:proof\}/)
 })

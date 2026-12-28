@@ -1,4 +1,5 @@
 import type {Pool, Connection} from '../database/transaction'
+import {surveyStagingAllowed} from './survey-operations.mjs'
 import {defaultQuestions} from '../surveys/domain.ts'
 
 type Environment = Readonly<Record<string, string | undefined>>
@@ -8,17 +9,9 @@ const protectedCourses = [1, 2, 3, 17530, 17532]
 const lessonBody = {root:{type:'root',version:1,direction:'rtl',format:'',indent:0,children:[{type:'paragraph',version:1,direction:'rtl',format:'',indent:0,children:[{type:'text',version:1,text:'Fixture',format:0,detail:0,mode:'normal',style:''}]}]}}
 
 export function surveyFixtureAllowed(env: Environment = process.env) {
-  try {
-    const database = new URL(env.DATABASE_URL || '')
-    const learner = Number(env.CMS_SURVEY_QA_LEARNER_ID)
-    return env.APP_ENV === 'staging' && env.RENDER === 'true'
-      && env.RENDER_SERVICE_ID === 'srv-dc3hk5gu01pc73emb7n0'
-      && env.RENDER_EXTERNAL_HOSTNAME === 'course-hub-private-preview.onrender.com'
-      && ['postgres:', 'postgresql:'].includes(database.protocol)
-      && database.hostname === 'dpg-dc3hje8u01pc73em9lh0-a'
-      && env.EMAIL_SENDING_ENABLED === 'false' && env.CMS_SURVEY_QA_FIXTURE_ENABLED === 'true'
-      && Number.isSafeInteger(learner) && learner > 4 && learner <= 2147483647
-  } catch { return false }
+  const learner = Number(env.CMS_SURVEY_QA_LEARNER_ID)
+  return surveyStagingAllowed(env) && env.CMS_SURVEY_QA_FIXTURE_ENABLED === 'true'
+    && Number.isSafeInteger(learner) && learner > 4 && learner <= 2147483647
 }
 
 export class SurveyFixtureLearnerError extends Error {
