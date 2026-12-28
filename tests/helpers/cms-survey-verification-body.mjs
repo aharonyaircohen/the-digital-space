@@ -58,6 +58,20 @@ test('parameterless staging POSTs accept empty bodies and reject input before op
           assert.equal(body.locked,false)
           assert.equal(calls.length,before)
         })
+        await t.test('reject a byte after an empty chunk', async () => {
+          let cancelled = false
+          const body = new ReadableStream({start(c){
+            c.enqueue(new Uint8Array(0))
+            c.enqueue(new Uint8Array([1]))
+          },cancel(){cancelled=true}})
+          const before = calls.length
+          const response = await handler(request(body))
+          assert.equal(response.status,400)
+          assert.deepEqual(await response.json(),{error:'Invalid request'})
+          assert.equal(cancelled,true)
+          assert.equal(body.locked,false)
+          assert.equal(calls.length,before)
+        })
         await t.test('reject query even with an empty stream', async () => {
           const before = calls.length
           const body = empty()

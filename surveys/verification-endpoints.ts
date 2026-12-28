@@ -17,11 +17,15 @@ const noPostParameters = async (req: PayloadRequest) => {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
     reader = req.body.getReader()
-    // Probe once; never buffer or drain caller-controlled request bodies.
-    const {done, value} = await reader.read()
-    if (done) return true
-    await reader.cancel()
-    return value?.byteLength === 0
+    // Skip empty chunks, but stop at the first byte without buffering the body.
+    for (;;) {
+      const {done, value} = await reader.read()
+      if (done) return true
+      if (value.byteLength) {
+        await reader.cancel()
+        return false
+      }
+    }
   } catch { return false }
   finally { reader?.releaseLock() }
 }
