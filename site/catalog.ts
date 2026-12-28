@@ -1,5 +1,7 @@
 import {resolveCourseOffering,type OfferingCourse} from '../offering/domain.ts'
 import type {Payload} from 'payload'
+import {chronicDehydrationOpenEnabled, chronicDehydrationEntry} from '../courses/chronic-dehydration-policy.ts'
+import {chronicDehydrationCopy as freeCopy} from './chronic-dehydration-draft-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
 
 // Catalog reads are independent of enrollment and preview privileges. Project
@@ -13,6 +15,12 @@ export async function readCatalogEntries(payload: Pick<Payload, 'find'> & Partia
     const policy=policies.find(p=>p.course_id===course.id)
     const resolvedCourse={...course,...(policy?{waitlistPolicy:{mode:policy.mode}}:{})}
     const c = course.catalog
+    if (course.slug === 'site-catalog-water' && chronicDehydrationOpenEnabled() && c?.image) return [{
+      title: freeCopy['card.title'], body: freeCopy['card.description'], href: chronicDehydrationEntry,
+      image: c.image, imageAlt: c.imageAlt, imageCredit: c.imageCredit,
+      formatLabel: freeCopy['card.formatLabel'], status: 'open',
+      statusLabel: freeCopy['card.statusLabel'], linkLabel: freeCopy['card.buttonLabel'],
+    }]
     const offering=(policy || course.commerce?.reconciled)?resolveCourseOffering(resolvedCourse as OfferingCourse,new Date(),{forceClosed:process.env.OFFERING_CHECKOUT_CLOSED==='true'}):null
     return c?.title && c.description && c.href && c.image && c.formatLabel && c.statusLabel && c.buttonLabel
       && c.display && ['open', 'comingSoon'].includes(c.display) ? [{

@@ -37,3 +37,27 @@ fixture against staging or production.
 themes, decoded images, RTL/overflow, both destinations, home navigation and axe.
 A local synthetic learner token additionally verifies catalog→library→catalog.
 The staging runner permits reads only and never submits signup/registration.
+
+Tasks#76 part 1 projects `site-catalog-water` at runtime to the supplied draft
+Chronic Dehydration copy and `/courses/chronic-dehydration-1/enroll`, on both
+catalog and home. `chronicDehydrationOpenEnabled` requires explicit Staging and
+consistent HTTPS public origins outside the production domain. No new flag,
+seed, migration or CMS update is involved. Production retains the legacy card.
+The entry uses the existing consent card, button and RTL layout styles.
+
+GET entry only reads access and redirects active Google learners. An explicit
+same-origin POST enrolls a signed-in Google learner; otherwise the button starts
+the existing Google attempt with one fixed stored intent. Verified callback
+identity, insert-if-missing enrollment and session commit together. This intent
+alone permits verified account creation with general registration closed. Only
+the published, unarchived learning slug is eligible, never the catalog record.
+Revoked rows retain their timestamps/reasons. The user lock coordinates with
+admin unenrollment; enrollment row locks also serialize ordinary revoke UPDATEs.
+Errors after consuming a valid intent return to entry; replay/invalid state uses
+the existing generic login fallback. No consent, marketing or email is created.
+
+Focused checks: `node --test tests/chronic-dehydration-free.test.mjs` and
+`DATABASE_URL=postgres://...@127.0.0.1:PORT/t76_free node tests/chronic-dehydration-free-db.mjs`
+on an empty migrated owned PostgreSQL 16 database. The DB proof retains its
+fixtures and refuses other database names/hosts. UI runner:
+`ops/qa/chronic-dehydration-free.cjs` (read-only; captures 390/1280 light/dark).

@@ -19,10 +19,12 @@ import { isRegistrationOpen } from '../landing/site.ts'
 import type { Identity } from './learner-identity.ts'
 import { maskEmail } from '../app/(learner)/_components/auth-notices.ts'
 
+import {chronicDehydrationEntry, chronicDehydrationOpenEnabled} from '../courses/chronic-dehydration-policy.ts'
+
 type Store = {
   createAttempt(browser: string, state: string, next: string, previous: string | null): Promise<void>
   consumeAttempt(browser: string, state: string): Promise<{ next: string; previousHash: string | null } | null>
-  signIn(identity: Identity, previousHash: string | null): Promise<{ reason: string } | { id: number; session: string }>
+  signIn(identity: Identity, previousHash: string | null, intent?: string): Promise<{ reason: string } | { id: number; session: string; courseId?: number }>
   revoke(session: string | null): Promise<void>
   canReadAnyCourse(id: number): Promise<boolean>
   canReadCourse(id: number, course: number): Promise<boolean>
@@ -52,10 +54,12 @@ export function buildGoogleHandlers(deps: Dependencies) {
     async attempt(req: Request) {
       const cfg = deps.config()
       if (!cfg) return missing()
-      if (req.headers.get('origin') !== cfg.origin) return invalid()
+      if (req.method !== 'POST' || req.headers.get('origin') !== cfg.origin || req.headers.get('sec-fetch-site') === 'cross-site') return invalid()
+      const query = new URL(req.url).searchParams
+      if (query.getAll('next').length > 1) return invalid()
+      const next = learnerReturn(query.get('next'))
+      if (next === chronicDehydrationEntry && !chronicDehydrationOpenEnabled()) return missing()
       try {
-        const url = new URL(req.url)
-        const next = learnerReturn(url.searchParams.get('next'))
         const browser = opaque()
         const state = opaque()
         const { nonce, challenge } = oauthProof(state, cfg.clientSecret)
@@ -70,12 +74,13 @@ export function buildGoogleHandlers(deps: Dependencies) {
         return redirect(authorize.href, [secureCookie(googleAttemptCookie, browser, attemptLifetime), expiredDenied])
       } catch {
         deps.audit('attempt_failed', req)
-        return redirect(cfg.origin + '/login?notice=google_retry', [expiredAttempt])
+        return redirect(cfg.origin + (next === chronicDehydrationEntry ? chronicDehydrationEntry : '/login') + '?notice=google_retry', [expiredAttempt])
       }
     },
     async callback(req: Request) {
       const cfg = deps.config()
       if (!cfg) return missing()
+      let freeIntent = false
       const fail = (outcome: string, notice = 'google_retry', maskedEmail: string | null = null) => {
         deps.audit(outcome, req)
         const cookies = [expiredAttempt]
@@ -86,7 +91,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
           // Clear previous denied cookie when no usable email
           cookies.push(expiredDenied)
         }
-        return redirect(cfg.origin + '/login?notice=' + notice, cookies)
+        return redirect(cfg.origin + (freeIntent ? chronicDehydrationEntry : '/login') + '?notice=' + notice, cookies)
       }
       try {
         const query = new URL(req.url).searchParams
@@ -96,6 +101,8 @@ export function buildGoogleHandlers(deps: Dependencies) {
         const db = await deps.store()
         const attempt = await db.consumeAttempt(browser, state)
         if (!attempt) return fail('state_invalid')
+        freeIntent = attempt.next === chronicDehydrationEntry
+        if (freeIntent && !chronicDehydrationOpenEnabled()) return fail('free_unavailable')
         if (query.has('error')) return fail('oauth_cancelled')
         const code = query.get('code')
         if (!code || code.length > 2048 || query.getAll('code').length !== 1) return fail('code_invalid')
@@ -105,8 +112,15 @@ export function buildGoogleHandlers(deps: Dependencies) {
           !/^[A-Za-z0-9_-]{1,255}$/.test(claims.sub) || !sameNonce(claims.nonce, nonce)) return fail('token_invalid')
         const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
         const maskedEmail = email ? maskEmail(email) : null
-        const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash)
+        const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash, freeIntent ? chronicDehydrationEntry : undefined)
         if ('reason' in learner) return fail(learner.reason, 'google_denied', maskedEmail)
+        if (freeIntent) {
+          if (!Number.isSafeInteger(learner.courseId) || learner.courseId! <= 0) return fail('free_unavailable')
+          deps.audit('login_ok', req)
+          return redirect(cfg.origin + '/learn/' + learner.courseId, [
+            expiredAttempt, secureCookie(googleSessionCookie, learner.session, sessionLifetime),
+          ])
+        }
         let next = learnerReturn(attempt.next)
         if (next === '/learn' && isRegistrationOpen() && !await db.canReadAnyCourse(learner.id)) {
           next = googleRegistrationPath
