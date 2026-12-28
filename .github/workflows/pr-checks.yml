@@ -34,6 +34,27 @@ jobs:
         run: npm run typecheck
       - name: Run unit tests
         run: npm run test:unit
+      - name: Verify tasks76 production release with disposable PostgreSQL 16
+        env:
+          APP_ENV: local
+          NODE_ENV: development
+          PAYLOAD_SECRET: tasks76-owned-test-secret-at-least-32
+          EMAIL_SENDING_ENABLED: 'false'
+          WAITLIST_CONVERSION_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          proof_container="tasks76-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --rm --name "$proof_container" --publish 127.0.0.1:55477:5432 \
+            --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=t76_release postgres:16-bookworm
+          trap 'docker stop "$proof_container" >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec "$proof_container" pg_isready -U postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$proof_container" pg_isready -U postgres
+          DATABASE_URL=postgres://postgres@127.0.0.1:55477/t76_release npm exec -- payload run tests/chronic-dehydration-release-db.ts
+          docker exec "$proof_container" createdb -U postgres t76_release_fresh
+          DATABASE_URL=postgres://postgres@127.0.0.1:55477/t76_release_fresh npm exec -- payload run tests/chronic-dehydration-release-fresh-db.ts
       - name: Smoke-test with disposable PostgreSQL and loopback-only Next
         env:
           PG_BIN: /usr/lib/postgresql/16/bin

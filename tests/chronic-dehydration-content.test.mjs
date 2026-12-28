@@ -79,9 +79,9 @@ test('rendered scoped form has two visible personal inputs, required email and p
   assert.match(other, /name="phone"/); assert.match(other, /id="waitlist-hint"/)
   assert.ok(!other.includes(copy['waitlist.price']))
 })
-test('production denies new waitlist at read/write boundaries and preserves original presentation', async t => {
+test('incomplete production origin configuration denies waitlist before DB access', async t => {
   staging(t); process.env.APP_ENV = 'production'
-  // Valid production waitlist configuration: new offering still fails closed.
+  // Missing NEXT_PUBLIC_SERVER_URL keeps the production rollout closed.
   Object.assign(process.env, {SERVER_URL: 'https://gameofcreation.tech', WAITLIST_ORIGIN: 'https://gameofcreation.tech', RENDER: 'true', WAITLIST_TRUST_RENDER_PROXY: 'true'})
   assert.equal(waitlistCourseAllowed(water), false); assert.equal(waitlistCourseAllowed('another-course'), true)
   const pool = {query: () => assert.fail('denied before DB access')}
