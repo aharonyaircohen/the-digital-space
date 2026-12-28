@@ -195,3 +195,66 @@ waitlist entry, and no email/job deltas. Same-origin GET image/media requests an
 focus and mask email text and filled controls, retaining empty form fields.
 Local screenshots and mock orchestration tests do not attest a deployed journey
 or live Google authentication.
+
+## tasks#76 production release preparation (2026-12-28)
+
+The release branch starts at main `18cc020` and includes only the tasks#76
+commits from PRs #410 and #411. It excludes survey parity (#407), tasks#84,
+tasks#85, and other develop work. Opening this PR does not merge or deploy it.
+
+The shared feature policy permits explicit staging and production. Production
+requires both `SERVER_URL` and `NEXT_PUBLIC_SERVER_URL`, matching HTTPS origins
+(for example `https://gameofcreation.tech`). Local, unknown, malformed, HTTP,
+credential-bearing, path-bearing, or mismatched origins fail closed. Entry remains
+noindex; its authenticated write is POST-only. Waitlist activation retains its
+existing separate configuration requirements.
+
+After the existing production course seed, `release-chronic-dehydration-76.ts`
+uses the seed's advisory lock and a dedicated transaction. The additive migration
+creates an append-only `course_release_backups` table. Before content writes,
+the release snapshots the complete course and all ten lesson rows under
+`tasks76-prod-2026-12-28`. Snapshot and release writes commit together. This key is
+also the completion marker: reruns do no writes and preserve subsequent editorial
+changes. No database rows, content, connection strings or exception details are
+printed. The deployment wrapper reports application-owned failure labels only.
+
+The exact text pairs come from the verified tasks76 content plan. The checked-in
+regression fixture contains only affected paragraphs/headings and adjacent
+preservation examples; the original lesson-7 body supplies the old study URL.
+The 2016 year retains its bold formatting and the journal retains its italics.
+The continuation paragraph is removed only from the persisted lesson body;
+`staging/content/` remains unchanged. Lesson updates assign only body and
+updated timestamp. Existing titles, videos, positions, state, publication dates,
+and attachment relationships remain intact.
+
+The release creates the dedicated hidden draft `mayim-marvim` document course,
+approved waitlist configuration (`wordingVersion=tasks76-prod-2026-12-28`),
+waitlist policy and matching interest projection when missing. Existing editorial
+configuration remains authoritative. No other course is changed. Both
+`EMAIL_SENDING_ENABLED=false` and `WAITLIST_CONVERSION_ENABLED=false` are mandatory
+release preconditions; the release creates no enrollment, email or outbox event.
+
+**Position prerequisite:** this release requires the brief's persisted positions
+1..10. Production invokes the seed's explicit `release76` mode: an existing
+course is read-only and must already have exactly 1..10; a new course receives
+only new rows at 1..10, without a test enrollment. The legacy seed mode retains
+its existing 5,10,20,...,100 contract for other callers. Existing legacy or partial
+layouts fail before course/lesson writes; no persisted rows are renumbered.
+Production's actual layout is unverified and must meet this precondition.
+
+Focused verification: `node --test tests/chronic-dehydration-release.test.mjs`.
+The PostgreSQL 16 proof is `payload run tests/chronic-dehydration-release-db.ts`,
+with a fresh disposable local database `t76_release` on 127.0.0.1:55477,
+`APP_ENV=local`, a test `PAYLOAD_SECRET`, and both sending/conversion flags false.
+It bootstraps the local application schema and backup SQL, then tests backup
+ordering at the database trigger boundary, rollback after a forced late failure,
+exact title/body/link/configuration results, every protected lesson field,
+concurrent and repeated idempotency, append-only enforcement, later editorial
+preservation and zero email/job/enrollment writes. It refuses other database URLs.
+
+CI runs both PostgreSQL proofs in a newly created loopback-only PostgreSQL 16
+container. `tests/chronic-dehydration-release-fresh-db.ts` exercises the real
+production seed mode followed by the release, repeats that exact sequence, checks
+protected fields and backup content, and proves that a legacy layout is rejected
+without extra inserts. The main database proof also calls the production seed
+before initial release and replay. No production service is accessed by these tests.
