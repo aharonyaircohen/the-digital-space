@@ -85,3 +85,25 @@ test('HTTP fixture path uses real environment gates, requires admin and same-ori
     }
   }
 })
+
+test('close rollback refuses outside staging and non-admins before database access', async () => {
+  const {surveyStagingCloseRollback} = await import('../surveys/verification-endpoints.ts')
+  const saved = {...process.env}
+  try {
+    Object.assign(process.env,allowed)
+    for (const user of [null,{...admin,role:'learner'},{...admin,disabled:true},{...admin,collection:'other'}]) {
+      assert.equal((await surveyStagingCloseRollback(request(user,{method:'POST',origin:'https://staging.example.test'}))).status,403)
+    }
+    for (const change of [{APP_ENV:'production'},{APP_ENV:'local'},{RENDER_SERVICE_ID:'other'}, {EMAIL_SENDING_ENABLED:'true'}]) {
+      Object.assign(process.env,allowed,change)
+      assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://staging.example.test'}))).status,403)
+    }
+    Object.assign(process.env,allowed)
+    assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://foreign.example.test'}))).status,403)
+    process.env.CMS_SURVEY_OPERATIONS_HOLD_ID='fixture-hold'
+    assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://staging.example.test'}))).status,503)
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+    Object.assign(process.env,saved)
+  }
+})

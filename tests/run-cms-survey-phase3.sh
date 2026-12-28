@@ -36,3 +36,7 @@ node node_modules/payload/bin.js run tests/cms-survey-phase3-restart.ts
 "$PG_BIN/createdb" -h 127.0.0.1 -p 55473 -U cms_phase2 course_hub_private_preview_db_20261225
 DATABASE_URL=postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db_20261225 \
   node node_modules/payload/bin.js run tests/cms-survey-reconciliation.integration.ts
+# Explicit rollback closure and revision-aware course reporting on the same
+# owned staging-named database; no external deployment is contacted.
+DATABASE_URL=postgres://cms_phase2@127.0.0.1:55473/course_hub_private_preview_db_20261225 \
+  node node_modules/payload/bin.js run tests/survey-staging-close-rollback.integration.ts
