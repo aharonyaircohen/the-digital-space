@@ -16,3 +16,7 @@
 
 html:has(.waitlist-main) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.waitlist-main) { scroll-behavior: auto; } }
+
+.waitlist-submit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+
+.waitlist-submit button { width: auto; flex: 1 1 220px; }

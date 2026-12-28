@@ -3,6 +3,7 @@ import {offeringFromRow, approvedPolicy} from '../offering/store.ts'
 import {resolveCourseOffering} from '../offering/domain.ts'
 import {requireActivation, WaitlistError, reportingSQL} from './policy.ts'
 import {configurationSchema, type Submission, modeSchema, statusSchema, cohortSchema, filterSchema} from './schema.ts'
+import {waitlistCourseAllowed, validateCourseSubmission} from './course-profile.ts'
 import {rateToken} from './rate.ts'
 import {encodeCsv} from '../shared/csv.ts'
 import type {z} from 'zod'
@@ -30,6 +31,7 @@ export async function coursePolicy(db: Pick<Pool,'query'>, id: number) {
 }
 export async function publicCourse(pool: Pool, slug: string, cohortKey?: string) {
   requireActivation()
+  if (!waitlistCourseAllowed(slug)) return null
   const {rows:[course]} = await pool.query(`SELECT c.id,c.title,c.slug,c.archived_at,c.registration_paused,c.landing_enabled,c.landing_published,p.mode
     FROM courses c JOIN course_registration_policies p ON p.course_id=c.id WHERE c.slug=$1`,[slug])
   if (!course || !available(course)) return null
@@ -42,6 +44,7 @@ export async function publicCourse(pool: Pool, slug: string, cohortKey?: string)
 }
 export async function submit(pool: Pool, slug: string, input: Submission, referrerOrigin: string | null = null) {
   requireActivation()
+  validateCourseSubmission(slug, input)
   for (let attempt=0;attempt<3;attempt++) {
     try {
       return await command(pool, async db => {

@@ -1,3 +1,6 @@
+import {chronicLessonTitle, chronicResourceLabels, chronicReferralVisible} from '../../../../../courses/chronic-dehydration-presentation'
+import {chronicReferralAvailable} from '../../../../../courses/chronic-dehydration-referral'
+import {CourseWaitlistReferral} from '../../../_components/course-waitlist-referral'
 import {metadataForContent} from '../../../../../site/seo'
 import {readPlacements} from '../../../../../surveys/runtime'
 import {PlacementSurveys} from '../../../_components/placement-surveys'
@@ -23,6 +26,7 @@ import type { Lesson } from '../../../../../payload-types'
 export const dynamic = 'force-dynamic'
 
 interface LessonPageProps {
+  referral: boolean
   surveys: Awaited<ReturnType<typeof readPlacements>>
   lesson: Lesson
   lessons: Awaited<ReturnType<typeof orderedLessons>>
@@ -33,6 +37,7 @@ interface LessonPageProps {
 }
 
 function LessonContent({
+  referral,
   surveys,
   lesson,
   lessons,
@@ -50,7 +55,7 @@ function LessonContent({
       <PageHeading eyebrow={course.title} title={lesson.title} subtitle={`שיעור ${index + 1} מתוך ${lessons.length}`} />
       <PlacementSurveys surveys={surveys} />
       <Stack sx={{ gap: 'var(--s-5)' }}>
-        <LessonBody body={lesson.body} title={lesson.title} framed />
+        <LessonBody body={lesson.body} title={lesson.title} resourceLabels={chronicResourceLabels(course.slug || '')} preserveHeadings={!!chronicResourceLabels(course.slug || '')} framed />
         {pdfHref && media && <Card variant="outlined">
           <CardContent sx={{ p: { xs: 'var(--s-5)', sm: 'var(--s-6)' } }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 'var(--s-4)', alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
@@ -62,6 +67,7 @@ function LessonContent({
             </Stack>
           </CardContent>
         </Card>}
+        {referral && <CourseWaitlistReferral />}
         <LessonProgress courseId={course.id} lessonId={lesson.id} initial={progress} />
         <LessonNavigation courseId={course.id} currentId={lesson.id}
           lessons={lessonOutline(lessons, course.format === 'video')} />
@@ -98,12 +104,14 @@ export default async function LessonPage({ params }: { params: Promise<{ courseI
   }))
   const lesson = docs[0]
   if (!lesson) notFound()
+  lesson.title = chronicLessonTitle(lesson.title, course.slug || '')
 
   const progress = readCourseProgress(await learnerCourseProgress(payload.db.pool, user.id, [course.id]), course.id)
   const media = lesson.attachment && typeof lesson.attachment === 'object' ? lesson.attachment : null
   const pdfHref = protectedPdfHref(media, course.id, payload.config.serverURL)
 
   const surveys = await readPlacements(session.payload.db.pool, session.user.id, course.id, lesson.id)
-  return <LessonContent surveys={surveys} lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} course={course} />
+  const referral = chronicReferralVisible(course.slug || '', lesson.id, lessons.at(-1)?.id, await chronicReferralAvailable(payload.db.pool, course.slug || ''))
+  return <LessonContent referral={referral} surveys={surveys} lesson={lesson} lessons={lessons} index={index} progress={progress} pdfHref={pdfHref} course={course} />
 }
 export const metadata = metadataForContent({path: '/learn', title: 'המרחב הדיגיטלי', robots: {index: false, follow: false}})

@@ -2,7 +2,8 @@ import {z} from 'zod'
 import type {Pool} from '../database/transaction.ts'
 import {admit, admitContact, clientIP} from './rate.ts'
 import {requireActivation, WaitlistError} from './policy.ts'
-import {submissionSchema} from './schema.ts'
+import {parseCourseSubmission, waterWaitlistProfile} from './course-profile.ts'
+import {chronicDehydrationCopy} from '../site/chronic-dehydration-draft-copy.ts'
 import {submit, publicCourse} from './postgres.ts'
 export const privateHeaders = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 export function sameOrigin(request: Pick<Request,'headers'>, origin = process.env.WAITLIST_ORIGIN) {
@@ -74,7 +75,7 @@ export async function handleSubmit(request: Request, poolSource: Pool | (() => P
       for (const [k,v] of new URLSearchParams(body)) {if (Object.hasOwn(fields,k)) throw new WaitlistError(422,'repeated_field');fields[k]=v}
       raw=fields
     } else throw new WaitlistError(415,'unsupported_content_type')
-    const input=submissionSchema.parse(raw)
+    const input=parseCourseSubmission(slug, raw)
     // Honeypot uses the same public-state gate and confirmation, with no writes.
     if (input.honeypot) {
       const course=await publicCourse(pool,slug,input.cohortKey)
@@ -90,6 +91,8 @@ export async function handleSubmit(request: Request, poolSource: Pool | (() => P
       if (course.mode!=='waitlist') throw new WaitlistError(409,'mode_changed')
     }
     if (json) return Response.json({ok:true},{headers:privateHeaders})
+    // A rendered POST result cannot be forged by navigating to ?sent=1.
+    if (waterWaitlistProfile(slug)) return new Response('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><main role="status">' + chronicDehydrationCopy['waitlist.confirmation'] + '</main></html>', {headers: {...privateHeaders, 'Content-Type': 'text/html; charset=utf-8'}})
     const url='/courses/'+encodeURIComponent(slug)+'/waitlist?sent=1'+(input.cohortKey?'&cohort='+encodeURIComponent(input.cohortKey):'')+'#waitlist-card'
     return new Response(null,{status:303,headers:{...privateHeaders,Location:url}})
   } catch (error) {return errorResponse(error)}

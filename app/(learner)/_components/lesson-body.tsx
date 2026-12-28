@@ -13,7 +13,7 @@ import {LessonResourceList} from './lesson-resource-list'
 
 const noninteractiveLink: JSXConverter<SerializedLinkNode | SerializedAutoLinkNode> = ({node, nodesToJSX}) => <>{nodesToJSX({nodes: node.children})}</>
 
-const converters: JSXConvertersFunction = ({ defaultConverters }) => {
+const resourceConverters = (labels?: Readonly<Record<string, string>>): JSXConvertersFunction => ({ defaultConverters }) => {
   const link: JSXConverter<SerializedLinkNode | SerializedAutoLinkNode> = ({node, nodesToJSX, converters: inheritedConverters}) => {
     const children = nodesToJSX({nodes: node.children, converters: {...inheritedConverters, link: noninteractiveLink, autolink: noninteractiveLink}})
     // No lesson document-route resolver exists: unresolved references stay text.
@@ -21,7 +21,7 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => {
     if (!destination) return <>{children}</>
     const label = nodeText(node)
     const rawLabel = isRawLinkLabel(label)
-    return <a href={destination.href} {...publicLinkProps(destination.href)}>{rawLabel ? <bdi dir="ltr">{destination.hostname}</bdi> : children}</a>
+    return <a href={destination.href} {...publicLinkProps(destination.href)}>{labels?.[destination.href] ?? (rawLabel ? <bdi dir="ltr">{destination.hostname}</bdi> : children)}</a>
   }
   return { ...defaultConverters, link, autolink: link,
     'lesson-resources': ({node}) => <LessonResourceList resources={(node as unknown as {resources: LessonResource[]}).resources} />,
@@ -29,8 +29,8 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => {
 }
 
 /** One intrinsic-height presentation for video and written lesson content. */
-export function LessonBody({ body, title, afterMedia = false, framed = false }: { title?: string; framed?: boolean; body: Lesson['body']; afterMedia?: boolean }) {
-  const data = lessonBody(body, title)
+export function LessonBody({ body, title, afterMedia = false, framed = false, resourceLabels, preserveHeadings = false }: { preserveHeadings?: boolean; resourceLabels?: Readonly<Record<string, string>>; title?: string; framed?: boolean; body: Lesson['body']; afterMedia?: boolean }) {
+  const data = lessonBody(body, preserveHeadings ? undefined : title)
   if (!data) return null
   return <Box component="article" data-lesson-body sx={{
     mt: afterMedia ? 'var(--s-4)' : 0, px: { xs: 'var(--s-4)', sm: 'var(--s-5)' }, py: 0,
@@ -43,6 +43,6 @@ export function LessonBody({ body, title, afterMedia = false, framed = false }: 
     '& .payload-richtext > :last-child': { mb: '0 !important' },
     '& pre': { whiteSpace: 'pre-wrap' }, '& img': { maxWidth: '100%', height: 'auto' },
   }}>
-    <RichText data={prepareLessonResources(data)} converters={converters} />
+    <RichText data={prepareLessonResources(data, resourceLabels)} converters={resourceConverters(resourceLabels)} />
   </Box>
 }

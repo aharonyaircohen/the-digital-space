@@ -9,7 +9,7 @@ export type ResourceSegment = {kind: 'prose'; children: ResourceNode[]} | {kind:
 export const nodeText = (node: ResourceNode): string => node.text ?? (node.children ?? []).map(nodeText).join('')
 
 /** Partition logical lines without touching stored content or moving surrounding prose. */
-export function segmentLessonParagraph(children: readonly ResourceNode[]): ResourceSegment[] {
+export function segmentLessonParagraph(children: readonly ResourceNode[], labels?: Readonly<Record<string, string>>): ResourceSegment[] {
   const lines: ResourceNode[][] = [[]]
   for (const child of children) {
     if (child.type === 'linebreak') lines.push([])
@@ -22,7 +22,7 @@ export function segmentLessonParagraph(children: readonly ResourceNode[]): Resou
     const destination = link && link.fields?.linkType !== 'internal' ? resolveLessonLink(link.fields?.url) : null
     const previous = segments.at(-1)
     if (link && destination?.external) {
-      const resource = {...destination, title: resourceTitle(nodeText(link), destination)}
+      const resource = {...destination, title: labels?.[destination.href] ?? resourceTitle(nodeText(link), destination)}
       if (previous?.kind === 'resources') previous.resources.push(resource)
       else segments.push({kind: 'resources', resources: [resource]})
     } else if (previous?.kind === 'prose') {
@@ -33,11 +33,11 @@ export function segmentLessonParagraph(children: readonly ResourceNode[]): Resou
 }
 
 /** Root-level only: lists, media and unknown structures retain the standard converter path. */
-export function prepareLessonResources<T extends {root: {children: ResourceNode[]}}>(body: T): T {
+export function prepareLessonResources<T extends {root: {children: ResourceNode[]}}>(body: T, labels?: Readonly<Record<string, string>>): T {
   const children: ResourceNode[] = []
   for (const node of body.root.children) {
     if (node.type !== 'paragraph' || !node.children) {children.push(node); continue}
-    const segments = segmentLessonParagraph(node.children)
+    const segments = segmentLessonParagraph(node.children, labels)
     if (!segments.some(segment => segment.kind === 'resources')) {children.push(node); continue}
     for (const segment of segments) {
       if (segment.kind === 'prose') {
