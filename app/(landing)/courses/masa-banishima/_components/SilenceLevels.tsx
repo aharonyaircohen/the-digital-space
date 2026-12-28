@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- Same-tab full-page navigation preserves the independent landing layout. */
 import {silenceLevelsCopy as copy} from './silence-levels-copy'
 
 export function SilenceLevels() {
