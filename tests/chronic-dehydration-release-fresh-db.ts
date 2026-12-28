@@ -38,11 +38,16 @@ try {
     assert.deepEqual(newProtected,oldProtected)
     void oldBody;void newBody;void oldTime;void newTime
   }
-  // Owned legacy-layout fixture: a production replay must reject it without adding rows.
+  // Owned production-layout fixture: replay preserves every persisted position.
   const positions=[5,10,20,30,40,50,60,70,80,100]
   for(let i=0;i<10;i++)await pool.query('UPDATE lessons SET position=$2 WHERE id=$1',[before[i].id,positions[i]])
   const legacy=await snapshot()
-  await assert.rejects(seedChronicDehydration(payload,{release76:true}),/TASKS76_LESSON_POSITIONS_INVALID/)
+  await seedChronicDehydration(payload,{release76:true})
+  assert.equal(await releaseChronicDehydration76OnPool(pool),'already-applied')
   assert.deepEqual(await snapshot(),legacy)
-  console.log('PASS PostgreSQL 16 actual production sequence: fresh seed -> release -> seed/release replay; videos/protected fields preserved; existing legacy layout rejects before inserts')
+  await pool.query('UPDATE lessons SET position=999 WHERE id=$1',[before[9].id])
+  const invalid=await snapshot()
+  await assert.rejects(seedChronicDehydration(payload,{release76:true}),/TASKS76_LESSON_POSITIONS_INVALID/)
+  assert.deepEqual(await snapshot(),invalid)
+  console.log('PASS PostgreSQL 16 actual production sequence: fresh seed -> release -> seed/release replay; videos/protected fields preserved; existing production layout preserved; unknown layout rejects before inserts')
 } finally {await payload.destroy()}

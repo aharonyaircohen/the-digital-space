@@ -211,12 +211,27 @@ test('release seed creates only new 1..10 positions, skips enrollments and prese
   assert.equal(db.writes.length,writes)
 })
 
-test('release seed rejects legacy or incomplete positions before any course or lesson writes', async () => {
-  for (const positions of [[5,10,20,30,40,50,60,70,80,100],[1,2,3]]) {
+test('release seed rejects unexpected or incomplete positions before any course or lesson writes', async () => {
+  for (const positions of [[5,10,20,30,40,50,60,70,80,99],[1,2,3],[1,2,3,4,5,6,7,8,9,10,11],[1,2,3,4,5,6,7,8,9,9]]) {
     const db=database({courses:[course],lessons:positions.map((position,i)=>({id:100+i,course:course.id,position}))})
     const before=structuredClone(db.rows)
     await assert.rejects(seedChronicDehydration(db.payload,{release76:true}),/TASKS76_LESSON_POSITIONS_INVALID/)
     assert.deepEqual(db.rows,before)
     assert.equal(db.writes.length,0)
+  }
+})
+
+
+test('release seed preserves the full production position layout on repeated runs', async () => {
+  const positions = [5,10,20,30,40,50,60,70,80,100]
+  const lessons = plan.units.map((unit, index) => ({id: 100+index, course: course.id,
+    ...unit, position: positions[index]}))
+  const db = database({courses: [course], lessons})
+  const before = structuredClone(db.rows)
+  for (let replay = 0; replay < 2; replay++) {
+    assert.deepEqual(await seedChronicDehydration(db.payload, {release76: true}),
+      {courses: 0, lessons: 0, enrollments: 0, enrollment: 'release-preserved'})
+    assert.deepEqual(db.rows, before)
+    assert.equal(db.writes.length, 0)
   }
 })

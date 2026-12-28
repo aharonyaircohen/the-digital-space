@@ -10,7 +10,7 @@ import {assertRestrictedRuntime, UnsafeCmsRuntimeError} from '../cms/runtime-rol
 const secret = 'postgresql://fixture:never-log-this@fixture.invalid/private-content'
 const entry = new URL('../deployment/seed-site.ts', import.meta.url)
 const guard = new URL('../cms/runtime-role.ts', import.meta.url)
-function run(t, failure) {
+function run(t, failure, message = secret) {
   const dir = mkdtempSync(join(tmpdir(), 'seed-diagnostics-'))
   t.after(() => rmSync(dir, {recursive: true, force: true}))
   const modules = {
@@ -28,7 +28,7 @@ function run(t, failure) {
         ${failure === 'init' ? `throw Error(${JSON.stringify(secret)});` : ''}
       }};`,
     '../site/seed': `export async function seedSite(){console.log('SEED_ENTERED');
-      ${failure === 'seed' ? `throw Error(${JSON.stringify(secret)});` : ''}}`,
+      ${failure === 'seed' ? `throw Error(${JSON.stringify(message)});` : ''}}`,
   }
   const urls = Object.fromEntries(Object.entries(modules).map(([name, text]) => [name, 'data:text/javascript,' + encodeURIComponent(text)]))
   const loader = join(dir, 'loader.mjs')
@@ -77,5 +77,27 @@ for (const [failure, phase] of [['config','config-import'], ['init','payload-ini
       assert.match(result.stdout, /PAYLOAD_DESTROYED/)
       assert.match(result.stdout, /POOL_CLOSED/)
     }
+  })
+}
+
+
+for (const [code, label] of [
+  ['RELEASE_ENVIRONMENT_UNSAFE', 'unsafe-environment'],
+  ['LESSON_POSITIONS_INVALID', 'lesson-positions-invalid'],
+  ['COURSE_MISSING_OR_DUPLICATE', 'course-missing-or-duplicate'],
+  ['COURSE_TITLE_DRIFT', 'course-title-drift'],
+  ['WAITLIST_DUPLICATE', 'waitlist-duplicate'],
+  ['WAITLIST_DRIFT', 'waitlist-drift'],
+  ['WAITLIST_POLICY_DRIFT', 'waitlist-policy-drift'],
+]) test(`release diagnostics allowlist ${code}`, t => {
+  const result = run(t, 'seed', 'TASKS76_' + code)
+  assert.equal(result.stderr.trim(), `[site-seed] failed; deployment halted phase=content-seed reason=${label}`)
+})
+
+for (const message of ['TASKS76_UNKNOWN', 'TASKS76_LESSON_POSITIONS_INVALID private-content',
+  'private-content TASKS76_LESSON_POSITIONS_INVALID', 'constructor', '__proto__']) {
+  test(`unknown release diagnostic stays unavailable: ${message}`, t => {
+    const result = run(t, 'seed', message)
+    assert.equal(result.stderr.trim(), '[site-seed] failed; deployment halted phase=content-seed reason=unavailable')
   })
 }

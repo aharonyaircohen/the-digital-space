@@ -19,10 +19,12 @@ try {
   const {rows:[course]} = await pool.query("INSERT INTO courses(title,slug,format,state) VALUES($1,'chronic-dehydration-1','video','published') RETURNING *",['קורס 1: התייבשות כרונית'])
   await pool.query("INSERT INTO courses(title,slug,format,state) VALUES('Owned unrelated','unrelated','document','draft')")
   const fixtures = JSON.parse(readFileSync(new URL('./fixtures/chronic-dehydration-76.json',import.meta.url),'utf8'))
-  for (let position=1;position<=10;position++) {
-    const body=fixtures.find((f: {position: number})=>f.position===position)?.before ?? {root:{children:[{type:'paragraph',children:[{type:'text',text:'Resource only'}]}]}}
+  const positions = [5,10,20,30,40,50,60,70,80,100]
+  for (let logical=1;logical<=10;logical++) {
+    const position = positions[logical-1]
+    const body=fixtures.find((f: {position: number})=>f.position===logical)?.before ?? {root:{children:[{type:'paragraph',children:[{type:'text',text:'Resource only'}]}]}}
     await pool.query(`INSERT INTO lessons(course_id,title,position,body,youtube_url,state,publish_at)
-      VALUES($1,$2,$3,$4::jsonb,$5,'published','2026-01-01T00:00:00Z')`,[course.id,'Persisted title '+position,position,JSON.stringify(body),position===10?null:'https://youtu.be/owned-video-'+position])
+      VALUES($1,$2,$3,$4::jsonb,$5,'published','2026-01-01T00:00:00Z')`,[course.id,'Persisted title '+logical,position,JSON.stringify(body),logical===10?null:'https://youtu.be/owned-video-'+position])
   }
   const before = (await pool.query('SELECT * FROM lessons WHERE course_id=$1 ORDER BY position',[course.id])).rows
   const unrelated = (await pool.query("SELECT * FROM courses WHERE slug='unrelated'")).rows[0]

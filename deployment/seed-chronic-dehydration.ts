@@ -1,3 +1,4 @@
+import {assertChronicDehydration76Positions} from './chronic-dehydration-76-positions.ts'
 import {readFileSync} from 'node:fs'
 import {sql} from '@payloadcms/db-postgres'
 import {createLocalReq, type Payload, type PayloadRequest, type RequiredDataFromCollectionSlug} from 'payload'
@@ -27,7 +28,8 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
     const existing = await payload.find({collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 11,
       sort: 'position', where: {course: {equals: course.id}}})
     const positions = existing.docs.map(lesson => Number(lesson.position)).sort((a,b) => a-b)
-    if (existing.totalDocs !== 10 || positions.some((position,i) => position !== i+1)) throw new Error('TASKS76_LESSON_POSITIONS_INVALID')
+    if (existing.totalDocs !== 10) throw new Error('TASKS76_LESSON_POSITIONS_INVALID')
+    assertChronicDehydration76Positions(positions)
     return {...result, enrollment: 'release-preserved'}
   }
   if (!course) {
