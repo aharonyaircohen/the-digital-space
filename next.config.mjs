@@ -34,6 +34,13 @@ const buildSha = resolveBuildSha()
 const security = securityHeaderConfig()
 export default withPayload({
   ...security,
+  async redirects() {
+    return [{
+      source: '/courses/chronic-dehydration-1',
+      destination: '/courses/chronic-dehydration-1/enroll',
+      statusCode: 308,
+    }]
+  },
   async headers() {
     return [...(await security.headers()).map(rule => ({...rule, headers: [...rule.headers, {key: 'X-Build-Sha', value: buildSha}]})),
       {source:'/sw.js', headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'}, {key:'Content-Type',value:'application/javascript; charset=utf-8'}, {key:'X-Content-Type-Options',value:'nosniff'}]},
