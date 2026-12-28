@@ -9,6 +9,10 @@ function reader({active=true,course={title:'Existing course title',config:{short
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
  const calls=[]
  const seams={
+  '../../../../../site/link-policy':{},
+  '../../../../../waitlist/course-profile':{},
+  '../../../../../site/chronic-dehydration-draft-copy':{},
+  '../../../../../courses/chronic-dehydration-policy':{},
   '../../../../../site/seo-content':{loadPublicOffering:async()=>offering},
   '../../../../../site/seo':{metadataForContent},
   'next/navigation':{notFound:()=>{throw new Error('not found')}},

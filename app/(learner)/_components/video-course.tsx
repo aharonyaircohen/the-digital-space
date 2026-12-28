@@ -42,6 +42,7 @@ import {
   shouldAdvanceAutoNext,
 } from './video-lesson-url'
 import { YouTubePlayer } from './youtube-player'
+import {CourseWaitlistReferral} from './course-waitlist-referral'
 import { LessonBody } from './lesson-body'
 import { LessonOutline } from './lesson-outline'
 import { LessonNavigation, plainLessonClick } from './lesson-navigation'
@@ -59,7 +60,10 @@ type VideoLesson = {
   createdAt?: string | null
 }
 
-export function VideoCourse({ courseId, learnerId, lessons, outline, initialLessonId, progress, playbackSeconds, playback, statuses = {} }: {
+export function VideoCourse({ courseId, learnerId, lessons, outline, initialLessonId, progress, playbackSeconds, playback, statuses = {}, resourceLabels, referralLessonId, preserveBodyHeadings }: {
+  preserveBodyHeadings?: boolean
+  resourceLabels?: Readonly<Record<string, string>>
+  referralLessonId?: number
   courseId: number
   learnerId: number
   lessons: VideoLesson[]
@@ -410,7 +414,8 @@ export function VideoCourse({ courseId, learnerId, lessons, outline, initialLess
           </Stack>
       )}
       </Box>
-      <LessonBody body={selected.body} title={selected.title} afterMedia />
+      <LessonBody body={selected.body} title={selected.title} resourceLabels={resourceLabels} preserveHeadings={preserveBodyHeadings} afterMedia />
+      {selected.id === referralLessonId && <CourseWaitlistReferral />}
       <LessonPlacementSurveys course={courseId} lesson={selected.id} />
       {ready && <LessonProgress key={selected.id} courseId={courseId} lessonId={selected.id} initial={summary}
         onSummary={setSummary}

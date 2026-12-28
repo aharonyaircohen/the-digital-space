@@ -1,4 +1,5 @@
 'use strict'
+/* eslint-disable @typescript-eslint/no-require-imports */
 
 // KOD-134 reusable staging-only Google registration browser case.
 //
@@ -117,7 +118,7 @@ async function installNetworkGuard(context, origin, onAuthorize, policy) {
 }
 
 async function addIdentityMasks(page) {
-  // Overlay opaque boxes over every email-looking text run and every form
+  // Overlay opaque boxes over every email-looking text run and filled form
   // control, so a screenshot cannot leak a synthetic address or typed value.
   await page.evaluate(() => {
     const email = /[^\s@]+@[^\s@]+/
@@ -125,7 +126,9 @@ async function addIdentityMasks(page) {
     const push = rect => {
       if (rect.width > 0 && rect.height > 0) boxes.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
     }
-    for (const element of document.querySelectorAll('input, textarea, select')) push(element.getBoundingClientRect())
+    for (const element of document.querySelectorAll('input, textarea, select')) {
+      if (element.value) push(element.getBoundingClientRect())
+    }
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) {
       if (!email.test(walker.currentNode.nodeValue || '')) continue
@@ -148,11 +151,12 @@ async function removeIdentityMasks(page) {
   await page.evaluate(() => { for (const mask of document.querySelectorAll('[data-qa-mask]')) mask.remove() })
 }
 
-async function screenshot(page, outDir, name) {
+async function screenshot(page, outDir, name, {fullPage = true} = {}) {
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
   await addIdentityMasks(page)
   try {
     fs.mkdirSync(outDir, { recursive: true })
-    await page.screenshot({ path: path.join(outDir, name), fullPage: true })
+    await page.screenshot({ path: path.join(outDir, name), fullPage })
   } finally {
     await removeIdentityMasks(page)
   }
@@ -273,7 +277,7 @@ async function runGoogleRegistrationCase(options) {
       counts.protectedDenied = PROTECTED_COURSES.length
     } finally { await repeat.close() }
     return { ok: true, runID, counts, protectedUser: PROTECTED_USER }
-  } catch (error) {
+  } catch {
     return { ok: false, reason: 'browser-case-failed', counts }
   }
 }
@@ -281,5 +285,5 @@ async function runGoogleRegistrationCase(options) {
 module.exports = {
   QA_ORIGIN, SERVICE_ID, ENTRIES, PROTECTED_COURSES, PROTECTED_USER,
   requestAllowed, checkQaOrigin, isRunID, newRunID, mockCode, maskEmail, syntheticEmail, couponFor,
-  runGoogleRegistrationCase,
+  runGoogleRegistrationCase, authorizeCapture, screenshot,
 }

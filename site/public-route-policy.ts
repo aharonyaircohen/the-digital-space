@@ -1,3 +1,4 @@
+import {waitlistCourseAllowed} from '../waitlist/course-profile.ts'
 import type {Payload} from 'payload'
 import {offeringFromRow} from '../offering/store.ts'
 import {resolveCourseOffering} from '../offering/domain.ts'
@@ -17,6 +18,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/login', '/login/test', '/purchase/thanks', '/emails/unsubscribe',
     '/courses/[slug]/consent', '/courses/[slug]/interest', '/courses/[slug]/screening', '/courses/[slug]/screening/stop', '/courses/[slug]/welcome',
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
+  policy('/courses/chronic-dehydration-1/enroll', 'disabled', 'Staging-only draft free entry; dedicated tasks76 QA verifies runtime gate and noindex.', {noindex:true}),
   policy('/waitlist/opt-out', 'tokenized', 'Signed action link; unsigned GET returns clean non-indexable 400 HTML. Dedicated opt-out tests verify signed confirmation and POST validation.', {noindex: true}),
   policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),
@@ -25,7 +27,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/learn/preview', '/learn/preview/dmama-haya'].map(path => policy(path, 'protected', 'requirePrivatePreview; never public by prefix or query', {noindex: true})),
   policy('/courses/dmama-haya', 'redirect', 'Existing proxy permanently redirects this former preview to the course catalog before page environment gates', {destination:'/courses',noindex:true}),
   policy('/admin/[[...segments]]', 'admin', 'Payload owns its separate HTML root'),
-  ...['/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
+  ...['/courses/chronic-dehydration-1/enroll/submit', '/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
     '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
     '/api/webhooks/brevo/[token]', '/api/webhooks/enroll', '/api/webhooks/grow/[token]',
     '/courses/[slug]/consent/submit', '/courses/[slug]/interest/submit', '/courses/[slug]/waitlist/submit', '/courses/[slug]/screening/submit',
@@ -89,6 +91,7 @@ export async function enumeratePublicURLs(payload: Pick<Payload, 'find'>, offeri
   // Dedicated Masa HTML is available independently of a journey record.
   for (const suffix of ['/screening', '/screening/stop']) add('/courses/masa-banishima' + suffix)
   for (const offering of offerings) {
+    if (!waitlistCourseAllowed(offering.slug)) continue
     const base = '/courses/' + encodeURIComponent(offering.slug)
     if (offering.interest) add(base + '/interest', offering.title)
     if (offering.landing === false) continue
@@ -120,7 +123,7 @@ export async function enumeratePublicOfferings(db: {query(text: string, values: 
     if (!rows.length) break
     for (const row of rows) {
       const course = offeringFromRow(row), resolved = resolveCourseOffering(course, new Date(), {forceClosed: process.env.OFFERING_CHECKOUT_CLOSED === 'true'})
-      if (!course.slug) continue
+      if (!course.slug || !waitlistCourseAllowed(course.slug)) continue
       offerings.push({slug: course.slug, title: course.landing.seoTitle || course.title,
         description: course.landing.seoDescription || course.landing.lead,
         landing: course.landing.enabled === true && course.landing.published === true,
