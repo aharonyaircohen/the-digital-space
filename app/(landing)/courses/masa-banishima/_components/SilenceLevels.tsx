@@ -6,7 +6,7 @@ export function SilenceLevels() {
       <h2 id="silence-levels-title">{copy.title}</h2>
       <p className="silence-levels-intro">{copy.intro}</p>
       <ol>{copy.levels.map(level => <li key={level.label}><strong>{level.label}</strong><p>{level.text}</p></li>)}</ol>
-      <a href={copy.link.href}>{copy.link.label}</a>
+      <a href="/articles/4622">{copy.link.label}</a>
     </div>
   </section>
 }
