@@ -29,6 +29,17 @@ Status actions require explicit verified evidence: notification already approved
 
 `/admin/api/waitlist/` endpoints independently authenticate enabled Admins. POST commands require canonical Origin and same-origin Fetch Metadata plus verified Payload session cookies. Native REST/GraphQL access and Local API reads enforce collection access. Native writes are denied even with Local API access overrides; SQL commands own writes, contact locks and immutable audit. Unmigrated commerce editors remain unchanged; migrated commerce mode/legacy-interest changes are guarded by the database facade.
 
+### Masa CSV export
+
+Open `/admin/collections/courses?where[slug][equals]=masa-banishima`, then open
+that course at `/admin/collections/courses/<id>`. Scroll to **Course waitlist**
+(the embedded section, not a separate tab) and select **Download waitlist CSV**
+just below its heading. This exports all eligible statuses via
+`/admin/api/waitlist/export?course=<id>&status=all`, using the actual course ID.
+Do not use the separate `site-catalog-masa` editorial card record. No hardcoded
+Staging/Production ID or course-title lookup is needed. The existing Admin session,
+exclusion rules and export limits apply; downloading does not send messages.
+
 ## Learner routes
 
 `/courses/[slug]/waitlist?cohort=<stable-key>` displays allowlisted public course/configuration data only. It is dynamic and noindex/nofollow. POST `/submit` supports JSON confirmation or progressive HTML 303 with no contact values in URLs. Validation, transient failure and rate feedback preserve values in browser memory. Confirmation is deliberately generic and is not proof of a stored record. Duplicate contacts, cross-contact collision and honeypots expose no row identity. The old course `/interest` GET safely redirects opted-in courses; its POST rejects them instead of writing parallel legacy evidence.
@@ -168,3 +179,25 @@ notice. Other catalog offerings preserve their existing copy and date notice.
 The local runner uses both Masa and chronic-dehydration and runs
 `ops/qa/task114-verify-shots.cjs` for complete matrix, PNG hashes and computed
 confirmation/intro typography equality. Human visual acceptance remains independent.
+
+## tasks#114 catalog correction
+
+The insert-only site seed owns `site-catalog-masa`, a separate catalog-only Course
+from the registration Course `masa-banishima`. Migration
+`20261229_200000_masa_catalog_card` snapshots and updates only the former's six
+catalog columns. It reuses the append-only `course_release_backups` table. Repeated
+up calls preserve the original snapshot and skip identical writes. Down restores
+those exact prior values only while all six fields still equal the migration's
+approved values; later editorial changes are preserved. The snapshot is retained.
+No course policy, schedule, contact, registration or enrollment is changed.
+
+There is no stored pending-date note: `CatalogAction` renders it only for an
+upcoming card with `showPendingDate`. Commerce reconciliation can keep a separate
+editorial row upcoming even with `catalog.display=open`. For a card without its
+own policy, `site/catalog.ts` resolves an exact local `/courses/<slug>` or
+`/courses/<slug>/waitlist` destination against the canonical registration policy.
+A waitlist policy requiring payment dates suppresses the pending note and retains
+its authored description. The card's own policy takes precedence. External URLs,
+query strings, fragments and unrelated paths cannot inherit this behavior. The
+migration supplies its approved CTA href; no policy is copied and the existing
+payment gate continues to apply to the real registration Course.

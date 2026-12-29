@@ -14,7 +14,7 @@ const url=new URL(process.env.DATABASE_URL||'')
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,'55494');assert.equal(url.pathname,'/task114');assert.equal(url.username,'task114')
 assert.equal(process.env.APP_ENV,'local');assert.equal(process.env.EMAIL_SENDING_ENABLED,'false')
 const fixture=JSON.parse(fs.readFileSync(process.env.TASK114_FIXTURES||'/tmp/task114-proof/fixtures.json','utf8'))
-assert.equal(fixture.legacyPreserved,true);assert.equal(fixture.migrationUpDown,true)
+assert.equal(fixture.legacyPreserved,true);assert.equal(fixture.migrationUpDown,true);assert.equal(fixture.oldCatalogMigration,true)
 const out=process.env.TASK114_SHOTS
 assert.ok(out&&path.isAbsolute(out))
 fs.mkdirSync(out,{recursive:true})
@@ -41,6 +41,32 @@ async function main(){
    }else results.api.push({role,status:response.status()})
    await context.dispose()
   }
+  // Discover the actual registration course by its stable slug, then download
+  // from its visible waitlist action, rather than guessing an id via API lookup.
+  const adminContext=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true})
+  await adminContext.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort())
+  assert.equal((await adminContext.request.post(base+'/admin/api/users/login',{data:fixture.admin})).status(),200)
+  const adminPage=await adminContext.newPage()
+  await adminPage.goto(base+'/admin/collections/courses?where[slug][equals]=masa-banishima',{waitUntil:'networkidle'})
+  await adminPage.locator(`a[href="/admin/collections/courses/${fixture.courseId}"]`).first().click()
+  const downloadButton=adminPage.getByRole('link',{name:'Download waitlist CSV',exact:true})
+  try {await downloadButton.waitFor({state:'visible'})} catch(error) {
+   fs.writeFileSync(path.join(out,'admin-export-failure.txt'),JSON.stringify({url:adminPage.url(),text:await adminPage.locator('body').innerText()},null,2))
+   await adminPage.screenshot({path:path.join(out,'admin-export-failure.png'),fullPage:true})
+   throw error
+  }
+  assert.equal(await downloadButton.getAttribute('href'),'/admin/api/waitlist/export?course='+fixture.courseId+'&status=all')
+  await downloadButton.scrollIntoViewIfNeeded()
+  await adminPage.screenshot({path:path.join(out,'admin-waitlist-export-1280.png'),fullPage:false})
+  const downloadPromise=adminPage.waitForEvent('download')
+  await downloadButton.click()
+  const download=await downloadPromise
+  const stream=await download.createReadStream(),chunks=[]
+  for await (const chunk of stream)chunks.push(chunk)
+  const downloadedCsv=Buffer.concat(chunks).toString('utf8')
+  for(const column of ['full_name','email_normalized','created_at','course_title','Legacy phone-only'])assert.ok(downloadedCsv.includes(column))
+  results.adminExport={path:'/admin/collections/courses/'+fixture.courseId,label:'Download waitlist CSV',downloaded:true,legacyPreserved:true}
+  await adminContext.close()
   // HTTP validation exercises the actual submit route, not only the parser.
   for(const body of [{email:'invalid@example.invalid'},{fullName:'Local QA'}, {fullName:'Local QA',email:'invalid'}, {fullName:'Local QA',phone:'+12025550114'}, {fullName:'Local QA',email:'qa@example.invalid',phone:''}]){
    await resetLimiter()

@@ -87,3 +87,19 @@ test('configured free registration projects authored copy without pending date; 
  }
  } finally {for(const [key,value] of Object.entries(prior)){if(value===undefined)delete process.env[key];else process.env[key]=value}}
 })
+
+
+test('separate editorial card uses only an exact canonical free-registration destination for its pending note',async()=>{
+ const canonical={course_id:100,slug:'masa-banishima',mode:'waitlist',schedule_payment_requires_dates:true}
+ const makeCard=href=>({id:114,slug:'site-catalog-masa',commerce:{reconciled:true},catalog:{...catalogMetadataSeed[0],href}})
+ const read=async(href,policies=[canonical])=>(await readCatalogEntries({find:async()=>({docs:[makeCard(href)]}),db:{pool:{query:async()=>({rows:policies})}}}))[0]
+ for(const href of ['/courses/masa-banishima','/courses/masa-banishima/waitlist']) {
+  const card=await read(href)
+  assert.equal(card.showPendingDate,false)
+  assert.equal(card.href,href,'CMS href remains migration-owned')
+ }
+ for(const href of ['https://example.invalid/courses/masa-banishima','//example.invalid/courses/masa-banishima','/courses/masa-banishima?preview=1','/courses/masa-banishima#details','/courses/another-course','/courses/masa-banishima/consent'])assert.equal((await read(href)).showPendingDate,true,href)
+ for(const policy of [{...canonical,mode:'closed'},{...canonical,mode:'open'},{...canonical,schedule_payment_requires_dates:false}])assert.equal((await read('/courses/masa-banishima',[policy])).showPendingDate,true)
+ assert.equal((await read('/courses/masa-banishima',[])).showPendingDate,true)
+ assert.equal((await read('/courses/masa-banishima',[canonical,{course_id:114,mode:'closed'}])).showPendingDate,true,'own closed policy takes precedence')
+})

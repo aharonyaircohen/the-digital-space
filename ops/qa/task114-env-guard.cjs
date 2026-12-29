@@ -29,3 +29,8 @@ for (const key of ['readFile','stat','lstat','access','open']) {
 }
 syncBuiltinESMExports()
 require('../../.github/scripts/ci-loopback.cjs')
+
+// Retained pnpm trees can contain peer variants of Payload UI. A custom field
+// and the Admin shell must share React contexts. Normalize only this guarded,
+// disposable QA build to the shell's installed UI entry; never mutate modules.
+if (!unit) require('./task114-ui-resolution.cjs')
