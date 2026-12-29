@@ -34,7 +34,7 @@ function canonizeLessonSixHeading(result: {root?: Node}, nodes: Node[]) {
   const node = matches[0]
   const parent = findParent(result.root, node)
   if (!parent?.children) throw new Error('TASKS76_BODY_INVALID')
-  const baseFormat = Number(node.format ?? 0) & ~1
+  const baseFormat = Number(node.format ?? 0)
   if (node.text === prefix) {
     const index = parent.children.indexOf(node)
     const next = parent.children[index + 1]

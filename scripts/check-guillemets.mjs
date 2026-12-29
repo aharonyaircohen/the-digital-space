@@ -22,7 +22,10 @@ const escapedForms = [
   amp + '#171' + semi, amp + '#187' + semi,
   amp + '#xAB' + semi, amp + '#xBB' + semi,
 ]
-const escaped = new RegExp(escapedForms.map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + '|\\\\u\\{0*(?:ab|bb)\\}', 'gi')
+const escapePattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const numericEntity = amp + '#(?:0*(?:171|187)|x0*(?:ab|bb))' + semi
+const bracedUnicode = /\\u\{0*(?:ab|bb)\}/.source
+const escaped = new RegExp([...escapedForms.map(escapePattern), numericEntity, bracedUnicode].join('|'), 'gi')
 
 function skipPath(name) {
   return SKIP_DIRS.has(name) || name.startsWith('.next-proof-') || name.endsWith('-work')

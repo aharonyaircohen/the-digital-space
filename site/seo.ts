@@ -1,3 +1,4 @@
+import {plainEmphasisText, legacyOpen, legacyClose} from '../shared/emphasis.ts'
 import type {Metadata} from 'next'
 import type {SitePage} from '../payload-types'
 import sanitize from 'sanitize-html'
@@ -30,20 +31,21 @@ export function publicRobots() {
   const index = process.env.APP_ENV === 'production'
   return {index, follow: index}
 }
-const entities: Record<string, string> = {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'-',mdash:'-'}
+const entities: Record<string, string> = {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'-',mdash:'-',laquo:legacyOpen,raquo:legacyClose}
 export function socialText(value: unknown): string {
   if (typeof value !== 'string') {
     if (!value || typeof value !== 'object') return ''
     const node = value as {root?: unknown; children?: unknown[]; text?: string}
     return socialText(node.text ?? node.root ?? node.children?.map(socialText).join(' ') ?? '')
   }
-  return sanitize(value.replace(/<\/(?:p|div|h[1-6]|li|section|blockquote)>/gi, ' '), {allowedTags: [], allowedAttributes: {}, nonTextTags: ['script','style','textarea','noscript']})
+  const clean = sanitize(value.replace(/<\/(?:p|div|h[1-6]|li|section|blockquote)>/gi, ' '), {allowedTags: [], allowedAttributes: {}, nonTextTags: ['script','style','textarea','noscript']})
     .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, entity: string) => {
       if (!entity.startsWith('#')) return entities[entity.toLowerCase()] ?? whole
       const n = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2),16) : Number(entity.slice(1))
       return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : ''
     }).replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/^[\s#>*-]+/gm, '').replace(/[`*_]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/gu, ' ').trim()
+  return plainEmphasisText(clean)
 }
 export function socialBodyText(value: unknown): string {
   if (typeof value !== 'string') return socialText(value)

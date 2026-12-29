@@ -1,3 +1,5 @@
+import {CourseWaitlistReferral} from '../app/(learner)/_components/course-waitlist-referral'
+import {WaitlistForm} from '../app/(landing)/courses/[slug]/waitlist/waitlist-form'
 import CourseLanding from '../app/(landing)/courses/[slug]/page'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {LessonBody} from '../app/(learner)/_components/lesson-body'
@@ -32,3 +34,5 @@ export async function renderGenericLanding(cta = '/inside') {
 export function renderEmphasisCourse(body: Parameters<typeof LessonBody>[0]['body']) {
   return renderToStaticMarkup(<main dir="rtl"><LessonBody body={body} preserveHeadings/></main>)
 }
+
+export function renderEmphasisSurfaces(){return renderToStaticMarkup(<><CourseWaitlistReferral/><WaitlistForm slug="fixture" confirmation="**Success**" confirmed/></>)}

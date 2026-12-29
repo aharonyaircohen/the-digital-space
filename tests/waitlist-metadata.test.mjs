@@ -9,6 +9,7 @@ function reader({active=true,course={title:'Existing course title',config:{short
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
  const calls=[]
  const seams={
+  '../../../../../site/emphasis':{},
   '../../../../../site/link-policy':{},
   '../../../../../waitlist/course-profile':{},
   '../../../../../site/chronic-dehydration-draft-copy':{},

@@ -1,5 +1,4 @@
 import {readFile} from 'node:fs/promises'
-import {catalogMetadataSeed} from '../site/seed.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {decimalToMinor,resolveCourseOffering,formatOfferingDate,scheduleErrors,validGrowUrl} from '../offering/domain.ts'

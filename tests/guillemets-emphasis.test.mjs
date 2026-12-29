@@ -80,3 +80,25 @@ test('email quotes use inline 600, plain parts contain same words and HTML stays
  assert.match(result.html,/font-weight:600/);assert.doesNotMatch(result.html,/<script>/)
  assert.equal(result.subject,'Subject');assert.match(result.text,/before <script>word<\/script> after/)
 })
+
+test('social metadata removes literal, named and padded numeric quotes after HTML sanitization',async()=>{
+ const {socialText,metadataForContent}=await import('../site/seo.ts')
+ for(const source of ['«Title»','&laquo;Title&raquo;','&#0171;Title&#0187;','&#x00AB;Title&#x00BB;'])assert.equal(socialText(source),'Title')
+ const metadata=metadataForContent({path:'/water',title:'«Title»',description:'«Description»',image:{url:'/images/social/brand-default.jpg',alt:'«Image»'}})
+ assert.doesNotMatch(JSON.stringify(metadata),/[«»]/);assert.equal(metadata.title.absolute,'Title');assert.equal(metadata.openGraph.images[0].alt,'Image')
+})
+test('source check recognizes padded decimal/hex entities and braced Unicode',()=>{
+ const root=mkdtempSync(join(tmpdir(),'t102-escaped-'));mkdirSync(join(root,'public'))
+ for(const source of ['&#0171;word&#0187;','&#x00AB;word&#x00BB;','\\u{00AB}word\\u{00BB}']){
+  writeFileSync(join(root,'public/copy.html'),source);assert.ok(findGuillemets(root).some(x=>x.form==='escaped'),source)
+ }
+})
+test('historical release heading preserves pre-existing bold on the unquoted prefix',async()=>{
+ const {releaseLessonBody}=await import('../deployment/chronic-dehydration-76-body.ts')
+ const result=releaseLessonBody(body([text('שיעור 6: התייבשות תוך־תאית ו«בצורת תאית»',1)]),6)
+ assert.ok(result.root.children[0].children.every(node=>node.format===1))
+})
+test('actual referral and client confirmation render shared emphasis, never literal markers',async()=>{
+ const fixture=await linkFixture();const html=fixture.renderEmphasisSurfaces()
+ assert.doesNotMatch(html,/[«»]|\*\*/);assert.match(html,/class="text-emphasis"/);assert.match(html,/>Success</)
+})
