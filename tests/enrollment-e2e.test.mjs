@@ -227,6 +227,29 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       assert.deepEqual(fake.log.escapedTargets, [])
       assert.equal(JSON.stringify(result).includes(gatedEnv.STAGING_GATE_PASSWORD), false)
     })
+    for (const [name, cookie] of Object.entries({learner: '__Host-tds-google-session', payload: 'payload-token'})) {
+      await t.test('browser outer gate refuses existing ' + name + ' session before gate requests', async () => {
+        const fake = fixture(browser, {gated: true})
+        const outDir = path.join(output, 'dirty-' + name)
+        const dirtyBrowser = {async newContext(options) {
+          // Seed after fixture setup so only the runner can reject this session.
+          const context = await fake.browser.newContext(options)
+          assert.equal(fake.log.gate.fresh, 1)
+          await context.addCookies([{name: cookie, value: 'existing-fixture-session', url: enrollment.ORIGIN, secure: true, httpOnly: true}])
+          assert.equal((await context.cookies()).some(item => item.name === cookie), true)
+          return context
+        }}
+        const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv,
+          browser: dirtyBrowser, transport: fake.transport, outDir})
+        assert.deepEqual(result, {ok: false, reason: 'session-not-fresh'})
+        assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 0, browserPosts: 0, fresh: 1})
+        assert.deepEqual(fake.log.identities, [])
+        assert.equal(fake.repeats, 0)
+        assert.equal(fake.log.screenshots, 0)
+        assert.equal(fs.existsSync(outDir), false)
+        assert.deepEqual(fake.log.requests, [{method: 'POST', path: '/api/users/login'}, {method: 'GET', path: '/api/users'}])
+      })
+    }
     for (const [name, mutation] of Object.entries({
       wrongPassword: {browserPassword: 'wrong-private-password'},
       externalForm: {browserGate: {gateFormExternal: true}},
