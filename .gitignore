@@ -17,3 +17,6 @@ tsconfig.tsbuildinfo
 
 # Isolated Admin reconciliation browser proof output.
 .next-proof-admin-reconcile*/
+
+# Owned tasks102/103 production-build proof
+.next-proof-t102/

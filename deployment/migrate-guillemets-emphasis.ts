@@ -88,4 +88,3 @@ export async function migrateGuillemetsEmphasis(pool: PoolLike, options: Migrati
   log({summary})
   return summary
 }
-

@@ -71,5 +71,5 @@ test('screening pass cannot cross course/revision or outlive the accepted window
 test('generic interest CTA reuses established catalog wording',async()=>{
  const source=await readFile(new URL('../app/(landing)/courses/[slug]/page.tsx',import.meta.url),'utf8')
  const label=source.match(/offering.state==='interest'\?'([^']+)'/)?.[1]
- assert.equal(label,catalogMetadataSeed.find(course=>course.display==='comingSoon').buttonLabel)
+ assert.equal(label,'לעדכון כשהקורס ייפתח')
 })

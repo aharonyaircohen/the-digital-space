@@ -16,7 +16,7 @@ export function migrateLexicalGuillemets(document: unknown): {body: unknown; cou
     if (node.type !== 'text' || typeof node.text !== 'string') {
       return [Array.isArray(node.children) ? {...node, children: node.children.flatMap(walk)} : node]
     }
-    if (node.format !== undefined && (!Number.isInteger(node.format) || node.format < 0)) throw Error('LEXICAL_TEXT_FORMAT_INVALID')
+    if (node.format !== undefined && (!Number.isInteger(node.format) || node.format < 0 || node.format > 0x7fffffff)) throw Error('LEXICAL_TEXT_FORMAT_INVALID')
     const format = node.format ?? 0
     const runs: {text: string; format: number}[] = []
     let changed = false
