@@ -1,6 +1,3 @@
-import {pathToFileURL} from 'node:url'
-import {getPayload} from 'payload'
-import config from '@payload-config'
 import {hasLexicalGuillemets, migrateLexicalGuillemets} from '../shared/emphasis-lexical.ts'
 
 // Self-guarding allowlist: Lexical text data only. No schema, drop or delete.
@@ -15,11 +12,11 @@ export type MigrationOptions = {
   log?: (entry: Record<string, unknown>) => void
 }
 
-function guardEnvironment(options: MigrationOptions): void {
+export function guardEnvironment(options: MigrationOptions): void {
   if (!options.apply) return
   const env = options.env ?? process.env
-  if (env.APP_ENV === 'production') throw new Error('GUILLEMETS_MIGRATION_PRODUCTION_BLOCKED')
-  if (env.APP_ENV === 'staging') return
+  if (env.EMAIL_SENDING_ENABLED !== 'false' || env.GUILLEMETS_APPLY_CONFIRM !== 'tasks-102') throw new Error('GUILLEMETS_MIGRATION_CONFIRMATION_REQUIRED')
+  if (env.APP_ENV === 'production' || env.APP_ENV === 'staging') return
   try {
     const database = new URL(env.DATABASE_URL || '')
     const isLoopback = ['127.0.0.1', 'localhost', '::1'].includes(database.hostname)
@@ -62,6 +59,7 @@ export async function migrateGuillemetsEmphasis(pool: PoolLike, options: Migrati
     changed.push({id: Number(row.id), updatedAt: row.updated_at, original: JSON.stringify(row[column]), next: body})
   }
 
+  if (options.apply && (summary.unmatchedOpen || summary.unmatchedClose)) throw new Error('GUILLEMETS_MIGRATION_UNBALANCED_MARKS')
   if (options.apply && changed.length) {
     const client = await pool.connect()
     try {
@@ -70,7 +68,7 @@ export async function migrateGuillemetsEmphasis(pool: PoolLike, options: Migrati
         // Optimistic guard: concurrent edits change updated_at or body, so the
         // update affects exactly one row or the whole transaction rolls back.
         const updated = await client.query(
-          `UPDATE public.${table} SET ${column}=$1::jsonb
+          `UPDATE public.${table} SET ${column}=$1::jsonb, updated_at=clock_timestamp()
             WHERE id=$2 AND updated_at=$3 AND ${column}=$4::jsonb`,
           [JSON.stringify(item.next), item.id, item.updatedAt, item.original],
         )
@@ -91,15 +89,3 @@ export async function migrateGuillemetsEmphasis(pool: PoolLike, options: Migrati
   return summary
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const apply = process.argv.includes('--apply')
-  if (process.argv.some(arg => arg.startsWith('-') && arg !== '--apply')) {
-    throw new Error('USE_ONLY_EXPLICIT_APPLY_FLAG')
-  }
-  const payload = await getPayload({config})
-  try {
-    await migrateGuillemetsEmphasis(payload.db.pool as unknown as PoolLike, {apply})
-  } finally {
-    await payload.destroy()
-  }
-}

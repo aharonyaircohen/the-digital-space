@@ -8,7 +8,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url'
 
 const OPEN = String.fromCharCode(0xAB)
 const CLOSE = String.fromCharCode(0xBB)
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'docs', 'tests', 'public', '.ci-proof', 'baselines', 'coverage',
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'docs', 'tests', '.ci-proof', 'baselines', 'coverage',
   '.next', '.next-proof', '.next-proof-admin-reconcile', '.next-review-reverted'])
 const SOURCE_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|html|txt|md|sql|ya?ml|sh)$/i
 const SKIP_FILES = /^(?:package-lock\.json|README\.md|NEW-STRINGS\.md|UX-.*\.md|.*\.tsbuildinfo|.*\.map|.*\.log|.*\.snap)$/i
@@ -22,7 +22,7 @@ const escapedForms = [
   amp + '#171' + semi, amp + '#187' + semi,
   amp + '#xAB' + semi, amp + '#xBB' + semi,
 ]
-const escaped = new RegExp(escapedForms.join('|'), 'gi')
+const escaped = new RegExp(escapedForms.map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + '|\\\\u\\{0*(?:ab|bb)\\}', 'gi')
 
 function skipPath(name) {
   return SKIP_DIRS.has(name) || name.startsWith('.next-proof-') || name.endsWith('-work')

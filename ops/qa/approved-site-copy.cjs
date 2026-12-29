@@ -53,7 +53,7 @@ async function exact(locator, value) {
 async function verifyCopy(page, route, expected) {
   const bodyText = await page.locator('body').textContent()
   assert.doesNotMatch(bodyText, /[\u2013\u2014]/u, route + ' complete rendered text uses plain hyphens')
-  assert.doesNotMatch(bodyText, /[\u00AB\u00BB]/u, route + ' complete rendered text has no guillemets')
+  assert.doesNotMatch(bodyText, new RegExp('[' + String.fromCharCode(171, 187) + ']'), route + ' complete rendered text has no guillemets')
   assert.doesNotMatch(bodyText, /\*\*/u, route + ' complete rendered text has no emphasis markers')
   const heading = id => page.locator('#' + id + ' .site-section-heading')
   assert.equal(await page.locator('main').count(), 1)

@@ -1,5 +1,6 @@
 'use client'
 
+import {migrateLexicalGuillemets} from '../../../shared/emphasis-lexical'
 import {publicLinkProps} from '../../../site/link-policy'
 import Box from '@mui/material/Box'
 import { RichText, type JSXConvertersFunction, type JSXConverter } from '@payloadcms/richtext-lexical/react'
@@ -40,7 +41,8 @@ const resourceConverters = (labels?: Readonly<Record<string, string>>): JSXConve
 
 /** One intrinsic-height presentation for video and written lesson content. */
 export function LessonBody({ body, title, afterMedia = false, framed = false, resourceLabels, preserveHeadings = false }: { preserveHeadings?: boolean; resourceLabels?: Readonly<Record<string, string>>; title?: string; framed?: boolean; body: Lesson['body']; afterMedia?: boolean }) {
-  const data = lessonBody(body, preserveHeadings ? undefined : title)
+  const projected = body ? migrateLexicalGuillemets(body).body as Lesson['body'] : body
+  const data = lessonBody(projected, preserveHeadings ? undefined : title)
   if (!data) return null
   return <Box component="article" data-lesson-body sx={{
     mt: afterMedia ? 'var(--s-4)' : 0, px: { xs: 'var(--s-4)', sm: 'var(--s-5)' }, py: 0,

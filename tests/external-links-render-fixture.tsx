@@ -28,3 +28,7 @@ export async function renderGenericLanding(cta = '/inside') {
   Object.assign(globalThis, {__LINK_FIXTURE_CTA: cta})
   return renderToStaticMarkup(await CourseLanding({params: Promise.resolve({slug: 'link-fixture'})}))
 }
+
+export function renderEmphasisCourse(body: Parameters<typeof LessonBody>[0]['body']) {
+  return renderToStaticMarkup(<main dir="rtl"><LessonBody body={body} preserveHeadings/></main>)
+}

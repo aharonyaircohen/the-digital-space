@@ -1,5 +1,5 @@
 import { emailColors } from './color-tokens.ts'
-import { escapeHtml, parseEmphasis, plainEmphasisText } from '../shared/emphasis.ts'
+import { escapeHtml, emphasisHtml, parseEmphasis, plainEmphasisText } from '../shared/emphasis.ts'
 export { escapeHtml }
 
 // Pure rendering shared by the outbox job and the admin preview. No Node imports.
@@ -60,14 +60,15 @@ export function renderEmail(content: EmailContent, vars: EmailVars): RenderedEma
   const body = tidy(fill(content.body, vars))
   const label = content.ctaLabel?.trim() ? plainEmphasisText(fill(content.ctaLabel, vars).trim()) : ''
   const target = content.ctaUrl?.trim() ? safeUrl(fill(content.ctaUrl.trim(), vars)) : null
-  const footerText = `קיבלת את המייל הזה כי נרשמת ל${vars.courseTitle}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`
+  const labelHtml = content.ctaLabel ? emphasisHtml(fill(content.ctaLabel, vars).trim()) : ''
+  const footerText = `קיבלת את המייל הזה כי נרשמת ל${plainEmphasisText(vars.courseTitle)}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`
   const cta = label && target
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(target)}" style="background:${emailColors.button};color:${emailColors.onButton};padding:12px 24px;border-radius:8px;text-decoration:none;display:inline-block">${escapeHtml(label)}</a></p>`
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(target)}" style="background:${emailColors.button};color:${emailColors.onButton};padding:12px 24px;border-radius:8px;text-decoration:none;display:inline-block">${labelHtml}</a></p>`
     : ''
   const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>` +
     `<body style="margin:0;padding:0;background:${emailColors.background}"><div dir="rtl" style="max-width:600px;margin:0 auto;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;color:${emailColors.text};text-align:right;background:${emailColors.surface}">` +
     paragraphsHtml(body) + cta +
-    `<hr style="border:none;border-top:1px solid ${emailColors.divider};margin:32px 0 16px"><p style="font-size:12px;color:${emailColors.muted};line-height:1.6;margin:0">קיבלת את המייל הזה כי נרשמת ל${escapeHtml(vars.courseTitle)}. ` +
+    `<hr style="border:none;border-top:1px solid ${emailColors.divider};margin:32px 0 16px"><p style="font-size:12px;color:${emailColors.muted};line-height:1.6;margin:0">קיבלת את המייל הזה כי נרשמת ל${emphasisHtml(vars.courseTitle)}. ` +
     `<a href="${escapeHtml(vars.unsubscribeUrl)}" style="color:${emailColors.muted}">להפסקת המיילים מהקורס</a></p></div></body></html>`
   const text = [plainEmphasisText(body).trim(), label && target ? `${label}: ${target}` : '', '--', footerText].filter(Boolean).join('\n\n')
   return {subject, html, text}

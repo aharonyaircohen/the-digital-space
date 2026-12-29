@@ -1,6 +1,7 @@
+import {chronicDehydrationCopy as seriesCopy} from './chronic-dehydration-draft-copy.ts'
+import {chronicDehydrationEntry} from '../courses/chronic-dehydration-policy.ts'
 import {homeCopy} from './home-about-copy.ts'
 import {approvedPublicCopy} from './approved-public-copy.ts'
-import {chronicDehydrationEntry} from '../courses/chronic-dehydration-policy.ts'
 import {seedSystemsPage} from './systems.ts'
 import {seedSiteHome} from './home.ts'
 import {primaryMenuLinks} from './navigation.ts'
@@ -95,9 +96,9 @@ export const catalogMetadataSeed = [
     formatLabel: '7 ערבים חיים · אונליין', statusLabel: 'פתוח להרשמה', buttonLabel: 'לפרטים ולהרשמה',
     href: '/courses/masa-banishima', image: forest, imageAlt: 'אור נפתח בין צמרות יער', imageCredit: 'Lukasz Szmigiel / Unsplash'},
   {display: 'comingSoon' as const, title: 'התייבשות כרונית · **מים מרווים**',
-    description: approvedPublicCopy.courses.water,
-    formatLabel: 'קורס דיגיטלי', statusLabel: 'בקרוב', buttonLabel: 'לעדכון כשהקורס ייפתח',
-    href: '/water#water-updates', image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},
+    description: seriesCopy['card.description'],
+    formatLabel: seriesCopy['card.formatLabel'], statusLabel: seriesCopy['card.statusLabel'], buttonLabel: seriesCopy['card.buttonLabel'],
+    href: chronicDehydrationEntry, image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},
 ]
 
 export const catalogSeed: PageData = {title: 'הקורסים במרחב', path: '/courses', _status: 'published',
