@@ -1,0 +1,5 @@
+Task110 removes the obsolete /water story note from approved projection and new seeds. Existing CMS content is repaired explicitly with `payload run deployment/run-water-story-note.ts` (dry-run default). The runner is never invoked by startup or deployment.
+
+For an authorized environment only, use `WATER_NOTE_MODE=apply WATER_NOTE_APPLY_CONFIRM=tasks-110 EMAIL_SENDING_ENABLED=false`. Retain an authorized snapshot before applying. Run dry-run, apply, then repeat; expected changed counts are N/N/0. Only `site_pages_sections.note` for `/water` + `water-story` + `richText` becomes NULL. No record, schema, timestamp, other column or unrelated note changes. Optimistic compare-and-swap checks original note, row identity, parent, path, anchor and type; any mismatch rolls back the transaction. Logs contain counts only. Restoring a saved note requires separate authorization and comparison against current content; no destructive reverse migration is supplied.
+
+Task110 executes the migration against disposable loopback fixtures only. Staging/production application is an operator follow-up under its own authorization.

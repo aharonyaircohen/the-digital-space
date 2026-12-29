@@ -76,6 +76,11 @@ function preservedSlots(document) {
     if (name === 'catalog') copy.querySelector('.site-section-heading h2')?.remove()
     // Emphasis is an approved inline formatting change; compare the exact remaining DOM slots.
     for (const span of copy.querySelectorAll('.text-emphasis')) span.replaceWith(...span.childNodes)
+    // Task110 removes empty actions and wraps photo state without changing copy.
+    for (const actions of copy.querySelectorAll('.site-actions:empty')) actions.remove()
+    for (const media of copy.querySelectorAll('.site-hero-media')) media.replaceWith(...media.childNodes)
+    // Hero credits now require a successfully loaded image, unavailable during SSR.
+    if (name === 'space') copy.querySelector('.site-image-credit')?.remove()
     copy.normalize()
     const visit = (node, slot) => {
       if (['STYLE','SCRIPT'].includes(node.tagName)) return
