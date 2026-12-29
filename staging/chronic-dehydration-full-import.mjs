@@ -39,7 +39,7 @@ export async function connectFull(plan, credentials, {publish = false, fetcher =
   const request = async (path, method, data) => {
     const login = path === 'users/login' && method === 'POST' && !token
     const read = method === 'GET' && !path.includes('#') && (
-      path === 'courses?where[slug][equals]=chronic-dehydration-1&depth=0&limit=2' ||
+      path === 'courses?where[slug][in]=chronic-dehydration,chronic-dehydration-1&depth=0&limit=2' ||
       path === `lessons?where[course][equals]=${COURSE_ID}&depth=0&limit=50` ||
       path === `courses/${COURSE_ID}?depth=0`)
     const createLesson = path === 'lessons' && method === 'POST' && token &&

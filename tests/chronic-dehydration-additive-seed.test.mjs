@@ -21,7 +21,7 @@ const user = {id: 31, email}
 const catalog = {id: 70, slug: 'site-catalog-water', state: 'draft', catalog: {display: 'comingSoon'}}
 function matches(doc, where) {
   if (where.and) return where.and.every(condition => matches(doc, condition))
-  return Object.entries(where).every(([key, {equals}]) => doc[key] === equals)
+  return Object.entries(where).every(([key, condition]) => condition.in ? condition.in.includes(doc[key]) : doc[key] === condition.equals)
 }
 function database(initial = {}) {
   const rows = structuredClone({courses: [catalog], lessons: [], users: [user], enrollments: [], ...initial})
@@ -234,4 +234,22 @@ test('release seed preserves the full production position layout on repeated run
     assert.deepEqual(db.rows, before)
     assert.equal(db.writes.length, 0)
   }
+})
+
+test('legacy course seed replays preserve course ID and never duplicate after slug migration', async () => {
+  const db = database({courses: [{...course, slug: 'chronic-dehydration-1'}]})
+  await insertChronicDehydration(db.payload, db.req)
+  assert.equal(db.rows.courses.length, 1)
+  assert.equal(db.rows.courses[0].id, course.id)
+  assert.ok(db.rows.enrollments.every(row => row.course === course.id))
+  db.rows.courses[0].slug = 'chronic-dehydration'
+  const before = structuredClone(db.rows)
+  await insertChronicDehydration(db.payload, db.req)
+  assert.deepEqual(db.rows, before)
+})
+
+test('seed rejects both slug identities before any writes', async () => {
+  const db = database({courses: [course, {...course, id: 43, slug: 'chronic-dehydration-1'}]})
+  await assert.rejects(insertChronicDehydration(db.payload, db.req), /SLUG_COLLISION/)
+  assert.deepEqual(db.writes, [])
 })

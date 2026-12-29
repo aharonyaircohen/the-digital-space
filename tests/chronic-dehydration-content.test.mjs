@@ -9,7 +9,7 @@ import {chronicDehydrationCopy as copy} from '../site/chronic-dehydration-draft-
 import {prepareLessonResources} from '../app/(learner)/_components/lesson-resources.ts'
 import {parseCourseSubmission, validateCourseSubmission, waterWaitlistProfile, waitlistCourseAllowed} from '../waitlist/course-profile.ts'
 import {publicCourse, submit} from '../waitlist/postgres.ts'
-const slug = 'chronic-dehydration-1', water = 'mayim-marvim'
+const slug = 'chronic-dehydration', water = 'mayim-marvim'
 function staging(t) {
   const saved = {...process.env}
   t.after(() => {for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved)})

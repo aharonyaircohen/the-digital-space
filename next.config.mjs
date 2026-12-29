@@ -35,11 +35,11 @@ const security = securityHeaderConfig()
 export default withPayload({
   ...security,
   async redirects() {
-    return [{
-      source: '/courses/chronic-dehydration-1',
-      destination: '/courses/chronic-dehydration-1/enroll',
-      statusCode: 308,
-    }]
+    return [
+      {source: '/courses/chronic-dehydration-1', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
+      {source: '/courses/chronic-dehydration-1/enroll', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
+      {source: '/courses/chronic-dehydration-1/enroll/submit', destination: '/courses/chronic-dehydration/enroll/submit', statusCode: 308},
+    ]
   },
   async headers() {
     return [...(await security.headers()).map(rule => ({...rule, headers: [...rule.headers, {key: 'X-Build-Sha', value: buildSha}]})),

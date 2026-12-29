@@ -7,7 +7,7 @@ const seam = require('../ops/qa/google-registration.cjs')
 const {runChronicDehydrationOpenCase} = require('../ops/qa/chronic-dehydration-open.cjs')
 const {chronicDehydrationCopy: copy} = await import('../site/chronic-dehydration-draft-copy.ts')
 const origin = 'https://course-hub-private-preview.onrender.com'
-const entry = '/courses/chronic-dehydration-1/enroll'
+const entry = '/courses/chronic-dehydration/enroll'
 
 test('one gated context/identity, anonymous matrix first, resource/referral captures and attributed submission', async () => {
   const events = [], cookies = [], shots = [], visits = []

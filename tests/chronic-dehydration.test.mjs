@@ -114,3 +114,13 @@ test('REST transport blocks other writes and pins origin and redirect policy', a
     assert.equal(options.redirect, 'error')
   }
 })
+
+test('import recognizes both slug names and rejects a collision before writes', async () => {
+  const legacy = fixture({...course, slug: 'chronic-dehydration-1'}, [lesson])
+  assert.equal((await importSample(legacy, plan)).writes, 0)
+  assert.deepEqual(legacy.writes, [])
+  const collision = fixture()
+  collision.get = async () => ({docs:[course, {...course, id:101, slug:'chronic-dehydration-1'}], totalDocs:2})
+  await assert.rejects(importSample(collision, plan), /COURSE_COLLISION/)
+  assert.deepEqual(collision.writes, [])
+})

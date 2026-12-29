@@ -59,7 +59,7 @@ export async function releaseChronicDehydration76OnPool(pool: Pool) {
     // Shared seed lock serializes overlapping seed and release transactions.
     await db.query('SELECT pg_advisory_xact_lock(734843,43)')
     if ((await db.query('SELECT 1 FROM course_release_backups WHERE release_key=$1', [releaseKey])).rows.length) return 'already-applied'
-    const {rows: courses} = await db.query('SELECT * FROM courses WHERE slug=$1 FOR UPDATE', [chronicDehydrationSlug])
+    const {rows: courses} = await db.query('SELECT * FROM courses WHERE slug=ANY($1::varchar[]) FOR UPDATE', [[chronicDehydrationSlug, 'chronic-dehydration-1']])
     if (courses.length !== 1) throw new Error('TASKS76_COURSE_MISSING_OR_DUPLICATE')
     const course = courses[0]
     const {rows: lessons} = await db.query('SELECT * FROM lessons WHERE course_id=$1 ORDER BY position ASC FOR UPDATE', [course.id])

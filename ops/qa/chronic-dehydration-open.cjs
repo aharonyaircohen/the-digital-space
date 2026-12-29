@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const seam = require('./google-registration.cjs')
 const {chronicDehydrationCopy: copy} = require('../../site/chronic-dehydration-draft-copy.ts')
-const entryPath = '/courses/chronic-dehydration-1/enroll'
+const entryPath = '/courses/chronic-dehydration/enroll'
 
 async function runChronicDehydrationOpenCase({browser, origin, outDir, courseID, lastLessonID, expectedSHA, attest, stagingGateCookies = [], resourceLessonID}) {
   assert.ok(seam.checkQaOrigin(origin).ok)

@@ -9,7 +9,7 @@ const {chromiumLaunchOptions} = require('./browser-launch.cjs')
 const repo = process.env.REPO_ROOT || path.resolve(__dirname, '../..')
 const {chronicDehydrationCopy: copy} = require(path.join(repo, 'site/chronic-dehydration-draft-copy.ts'))
 const {chronicDehydrationNotice: notice, chronicDehydrationNoticeTitle: noticeTitle} = require(path.join(repo, 'courses/chronic-dehydration-notice.ts'))
-const entry = '/courses/chronic-dehydration-1/enroll'
+const entry = '/courses/chronic-dehydration/enroll'
 const base = process.env.SITE_BASE_URL
 assert.ok(base && (new URL(base).hostname === '127.0.0.1' || base === 'https://course-hub-private-preview.onrender.com'))
 const out = process.env.SITE_SHOTS

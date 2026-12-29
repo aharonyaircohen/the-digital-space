@@ -69,7 +69,7 @@ test('catalog and final home projection bypass old water copy and offering desti
 })
 
 test('entry GET is read-only and notice matches the supplied first lesson verbatim', () => {
-  const source = readFileSync(new URL('../app/(landing)/courses/chronic-dehydration-1/enroll/page.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../app/(landing)/courses/chronic-dehydration/enroll/page.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /enrollFreeCourse|submitFreeEnrollment|\.signIn\(/)
   assert.match(source, /method="post"/)
   assert.match(source, /sessions\.userID\(cookie, false\)/)

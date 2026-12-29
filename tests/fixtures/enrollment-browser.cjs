@@ -84,7 +84,7 @@ function fixture(realBrowser, mutation = {}) {
     const request = route.request(), url = new URL(request.url()), p = url.pathname
     log.requests.push({method: request.method(), path: p})
     const redirect = (location, status = 303, extra = {}) => route.fulfill({status, headers: {location, ...extra}, body: ''})
-    if (p === LEGACY) return redirect(ORIGIN + ENTRY, mutation.redirectStatus || 308)
+    if ([LEGACY, LEGACY + '/enroll'].includes(p)) return redirect(ORIGIN + ENTRY + url.search, mutation.redirectStatus || 308)
     if (p === ENTRY) return route.fulfill({contentType: 'text/html', body: html(`<h1>Fixture enrollment</h1>${mutation.targets ? `<script>
       window.open('https://outside.example.invalid/popup');
       window.open('${ORIGIN}/admin/api/users');
