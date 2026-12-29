@@ -2,11 +2,25 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const {captureMaskedScreenshot} = require('./visual-baseline-masking.cjs')
 function approvedOrigin(value) {
   const url = new URL(value)
   assert.equal(url.origin, value)
   assert.ok(url.origin === 'https://course-hub-private-preview.onrender.com' || url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   return value
+}
+async function measurePhotoContribution(page, sharp) {
+  const hero = page.locator('.site-hero'), image = page.locator('.site-hero-image')
+  const visible = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
+  await image.evaluate(node => {node.style.opacity = '0'})
+  const hidden = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
+  await image.evaluate(node => {node.style.opacity = ''})
+  assert.equal(visible.length, hidden.length)
+  let changed = 0
+  for (let i = 0; i < visible.length; i += 3) {
+    if (Math.abs(visible[i] - hidden[i]) + Math.abs(visible[i + 1] - hidden[i + 1]) + Math.abs(visible[i + 2] - hidden[i + 2]) > 20) changed++
+  }
+  return changed / (visible.length / 3)
 }
 async function runWaterCleanup() {
   const base = approvedOrigin(process.env.BASE_URL)
@@ -53,22 +67,18 @@ async function runWaterCleanup() {
         assert.deepEqual(errors, [], 'no browser runtime errors')
         await page.evaluate(() => scrollTo(0, 0))
         const prefix = 'after-water-' + width + '-' + theme
-        await page.screenshot({path: path.join(process.env.OUT_DIR, prefix + '.png'), fullPage: true})
-        await page.screenshot({path: path.join(process.env.OUT_DIR, prefix + '-viewport.png')})
-        // Pixel proof: removing the decoded image must materially change the hero.
+        const full = await captureMaskedScreenshot(page, {fullPage: true})
+        const viewport = await captureMaskedScreenshot(page, {fullPage: false})
+        fs.writeFileSync(path.join(process.env.OUT_DIR, prefix + '.png'), full.bytes)
+        fs.writeFileSync(path.join(process.env.OUT_DIR, prefix + '-viewport.png'), viewport.bytes)
+        // A decoded image must materially contribute pixels; the old shade must fail.
         const sharp = require(path.join(process.env.SITE_SOURCE || path.resolve(__dirname, '../..'), 'node_modules/sharp'))
-        const hero = page.locator('.site-hero')
-        const visiblePixels = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
-        await page.locator('.site-hero-image').evaluate(image => {image.style.opacity = '0'})
-        const hiddenPixels = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
-        await page.locator('.site-hero-image').evaluate(image => {image.style.opacity = ''})
-        assert.equal(visiblePixels.length, hiddenPixels.length)
-        let changedPixels = 0
-        for (let i = 0; i < visiblePixels.length; i += 3) {
-          if (Math.abs(visiblePixels[i] - hiddenPixels[i]) + Math.abs(visiblePixels[i + 1] - hiddenPixels[i + 1]) + Math.abs(visiblePixels[i + 2] - hiddenPixels[i + 2]) > 20) changedPixels++
-        }
-        const photoContribution = changedPixels / (visiblePixels.length / 3)
+        const photoContribution = await measurePhotoContribution(page, sharp)
         assert.ok(photoContribution > 0.1, 'photo visibly contributes to hero pixels')
+        await page.locator('.site-hero-shade').evaluate(shade => {shade.style.background = 'var(--hero-gradient)'})
+        const opaqueOverlayContribution = await measurePhotoContribution(page, sharp)
+        assert.ok(opaqueOverlayContribution <= 0.1, 'old opaque shade is rejected by photo visibility assertion')
+        await page.locator('.site-hero-shade').evaluate(shade => {shade.style.background = ''})
         // Real network failure: the image/credit disappear and the original gradient returns.
         await page.route('https://images.unsplash.com/**', route => route.abort())
         await page.reload({waitUntil: 'networkidle'})
@@ -76,7 +86,7 @@ async function runWaterCleanup() {
         assert.equal(await page.locator('.site-image-credit').count(), 0)
         const failed = await page.locator('.site-hero-image').evaluate(image => ({width: image.naturalWidth, opacity: getComputedStyle(image).opacity}))
         assert.equal(failed.width, 0); assert.equal(failed.opacity, '0')
-        cells.push({width, theme, geometry, requests, failed, photoContribution, screenshot: prefix + '.png'})
+        cells.push({width, theme, geometry, requests, failed, photoContribution, opaqueOverlayContribution, masking: full.masking, screenshot: prefix + '.png'})
       } finally {await context.close()}
     }
   } finally {await browser.close()}
