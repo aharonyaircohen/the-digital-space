@@ -7,6 +7,7 @@ import {LandingExperience} from './_components/experience'
 import {landingAsset, landingCanonical, introWhatsAppUrl, isIntroEveningVisible, courseDatesAnnounced as legacyCourseDatesAnnounced, isRegistrationOpen, isScreeningEnabled, screeningPath} from '../../../../landing/site'
 
 import type {ReactNode} from 'react'
+import {EmphasisText} from '../../../../site/emphasis'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
@@ -67,7 +68,7 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering,sile
                 <p>{copy.journeyPractice}</p>
                 <p>{copy.journeySafety}</p>
                 <p>{copy.journeyRepetition}</p>
-                <p className="journey-footnote">{copy.journeyResearchFootnote}</p>
+                <p className="journey-footnote"><EmphasisText text={copy.journeyResearchFootnote}/></p>
                 <p>{copy.journeyMeetings}</p>
               </div>
             </div>

@@ -2,7 +2,7 @@ import {richLessonBody, richBodyText, cleanSourceText} from './chronic-dehydrati
 import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
-export const SOURCE_SHA256 = '9816b9020ed3cb02b8266041816b26354ab7c785813c430a03eb8f1c79fdb108'
+export const SOURCE_SHA256 = 'b1b33c275888ad9ac0fc599b12aa9122ce420f2c5745e572c8c774b0597aeece'
 export const ORIGIN = 'https://course-hub-private-preview.onrender.com'
 export const SERVICE = 'srv-dc3hk5gu01pc73emb7n0'
 export const sha256 = value => createHash('sha256').update(value).digest('hex')

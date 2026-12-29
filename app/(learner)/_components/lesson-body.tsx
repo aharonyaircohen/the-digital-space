@@ -3,7 +3,7 @@
 import {publicLinkProps} from '../../../site/link-policy'
 import Box from '@mui/material/Box'
 import { RichText, type JSXConvertersFunction, type JSXConverter } from '@payloadcms/richtext-lexical/react'
-import type { SerializedLinkNode, SerializedAutoLinkNode } from '@payloadcms/richtext-lexical'
+import type { SerializedLinkNode, SerializedAutoLinkNode, SerializedTextNode } from '@payloadcms/richtext-lexical'
 import type { Lesson } from '../../../payload-types'
 import { lessonBody } from './lesson-presentation'
 import { readingTextStyles, lessonRichTextStyles } from './reading-text'
@@ -13,7 +13,17 @@ import {LessonResourceList} from './lesson-resource-list'
 
 const noninteractiveLink: JSXConverter<SerializedLinkNode | SerializedAutoLinkNode> = ({node, nodesToJSX}) => <>{nodesToJSX({nodes: node.children})}</>
 
+// Lexical text-format bit 1 (bold) renders through the single .text-emphasis
+// token instead of <strong>, so migrated guillemet spans inherit their color.
+const BOLD_FORMAT = 1
+
 const resourceConverters = (labels?: Readonly<Record<string, string>>): JSXConvertersFunction => ({ defaultConverters }) => {
+  const text: JSXConverter<SerializedTextNode> = args => {
+    const base = typeof defaultConverters.text === 'function'
+      ? defaultConverters.text({...args, node: {...args.node, format: args.node.format & ~BOLD_FORMAT}})
+      : args.node.text
+    return args.node.format & BOLD_FORMAT ? <span className="text-emphasis">{base}</span> : base
+  }
   const link: JSXConverter<SerializedLinkNode | SerializedAutoLinkNode> = ({node, nodesToJSX, converters: inheritedConverters}) => {
     const children = nodesToJSX({nodes: node.children, converters: {...inheritedConverters, link: noninteractiveLink, autolink: noninteractiveLink}})
     // No lesson document-route resolver exists: unresolved references stay text.
@@ -23,7 +33,7 @@ const resourceConverters = (labels?: Readonly<Record<string, string>>): JSXConve
     const rawLabel = isRawLinkLabel(label)
     return <a href={destination.href} {...publicLinkProps(destination.href)}>{labels?.[destination.href] ?? (rawLabel ? <bdi dir="ltr">{destination.hostname}</bdi> : children)}</a>
   }
-  return { ...defaultConverters, link, autolink: link,
+  return { ...defaultConverters, text, link, autolink: link,
     'lesson-resources': ({node}) => <LessonResourceList resources={(node as unknown as {resources: LessonResource[]}).resources} />,
   }
 }

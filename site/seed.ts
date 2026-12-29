@@ -1,5 +1,6 @@
 import {homeCopy} from './home-about-copy.ts'
 import {approvedPublicCopy} from './approved-public-copy.ts'
+import {chronicDehydrationEntry} from '../courses/chronic-dehydration-policy.ts'
 import {seedSystemsPage} from './systems.ts'
 import {seedSiteHome} from './home.ts'
 import {primaryMenuLinks} from './navigation.ts'
@@ -38,7 +39,7 @@ export const homeSeed: PageData = {
         {title: 'מערכות', body: homeCopy.explore.entries[2].body, href: '/systems/manual-ro-vortex', linkLabel: 'לפתוח את המדריך', image: mountain, imageAlt: 'קווי רכסים ושכבות נוף הנפגשים במרחב', imageCredit: 'Sam Ferrara / Unsplash', icon: 'system'},
       ]},
     {type: 'richText', anchor: 'method', title: approvedPublicCopy.methodTitle,
-      body: '«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט.\nראיתי איך השקט שאחרי מפגש חד־פעמי מתפוגג מהר. לכן בניתי תהליך שחוזרים אליו בכל ערב במשך שבוע: לתת להתנסות זמן, רצף ומקום בתוך החיים.\nזו עבודת נשימה עמוקה ואינטנסיבית. אני מוביל אותה בהדרגה, עם תשומת לב לגבולות האישיים ועם אפשרות להאט או לעצור בכל רגע.',
+      body: '**דממה חיה** היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט.\nראיתי איך השקט שאחרי מפגש חד־פעמי מתפוגג מהר. לכן בניתי תהליך שחוזרים אליו בכל ערב במשך שבוע: לתת להתנסות זמן, רצף ומקום בתוך החיים.\nזו עבודת נשימה עמוקה ואינטנסיבית. אני מוביל אותה בהדרגה, עם תשומת לב לגבולות האישיים ועם אפשרות להאט או לעצור בכל רגע.',
       note: 'שבעה ערבים רצופים. בכל ערב נפגשים, נושמים ומעמיקים.', primaryLabel: 'עוד על דממה חיה', primaryHref: '/courses/masa-banishima#journey'},
     {type: 'steps', anchor: 'how', eyebrow: 'מהצעד הראשון והלאה', title: 'איך המסע עובד', entries: [
       {title: 'הרשמה', body: 'אני מזמין לקרוא את פרטי המסע ואת תנאי ההשתתפות, ולהשלים את ההרשמה בעמוד הקורס.', icon: 'register'},
@@ -55,14 +56,14 @@ export const homeSeed: PageData = {
         {title: 'ריכוז', before: 7, after: 8.2}, {title: 'קלות בגוף', before: 7.2, after: 8.3},
       ]},
     {type: 'richText', anchor: 'about', eyebrow: 'נעים להכיר', title: 'אני אהרון כהן.',
-      body: 'אני בונה את המרחב הזה מתוך הסקרנות שלי לאופן שבו אנחנו חיים, לומדים ויוצרים. הנשימה היא אחת הדרכים שבהן אני חוקר את המפגש בין עשייה עמוקה לבין שקט.\nאת «דממה חיה» בניתי מתוך התרגול שלי ומתוך הרצון לחלוק דרך שאפשר להתנסות בה יחד. לצד הנשימה אני חוקר מים, מפרק מערכות לגורמים, ומנסה להפוך רעיונות למשהו שאפשר לפגוש במציאות.\nאני מזמין אותך להיכנס דרך מה שמסקרן אותך עכשיו. המרחב ממשיך להיבנות, צעד אחר צעד.',
+      body: 'אני בונה את המרחב הזה מתוך הסקרנות שלי לאופן שבו אנחנו חיים, לומדים ויוצרים. הנשימה היא אחת הדרכים שבהן אני חוקר את המפגש בין עשייה עמוקה לבין שקט.\nאת **דממה חיה** בניתי מתוך התרגול שלי ומתוך הרצון לחלוק דרך שאפשר להתנסות בה יחד. לצד הנשימה אני חוקר מים, מפרק מערכות לגורמים, ומנסה להפוך רעיונות למשהו שאפשר לפגוש במציאות.\nאני מזמין אותך להיכנס דרך מה שמסקרן אותך עכשיו. המרחב ממשיך להיבנות, צעד אחר צעד.',
       imageAlt: 'אהרון כהן · מקום לצילום אישי', note: 'סקרנות. התנסות. יצירה.'},
     {type: 'faq', anchor: 'questions', eyebrow: 'לפני שנכנסים', title: 'כמה שאלות טובות', entries: [
       {title: 'אפשר להצטרף בלי ניסיון קודם בנשימה?', body: 'כן. אני בונה את ההנחיה בהדרגה ומסביר את העבודה לאורך הדרך. חשוב לקרוא את פרטי ההשתתפות בעמוד המסע ולבחון את ההתאמה האישית לפני ההרשמה.'},
       {title: 'למה דווקא שבעה ערבים ברצף?', body: 'השקט שמגיע אחרי מפגש אחד יכול להתפוגג מהר. בחרתי ברצף של שבוע כדי לחזור אל התרגול מדי ערב ולתת לו מקום בתוך החיים.'},
-      {title: 'איזו עבודת נשימה מתרגלים?', body: 'אני מנחה עבודת נשימה פעילה, עמוקה ואינטנסיבית בשיטת «דממה חיה». התהליך מדורג, וכל משתתף מוזמן להקשיב לגבולות שלו, להאט או לעצור.'},
+      {title: 'איזו עבודת נשימה מתרגלים?', body: 'אני מנחה עבודת נשימה פעילה, עמוקה ואינטנסיבית בשיטת **דממה חיה**. התהליך מדורג, וכל משתתף מוזמן להקשיב לגבולות שלו, להאט או לעצור.'},
       {title: 'איך בודקים אם המסע מתאים לי?', body: 'בעמוד המסע נמצאים פרטי ההשתתפות והצהרת הבריאות. אני מזמין לקרוא אותם בתשומת לב לפני ההרשמה. זו עבודת נשימה, ולא טיפול או תחליף לייעוץ מקצועי.'},
-      {title: 'מתי ייפתח הקורס על מים?', body: '«מים מרווים» עדיין בהכנה, ועוד לא פרסמתי מועד. אפשר להשאיר בקשה לעדכון בעמוד המים, ואשתף כשהפרטים יהיו מוכנים.'},
+      {title: 'מתי ייפתח הקורס על מים?', body: '**מים מרווים** עדיין בהכנה, ועוד לא פרסמתי מועד. אפשר להשאיר בקשה לעדכון בעמוד המים, ואשתף כשהפרטים יהיו מוכנים.'},
       {title: 'מה יופיע בעדכונים מהמרחב?', body: 'אני מתכוון לשתף בפתיחת מחזורים, בתכנים חדשים ובהתקדמות הקורס על מים. אפשר לבחור להישאר בקשר, ולבקש הסרה בכל עת.'},
     ]},
     {type: 'cta', anchor: 'updates', eyebrow: 'ממשיכים להיפגש', title: 'כשמשהו חדש ייפתח,\nאשמח לשתף אותך.',
@@ -71,11 +72,10 @@ export const homeSeed: PageData = {
 }
 export const waterSeed: PageData = {
   title: 'מים מרווים', path: '/water', _status: 'published',
-  seo: {title: 'מים מרווים | עם אהרון כהן', description: 'קורס בהכנה על התייבשות כרונית והמקום של מים בחיי היום־יום. בקשה לעדכון כשהפרטים ייפתחו.', image: sea},
+  seo: {title: 'מים מרווים | עם אהרון כהן', description: approvedPublicCopy.water.body, image: sea},
   sections: [
-    {type: 'hero', anchor: 'water', eyebrow: 'מים מרווים · קורס בהכנה', title: approvedPublicCopy.water.title, body: approvedPublicCopy.water.body, image: sea, imageAlt: 'גלים רכים וצבעי טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash', primaryLabel: 'לעדכון כשהקורס ייפתח', primaryHref: '#water-updates', secondaryLabel: 'בחזרה למרחב', secondaryHref: '/'},
-    {type: 'richText', anchor: 'water-story', title: approvedPublicCopy.water.storyTitle, body: approvedPublicCopy.water.storyBody, note: '«מים מרווים» · פרטים ומועד יפורסמו בהמשך'},
-    {type: 'cta', anchor: 'water-updates', title: approvedPublicCopy.water.updatesTitle, body: 'אפשר להשאיר בקשה לעדכון ממני על «מים מרווים» ועל מה שמתפתח במרחב.', signup: signup('water')},
+    {type: 'hero', anchor: 'water', eyebrow: null, title: approvedPublicCopy.water.title, body: approvedPublicCopy.water.body, image: sea, imageAlt: 'גלים רכים וצבעי טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash', primaryLabel: 'לצפייה בסדרה', primaryHref: chronicDehydrationEntry, secondaryLabel: 'בחזרה למרחב', secondaryHref: '/'},
+    {type: 'richText', anchor: 'water-story', title: approvedPublicCopy.water.storyTitle, body: approvedPublicCopy.water.storyBody, note: '**מים מרווים** · פרטים ומועד יפורסמו בהמשך'},
   ],
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [
@@ -94,7 +94,7 @@ export const catalogMetadataSeed = [
     description: approvedPublicCopy.courses.breath,
     formatLabel: '7 ערבים חיים · אונליין', statusLabel: 'פתוח להרשמה', buttonLabel: 'לפרטים ולהרשמה',
     href: '/courses/masa-banishima', image: forest, imageAlt: 'אור נפתח בין צמרות יער', imageCredit: 'Lukasz Szmigiel / Unsplash'},
-  {display: 'comingSoon' as const, title: 'התייבשות כרונית · «מים מרווים»',
+  {display: 'comingSoon' as const, title: 'התייבשות כרונית · **מים מרווים**',
     description: approvedPublicCopy.courses.water,
     formatLabel: 'קורס דיגיטלי', statusLabel: 'בקרוב', buttonLabel: 'לעדכון כשהקורס ייפתח',
     href: '/water#water-updates', image: sea, imageAlt: 'מים בגוני טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash'},

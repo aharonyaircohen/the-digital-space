@@ -3,6 +3,7 @@ import {normalizePublicString} from './public-text.ts'
 import type {SitePage} from '../payload-types.ts'
 import {approvedHomePage, courseOverviewPath, homeContentPath} from './home.ts'
 import {approvedPublicCopy as copy} from './approved-public-copy.ts'
+import {chronicDehydrationEntry} from '../courses/chronic-dehydration-policy.ts'
 
 type PublicPage = Pick<SitePage, 'sections' | 'seo'>
 
@@ -34,11 +35,17 @@ export function approvedSitePage<T extends PublicPage>(path: string, page: T): T
     seo: path === '/water' ? {...page.seo, description: copy.water.body}
       : path === '/systems' ? {...page.seo, description: copy.systems.body}
       : path === '/courses' ? {...page.seo, description: copy.courses.body} : page.seo,
-    sections: page.sections.filter(section => path !== '/systems' || section.anchor !== 'explore').map(section => {
+    sections: page.sections
+      .filter(section => path !== '/systems' || section.anchor !== 'explore')
+      .map(section => {
       if (path === '/water') {
-        if (section.type === 'hero') return {...section, title: copy.water.title, body: copy.water.body}
-        if (section.anchor === 'water-story') return {...section, eyebrow: null, title: copy.water.storyTitle, body: copy.water.storyBody}
-        if (section.anchor === 'water-updates') return {...section, eyebrow: null, title: copy.water.updatesTitle}
+        // Legacy notify form and "בהכנה" badge are removed on read, without
+        // mutating published CMS rows or drafts.
+        if (section.anchor === 'water-updates' || section.type === 'cta') return null
+        if (section.type === 'hero') return {...section, eyebrow: null, title: copy.water.title, body: copy.water.body,
+          primaryLabel: 'לצפייה בסדרה', primaryHref: chronicDehydrationEntry}
+        if (section.anchor === 'water-story') return {...section, eyebrow: null, title: copy.water.storyTitle, body: copy.water.storyBody,
+          note: '**מים מרווים** · פרטים ומועד יפורסמו בהמשך'}
       }
       if (path === '/systems') {
         if (section.type === 'hero') return {...section, body: copy.systems.body}
@@ -52,6 +59,6 @@ export function approvedSitePage<T extends PublicPage>(path: string, page: T): T
       if (path === '/courses' && section.anchor === 'catalog') return {...section, eyebrow: null, body: copy.courses.body}
       if (path === courseOverviewPath && section.anchor === 'method') return {...section, eyebrow: null, title: copy.methodTitle}
       return section
-    }),
+    }).filter((section): section is NonNullable<typeof section> => section !== null),
   })
 }

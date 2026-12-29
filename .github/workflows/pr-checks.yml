@@ -32,6 +32,8 @@ jobs:
         run: npm run lint
       - name: Type-check application
         run: npm run typecheck
+      - name: Check visitor-facing source for guillemets
+        run: node scripts/check-guillemets.mjs
       - name: Run unit tests
         run: npm run test:unit
       - name: Verify tasks76 production release with disposable PostgreSQL 16

@@ -1,4 +1,6 @@
 import { emailColors } from './color-tokens.ts'
+import { escapeHtml, parseEmphasis, plainEmphasisText } from '../shared/emphasis.ts'
+export { escapeHtml }
 
 // Pure rendering shared by the outbox job and the admin preview. No Node imports.
 export const placeholders = ['firstName', 'courseTitle', 'courseUrl', 'unsubscribeUrl'] as const
@@ -19,10 +21,6 @@ export function firstName(name: string | null | undefined) {
 // An empty field before punctuation leaves "היי ," behind; tidy it to "היי,".
 function tidy(text: string) {
   return text.replace(/[ \t]+([,.!?:;])/g, '$1')
-}
-
-export function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]!))
 }
 
 export function unknownPlaceholders(text: string) {
@@ -48,15 +46,19 @@ const urlPattern = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g
 
 function paragraphsHtml(text: string) {
   return text.split(/\n\s*\n/).map(part => part.trim()).filter(Boolean).map(part => {
-    const linked = escapeHtml(part).replace(urlPattern, url => `<a href="${url}" style="color:${emailColors.link}">${url}</a>`)
-    return `<p style="margin:0 0 16px;line-height:1.7">${linked.replace(/\n/g, '<br>')}</p>`
+    const html = parseEmphasis(part).map(segment => {
+      const linked = escapeHtml(segment.text).replace(urlPattern, url =>
+        `<a href="${url}" style="color:${emailColors.link}">${url}</a>`).replace(/\n/g, '<br>')
+      return segment.emphasis ? `<span style="font-weight:600">${linked}</span>` : linked
+    }).join('')
+    return `<p style="margin:0 0 16px;line-height:1.7">${html}</p>`
   }).join('')
 }
 
 export function renderEmail(content: EmailContent, vars: EmailVars): RenderedEmail {
-  const subject = tidy(fill(content.subject, vars)).replace(/\s+/g, ' ').trim()
+  const subject = plainEmphasisText(tidy(fill(content.subject, vars)).replace(/\s+/g, ' ').trim())
   const body = tidy(fill(content.body, vars))
-  const label = content.ctaLabel?.trim() ? fill(content.ctaLabel, vars).trim() : ''
+  const label = content.ctaLabel?.trim() ? plainEmphasisText(fill(content.ctaLabel, vars).trim()) : ''
   const target = content.ctaUrl?.trim() ? safeUrl(fill(content.ctaUrl.trim(), vars)) : null
   const footerText = `קיבלת את המייל הזה כי נרשמת ל${vars.courseTitle}. להפסקת המיילים מהקורס: ${vars.unsubscribeUrl}`
   const cta = label && target
@@ -67,7 +69,7 @@ export function renderEmail(content: EmailContent, vars: EmailVars): RenderedEma
     paragraphsHtml(body) + cta +
     `<hr style="border:none;border-top:1px solid ${emailColors.divider};margin:32px 0 16px"><p style="font-size:12px;color:${emailColors.muted};line-height:1.6;margin:0">קיבלת את המייל הזה כי נרשמת ל${escapeHtml(vars.courseTitle)}. ` +
     `<a href="${escapeHtml(vars.unsubscribeUrl)}" style="color:${emailColors.muted}">להפסקת המיילים מהקורס</a></p></div></body></html>`
-  const text = [body.trim(), label && target ? `${label}: ${target}` : '', '--', footerText].filter(Boolean).join('\n\n')
+  const text = [plainEmphasisText(body).trim(), label && target ? `${label}: ${target}` : '', '--', footerText].filter(Boolean).join('\n\n')
   return {subject, html, text}
 }
 

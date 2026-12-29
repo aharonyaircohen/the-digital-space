@@ -14,22 +14,27 @@ function expectedCopy(root) {
     assert.ok(line, 'approval field exists: ' + label)
     return line.match(/`([^`]+)`/)[1]
   }
+  // Approval fixtures retain historic guillemets as evidence. Canonical copy
+  // uses **...** markers rendered as .text-emphasis, preserving every word.
+  const emphasis = value => value.replaceAll(String.fromCharCode(0xAB), '**').replaceAll(String.fromCharCode(0xBB), '**')
   const digital = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/home-digital-space-approved.json'), 'utf8'))
   const home = section(1)
   const about = section(5).split('Replace with this exact text:\n')[1].trim().split('\n\n')
-  const canonical = fs.readFileSync(path.join(root, 'docs/brand/digital-space-canonical-copy.md'), 'utf8')
-  const canonicalParagraphs = [1, 2, 3].map(number => canonical.split('## P' + number + '\n\n')[1].split('\n')[0])
+  const canonicalSource = fs.readFileSync(path.join(root, 'docs/brand/digital-space-canonical-copy.md'), 'utf8')
+  const canonicalParagraphs = [1, 2, 3].map(number => canonicalSource.split('## P' + number + '\n\n')[1].split('\n')[0])
   return {
     home: {title: digital.T, body: digital.L, explore: digital.S4,
-      domains: ['01', '02', '03'].map(n => home.split('- Card ' + n)[1].match(/: `([^`]+)`/)[1]),
-      catalog: home.match(/Keep paragraph: `([^`]+)`/)[1],
-      courses: [...home.matchAll(/- Course card [^\n]+: `([^`]+)`/g)].map(m => m[1])},
-    water: {title: field(2, 'H1'), body: field(2, 'Hero subtitle'), heading: field(2, 'H2'), story: field(2, 'Body'),
-      updates: section(2).split('H2: `')[2].split('`')[0]},
-    systems: {body: field(3, 'Hero'), card: field(3, 'Card 01')},
-    courses: {body: field(4, 'Intro paragraph'), cards: [...section(4).matchAll(/- Card [^\n]+: `([^`]+)`/g)].map(m => m[1])},
-    about: {paragraphs: [...canonicalParagraphs, about[3]], areas: []},
-    method: section(6).split('clean heading: `')[1].split('`')[0],
+      domains: ['01', '02', '03'].map(n => emphasis(home.split('- Card ' + n)[1].match(/: `([^`]+)`/)[1])),
+      catalog: emphasis(home.match(/Keep paragraph: `([^`]+)`/)[1]),
+      courses: [...home.matchAll(/- Course card [^\n]+: `([^`]+)`/g)].map(m => emphasis(m[1]))},
+    water: {title: 'מים מרווים - סדרה על התייבשות כרונית',
+      body: 'סדרה דיגיטלית על צמא שקט, התייבשות כרונית בשגרה, וההבדל בין לשתות מים לבין ספיגה אמיתית בגוף.',
+      heading: 'על מה הסדרה',
+      story: 'בנושא של מים רוב השיח תקוע בין **פשוט תשתה יותר** לבין הבטחות של משווקי מכשירים. בסדרה הזו אני מרכז את הממצאים, השאלות וההשערות הסבירות שאספתי על איך הגוף מתמודד עם מחסור מתמשך בנוזלים. התוכן לימודי בלבד ואינו ייעוץ רפואי.'},
+    systems: {body: emphasis(field(3, 'Hero')), card: emphasis(field(3, 'Card 01'))},
+    courses: {body: emphasis(field(4, 'Intro paragraph')), cards: [...section(4).matchAll(/- Card [^\n]+: `([^`]+)`/g)].map(m => emphasis(m[1]))},
+    about: {paragraphs: [...canonicalParagraphs, emphasis(about[3])], areas: []},
+    method: emphasis(section(6).split('clean heading: `')[1].split('`')[0]),
   }
 }
 function approvedOrigin(value) {
@@ -39,13 +44,17 @@ function approvedOrigin(value) {
     url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'staging or loopback only')
   return url.origin
 }
+const plain = value => value.replaceAll('**', '')
 async function exact(locator, value) {
   assert.equal(await locator.count(), 1)
   assert.equal(await locator.isVisible(), true)
-  assert.equal(await locator.textContent(), value)
+  assert.equal(await locator.textContent(), plain(value))
 }
 async function verifyCopy(page, route, expected) {
-  assert.doesNotMatch(await page.locator('body').textContent(), /[\u2013\u2014]/u, route + ' complete rendered text uses plain hyphens')
+  const bodyText = await page.locator('body').textContent()
+  assert.doesNotMatch(bodyText, /[\u2013\u2014]/u, route + ' complete rendered text uses plain hyphens')
+  assert.doesNotMatch(bodyText, /[\u00AB\u00BB]/u, route + ' complete rendered text has no guillemets')
+  assert.doesNotMatch(bodyText, /\*\*/u, route + ' complete rendered text has no emphasis markers')
   const heading = id => page.locator('#' + id + ' .site-section-heading')
   assert.equal(await page.locator('main').count(), 1)
   assert.equal(await page.locator('h1').count(), 1)
