@@ -698,16 +698,24 @@ async function runGoogleRegistrationCheck({ env = process.env, transport = httpR
 
 // Mandatory: no opt-out, missing/malformed evidence is a regression.
 async function runEnrollmentCheck({env = process.env, browser, outDir, transport, runnerSession, lifecycle = enrollment.runEnrollmentE2E} = {}) {
+  const {sanitizeDiagnostic} = require('./enrollment-diagnostics.cjs')
+  const failure = diagnostic => ({ok: false, reason: 'enrollment-e2e-failed', diagnostic: sanitizeDiagnostic(diagnostic)})
   const origin = env.BASE_URL || STAGING_ORIGIN
-  if (!enrollment.prerequisites(env).length && checkLiveOrigin({target: 'staging', baseUrl: origin}).ok) {
-    try {
-      const result = await lifecycle({env, origin, target: 'staging', browser, outDir, transport, runnerSession})
-      if (result?.ok === true && result.counts?.enrollments === 1 && result.counts?.repeatEnrollments === 1
-        && result.counts?.completedLessons === 2 && result.counts?.screenshots === 16) return {ok: true, counts: result.counts}
-    } catch { /* Fail closed; do not expose exception text. */ }
-    return {ok: false, reason: 'enrollment-e2e-failed'}
+  if (enrollment.prerequisites(env).length || !checkLiveOrigin({target: 'staging', baseUrl: origin}).ok) {
+    return {ok: false, reason: 'enrollment-prerequisites-missing',
+      diagnostic: sanitizeDiagnostic({step: 'prerequisites', reason: 'enrollment-prerequisites-missing'})}
   }
-  return {ok: false, reason: 'enrollment-prerequisites-missing'}
+  try {
+    const result = await lifecycle({env, origin, target: 'staging', browser, outDir, transport, runnerSession})
+    if (result?.ok === true && result.counts?.enrollments === 1 && result.counts?.repeatEnrollments === 1
+      && result.counts?.completedLessons === 2 && result.counts?.screenshots === 16) {
+      return {ok: true, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}
+    }
+    if (result?.ok === false) return failure({step: result.step, reason: result.reason})
+    return failure({step: 'enrollment-lifecycle', reason: 'enrollment-result-invalid'})
+  } catch {
+    return failure({step: 'enrollment-lifecycle', reason: 'enrollment-lifecycle-exception'})
+  }
 }
 
 function recordEnrollmentCheck(report, result) {
@@ -804,6 +812,8 @@ async function runGate(opts) {
 
   const enrollmentMissing = enrollment.prerequisites({...process.env, BASE_URL: baseUrl})
   if (enrollmentMissing.length) {
+    report.enrollment = {ok: false, reason: 'enrollment-prerequisites-missing',
+      diagnostic: {step: 'prerequisites', reason: 'enrollment-prerequisites-missing'}}
     report.checks.push(resultRecord(false, 'enrollment-prerequisites', 'missing', {missing: enrollmentMissing}))
     return fail(EXIT_REGRESSION, 'enrollment-prerequisites-missing')
   }
@@ -959,6 +969,7 @@ async function main(argv = process.argv.slice(2)) {
     status: report.status,
     reason: report.reason,
     exitCode: report.exitCode,
+    enrollment: report.enrollment || null,
     session: report.session,
     visual: report.summary ? { pass: report.summary.visualPass, fail: report.summary.visualFail, cells: report.summary.cells } : null,
     axe: report.summary ? { pass: report.summary.axePass, fail: report.summary.axeFail, incomplete: report.summary.incompleteCount, incompleteRuleObservations: report.summary.incompleteRuleObservations ?? report.summary.incompleteCount } : null,

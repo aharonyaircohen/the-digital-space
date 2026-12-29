@@ -211,3 +211,37 @@ ordinary fresh learner appearance or demo/name gaps must fail normally, never be
 rebased away. No cookie, email, token or saved storage is added to returned reports
 or environment overrides. Standalone helpers without runnerSession retain their
 previous explicit login behavior. No application authentication policy changed.
+
+### Sanitized failure diagnostics (tasks#98)
+
+The top-level gate reason remains `enrollment-e2e-failed`. On failure,
+`gate-result.json` and the counts/status stdout record additionally contain
+`enrollment.diagnostic = {step, reason}`. Both values use the closed literal
+vocabulary in `enrollment-diagnostics.cjs`; arbitrary exception messages,
+URLs, query strings, response bodies, identity data, cookies and tokens are
+never copied. Unknown messages become `enrollment-browser-failed`, browser
+`TimeoutError`s become `browser-timeout`, malformed lifecycle evidence becomes
+`enrollment-result-invalid`, and uncaught lifecycle exceptions become
+`enrollment-lifecycle-exception`. Success exposes only the four validated counts.
+
+Steps distinguish prerequisites/setup, legacy redirects, enrollment capture,
+Google attempt/callback, identity binding, enrollment row, side-effect audit,
+lesson discovery, learn capture, first/later lessons, repeat enrollment/auth,
+and final persistence. An asynchronous intercepted binding error retains its
+original step/reason even if the foreground navigation subsequently fails.
+A diagnostic describes the failed check; it does not by itself establish an
+application defect or prove that prior side effects did not occur.
+
+Speculative Next router prefetches are rejected before canonical lesson
+selection, so a next-video prefetch cannot claim the active video's hydration
+identity. This narrows browser reads and grants no additional progress or
+identity authority. Offline policy tests cover both arrival orders and the
+intercepted Chromium fixture sends a next-video prefetch before active hydration.
+The fixture still does not render the full Next application; deployed timing
+and historical failure attribution require retained live evidence.
+
+The CI enrollment suite imports `enrollment-diagnostics.test.cjs` and exercises
+actual gate-result/stdout serialization with known, unknown, malformed and
+throwing lifecycle outcomes, plus per-step negative browser mutations. Run it
+with the repository-pinned Node 24, `ENROLLMENT_BROWSER_FIXTURES=true` and the
+existing QA Playwright installation, as documented above.

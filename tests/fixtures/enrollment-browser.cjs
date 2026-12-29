@@ -176,7 +176,11 @@ function fixture(realBrowser, mutation = {}) {
     if (/^\/learn\/4\/(10|12)$/.test(p) || (p === '/learn/4' && mutation.video)) {
       const id = p === '/learn/4' ? 10 : Number(p.split('/').at(-1))
       return route.fulfill({contentType: 'text/html', body: html(`${p === '/learn/4' ? `<aside data-lesson-sidebar><ol><li><button aria-current="step">First video</button></li><li><a href="/learn/4/12">Later written unit</a></li></ol></aside><script>if (!location.search) {
-        fetch('/learn/4?lesson=10&_rsc=fixture',{headers:{RSC:'1'}}).then(r=>{
+        const hydrate = async () => {
+          ${mutation.prefetchFirst ? "await fetch('/learn/4?lesson=11&_rsc=next',{headers:{'Next-Router-Prefetch':'1',RSC:'1'}}).catch(()=>{});" : ''}
+          return fetch('/learn/4?lesson=10&_rsc=fixture',{headers:{RSC:'1'}});
+        };
+        hydrate().then(r=>{
           if (!r.ok) throw Error('hydration fetch rejected');
           history.replaceState(null,'','/learn/4?lesson=10');
           window.hydrated=true;

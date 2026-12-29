@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const registration = require('./google-registration.cjs')
 const http = require('./google-registration-http.cjs')
 const gateAuth = require('./staging-gate-auth.cjs')
+const diagnostics = require('./enrollment-diagnostics.cjs')
 const ORIGIN = registration.QA_ORIGIN
 const ENTRY = '/courses/chronic-dehydration/enroll'
 const LEGACY = '/courses/chronic-dehydration-1'
@@ -51,6 +52,11 @@ function allowed(request, policy) {
   if (url.origin !== ORIGIN || url.username || url.password) return false
   const p = url.pathname, method = request.method()
   if (method === 'GET') {
+    // Speculative next-video RSC must never choose the active canonical ID.
+    const headers = request.headers?.() || {}
+    if (Object.entries(headers).some(([name, value]) => typeof value === 'string'
+      && (name.toLowerCase() === 'next-router-prefetch' && value === '1'
+        || ['purpose', 'sec-purpose'].includes(name.toLowerCase()) && /\bprefetch\b/i.test(value)))) return false
     if (p === '/auth/google/callback') {
       return policy.state && url.searchParams.size === 2 && url.searchParams.get('state') === policy.state
         && url.searchParams.get('code') === registration.mockCode(policy.runID, 'login', policy.state)
@@ -109,15 +115,16 @@ async function collection(transport, token, name, field, value, count) {
 }
 
 async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport, runnerSession} = {}) {
-  if (target !== 'staging' || !registration.checkQaOrigin(origin).ok) return {ok: false, reason: 'enrollment-origin-refused'}
+  if (target !== 'staging' || !registration.checkQaOrigin(origin).ok) return {ok: false, step: 'prerequisites', reason: 'enrollment-origin-refused'}
   const missing = prerequisites(env)
-  if (missing.length) return {ok: false, reason: 'enrollment-prerequisites-missing', missing}
-  if (!browser || !outDir || !path.isAbsolute(outDir)) return {ok: false, reason: 'enrollment-options-invalid'}
+  if (missing.length) return {ok: false, step: 'prerequisites', reason: 'enrollment-prerequisites-missing', missing}
+  if (!browser || !outDir || !path.isAbsolute(outDir)) return {ok: false, step: 'prerequisites', reason: 'enrollment-options-invalid'}
   transport ||= runnerSession ? runnerSession.readTransport : createReadTransport(globalThis.fetch, env)
   // Always generated here: operators cannot replay an identity through options/env.
   const runID = registration.newRunID(), email = registration.syntheticEmail(runID, 'login')
   const policy = {runID, state: null, attempts: 0, enrollments: 0, progress: 0, owned: false, hydrating: false, lessons: []}
   let context, bindingFailure
+  let step = 'setup'
   let bindInitialSession
   try {
     const admin = runnerSession ? {ok: true, token: (await runnerSession.admin()).token} : await http.adminLogin(transport, {origin: ORIGIN, email: env.TEST_USER_EMAIL, password: env.TEST_USER_PASSWORD})
@@ -173,7 +180,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
         if (event.request.hasPostData && !body && event.networkId) {
           body = (await session.send('Network.getRequestPostData', {requestId: event.networkId})).postData
         }
-        const request = {url: () => event.request.url, method: () => event.request.method, postData: () => body}
+        const request = {url: () => event.request.url, method: () => event.request.method, postData: () => body, headers: () => event.request.headers}
         const url = new URL(request.url())
         if (gatePhase !== 'off' && gatePhase !== 'done') {
           if (gatePhase === 'form' && request.method() === 'GET' && url.href === gateAuth.formURL(gateNext)) {
@@ -191,14 +198,16 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
           throw Error('staging-gate-refused')
         }
         if (url.href === ORIGIN + '/learn/4' && policy.state && !policy.hydrating && !policy.owned) {
+          const previousStep = step
           await bindInitialSession()
+          step = previousStep
           policy.hydrating = true
         }
         if (url.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth') capture.set(url)
         else if (allowed(request, policy)) return await session.send('Fetch.continueRequest', {requestId: event.requestId})
         await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'})
       } catch (error) {
-        bindingFailure = error
+        bindingFailure ||= diagnostics.fromError(step, error)
         await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'}).catch(() => {})
       }
     })
@@ -222,6 +231,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       demand(afterGate.length === 1 && afterGate[0].name === gateAuth.SESSION, 'session-not-fresh')
       demand(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 0), 'session-not-fresh')
     }
+    step = 'legacy-redirects'
     for (const legacy of [LEGACY, LEGACY + '/enroll']) {
       const firstHop = redirects.length
       const response = await page.goto(ORIGIN + legacy + '?ref=legacy', {waitUntil: 'networkidle'})
@@ -246,7 +256,9 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
         screenshots++
       }
     }
+    step = 'enroll-capture'
     await shots('enroll')
+    step = 'google-attempt'
     await page.locator('form[action^="/auth/google/attempt"] button').click({noWaitAfter: true})
     let authorize
     for (let i = 0; i < 100 && !authorize; i++) {
@@ -258,6 +270,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     demand(/^[\w-]{43}$/.test(policy.state), 'state-invalid')
     let user, bindSession, assertEnrollment, enrollmentID, assertOwned
     bindInitialSession = async () => {
+      step = 'identity-binding'
       const users = await collection(transport, token, 'users', 'email', email, 1)
       user = users[0]
       demand(Number.isSafeInteger(user.id) && user.id > 0 && user.id !== 4 && user.email === email && user.role === 'learner' && user.disabled === false, 'identity-mismatch')
@@ -273,17 +286,21 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
         demand(rows[0].user === user.id && rows[0].course === 4 && rows[0].revokedAt === null, 'enrollment-row')
         return rows[0].id
       }
+      step = 'enrollment-row'
       enrollmentID = await assertEnrollment()
       demand(Number.isSafeInteger(enrollmentID) && enrollmentID > 0, 'enrollment-row')
       assertOwned = async () => {
         demand((await http.exactUser(transport, {origin: ORIGIN, token, id: user.id, email})).ok, 'identity-binding')
         for (const [name, field, value] of [['payments', 'user', user.id], ['coupon-redemptions', 'user', user.id], ['course-consents', 'email', email], ['email-sends', 'user', user.id]]) await collection(transport, token, name, field, value, 0)
       }
+      step = 'side-effect-audit'
       await assertOwned()
     }
+    step = 'google-callback'
     await page.goto(ORIGIN + '/auth/google/callback?' + new URLSearchParams({state: policy.state, code: registration.mockCode(runID, 'login', policy.state)}), {waitUntil: 'networkidle'})
     demand(new URL(page.url()).pathname === '/learn/4', 'callback-return')
     await page.reload({waitUntil: 'networkidle'})
+    step = 'lesson-discovery'
     // DOM order is the app's released lesson order; no assumed lesson IDs.
     const links = await page.locator('a[href^="/learn/4/"]').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')))
     policy.lessons = [...new Set(links.filter(href => /^\/learn\/4\/[1-9]\d*$/.test(href)))]
@@ -306,8 +323,10 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     policy.hydrating = false
     policy.owned = true
     const lessonID = lesson => Number(new URL(ORIGIN + lesson).searchParams.get('lesson') || lesson.split('/').at(-1))
+    step = 'learn-capture'
     await shots('learn')
     for (const [index, lesson] of selected.entries()) {
+      step = index === 0 ? 'first-lesson' : 'later-lesson'
       const view = page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'view')
       view.catch(() => {})
       await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
@@ -326,6 +345,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     }
     // Entry redirects enrolled learners, so repeat the exact empty form POST
     // through the browser's cookie jar, without inventing a second UI control.
+    step = 'repeat-enrollment'
     const repeat = await page.evaluate(async entry => {
       const response = await fetch(entry + '/submit', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: ''})
       return {status: response.status, path: new URL(response.url).pathname}
@@ -333,6 +353,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     demand(redirects.some(r => r.url === ORIGIN + ENTRY + '/submit' && r.status === 303 && new URL(r.headers.location || r.headers.Location, ORIGIN).href === ORIGIN + '/learn/4'), 'repeat-redirect')
     demand(repeat.status === 200 && repeat.path === '/learn/4', 'repeat-redirect')
     demand(await assertEnrollment() === enrollmentID, 'repeat-row-changed')
+    step = 'repeat-auth'
     // Repeat authentication with a fresh state, preserving the same derived subject.
     capture.take()
     await page.evaluate(entry => {
@@ -355,6 +376,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     await collection(transport, token, 'users', 'email', email, 1)
     await assertOwned()
     demand(await assertEnrollment() === enrollmentID, 'repeat-row-changed')
+    step = 'persistence'
     for (const lesson of selected) {
       await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
       await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
@@ -364,9 +386,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       cookie: (await context.cookies(ORIGIN)).find(c => c.name === http.SESSION_COOKIE)})
     return {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots}}
   } catch (error) {
-    error = bindingFailure || error
-    const reasons = new Set(['staging-gate-refused', 'admin-login', 'collection-transport', 'collection-count-or-pagination', 'session-not-fresh', 'legacy-not-308', 'entry-unavailable', 'capture-response', 'capture-theme', 'capture-file', 'session-identity', 'rtl-missing', 'horizontal-overflow', 'authorize-missing', 'state-invalid', 'callback-return', 'identity-mismatch', 'identity-binding', 'enrollment-status', 'enrollment-row', 'later-lesson-missing', 'first-video-missing', 'lesson-view', 'progress-save', 'repeat-redirect', 'repeat-row-changed', 'journey-incomplete'])
-    return {ok: false, reason: reasons.has(error.message) ? error.message : 'enrollment-browser-failed'}
+    return {ok: false, ...(bindingFailure || diagnostics.fromError(step, error))}
   } finally { if (context) await context.close().catch(() => {}) }
 }
 module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, runEnrollmentE2E}
