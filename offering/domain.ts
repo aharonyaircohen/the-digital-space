@@ -11,7 +11,7 @@ export type OfferingCourse = {
   id: number; slug?: string | null; archivedAt?: string | null; registrationPaused?: boolean | null
   interestFormOpen?: boolean | null; commerce?: Commerce | null
   landing?: {enabled?: boolean | null; published?: boolean | null; consentRevision?: string | null; screeningPolicy?: string | null} | null
-  schedule?: {datesAnnounced?: boolean | null; startsAt?: string | null; endsAt?: string | null;
+  schedule?: {paymentRequiresDates?: boolean | null; datesAnnounced?: boolean | null; startsAt?: string | null; endsAt?: string | null;
     introEveningAt?: string | null; introEveningCutoff?: string | null; timeZone?: string | null} | null
 }
 export const growHosts = new Set(['pay.grow.link', 'secure.meshulam.co.il', 'meshulam.co.il'])
@@ -27,8 +27,8 @@ export function decimalToMinor(value: unknown): number | null {
   return Number.isSafeInteger(n) && n <= 9999999999 ? n : null
 }
 const instant = (s?: string | null) => typeof s === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(s) && Number.isFinite(Date.parse(s)) ? Date.parse(s) : NaN
-export function masaPaymentClosed(course: OfferingCourse) {
-  return course.slug === 'masa-banishima' && (!course.schedule?.datesAnnounced || !Number.isFinite(instant(course.schedule.startsAt)))
+export function paymentScheduleClosed(course: OfferingCourse) {
+  return course.schedule?.paymentRequiresDates === true && (!course.schedule?.datesAnnounced || !Number.isFinite(instant(course.schedule.startsAt)))
 }
 export function scheduleErrors(s: OfferingCourse['schedule']) {
   if (!s) return []
@@ -43,8 +43,8 @@ export function scheduleErrors(s: OfferingCourse['schedule']) {
 export function resolveCourseOffering(course: OfferingCourse, now = new Date(), options: {forceClosed?: boolean; correlationReady?: boolean} = {}) {
   const c = course.commerce ?? {}, l = course.landing ?? {}
   const errors = scheduleErrors(course.schedule)
-  // An undated Masa cannot sell, including stale open/cohort/conversion settings.
-  if (masaPaymentClosed(course)) errors.push('masa_date_required')
+  // Opt-in scheduled offerings cannot sell through stale open/conversion settings.
+  if (paymentScheduleClosed(course)) errors.push('payment_date_required')
   if (!Number.isSafeInteger(c.priceMinor) || c.priceMinor! < 1 || c.priceMinor! > 9999999999) errors.push('invalid_price')
   if (c.currency !== 'ILS') errors.push('invalid_currency')
   if (!validGrowUrl(c.growPageUrl) || !c.growPageId?.trim()) errors.push('invalid_grow_connection')

@@ -22,10 +22,10 @@ test('display stages support 0/1/2, require label and finite nonnegative amount,
 test('undated Masa never opens checkout despite open commerce or conversion; date alone is not activation',()=>{
   const course={id:100,slug:masaSlug,commerce:{priceMinor:36000,currency:'ILS',growPageUrl:'https://pay.grow.link/test',growPageId:'fixture',reconciled:true,registrationMode:'open',verificationPolicy:'intentRequired'},landing:{enabled:true,published:true,consentRevision:'approved'}}
   for(const schedule of [undefined,{datesAnnounced:false},{datesAnnounced:true},{datesAnnounced:true,startsAt:'invalid'}])for(const conversion of [undefined,{state:'public_open',capacity:null,startsAt:null,expiresAt:null}]){
-    const result=resolveCourseOffering({...course,schedule,conversion},new Date(),{correlationReady:true})
-    assert.equal(result.checkoutReady,false);assert.equal(result.cta,null);assert.ok(result.readinessErrors.includes('masa_date_required'))
+    const result=resolveCourseOffering({...course,schedule:{...schedule,paymentRequiresDates:true},conversion},new Date(),{correlationReady:true})
+    assert.equal(result.checkoutReady,false);assert.equal(result.cta,null);assert.ok(result.readinessErrors.includes('payment_date_required'))
   }
-  assert.equal(resolveCourseOffering({...course,commerce:{...course.commerce,registrationMode:'interest'},schedule:{datesAnnounced:true,startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}}).checkoutReady,false)
+  assert.equal(resolveCourseOffering({...course,commerce:{...course.commerce,registrationMode:'interest'},schedule:{paymentRequiresDates:true,datesAnnounced:true,startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}}).checkoutReady,false)
 })
 test('CSV endpoint denies anonymous and learner before DB and allows admin with formula-safe required columns',async()=>{
   const endpoint=waitlistEndpoints.find(endpoint=>endpoint.path==='/waitlist/export')
@@ -70,5 +70,21 @@ test('real registration form renders exact approved labels, instructions, CTA an
     const prices=renderToStaticMarkup(createElement(PriceStages,{stages:masaCopy.stages.slice(0,count)}))
     if(count===0)assert.equal(prices,'')
     else{assert.ok(prices.includes('data-price-stages="'+count+'"'));assert.equal(prices.split('360 ₪').length-1,count)}
+  }
+})
+
+test('payment date requirement is course-configured and legacy undated commerce stays open',()=>{
+  const ready={id:101,commerce:{priceMinor:36000,currency:'ILS',growPageUrl:'https://pay.grow.link/test',growPageId:'fixture',reconciled:true,registrationMode:'open',verificationPolicy:'intentRequired'},landing:{enabled:true,published:true,consentRevision:'approved'}}
+  for(const slug of ['other-live-course','chronic-dehydration',masaSlug]) {
+    for(const paymentRequiresDates of [undefined,false,true]) {
+      const course={...ready,slug,schedule:{paymentRequiresDates,datesAnnounced:false}}
+      const result=resolveCourseOffering(course,new Date(),{correlationReady:true})
+      assert.equal(result.checkoutReady,paymentRequiresDates!==true)
+      assert.equal(result.state,paymentRequiresDates===true?'closed':'open')
+    }
+    const dated={...ready,slug,schedule:{paymentRequiresDates:true,datesAnnounced:true,startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}}
+    assert.equal(resolveCourseOffering(dated,new Date(),{correlationReady:true}).checkoutReady,true)
+    assert.equal(resolveCourseOffering({...dated,commerce:{...dated.commerce,registrationMode:'closed'}},new Date(),{correlationReady:true}).checkoutReady,false)
+    assert.equal(resolveCourseOffering(dated,new Date(),{correlationReady:false}).checkoutReady,false)
   }
 })

@@ -268,6 +268,10 @@ export interface Course {
     reconciled?: boolean | null;
   };
   schedule?: {
+    /**
+     * Blocks checkout until dates are announced and a valid start is configured. Leave off for legacy or self-paced courses.
+     */
+    paymentRequiresDates?: boolean | null;
     datesAnnounced?: boolean | null;
     startsAt?: string | null;
     endsAt?: string | null;
@@ -2106,6 +2110,7 @@ export interface CoursesSelect<T extends boolean = true> {
   schedule?:
     | T
     | {
+        paymentRequiresDates?: T;
         datesAnnounced?: T;
         startsAt?: T;
         endsAt?: T;

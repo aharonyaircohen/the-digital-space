@@ -11,6 +11,7 @@ ALTER TABLE courses
  ADD COLUMN IF NOT EXISTS commerce_verification_policy text,
  ADD COLUMN IF NOT EXISTS commerce_intent_required_at timestamptz,
  ADD COLUMN IF NOT EXISTS commerce_reconciled boolean DEFAULT false,
+ ADD COLUMN IF NOT EXISTS schedule_payment_requires_dates boolean DEFAULT false,
  ADD COLUMN IF NOT EXISTS schedule_dates_announced boolean DEFAULT false,
  ADD COLUMN IF NOT EXISTS schedule_starts_at timestamptz,
  ADD COLUMN IF NOT EXISTS schedule_ends_at timestamptz,

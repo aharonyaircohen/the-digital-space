@@ -38,3 +38,7 @@ html:has(.waitlist-main) { scroll-behavior: smooth; }
 .waitlist-price-stages bdi { font-weight: 700; white-space: nowrap; }
 .waitlist-price-stages small { display: block; }
 .waitlist-submit-note { color: var(--on-night-muted); font-size: var(--fs-small); }
+
+/* Confirmation is body copy in a calm semantic surface, with heading focus retained. */
+.waitlist-confirmation { padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--night); color: var(--on-night); }
+.waitlist-card .waitlist-confirmation h2 { margin: 0; font: inherit; line-height: 1.75; }

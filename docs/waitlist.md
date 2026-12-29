@@ -148,3 +148,23 @@ subsystem into the waitlist. Formula escaping applies to every text cell.
 For disposable local proof use the task114 fixture/environment guard and runner
 in `ops/qa`; instructions are in `ops/qa/task114.md`. Never point these at existing
 or live data. The runner writes only to its explicitly owned synthetic fixture.
+
+
+### Configurable payment schedule prerequisite (Task114 F1–F3)
+
+`schedule.paymentRequiresDates` defaults false, preserving legacy/self-paced
+undated commerce. Enabling it requires announced dates plus a valid zoned start
+before payment; all existing schedule/readiness/provider checks still apply.
+The additive `20261229_190000_payment_schedule_rule` migration enables it only for
+Masa as data configuration. Down intentionally retains the fail-closed setting
+and column. New/different courses opt in through the English Schedule Admin field.
+The domain resolver, coupon, conversion and legacy adapters share this prerequisite;
+there are no Masa slug exceptions in domain or catalog behavior. Apply the migration
+before serving this runtime; an absent setting preserves legacy behavior.
+
+A waitlist course with this prerequisite is projected as scheduled free registration:
+its authored catalog copy remains authoritative and its action omits the pending-date
+notice. Other catalog offerings preserve their existing copy and date notice.
+The local runner uses both Masa and chronic-dehydration and runs
+`ops/qa/task114-verify-shots.cjs` for complete matrix, PNG hashes and computed
+confirmation/intro typography equality. Human visual acceptance remains independent.

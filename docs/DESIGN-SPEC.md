@@ -693,3 +693,28 @@ on 55494, refuses other origins, blocks external browser requests, and captures
 390x844/1280x900 × light/dark × empty/error/success, price 0/1/2, catalog/course.
 The engineer's verification is implementation evidence; independent Architect,
 PM/UX and Security sign-off remain the coordinator's gates.
+
+### Task114 F1–F3 follow-up
+
+A course with the waitlist policy and `schedule.paymentRequiresDates=true` is a
+scheduled free-registration offering: preserve its authored catalog description
+and CTA; omit the pending-date action note and its aria-describedby association.
+Other upcoming cards retain their note. Catalog/domain logic must not inspect a
+Masa slug. The exact-slug migration configures data only.
+
+`paymentRequiresDates` is an English Admin checkbox, default false for existing
+and self-paced commerce. Existing datesAnnounced/startsAt fields describe schedule
+facts, not whether an undated course may sell; registrationMode changes when
+payments open, so none can persist this requirement adequately. One opt-in boolean
+in the existing schedule group is the smallest durable policy, not a new profile
+collection. When true, payment requires announced dates and a valid timezone-bearing
+start, in addition to all existing schedule, activation, policy and provider checks.
+Dates alone never activate checkout; conversion/coupon/legacy entry points use the
+same offering resolver. Missing/false leaves legacy undated commerce unchanged.
+
+Confirmation keeps role=status, polite live announcement and focused h2, rendered
+as normal inherited body typography matching the intro (font size and weight),
+inside a quiet --night surface with --line border, --r-md and --s-4 padding.
+Preserve exact approved copy. Verify both catalog courses, both CTA destinations,
+no pending-date text on Masa card/course/form and unchanged water notice at
+390x844/1280x900 light/dark, including empty/error/success.

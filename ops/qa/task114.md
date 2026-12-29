@@ -51,3 +51,18 @@ submits new test-domain contacts. It verifies:
 Independent PM/UX should inspect the screenshots for hierarchy, wrapping, spacing
 and contrast. Independent Security must review the final diff/commit separately.
 Neither is replaced by the engineer's local proof.
+
+F1–F3 gate: catalog fixture includes both Masa and chronic-dehydration. Every
+viewport/theme cell asserts the two cards exist, the water pending-date note is
+retained and the Masa note is absent, exact Masa card/course CTAs reach waitlist,
+and no pending-date string occurs on Masa course or registration states. Success
+keeps role=status and heading focus; computed font-size/font-weight equal intro,
+and the semantic confirmation box is bounded with token border/padding. The actual
+new payment-schedule migration is exercised, legacy undated commerce remains open,
+and configured Masa remains closed. Review the four catalog captures for both cards.
+
+The runner finishes with `task114-verify-shots.cjs`, a local-only gate requiring all
+40 uniquely keyed matrix cells, real PNG dimensions/signatures, RTL/font/overflow
+checks, all four computed success/intro typography comparisons and zero sends or
+payments. Its `shots/gate.json` records SHA256 for each screenshot. Run it separately
+with `TASK114_SHOTS=/absolute/evidence/shots node ops/qa/task114-verify-shots.cjs`.

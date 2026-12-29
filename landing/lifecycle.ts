@@ -2,7 +2,7 @@ import {getPayload} from 'payload'
 import config from '@payload-config'
 import {landingSlug} from './site'
 import {readOffering,offeringOptions} from '../offering/store'
-import {resolveCourseOffering,masaPaymentClosed} from '../offering/domain'
+import {resolveCourseOffering,paymentScheduleClosed} from '../offering/domain'
 /** Explicit reconciliation selects commerce. Unmigrated legacy behavior is retained. */
 export async function legacyOffering() {
  const payload=await getPayload({config}),course=await readOffering(payload.db.pool,landingSlug)
@@ -10,7 +10,7 @@ export async function legacyOffering() {
 }
 export async function legacyCheckoutIsActive() {
  const payload=await getPayload({config}),course=await readOffering(payload.db.pool,landingSlug)
- if(!course || masaPaymentClosed(course))return false
+ if(!course || paymentScheduleClosed(course))return false
  if(course?.waitlistPolicy||course?.conversion||course?.commerce?.reconciled)return resolveCourseOffering(course,new Date(),offeringOptions()).state==='open'
  return !course||(!course.archivedAt&&course.registrationPaused!==true)
 }

@@ -1568,6 +1568,18 @@
     ],
     [
       "name",
+      "paymentRequiresDates"
+    ],
+    [
+      "type",
+      "checkbox"
+    ],
+    [
+      "defaultValue",
+      "false"
+    ],
+    [
+      "name",
       "datesAnnounced"
     ],
     [

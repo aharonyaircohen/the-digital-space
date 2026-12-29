@@ -3,11 +3,14 @@ import {writeFile} from 'node:fs/promises'
 import {randomBytes} from 'node:crypto'
 import {getPayload} from 'payload'
 import config from '../payload.config'
-import {catalogSeed,menuSeeds} from '../site/seed'
+import {catalogSeed,menuSeeds,catalogMetadataSeed} from '../site/seed'
 import {journeySeedCopy} from '../site/journey'
 import {masaCopy,masaSlug} from '../waitlist/masa-copy'
 import {masaRegistrationSeedSQL} from '../waitlist/masa-seed'
 import {up,down} from '../migrations/20261229_180000_masa_free_registration'
+import {up as scheduleUp,down as scheduleDown} from '../migrations/20261229_190000_payment_schedule_rule'
+import {readOffering} from '../offering/store'
+import {resolveCourseOffering} from '../offering/domain'
 import {command,exportCsv,saveConfiguration,submit} from '../waitlist/postgres'
 import {parseCourseSubmission} from '../waitlist/course-profile'
 import type {MigrateUpArgs,MigrateDownArgs} from '@payloadcms/db-postgres'
@@ -23,7 +26,7 @@ try {
   const learner=await payload.create({collection:'users',...options,data:{name:'Local learner',email:'learner@example.invalid',password,role:'learner',testUser:true,disabled:false}})
   const course=await payload.create({collection:'courses',...options,data:{title:'מסע בנשימה',slug:masaSlug,format:'document',state:'draft',catalog:{display:'comingSoon',title:'מסע בנשימה',description:masaCopy.description,href:'/courses/masa-banishima',image:'/images/social/brand-default.jpg',formatLabel:masaCopy.details,statusLabel:masaCopy.badge,buttonLabel:masaCopy.cardCta},landing:{enabled:true,published:true,template:'legacyJourney',heroTitle:'מסע בנשימה',lead:masaCopy.intro}}})
   // A real water destination exists locally: Masa must still link back to itself.
-  const water=await payload.create({collection:'courses',...options,data:{title:'Local water fixture',slug:'chronic-dehydration',format:'document',state:'draft'}})
+  const water=await payload.create({collection:'courses',...options,data:{title:'Local water fixture',slug:'chronic-dehydration',format:'document',state:'draft',catalog:{...catalogMetadataSeed[1],image:'/images/social/brand-default.jpg'}}})
   await payload.create({collection:'lessons',...options,data:{course:water.id,title:'Local last lesson',position:1,state:'draft'}})
   await payload.create({collection:'site-journeys',...options,data:{slug:masaSlug,copy:journeySeedCopy,_status:'published'}})
   const localize=<T>(value:T):T=>JSON.parse(JSON.stringify(value).replace(/https:\/\/images\.(?:unsplash|pexels)\.com\/[^"\s]+/g,'/images/social/brand-default.jpg'))
@@ -36,9 +39,12 @@ try {
   const migrationConnection=await db.connect()
   const migrationDb=drizzle(migrationConnection)
   await migrationConnection.query('BEGIN')
-  try {await up({db:migrationDb} as unknown as MigrateUpArgs);await migrationConnection.query('COMMIT')}catch(error){await migrationConnection.query('ROLLBACK');throw error}finally{migrationConnection.release()}
+  try {await up({db:migrationDb} as unknown as MigrateUpArgs);await scheduleUp({db:migrationDb} as unknown as MigrateUpArgs);await migrationConnection.query('COMMIT')}catch(error){await migrationConnection.query('ROLLBACK');throw error}finally{migrationConnection.release()}
   assert.deepEqual((await db.query('SELECT * FROM course_waitlist_entries ORDER BY id')).rows,before)
   await down({db:migrationDb} as unknown as MigrateDownArgs)
+  await scheduleDown({db:migrationDb} as unknown as MigrateDownArgs)
+  assert.equal((await readOffering(db,masaSlug))?.schedule?.paymentRequiresDates,true)
+  assert.equal((await readOffering(db,'chronic-dehydration'))?.schedule?.paymentRequiresDates,false)
   assert.deepEqual((await db.query('SELECT * FROM course_waitlist_entries ORDER BY id')).rows,before)
   const csv=await exportCsv(db,{course:course.id,limit:100,status:'all'},admin.id)
   assert.ok(csv.includes('Legacy phone-only'));assert.ok(csv.includes('+12025550114'));assert.ok(csv.includes('email_normalized'));assert.ok(csv.includes('created_at'))
@@ -58,6 +64,12 @@ try {
     assert.deepEqual((await connection.query('SELECT * FROM course_waitlist_entries')).rows,old)
     await connection.query('COMMIT')
   } finally {connection.release()}
+  // Actual row projection preserves the opt-in rule, and unrelated legacy commerce.
+  const legacy=await payload.create({collection:'courses',...options,data:{title:'Local legacy commerce',slug:'local-legacy-commerce',format:'document',state:'draft'}})
+  await db.query(`UPDATE courses SET commerce_price_minor=36000,commerce_currency='ILS',commerce_grow_page_url='https://pay.grow.link/test',commerce_grow_page_id='fixture',commerce_reconciled=true,commerce_registration_mode='open',commerce_verification_policy='intentRequired',landing_enabled=true,landing_published=true,landing_consent_revision='approved' WHERE id=$1`,[legacy.id])
+  assert.equal(resolveCourseOffering((await readOffering(db,'local-legacy-commerce'))!,new Date(),{correlationReady:true}).checkoutReady,true)
+  const masaOffering=(await readOffering(db,masaSlug))!
+  assert.equal(resolveCourseOffering({...masaOffering,waitlistPolicy:null,commerce:{...masaOffering.commerce,registrationMode:'open'}}).readinessErrors.includes('payment_date_required'),true)
   // Configuration command persists 0/1/2 stages, preserving older clients' optional metadata.
   for(const count of [0,1,2]){
     const old=(await db.query('SELECT * FROM course_waitlist_configurations WHERE course_id=$1',[course.id])).rows[0]

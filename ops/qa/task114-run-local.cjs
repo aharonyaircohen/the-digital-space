@@ -45,6 +45,7 @@ async function main(){
  const qa=fs.openSync(path.join(scratch,'browser.log'),'w')
  const result=spawnSync(node,[path.join(repo,'ops/qa/task114-local.cjs')],{cwd:repo,env,timeout:600000,stdio:['ignore',qa,qa]});fs.closeSync(qa)
  if(result.status!==0)throw Error('Browser proof failed; see retained log')
+ run(node,[path.join(repo,'ops/qa/task114-verify-shots.cjs')]);console.log('PASS screenshot completeness/integrity gate')
  console.log('PASS task114 production app, disposable PostgreSQL, exact copy, API/access/payment and screenshot matrix: '+shots)
 }
 main().catch(error=>{console.error(error.message);process.exitCode=1}).finally(()=>{

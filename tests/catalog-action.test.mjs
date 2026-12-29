@@ -37,3 +37,13 @@ test('repeated upcoming actions have distinct note associations', () => {
     for(const id of ids)assert.equal(window.document.getElementById(id).textContent,mod.exports.courseDatePending)
   } finally {window.happyDOM.abort()}
 })
+
+test('free-registration action omits pending note and dangling description while other upcoming cards retain it',()=>{
+ const window=new Window()
+ try {
+  window.document.body.innerHTML=renderToStaticMarkup(createElement(mod.exports.CatalogAction,{href:'/courses/configured/waitlist',label:'Register',upcoming:true,showPendingDate:false}))
+  assert.equal(window.document.querySelectorAll('small').length,0)
+  assert.equal(window.document.querySelector('a').hasAttribute('aria-describedby'),false)
+  assert.equal(window.document.body.textContent.includes(mod.exports.courseDatePending),false)
+ } finally {window.happyDOM.abort()}
+})

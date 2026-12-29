@@ -1,3 +1,4 @@
+import * as paymentScheduleRule from './20261229_190000_payment_schedule_rule'
 import * as masaFreeRegistration from './20261229_180000_masa_free_registration'
 import * as chronicCleanSlug from './20261229_120000_chronic_dehydration_clean_slug.ts'
 import * as chronicReleaseBackup from './20261228_160000_chronic_dehydration_release_backup.ts'
@@ -226,4 +227,5 @@ export const migrations = [
   {up:chronicReleaseBackup.up,down:chronicReleaseBackup.down,name:'20261228_160000_chronic_dehydration_release_backup'},
   {up:chronicCleanSlug.up,down:chronicCleanSlug.down,name:'20261229_120000_chronic_dehydration_clean_slug'},
   {up:masaFreeRegistration.up,down:masaFreeRegistration.down,name:'20261229_180000_masa_free_registration'},
+  {up:paymentScheduleRule.up,down:paymentScheduleRule.down,name:'20261229_190000_payment_schedule_rule'},
 ];

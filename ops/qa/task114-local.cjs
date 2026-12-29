@@ -18,7 +18,7 @@ assert.equal(fixture.legacyPreserved,true);assert.equal(fixture.migrationUpDown,
 const out=process.env.TASK114_SHOTS
 assert.ok(out&&path.isAbsolute(out))
 fs.mkdirSync(out,{recursive:true})
-const results={cells:[],api:[],externalBlocked:0,migration:fixture.legacyPreserved,nullableLegacy:fixture.nullableLegacyPreserved}
+const results={catalogCells:[],confirmationMetrics:[],cells:[],api:[],externalBlocked:0,migration:fixture.legacyPreserved,nullableLegacy:fixture.nullableLegacyPreserved}
 const db=new Pool({connectionString:process.env.DATABASE_URL})
 const counts=async()=>Object.fromEntries(await Promise.all(['users','enrollments','email_sends','email_test_sends','domain_events','webhook_inbox','payments'].map(async table=>[table,Number((await db.query('SELECT count(*) n FROM '+table)).rows[0].n)])))
 const resetLimiter=()=>db.query("UPDATE waitlist_rate_buckets SET count=0 WHERE id LIKE 'ip:%' OR id LIKE 'admin:%'")
@@ -93,6 +93,7 @@ async function main(){
    async function capture(label){
     const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,theme:document.documentElement.hasAttribute('data-light')?'light':'dark',rtl:document.documentElement.dir,fonts:document.fonts.status}))
     assert.equal(metrics.overflow,false,label+' overflow');assert.equal(metrics.theme,theme);assert.equal(metrics.rtl,'rtl');assert.equal(metrics.fonts,'loaded');assert.deepEqual(errors,[])
+    if(label!=='course-card')assert.equal((await page.locator('body').textContent()).includes('עדיין לא נקבע מועד'),false,'no pending date on Masa '+label)
     const file=`${label}-${width}-${theme}.png`
     await page.screenshot({path:path.join(out,file),fullPage:true})
     results.cells.push({label,width,height:width===390?844:900,theme,file,...metrics})
@@ -107,6 +108,7 @@ async function main(){
    assert.equal(await page.locator('#waitlist-name').getAttribute('required'),'')
    assert.equal(await page.locator('#waitlist-email').getAttribute('required'),'')
    assert.equal(await page.locator('#waitlist-name').evaluate(el=>el.checkValidity()),false)
+   const introTypography=await page.getByText(approved.intro,{exact:true}).evaluate(el=>({fontSize:getComputedStyle(el).fontSize,fontWeight:getComputedStyle(el).fontWeight}))
    await capture('form-empty')
    // Native constraints are bypassed solely to exercise server feedback with real form state.
    await page.locator('form.waitlist-form').evaluate(form=>form.noValidate=true)
@@ -122,6 +124,15 @@ async function main(){
    await page.locator('button[type=submit]').click()
    await page.getByText(approved.confirmation,{exact:true}).waitFor()
    assert.equal(await page.locator('section[role=status] h2').evaluate(el=>document.activeElement===el),true)
+   const confirmationMetrics=await page.locator('.waitlist-confirmation').evaluate(el=>{
+    const h=el.querySelector('h2'),style=getComputedStyle(el),text=getComputedStyle(h),box=el.getBoundingClientRect()
+    return {fontSize:text.fontSize,fontWeight:text.fontWeight,border:style.borderTopWidth,padding:style.paddingTop,background:style.backgroundColor,left:box.left,right:box.right}
+   })
+   assert.equal(confirmationMetrics.fontSize,introTypography.fontSize,'success matches intro font-size')
+   assert.equal(confirmationMetrics.fontWeight,introTypography.fontWeight,'success matches intro font-weight')
+   assert.equal(confirmationMetrics.border,'1px');assert.ok(parseFloat(confirmationMetrics.padding)>=16)
+   assert.ok(confirmationMetrics.left>=0 && confirmationMetrics.right<=width)
+   results.confirmationMetrics.push({label:'confirmation-metrics',width,theme,introTypography,...confirmationMetrics})
    await capture('form-success')
    for(const count of [0,1,2]){
     await setStages(count);await visit('/courses/masa-banishima/waitlist')
@@ -133,15 +144,26 @@ async function main(){
    }
    await visit('/courses')
    for(const text of [approved.badge,approved.details,approved.description])assert.equal(await page.getByText(text,{exact:true}).count(),1,text)
+   const masaCard=page.locator('.site-course-card').filter({hasText:approved.description})
+   const waterCard=page.locator('.site-course-card').filter({has:page.locator('a[href="/courses/chronic-dehydration/enroll"]')})
+   assert.equal(await page.locator('.site-course-card').count(),2,'catalog contains both courses')
+   assert.equal(await masaCard.count(),1);assert.equal(await waterCard.count(),1)
+   assert.equal((await masaCard.textContent()).includes('עדיין לא נקבע מועד'),false)
+   assert.equal(await waterCard.getByText('עדיין לא נקבע מועד',{exact:true}).count(),1,'preserved water pending notice')
+   assert.equal(await masaCard.locator('.site-course-action a').getAttribute('aria-describedby'),null)
    const card=page.getByRole('link',{name:approved.cardCta,exact:false})
    assert.equal(await card.getAttribute('href'),'/courses/masa-banishima/waitlist')
+   results.catalogCells.push({width,theme,courses:['masa-banishima','chronic-dehydration'],masaPendingDate:false,waterPendingDate:true,masaHref:await card.getAttribute('href')})
    await capture('course-card')
    await card.click();await page.waitForURL(base+'/courses/masa-banishima/waitlist')
    await visit('/courses/masa-banishima')
-   assert.equal(await page.locator('a[href="/courses/masa-banishima/waitlist"]').count(),2)
+   const courseCtas=page.locator('a[href="/courses/masa-banishima/waitlist"]')
+   assert.equal(await courseCtas.count(),2)
+   for(let index=0;index<2;index++)assert.equal(await courseCtas.nth(index).getAttribute('href'),'/courses/masa-banishima/waitlist')
    assert.equal(await page.locator('[data-price-stages="2"]').count(),1)
    assert.equal(await page.locator('a[href*="/consent"],a[href*="grow.link"],a[href*="meshulam"]').count(),0)
    await capture('course-page')
+   await courseCtas.first().click();await page.waitForURL(base+'/courses/masa-banishima/waitlist')
    for(const count of [0,1]){
     await setStages(count);await visit('/courses/masa-banishima')
     assert.equal(await page.locator('[data-price-stages]').count(),count?1:0)
