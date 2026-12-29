@@ -55,6 +55,20 @@ async function runWaterCleanup() {
         const prefix = 'after-water-' + width + '-' + theme
         await page.screenshot({path: path.join(process.env.OUT_DIR, prefix + '.png'), fullPage: true})
         await page.screenshot({path: path.join(process.env.OUT_DIR, prefix + '-viewport.png')})
+        // Pixel proof: removing the decoded image must materially change the hero.
+        const sharp = require(path.join(process.env.SITE_SOURCE || path.resolve(__dirname, '../..'), 'node_modules/sharp'))
+        const hero = page.locator('.site-hero')
+        const visiblePixels = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
+        await page.locator('.site-hero-image').evaluate(image => {image.style.opacity = '0'})
+        const hiddenPixels = await sharp(await hero.screenshot()).removeAlpha().raw().toBuffer()
+        await page.locator('.site-hero-image').evaluate(image => {image.style.opacity = ''})
+        assert.equal(visiblePixels.length, hiddenPixels.length)
+        let changedPixels = 0
+        for (let i = 0; i < visiblePixels.length; i += 3) {
+          if (Math.abs(visiblePixels[i] - hiddenPixels[i]) + Math.abs(visiblePixels[i + 1] - hiddenPixels[i + 1]) + Math.abs(visiblePixels[i + 2] - hiddenPixels[i + 2]) > 20) changedPixels++
+        }
+        const photoContribution = changedPixels / (visiblePixels.length / 3)
+        assert.ok(photoContribution > 0.1, 'photo visibly contributes to hero pixels')
         // Real network failure: the image/credit disappear and the original gradient returns.
         await page.route('https://images.unsplash.com/**', route => route.abort())
         await page.reload({waitUntil: 'networkidle'})
@@ -62,7 +76,7 @@ async function runWaterCleanup() {
         assert.equal(await page.locator('.site-image-credit').count(), 0)
         const failed = await page.locator('.site-hero-image').evaluate(image => ({width: image.naturalWidth, opacity: getComputedStyle(image).opacity}))
         assert.equal(failed.width, 0); assert.equal(failed.opacity, '0')
-        cells.push({width, theme, geometry, requests, failed, screenshot: prefix + '.png'})
+        cells.push({width, theme, geometry, requests, failed, photoContribution, screenshot: prefix + '.png'})
       } finally {await context.close()}
     }
   } finally {await browser.close()}
