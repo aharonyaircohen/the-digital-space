@@ -60,7 +60,7 @@ test('migration dry run, apply twice, malformed abort, confirmation and concurre
  assert.doesNotThrow(()=>guardEnvironment({apply:true,env:{...env,APP_ENV:'production'}}))
  assert.ok(!pool.statements.some(x=>/\b(?:DELETE|DROP|TRUNCATE|ALTER)\b/i.test(x)))
 })
-test('scanner covers public templates, import markdown and escaped forms; only docs/tests exempt',()=>{
+test('scanner covers public templates, import markdown and escaped forms; internal sources exempt',()=>{
  const root=mkdtempSync(join(tmpdir(),'t102-source-'))
  for(const dir of ['public','staging','tests','docs'])mkdirSync(join(root,dir))
  writeFileSync(join(root,'public','copy.html'),'«public»')
@@ -110,5 +110,61 @@ test('current pinned Markdown seed and historical legacy bodies both release ide
   const original=structuredClone(unit.body), first=releaseLessonBody(unit.body,index+1)
   assert.deepEqual(unit.body,original);assert.deepEqual(releaseLessonBody(first,index+1),first)
   assert.ok(!hasLexicalGuillemets(first))
+ }
+})
+
+
+test('source guard owns public, learner, email and CMS copy but excludes internal-only sources',()=>{
+ const root=mkdtempSync(join(tmpdir(),'t102-boundary-'))
+ const publicFiles=['site/copy.ts','app/(learner)/learn/page.tsx','landing/copy.ts',
+  'app/global-error.tsx','app/emails/unsubscribe/copy.ts','staging/content/chronic-dehydration-1/lessons/01.md','staging/chronic-dehydration-disclaimer.mjs',
+  'courses/copy.ts','content/course.json','public/page.html','emails/render.ts',
+  'emails/templates/notice.html','deployment/seed-course.ts','staging/import-copy.md']
+ const internalFiles=['admin/internal-label.ts','app/(payload)/admin/page.tsx',
+  'site/admin/internal.ts','infrastructure/config.ts','database/query.ts',
+  'deployment/maintenance.ts','deployment/seed.sql','deployment/seed.sh',
+  '.github/workflows/test.yml','emails/admin-copy.ts','emails/worker.ts',
+  'docs/copy.md','tests/copy.ts']
+ for(const file of [...publicFiles,...internalFiles]){
+  const target=join(root,file);mkdirSync(join(target,'..'),{recursive:true})
+  writeFileSync(target,file.endsWith('.ts')?'export const copy="«copy»"':'«copy»')
+ }
+ assert.deepEqual(new Set(findGuillemets(root).map(x=>x.file)),new Set(publicFiles))
+})
+test('internal comments are exempt without hiding adjacent public strings or changing line numbers',()=>{
+ const root=mkdtempSync(join(tmpdir(),'t102-comments-'));mkdirSync(join(root,'site'))
+ writeFileSync(join(root,'site/copy.tsx'),[
+  '// «internal note»',
+  '/* «internal block» */',
+  'export const copy="«public»" // «trailing note»',
+  'export const url="https://example.invalid/«path»"',
+  'export const html=<div>{/* «JSX note» */}<span>«visible»</span></div>',
+ ].join('\n'))
+ assert.deepEqual(findGuillemets(root).map(x=>x.line),[3,4,5])
+ writeFileSync(join(root,'site/copy.tsx'),'// «internal only»\nexport const copy="clean"\n/* «block only» */')
+ assert.deepEqual(findGuillemets(root),[])
+})
+
+test('comment-looking JSX and template text remain visitor-facing source',()=>{
+ const root=mkdtempSync(join(tmpdir(),'t102-jsx-'));mkdirSync(join(root,'site'))
+ for(const source of [
+  'export const node=<span>// «visible»</span>',
+  'export const node=<span>/* «visible» */</span>',
+  'export const text=`// «visible»`',
+  'export const text=`prefix ${1} // «visible»`',
+  'export const text="/* «visible» */"',
+ ]){
+  writeFileSync(join(root,'site/copy.tsx'),source)
+  assert.ok(findGuillemets(root).some(x=>x.form==='literal'),source)
+ }
+})
+
+test('standalone JSX expression comments are internal even beside clean visible text',()=>{
+ const root=mkdtempSync(join(tmpdir(),'t102-jsx-comment-'));mkdirSync(join(root,'site'))
+ for(const source of ['export const node=<p>{/* «internal» */}clean</p>',
+  'export const node=<p>{/* «internal» */}</p>',
+  'export const node=<p>{/* «internal» */ "clean"}</p>']){
+  writeFileSync(join(root,'site/copy.tsx'),source)
+  assert.deepEqual(findGuillemets(root),[],source)
  }
 })

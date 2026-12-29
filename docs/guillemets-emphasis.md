@@ -24,7 +24,7 @@ There are no deletes, schema changes, new tables or reverse migration. Automatic
 
 ## Verification
 
-- `node scripts/check-guillemets.mjs` (also in PR CI): visitor source, templates, public assets, seeds/import content, and emails. Tests/docs are the explicit historical/regression exceptions.
+- `node scripts/check-guillemets.mjs` (also in PR CI): visitor source, templates, public assets, seeds/import content, and emails. The owned boundary is public site/learner routes, landing/course/content/public assets, selected email copy/rendering, and seed/import CMS copy. Admin, infrastructure, SQL, shell, workflows, tests/docs and syntactic internal comments are exempt. New content-owning directories must be added to the guard boundary.
 - `node --test tests/guillemets-emphasis.test.mjs`: cross-node/link formatting, original metadata, nesting, malformed input, dry-run, idempotency, CAS rollback, source-scanner mutation fixtures, real course-body rendering and escaped inline email formatting.
 - `tests/guillemets-local-fixture.ts`: fresh owned loopback database only, seeded public pages and synthetic course/lesson; proves actual PostgreSQL dry-run/apply/apply counts 1/1/0. Requires the explicit fixture database/port and emails off.
 - `ops/qa/guillemets-server.mjs`: serve the isolated `.next-proof-t102` production build and its serialized configuration on loopback only. Requires `GUILLEMETS_LOCAL_SERVER=owned-loopback`, synthetic runtime configuration and emails off.

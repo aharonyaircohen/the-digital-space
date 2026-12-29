@@ -12,10 +12,11 @@ function approvedOrigin(value) {
     (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)), 'staging or loopback only')
   return url.origin
 }
+const renderedText = text => text.replace(/\*\*(.+?)\*\*/g, '$1')
 async function exactVisible(locator, expected) {
   assert.equal(await locator.count(), 1)
   assert.equal(await locator.isVisible(), true)
-  assert.equal(await locator.innerText(), expected)
+  assert.equal(await locator.innerText(), renderedText(expected))
 }
 async function shellGeometry(page, width) {
   const result = await page.evaluate(() => {
@@ -80,7 +81,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           assert.equal((await actions.nth(1).innerText()).replace('↙', '').trim(), expected.hero.secondaryLabel)
           await exactVisible(page.locator('#catalog .site-section-heading h2'), expected.catalog.title)
           await exactVisible(page.locator('#catalog .site-section-heading p'), expected.catalog.body)
-          assert.deepEqual(await page.locator('#catalog .site-card p').allInnerTexts(), expected.catalog.descriptions)
+          assert.deepEqual(await page.locator('#catalog .site-card p').allInnerTexts(), expected.catalog.descriptions.map(renderedText))
           const courses = page.locator('#catalog .site-course-card')
           assert.equal(await courses.count(), expected.catalog.descriptions.length)
           for (const card of await courses.all()) {
@@ -90,7 +91,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           await exactVisible(page.locator('#explore h2'), expected.explore.title)
           assert.equal(await page.locator('#explore .site-card-photo img').count(), 3)
           assert.deepEqual(await page.locator('#explore .site-card h3').allInnerTexts(), expected.explore.entries.map(entry => entry.title))
-          assert.deepEqual(await page.locator('#explore .site-card p').allInnerTexts(), expected.explore.entries.map(entry => entry.body))
+          assert.deepEqual(await page.locator('#explore .site-card p').allInnerTexts(), expected.explore.entries.map(entry => renderedText(entry.body)))
           assert.deepEqual(await page.locator('#explore .site-card-content > a').allInnerTexts().then(labels => labels.map(label => label.replace('↗', '').trim())), expected.explore.entries.map(entry => entry.linkLabel))
           const anchors = await page.locator('main section[id]').evaluateAll(nodes => nodes.map(node => node.id))
           assert.deepEqual(anchors, ['space', 'explore', 'catalog', 'latest-articles'])
@@ -100,7 +101,7 @@ async function runHomeAbout({browser, baseUrl, outDir, expected}) {
           const expectedParagraphs = [...expected.about.paragraphs, expected.about.intro, expected.about.disclaimer, expected.about.closing]
           assert.equal(await paragraphs.count(), expectedParagraphs.length)
           for (const [index, paragraph] of expectedParagraphs.entries()) await exactVisible(paragraphs.nth(index), paragraph)
-          assert.deepEqual(await page.locator('main li').allInnerTexts(), expected.about.areas)
+          assert.deepEqual(await page.locator('main li').allInnerTexts(), expected.about.areas.map(renderedText))
           if (expected.about.areas.length === 0) {
             assert.equal(await page.locator('main ul:empty').count(), 0, 'About has no empty lists when areas is empty')
             const spacing = await page.locator('.site-about > p').evaluateAll(nodes => {
