@@ -785,6 +785,20 @@ export interface CourseWaitlistConfiguration {
   course: number | Course;
   headline: string;
   shortDescription: string;
+  /**
+   * Up to two display-only stages: label, amount (ILS), optional note. Configure using Course waitlist settings.
+   */
+  priceStages?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  formHint?: string | null;
+  submitNote?: string | null;
   estimatedPriceLabel?: string | null;
   confirmationMessage: string;
   cohortLabel?: string | null;
@@ -1743,6 +1757,9 @@ export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
   course?: T;
   headline?: T;
   shortDescription?: T;
+  priceStages?: T;
+  formHint?: T;
+  submitNote?: T;
   estimatedPriceLabel?: T;
   confirmationMessage?: T;
   cohortLabel?: T;

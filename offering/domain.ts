@@ -27,6 +27,9 @@ export function decimalToMinor(value: unknown): number | null {
   return Number.isSafeInteger(n) && n <= 9999999999 ? n : null
 }
 const instant = (s?: string | null) => typeof s === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(s) && Number.isFinite(Date.parse(s)) ? Date.parse(s) : NaN
+export function masaPaymentClosed(course: OfferingCourse) {
+  return course.slug === 'masa-banishima' && (!course.schedule?.datesAnnounced || !Number.isFinite(instant(course.schedule.startsAt)))
+}
 export function scheduleErrors(s: OfferingCourse['schedule']) {
   if (!s) return []
   const errors: string[] = []
@@ -40,6 +43,8 @@ export function scheduleErrors(s: OfferingCourse['schedule']) {
 export function resolveCourseOffering(course: OfferingCourse, now = new Date(), options: {forceClosed?: boolean; correlationReady?: boolean} = {}) {
   const c = course.commerce ?? {}, l = course.landing ?? {}
   const errors = scheduleErrors(course.schedule)
+  // An undated Masa cannot sell, including stale open/cohort/conversion settings.
+  if (masaPaymentClosed(course)) errors.push('masa_date_required')
   if (!Number.isSafeInteger(c.priceMinor) || c.priceMinor! < 1 || c.priceMinor! > 9999999999) errors.push('invalid_price')
   if (c.currency !== 'ILS') errors.push('invalid_currency')
   if (!validGrowUrl(c.growPageUrl) || !c.growPageId?.trim()) errors.push('invalid_grow_connection')

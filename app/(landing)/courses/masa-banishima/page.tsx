@@ -1,3 +1,8 @@
+import {getPayload} from 'payload'
+import config from '@payload-config'
+import {publicCourse} from '../../../../waitlist/postgres'
+import {activationReady} from '../../../../waitlist/policy'
+import {PriceStages} from '../../../../waitlist/price-stages'
 import {metadataForContent} from '../../../../site/seo'
 import type {Metadata} from 'next'
 import {landingAsset, landingDescription, landingTagline, landingTitle} from '../../../../landing/site'
@@ -33,5 +38,6 @@ export default async function MasaBanishimaLanding() {
   if (!journey) notFound()
   const offering=await legacyOffering()
   const copy=journeyCopy(journey.copy)
-  return <JourneyBody silenceLevels={silenceLevelsEnabled() ? <SilenceLevels/> : undefined} offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={<CourseOverview/>} />
+  const registration = activationReady() ? await publicCourse((await getPayload({config})).db.pool,'masa-banishima') : null
+  return <JourneyBody priceStages={<PriceStages stages={registration?.config.price_stages}/>} silenceLevels={silenceLevelsEnabled() ? <SilenceLevels/> : undefined} offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={<CourseOverview/>} />
 }

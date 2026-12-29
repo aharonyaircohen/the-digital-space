@@ -1,4 +1,4 @@
-import {waitlistCopy} from '../../../../waitlist/copy'
+import {masaCopy} from '../../../../waitlist/masa-copy.ts'
 import type {resolveCourseOffering} from '../../../../offering/domain'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
@@ -11,7 +11,7 @@ import {EmphasisText} from '../../../../site/emphasis'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy, overview, checkoutActive = true,offering,silenceLevels}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; silenceLevels?: ReactNode; checkoutActive?: boolean}) {
+export function JourneyBody({copy, overview, priceStages, checkoutActive = true,offering,silenceLevels}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; priceStages?: ReactNode; silenceLevels?: ReactNode; checkoutActive?: boolean}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const courseDatesAnnounced = offering ? offering.datesAnnounced : legacyCourseDatesAnnounced
   const showIntroEvening = offering ? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible()
@@ -21,7 +21,7 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering,sile
   const interestCta = interest && typeof offering.cta === 'string' && offering.cta.startsWith('/courses/') && !/[\\\s?#]/.test(offering.cta) ? offering.cta : null
   const screeningEnabled = offering ? offering.screeningRequired : isScreeningEnabled()
   // One published CMS explanation serves the FAQ and both signup decisions.
-  const registrationSummary = interest ? <>{waitlistCopy.headline}<br />{waitlistCopy.purpose}</> : registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
+  const registrationSummary = interest ? <>{masaCopy.badge}<br />{masaCopy.note}</> : registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -39,9 +39,10 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering,sile
               </div>
               <h1 id="title">{copy.heroTitle}</h1>
               <p className="hero-sub">{copy.heroSubtitle}</p>
+              {interest && priceStages}
               {interest && <div className="waitlist-actions">
-                {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{waitlistCopy.cta}</a>}
-                <p className="registration-note" id="hero-waitlist-note">{waitlistCopy.purpose}</p>
+                {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{masaCopy.cardCta}</a>}
+                <p className="registration-note" id="hero-waitlist-note">{masaCopy.note}</p>
                 <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
               </div>}
               {!interest && <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
@@ -184,9 +185,9 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering,sile
             <div className="status" data-reveal>
               {interest ? (
                 <>
-                  <span className="badge"><span className="pin"></span>{waitlistCopy.headline}</span>
-                  <p className="registration-note" id="details-waitlist-note">{waitlistCopy.purpose}</p>
-                  {interestCta && <a className="button primary waitlist-action" href={interestCta} aria-describedby="details-waitlist-note">{waitlistCopy.cta}</a>}
+                  <span className="badge"><span className="pin"></span>{masaCopy.badge}</span>
+                  <p className="registration-note" id="details-waitlist-note">{masaCopy.note}</p>
+                  {interestCta && <a className="button primary waitlist-action" href={interestCta} aria-describedby="details-waitlist-note">{masaCopy.cardCta}</a>}
                 </>
               ) : registrationOpen ? (
                 <>

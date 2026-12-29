@@ -654,3 +654,42 @@ Render Staging service. Unknown configuration fails closed. Verify with
 Rich text uses one full-width column when portrait, note and complete action pairs are absent. Empty actions produce no DOM node. Meaningful companion content preserves the existing responsive two-column pattern. Keep existing typography, colors and RTL spacing at 390/1280 in light/dark.
 
 Image-backed heroes use the shared translucent photo shade token after a successful load; unloaded, failed or absent images retain the existing opaque gradient. Photo credit is present only with a successfully loaded image. Loading state belongs to the small shared client image component; server content/copy stays in the renderer. The /water story note is cleared without replacement in seed, projection and the explicitly operated scoped migration. No other approved Hebrew copy changes.
+
+## Task114: free course registration and display price stages
+
+The existing RTL waitlist card remains the registration surface. Preserve its shell,
+heading typography, theme tokens, 52px inputs/button and focus ring. At 390px,
+labels precede full-width inputs; prices wrap as prose with each amount and ₪ kept
+together in a `bdi`. At 1280px the form retains the existing 560px reading width.
+The confirmation retains semantic live status, heading focus and reduced-motion
+scroll behavior. Empty stages render no container. One/two stages use identical
+spacing and one divider per stage, on both course and registration pages. Notes
+are optional subordinate text, never payment instructions or checkout controls.
+
+Use the existing Course waitlist Admin settings and revision/access boundary.
+`priceStages` is an optional bounded JSON array of at most two `{label, amount,
+note?}` values. A structured English-only editor avoids raw JSON entry. Stages
+remain configuration-owned display metadata; commerce prices and payment intent
+validation remain independent. This pragmatic extension avoids another collection,
+join or parallel price manager for two display rows. `formHint` and `submitNote`
+are optional plain text; existing headline/description/confirmation stay editable.
+
+Masa's exact approved strings are recorded in `waitlist/masa-copy.ts` and seeded
+by a versioned additive migration for the exact slug. Its form shows required name
+and email only, with native client validation and independent server validation.
+Reuse the previously approved name/email validation message from the water profile.
+Do not accept query-only confirmation for this profile. Keep the existing honeypot,
+rate admission, same-origin policy and generic duplicate confirmation.
+
+The shared offering resolver refuses undated Masa commerce, including stale open
+or conversion settings. Coupon/conversion entry points apply the same guard.
+Setting a date alone does not open payments: existing explicit mode/readiness and
+provider correlation gates still apply. The card and course CTAs use the existing
+waitlist destination and approved free-registration label. No new Hebrew copy is
+introduced outside the task's approved text.
+
+Local proof: `ops/qa/task114-local.cjs` uses the real local app and an owned database
+on 55494, refuses other origins, blocks external browser requests, and captures
+390x844/1280x900 × light/dark × empty/error/success, price 0/1/2, catalog/course.
+The engineer's verification is implementation evidence; independent Architect,
+PM/UX and Security sign-off remain the coordinator's gates.

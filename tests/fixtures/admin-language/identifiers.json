@@ -1064,6 +1064,30 @@
     ],
     [
       "name",
+      "priceStages"
+    ],
+    [
+      "type",
+      "json"
+    ],
+    [
+      "name",
+      "formHint"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "submitNote"
+    ],
+    [
+      "type",
+      "textarea"
+    ],
+    [
+      "name",
       "estimatedPriceLabel"
     ],
     [

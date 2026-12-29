@@ -1,3 +1,4 @@
+import {masaPaymentClosed} from '../offering/domain.ts'
 import {snapshotDigest} from './templates.ts'
 import type {Connection,Pool} from '../database/transaction.ts'
 import type {ConsentFields} from '../landing/consent-parse.ts'
@@ -16,7 +17,7 @@ export async function publicConversionAccess(db:Connection,courseId:number,user:
 export async function conversionConsent(pool:Pool,user:unknown,input:{slug:string;fields:ConsentFields;revision:string;screeningPass?:string;requestId:string;headers:Headers}) {
  return transaction(pool,async db=>{
   const course=await readOffering(db,input.slug)
-  if(!course?.conversion)return fail()
+  if(!course?.conversion || masaPaymentClosed(course))return fail()
   const verified=await verifiedLearner(db,user)
   const {rows:[prior]}=await db.query('SELECT c.* FROM conversion_checkouts c JOIN registration_offerings o ON o.id=c.offering_id WHERE c.request_id=$1 AND o.course_id=$2',[input.requestId,course.id])
   if(prior?.status==='settled'){

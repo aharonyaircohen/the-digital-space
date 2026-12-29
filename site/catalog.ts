@@ -24,7 +24,7 @@ export async function readCatalogEntries(payload: Pick<Payload, 'find'> & Partia
     const offering=(policy || course.commerce?.reconciled)?resolveCourseOffering(resolvedCourse as OfferingCourse,new Date(),{forceClosed:process.env.OFFERING_CHECKOUT_CLOSED==='true'}):null
     return c?.title && c.description && c.href && c.image && c.formatLabel && c.statusLabel && c.buttonLabel
       && c.display && ['open', 'comingSoon'].includes(c.display) ? [{
-      title: c.title, body: approvedCatalogDescription(c.href, surface) ?? c.description, href: offering?.cta||(policy?'/courses/'+encodeURIComponent(course.slug||''):c.href), image: c.image, imageAlt: c.imageAlt,
+      title: c.title, body: course.slug === 'masa-banishima' ? c.description : approvedCatalogDescription(c.href, surface) ?? c.description, href: offering?.cta||(policy?'/courses/'+encodeURIComponent(course.slug||''):c.href), image: c.image, imageAlt: c.imageAlt,
       imageCredit: c.imageCredit, formatLabel: c.formatLabel, status: offering?(offering.state==='open'?'open':'upcoming'):c.display === 'open' ? 'open' : 'upcoming',
       statusLabel: c.statusLabel, linkLabel: c.buttonLabel,
     }] : []

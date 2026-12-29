@@ -126,3 +126,8 @@ DO $$ DECLARE t text; BEGIN
  END LOOP;
  END IF;
 END $$;
+
+-- Optional display metadata; existing contact evidence is untouched.
+ALTER TABLE course_waitlist_configurations ADD COLUMN IF NOT EXISTS price_stages jsonb;
+ALTER TABLE course_waitlist_configurations ADD COLUMN IF NOT EXISTS form_hint varchar;
+ALTER TABLE course_waitlist_configurations ADD COLUMN IF NOT EXISTS submit_note varchar;

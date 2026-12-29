@@ -1,9 +1,9 @@
 'use client'
 import {EmphasisText} from '../../../../../site/emphasis'
 import {useEffect,useRef,useState, type FormEvent} from 'react'
-import type {waterWaitlistProfile} from '../../../../../waitlist/course-profile'
-import {waitlistCopy as copy} from '../../../../../waitlist/copy'
-export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={},profile,description}: {description?:string;profile?: ReturnType<typeof waterWaitlistProfile>;slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
+import type {waitlistFormProfile} from '../../../../../waitlist/course-profile'
+import {waitlistCopy as copy} from '../../../../../waitlist/copy.ts'
+export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attribution={},profile,description,formHint,submitNote}: {formHint?:string;submitNote?:string;description?:string;profile?: ReturnType<typeof waitlistFormProfile>;slug:string;cohortKey?:string;confirmation:string;confirmed?:boolean;attribution?:Record<string,string>}) {
   const [done,setDone]=useState(confirmed),[busy,setBusy]=useState(false),[error,setError]=useState(''),[invalid,setInvalid]=useState(false)
   const heading=useRef<HTMLHeadingElement>(null), name=useRef<HTMLInputElement>(null),email=useRef<HTMLInputElement>(null)
   useEffect(()=>{
@@ -31,7 +31,7 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
     <input type="hidden" name="source" value={attribution.source||'course_page'}/>
     {Object.entries(attribution).filter(([key])=>key!=='source').map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
     {cohortKey?<input type="hidden" name="cohortKey" value={cohortKey}/>:null}
-    {!profile && <p id="waitlist-hint">{copy.hint}</p>}
+    {(formHint || !profile) && <p id="waitlist-hint">{formHint || copy.hint}</p>}
     {error?<p id="waitlist-error" role="alert">{error}</p>:null}
     <label htmlFor="waitlist-name">{profile?.name ?? copy.name}</label>
     <input ref={name} id="waitlist-name" name="fullName" autoComplete="name" required maxLength={120} aria-invalid={invalid} aria-describedby={invalid?'waitlist-error':undefined}/>
@@ -41,7 +41,8 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
       <input id="waitlist-phone" type="tel" name="phone" autoComplete="tel" inputMode="tel" dir="ltr" placeholder="050-0000000" maxLength={40} aria-describedby="waitlist-hint"/></>}
     <div hidden aria-hidden="true"><label>Website<input name="honeypot" tabIndex={-1} autoComplete="off"/></label></div>
     {!profile && <p>{copy.purpose}</p>}
-    {profile ? <div className="waitlist-submit"><button type="submit" disabled={busy}>{profile.cta}</button><bdi>{profile.price}</bdi></div> : <button type="submit" disabled={busy}>{copy.cta}</button>}
+    {profile ? <div className="waitlist-submit"><button type="submit" disabled={busy}>{profile.cta}</button>{profile.price ? <bdi>{profile.price}</bdi> : null}</div> : <button type="submit" disabled={busy}>{copy.cta}</button>}
+    {submitNote ? <p className="waitlist-submit-note">{submitNote}</p> : null}
     <span role="status" aria-live="polite">{busy?'…':''}</span>
   </form></>
 }

@@ -1,5 +1,5 @@
 import {readOffering, approvedPolicy, offeringOptions, type ConsentSnapshot} from '../offering/store.ts'
-import {resolveCourseOffering} from '../offering/domain.ts'
+import {resolveCourseOffering, masaPaymentClosed} from '../offering/domain.ts'
 import {freshScreeningPass} from '../offering/screening.ts'
 import type {PoolClient} from 'pg'
 import {inTransaction, type Pool, type Connection} from '../database/transaction.ts'
@@ -88,7 +88,7 @@ export async function redeemFullDiscountCoupon(
       let snapshot: ConsentSnapshot | undefined
       if (offeringInput) {
         const fresh = await readOffering(db, offeringInput.slug, true)
-        if (!fresh || (fresh.conversion ? !offeringInput.conversion : resolveCourseOffering(fresh, at, offeringOptions()).state !== 'open') || fresh.landing.consentRevision !== offeringInput.revision) return fail('unavailable')
+        if (!fresh || masaPaymentClosed(fresh) || (fresh.conversion ? !offeringInput.conversion : resolveCourseOffering(fresh, at, offeringOptions()).state !== 'open') || fresh.landing.consentRevision !== offeringInput.revision) return fail('unavailable')
         const policy = await approvedPolicy(db, offeringInput.revision, 'consent')
         if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'||!policy[k])) return fail('unavailable')
         snapshot = policy as ConsentSnapshot
@@ -101,6 +101,7 @@ export async function redeemFullDiscountCoupon(
       } else {
         // Legacy endpoint cannot bypass a reconciled offering's policies.
         const fresh = await readOffering(db, landingSlug, true)
+        if(fresh && masaPaymentClosed(fresh))return fail('unavailable')
         if(fresh?.conversion)return fail('unavailable')
         if (fresh?.commerce?.reconciled) return fail('unavailable')
       }

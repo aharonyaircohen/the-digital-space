@@ -1,11 +1,12 @@
 'use client'
+import {WaitlistPriceStages, type DisplayPriceStage} from './waitlist-price-stages'
 import {useAuth,useDocumentInfo,Pill} from '@payloadcms/ui'
 import {useCallback,useEffect,useState} from 'react'
 import './course-waitlist.css'
 import {WaitlistConversionLink} from './waitlist-conversion'
 import {waitlistCopy} from '../../../../waitlist/copy'
 
-type Settings={policy:{mode:string;revision:number};configuration:null|{headline:string;short_description:string;estimated_price_label:string|null;confirmation_message:string;cohort_label:string|null;wording_version:string;revision:number};cohorts:{id:number;label:string;mode:string|null;revision:number}[]}
+type Settings={policy:{mode:string;revision:number};configuration:null|{price_stages?:DisplayPriceStage[];form_hint?:string;submit_note?:string;headline:string;short_description:string;estimated_price_label:string|null;confirmation_message:string;cohort_label:string|null;wording_version:string;revision:number};cohorts:{id:number;label:string;mode:string|null;revision:number}[]}
 type Entry={id:number;full_name:string;email_normalized:string|null;phone_normalized:string|null;status:string;revision:number;requested_at:string}
 const labels:Record<string,string>={closed:'Closed',waitlist:'Waitlist',open:'Open',waiting:'Waiting',notified:'Notified',converted:'Enrolled',unsubscribed:'Unsubscribed',inherit:'Use course setting'}
 const control={minHeight:44,maxWidth:'100%',font:'inherit'} as const
@@ -25,13 +26,14 @@ function CourseWaitlist({courseId}:{courseId:number}) {
   const [settings,setSettings]=useState<Settings|null>(null),[rows,setRows]=useState<Entry[]>([]),[counts,setCounts]=useState<Record<string,number>>({}),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
   const [filter,setFilter]=useState(''),[cohortFilter,setCohortFilter]=useState(''),[next,setNext]=useState<number|null>(null)
   const [headline,setHeadline]=useState<string>(waitlistCopy.headline),[description,setDescription]=useState(''),[price,setPrice]=useState(''),[confirmation,setConfirmation]=useState<string>(waitlistCopy.confirmation),[cohortLabel,setCohortLabel]=useState(''),[wording,setWording]=useState('issue31-v1')
+  const [priceStages,setPriceStages]=useState<DisplayPriceStage[]>([]),[formHint,setFormHint]=useState(''),[submitNote,setSubmitNote]=useState('')
   const [mode,setMode]=useState('closed'),[cohortKey,setCohortKey]=useState(''),[newCohortLabel,setNewCohortLabel]=useState(''),[deliveryType,setDeliveryType]=useState('recorded')
   const query='course='+courseId+(filter?'&status='+filter:'')+(cohortFilter?'&cohort='+cohortFilter:'')
   const refresh=useCallback(async()=>{
     const [s,e,c]=await Promise.all([api(`/courses/${courseId}/settings`),api('/entries?'+query),api('/summary?course='+courseId+(cohortFilter?'&cohort='+cohortFilter:''))])
     setSettings(s);setRows(e.rows);setNext(e.next);setCounts(c);setMode(s.policy.mode)
     const config=s.configuration
-    if(config){setHeadline(config.headline);setDescription(config.short_description);setPrice(config.estimated_price_label||'');setConfirmation(config.confirmation_message);setCohortLabel(config.cohort_label||'');setWording(config.wording_version)}
+    if(config){setPriceStages(config.price_stages||[]);setFormHint(config.form_hint||'');setSubmitNote(config.submit_note||'');setHeadline(config.headline);setDescription(config.short_description);setPrice(config.estimated_price_label||'');setConfirmation(config.confirmation_message);setCohortLabel(config.cohort_label||'');setWording(config.wording_version)}
   },[courseId,query,cohortFilter])
   useEffect(()=>{let active=true;Promise.resolve().then(()=>{if(active)return refresh()}).catch(()=>{if(active)setError('Could not load data. Try again.')});return ()=>{active=false}},[refresh])
   async function run(work:()=>Promise<unknown>) {
@@ -50,10 +52,13 @@ function CourseWaitlist({courseId}:{courseId:number}) {
         <label>Headline<input dir="auto" style={{...control,width:'100%'}} value={headline} maxLength={140} onChange={e=>setHeadline(e.target.value)}/></label>
         <label>Short description<textarea dir="auto" style={{...control,width:'100%'}} value={description} maxLength={500} onChange={e=>setDescription(e.target.value)}/></label>
         <label>Estimated price label<input dir="auto" style={{...control,width:'100%'}} value={price} maxLength={120} onChange={e=>setPrice(e.target.value)}/></label>
+        <WaitlistPriceStages value={priceStages} onChange={setPriceStages} disabled={busy}/>
+        <label>Form hint<input dir="auto" value={formHint} maxLength={200} onChange={e=>setFormHint(e.target.value)}/></label>
+        <label>Submit note<textarea dir="auto" value={submitNote} maxLength={300} onChange={e=>setSubmitNote(e.target.value)}/></label>
         <label>Confirmation message<textarea dir="auto" style={{...control,width:'100%'}} value={confirmation} maxLength={300} onChange={e=>setConfirmation(e.target.value)}/></label>
         <label>Cohort label<input dir="auto" style={control} value={cohortLabel} maxLength={100} onChange={e=>setCohortLabel(e.target.value)}/></label>
         <label>Request wording version<input style={control} value={wording} maxLength={80} onChange={e=>setWording(e.target.value)}/></label>
-        <button type="button" className="btn btn--style-secondary" disabled={busy} style={control} onClick={()=>run(()=>api(`/courses/${courseId}/configuration`,{headline,shortDescription:description,estimatedPriceLabel:price||null,confirmationMessage:confirmation,cohortLabel:cohortLabel||null,wordingVersion:wording,expectedRevision:Number(settings?.configuration?.revision??0)}))}>Save settings</button>
+        <button type="button" className="btn btn--style-secondary" disabled={busy} style={control} onClick={()=>run(()=>api(`/courses/${courseId}/configuration`,{priceStages,formHint:formHint||null,submitNote:submitNote||null,headline,shortDescription:description,estimatedPriceLabel:price||null,confirmationMessage:confirmation,cohortLabel:cohortLabel||null,wordingVersion:wording,expectedRevision:Number(settings?.configuration?.revision??0)}))}>Save settings</button>
       </div>
     </details>
     <div className="course-waitlist__controls"><label>Registration mode<select style={control} value={mode} onChange={e=>setMode(e.target.value)}>{['closed','waitlist','open'].map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>{' '}

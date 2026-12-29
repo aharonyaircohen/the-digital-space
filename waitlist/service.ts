@@ -1,8 +1,9 @@
+import {masaSlug,masaCopy} from './masa-copy.ts'
 import {z} from 'zod'
 import type {Pool} from '../database/transaction.ts'
 import {admit, admitContact, clientIP} from './rate.ts'
 import {requireActivation, WaitlistError} from './policy.ts'
-import {parseCourseSubmission, waterWaitlistProfile} from './course-profile.ts'
+import {parseCourseSubmission, waitlistFormProfile} from './course-profile.ts'
 import {chronicDehydrationCopy} from '../site/chronic-dehydration-draft-copy.ts'
 import {emphasisHtml} from '../shared/emphasis.ts'
 import {submit, publicCourse} from './postgres.ts'
@@ -93,7 +94,7 @@ export async function handleSubmit(request: Request, poolSource: Pool | (() => P
     }
     if (json) return Response.json({ok:true},{headers:privateHeaders})
     // A rendered POST result cannot be forged by navigating to ?sent=1.
-    if (waterWaitlistProfile(slug)) return new Response('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><main role="status">' + emphasisHtml(chronicDehydrationCopy['waitlist.confirmation'], 'font-weight:600') + '</main></html>', {headers: {...privateHeaders, 'Content-Type': 'text/html; charset=utf-8'}})
+    if (waitlistFormProfile(slug)) return new Response('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><main role="status">' + emphasisHtml(slug === masaSlug ? ((await publicCourse(pool,slug,input.cohortKey))?.config.confirmation_message ?? masaCopy.confirmation) : chronicDehydrationCopy['waitlist.confirmation'], 'font-weight:600') + '</main></html>', {headers: {...privateHeaders, 'Content-Type': 'text/html; charset=utf-8'}})
     const url='/courses/'+encodeURIComponent(slug)+'/waitlist?sent=1'+(input.cohortKey?'&cohort='+encodeURIComponent(input.cohortKey):'')+'#waitlist-card'
     return new Response(null,{status:303,headers:{...privateHeaders,Location:url}})
   } catch (error) {return errorResponse(error)}
