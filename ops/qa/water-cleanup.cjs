@@ -52,12 +52,13 @@ async function runWaterCleanup() {
           const image = document.querySelector('.site-hero-image'), shade = document.querySelector('.site-hero-shade')
           return {rtl: document.documentElement.dir, theme: document.documentElement.hasAttribute('data-light') ? 'light' : 'dark',
             overflow: document.documentElement.scrollWidth > innerWidth, wrapWidth: wrap.getBoundingClientRect().width,
-            storyWidth: heading.getBoundingClientRect().width, columns: getComputedStyle(wrap).gridTemplateColumns,
+            storyWidth: heading.getBoundingClientRect().width, bodyWidth: heading.querySelector('p:not(.site-eyebrow)').getBoundingClientRect().width, columns: getComputedStyle(wrap).gridTemplateColumns,
             image: {complete: image.complete, naturalWidth: image.naturalWidth, opacity: getComputedStyle(image).opacity},
             shade: getComputedStyle(shade).backgroundImage, background: getComputedStyle(story).backgroundColor}
         })
         assert.equal(geometry.rtl, 'rtl'); assert.equal(geometry.theme, theme); assert.equal(geometry.overflow, false)
-        assert.ok(geometry.storyWidth >= geometry.wrapWidth - 1, 'story fills container')
+        assert.ok(geometry.storyWidth >= geometry.wrapWidth - 1, 'story heading fills container')
+        assert.ok(geometry.bodyWidth >= geometry.wrapWidth - 1, 'story body fills container')
         assert.equal(await page.locator('#water-story .site-pullquote, #water-story .site-actions').count(), 0)
         assert.doesNotMatch(await page.locator('main').innerText(), /פרטים ומועד יפורסמו בהמשך/)
         assert.ok(geometry.image.complete && geometry.image.naturalWidth > 0)

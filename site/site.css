@@ -88,4 +88,5 @@
 .site-hero-media{display:contents}.site-hero-media[data-loaded=false] .site-hero-image{opacity:0}
 .site-hero:has(.site-hero-media[data-loaded=true]) .site-hero-shade{background:var(--hero-photo-shade)}
 .site-richText-single>.site-wrap{grid-template-columns:minmax(0,1fr)}
-.site-richText-single .site-section-heading{grid-row:auto}
+.site-richText-single .site-section-heading{grid-row:auto;max-width:none}
+.site-richText-single .site-section-heading p:not(.site-eyebrow){max-width:none}
