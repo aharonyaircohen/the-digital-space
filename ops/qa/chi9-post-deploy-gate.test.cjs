@@ -91,6 +91,9 @@ test('axe result shape rejects missing sections and accepts populated empty find
 })
 
 test('live origin guard is staging-exact', () => {
+  const credentialOrigin = new URL(gate.STAGING_ORIGIN)
+  credentialOrigin.username = 'user'
+  credentialOrigin.password = 'pass'
   assert.equal(gate.checkLiveOrigin({ target: 'staging', baseUrl: gate.STAGING_ORIGIN }).ok, true)
   for (const baseUrl of [
     'https://gameofcreation.tech',
@@ -98,7 +101,7 @@ test('live origin guard is staging-exact', () => {
     'https://course-hub-private-preview.onrender.com.evil.example',
     'http://127.0.0.1:3000',
     'http://localhost',
-    'https://user:pass@course-hub-private-preview.onrender.com',
+    credentialOrigin.href,
     'https://course-hub-private-preview.onrender.com/login',
     'https://course-hub-private-preview.onrender.com/?x=1',
   ]) assert.equal(gate.checkLiveOrigin({ target: 'staging', baseUrl }).ok, false, baseUrl)
