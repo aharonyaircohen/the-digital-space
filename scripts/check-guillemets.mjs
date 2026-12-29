@@ -11,7 +11,7 @@ const OPEN = String.fromCharCode(0xAB)
 const CLOSE = String.fromCharCode(0xBB)
 // Owned content boundaries, not a repository-wide punctuation policy.
 const PUBLIC_ROOTS = ['site/', 'landing/', 'courses/', 'content/', 'public/',
-  'app/(learner)/', 'app/offline/', 'app/emails/', 'pwa/', 'emails/templates/', 'staging/content/']
+  'app/(learner)/', 'app/(landing)/', 'app/offline/', 'app/emails/', 'pwa/', 'emails/templates/', 'staging/content/']
 const SEED_SOURCE = /^(?:deployment|staging)\/(?:.*\/)?(?:seed[^/]*|import[^/]*|chronic-dehydration-(?:76-body|source|76-patches))\.(?:ts|mjs|json|md)$/i
 const EMAIL_SOURCE = /^emails\/(?:render|copy-set|masa-cycle2|seed-[^/]+)\.(?:ts|html|json)$/i
 const SOURCE_EXT = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|html|txt|md)$/i
@@ -21,7 +21,7 @@ const INTERNAL_PATH = /(?:^|\/)(?:admin|infrastructure|__tests__)(?:\/|\.)|(?:^|
 function visitorSource(path) {
   return !INTERNAL_PATH.test(path) && SOURCE_EXT.test(path) &&
     (PUBLIC_ROOTS.some(root => path.startsWith(root)) || SEED_SOURCE.test(path) || EMAIL_SOURCE.test(path) ||
-      ['app/global-error.tsx', 'staging/chronic-dehydration-disclaimer.mjs'].includes(path))
+      ['app/global-error.tsx', 'app/global-not-found.tsx', 'staging/chronic-dehydration-disclaimer.mjs'].includes(path))
 }
 
 // Parse comments as syntax so URLs and comment-like characters inside copy are

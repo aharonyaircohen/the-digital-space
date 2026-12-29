@@ -117,11 +117,14 @@ test('current pinned Markdown seed and historical legacy bodies both release ide
 test('source guard owns public, learner, email and CMS copy but excludes internal-only sources',()=>{
  const root=mkdtempSync(join(tmpdir(),'t102-boundary-'))
  const publicFiles=['site/copy.ts','app/(learner)/learn/page.tsx','landing/copy.ts',
+  'app/(landing)/courses/[slug]/waitlist/page.tsx','app/(landing)/courses/masa-banishima/body.tsx',
+  'app/(landing)/water/page.tsx','app/global-not-found.tsx',
   'app/global-error.tsx','app/emails/unsubscribe/copy.ts','staging/content/chronic-dehydration-1/lessons/01.md','staging/chronic-dehydration-disclaimer.mjs',
   'courses/copy.ts','content/course.json','public/page.html','emails/render.ts',
   'emails/templates/notice.html','deployment/seed-course.ts','staging/import-copy.md']
  const internalFiles=['admin/internal-label.ts','app/(payload)/admin/page.tsx',
-  'site/admin/internal.ts','infrastructure/config.ts','database/query.ts',
+  'site/admin/internal.ts','app/(landing)/admin/internal.ts','app/(landing)/infrastructure/config.ts',
+  'infrastructure/config.ts','database/query.ts',
   'deployment/maintenance.ts','deployment/seed.sql','deployment/seed.sh',
   '.github/workflows/test.yml','emails/admin-copy.ts','emails/worker.ts',
   'docs/copy.md','tests/copy.ts']
