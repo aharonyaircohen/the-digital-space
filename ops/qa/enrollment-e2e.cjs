@@ -360,6 +360,8 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
     }
     demand(policy.enrollments === 1 && screenshots === 16, 'journey-incomplete')
+    if (runnerSession) runnerSession.adoptEnrollmentLearner({id: user.id, email,
+      cookie: (await context.cookies(ORIGIN)).find(c => c.name === http.SESSION_COOKIE)})
     return {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots}}
   } catch (error) {
     error = bindingFailure || error

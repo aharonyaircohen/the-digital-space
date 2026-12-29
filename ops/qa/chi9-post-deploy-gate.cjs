@@ -830,7 +830,7 @@ async function runGate(opts) {
     const enrollmentResult = await runEnrollmentCheck({env: {...process.env, BASE_URL: baseUrl}, browser, outDir: path.join(outDir, 'enrollment'), runnerSession})
     if (recordEnrollmentCheck(report, enrollmentResult) !== EXIT_PASS) return fail(EXIT_REGRESSION, 'enrollment-e2e-failed')
     const contentTheme = await require('./content-theme.cjs').runContentTheme({
-      browser, outDir: path.join(outDir, 'content-theme'), email, password, baseUrl, runnerSession,
+      browser, outDir: path.join(outDir, 'content-theme'), baseUrl, runnerSession,
     })
     report.checks.push(resultRecord(contentTheme.result === 'OK', 'content-theme',
       `${contentTheme.cells.length}/20 captures; ${contentTheme.failures.length} failures`))
@@ -844,10 +844,8 @@ async function runGate(opts) {
       baseUrl,
       outDir,
       target,
-      email,
-      password,
       runnerSession,
-      expectedLearnerId: EXPECTED_LEARNER_ID,
+      expectedLearnerId: runnerSession.withLearnerIdentity(identity => identity.id),
       observer: runAxeObserver,
     })
     if (args['site-shell'] === 'true') {

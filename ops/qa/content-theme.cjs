@@ -24,7 +24,8 @@ function contrastFailures(result) {
   if (!Array.isArray(result?.violations) || !Array.isArray(result?.incomplete)) return ['axe-result-missing']
   return result.violations.filter(rule => rule.id === 'color-contrast').map(rule => ({rule: rule.id, targets: rule.nodes.map(n => n.target)}))
 }
-function learnerIdentity(user) {
+function learnerIdentity(user, expected) {
+  if (expected) return user?.id === expected.id && user.email === expected.email && user.role === 'learner' && user.disabled === false
   return user?.id === 6 && user.role === 'learner' && user.testUser === true && user.disabled === false
 }
 function allowRequest({url, method}) {
@@ -59,7 +60,8 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
   assert.equal(baseUrl, ORIGIN, 'staging-only')
   assert.ok(path.isAbsolute(outDir), 'absolute-output-required')
   fs.mkdirSync(outDir, {recursive: true})
-  const report = {result: 'FAIL', learnerId: 6, cells: [], failures: []}
+  const learnerId = runnerSession ? runnerSession.withLearnerIdentity(identity => identity.id) : 6
+  const report = {result: 'FAIL', learnerId, cells: [], failures: []}
   for (const width of [1280, 390]) {
     for (const spec of PAGES) {
       const pair = {}
@@ -69,7 +71,8 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
           if (runnerSession) await runnerSession.attachGate(ctx)
           await ctx.addCookies([{name: 'tdspace-theme', value: theme, url: ORIGIN, sameSite: 'Lax'}])
           await ctx.addInitScript(theme => localStorage.setItem('tdspace-preview-theme', theme), theme)
-          if (spec.key !== 'login') {
+          if (spec.key !== 'login' && runnerSession) await runnerSession.attachLearner(ctx)
+          if (spec.key !== 'login' && !runnerSession) {
             const login = await ctx.request.post(ORIGIN + '/auth/test-login', {headers: {Origin: ORIGIN}, data: {email, password}, maxRedirects: 0})
             assert.equal(login.status(), 200, 'login-failed')
             const me = await ctx.request.get(ORIGIN + '/admin/api/users/me', {headers: {Origin: ORIGIN}, maxRedirects: 0})

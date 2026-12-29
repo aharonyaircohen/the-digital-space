@@ -190,3 +190,24 @@ case drives the actual orchestrator with the actual enrollment lifecycle and
 asserts one unique synthetic learner across repeat auth, 16 screenshots, one
 admin login, one outer gate login and zero browser gate POSTs. Visual and
 content-theme setup tests exercise their real loops with the shared session.
+
+### Full-run learner session contract (tasks#98 correction)
+
+Only the fresh learner created by the real enrollment lifecycle may authenticate
+learner captures in the full runner. After repeat identity, exact-one enrollment,
+side-effect, completion and all 16 screenshot assertions pass, the lifecycle adopts
+its Google session into the private in-memory runnerSession capability. Each of the
+four visual signed-in contexts and sixteen content signed-in contexts independently
+GETs `/me` with that Google cookie, requires the exact trusted ID/email, enabled
+learner role, then imports only that cookie and the outer gate. No native learner
+login or test-login POST is permitted in a full run: these persist Payload sessions
+even for existing test users. Signed-out contexts receive only the gate; admin
+contexts remain separate (one login, at most one refresh on 401).
+
+Candidate expected learner identity comes from enrollment, never an operator ID or
+learner6. The accepted allowlist remains strictly bound to its original learner6
+baseline and manifest hash. All 48 visual/axe captures and 20 content cells remain;
+ordinary fresh learner appearance or demo/name gaps must fail normally, never be
+rebased away. No cookie, email, token or saved storage is added to returned reports
+or environment overrides. Standalone helpers without runnerSession retain their
+previous explicit login behavior. No application authentication policy changed.

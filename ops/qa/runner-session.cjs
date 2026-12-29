@@ -167,7 +167,35 @@ function createRunnerSession({env = process.env, fetchImpl = globalThis.fetch, c
     }
     return isLearner ? send() : adminOperation(send)
   }
-  const api = {metrics, ready, attachGate, gateCookies, admin, bindAdmin, adminOperation, readTransport}
+  // Adopted only by the completed enrollment lifecycle; never serialized or saved.
+  let learner
+  function adoptEnrollmentLearner({id, email, cookie}) {
+    if (learner || !Number.isSafeInteger(id) || id <= 0 || [4, 6].includes(id)
+      || !/^[^@]+@example\.invalid$/.test(email) || cookie?.name !== http.SESSION_COOKIE
+      || !/^[\w-]{43}$/.test(cookie.value)) refuse('runner-learner-refused')
+    learner = {id, email, cookie: {name: http.SESSION_COOKIE, value: cookie.value,
+      url: gate.ORIGIN, httpOnly: true, secure: true, sameSite: 'Lax'}}
+  }
+  function withLearnerIdentity(use) {
+    if (!learner) refuse('runner-learner-unavailable')
+    return use({id: learner.id, email: learner.email})
+  }
+  async function attachLearner(ctx) {
+    if (!learner) refuse('runner-learner-unavailable')
+    // Independent GET before each import. Never send admin authorization.
+    const response = await readTransport({method: 'GET', url: gate.ORIGIN + '/api/users/me',
+      headers: {Cookie: http.SESSION_COOKIE + '=' + learner.cookie.value}})
+    let user
+    try { user = JSON.parse(response.body).user } catch { refuse('runner-learner-refused') }
+    if (response.status !== 200 || user?.id !== learner.id || user.email !== learner.email
+      || user.role !== 'learner' || user.disabled !== false) refuse('runner-learner-refused')
+    await attachGate(ctx)
+    await ctx.addCookies([{...learner.cookie}])
+    return {stage: 'session-reuse', postCount: 0, postStatus: null, sessionCookiePresent: true,
+      identitySource: 'users-me', identityEmailMatch: true, identityRoleLearner: true,
+      identityIdMatch: true, identityOk: true, ok: true}
+  }
+  const api = {adoptEnrollmentLearner, withLearnerIdentity, attachLearner, metrics, ready, attachGate, gateCookies, admin, bindAdmin, adminOperation, readTransport}
   return api
 }
 

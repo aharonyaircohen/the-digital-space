@@ -1927,6 +1927,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
     // No context, login or navigation is created unless the caller names an
     // explicit, valid dedicated learner id. This is a hard precondition of the
     // shared capture helper, not a fallback default.
+    if (runnerSession) runnerSession.withLearnerIdentity(identity => { expectedLearnerId = identity.id; email = identity.email })
     const identityPolicy = normalizeExpectedLearnerId(expectedLearnerId)
     if (!identityPolicy.ok) {
       record({ scope, name: 'visual baseline expected learner id', ok: false, detail: 'reason=expected-learner-id-invalid' })
@@ -1981,7 +1982,8 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           if (outCtx) await outCtx.close().catch(() => {})
         }
 
-        // Signed-in context: one real form login per themed context, then GET-only pages.
+        // Signed-in contexts reuse the verified enrollment session in a full run.
+        // Standalone callers retain the explicit real-form login contract.
         const inScope = `${scope}:signed-in:${tag}`
         const signedInOwner = `signed-in:${tag}`
         let inCtx = null
@@ -1995,11 +1997,14 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
           signedInStage = 'login'
           let diagnostics = createLoginDiagnostics()
           signedInStage = 'login-page'
-          const loginPage = await inCtx.newPage()
-          try {
-            diagnostics = await loginViaRealForm(loginPage, inCtx, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note, inState, expectedLearnerId)
-          } finally {
-            await loginPage.close().catch(() => {})
+          if (runnerSession) diagnostics = await runnerSession.attachLearner(inCtx)
+          else {
+            const loginPage = await inCtx.newPage()
+            try {
+              diagnostics = await loginViaRealForm(loginPage, inCtx, inCtx.request, baseUrl, baseOrigin, email, password, inScope, note, inState, expectedLearnerId)
+            } finally {
+              await loginPage.close().catch(() => {})
+            }
           }
           signedInStage = 'capture-pass'
           let videoId = null

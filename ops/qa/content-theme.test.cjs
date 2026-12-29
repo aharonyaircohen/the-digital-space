@@ -70,8 +70,9 @@ test('runner refuses foreign origin before contexts and rejects wrong learner be
 })
 
 
-test('actual content-theme runner imports only the gate cookie before every learner login', async () => {
-  const f = require('../../tests/fixtures/runner-session.cjs').fixture()
+test('actual content-theme loop reuses fresh learner and performs zero native logins', async () => {
+  const f = require('../../tests/fixtures/runner-session.cjs').fixture({appFetch: async () => Response.json({user: {id: 20, email: 'fresh@example.invalid', role: 'learner', disabled: false}})})
+  f.session.adoptEnrollmentLearner({id: 20, email: 'fresh@example.invalid', cookie: {name: '__Host-tds-google-session', value: 'X'.repeat(43)}})
   let imports = 0, logins = 0
   const browser = {async newContext() {
     const ctx = f.context()
@@ -86,7 +87,16 @@ test('actual content-theme runner imports only the gate cookie before every lear
   const outDir = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 't98-content-shared-'))
   await require('./content-theme.cjs').runContentTheme({browser, outDir, email: 'learner@example.invalid', password: 'fixture-only', runnerSession})
   assert.equal(imports, 20)
-  assert.equal(logins, 16)
+  assert.equal(logins, 0)
   assert.equal(f.log.gate, 1)
   assert.equal(f.log.admin, 0)
+})
+
+test('ordinary fresh learner identity uses exact trusted id/email without testUser', () => {
+  const expected = {id: 20, email: 'fresh@example.invalid'}
+  const user = {...expected, role: 'learner', disabled: false}
+  assert.equal(learnerIdentity(user, expected), true)
+  for (const change of [{id: 6}, {email: 'other@example.invalid'}, {role: 'admin'}, {disabled: true}]) {
+    assert.equal(learnerIdentity({...user, ...change}, expected), false)
+  }
 })

@@ -421,7 +421,8 @@ test('capture identity binding is privacy-safe and derived from successful login
 test('actual visual runner shares the gate across all twelve contexts and binds four admin cells once', async () => {
   const oldSha = process.env.STAGING_COMMIT_SHA
   process.env.STAGING_COMMIT_SHA = 'b'.repeat(40)
-  const f = require('../../tests/fixtures/runner-session.cjs').fixture()
+  const f = require('../../tests/fixtures/runner-session.cjs').fixture({appFetch: async () => Response.json({user: {id: 20, email: 'fresh@example.invalid', role: 'learner', disabled: false}})})
+  f.session.adoptEnrollmentLearner({id: 20, email: 'fresh@example.invalid', cookie: {name: '__Host-tds-google-session', value: 'X'.repeat(43)}})
   let attached = 0, admins = 0
   const runnerSession = {...f.session,
     async attachGate(ctx) {attached++; await f.session.attachGate(ctx)},
@@ -444,6 +445,10 @@ test('actual visual runner shares the gate across all twelve contexts and binds 
     const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'baseline/manifest.json')))
     assert.equal(manifest.captures.length, 48)
     assert.equal(manifest.captureIdentity.identityVerified, true)
+    assert.equal(manifest.captureIdentity.expectedLearnerId, 20)
+    const diagnostics = manifest.captures.map(c => c.loginDiagnostics).filter(Boolean)
+    assert.ok(diagnostics.length > 0)
+    assert.ok(diagnostics.every(d => d.postCount === 0 && d.identitySource === 'users-me'))
   } finally {
     if (oldSha === undefined) delete process.env.STAGING_COMMIT_SHA
     else process.env.STAGING_COMMIT_SHA = oldSha

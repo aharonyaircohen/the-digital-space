@@ -328,13 +328,14 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentRes
   }
   const compiled = { exports: {} }
   const customRequire = name => {
-    if (name === './runner-session.cjs') return {createRunnerSession: () => runtime.session || {async ready() {}}}
+    if (name === './runner-session.cjs') return {createRunnerSession: () => runtime.session || {async ready() {}, withLearnerIdentity: use => use({id: 20, email: 'fresh@example.invalid'})}}
     if (name === './site-shell.cjs') return {loadShellCredentials: env => env, async runShardedSiteShell(outDir, count, options) {assert.equal(count, 8); if (runtime.shell) await runtime.shell(options); return {ok: true}}}
     if (name === './content-theme.cjs') return {
       async runContentTheme(options) {
         if (runtime.content) await runtime.content(options)
         assert.equal(options.baseUrl, gate.STAGING_ORIGIN)
-        assert.equal(options.email, 'synthetic@example.invalid')
+        assert.equal(options.email, undefined)
+        assert.equal(options.password, undefined)
         return {result: contentResult, cells: Array(20).fill({}), failures: contentResult === 'OK' ? [] : ['unchanged']}
       },
     }
@@ -354,7 +355,7 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentRes
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), resolveAxeSource: () => f.inputs.pointerPath }
     // Offline double for the bounded HTTP registration lifecycle: no network.
-    if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E(options) {if (runtime.enrollment) return runtime.enrollment(options); if (enrollmentResult === 'throw') throw Error('fixture-only'); return enrollmentResult}}
+    if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E(options) {const result = runtime.enrollment ? await runtime.enrollment(options) : enrollmentResult; if (result === 'throw') throw Error('fixture-only'); if (result?.ok && options.runnerSession.adoptEnrollmentLearner) { let adopted = false; try {options.runnerSession.withLearnerIdentity(() => {adopted = true})} catch {} if (!adopted) options.runnerSession.adoptEnrollmentLearner({id: 20, email: 'fresh@example.invalid', cookie: {name: '__Host-tds-google-session', value: 'X'.repeat(43)}}) } return result}}
     if (name === './google-registration-http.cjs') return {
       prerequisites: () => [],
       createTransport: () => async () => { throw new Error('offline lifecycle must not use transport') },
@@ -395,7 +396,7 @@ test('saved summary and console count rules rather than unequal node targets', a
 test('gate runtime supplies the dedicated policy to the shared capture runner', async () => {
   const f = fixture()
   let calls = 0
-  const h = offlineGate(f, options => { calls++; assert.equal(options.expectedLearnerId, 6) })
+  const h = offlineGate(f, options => { calls++; assert.equal(options.expectedLearnerId, 20) })
   await h.gate.main(h.args)
   assert.equal(calls, 1)
   assert.equal(h.fakeProcess.exitCode, 0)
@@ -767,6 +768,9 @@ test('orchestrated gate with real enrollment lifecycle and shared session uses e
     assert.equal(liveFixture.log.gate.browserPosts, 0)
     assert.equal(liveFixture.log.gate.transportPosts, 0)
     assert.deepEqual(liveFixture.log.escapedTargets, [])
+    assert.equal(liveFixture.log.requests.filter(r => r.method === 'POST' && /(?:test-login|users\/login)$/.test(r.path)).length, 0)
+    assert.equal(mock.session.withLearnerIdentity(identity => identity.id), 20)
+    assert.ok(!JSON.stringify(report).includes('__Host-tds-google-session'))
   } finally {await browser.close()}
 })
 

@@ -192,3 +192,46 @@ test('metrics count actual login POST fetches including thrown network failures'
     assert.doesNotMatch(JSON.stringify(metrics), /fixture|password|Cookie|Authorization/)
   }
 })
+
+test('fresh learner capability validates every import and cannot write native auth sessions', async () => {
+  let me = {id: 20, email: 'fresh@example.invalid', role: 'learner', disabled: false}
+  let reads = 0, existingWrites = 0
+  const {addSessionToUser} = await import('../../node_modules/payload/dist/auth/sessions.js')
+  const persistNativeLogin = () => addSessionToUser({collectionConfig: {slug: 'users', auth: {useSessions: true, tokenExpiration: 3600}},
+    payload: {db: {async updateOne(input) {assert.equal(input.id, 6); assert.equal(input.data.sessions.length, 1); existingWrites++}}}, req: {}, user: {id: 6}})
+  await persistNativeLogin()
+  assert.equal(existingWrites, 1, 'installed Payload native login persists existing learner sessions')
+  existingWrites = 0
+  const f = fixture({appFetch: async (url, init) => {
+    if (init.method !== 'GET' || url.pathname !== '/admin/api/users/me') {
+      await persistNativeLogin(); throw Error('native-auth-would-persist-session')
+    }
+    const headers = new Headers(init.headers)
+    assert.equal(headers.has('Authorization'), false)
+    assert.ok(headers.get('Cookie').includes('__Host-tds-google-session='))
+    reads++
+    return Response.json({user: me})
+  }})
+  await assert.rejects(f.session.attachLearner(f.context()), /unavailable/)
+  f.session.adoptEnrollmentLearner({id: 20, email: me.email, cookie: {name: '__Host-tds-google-session', value: 'X'.repeat(43)}})
+  for (let i = 0; i < 20; i++) {
+    const ctx = f.context()
+    const diagnostic = await f.session.attachLearner(ctx)
+    assert.equal(diagnostic.identityOk, true)
+    assert.deepEqual((await ctx.cookies()).map(c => c.name), ['__Host-staging-gate', '__Host-tds-google-session'])
+  }
+  for (const change of [{id: 6}, {email: 'other@example.invalid'}, {role: 'admin'}, {disabled: true}]) {
+    const previous = me; me = {...me, ...change}
+    const ctx = f.context()
+    await assert.rejects(f.session.attachLearner(ctx), /refused/)
+    assert.deepEqual(await ctx.cookies(), [])
+    me = previous
+  }
+  assert.equal(reads, 24)
+  assert.equal(existingWrites, 0)
+  assert.equal(f.log.gate, 1)
+  assert.equal(f.log.admin, 0)
+  const signedOut = f.context(); await f.session.attachGate(signedOut)
+  assert.deepEqual((await signedOut.cookies()).map(c => c.name), ['__Host-staging-gate'])
+  assert.ok(!JSON.stringify(f.session.metrics()).includes(me.email))
+})
