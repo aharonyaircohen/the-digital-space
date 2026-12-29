@@ -10,7 +10,7 @@ import type {ReactNode} from 'react'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy, overview, checkoutActive = true,offering}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; checkoutActive?: boolean}) {
+export function JourneyBody({copy, overview, checkoutActive = true,offering,silenceLevels}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; silenceLevels?: ReactNode; checkoutActive?: boolean}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const courseDatesAnnounced = offering ? offering.datesAnnounced : legacyCourseDatesAnnounced
   const showIntroEvening = offering ? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible()
@@ -78,6 +78,8 @@ export function JourneyBody({copy, overview, checkoutActive = true,offering}: {o
             <div className="journey-foot" data-reveal><p>{copy.journeyClosing}</p><a href="#faq">{copy.journeyFaqLabel}<span aria-hidden="true">{copy.journeyFaqArrow}</span></a></div>
           </div>
         </section>
+
+        {silenceLevels}
 
         <section className="practice" id="practice" aria-labelledby="practice-title">
           <div className="frame practice-grid">

@@ -5,7 +5,7 @@ import {surveyFixtureAllowed, seedSurveyFixture} from '../staging/survey-fixture
 
 const admin = {id:5, collection:'users', role:'admin', disabled:false}
 const allowed = {APP_ENV:'staging', RENDER:'true', RENDER_SERVICE_ID:'srv-dc3hk5gu01pc73emb7n0',
-  RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com', DATABASE_URL:'postgres://fixture:fixture@dpg-dc3hje8u01pc73em9lh0-a/fixture',
+  RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com', DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
   EMAIL_SENDING_ENABLED:'false', CMS_SURVEY_QA_FIXTURE_ENABLED:'true', CMS_SURVEY_QA_LEARNER_ID:'6'}
 function request(user, {query='', method='GET', body, pool, origin} = {}) {
   const req = new Request('https://staging.example.test/admin/api/survey-parity-verify'+query,
@@ -83,5 +83,27 @@ test('HTTP fixture path uses real environment gates, requires admin and same-ori
     for (const key of Object.keys(allowed)) {
       if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key]
     }
+  }
+})
+
+test('close rollback refuses outside staging and non-admins before database access', async () => {
+  const {surveyStagingCloseRollback} = await import('../surveys/verification-endpoints.ts')
+  const saved = {...process.env}
+  try {
+    Object.assign(process.env,allowed)
+    for (const user of [null,{...admin,role:'learner'},{...admin,disabled:true},{...admin,collection:'other'}]) {
+      assert.equal((await surveyStagingCloseRollback(request(user,{method:'POST',origin:'https://staging.example.test'}))).status,403)
+    }
+    for (const change of [{APP_ENV:'production'},{APP_ENV:'local'},{RENDER_SERVICE_ID:'other'}, {EMAIL_SENDING_ENABLED:'true'}]) {
+      Object.assign(process.env,allowed,change)
+      assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://staging.example.test'}))).status,403)
+    }
+    Object.assign(process.env,allowed)
+    assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://foreign.example.test'}))).status,403)
+    process.env.CMS_SURVEY_OPERATIONS_HOLD_ID='fixture-hold'
+    assert.equal((await surveyStagingCloseRollback(request(admin,{method:'POST',origin:'https://staging.example.test'}))).status,503)
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+    Object.assign(process.env,saved)
   }
 })

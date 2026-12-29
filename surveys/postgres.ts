@@ -1,4 +1,4 @@
-import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
+import {requireSurveyWritesOpen, surveyStagingAllowed} from '../staging/survey-operations.mjs'
 import { insertLegacyResponse, surveyFence } from './phase2.mjs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -10,6 +10,7 @@ import {
   defaultQuestions, readAnswers, resolveEnvelope, submissionStatus, surveyEvent, surveyLearner,
   type Answer, type Envelope, type Question, type ReportRow, type Stage,
 } from './domain'
+import {alignSnapshotAnswers} from './report-snapshot.ts'
 import { surveyReportEligiblePredicate } from './report-sql.ts'
 
 type Survey = {
@@ -196,14 +197,20 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
     const {rows: [survey]} = await db.query<Survey>(configuration, [courseId])
     if (!survey) return null
     const {beforeQuestions, afterQuestions} = surveyQuestions(survey)
-    const {rows} = await db.query<ReportRow>(`
-      SELECT u.name, u.email, b.answers AS before, a.answers AS after
+    const {rows} = await db.query<ReportRow & {before_snapshot: Question[] | null; after_snapshot: Question[] | null}>(`
+      SELECT u.name, u.email, b.answers AS before, a.answers AS after, b.questions AS before_snapshot, a.questions AS after_snapshot
       FROM users u
       LEFT JOIN survey_responses b ON b.legacy_course_stage AND b.user_id=u.id AND b.course_id=$1 AND b.stage='before' AND NOT b.preview
       LEFT JOIN survey_responses a ON a.legacy_course_stage AND a.user_id=u.id AND a.course_id=$1 AND a.stage='after' AND NOT a.preview
       WHERE u.role='learner' AND ${surveyReportEligiblePredicate('$1')}
       ORDER BY u.name, u.email, u.id`, [courseId])
-    return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows}
+    // Keep legacy report values outside the exact staging deployment.
+    const projectSnapshots = surveyStagingAllowed()
+    return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows: rows.map(row => ({
+      name: row.name, email: row.email,
+      before: projectSnapshots ? alignSnapshotAnswers(beforeQuestions, row.before_snapshot, row.before) : row.before,
+      after: projectSnapshots ? alignSnapshotAnswers(afterQuestions, row.after_snapshot, row.after) : row.after,
+    }))}
   })
 }
 

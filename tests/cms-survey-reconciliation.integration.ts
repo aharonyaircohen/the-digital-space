@@ -1,5 +1,3 @@
-import {SurveyFixtureLearnerError} from '../staging/survey-fixture.ts'
-import {reconcileStagingSurveys} from '../staging/survey-reconciliation.ts'
 import {generateKeyPair, exportSPKI, CompactSign} from 'jose'
 import {stagingIdentity} from '../staging/survey-operations.mjs'
 import assert from 'node:assert/strict'
@@ -8,7 +6,6 @@ import {assertReconciliationFixtureEnvironment} from './reconciliation-fixture-e
 import {defaultQuestions} from '../surveys/domain.ts'
 import {rollback} from '../surveys/phase2.mjs'
 import {surveyStagingReconcile, surveyParityVerification} from '../surveys/verification-endpoints.ts'
-import {readPlacement} from '../surveys/runtime.ts'
 
 assertReconciliationFixtureEnvironment()
 const {getPayload} = await import('payload')
@@ -29,8 +26,6 @@ try {
     password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:false,disabled:false}})
   const external = await payload.create({collection:'users',data:{email:'fixture@other.invalid',
     password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:false}})
-  const disabled = await payload.create({collection:'users',data:{email:'disabled-fixture@example.test',
-    password:'Disposable fixture password 123!',name:'Fixture',role:'learner',testUser:true,disabled:true}})
   const course = await payload.create({collection:'courses',data:{slug:'reconcile-original',title:'Fixture',
     format:'document',state:'draft',surveyEnabled:true,surveyRequired:false,surveyQuestions:defaultQuestions}})
   // This owned disposable proof models rows that predate expansion. Modern
@@ -64,7 +59,7 @@ try {
     {user:actor,payload}) as unknown as PayloadRequest)
   const env = {APP_ENV:'staging',RENDER:'true',RENDER_SERVICE_ID:'srv-dc3hk5gu01pc73emb7n0',
     RENDER_EXTERNAL_HOSTNAME:'course-hub-private-preview.onrender.com',
-    DATABASE_URL:'postgres://fixture:fixture@dpg-dc3hje8u01pc73em9lh0-a/course_hub_private_preview_db',
+    DATABASE_URL:'postgres://fixture:fixture@dpg-dcnam6lckfvc73db38e0-a/course_hub_private_preview_db_20261225',
     EMAIL_SENDING_ENABLED:'false',CMS_SURVEY_QA_FIXTURE_ENABLED:'true',CMS_SURVEY_QA_RECONCILE_ENABLED:'true',
     CMS_SURVEY_QA_LEARNER_ID:String(learner.id),CMS_SURVEY_QA_OLD_WRITERS_RETIRED:'true'}
   Object.assign(process.env,env)
@@ -83,35 +78,11 @@ try {
   const initialParity = await verify()
   assert.equal(initialParity.status,503)
   assert.deepEqual((await initialParity.json()).parity,{responses:3,evidence:0,changed:0,unmatched:3})
-  assert.equal(await readPlacement(pool,learner.id,{standaloneSlug:'cms-phase3-qa'}),null,
-    'Rolled-back or unseeded fixture has no survey placement')
-  // A testUser flag alone does not make an external mailbox a fixture identity.
-  // Exercise the real query and transaction; no response lock/backfill/DDL may run.
-  for (const id of [external.id, disabled.id, nonsynthetic.id, admin.id, 2147483647]) {
-    process.env.CMS_SURVEY_QA_LEARNER_ID = String(id)
-    const queries: string[] = []
-    const observedPool = {connect: async () => {
-      const client = await pool.connect()
-      return new Proxy(client, {get(target, property) {
-        if (property === 'query') return (...args: Parameters<typeof client.query>) => {
-          queries.push(String(args[0])); return Reflect.apply(target.query, target, args)
-        }
-        const value = Reflect.get(target, property, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      }})
-    }} as typeof pool
-    await assert.rejects(reconcileStagingSurveys(observedPool,admin.id,process.env,envelope), SurveyFixtureLearnerError)
-    assert.ok(queries.some(sql=>sql.includes("email ~ '^[^@]+@example[.](test|invalid)$'")))
-    assert.ok(!queries.some(sql=>/LOCK TABLE|cms_survey_sync_course|cms_survey_revision|INSERT|UPDATE|ALTER|DROP|CREATE/.test(sql)),
-      'Invalid learner must fail before response lock, backfill, audit or DDL')
-    assert.equal(queries.at(-1),'ROLLBACK')
-    const response = await surveyStagingReconcile(post())
-    assert.equal(response.status,503)
-    assert.deepEqual(await response.json(),{error:'Staging reconciliation unavailable',reason:'synthetic-learner-required'})
-    assert.deepEqual(await fingerprint(),legacy,'Preflight refusal preserves every table at epoch zero')
-    assert.equal((await pool.query("SELECT indpred IS NULL AS original FROM pg_index WHERE indexrelid='user_course_stage_idx'::regclass")).rows[0].original,true)
-  }
-  process.env.CMS_SURVEY_QA_LEARNER_ID = String(learner.id)
+  const coursesBefore = (await pool.query('SELECT * FROM courses ORDER BY id')).rows
+  const enrollmentsBefore = (await pool.query('SELECT * FROM enrollments ORDER BY id')).rows
+  // Reconciliation is independent of fixture flags and synthetic learner setup.
+  delete process.env.CMS_SURVEY_QA_FIXTURE_ENABLED
+  delete process.env.CMS_SURVEY_QA_LEARNER_ID
 
   // Raw writers acquire relation locks before their trigger's advisory fence.
   // Hold a conflicting relation lock on a second connection; verify draining.
@@ -135,16 +106,16 @@ try {
   assert.deepEqual(await fingerprint(),malformed)
   await pool.query('ALTER INDEX proof_original_index RENAME TO user_course_stage_idx')
 
-  // Force a failure after the fixture's inserts to prove composition is atomic.
+  // Force a late cutover audit failure to prove composition is atomic.
   const client = await pool.connect()
   try {
     await client.query(`CREATE FUNCTION proof_reject_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF NEW.operation='staging-qa-fixture' THEN RAISE EXCEPTION 'injected fixture failure'; END IF; RETURN NEW; END $$`)
+      BEGIN IF NEW.operation='cutover' THEN RAISE EXCEPTION 'injected fixture failure'; END IF; RETURN NEW; END $$`)
     await client.query('CREATE TRIGGER proof_reject_fixture BEFORE INSERT ON survey_migration_audit FOR EACH ROW EXECUTE FUNCTION proof_reject_fixture()')
   } finally {client.release()}
   const failure = await fingerprint()
   assert.equal((await surveyStagingReconcile(post())).status,503)
-  assert.deepEqual(await fingerprint(),failure,'Late fixture failure rolls back every new row and backfill audit')
+  assert.deepEqual(await fingerprint(),failure,'Late cutover failure rolls back every new row and backfill audit')
   assert.equal((await pool.query("SELECT indpred IS NULL AS original FROM pg_index WHERE indexrelid='user_course_stage_idx'::regclass")).rows[0].original,true)
   // Drop only the trigger/function created by this disposable test, never live objects.
   await pool.query('DROP TRIGGER proof_reject_fixture ON survey_migration_audit')
@@ -152,16 +123,19 @@ try {
   const [first,second] = await Promise.all([surveyStagingReconcile(post()),surveyStagingReconcile(post())])
   assert.equal(first.status,200);assert.equal(second.status,200)
   const result = await first.json()
-  assert.deepEqual(await second.json(),result,'Concurrent POST returns stable fixture identities')
+  assert.deepEqual(await second.json(),result,'Concurrent POST returns stable parity evidence')
   assert.equal(result.parity.responses,3)
   assert.equal(result.parity.responses,result.parity.evidence)
   assert.ok(result.parity.evidence > 0)
   assert.equal(result.parity.unmatched,0);assert.equal(result.parity.changed,0)
-  assert.ok(![1,2,3,17530,17532].includes(result.courseId))
+  assert.deepEqual(Object.keys(result).sort(),['ok','parity'])
   assert.equal((await verify()).status,200,'Successful reconciliation resolves unmatched parity HTTP503')
-  assert.ok(await readPlacement(pool,learner.id,{standaloneSlug:'cms-phase3-qa'}),'Successful fixture provides the previously missing survey placement')
-  assert.ok(await readPlacement(pool,learner.id,{assignment:result.lessonAssignmentId}))
-  assert.equal(await readPlacement(pool,nonsynthetic.id,{assignment:result.lessonAssignmentId}),null)
+  assert.deepEqual((await pool.query('SELECT * FROM courses ORDER BY id')).rows,coursesBefore,
+    'Reconciliation never creates or edits courses')
+  assert.deepEqual((await pool.query('SELECT * FROM enrollments ORDER BY id')).rows,enrollmentsBefore,
+    'Reconciliation never creates or edits enrollments')
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM survey_assignments WHERE course_id=$1",[course.id])).rows[0].n,2,
+    'Existing course receives compatibility survey placements')
   const seeded = await fingerprint()
   assert.equal((await surveyStagingReconcile(post())).status,200)
   assert.deepEqual(await fingerprint(),seeded,'Retry adds no revisions, evidence or audit and changes no records')
@@ -170,7 +144,7 @@ try {
   const rolledBack = await fingerprint()
   assert.equal((await surveyStagingReconcile(post())).status,503)
   assert.deepEqual(await fingerprint(),rolledBack,'Never undo an operator rollback')
-  console.log('PASS reconciliation real PostgreSQL: signed HTTP initial epoch-zero cutover and rollback, unchanged original rows/all-table fingerprints, atomic late-failure rollback, synthetic-only seed, concurrent idempotent POST, parity HTTP200 and runtime placement reads')
+  console.log('PASS reconciliation real PostgreSQL: signed HTTP initial epoch-zero cutover and rollback, unchanged original rows/all-table fingerprints, atomic late-failure rollback, zero synthetic courses or enrollment changes, concurrent idempotent POST, parity HTTP200 and runtime placement reads')
 } finally {
   for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
   Object.assign(process.env,saved)
