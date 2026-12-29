@@ -64,7 +64,7 @@ async function insertPaid(fields: {
 }
 
 try {
-  const course = await legacyOfferingFixture({title:'D2 consent '+stamp,slug:'masa-banishima',growPageUrl:'https://example.invalid/pay-d2',growExpectedSum:5,growPageId:'fixture-page'})
+  const course = await legacyOfferingFixture({title:'D2 consent '+stamp,slug:'masa-banishima',announcedDates:{startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'},growPageUrl:'https://example.invalid/pay-d2',growExpectedSum:5,growPageId:'fixture-page'})
   const fields = {
     firstName: 'דנה',
     lastName: 'בדיקה',

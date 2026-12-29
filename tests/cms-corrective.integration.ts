@@ -149,7 +149,7 @@ try {
     assert.equal((await recordConsentAndPaymentUrl({firstName:'Fixture',lastName:'Learner',email:`missing-${stamp}@example.test`,phone:null,scholarshipCode:null,marketingOptIn:false})).ok, false, 'Missing course cannot produce a payment URL')
   }
   // This block checks pre-expansion legacy behavior; ordinary new courses stay intentRequired.
-  const legacy=existingLegacy ?? await legacyOfferingFixture({title:'Fixture',slug:'masa-banishima'})
+  const legacy=existingLegacy ?? await legacyOfferingFixture({title:'Fixture',slug:'masa-banishima',announcedDates:{startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{archivedAt:null}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{registrationPaused:false}})
   assert.equal(await legacyCheckoutIsActive(),true)
