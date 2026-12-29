@@ -50,6 +50,9 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
       if (last) backHref = `/learn/${target.id}/${last.id}`
     }
   }
+  // Reuse the existing course context as the native heading when copy is absent.
+  const hasHeadline = water || !!course.config.headline?.trim()
+  const Context = hasHeadline ? 'p' : 'h1'
   const attribution:Record<string,string>={}
   for(const [query,key] of Object.entries({utm_source:'utmSource',utm_medium:'utmMedium',utm_campaign:'utmCampaign',utm_term:'utmTerm',utm_content:'utmContent'})) {
     const value=search[query]
@@ -58,8 +61,8 @@ export default async function WaitlistPage({params,searchParams}: {params:Promis
   if(search.source&&['course_page','catalog','direct'].includes(search.source))attribution.source=search.source
   return <main id="learner-main" className="waitlist-main" dir="rtl">
     <article id="waitlist-card" className={`waitlist-card${water ? ' waitlist-card--water' : ''}`}>
-      <p className="waitlist-context"><span>{course.title}</span>{course.cohortLabel || course.config.cohort_label ? <><span aria-hidden="true">·</span><span>{course.cohortLabel || course.config.cohort_label}</span></>:null}</p>
-      <h1>{water ? <><EmphasisText text={draft['waitlist.headline'].split(' - ')[0]}/>{' '}<span className="waitlist-headline-tail">{'- ' + draft['waitlist.headline'].split(' - ')[1]}</span></> : course.config.headline}</h1>
+      <Context className="waitlist-context"><span>{course.title}</span>{course.cohortLabel || course.config.cohort_label ? <><span aria-hidden="true">·</span><span>{course.cohortLabel || course.config.cohort_label}</span></>:null}</Context>
+      {hasHeadline ? <h1>{water ? <><EmphasisText text={draft['waitlist.headline'].split(' - ')[0]}/>{' '}<span className="waitlist-headline-tail">{'- ' + draft['waitlist.headline'].split(' - ')[1]}</span></> : course.config.headline}</h1> : null}
       {!water || course.mode !== 'waitlist' ? <p>{water ? draft['waitlist.description'] : course.config.short_description}</p> : null}
       {!masa && !profile && course.config.estimated_price_label?<p className="waitlist-price"><bdi>{course.config.estimated_price_label}</bdi></p>:null}
       <PriceStages stages={course.config.price_stages}/>

@@ -718,3 +718,13 @@ inside a quiet --night surface with --line border, --r-md and --s-4 padding.
 Preserve exact approved copy. Verify both catalog courses, both CTA destinations,
 no pending-date text on Masa card/course/form and unchanged water notice at
 390x844/1280x900 light/dark, including empty/error/success.
+
+### Task114 optional waitlist headline
+
+An explicit trimmed empty headline hides the large heading. The existing course
+context becomes the single native h1, retaining paragraph typography and spacing;
+no replacement copy is introduced. Nonempty headlines (including Water's approved
+profile headline) retain their existing markup. Configured cohort labels may be
+null; selected validated cohort labels retain precedence. Masa's exact default
+route clears both headline and configured cohort label via a backed-up forward
+migration. Admin saves an explicit empty string and must not restore default copy.

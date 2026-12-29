@@ -30,7 +30,7 @@ unset SERVER_URL NEXT_PUBLIC_SERVER_URL
 export EMAIL_SENDING_ENABLED=false NEXT_TELEMETRY_DISABLED=1 PAYLOAD_MEDIA_DIR="$scratch/media"
 export PAYLOAD_SECRET="$(openssl rand -hex 32)" STAGING_ADMIN_PASSWORD="$(openssl rand -hex 24)" STAGING_VIEWER_PASSWORD="$(openssl rand -hex 24)"
 export DATABASE_URL=postgres://cms_owner@dpg-bootstrapproof-a:55475/bootstrap_startup
-node --import tsx staging/migrate-render.ts
+node --import tsx --import ./tests/startup-migration-prerequisite.ts staging/migrate-render.ts
 node --input-type=module -e '
 import assert from "node:assert/strict"; import pg from "pg"; import {assertRestrictedRuntime} from "./cms/runtime-role.ts";
 const client=new pg.Client({connectionString:process.env.DATABASE_URL}); await client.connect(); try {await assert.rejects(assertRestrictedRuntime(client),/Unsafe CMS runtime/);console.log("PASS real staging owner capability is rejected")} finally{await client.end()}'

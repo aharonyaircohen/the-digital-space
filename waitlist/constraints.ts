@@ -43,7 +43,7 @@ export const waitlistChecks = [
   {
     "table": "course_waitlist_configurations",
     "name": "waitlist_config_copy",
-    "expression": "length(trim(headline)) BETWEEN 1 AND 140 AND length(trim(short_description)) BETWEEN 1 AND 500 AND length(trim(confirmation_message)) BETWEEN 1 AND 300 AND length(trim(wording_version)) BETWEEN 1 AND 80 AND (estimated_price_label IS NULL OR length(trim(estimated_price_label)) BETWEEN 1 AND 120) AND (cohort_label IS NULL OR length(trim(cohort_label)) BETWEEN 1 AND 100)"
+    "expression": "length(trim(headline)) BETWEEN 0 AND 140 AND length(trim(short_description)) BETWEEN 1 AND 500 AND length(trim(confirmation_message)) BETWEEN 1 AND 300 AND length(trim(wording_version)) BETWEEN 1 AND 80 AND (estimated_price_label IS NULL OR length(trim(estimated_price_label)) BETWEEN 1 AND 120) AND (cohort_label IS NULL OR length(trim(cohort_label)) BETWEEN 1 AND 100)"
   },
   {
     "table": "course_cohorts",

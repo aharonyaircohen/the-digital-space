@@ -27,7 +27,7 @@ const env = {
 }
 let runtimeEnv
 const run = (args, settings = runtimeEnv) => execFileSync('npm', args, {stdio: 'inherit', env: settings, timeout: 45_000})
-run(['run', 'migrate'], env)
+run(['exec', '--', 'payload', 'run', 'tests/initialize-migration-proof.ts'], {...env, PAYLOAD_MIGRATING:'true'})
 run(['run', 'create-admin'], {...env, ADMIN_EMAIL: 'admin@proof.invalid', ADMIN_PASSWORD: process.env.PROOF_ADMIN_PASSWORD})
 runtimeEnv = {...await restrictedProofEnvironment(env),PROOF_OWNER_DATABASE_URL:env.DATABASE_URL}
 run(['exec', '--', 'payload', 'run', 'tests/google-registration-db.ts'])
@@ -60,7 +60,7 @@ execFileSync(path.join(process.env.PG_BIN,'createdb'), ['-h',database.hostname,'
   '-U',decodeURIComponent(database.username),'preview_migration_proof'],
   {stdio:'inherit',env:{...process.env,PGPASSWORD:decodeURIComponent(database.password)}})
 const previewEnv = {...env,DATABASE_URL:previewDatabase.href}
-run(['run','migrate'],previewEnv)
+run(['exec', '--', 'payload', 'run', 'tests/initialize-migration-proof.ts'], {...previewEnv, PAYLOAD_MIGRATING:'true'})
 run(['exec','--','payload','run','tests/preview-drafts-migration-db.ts'],previewEnv)
 run(['exec', '--', 'payload', 'run', 'tests/preview-drafts-db.ts'])
 
@@ -72,7 +72,7 @@ execFileSync(path.join(process.env.PG_BIN, 'createdb'), [
 ], {stdio: 'inherit', env: {...process.env, PGPASSWORD: decodeURIComponent(systemDatabase.password)}})
 systemDatabase.pathname = '/' + systemName
 const systemEnv = {...env, DATABASE_URL: systemDatabase.href}
-run(['run', 'migrate'], systemEnv)
+run(['exec', '--', 'payload', 'run', 'tests/initialize-migration-proof.ts'], {...systemEnv, PAYLOAD_MIGRATING:'true'})
 run(['exec', '--', 'payload', 'run', 'tests/content-visibility-system-db.ts'], await restrictedProofEnvironment(systemEnv))
 
 

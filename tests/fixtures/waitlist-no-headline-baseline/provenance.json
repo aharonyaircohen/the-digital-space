@@ -1,0 +1,14 @@
+{
+  "ref": "origin/develop",
+  "commit": "21ebb663ee494cf9cf82b797cddfb16ce5253ee3",
+  "files": {
+    "page.tsx.txt": {
+      "source": "app/(landing)/courses/[slug]/waitlist/page.tsx",
+      "sha256": "c208c268a3076f85ed4bc233238c13a998e8e90d6ea830ae59fde4d69b998e3c"
+    },
+    "schema.sql.txt": {
+      "source": "waitlist/schema.sql",
+      "sha256": "231659d5f12f3930af4bc91ca85ae051294cc8185b88c0221b16505ec525bf79"
+    }
+  }
+}
