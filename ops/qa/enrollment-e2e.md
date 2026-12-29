@@ -108,8 +108,11 @@ Production origins and production mock markers are refusal cases only.
    `revokedAt:null`. Keep admin JWTs separate from the learner cookie jar.
 5. Before the first `/learn/4` request continues, independently verify the
    callback identity, cookie session, active enrollment and zero side-effect rows.
-   Permit one locked course4 canonical lesson ID (including bounded `_rsc`) for
-   initial video hydration; all progress stays disabled. Discover released lesson order from the rendered outline. Video courses use
+   Observe and block the first exact course4 initial `view` POST emitted by the
+   ready mounted LessonProgress effect. Pin its numeric lesson ID immutably;
+   no view is executed and no progress counter or ownership is granted. Valid
+   course4 canonical GETs (including bounded `_rsc`) wait at most 15 seconds for
+   that observation, then only the exact pinned ID may pass. All progress stays disabled. Discover released lesson order from the rendered outline. Video courses use
    the selected first video's `?lesson=<id>` URL and final written-only unit;
    document courses use first and last lesson links. Missing/changed contracts
    fail closed instead of guessing IDs. Only the two selected lessons may write
@@ -232,16 +235,46 @@ original step/reason even if the foreground navigation subsequently fails.
 A diagnostic describes the failed check; it does not by itself establish an
 application defect or prove that prior side effects did not occur.
 
-Speculative Next router prefetches are rejected before canonical lesson
-selection, so a next-video prefetch cannot claim the active video's hydration
-identity. This narrows browser reads and grants no additional progress or
-identity authority. Offline policy tests cover both arrival orders and the
-intercepted Chromium fixture sends a next-video prefetch before active hydration.
-The fixture still does not render the full Next application; deployed timing
-and historical failure attribution require retained live evidence.
+Marked speculative requests are rejected immediately. Headerless speculative
+reads cannot select a lesson: only the blocked mounted initial-view attempt,
+after independent identity/enrollment binding, supplies the immutable ID.
+This observation is not saved-progress evidence. It relies on the existing
+ready VideoCourse mounting LessonProgress for its active selected video; a
+prefetch alone does not mount a different LessonProgress. Fixtures model these
+independent effects, rather than awaiting prefetch before emitting the view.
 
 The CI enrollment suite imports `enrollment-diagnostics.test.cjs` and exercises
 actual gate-result/stdout serialization with known, unknown, malformed and
 throwing lifecycle outcomes, plus per-step negative browser mutations. Run it
 with the repository-pinned Node 24, `ENROLLMENT_BROWSER_FIXTURES=true` and the
 existing QA Playwright installation, as documented above.
+
+
+### Canonical readiness and speculative reads (tasks#98 follow-up)
+
+Any `Next-Router-Prefetch` header presence is speculative, regardless of value
+(including `1`, `2`, `3`, empty or future values), with case-insensitive header
+names. Existing `Purpose`/`Sec-Purpose` prefetch checks also remain enforced.
+These requests are denied before they can bind a canonical lesson, both before
+and after the initial mounted view.
+
+Video discovery shares a 15-second deadline for the selected first outline
+button and the committed canonical URL. It requires the exact staging origin,
+`/learn/4`, exactly one positive bounded `lesson` query, no extra query or hash,
+and equality with the ID observed from the blocked initial mounted view.
+A cached canonical replacement needs no new canonical GET.
+The first outline button must be enabled and still selected and visible after URL readiness.
+Discovery keeps the callback mount instead of reloading during replacement.
+Neither GET arrival order, the URL nor the DOM can assign the observed ID. Missing commits,
+wrong IDs, duplicate queries, wrong courses and changed selections fail closed;
+identity/enrollment binding still precedes hydration and progress authority
+still follows successful outline discovery.
+
+The existing enrollment CI command also imports
+`ops/qa/enrollment-readiness.browser.test.cjs`. This offline Chromium coverage
+fulfills requests in memory, disables DNS and uses a closed loopback proxy.
+It tests prefetch values `1`/`2`/`3` and headerless reads in both arrival orders,
+GET-before-view deferral, cached commit with no GET, and a URL commit delayed
+until after network idle, bounded missing/wrong commits, malformed queries and
+selection changes. Unit coverage includes mixed-case headers and unknown/empty
+values. Fixtures verify runner behavior; deployed app timing remains unverified.
