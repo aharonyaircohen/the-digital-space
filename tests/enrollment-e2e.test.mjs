@@ -68,6 +68,24 @@ test('bounded browser policy permits only the owned auth, course and progress co
   assert.equal(enrollment.allowed(request('/api/progress-action', 'POST', JSON.stringify({courseId: 4, lessonId: 10, action: 'complete'})), policy), true)
 })
 
+test('hydration locks one course4 canonical ID and never grants progress authority', () => {
+  const policy = {owned: false, hydrating: false, lessons: [], progress: 0}
+  const request = (p, method = 'GET', body = '') => ({url: () => enrollment.ORIGIN + p, method: () => method, postData: () => body})
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), false)
+  policy.hydrating = true // only the independently bound callback enables this phase
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), true)
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10'), policy), true)
+  for (const p of ['/learn/4?lesson=11', '/learn/4/10', '/learn/2?lesson=10', '/learn/4?lesson=10&other=1', '/learn/4?lesson=10&_rsc=a&_rsc=b']) {
+    assert.equal(enrollment.allowed(request(p), policy), false, p)
+  }
+  assert.equal(enrollment.allowed(request('/api/progress-action', 'POST', JSON.stringify({courseId: 4, lessonId: 10, action: 'complete'})), policy), false)
+  policy.hydrating = false
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10'), policy), false)
+  policy.owned = true; policy.lessons = ['/learn/4/10']
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=later'), policy), true)
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=11'), policy), false)
+})
+
 test('read transport uses the actual Payload prefix and manual redirect boundary', async () => {
   let called = 0
   const transport = enrollment.createReadTransport(async (url, opts) => {
@@ -135,6 +153,8 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       let proof
       const result = await gate.runEnrollmentCheck({env, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'happy'), lifecycle: async opts => {proof = await enrollment.runEnrollmentE2E(opts); return proof}})
       assert.equal(result.ok, true, JSON.stringify(proof))
+      assert.ok(fake.log.hydrations >= 1, 'actual initial router-like RSC fetch completed')
+      assert.equal(fake.log.errors.filter(x => x === 'login_ok').length, 2, 'real handler callback ran twice')
       assert.equal(fake.repeats, 1)
       assert.equal(fake.log.identities.length, 2)
       firstIdentity = fake.log.identities[0]
@@ -146,6 +166,19 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       for (const file of files) assert.equal(fs.readFileSync(path.join(output, 'happy', file)).subarray(1, 4).toString(), 'PNG')
       assert.equal(gate.recordEnrollmentCheck({checks: []}, result), 0)
     })
+    await t.test('context denies popup initial GETs, subframes and worker before transport', async () => {
+      const fake = fixture(browser, {video: true, targets: true})
+      const result = await enrollment.runEnrollmentE2E({...options, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'targets')})
+      assert.equal(result.ok, true, JSON.stringify(result))
+      assert.ok(fake.log.deniedTargets.includes('https://outside.example.invalid/popup'))
+      assert.ok(fake.log.deniedTargets.includes(enrollment.ORIGIN + '/admin/api/users'))
+      assert.ok([...fake.log.deniedTargets, ...fake.log.deniedCDP].includes('https://outside.example.invalid/frame'))
+      assert.ok(fake.log.errors.includes('qa-worker-denied'))
+      assert.equal(fake.log.requests.some(r => r.path === '/assets/worker.js'), false)
+      assert.ok(fake.log.closedSockets > 0)
+      assert.deepEqual(fake.log.escapedTargets, [])
+      assert.equal(fake.log.requests.some(r => r.path === '/admin/api/users'), false)
+    })
     await t.test('document course and a second run use a different fresh identity', async () => {
       const fake = fixture(browser)
       const result = await enrollment.runEnrollmentE2E({...options, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'document')})
@@ -156,7 +189,7 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
     for (const [name, mutation] of Object.entries({
       collision: {collision: true}, wrongUser: {row: {user: 4}}, wrongCourse: {row: {course: 2}}, revoked: {row: {revokedAt: '2026-01-01'}},
       duplicate: {extraRow: true}, repeatDuplicate: {duplicateRepeat: true}, pagination: {pagination: {hasNextPage: true}},
-      protectedUser: {user: {id: 4}}, wrongMe: {me: {email: 'other@example.invalid'}},
+      protectedUser: {user: {id: 4}}, wrongMe: {video: true, me: {email: 'other@example.invalid'}},
       emailSend: {emailSend: true}, redirect: {redirectStatus: 307}, progress: {progressFailure: true},
       persistence: {noPersistence: true}, screenshot: {screenshotFailure: true},
     })) {

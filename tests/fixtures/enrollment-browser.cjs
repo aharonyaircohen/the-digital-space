@@ -3,10 +3,63 @@
 // Fully intercepted Chromium fixture: continue() is replaced by fulfillment.
 // No socket, server, application database, live origin or provider is contacted.
 const {ORIGIN, ENTRY, LEGACY} = require('../../ops/qa/enrollment-e2e.cjs')
-const {syntheticEmail} = require('../../ops/qa/google-registration.cjs')
+const assert = require('node:assert/strict')
+const {buildGoogleHandlers} = require('../../auth/google-handlers.ts')
+const {qaClientConfig, qaExchangeMockCode, qaVerifyMockCredential} = require('../../auth/google-qa.ts')
+const {enrollFreeCourse} = require('../../courses/free-enrollment-postgres.ts')
 function fixture(realBrowser, mutation = {}) {
-  let email, user, attempts = 0, enrollments = [], completed = new Set(), repeats = 0
-  const log = {requests: [], screenshots: 0, identities: [], errors: []}
+  let email, user, enrollments = [], completed = new Set(), repeats = 0
+  const log = {requests: [], screenshots: 0, identities: [], errors: [], deniedTargets: [], escapedTargets: [], closedSockets: 0, deniedCDP: []}
+  const attempts = new Map()
+  const config = qaClientConfig({APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
+    RENDER_SERVICE_ID: 'srv-dc3hk5gu01pc73emb7n0', SERVER_URL: ORIGIN,
+    EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/fixture/capture', EMAIL_SENDING_ENABLED: 'false'})
+  // The actual enrollment contract runs against a tiny SQL-port fixture.
+  const db = {async query(sql, values) {
+    if (sql.includes('SELECT id FROM users')) return {rows: [{id: values[0]}]}
+    if (sql.includes('SELECT id FROM courses')) return {rows: [{id: 4}]}
+    if (sql.includes('INSERT INTO enrollments')) {
+      if (!enrollments.length) enrollments = [{id: 70, user: values[0], course: values[1], revokedAt: null, ...mutation.row}]
+      if (mutation.extraRow) enrollments.push({...enrollments[0], id: 71})
+      return {rows: []}
+    }
+    if (sql.includes('SELECT revoked_at')) return {rows: [{revoked_at: null}]}
+    throw Error('unexpected enrollment SQL')
+  }}
+  const handlers = buildGoogleHandlers({config: () => config, audit: outcome => log.errors.push(outcome),
+    async exchange(code, verifier, cfg) {
+      const token = qaExchangeMockCode(code, verifier, cfg)
+      assert.ok(token, 'real seam PKCE contract'); return token
+    },
+    async verify(token, audience) {
+      const claims = qaVerifyMockCredential(token, audience)
+      assert.ok(claims, 'real seam identity contract'); return claims
+    },
+    async store() {return {
+      async createAttempt(browser, state, next) {attempts.set(browser, {state, next})},
+      async consumeAttempt(browser, state) {
+        const attempt = attempts.get(browser)
+        if (attempt?.state !== state) return null
+        attempts.delete(browser); return {next: attempt.next, previousHash: null}
+      },
+      async signIn(identity, previous, intent) {
+        assert.equal(intent, ENTRY)
+        assert.equal(identity.email_verified, true)
+        email = identity.email; log.identities.push(email)
+        user = {id: 20, role: 'learner', disabled: false, email, ...mutation.user}
+        const result = await enrollFreeCourse(db, 20)
+        assert.equal(result.courseId, 4)
+        return {id: 20, session: 'X'.repeat(43), ...result}
+      },
+    }},
+  })
+  async function authResponse(request, action) {
+    // Only the pure release-policy helper reads process env; restore immediately.
+    const saved = {APP_ENV: process.env.APP_ENV, SERVER_URL: process.env.SERVER_URL, NEXT_PUBLIC_SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL}
+    Object.assign(process.env, {APP_ENV: 'staging', SERVER_URL: ORIGIN, NEXT_PUBLIC_SERVER_URL: ORIGIN})
+    try {return await handlers[action](new Request(request.url(), {method: request.method(), headers: request.allHeaders ? await request.allHeaders() : request.headers()}))}
+    finally {for (const [key, value] of Object.entries(saved)) {if (value === undefined) delete process.env[key]; else process.env[key] = value}}
+  }
   const rows = docs => ({docs, totalDocs: docs.length, limit: 2, totalPages: 1, page: 1, pagingCounter: 1,
     hasNextPage: false, nextPage: null, hasPrevPage: false, prevPage: null, ...mutation.pagination})
   const raw = value => ({status: 200, body: JSON.stringify(value), headers: {}, setCookies: []})
@@ -32,18 +85,18 @@ function fixture(realBrowser, mutation = {}) {
     log.requests.push({method: request.method(), path: p})
     const redirect = (location, status = 303, extra = {}) => route.fulfill({status, headers: {location, ...extra}, body: ''})
     if (p === LEGACY) return redirect(ORIGIN + ENTRY, mutation.redirectStatus || 308)
-    if (p === ENTRY) return route.fulfill({contentType: 'text/html', body: html(`<h1>Fixture enrollment</h1><form method="post" action="/auth/google/attempt?next=${encodeURIComponent(ENTRY)}"><button type="submit">Continue</button></form>`)})
-    if (p === '/auth/google/attempt') {
-      const state = String(++attempts).padStart(3, '0') + 'S'.repeat(40)
-      return redirect('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({state, redirect_uri: ORIGIN + '/auth/google/callback'}))
-    }
-    if (p === '/auth/google/callback') {
-      const [, entry, runID] = url.searchParams.get('code').split('.')
-      email = syntheticEmail(runID, entry); log.identities.push(email)
-      user = {id: 20, role: 'learner', disabled: false, email, ...mutation.user}
-      if (!enrollments.length) enrollments = [{id: 70, user: 20, course: 4, revokedAt: null, ...mutation.row}]
-      if (mutation.extraRow) enrollments.push({...enrollments[0], id: 71})
-      return redirect(ORIGIN + '/learn/4', 303, {'set-cookie': '__Host-tds-google-session=' + 'X'.repeat(43) + '; Secure; HttpOnly; Path=/'})
+    if (p === ENTRY) return route.fulfill({contentType: 'text/html', body: html(`<h1>Fixture enrollment</h1>${mutation.targets ? `<script>
+      window.open('https://outside.example.invalid/popup');
+      window.open('${ORIGIN}/admin/api/users');
+      const frame=document.createElement('iframe'); frame.src='https://outside.example.invalid/frame'; document.body.appendChild(frame);
+      new WebSocket('wss://outside.example.invalid/socket');
+      new Worker('/assets/worker.js');
+      </script>` : ''}<form method="post" action="/auth/google/attempt?next=${encodeURIComponent(ENTRY)}"><button type="submit">Continue</button></form>`)})
+    if (p === '/auth/google/attempt' || p === '/auth/google/callback') {
+      const response = await authResponse(request, p.endsWith('/attempt') ? 'attempt' : 'callback')
+      return route.fulfill({status: response.status, headers: {
+        location: response.headers.get('location'), 'set-cookie': response.headers.getSetCookie().join('\n'),
+      }})
     }
     if (p === ENTRY + '/submit') {
       repeats++
@@ -56,18 +109,39 @@ function fixture(realBrowser, mutation = {}) {
       if (data.action === 'complete' && !mutation.noPersistence) completed.add(data.lessonId)
       return route.fulfill({contentType: 'application/json', body: JSON.stringify({status: data.action === 'complete' || completed.has(data.lessonId) ? 'completed' : 'in_progress', summary: {completedLessonIds: data.action === 'complete' ? [...completed, data.lessonId] : [...completed]}})})
     }
+    if (p === '/learn/4' && url.searchParams.has('_rsc')) {
+      log.hydrations = (log.hydrations || 0) + 1
+      return route.fulfill({contentType: 'text/x-component', body: 'fixture RSC'})
+    }
     if (p === '/learn/4' && !mutation.video) return route.fulfill({contentType: 'text/html', body: html('<h1>Fixture course</h1><ol><li><a href="/learn/4/10">First</a></li><li><a href="/learn/4/12">Later</a></li></ol>')})
     if (/^\/learn\/4\/(10|12)$/.test(p) || (p === '/learn/4' && mutation.video)) {
       const id = p === '/learn/4' ? 10 : Number(p.split('/').at(-1))
-      return route.fulfill({contentType: 'text/html', body: html(`${p === '/learn/4' ? '<aside data-lesson-sidebar><ol><li><button aria-current="step">First video</button></li><li><a href="/learn/4/12">Later written unit</a></li></ol></aside><script>history.replaceState(null,"","/learn/4?lesson=10")</script>' : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
+      return route.fulfill({contentType: 'text/html', body: html(`${p === '/learn/4' ? `<aside data-lesson-sidebar><ol><li><button aria-current="step">First video</button></li><li><a href="/learn/4/12">Later written unit</a></li></ol></aside><script>if (!location.search) {
+        fetch('/learn/4?lesson=10&_rsc=fixture',{headers:{RSC:'1'}}).then(r=>{
+          if (!r.ok) throw Error('hydration fetch rejected');
+          history.replaceState(null,'','/learn/4?lesson=10');
+          window.hydrated=true;
+        }).catch(()=>{document.body.textContent='hydration failed'; location.href='/learn/4?lesson=10'});
+      }</script>` : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
         const save = action => fetch('/api/progress-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({courseId:4,lessonId:${id},action})});
         save('view'); document.querySelector('#complete').onclick=async()=>{const r=await save('complete'); if(r.ok) document.querySelector('#complete').textContent='ביטול סימון כהושלם'};
         </script>`)})
     }
-    throw Error('unexpected fixture route')
+    return route.fulfill({status: 404, body: ''})
   }
   const browser = {async newContext(options) {
     const context = await realBrowser.newContext(options)
+    const sockets = context.routeWebSocket.bind(context)
+    context.routeWebSocket = (pattern, handler) => sockets(pattern, socket => handler({close: () => {log.closedSockets++; return socket.close()}}))
+    const contextRoute = context.route.bind(context)
+    context.route = (pattern, handler) => contextRoute(pattern, route => handler({
+      request: () => route.request(),
+      abort: reason => {log.deniedTargets.push(route.request().url()); return route.abort(reason)},
+      continue: () => {
+        if (route.request().frame() !== context.pages()[0]?.mainFrame()) log.escapedTargets.push(route.request().url())
+        return serve(route)
+      },
+    }))
     const newPage = context.newPage.bind(context)
     context.setDefaultTimeout(1500)
     // Retain a short timeout for negative fixture tests only.
@@ -80,16 +154,19 @@ function fixture(realBrowser, mutation = {}) {
           cdp.on(name, event => {paused.set(event.requestId, event); handler(event)})
         },
         async send(method, params) {
+          if (method === 'Fetch.failRequest') log.deniedCDP.push(paused.get(params.requestId)?.request.url)
           if (method !== 'Fetch.continueRequest') return cdp.send(method, params)
           const event = paused.get(params.requestId)
+          if (!event.redirectedRequestId) return cdp.send(method, params)
           const request = {
             url: () => event.request.url, method: () => event.request.method,
             postData: () => event.request.postData || '',
             postDataJSON: () => JSON.parse(event.request.postData || '{}'),
+            headers: () => event.request.headers,
           }
           return serve({request: () => request, fulfill: ({status = 200, headers = {}, body = '', contentType}) => cdp.send('Fetch.fulfillRequest', {
             requestId: event.requestId, responseCode: status,
-            responseHeaders: Object.entries({...headers, ...(contentType ? {'content-type': contentType} : {})}).map(([name, value]) => ({name, value})),
+            responseHeaders: Object.entries({...headers, ...(contentType ? {'content-type': contentType} : {})}).flatMap(([name, value]) => (name === 'set-cookie' ? value.split('\n') : [value]).map(item => ({name, value: item}))),
             body: Buffer.from(body).toString('base64'),
           })})
         },
