@@ -1,3 +1,4 @@
+import '../ops/qa/enrollment-diagnostics.test.cjs'
 import '../ops/qa/runner-session.test.cjs'
 import '../ops/qa/chi9-post-deploy-gate.test.cjs'
 import test from 'node:test'
@@ -147,7 +148,7 @@ test('default read transport honors injected env and never shares an admin sessi
         throw Error('offline-gate-only private-error')
       },
     }})
-    assert.deepEqual(result, {ok: false, reason: 'enrollment-browser-failed'})
+    assert.deepEqual(result, {ok: false, step: 'setup', reason: 'enrollment-browser-failed'})
     assert.equal(contexts, 1)
     assert.equal(fake.log.gate.transportPosts, 1)
   } finally {globalThis.fetch = savedFetch}
@@ -221,7 +222,7 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
   let firstIdentity
   try {
     await t.test('outer gate authenticates isolated admin transport and a fresh learner context', async () => {
-      const fake = fixture(browser, {gated: true, video: true, targets: true})
+      const fake = fixture(browser, {gated: true, video: true, targets: true, prefetchFirst: true})
       const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'gated')})
       assert.deepEqual(result, {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}})
       assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 1, browserPosts: 1, fresh: 1})
@@ -243,7 +244,7 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
         }}
         const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv,
           browser: dirtyBrowser, transport: fake.transport, outDir})
-        assert.deepEqual(result, {ok: false, reason: 'session-not-fresh'})
+        assert.deepEqual(result, {ok: false, step: 'setup', reason: 'session-not-fresh'})
         assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 0, browserPosts: 0, fresh: 1})
         assert.deepEqual(fake.log.identities, [])
         assert.equal(fake.repeats, 0)
@@ -266,7 +267,7 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
           env: {...gatedEnv, ...(mutation.browserPassword ? {STAGING_GATE_PASSWORD: mutation.browserPassword} : {})},
           browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'gate-' + name)})
         assert.equal(result.ok, false)
-        assert.ok(['staging-gate-refused', 'enrollment-browser-failed'].includes(result.reason))
+        assert.ok(['staging-gate-refused', 'enrollment-browser-failed', 'browser-timeout'].includes(result.reason))
         assert.equal(/offline-gate-only|signature|wrong-private-password|outside/.test(JSON.stringify(result)), false)
         assert.equal(fake.log.identities.length, 0)
         assert.ok(fake.log.gate.browserPosts <= 1)
@@ -275,11 +276,12 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       })
     }
     await t.test('happy path captures 16 PNGs and repeats exact one enrollment with a fresh identity', async () => {
-      const fake = fixture(browser, {video: true})
+      const fake = fixture(browser, {video: true, prefetchFirst: true})
       let proof
       const result = await gate.runEnrollmentCheck({env, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'happy'), lifecycle: async opts => {proof = await enrollment.runEnrollmentE2E(opts); return proof}})
       assert.equal(result.ok, true, JSON.stringify(proof))
       assert.ok(fake.log.hydrations >= 1, 'actual initial router-like RSC fetch completed')
+      assert.ok(fake.log.deniedCDP.includes(enrollment.ORIGIN + '/learn/4?lesson=11&_rsc=next'), 'speculative next video denied before active hydration')
       assert.equal(fake.log.errors.filter(x => x === 'login_ok').length, 2, 'real handler callback ran twice')
       assert.equal(fake.repeats, 1)
       assert.equal(fake.log.identities.length, 2)
@@ -323,11 +325,28 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
         const fake = fixture(browser, mutation)
         const result = await enrollment.runEnrollmentE2E({...options, browser: fake.browser, transport: fake.transport, outDir: path.join(output, name)})
         assert.equal(result.ok, false, name)
-        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', persistence: 'enrollment-browser-failed', screenshot: 'enrollment-browser-failed'}
+        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', persistence: 'browser-timeout', screenshot: 'enrollment-browser-failed'}
         assert.equal(result.reason, reason[name], name)
+        const step = {collision: 'setup', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row',
+          duplicate: 'enrollment-row', repeatDuplicate: 'repeat-enrollment', pagination: 'setup',
+          protectedUser: 'identity-binding', wrongMe: 'identity-binding', emailSend: 'side-effect-audit',
+          redirect: 'legacy-redirects', progress: 'first-lesson', persistence: 'first-lesson', screenshot: 'enroll-capture'}
+        assert.equal(result.step, step[name], name)
         assert.equal(gate.recordEnrollmentCheck({checks: []}, result), gate.EXIT_REGRESSION)
         if (name === 'collision' || name === 'pagination') assert.equal(fake.log.identities.length, 0)
       })
     }
   } finally {await browser.close()}
+})
+
+
+test('enrollment gate sanitizes success counts and prerequisite diagnostics without lifecycle effects', async () => {
+  const counts = {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}
+  const success = await gate.runEnrollmentCheck({env, lifecycle: async () => ({ok: true,
+    counts: {...counts, email: 'private@example.invalid'}, token: 'fixture-private'})})
+  assert.deepEqual(success, {ok: true, counts})
+  const refused = await gate.runEnrollmentCheck({env: {...env, EMAIL_SENDING_ENABLED: 'true'},
+    lifecycle: async () => {assert.fail('prerequisite refusal must precede lifecycle')}})
+  assert.deepEqual(refused, {ok: false, reason: 'enrollment-prerequisites-missing',
+    diagnostic: {step: 'prerequisites', reason: 'enrollment-prerequisites-missing'}})
 })

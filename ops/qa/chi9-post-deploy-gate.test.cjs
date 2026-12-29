@@ -811,3 +811,31 @@ test('wrapper shell mode shares the session and requests only public coverage', 
   assert.equal(h.fakeProcess.exitCode, 0)
   assert.equal(shells, 1)
 })
+
+
+test('gate-result and stdout preserve sanitized enrollment failure diagnostics', async () => {
+  const privateText = 'private@example.invalid https://example.invalid/?code=private Bearer private'
+  for (const [result, expected] of [
+    [{ok: false, step: 'enrollment-row', reason: 'collection-count-or-pagination', raw: privateText},
+      {step: 'enrollment-row', reason: 'collection-count-or-pagination'}],
+    [{ok: false, step: privateText, reason: privateText},
+      {step: 'enrollment-lifecycle', reason: 'enrollment-browser-failed'}],
+    [null, {step: 'enrollment-lifecycle', reason: 'enrollment-result-invalid'}],
+    [{ok: true}, {step: 'enrollment-lifecycle', reason: 'enrollment-result-invalid'}],
+    ['throw', {step: 'enrollment-lifecycle', reason: 'enrollment-lifecycle-exception'}],
+  ]) {
+    const f = fixture()
+    let captures = 0
+    const h = offlineGate(f, () => captures++, 'OK', result)
+    await h.gate.main(h.args)
+    const raw = fs.readFileSync(path.join(f.candidateDir, 'gate-result.json'), 'utf8')
+    const report = JSON.parse(raw)
+    assert.equal(report.reason, 'enrollment-e2e-failed')
+    assert.deepEqual(report.enrollment, {ok: false, reason: 'enrollment-e2e-failed', diagnostic: expected})
+    assert.deepEqual(JSON.parse(h.output.join('')).enrollment.diagnostic, expected)
+    assert.equal(raw.includes(privateText), false)
+    assert.equal(h.output.join('').includes(privateText), false)
+    assert.equal(captures, 0)
+    assert.equal(h.fakeProcess.exitCode, gate.EXIT_REGRESSION)
+  }
+})
