@@ -1157,3 +1157,44 @@ Lesson UX regression: `LESSON_UX_REPO=/absolute/reviewed/checkout node /srv/ops/
 ## Task98 free enrollment
 
 See [enrollment-e2e.md](./enrollment-e2e.md) for the staging-only shared journey, mandatory CHI9 integration, safety prerequisites and offline fixture command. Review/merge/deploy before any staging execution; do not copy external ops files yet.
+
+### Exact axe prerequisite (QA package only)
+
+Accessibility runners resolve `axe-core/axe.min.js` relative to the QA module
+using Node resolution (`NODE_PATH=/srv/ops/qa/node_modules` for repository runs).
+They require **exactly 4.14.1**, check the package before use and check
+`window.axe.version` in Chromium. Importing unrelated QA helpers does not require
+axe. Missing/mismatched installations fail when an audit is requested.
+No application manifest or lockfile needs an axe dependency.
+
+For an authorized QA dependency installation, use the existing Node 24.22.3
+and npm, fetch the exact registry metadata and verify the downloaded tarball's
+SHA-512 against `dist.integrity` **before installing it**:
+
+```sh
+set -eu
+export PATH=/srv/codex/toolchains/node-v24.22.3-linux-x64/bin:$PATH
+axe_tmp=$(mktemp -d "${TMPDIR:?job TMPDIR required}/axe-4.14.1-XXXXXX")
+npm view axe-core@4.14.1 dist --json --registry=https://registry.npmjs.org > "$axe_tmp/dist.json"
+npm pack axe-core@4.14.1 --ignore-scripts --registry=https://registry.npmjs.org --pack-destination "$axe_tmp"
+node --input-type=commonjs - "$axe_tmp" <<'JS'
+const fs = require('node:fs')
+const path = require('node:path')
+const {createHash} = require('node:crypto')
+const dir = process.argv[2]
+const dist = JSON.parse(fs.readFileSync(path.join(dir, 'dist.json'), 'utf8'))
+const tarball = fs.readFileSync(path.join(dir, 'axe-core-4.14.1.tgz'))
+const actual = 'sha512-' + createHash('sha512').update(tarball).digest('base64')
+if (!/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(dist.integrity) || actual !== dist.integrity) {
+  throw Error('axe-integrity-refused')
+}
+console.log('axe-integrity-verified')
+JS
+# Run only if verification above succeeded.
+npm install --prefix /srv/ops/qa --no-save --package-lock=false --ignore-scripts "$axe_tmp/axe-core-4.14.1.tgz"
+NODE_PATH=/srv/ops/qa/node_modules node -e "if(require('axe-core/package.json').version!=='4.14.1')throw Error('axe-version-mismatch')"
+```
+
+Stop on any command failure; never install an unverified tarball. These are
+operator instructions, not steps performed by the Task98 writer. Keep existing
+QA package metadata, browsers and application dependencies intact.

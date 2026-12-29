@@ -102,8 +102,8 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
           const header = await inspectHeader(page, {signedIn: spec.key !== 'login', width})
           const cell = {header: header.state, page: spec.key, width, theme, samples: pair[theme], contrast: []}
           if (theme === 'dark') {
-            const {AXE_SOURCE, AXE_VERSION} = require('./chi9-admin-accessibility.cjs')
-            await page.addScriptTag({path: AXE_SOURCE})
+            const {resolveAxeSource, AXE_VERSION} = require('./chi9-admin-accessibility.cjs')
+            await page.addScriptTag({path: resolveAxeSource()})
             const result = await page.evaluate(async version => {
               if (window.axe.version !== version) throw Error('axe-version')
               return window.axe.run(document, {runOnly: {type: 'rule', values: ['color-contrast']}})

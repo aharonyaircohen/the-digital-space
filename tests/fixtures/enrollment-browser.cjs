@@ -6,9 +6,12 @@ const {ORIGIN, ENTRY, LEGACY} = require('../../ops/qa/enrollment-e2e.cjs')
 const assert = require('node:assert/strict')
 const {buildGoogleHandlers} = require('../../auth/google-handlers.ts')
 const {qaClientConfig, qaExchangeMockCode, qaVerifyMockCredential} = require('../../auth/google-qa.ts')
+const gateAuth = require('../../ops/qa/staging-gate-auth.cjs')
+const {gateDocument, cookie: gateCookie} = require('../../staging/gate/response.ts')
 const {enrollFreeCourse} = require('../../courses/free-enrollment-postgres.ts')
 function fixture(realBrowser, mutation = {}) {
   let email, user, enrollments = [], completed = new Set(), repeats = 0
+  let fulfilledGateCookies = []
   const log = {requests: [], screenshots: 0, identities: [], errors: [], deniedTargets: [], escapedTargets: [], closedSockets: 0, deniedCDP: []}
   const attempts = new Map()
   const config = qaClientConfig({APP_ENV: 'staging', QA_GOOGLE_MOCK_ENABLED: 'true',
@@ -63,7 +66,7 @@ function fixture(realBrowser, mutation = {}) {
   const rows = docs => ({docs, totalDocs: docs.length, limit: 2, totalPages: 1, page: 1, pagingCounter: 1,
     hasNextPage: false, nextPage: null, hasPrevPage: false, prevPage: null, ...mutation.pagination})
   const raw = value => ({status: 200, body: JSON.stringify(value), headers: {}, setCookies: []})
-  const transport = async request => {
+  const appTransport = async request => {
     log.requests.push({method: request.method, path: new URL(request.url).pathname})
     const url = new URL(request.url), p = url.pathname
     if (p === '/api/users/login') return raw({token: 'fixture-only', user: {role: 'admin', disabled: false}})
@@ -76,6 +79,50 @@ function fixture(realBrowser, mutation = {}) {
     if (p === '/api/email-sends' && mutation.emailSend) return raw(rows([{id: 1}]))
     return raw(rows([]))
   }
+  const gatePassword = 'offline-gate-only'
+  const csrfToken = 'fixture.csrf.signature', gateToken = 'fixture.access.signature'
+  const gateLog = {transportForms: 0, transportPosts: 0, browserForms: 0, browserPosts: 0, fresh: 0}
+  log.gate = gateLog
+  function gateResponse(url, method, headers, body, browserSide = false) {
+    const kind = browserSide ? 'browser' : 'transport'
+    const gateMutation = browserSide ? {...mutation, ...mutation.browserGate} : mutation
+    if (url.pathname !== gateAuth.LOGIN) return null
+    if (method === 'GET') {
+      gateLog[kind + 'Forms']++
+      const next = url.searchParams.get('next')
+      const response = gateDocument(csrfToken, next)
+      if (gateMutation.gateFormExternal) return new Response('<form action="https://outside.example.invalid"></form>', {status: 401, headers: response.headers})
+      if (gateMutation.gateFormCookie) response.headers.append('Set-Cookie', 'unrelated=secret; Path=/; Secure')
+      return response
+    }
+    gateLog[kind + 'Posts']++
+    const data = new URLSearchParams(body)
+    assert.equal(headers.get('origin'), ORIGIN)
+    assert.equal(headers.get('content-type'), 'application/x-www-form-urlencoded')
+    assert.ok(headers.get('cookie')?.includes(gateAuth.CSRF + '=' + csrfToken))
+    if (data.get('password') !== gatePassword || data.get('csrf') !== csrfToken) return gateDocument(csrfToken, data.get('next'), 401, true)
+    const location = gateMutation.gateRedirect || data.get('next')
+    const response = new Response(null, {status: 303, headers: {location}})
+    response.headers.append('Set-Cookie', gateCookie(gateAuth.SESSION, gateToken, 43200))
+    response.headers.append('Set-Cookie', gateCookie(gateAuth.CSRF, '', 0))
+    if (gateMutation.gateLoginCookie) response.headers.append('Set-Cookie', '__Host-tds-google-session=unrelated; Path=/; Secure; HttpOnly')
+    return response
+  }
+  const fetchImpl = async (target, opts) => {
+    const url = new URL(target), headers = new Headers(opts.headers)
+    if (mutation.fetchFailure) throw Error('offline-gate-only fixture.csrf.signature fixture.access.signature private-error')
+    if (mutation.gated) {
+      const response = gateResponse(url, opts.method, headers, opts.body)
+      if (response) return response
+      if (!headers.get('cookie')?.includes(gateAuth.SESSION + '=' + gateToken)) return new Response(null, {status: 401})
+    }
+    url.pathname = url.pathname.replace(/^\/admin\/api\//, '/api/')
+    const response = await appTransport({url: url.href, ...opts, headers})
+    return new Response(response.body, {status: response.status, headers: response.headers})
+  }
+  const transport = mutation.gated ? require('../../ops/qa/enrollment-e2e.cjs').createReadTransport(fetchImpl, {
+    STAGING_GATE_ENABLED: '1', STAGING_GATE_PASSWORD: mutation.password === undefined ? gatePassword : mutation.password,
+  }) : appTransport
   const html = content => `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><script>
     const mode = document.cookie.includes('tdspace-theme=dark') ? 'dark' : 'light';
     document.documentElement.setAttribute('data-'+mode,'');
@@ -83,6 +130,18 @@ function fixture(realBrowser, mutation = {}) {
   const serve = async route => {
     const request = route.request(), url = new URL(request.url()), p = url.pathname
     log.requests.push({method: request.method(), path: p})
+    if (mutation.gated) {
+      const headers = new Headers(request.allHeaders ? await request.allHeaders() : request.headers())
+      const gated = gateResponse(url, request.method(), headers, request.postData(), true)
+      if (gated) {
+        fulfilledGateCookies = gated.headers.getSetCookie().map(value => ({name: 'Set-Cookie', value}))
+        return route.fulfill({status: gated.status, headers: {
+        ...Object.fromEntries([...gated.headers].filter(([name]) => name !== 'set-cookie')),
+        'set-cookie': gated.headers.getSetCookie().join('\n'),
+      }, body: await gated.text()})
+      }
+      if (!headers.get('cookie')?.includes(gateAuth.SESSION + '=' + gateToken)) return route.fulfill({status: 401, body: ''})
+    }
     const redirect = (location, status = 303, extra = {}) => route.fulfill({status, headers: {location, ...extra}, body: ''})
     if (p === LEGACY) return redirect(ORIGIN + ENTRY, mutation.redirectStatus || 308)
     if (p === ENTRY) return route.fulfill({contentType: 'text/html', body: html(`<h1>Fixture enrollment</h1>${mutation.targets ? `<script>
@@ -131,6 +190,7 @@ function fixture(realBrowser, mutation = {}) {
   }
   const browser = {async newContext(options) {
     const context = await realBrowser.newContext(options)
+    if (mutation.gated) {assert.equal((await context.cookies()).length, 0); gateLog.fresh++}
     const sockets = context.routeWebSocket.bind(context)
     context.routeWebSocket = (pattern, handler) => sockets(pattern, socket => handler({close: () => {log.closedSockets++; return socket.close()}}))
     const contextRoute = context.route.bind(context)
@@ -151,7 +211,17 @@ function fixture(realBrowser, mutation = {}) {
       const cdp = await originalCDP(page), paused = new Map()
       return {
         on(name, handler) {
-          cdp.on(name, event => {paused.set(event.requestId, event); handler(event)})
+          cdp.on(name, event => {
+            // Playwright's fulfill installs Set-Cookie separately and removes it
+            // from CDP response headers. Restore the exact intercepted fixture
+            // headers so the production per-hop response guard sees the wire contract.
+            if (name === 'Fetch.requestPaused' && event.responseStatusCode !== undefined
+              && new URL(event.request.url).pathname === gateAuth.LOGIN
+              && !(event.responseHeaders || []).some(h => h.name.toLowerCase() === 'set-cookie')) {
+              event.responseHeaders = [...(event.responseHeaders || []), ...fulfilledGateCookies]
+            }
+            paused.set(event.requestId, event); handler(event)
+          })
         },
         async send(method, params) {
           if (method === 'Fetch.failRequest') log.deniedCDP.push(paused.get(params.requestId)?.request.url)
@@ -180,6 +250,6 @@ function fixture(realBrowser, mutation = {}) {
     }
     return context
   }}
-  return {browser, transport, log, get repeats() {return repeats}}
+  return {browser, transport, fetchImpl, log, get repeats() {return repeats}}
 }
 module.exports = {fixture}

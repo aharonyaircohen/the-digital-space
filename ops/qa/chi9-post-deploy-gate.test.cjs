@@ -349,7 +349,7 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentRes
     }
     // The pinned audit is not invoked by this capture double. Keep its file
     // prerequisite job-local so non-root tests need no VPS directory access.
-    if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
+    if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), resolveAxeSource: () => f.inputs.pointerPath }
     // Offline double for the bounded HTTP registration lifecycle: no network.
     if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E() {if (enrollmentResult === 'throw') throw Error('fixture-only'); return enrollmentResult}}
     if (name === './google-registration-http.cjs') return {

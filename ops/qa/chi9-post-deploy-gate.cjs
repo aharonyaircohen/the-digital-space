@@ -10,7 +10,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 
 const baseline = require('./visual-baseline.cjs')
-const { audit, AXE_VERSION, AXE_SOURCE } = require('./chi9-admin-accessibility.cjs')
+const { audit, AXE_VERSION, resolveAxeSource } = require('./chi9-admin-accessibility.cjs')
 const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
 const httpRegistration = require('./google-registration-http.cjs')
@@ -792,7 +792,7 @@ async function runGate(opts) {
   report.checks.push(resultRecord(true, 'credentials', 'present'))
 
   // 5) axe source must exist.
-  if (!fs.existsSync(AXE_SOURCE)) {
+  try { resolveAxeSource() } catch {
     report.checks.push(resultRecord(false, 'axe-source', 'missing'))
     return fail(EXIT_EXECUTION, 'axe-source-missing')
   }

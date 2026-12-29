@@ -14,7 +14,7 @@ review. No live execution is part of the task98 implementation evidence.
 
 After merge/deploy, use the existing CHI9 post-deploy entrypoint with the normal
 baseline pointer, full staging commit SHA, output directory and credentials.
-Deploy the reviewed QA module, gate and registration helper together. CHI9
+Deploy the reviewed QA module, gate, `staging-gate-auth.cjs` and registration helpers together. CHI9
 creates a separate `enrollment/` screenshot directory and fails with a nonzero
 regression result if prerequisites, the journey or its evidence fail. There is
 no skip flag. Importing the module does not run anything.
@@ -34,15 +34,37 @@ The operator must supply an already verified deployment configuration snapshot:
   no identity, course, lesson, run ID or replay override from callers.
 
 Do not change remote environment values to make the proof pass. If any marker,
-course release, outer preview access or mail condition is unavailable, stop:
-this module has no preview bypass and deliberately fails on a gate/login page.
+course release, outer preview access or mail condition is unavailable, stop.
+For the normal outer Staging gate, supply `STAGING_GATE_PASSWORD` in the injected
+runner environment, in memory only. `STAGING_GATE_ENABLED=1` requires a nonempty
+password; an absent password on a gated deployment fails closed. Never place the
+password in arguments, output, screenshots, saved state or source files.
+
+Admin reads authenticate a separate in-memory gate cookie jar with one exact
+GET `/_staging-gate/login?next=%2Fadmin%2Fapi%2Fusers%2Flogin` and one bounded
+form POST. The client checks the released inert form, CSRF cookie/token, exact
+303 relative return path and only the two expected gate Set-Cookie operations.
+It never follows transport redirects, retries a failed gate password, or uses
+Payload login cookies; admin JWTs remain independent of gate cookies.
+
+The learner context is asserted empty before any gate authentication. With the
+existing popup/frame/worker/WebSocket and per-hop CDP guards already installed,
+it reads the exact gate form for the legacy course path and submits one exact
+form/CSRF/next/password payload. CDP validates the POST response and gate cookies
+before permitting its redirect. Gate requests have temporary single-use authority,
+not a route allowlist. Unexpected redirects, extra cookies (including learner
+session cookies), mismatched forms and failed passwords stop the journey. After
+login, only the gate cookie may exist and browser storage must still be empty;
+no learner or admin session is imported. Raw Playwright/transport errors are
+mapped to fixed failure categories.
 It does not load browser storage state or reuse an existing learner session.
 Production origins and production mock markers are refusal cases only.
 
 ## Journey and evidence
 
-1. Collision-check the exact run-derived KOD134 `example.invalid` email with a
-   minimal admin read. Start with an empty browser context.
+1. Authenticate outer-gate admin reads when configured. Collision-check the exact run-derived KOD134 `example.invalid` email with a
+   minimal admin read. Start with an empty browser context, then authenticate its
+   outer gate separately and verify it still has no learner session.
 2. Assert the original legacy GET response is 308 and lands on the exact enroll
    route. Capture the anonymous enrollment page.
 3. Submit the real auth attempt, intercept Google authorization and abort it.
@@ -114,6 +136,10 @@ a real router-like RSC hydration fetch before updating history; it is not a
 render of Next or the full React component. Popup initial GETs to both an external
 host and a forbidden same-origin admin path, subframes and workers exercise the
 context guard before transport.
+Gated transport and browser fixtures cover missing/wrong passwords, changed
+forms, external/unexpected redirects, unrelated cookies, fresh contexts and
+secret-free result/error categories. Axe resolution tests cover missing and
+non-exact versions without requiring axe at import time.
 Both happy paths call the production shared lifecycle; negative mutations drive
 that same lifecycle, and gate aggregation rejects exceptions/malformed evidence.
 Production mock refusal tests call the unchanged auth seam and prove synthetic
