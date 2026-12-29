@@ -34,7 +34,9 @@ test('all required safety markers refuse before browser or transport effects', a
     const result = await enrollment.runEnrollmentE2E({...options, env: {...env, ...change}, browser, transport, outDir: '/fixture'})
     assert.equal(result.ok, false, JSON.stringify(change))
   }
-  for (const origin of ['https://gameofcreation.tech', enrollment.ORIGIN + '/path', 'http://127.0.0.1', 'https://fake@course-hub-private-preview.onrender.com', enrollment.ORIGIN + '?x=1']) {
+  const credentialOrigin = new URL(enrollment.ORIGIN)
+  credentialOrigin.username = 'fake'
+  for (const origin of ['https://gameofcreation.tech', enrollment.ORIGIN + '/path', 'http://127.0.0.1', credentialOrigin.href, enrollment.ORIGIN + '?x=1']) {
     assert.equal((await enrollment.runEnrollmentE2E({...options, origin, browser, transport, outDir: '/fixture'})).ok, false)
   }
   assert.equal(calls, 0)
