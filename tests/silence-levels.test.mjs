@@ -51,9 +51,9 @@ test('approved copy renders exactly and in order with same-tab article link', ()
   assert.ok(!html.includes('target='))
 })
 
-test('JourneyBody change is only an optional slot, preserving default source output', () => {
+test('JourneyBody retains the optional silence slot alongside task114 approved registration additions', () => {
   const current=read('body.tsx')
   const original=current.replace(',offering,silenceLevels}',',offering}').replace(' silenceLevels?: ReactNode;','').replace('        {silenceLevels}\n\n','')
-  assert.equal(createHash('sha256').update(original).digest('hex'),'70b1e581d894515707ad2a5a2c54240ec9b80117721eab8e86d7544915fb51e1')
+  assert.equal(createHash('sha256').update(original).digest('hex'),'c18be8424dac3c8f257eb5336f548f8a158ff9848f75e93974f2bc713a52ef41')
   assert.match(current,/<\/section>\s*\{silenceLevels\}\s*<section className="practice"/)
 })

@@ -17,6 +17,7 @@ export const offeringFields: Field[] = [
   {name:'reconciled', label: "Reconciled",type:'checkbox',defaultValue:false,admin:{readOnly:true},access:locked},
  ]},
  {name:'schedule', label: "Schedule",type:'group',validate:(v:unknown)=> scheduleErrors(v as Parameters<typeof scheduleErrors>[0]).join(', ') || true,fields:[
+  {name:'paymentRequiresDates', label: "Require announced dates before payment",type:'checkbox',defaultValue:false,admin:{description:'Blocks checkout until dates are announced and a valid start is configured. Leave off for legacy or self-paced courses.'}},
   {name:'datesAnnounced', label: "Dates announced",type:'checkbox',defaultValue:false}, {name:'startsAt', label: "Starts at",type:'date'}, {name:'endsAt', label: "Ends at",type:'date'},
   {name:'introEveningAt', label: "Introductory evening at",type:'date'}, {name:'introEveningCutoff', label: "Introductory evening cutoff",type:'date'}, {name:'timeZone', label: "Time zone",type:'text',defaultValue:'Asia/Jerusalem'},
  ]},

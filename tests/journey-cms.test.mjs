@@ -10,6 +10,7 @@ import {createElement} from 'react'
 import {journeySeedCopy, validJourneyCopy} from '../site/journey.ts'
 import {forbiddenWords} from '../site/validation.ts'
 import {waitlistCopy} from '../waitlist/copy.ts'
+import {masaCopy} from '../waitlist/masa-copy.ts'
 import * as landingSite from '../landing/site.ts'
 import {SiteJourneys} from '../site/collections.ts'
 
@@ -22,7 +23,7 @@ export function journeyComponent(source, flags, name) {
   const load = path => path.includes('landing/site') ? {...landingSite,
     courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
     isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
-    : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : path.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(path)
+    : path.includes('waitlist/masa-copy') ? {masaCopy} : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : path.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(path)
   new Function('require', 'module', 'exports', output)(load, evaluated, evaluated.exports)
   return evaluated.exports[name]
 }
@@ -100,10 +101,10 @@ test('interest actions use the resolver destination independently of checkout ac
   for (const cta of ['/courses/masa-banishima/waitlist', '/courses/masa-banishima/interest']) {
     const html = renderToStaticMarkup(createElement(Component, {copy:journeySeedCopy, checkoutActive:false, offering:{state:'interest',cta}}))
     assert.equal(html.split(`href="${cta}"`).length - 1, 2)
-    assert.equal(html.split(waitlistCopy.cta).length - 1, 2)
+    assert.equal(html.split(masaCopy.cardCta).length - 1, 2)
     for (const id of ['hero-waitlist-note','details-waitlist-note']) {
       assert.ok(html.includes(`aria-describedby="${id}"`))
-      assert.ok(html.includes(`id="${id}">${waitlistCopy.purpose}</p>`))
+      assert.ok(html.includes(`id="${id}">${masaCopy.note}</p>`))
     }
     for (const text of [journeySeedCopy.detailsClosedBadge,journeySeedCopy.detailsClosedBody,journeySeedCopy.faqClosedAnswer]) assert.ok(!html.includes(text))
     assert.ok(!html.includes('save-spot-with-price'))

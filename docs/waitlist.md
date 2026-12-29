@@ -119,3 +119,52 @@ provider navigation. It blocks other writes and all external requests. It covers
 390/1280 light/dark RTL, both cards, entry, first and last lessons, referral,
 name/email form, forged confirmation, submission and repeat entry. Synthetic
 provider evidence is distinct from live Google verification.
+
+## Task114 Masa free registration
+
+The additive `20261229_180000_masa_free_registration` migration adds nullable
+`price_stages`, `form_hint` and `submit_note` metadata and seeds the approved copy
+only for `masa-banishima`. It sets the existing course policy to waitlist and the
+catalog CTA to its registration route. It does not import, update or constrain
+registrants; down intentionally retains all metadata and evidence. Apply through
+the normal later deployment migration, never by running against live data here.
+
+Configure up to two **Display price stages (ILS)** in the existing course waitlist
+settings. Labels, amounts and optional notes display identically on registration
+and course pages; they do not affect transactional pricing. Save settings using
+the existing revision-checked command. Empty stages are hidden. Optional public
+form hint and submit note are in the same editor. Masa shows required name/email
+and rejects any forged phone field; other existing course profiles keep their
+contact requirements. Successful POST is required for confirmation.
+
+The existing admin-only CSV now explicitly includes `created_at` alongside
+`full_name`, `email_normalized`, `course_title` and retained phone/status/source
+columns. Phone-only waitlist rows keep their stored name and phone and have an
+empty email cell; absent nullable values encode as empty cells without invented
+names/emails. Legacy `course-interest` evidence remains in its existing Admin
+collection/export; this task neither moves nor silently imports that separate
+subsystem into the waitlist. Formula escaping applies to every text cell.
+
+For disposable local proof use the task114 fixture/environment guard and runner
+in `ops/qa`; instructions are in `ops/qa/task114.md`. Never point these at existing
+or live data. The runner writes only to its explicitly owned synthetic fixture.
+
+
+### Configurable payment schedule prerequisite (Task114 F1–F3)
+
+`schedule.paymentRequiresDates` defaults false, preserving legacy/self-paced
+undated commerce. Enabling it requires announced dates plus a valid zoned start
+before payment; all existing schedule/readiness/provider checks still apply.
+The additive `20261229_190000_payment_schedule_rule` migration enables it only for
+Masa as data configuration. Down intentionally retains the fail-closed setting
+and column. New/different courses opt in through the English Schedule Admin field.
+The domain resolver, coupon, conversion and legacy adapters share this prerequisite;
+there are no Masa slug exceptions in domain or catalog behavior. Apply the migration
+before serving this runtime; an absent setting preserves legacy behavior.
+
+A waitlist course with this prerequisite is projected as scheduled free registration:
+its authored catalog copy remains authoritative and its action omits the pending-date
+notice. Other catalog offerings preserve their existing copy and date notice.
+The local runner uses both Masa and chronic-dehydration and runs
+`ops/qa/task114-verify-shots.cjs` for complete matrix, PNG hashes and computed
+confirmation/intro typography equality. Human visual acceptance remains independent.

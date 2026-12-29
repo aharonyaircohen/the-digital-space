@@ -145,11 +145,11 @@ try {
   const {POST:screeningPOST}=await import('../app/(landing)/courses/masa-banishima/screening/submit/route.ts')
   const existingLegacy=(await payload.find({collection:'courses',where:{slug:{equals:'masa-banishima'}},limit:1})).docs[0]
   if (!existingLegacy) {
-    assert.equal(await legacyCheckoutIsActive(), true, 'Missing legacy configuration preserves marketing and form rendering')
+    assert.equal(await legacyCheckoutIsActive(), false, 'Missing legacy course keeps checkout closed')
     assert.equal((await recordConsentAndPaymentUrl({firstName:'Fixture',lastName:'Learner',email:`missing-${stamp}@example.test`,phone:null,scholarshipCode:null,marketingOptIn:false})).ok, false, 'Missing course cannot produce a payment URL')
   }
   // This block checks pre-expansion legacy behavior; ordinary new courses stay intentRequired.
-  const legacy=existingLegacy ?? await legacyOfferingFixture({title:'Fixture',slug:'masa-banishima'})
+  const legacy=existingLegacy ?? await legacyOfferingFixture({title:'Fixture',slug:'masa-banishima',announcedDates:{startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{archivedAt:null}})
   await payload.update({collection:'courses',id:legacy.id,user,data:{registrationPaused:false}})
   assert.equal(await legacyCheckoutIsActive(),true)

@@ -268,6 +268,10 @@ export interface Course {
     reconciled?: boolean | null;
   };
   schedule?: {
+    /**
+     * Blocks checkout until dates are announced and a valid start is configured. Leave off for legacy or self-paced courses.
+     */
+    paymentRequiresDates?: boolean | null;
     datesAnnounced?: boolean | null;
     startsAt?: string | null;
     endsAt?: string | null;
@@ -785,6 +789,20 @@ export interface CourseWaitlistConfiguration {
   course: number | Course;
   headline: string;
   shortDescription: string;
+  /**
+   * Up to two display-only stages: label, amount (ILS), optional note. Configure using Course waitlist settings.
+   */
+  priceStages?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  formHint?: string | null;
+  submitNote?: string | null;
   estimatedPriceLabel?: string | null;
   confirmationMessage: string;
   cohortLabel?: string | null;
@@ -1743,6 +1761,9 @@ export interface CourseWaitlistConfigurationsSelect<T extends boolean = true> {
   course?: T;
   headline?: T;
   shortDescription?: T;
+  priceStages?: T;
+  formHint?: T;
+  submitNote?: T;
   estimatedPriceLabel?: T;
   confirmationMessage?: T;
   cohortLabel?: T;
@@ -2089,6 +2110,7 @@ export interface CoursesSelect<T extends boolean = true> {
   schedule?:
     | T
     | {
+        paymentRequiresDates?: T;
         datesAnnounced?: T;
         startsAt?: T;
         endsAt?: T;

@@ -29,7 +29,7 @@ const identity = (label: string) => ({sub: 'regopen-' + label + '-' + stamp, ema
 try {
   process.env.REGISTRATION_OPEN = 'true'
   // This existing consent/coupon journey represents a pre-expansion legacy course.
-  const historical = await legacyOfferingFixture({title:'Synthetic Google registration',slug:'masa-banishima'})
+  const historical = await legacyOfferingFixture({title:'Synthetic Google registration',slug:'masa-banishima',announcedDates:{startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}})
   const course = await payload.findByID({collection:'courses',id:historical.id})
   await payload.create({collection: 'lessons', data: {
     course: course.id, title: 'Synthetic lesson', position: 1, state: 'published',

@@ -41,3 +41,4 @@
 .course-waitlist__action label:has(input[type=checkbox]) { gap: 6px; }
 .course-waitlist [role=alert],.course-waitlist [role=status] { padding: 12px; background: var(--theme-elevation-100); border-inline-start: 3px solid var(--theme-text); }
 @media (max-width: 600px) { .course-waitlist { padding: 16px; } .course-waitlist__controls > button { inline-size: 100%; } }
+.course-waitlist fieldset { display: grid; gap: 12px; min-inline-size: 0; max-inline-size: 100%; margin: 0; padding: 12px; border: 1px solid var(--theme-elevation-150); border-radius: var(--style-radius-s); }

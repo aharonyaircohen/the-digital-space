@@ -32,3 +32,13 @@ html:has(.waitlist-main) { scroll-behavior: smooth; }
 .waitlist-card--water h1 { font-size: clamp(1.25rem, 5vw, 1.75rem); text-wrap: initial; }
 .waitlist-card--water .waitlist-headline-tail { white-space: nowrap; overflow-wrap: normal; }
 .waitlist-card--water h2 { font-size: 1.125rem; line-height: 1.75; font-weight: 400; }
+
+.waitlist-price-stages { display: grid; gap: var(--s-3, 12px); margin-block: var(--s-4, 16px); }
+.waitlist-price-stages p { margin: 0; padding-block: 12px; border-block-end: 1px solid var(--line); line-height: 1.75; }
+.waitlist-price-stages bdi { font-weight: 700; white-space: nowrap; }
+.waitlist-price-stages small { display: block; }
+.waitlist-submit-note { color: var(--on-night-muted); font-size: var(--fs-small); }
+
+/* Confirmation is body copy in a calm semantic surface, with heading focus retained. */
+.waitlist-confirmation { padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--night); color: var(--on-night); }
+.waitlist-card .waitlist-confirmation h2 { margin: 0; font: inherit; line-height: 1.75; }

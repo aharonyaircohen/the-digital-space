@@ -4,6 +4,13 @@ import {chronicDehydrationOpenEnabled, chronicDehydrationEntry} from '../courses
 import {chronicDehydrationCopy as freeCopy} from './chronic-dehydration-draft-copy.ts'
 import {approvedCatalogDescription} from './catalog-copy.ts'
 
+type CatalogEntry = {
+  title: string; body: string; href: string; image: string
+  imageAlt?: string | null; imageCredit?: string | null
+  formatLabel: string; status: string; statusLabel: string; linkLabel: string
+  showPendingDate?: boolean
+}
+
 // Catalog reads are independent of enrollment and preview privileges. Project
 // public metadata only. Display explicitly publishes catalog copy, never lessons.
 export async function readCatalogEntries(payload: Pick<Payload, 'find'> & Partial<Pick<Payload, 'db'>>, surface: 'home' | 'courses' = 'courses') {
@@ -11,9 +18,11 @@ export async function readCatalogEntries(payload: Pick<Payload, 'find'> & Partia
     where: {and: [{'catalog.display': {in: ['open', 'comingSoon']}}, {archivedAt: {exists: false}}]},
     select: {catalog: true,slug:true,commerce:true,landing:true,schedule:true,registrationPaused:true,interestFormOpen:true,archivedAt:true}, sort: 'id'})
   const policies = payload.db ? (await payload.db.pool.query('SELECT course_id,mode FROM course_registration_policies')).rows : []
-  return result.docs.flatMap(course => {
+  return result.docs.flatMap<CatalogEntry>(course => {
     const policy=policies.find(p=>p.course_id===course.id)
     const resolvedCourse={...course,...(policy?{waitlistPolicy:{mode:policy.mode}}:{})}
+    // A configured scheduled waitlist accepts free registration before payment dates.
+    const freeRegistration = policy?.mode === 'waitlist' && course.schedule?.paymentRequiresDates === true
     const c = course.catalog
     if (course.slug === 'site-catalog-water' && chronicDehydrationOpenEnabled() && c?.image) return [{
       title: freeCopy['card.title'], body: freeCopy['card.description'], href: chronicDehydrationEntry,
@@ -24,9 +33,9 @@ export async function readCatalogEntries(payload: Pick<Payload, 'find'> & Partia
     const offering=(policy || course.commerce?.reconciled)?resolveCourseOffering(resolvedCourse as OfferingCourse,new Date(),{forceClosed:process.env.OFFERING_CHECKOUT_CLOSED==='true'}):null
     return c?.title && c.description && c.href && c.image && c.formatLabel && c.statusLabel && c.buttonLabel
       && c.display && ['open', 'comingSoon'].includes(c.display) ? [{
-      title: c.title, body: approvedCatalogDescription(c.href, surface) ?? c.description, href: offering?.cta||(policy?'/courses/'+encodeURIComponent(course.slug||''):c.href), image: c.image, imageAlt: c.imageAlt,
+      title: c.title, body: freeRegistration ? c.description : approvedCatalogDescription(c.href, surface) ?? c.description, href: offering?.cta||(policy?'/courses/'+encodeURIComponent(course.slug||''):c.href), image: c.image, imageAlt: c.imageAlt,
       imageCredit: c.imageCredit, formatLabel: c.formatLabel, status: offering?(offering.state==='open'?'open':'upcoming'):c.display === 'open' ? 'open' : 'upcoming',
-      statusLabel: c.statusLabel, linkLabel: c.buttonLabel,
+      statusLabel: c.statusLabel, linkLabel: c.buttonLabel, showPendingDate: !freeRegistration,
     }] : []
   })
 }
