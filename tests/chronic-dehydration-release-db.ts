@@ -16,7 +16,7 @@ try {
   await pool.query(readFileSync(new URL('../deployment/chronic-dehydration-76-backup.sql',import.meta.url),'utf8'))
   assert.equal((await pool.query('SELECT count(*)::int n FROM courses')).rows[0].n,0,'fresh disposable database required')
   await pool.query("SELECT setval(pg_get_serial_sequence('courses','id'),100); SELECT setval(pg_get_serial_sequence('lessons','id'),100)")
-  const {rows:[course]} = await pool.query("INSERT INTO courses(title,slug,format,state) VALUES($1,'chronic-dehydration-1','video','published') RETURNING *",['קורס 1: התייבשות כרונית'])
+  const {rows:[course]} = await pool.query("INSERT INTO courses(title,slug,format,state) VALUES($1,'chronic-dehydration','video','published') RETURNING *",['קורס 1: התייבשות כרונית'])
   await pool.query("INSERT INTO courses(title,slug,format,state) VALUES('Owned unrelated','unrelated','document','draft')")
   const fixtures = JSON.parse(readFileSync(new URL('./fixtures/chronic-dehydration-76.json',import.meta.url),'utf8'))
   const positions = [5,10,20,30,40,50,60,70,80,100]

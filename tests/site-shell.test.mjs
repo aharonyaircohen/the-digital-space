@@ -22,7 +22,11 @@ test('both public root layouts own the shell, with no second shell in page frame
   assert.match(source('app/global-not-found.tsx'), /<SiteChrome signedIn=\{signedIn\} links=\{primaryMenuLinks\}/)
   for (const layout of ['app/(learner)/layout.tsx', 'app/(landing)/layout.tsx']) assert.match(source(layout), /<SiteShell>\{children\}<\/SiteShell>/)
   for (const frame of ['site/renderer.tsx', 'site/article-pages.tsx', 'app/(learner)/_components/portal-frame.tsx', 'app/(learner)/learn/error.tsx']) assert.doesNotMatch(source(frame), /<SiteHeader|<SiteFooter|<SiteNav|<BrandFooter/)
-  for (const gate of ['ops/qa/chi9-post-deploy-gate.sh', 'ops/qa/post-deploy-qa']) assert.match(source(gate), /timeout 600 node "\$(?:SCRIPT_DIR|QA_ROOT)\/site-shell.cjs"/)
+  assert.match(source('ops/qa/post-deploy-qa'), /timeout 600 node "\$(?:SCRIPT_DIR|QA_ROOT)\/site-shell.cjs"/)
+  assert.match(source('ops/qa/chi9-post-deploy-gate.sh'), /--site-shell true/)
+  assert.match(source('ops/qa/chi9-post-deploy-gate.cjs'), /runShardedSiteShell\(outDir, 8, \{baseUrl, runnerSession,/)
+  assert.match(source('ops/qa/chi9-post-deploy-gate.cjs'), /publicOnly: true/)
+  assert.match(source('ops/qa/site-shell.cjs'), /publicOnly \? \[false\] : \[false, true\]/)
 })
 
 test('shards assign each source identity once and aggregation refuses missing coverage', () => {

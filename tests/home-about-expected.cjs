@@ -26,7 +26,7 @@ module.exports = function approvedCopy(root = path.resolve(__dirname, '..')) {
   const digital = require('./fixtures/home-digital-space-approved.json')
   return {...prior,
     hero: {...prior.hero, title: digital.T, body: digital.L},
-    explore: {...prior.explore, entries: prior.explore.entries.map((entry, index) => ({...entry, body: latest.home.domains[index]}))},
+    explore: {...prior.explore, entries: prior.explore.entries.map((entry, index) => ({...entry, body: latest.home.domains[index], linkLabel: index === 1 ? 'לסדרה על התייבשות כרונית' : entry.linkLabel}))},
     values: {title: digital.H4, sentences: [digital.S2, digital.S3, digital.S5]},
     catalog: {...prior.catalog, title: digital.H2, body: latest.home.catalog, descriptions: latest.home.courses},
     about: {...prior.about, subtitle: latest.about.paragraphs[0], paragraphs: latest.about.paragraphs.slice(0, 1), intro: latest.about.paragraphs[1],

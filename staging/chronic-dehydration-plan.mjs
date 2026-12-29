@@ -2,7 +2,7 @@ import {richLessonBody, richBodyText, cleanSourceText} from './chronic-dehydrati
 import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
-export const SOURCE_SHA256 = '9816b9020ed3cb02b8266041816b26354ab7c785813c430a03eb8f1c79fdb108'
+export const SOURCE_SHA256 = 'b1b33c275888ad9ac0fc599b12aa9122ce420f2c5745e572c8c774b0597aeece'
 export const ORIGIN = 'https://course-hub-private-preview.onrender.com'
 export const SERVICE = 'srv-dc3hk5gu01pc73emb7n0'
 export const sha256 = value => createHash('sha256').update(value).digest('hex')
@@ -41,7 +41,7 @@ export function makePlan(source) {
   if (start < 0 || end <= start) throw new Error('SOURCE_BOUNDARIES')
   const lessonText = text.slice(start, end)
   const plan = {
-    course: {title: 'קורס 1: התייבשות כרונית', slug: 'chronic-dehydration-1',
+    course: {title: 'קורס 1: התייבשות כרונית', slug: 'chronic-dehydration',
       description: '[ממתין לתבנית מעו"ד]', format: 'document', state: 'draft', interestFormOpen: false},
     lesson: {title: 'מהי התייבשות כרונית', state: 'draft', position: 10, body: richLessonBody(lessonText)},
     lessonText, lessonSha256: sha256(lessonText), sourceSha256: SOURCE_SHA256,
@@ -53,6 +53,7 @@ export function makePlan(source) {
 export function verifyCourse(course, plan) {
   requireSafeId(course?.id)
   for (const [key, value] of Object.entries(plan.course)) {
+    if (key === 'slug' && ['chronic-dehydration', 'chronic-dehydration-1'].includes(course[key])) continue
     if (course[key] !== value) throw new Error('COURSE_MISMATCH')
   }
 }
@@ -72,7 +73,7 @@ function listDocs(result) {
 }
 
 export async function importSample(api, plan, {verifyOnly = false} = {}) {
-  const matches = await api.get('courses?where[slug][equals]=chronic-dehydration-1&depth=0&limit=2')
+  const matches = await api.get('courses?where[slug][in]=chronic-dehydration,chronic-dehydration-1&depth=0&limit=2')
   if (matches.totalDocs > 1 || matches.hasNextPage) throw new Error('COURSE_COLLISION')
   let course = listDocs(matches)[0]
   let lessons = []

@@ -1,3 +1,4 @@
+import './register-tsx.cjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -9,7 +10,7 @@ import {chronicDehydrationCopy as copy} from '../site/chronic-dehydration-draft-
 import {prepareLessonResources} from '../app/(learner)/_components/lesson-resources.ts'
 import {parseCourseSubmission, validateCourseSubmission, waterWaitlistProfile, waitlistCourseAllowed} from '../waitlist/course-profile.ts'
 import {publicCourse, submit} from '../waitlist/postgres.ts'
-const slug = 'chronic-dehydration-1', water = 'mayim-marvim'
+const slug = 'chronic-dehydration', water = 'mayim-marvim'
 function staging(t) {
   const saved = {...process.env}
   t.after(() => {for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved)})
@@ -66,7 +67,7 @@ function formHTML(profile) {
   const src = readFileSync(new URL('../app/(landing)/courses/[slug]/waitlist/waitlist-form.tsx', import.meta.url), 'utf8')
   const js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
   const mod = {exports: {}}
-  new Function('require', 'module', 'exports', js)(name => name.endsWith('/waitlist/copy') ? require('../waitlist/copy.ts') : require(name), mod, mod.exports)
+  new Function('require', 'module', 'exports', js)(name => name.endsWith('/waitlist/copy') ? require('../waitlist/copy.ts') : name.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(name), mod, mod.exports)
   return renderToStaticMarkup(require('react').createElement(mod.exports.WaitlistForm, {slug: water, confirmation: copy['waitlist.confirmation'], profile}))
 }
 test('rendered scoped form has two visible personal inputs, required email and price adjacent to submit; other forms unchanged', t => {

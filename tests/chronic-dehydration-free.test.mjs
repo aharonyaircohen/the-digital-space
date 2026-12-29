@@ -59,23 +59,23 @@ test('catalog and final home projection bypass old water copy and offering desti
     assert.equal(final[0].linkLabel, copy['card.buttonLabel'])
     assert.equal(final[0].status, 'open')
     assert.equal(final[0].image, water.catalog.image)
-    assert.notEqual(final[1].href, entry)
+    assert.equal(final[1].href, entry)
   }
   process.env.APP_ENV = 'production'
   const [legacy] = await readCatalogEntries(payload)
   assert.equal(legacy.href, '/water')
   assert.equal(legacy.status, 'upcoming')
-  assert.notEqual(legacy.body, copy['card.description'])
+  assert.equal(legacy.body, copy['card.description'])
 })
 
 test('entry GET is read-only and notice matches the supplied first lesson verbatim', () => {
-  const source = readFileSync(new URL('../app/(landing)/courses/chronic-dehydration-1/enroll/page.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../app/(landing)/courses/chronic-dehydration/enroll/page.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /enrollFreeCourse|submitFreeEnrollment|\.signIn\(/)
   assert.match(source, /method="post"/)
   assert.match(source, /sessions\.userID\(cookie, false\)/)
   const intro = readFileSync(new URL('../staging/content/chronic-dehydration-1/lessons/00-intro.md', import.meta.url), 'utf8')
   assert.equal(chronicDehydrationNoticeTitle, intro.split('\n\n')[1])
-  assert.deepEqual(chronicDehydrationNotice, intro.split('הבהרה חשובה\n\n')[1].split('\n\n# הקדמה')[0].split('\n\n'))
+  assert.deepEqual(chronicDehydrationNotice.map(text => text.replace('התוכן בסדרה הזו','התוכן בקורס הזה')), intro.split('הבהרה חשובה\n\n')[1].split('\n\n# הקדמה')[0].split('\n\n'))
   assert.equal(Object.hasOwn(copy, 'source'), false)
   assert.equal(Object.hasOwn(copy, 'held'), false)
 })

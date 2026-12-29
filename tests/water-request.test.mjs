@@ -5,7 +5,14 @@ import {waterRequestLabel, courseOpeningRequest, courseOpeningSource} from '../s
 import {submitSiteInterest} from '../site/interest.ts'
 
 function fixture() {
+  // Legacy CMS water-updates section: /water no longer renders a notify form,
+  // but previously stored signup rows and the POST route remain supported.
   const page=structuredClone(waterSeed)
+  page.sections[0].primaryLabel='לעדכון כשהקורס ייפתח'
+  page.sections[0].primaryHref='#water-updates'
+  page.sections.push({type:'cta',anchor:'water-updates',title:'עדכון כשהקורס נפתח',
+    signup:{enabled:true,topic:'water',nameLabel:'שם',emailLabel:'מייל',
+      consentLabel:'אשמח לקבל עדכונים',submitLabel:'שליחה',successMessage:'נשמר',errorMessage:'שגיאה'}})
   page.sections.forEach((s,i)=>{s.id='water-'+i})
   const signup=page.sections.find(s=>s.signup?.enabled)
   const existing=[{source:'site_updates',slug:'site-water',marketingOptIn:true}]

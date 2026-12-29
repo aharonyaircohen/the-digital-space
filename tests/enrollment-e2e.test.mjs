@@ -1,3 +1,7 @@
+import '../ops/qa/enrollment-readiness.browser.test.cjs'
+import '../ops/qa/enrollment-diagnostics.test.cjs'
+import '../ops/qa/runner-session.test.cjs'
+import '../ops/qa/chi9-post-deploy-gate.test.cjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -17,6 +21,7 @@ const env = {
   QA_VERIFIED_STAGING_DB_HOST: 'staging.invalid', QA_PRODUCTION_DB_HOST: 'production.invalid',
   TEST_USER_EMAIL: 'fixture-admin@example.invalid', TEST_USER_PASSWORD: 'fixture-only', BASE_URL: enrollment.ORIGIN,
 }
+const gatedEnv = {...env, STAGING_GATE_ENABLED: '1', STAGING_GATE_PASSWORD: 'offline-gate-only'}
 const options = {env, origin: enrollment.ORIGIN, target: 'staging'}
 
 test('all required safety markers refuse before browser or transport effects', async () => {
@@ -29,7 +34,7 @@ test('all required safety markers refuse before browser or transport effects', a
     {EMAIL_TRANSPORT: undefined}, {EMAIL_SENDING_ENABLED: undefined}, {EMAIL_SENDING_ENABLED: 'true'},
     {EMAIL_CAPTURE_DIR: 'relative'}, {EMAIL_PROVIDER: 'brevo'}, {BREVO_API_KEY: 'fixture-only'},
     {SERVER_URL: 'https://gameofcreation.tech'}, {NEXT_PUBLIC_SERVER_URL: 'https://lookalike.invalid'},
-    {QA_PRODUCTION_DB_HOST: 'staging.invalid'}, {TEST_USER_PASSWORD: undefined},
+    {QA_PRODUCTION_DB_HOST: 'staging.invalid'}, {TEST_USER_PASSWORD: undefined}, {STAGING_GATE_ENABLED: '1'}, {STAGING_GATE_PASSWORD: ''},
   ]) {
     const result = await enrollment.runEnrollmentE2E({...options, env: {...env, ...change}, browser, transport, outDir: '/fixture'})
     assert.equal(result.ok, false, JSON.stringify(change))
@@ -45,7 +50,7 @@ test('all required safety markers refuse before browser or transport effects', a
 test('bounded browser policy permits only the owned auth, course and progress contracts', () => {
   const policy = {runID: 'a'.repeat(32), state: 'S'.repeat(43), attempts: 0, enrollments: 0, progress: 0, owned: false, lessons: ['/learn/4/10']}
   const request = (p, method = 'GET', body = '') => ({url: () => enrollment.ORIGIN + p, method: () => method, postData: () => body})
-  for (const p of ['/admin/api/users', '/api/email', '/learn/1', '/learn/2', '/learn/3', '/learn/17530', '/learn/17532', '/auth/test-login', '/api/payments', '/courses/masa-banishima/consent/submit']) {
+  for (const p of ['/_staging-gate/login', '/_staging-gate/login?next=%2Flearn%2F4', '/admin/api/users', '/api/email', '/learn/1', '/learn/2', '/learn/3', '/learn/17530', '/learn/17532', '/auth/test-login', '/api/payments', '/courses/masa-banishima/consent/submit']) {
     assert.equal(enrollment.allowed(request(p), policy), false)
     assert.equal(enrollment.allowed(request(p, 'POST'), policy), false)
   }
@@ -75,6 +80,8 @@ test('hydration locks one course4 canonical ID and never grants progress authori
   const request = (p, method = 'GET', body = '') => ({url: () => enrollment.ORIGIN + p, method: () => method, postData: () => body})
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), false)
   policy.hydrating = true // only the independently bound callback enables this phase
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), false)
+  assert.equal(enrollment.allowed(request('/api/progress-action', 'POST', JSON.stringify({courseId: 4, lessonId: 10, action: 'view'})), policy), false)
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), true)
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10'), policy), true)
   for (const p of ['/learn/4?lesson=11', '/learn/4/10', '/learn/2?lesson=10', '/learn/4?lesson=10&other=1', '/learn/4?lesson=10&_rsc=a&_rsc=b']) {
@@ -101,6 +108,73 @@ test('read transport uses the actual Payload prefix and manual redirect boundary
   await assert.rejects(transport({url: enrollment.ORIGIN + '/api/payments', method: 'POST'}))
   await assert.rejects(transport({url: 'https://example.invalid/api/users/login', method: 'POST'}))
   assert.equal(called, 1)
+})
+
+test('gated read transport authenticates once, keeps JWT separate and refuses bad contracts without secrets', async () => {
+  const request = {url: enrollment.ORIGIN + '/api/users/login', method: 'POST', body: '{}'}
+  const fake = fixture(null, {gated: true})
+  const login = await fake.transport(request)
+  assert.equal(login.status, 200)
+  await fake.transport(request)
+  assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 0, browserPosts: 0, fresh: 0})
+  for (const mutation of [
+    {password: ''}, {password: 'wrong-private-password'}, {gateRedirect: '/learn/4'},
+    {gateRedirect: 'https://outside.example.invalid/'}, {gateRedirect: enrollment.ORIGIN + '/admin/api/users/login'},
+    {gateFormExternal: true}, {gateFormCookie: true}, {gateLoginCookie: true}, {fetchFailure: true},
+  ]) {
+    const fake = fixture(null, {gated: true, ...mutation})
+    await assert.rejects(fake.transport(request), error => {
+      assert.equal(error.message, 'staging-gate-refused')
+      assert.equal(/offline-gate-only|signature|wrong-private-password|private-error/.test(String(error)), false)
+      return true
+    })
+    assert.equal(fake.log.requests.length, 0)
+    assert.ok(fake.log.gate.transportPosts <= 1)
+    // Failed authentication is never retried, even when called again.
+    const before = fake.log.gate.transportPosts
+    await assert.rejects(fake.transport(request))
+    assert.equal(fake.log.gate.transportPosts, before)
+  }
+})
+
+test('default read transport honors injected env and never shares an admin session with the browser', async () => {
+  const fake = fixture(null, {gated: true})
+  const savedFetch = globalThis.fetch
+  let contexts = 0
+  try {
+    globalThis.fetch = fake.fetchImpl
+    const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv, outDir: '/fixture', browser: {
+      newContext(options) {
+        contexts++
+        assert.equal(options.storageState, undefined)
+        assert.equal(options.extraHTTPHeaders, undefined)
+        throw Error('offline-gate-only private-error')
+      },
+    }})
+    assert.deepEqual(result, {ok: false, step: 'setup', reason: 'enrollment-browser-failed'})
+    assert.equal(contexts, 1)
+    assert.equal(fake.log.gate.transportPosts, 1)
+  } finally {globalThis.fetch = savedFetch}
+})
+
+test('axe source resolves from the QA module and enforces exact version lazily', () => {
+  const vm = require('node:vm')
+  const source = fs.readFileSync(new URL('../ops/qa/chi9-admin-accessibility.cjs', import.meta.url), 'utf8')
+  for (const version of [null, '4.14.0', '4.14.2', '4.14.1']) {
+    let resolutions = 0
+    const localRequire = name => name === 'axe-core/package.json' ? {version} : require(name.startsWith('./') ? '../ops/qa/' + name.slice(2) : name)
+    localRequire.resolve = name => {
+      resolutions++
+      assert.equal(name, 'axe-core/axe.min.js')
+      if (version === null) throw Error('missing')
+      return '/fixture/qa/node_modules/axe-core/axe.min.js'
+    }
+    const auditModule = {exports: {}}
+    vm.runInNewContext('(function(require,module,__filename){' + source + '\n})(require,module,__filename)', {require: localRequire, module: auditModule, __filename: '/fixture/qa/chi9-admin-accessibility.cjs', process, console})
+    assert.equal(resolutions, 0, 'unrelated imports need no axe installation')
+    if (version === '4.14.1') assert.equal(auditModule.exports.resolveAxeSource(), '/fixture/qa/node_modules/axe-core/axe.min.js')
+    else assert.throws(() => auditModule.exports.resolveAxeSource(), version === null ? /axe-core-missing.*4\.14\.1/ : /axe-core-version-mismatch/)
+  }
 })
 
 test('mandatory gate fails missing, thrown, false and malformed proof with nonzero aggregation', async () => {
@@ -150,12 +224,67 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
   const output = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 't98-offline-'))
   let firstIdentity
   try {
+    await t.test('outer gate authenticates isolated admin transport and a fresh learner context', async () => {
+      const fake = fixture(browser, {gated: true, video: true, targets: true, prefetchFirst: true})
+      const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'gated')})
+      assert.deepEqual(result, {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}})
+      assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 1, browserPosts: 1, fresh: 1})
+      assert.equal(fake.log.identities.length, 2)
+      assert.deepEqual(fake.log.escapedTargets, [])
+      assert.equal(JSON.stringify(result).includes(gatedEnv.STAGING_GATE_PASSWORD), false)
+    })
+    for (const [name, cookie] of Object.entries({learner: '__Host-tds-google-session', payload: 'payload-token'})) {
+      await t.test('browser outer gate refuses existing ' + name + ' session before gate requests', async () => {
+        const fake = fixture(browser, {gated: true})
+        const outDir = path.join(output, 'dirty-' + name)
+        const dirtyBrowser = {async newContext(options) {
+          // Seed after fixture setup so only the runner can reject this session.
+          const context = await fake.browser.newContext(options)
+          assert.equal(fake.log.gate.fresh, 1)
+          await context.addCookies([{name: cookie, value: 'existing-fixture-session', url: enrollment.ORIGIN, secure: true, httpOnly: true}])
+          assert.equal((await context.cookies()).some(item => item.name === cookie), true)
+          return context
+        }}
+        const result = await enrollment.runEnrollmentE2E({...options, env: gatedEnv,
+          browser: dirtyBrowser, transport: fake.transport, outDir})
+        assert.deepEqual(result, {ok: false, step: 'setup', reason: 'session-not-fresh'})
+        assert.deepEqual(fake.log.gate, {transportForms: 1, transportPosts: 1, browserForms: 0, browserPosts: 0, fresh: 1})
+        assert.deepEqual(fake.log.identities, [])
+        assert.equal(fake.repeats, 0)
+        assert.equal(fake.log.screenshots, 0)
+        assert.equal(fs.existsSync(outDir), false)
+        assert.deepEqual(fake.log.requests, [{method: 'POST', path: '/api/users/login'}, {method: 'GET', path: '/api/users'}])
+      })
+    }
+    for (const [name, mutation] of Object.entries({
+      wrongPassword: {browserPassword: 'wrong-private-password'},
+      externalForm: {browserGate: {gateFormExternal: true}},
+      formCookie: {browserGate: {gateFormCookie: true}},
+      externalRedirect: {browserGate: {gateRedirect: 'https://outside.example.invalid/' }},
+      unrelatedRedirect: {browserGate: {gateRedirect: '/learn/4'}},
+      unrelatedCookie: {browserGate: {gateLoginCookie: true}},
+    })) {
+      await t.test('browser outer gate refuses ' + name + ' with secret-free output', async () => {
+        const fake = fixture(browser, {gated: true, ...mutation})
+        const result = await enrollment.runEnrollmentE2E({...options,
+          env: {...gatedEnv, ...(mutation.browserPassword ? {STAGING_GATE_PASSWORD: mutation.browserPassword} : {})},
+          browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'gate-' + name)})
+        assert.equal(result.ok, false)
+        assert.ok(['staging-gate-refused', 'enrollment-browser-failed', 'browser-timeout'].includes(result.reason))
+        assert.equal(/offline-gate-only|signature|wrong-private-password|outside/.test(JSON.stringify(result)), false)
+        assert.equal(fake.log.identities.length, 0)
+        assert.ok(fake.log.gate.browserPosts <= 1)
+        assert.equal(fake.log.requests.some(r => r.path === '/learn/4'), false)
+        assert.deepEqual(fake.log.escapedTargets, [])
+      })
+    }
     await t.test('happy path captures 16 PNGs and repeats exact one enrollment with a fresh identity', async () => {
-      const fake = fixture(browser, {video: true})
+      const fake = fixture(browser, {video: true, prefetchFirst: true, prefetchValue: '3', hydrationDelay: 800})
       let proof
       const result = await gate.runEnrollmentCheck({env, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'happy'), lifecycle: async opts => {proof = await enrollment.runEnrollmentE2E(opts); return proof}})
       assert.equal(result.ok, true, JSON.stringify(proof))
       assert.ok(fake.log.hydrations >= 1, 'actual initial router-like RSC fetch completed')
+      assert.ok(fake.log.deniedCDP.includes(enrollment.ORIGIN + '/learn/4?lesson=11&_rsc=next'), 'speculative next video denied before active hydration')
       assert.equal(fake.log.errors.filter(x => x === 'login_ok').length, 2, 'real handler callback ran twice')
       assert.equal(fake.repeats, 1)
       assert.equal(fake.log.identities.length, 2)
@@ -199,11 +328,28 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
         const fake = fixture(browser, mutation)
         const result = await enrollment.runEnrollmentE2E({...options, browser: fake.browser, transport: fake.transport, outDir: path.join(output, name)})
         assert.equal(result.ok, false, name)
-        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', persistence: 'enrollment-browser-failed', screenshot: 'enrollment-browser-failed'}
+        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', persistence: 'browser-timeout', screenshot: 'enrollment-browser-failed'}
         assert.equal(result.reason, reason[name], name)
+        const step = {collision: 'setup', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row',
+          duplicate: 'enrollment-row', repeatDuplicate: 'repeat-enrollment', pagination: 'setup',
+          protectedUser: 'identity-binding', wrongMe: 'identity-binding', emailSend: 'side-effect-audit',
+          redirect: 'legacy-redirects', progress: 'first-lesson', persistence: 'first-lesson', screenshot: 'enroll-capture'}
+        assert.equal(result.step, step[name], name)
         assert.equal(gate.recordEnrollmentCheck({checks: []}, result), gate.EXIT_REGRESSION)
         if (name === 'collision' || name === 'pagination') assert.equal(fake.log.identities.length, 0)
       })
     }
   } finally {await browser.close()}
+})
+
+
+test('enrollment gate sanitizes success counts and prerequisite diagnostics without lifecycle effects', async () => {
+  const counts = {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}
+  const success = await gate.runEnrollmentCheck({env, lifecycle: async () => ({ok: true,
+    counts: {...counts, email: 'private@example.invalid'}, token: 'fixture-private'})})
+  assert.deepEqual(success, {ok: true, counts})
+  const refused = await gate.runEnrollmentCheck({env: {...env, EMAIL_SENDING_ENABLED: 'true'},
+    lifecycle: async () => {assert.fail('prerequisite refusal must precede lifecycle')}})
+  assert.deepEqual(refused, {ok: false, reason: 'enrollment-prerequisites-missing',
+    diagnostic: {step: 'prerequisites', reason: 'enrollment-prerequisites-missing'}})
 })

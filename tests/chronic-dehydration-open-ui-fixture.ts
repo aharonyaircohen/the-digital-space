@@ -11,7 +11,7 @@ const payload = await getPayload({config})
 try {
   await payload.db.pool.query("SELECT setval(pg_get_serial_sequence('courses','id'),greatest((SELECT coalesce(max(id),0) FROM courses),100)); SELECT setval(pg_get_serial_sequence('users','id'),greatest((SELECT coalesce(max(id),0) FROM users),100))")
   const plan = loadPlan()
-  let course = (await payload.find({collection: 'courses', where: {slug: {equals: 'chronic-dehydration-1'}}, limit: 1})).docs[0]
+  let course = (await payload.find({collection: 'courses', where: {slug: {equals: 'chronic-dehydration'}}, limit: 1})).docs[0]
   if (!course) {
     course = await payload.create({collection: 'courses', data: {...plan.course, format: 'video'}})
     for (const unit of plan.units) await payload.create({collection: 'lessons', data: {course: course.id, title: unit.title, position: unit.position, body: unit.body as Lesson['body'], youtubeUrl: unit.youtubeUrl, state: 'published'}})

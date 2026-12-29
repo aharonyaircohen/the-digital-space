@@ -340,3 +340,5 @@
   --night:#090c1c; --night-2:#16153a; --night-3:#060713;
   --night-hover:#241a52; --night-edge:rgba(196,163,255,.28); --night-tint:rgba(155,93,229,.12);
 }
+/* Single inline emphasis token: JourneySans is the served Heebo face. */
+.text-emphasis{font-family:var(--font-body);font-weight:600;color:inherit}

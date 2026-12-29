@@ -804,11 +804,20 @@
             "children": [
               {
                 "mode": "normal",
-                "text": "התייבשות תוך־תאית ו«בצורת תאית»",
+                "text": "התייבשות תוך־תאית ו",
                 "type": "text",
                 "style": "",
                 "detail": 0,
                 "format": 0,
+                "version": 1
+              },
+              {
+                "mode": "normal",
+                "text": "בצורת תאית",
+                "type": "text",
+                "style": "",
+                "detail": 0,
+                "format": 1,
                 "version": 1
               }
             ],

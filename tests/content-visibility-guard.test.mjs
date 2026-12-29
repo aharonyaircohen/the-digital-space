@@ -6,7 +6,7 @@ import test from 'node:test'
 const REPO = path.resolve(import.meta.dirname, '..')
 
 const SOURCE_EXT = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.sql'])
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.next-proof', 'media'])
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.next-proof', '.next-proof-t102', '.next-proof-t110', '.next-proof-t110-before', 'media'])
 // Not learner-visibility decisions (tests/assertions, migrations, generated types).
 const SKIP_PATH_PREFIXES = ['tests/', 'migrations/']
 const SKIP_FILES = new Set(['payload-types.ts'])
@@ -137,7 +137,7 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
-  ...['app/(landing)/courses/chronic-dehydration-1/enroll/page.tsx', 'courses/free-enrollment-postgres.ts'].map(file => ({file, kind: 'sql-state-published', lineIncludes: "AND state='published' AND archived_at IS NULL", reason: 'Tasks#76 fixed free-grant eligibility prerequisite; narrower than ordinary enrolled-course visibility, no general learner visibility decision.'})),
+  ...['app/(landing)/courses/chronic-dehydration/enroll/page.tsx', 'courses/free-enrollment-postgres.ts'].map(file => ({file, kind: 'sql-state-published', lineIncludes: "AND state='published' AND archived_at IS NULL", reason: 'Tasks#76 fixed free-grant eligibility prerequisite; narrower than ordinary enrolled-course visibility, no general learner visibility decision.'})),
   {file:'surveys/model.ts',kind:'payload-state-equals-published',lineIncludes:"filterOptions: ({data})",reason:'Assignment picker restricts to immutable published revisions; independent of content publication visibility.'},
   ...["originalDoc?.status ===", "data.publishedAt =", "data.publishedBy =", "collection.slug === 'survey-revisions'"].map(lineIncludes => ({file:'surveys/admin.ts',kind:'js-state-published-compare',lineIncludes,reason:'Immutable revision authoring/publication invariant, not course or lesson visibility.'})),
   {file:'surveys/model.ts',kind:'js-state-published-compare',lineIncludes:"validate: (v: unknown)",reason:'Survey revision status input validator, not learner content visibility.'},

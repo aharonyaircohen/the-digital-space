@@ -1,3 +1,5 @@
+import {HeroImage} from './hero-image'
+import {hasSectionActions, hasRichTextAside} from './section-content.ts'
 import {manualDemoPhoto} from '../content/manual-system-media'
 import {normalizePublicText} from './page-copy'
 import {publicLinkProps} from './link-policy'
@@ -10,6 +12,8 @@ import {loadCatalogEntries, loadLatestArticles, loadSitePage} from './data'
 import {homeArticleEntry} from './home-article-image'
 import {CatalogAction} from './catalog-action'
 import {ArticleTitle} from './article-title'
+import {EmphasisText} from './emphasis.tsx'
+import {plainEmphasisText} from '../shared/emphasis.ts'
 import {uniqueHomeImages} from './home-images'
 import {courseOverviewPath, homeHeroForViewer} from './home'
 import {systemsHeroAction} from './systems'
@@ -21,12 +25,13 @@ import {courseOpeningRequest, waterRequestLabel} from './water-request'
 
 type Section = SitePage['sections'][number]
 function Paragraphs({text}: {text?: string | null}) {
-  return text?.split('\n').filter(Boolean).map((text, i) => <p key={i}>{text}</p>)
+  return text?.split('\n').filter(Boolean).map((text, i) => <p key={i}><EmphasisText text={text}/></p>)
 }
 function Actions({section: s}: {section: Section}) {
+  if (!hasSectionActions(s)) return null
   return <div className="site-actions">
-    {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref} {...publicLinkProps(s.primaryHref)}>{s.primaryLabel}<span aria-hidden="true">↗</span></a>}
-    {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref} {...publicLinkProps(s.secondaryHref)}>{s.secondaryLabel}<span aria-hidden="true">↙</span></a>}
+    {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref} {...publicLinkProps(s.primaryHref)}><EmphasisText text={s.primaryLabel}/><span aria-hidden="true">↗</span></a>}
+    {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref} {...publicLinkProps(s.secondaryHref)}><EmphasisText text={s.secondaryLabel}/><span aria-hidden="true">↙</span></a>}
   </div>
 }
 function Icon({kind}: {kind?: string | null}) {
@@ -42,8 +47,8 @@ function Icon({kind}: {kind?: string | null}) {
 function SectionHeading({section: s, first = false}: {section: Section; first?: boolean}) {
   const Heading = first ? 'h1' : 'h2'
   return <div className="site-section-heading">
-    {s.eyebrow && <p className="site-eyebrow">{s.eyebrow}</p>}
-    <Heading>{s.title}</Heading><Paragraphs text={s.body}/>
+    {s.eyebrow && <p className="site-eyebrow"><EmphasisText text={s.eyebrow}/></p>}
+    <Heading><EmphasisText text={s.title}/></Heading><Paragraphs text={s.body}/>
   </div>
 }
 function Signup({section: s, path, notice, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; requestLabel?: string | null}) {
@@ -51,50 +56,49 @@ function Signup({section: s, path, notice, requestLabel}: {section: Section; pat
   if (!form?.enabled || !form.nameLabel || !form.emailLabel || !form.consentLabel || !form.submitLabel) return null
   const id = s.id || s.anchor || 'form'
   return <div id={'updates-' + id} className="site-signup">
-    {notice && <p className="site-form-notice" role="status">{notice === 'sent' ? form.successMessage : form.errorMessage}</p>}
+    {notice && <p className="site-form-notice" role="status"><EmphasisText text={notice === 'sent' ? form.successMessage : form.errorMessage}/></p>}
     <form action="/site/updates" method="post">
       {requestLabel && <input type="hidden" name="request" value={courseOpeningRequest}/>}
       <input type="hidden" name="path" value={path}/><input type="hidden" name="section" value={s.id || ''}/>
       <div className="site-form-fields">
-        <label htmlFor={id + '-name'}>{form.nameLabel}<input id={id + '-name'} name="name" autoComplete="name" required maxLength={120}/></label>
-        <label htmlFor={id + '-email'}>{form.emailLabel}<input id={id + '-email'} name="email" type="email" dir="ltr" autoComplete="email" required maxLength={160}/></label>
+        <label htmlFor={id + '-name'}><EmphasisText text={form.nameLabel}/><input id={id + '-name'} name="name" autoComplete="name" required maxLength={120}/></label>
+        <label htmlFor={id + '-email'}><EmphasisText text={form.emailLabel}/><input id={id + '-email'} name="email" type="email" dir="ltr" autoComplete="email" required maxLength={160}/></label>
       </div>
       <div className="site-honeypot" aria-hidden="true"><input tabIndex={-1} autoComplete="off" name="website" aria-label="website"/></div>
-      <label className="site-consent"><input type="checkbox" name="marketing" required={!requestLabel}/>{form.consentLabel}</label>
-      <button className="site-button" type="submit">{requestLabel || form.submitLabel}<span aria-hidden="true">↗</span></button>
+      <label className="site-consent"><input type="checkbox" name="marketing" required={!requestLabel}/><EmphasisText text={form.consentLabel}/></label>
+      <button className="site-button" type="submit"><EmphasisText text={requestLabel || form.submitLabel}/><span aria-hidden="true">↗</span></button>
     </form>
   </div>
 }
 export function SectionRenderer({section: s, path, notice, first = false, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean; requestLabel?: string | null}) {
   if (s.type === 'hero') return <section id={s.anchor || undefined} className="site-hero" aria-labelledby={'title-' + s.id}>
-    {s.image && <img className="site-hero-image" src={s.image} alt={s.imageAlt || ''} fetchPriority="high" width="1800" height="1100"/>}
+    {s.image && <HeroImage key={s.image} src={s.image} alt={s.imageAlt} credit={s.imageCredit}/>}
     <div className="site-hero-shade"/><div className="site-hero-orbit" aria-hidden="true"/>
     <div className="site-wrap site-hero-copy">
-      {s.eyebrow && <p className="site-eyebrow">{s.eyebrow}</p>}
-      <h1 id={'title-' + s.id}>{s.title}</h1><Paragraphs text={s.body}/><Actions section={s}/>
-      {s.note && <p className="site-hero-note">{s.note}</p>}
+      {s.eyebrow && <p className="site-eyebrow"><EmphasisText text={s.eyebrow}/></p>}
+      <h1 id={'title-' + s.id}><EmphasisText text={s.title}/></h1><Paragraphs text={s.body}/><Actions section={s}/>
+      {s.note && <p className="site-hero-note"><EmphasisText text={s.note}/></p>}
     </div>
-    {s.imageCredit && <small className="site-image-credit">{s.imageCredit}</small>}
   </section>
-  return <section id={s.anchor || undefined} className={'site-section site-' + s.type} data-site-reveal>
+  return <section id={s.anchor || undefined} className={'site-section site-' + s.type + (s.type === 'richText' && !hasRichTextAside(s) ? ' site-richText-single' : '')} data-site-reveal>
     <div className="site-wrap">
       <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} data-domain={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? e.icon : undefined} key={e.id || i}>
-        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={e.imageAlt || ''} variant="compact"/> : <img className={e.image === manualDemoPhoto.src ? 'site-card-photo-real' : undefined} src={e.image} alt={e.imageAlt || ''} loading="lazy" width={e.image === manualDemoPhoto.src ? manualDemoPhoto.width : 800} height={e.image === manualDemoPhoto.src ? manualDemoPhoto.height : 680}/>}{e.imageCredit && <small>{e.imageCredit}</small>}</div>}
+        {e.image && <div className="site-card-photo">{s.note === 'source:articles' ? <ArticleImage src={e.image} alt={plainEmphasisText(e.imageAlt || '')} variant="compact"/> : <img className={e.image === manualDemoPhoto.src ? 'site-card-photo-real' : undefined} src={e.image} alt={plainEmphasisText(e.imageAlt || '')} loading="lazy" width={e.image === manualDemoPhoto.src ? manualDemoPhoto.width : 800} height={e.image === manualDemoPhoto.src ? manualDemoPhoto.height : 680}/>}{e.imageCredit && <small><EmphasisText text={e.imageCredit}/></small>}</div>}
         <div className="site-card-content">{s.note !== 'source:articles' && <div className="site-card-top"><Icon kind={e.icon}/><span aria-hidden="true">0{i + 1}</span></div>}
-          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? `לקריאה: ${e.title}` : undefined}>{s.note === 'source:articles' ? 'לקריאה' : e.linkLabel || e.title}<span aria-hidden="true">↗</span></a>}
+          <h3 className={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? 'site-domain-pill' : undefined}><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>{e.href && <a href={e.href} {...publicLinkProps(e.href)} aria-label={s.note === 'source:articles' ? 'לקריאה: ' + plainEmphasisText(e.title) : undefined}>{s.note === 'source:articles' ? 'לקריאה' : <EmphasisText text={e.linkLabel || e.title}/>}<span aria-hidden="true">↗</span></a>}
         </div></article>)}</div>}
       {s.type === 'steps' && <ol className="site-step-grid">{s.entries?.map((e, i) => <li key={e.id || i}>
         <div className="site-step-number"><span aria-hidden="true">0{i + 1}</span><Icon kind={e.icon}/></div><h3><ArticleTitle title={e.title}/></h3><Paragraphs text={e.body}/>
       </li>)}</ol>}
       {s.type === 'stats' && <><div className="site-stat-grid">{s.entries?.map((e, i) => <article className="site-stat" key={e.id || i}>
-        <h3>{e.title}</h3><div className="site-stat-values"><div><small>{s.primaryLabel}</small><span>{e.before}</span></div><span className="site-stat-arrow" aria-hidden="true">←</span><div><small>{s.secondaryLabel}</small><strong>{e.after}</strong></div></div>
+        <h3><EmphasisText text={e.title}/></h3><div className="site-stat-values"><div><small><EmphasisText text={s.primaryLabel}/></small><span>{e.before}</span></div><span className="site-stat-arrow" aria-hidden="true">←</span><div><small><EmphasisText text={s.secondaryLabel}/></small><strong>{e.after}</strong></div></div>
         <div className="site-stat-track" aria-hidden="true"><span style={{'--value': `${Math.max(0, Math.min(10, e.after ?? 0)) * 10}%`} as CSSProperties}/><i style={{'--value': `${Math.max(0, Math.min(10, e.before ?? 0)) * 10}%`} as CSSProperties}/></div>
-      </article>)}</div>{s.note && <p className="site-source-note">{s.note}</p>}</>}
-      {s.type === 'faq' && <div className="site-faq-list">{s.entries?.map((e, i) => <details key={e.id || i}><summary>{e.title}<span aria-hidden="true">+</span></summary><div><Paragraphs text={e.body}/></div></details>)}</div>}
+      </article>)}</div>{s.note && <p className="site-source-note"><EmphasisText text={s.note}/></p>}</>}
+      {s.type === 'faq' && <div className="site-faq-list">{s.entries?.map((e, i) => <details key={e.id || i}><summary><EmphasisText text={e.title}/><span aria-hidden="true">+</span></summary><div><Paragraphs text={e.body}/></div></details>)}</div>}
       {s.type === 'richText' && <>
-        {s.imageAlt && <figure className="site-portrait">{s.image ? <img src={s.image} alt={s.imageAlt} width="500" height="600" loading="lazy"/> : <div className="site-portrait-art" aria-hidden="true"><div/><span/></div>}<figcaption>{s.imageAlt}</figcaption></figure>}
-        {s.note && <p className="site-pullquote">{s.note}</p>}<Actions section={s}/>
+        {s.imageAlt && <figure className="site-portrait">{s.image ? <img src={s.image} alt={plainEmphasisText(s.imageAlt)} width="500" height="600" loading="lazy"/> : <div className="site-portrait-art" aria-hidden="true"><div/><span/></div>}<figcaption><EmphasisText text={s.imageAlt}/></figcaption></figure>}
+        {s.note && <p className="site-pullquote"><EmphasisText text={s.note}/></p>}<Actions section={s}/>
       </>}
       {s.type === 'cta' && <Signup section={s} path={path} notice={notice} requestLabel={requestLabel}/>}
       {s.type !== 'richText' && s.type !== 'stats' && <Actions section={s}/>}
@@ -107,12 +111,12 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
     <div className="site-wrap">
       <SectionHeading section={section} first={first}/>
       <div className="site-catalog-grid">{entries.map(entry => <article className="site-card site-course-card" key={entry.href}>
-        {entry.image && <div className="site-card-photo"><img src={entry.image} alt={entry.imageAlt || ''} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small>{entry.imageCredit}</small>}</div>}
+        {entry.image && <div className="site-card-photo"><img src={entry.image} alt={plainEmphasisText(entry.imageAlt || '')} width="1000" height="700" loading="lazy"/>{entry.imageCredit && <small><EmphasisText text={entry.imageCredit}/></small>}</div>}
         <div className="site-card-content">
           {!entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
-          <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}>{entry.statusLabel}</span><span>{entry.formatLabel}</span></div>
-          <Heading>{entry.title}</Heading><Paragraphs text={entry.body}/>
-          {entry.linkLabel && <CatalogAction href={entry.href} label={entry.linkLabel} upcoming={entry.status === 'upcoming'}/>}
+          <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}><EmphasisText text={entry.statusLabel}/></span><span><EmphasisText text={entry.formatLabel}/></span></div>
+          <Heading><EmphasisText text={entry.title}/></Heading><Paragraphs text={entry.body}/>
+          {entry.linkLabel && <CatalogAction href={entry.href} label={<EmphasisText text={entry.linkLabel}/>} upcoming={entry.status === 'upcoming'}/>}
         </div>
       </article>)}</div>
       <Actions section={section}/>
@@ -121,8 +125,8 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
 }
 export function ContentMenu({menu, footer = false}: {menu: SiteMenu | null; footer?: boolean}) {
   if (!menu) return null
-  return <nav className={footer ? 'site-footer-links' : 'site-public-menu'} aria-label={menu.title}>
-    {menu.links.map((link, i) => <a key={link.id || i} href={link.href} {...publicLinkProps(link.href)}>{link.label}</a>)}
+  return <nav className={footer ? 'site-footer-links' : 'site-public-menu'} aria-label={plainEmphasisText(menu.title)}>
+    {menu.links.map((link, i) => <a key={link.id || i} href={link.href} {...publicLinkProps(link.href)}><EmphasisText text={link.label}/></a>)}
   </nav>
 }
 export async function ContentPage({path, search = {}, signedIn = false}: {path: string; search?: {sent?: string; error?: string}; signedIn?: boolean}) {

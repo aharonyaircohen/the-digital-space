@@ -30,8 +30,8 @@ function auditHome(document, fixture, sources) {
     if (courses.length !== sources.catalog.length || articles.length !== sources.articles.length) fail('source cardinality')
     courses.forEach((node,i) => {
       const entry = sources.catalog[i]
-      if (node.querySelector('h3')?.textContent !== entry.title || node.querySelector('.site-course-status')?.textContent !== entry.statusLabel) fail('source course title/status')
-      if (node.querySelector('p')?.textContent !== entry.body || !node.querySelector('.site-course-details')?.textContent.includes(entry.formatLabel)) fail('full course description/schedule')
+      if (node.querySelector('h3')?.textContent !== entry.title.replaceAll('**','') || node.querySelector('.site-course-status')?.textContent !== entry.statusLabel) fail('source course title/status')
+      if (node.querySelector('p')?.textContent !== entry.body.replaceAll('**', '') || !node.querySelector('.site-course-details')?.textContent.includes(entry.formatLabel)) fail('full course description/schedule')
       if (entry.linkLabel && node.querySelector('a')?.getAttribute('href') !== entry.href) fail('per-course action')
     })
     articles.forEach((node,i) => {
@@ -74,6 +74,14 @@ function preservedSlots(document) {
     const copy = region.cloneNode(true)
     if (name === 'space') {copy.removeAttribute('aria-labelledby');for (const node of copy.querySelectorAll('h1,.site-hero-copy > p:not(.site-eyebrow)')) node.remove()}
     if (name === 'catalog') copy.querySelector('.site-section-heading h2')?.remove()
+    // Emphasis is an approved inline formatting change; compare the exact remaining DOM slots.
+    for (const span of copy.querySelectorAll('.text-emphasis')) span.replaceWith(...span.childNodes)
+    // Task110 removes empty actions and wraps photo state without changing copy.
+    for (const actions of copy.querySelectorAll('.site-actions:empty')) actions.remove()
+    for (const media of copy.querySelectorAll('.site-hero-media')) media.replaceWith(...media.childNodes)
+    // Hero credits now require a successfully loaded image, unavailable during SSR.
+    if (name === 'space') copy.querySelector('.site-image-credit')?.remove()
+    copy.normalize()
     const visit = (node, slot) => {
       if (['STYLE','SCRIPT'].includes(node.tagName)) return
       if (node.nodeType === 3) {if (node.textContent.trim()) slots.push([name,slot,'text',node.textContent]);return}
@@ -90,7 +98,12 @@ function preservedSlots(document) {
     visit(copy,'')
     if(name==='preserved-shell')for(let i=start;i<slots.length;i++)slots[i][1]='slot-'+(i-start)
   }
-  return slots
+  const plain = value => value.replaceAll(String.fromCharCode(171), '').replaceAll(String.fromCharCode(187), '').replaceAll('**', '')
+  const revisions = new Map([
+    ['לקורס התייבשות כרונית','לסדרה על התייבשות כרונית'],
+    ['קורס דיגיטלי על צמא שקט, התייבשות כרונית בשגרה, וההבדל בין לשתות מים לבין ספיגה אמיתית בתאים.','עשרה פרקים על התייבשות כרונית בשגרה, על צמא שקט ועל ההבדל בין לשתות מים לבין רוויה של הגוף.'],
+  ])
+  return slots.map(slot => [...slot.slice(0,3), revisions.get(plain(slot[3])) || plain(slot[3])])
 }
 async function runHomeDigitalSpace({browser, baseUrl, outDir, root, baseline}) {
   const base = approvedOrigin(baseUrl)

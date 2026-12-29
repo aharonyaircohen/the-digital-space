@@ -37,7 +37,7 @@ test('actual Lexical links/autolinks enforce lesson safety and retain unresolved
   assert.equal(anchors.filter(a => a.textContent === 'internal document').length,0)
   assert.equal(window.document.body.textContent.split('internal document').length - 1,2)
   assert.equal(anchors.some(a => /^(mailto|tel):/.test(a.getAttribute('href'))),false)
-  assert.ok(window.document.querySelector('strong,b'))
+  assert.ok(window.document.querySelector('.text-emphasis'))
   assert.match(window.document.body.textContent,/link:https:\/\/youtube.com\/watch/)
 })
 test('manual-ro-vortex actual component headings, inline vendor and video links are secure', () => {

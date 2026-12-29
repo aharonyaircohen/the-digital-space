@@ -19,8 +19,8 @@ test('catalog display is independent of course publication with safe projection'
  assert.deepEqual(entries.map(c=>c.status),['open','upcoming'])
  assert.equal(entries[0].formatLabel,'7 ערבים חיים · אונליין')
  assert.equal(entries[0].href,'/courses/masa-banishima')
- assert.equal(entries[1].href,'/water#water-updates')
- assert.equal(entries[1].formatLabel,'קורס דיגיטלי')
+ assert.equal(entries[1].href,'/courses/chronic-dehydration/enroll')
+ assert.equal(entries[1].formatLabel,'סדרה דיגיטלית')
  assert.equal('id' in entries[0],false)
 })
 

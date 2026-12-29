@@ -1,5 +1,5 @@
-export const chronicDehydrationSlug = 'chronic-dehydration-1'
-export const chronicDehydrationEntry = '/courses/chronic-dehydration-1/enroll'
+export const chronicDehydrationSlug = 'chronic-dehydration'
+export const chronicDehydrationEntry = '/courses/chronic-dehydration/enroll'
 
 /** Explicit release environments only; production requires both public origins. */
 export function chronicDehydrationOpenEnabled(env: Readonly<Record<string, string | undefined>> = process.env) {

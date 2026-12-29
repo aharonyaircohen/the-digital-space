@@ -12,7 +12,7 @@ export const LEGACY_LESSON_TITLE = 'מהי התייבשות כרונית'
 export const RETIRED_VIDEO_ID = 'uNq_34RJTVA'
 export const COURSE = Object.freeze({
   title: 'קורס 1: התייבשות כרונית',
-  slug: 'chronic-dehydration-1',
+  slug: 'chronic-dehydration',
   description: '[ממתין לתבנית מעו"ד]',
   format: 'video',
   state: 'draft',
@@ -123,7 +123,7 @@ export function verifyLesson(lesson, courseId, unit, plan, {state = 'draft', bod
 export async function importFullCourse(api, plan, {verifyOnly = false, publish = false} = {}) {
   assertPlanSanity(plan)
   if (verifyOnly && publish) throw new Error('VERIFY_CANNOT_PUBLISH')
-  const match = await api.get('courses?where[slug][equals]=chronic-dehydration-1&depth=0&limit=2')
+  const match = await api.get('courses?where[slug][in]=chronic-dehydration,chronic-dehydration-1&depth=0&limit=2')
   if (match.totalDocs > 1 || match.hasNextPage) throw new Error('COURSE_COLLISION')
   const course = listDocs(match)[0]
   if (!course) throw new Error('COURSE_MISSING')
@@ -134,6 +134,7 @@ export async function importFullCourse(api, plan, {verifyOnly = false, publish =
   if (course.id !== plan.courseId) throw new Error('COURSE_ID_COLLISION')
   for (const [key, value] of Object.entries(plan.course)) {
     if (key === 'state' || key === 'format') continue
+    if (key === 'slug' && ['chronic-dehydration', 'chronic-dehydration-1'].includes(course[key])) continue
     if (course[key] !== value) throw new Error('COURSE_MISMATCH')
   }
   if (!['document', 'video'].includes(course.format)) throw new Error('COURSE_FORMAT_COLLISION')

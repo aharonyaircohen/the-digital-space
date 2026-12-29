@@ -36,7 +36,7 @@ try {
     if (existing) {assert.equal(existing.title, title); return existing.id}
     return (await pool.query('INSERT INTO courses(title,slug,state) VALUES($1,$2,$3) RETURNING id', [title, slug, state])).rows[0].id
   }
-  const target = await ownedCourse('Synthetic free course', 'chronic-dehydration-1', 'published')
+  const target = await ownedCourse('Synthetic free course', 'chronic-dehydration', 'published')
   const card = await ownedCourse('Synthetic metadata', 'site-catalog-water', 'draft')
   const before = await counts()
   let nonce

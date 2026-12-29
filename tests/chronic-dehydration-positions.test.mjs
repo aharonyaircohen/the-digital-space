@@ -18,7 +18,7 @@ function environment(t) {
     NEXT_PUBLIC_SERVER_URL:'https://gameofcreation.tech', EMAIL_SENDING_ENABLED:'false', WAITLIST_CONVERSION_ENABLED:'false'})
 }
 function database(positions) {
-  const course = {id:42, title:'התייבשות כרונית', slug:'chronic-dehydration-1', protected:'retained'}
+  const course = {id:42, title:'התייבשות כרונית', slug:'chronic-dehydration', protected:'retained'}
   const lessons = positions.map((position, index) => ({id:100+index, course_id:42, position,
     title:`Original ${index+1} | התייבשות כרונית #${index+1}`, youtube_url:'https://example.test/video',
     state:'published', body:structuredClone(fixtures.find(f => f.position === index+1)?.before
@@ -88,5 +88,5 @@ for (const positions of [[1,2,3], [...production,110], [5,10,20,30,40,50,60,70,8
 }
 test('production presentation strips all ten terminal title suffixes', t => {
   environment(t)
-  for (let n=1; n<=10; n++) assert.equal(chronicLessonTitle(`Original ${n} | התייבשות כרונית #${n}`, 'chronic-dehydration-1'), `Original ${n}`)
+  for (let n=1; n<=10; n++) assert.equal(chronicLessonTitle(`Original ${n} | התייבשות כרונית #${n}`, 'chronic-dehydration'), `Original ${n}`)
 })

@@ -1,3 +1,4 @@
+import './register-tsx.cjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -21,13 +22,13 @@ export function journeyComponent(source, flags, name) {
   const load = path => path.includes('landing/site') ? {...landingSite,
     courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
     isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
-    : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : require(path)
+    : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : path.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(path)
   new Function('require', 'module', 'exports', output)(load, evaluated, evaluated.exports)
   return evaluated.exports[name]
 }
 
 test('approved journey CMS body retains exact legacy content in all branches after shell landmark and approved hero changes', () => {
-  assert.equal(createHash('sha256').update(legacy).digest('hex'), '4993df1744fa36045bd59636a23a052d00bef07af712f2de4f1e1cdc04411563')
+  assert.equal(createHash('sha256').update(legacy).digest('hex'), '5c463e531c067e878ea22156625678c2e7510525d08655ac4e4bb3db340ad53a')
   for (const dates of [false,true]) for (const intro of [false,true]) for (const open of [false,true]) for (const screening of [false,true]) {
     const flags={dates,intro,open,screening}
     const expected=renderToStaticMarkup(createElement(journeyComponent(legacy,flags,'default')))

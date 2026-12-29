@@ -44,11 +44,11 @@ if [[ ${QA_SANITIZER_SHELL:-} != "${BASH_SOURCE[0]}" ]]; then
   exit $?
 fi
 
-# Shared-shell regression is mandatory in the fixed staging gate. The caller supplies
-# learner3 credentials as SHELL_TEST_USER_EMAIL / SHELL_TEST_USER_PASSWORD.
-BASE_URL="$BASE_URL" OUT_DIR="$OUT_DIR" timeout 600 node "$SCRIPT_DIR/site-shell.cjs"
+# The wrapper retains public shell coverage with the shared outer gate session.
+# Direct JS enrollment/visual runs do not require the separate broad shell crawl.
 
 exec node "$SCRIPT_DIR/chi9-post-deploy-gate.cjs" \
+  --site-shell true \
   --target staging \
   --baseUrl "$BASE_URL" \
   --outDir "$OUT_DIR" \
