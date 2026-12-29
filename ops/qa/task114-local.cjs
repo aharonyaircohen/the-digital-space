@@ -50,7 +50,11 @@ async function main(){
   await adminPage.goto(base+'/admin/collections/courses?where[slug][equals]=masa-banishima',{waitUntil:'networkidle'})
   await adminPage.locator(`a[href="/admin/collections/courses/${fixture.courseId}"]`).first().click()
   const downloadButton=adminPage.getByRole('link',{name:'Download waitlist CSV',exact:true})
-  await downloadButton.waitFor({state:'visible'})
+  try {await downloadButton.waitFor({state:'visible'})} catch(error) {
+   fs.writeFileSync(path.join(out,'admin-export-failure.txt'),JSON.stringify({url:adminPage.url(),text:await adminPage.locator('body').innerText()},null,2))
+   await adminPage.screenshot({path:path.join(out,'admin-export-failure.png'),fullPage:true})
+   throw error
+  }
   assert.equal(await downloadButton.getAttribute('href'),'/admin/api/waitlist/export?course='+fixture.courseId+'&status=all')
   await downloadButton.scrollIntoViewIfNeeded()
   await adminPage.screenshot({path:path.join(out,'admin-waitlist-export-1280.png'),fullPage:false})
