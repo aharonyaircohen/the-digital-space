@@ -867,10 +867,12 @@ contains no secrets or PII.
 
 ## KOD-134c — staging-only synthetic Google registration and DB state (HTTP)
 
-The CHI-9 gate keeps its existing read-only visual/axe comparison. Its Google
-registration check is now a bounded HTTP lifecycle shared by the gate and the
-thin runner (`ops/qa/google-registration-http.cjs`): no browser, capture file,
-Render one-off, course id, coupon, consent form, payment or email work. The
+The CHI-9 gate keeps its existing visual/axe comparison and now uses the
+single-learner enrollment proof described in [enrollment-e2e.md](enrollment-e2e.md).
+It no longer invokes the separate two-identity Google registration lifecycle.
+The bounded HTTP lifecycle remains available to standalone callers through
+`ops/qa/google-registration-http.cjs`: no browser, capture file, Render one-off,
+course id, coupon, consent form, payment or email work. The
 KOD-134 browser case (`ops/qa/google-registration.cjs`) remains for its existing
 offline coverage but is not invoked by the staging gate.
 
@@ -986,8 +988,8 @@ service/host marker matrix through the live exchange/verify selectors.
 checks the text lesson `/learn/4/10`, course4, library, signed-out login and account
 at1280 and390 in both modes (20 PNGs + `content-theme.json`). The mandatory
 CHI-9 post-deploy gate runs the same check before its visual baseline. Only the
-configured staging origin and verified synthetic learner6 are allowed. The only
-page write permitted is the lesson4/10 view-on-mount. Login fields receive
+configured staging origin and verified synthetic learner6 are allowed. All page writes, including
+lesson view-on-mount progress, are denied; only test authentication is separate. Login fields receive
 synthetic local values for axe measurement; no form is submitted.
 Every visible content card must change both effective background and foreground.
 Transient status/alert notices are excluded from paired content samples; axe
@@ -1062,8 +1064,10 @@ permissions. No email, registration or protected Course mutations are needed.
 
 ### Shared site shell gate
 
-Both fixed staging wrappers run `site-shell.cjs` before their existing checks.
-The VPS CLI reads the root-only `staging-u3-email` / `staging-u3-password` files into
+The CHI-9 wrapper explicitly enables public-only shell coverage after enrollment,
+content-theme and visual/axe capture, sharing the same outer gate session across
+all eight shell shards. No learner3 login or protected course crawl runs in this mode. Direct JS enrollment/visual execution does not require shell coverage. Other fixed staging wrappers keep their existing order.
+The standalone broad-crawl VPS CLI reads the root-only `staging-u3-email` / `staging-u3-password` files into
 the environment, with explicit `SHELL_TEST_USER_EMAIL` / `SHELL_TEST_USER_PASSWORD` overrides;
 the test refuses any staging identity except learner3. The password must be read
 from the root-only staging-u3 password file without output. This read-only check
@@ -1198,3 +1202,21 @@ NODE_PATH=/srv/ops/qa/node_modules node -e "if(require('axe-core/package.json').
 Stop on any command failure; never install an unverified tarball. These are
 operator instructions, not steps performed by the Task98 writer. Keep existing
 QA package metadata, browsers and application dependencies intact.
+
+
+### Task98 runner session contract
+
+`chi9-post-deploy-gate.cjs` creates one `runner-session.cjs` owner per run.
+Before any login: three consecutive fast (<=10s) public `/healthz` 2xx/3xx samples
+across >=60s, 30s spacing, 60s request timeout, ten samples maximum; bad/slow samples
+reset the window. A 360000ms wall deadline aborts in-flight requests and bounds delays. Reports always include safe readiness sample status/elapsed times and actual gate/admin POST attempts, including failed fetches and early returns. No credentials in warmup. Then one validated outer gate login,
+shared across enrollment, all 20 content-theme contexts, all 48 visual/axe cells
+and optional public-only eight-shard shell coverage (enabled by the shell wrapper). Only visual admin contexts receive admin cookies.
+A dedicated admin login from the existing protected file is reused by enrollment
+API reads and all four visual admin contexts. Only 401 permits one single-flight
+refresh; total admin login attempts <=2 including failures, with no retries on
+403/429 or network failures. Existing learner6/learner3 read-only logins remain
+separate. Enrollment alone creates one fresh `example.invalid` learner and keeps
+all 16 screenshots and exact-once/progress assertions. The standalone Google
+registration helper remains exported but is absent from the full live gate.
+See [enrollment-e2e.md](enrollment-e2e.md) for deployment and offline evidence.

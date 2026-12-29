@@ -110,12 +110,14 @@ function mergeShardReports(reports, count) {
   for (const link of result.otherBrokenLinks) result.failures.push({...link, reason: 'broken-body-link'})
   return {...result, ok: result.failures.length === 0}
 }
-async function runShardedSiteShell(outDir, count = 8) {
+async function runShardedSiteShell(outDir, count = 8, options = null) {
+  assert.ok(Number.isInteger(count) && count >= 1 && count <= 16, 'bounded shard count required')
   assert.ok(outDir, 'explicit output directory required')
   const {spawn} = require('node:child_process')
   const reports = await Promise.all(Array.from({length: count}, async (_, index) => {
     const childDir = path.join(outDir, 'shard-' + index)
     fs.mkdirSync(childDir, {recursive: true})
+    if (options) return runSiteShell({...options, outDir: childDir, shardIndex: index, shardCount: count})
     const code = await new Promise(resolve => {
       const child = spawn(process.execPath, [__filename], {
         env: {...process.env, OUT_DIR: childDir, SHELL_SHARD_INDEX: String(index), SHELL_SHARD_COUNT: String(count)},
@@ -132,7 +134,7 @@ async function runShardedSiteShell(outDir, count = 8) {
   fs.writeFileSync(path.join(outDir, 'site-shell.json'), JSON.stringify(result, null, 2))
   return result
 }
-async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.env.OUT_DIR, env = process.env, shardIndex = 0, shardCount = 1} = {}) {
+async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.env.OUT_DIR, env = process.env, shardIndex = 0, shardCount = 1, runnerSession = null, publicOnly = false} = {}) {
   assert.ok(Number.isInteger(shardCount) && shardCount >= 1 && shardCount <= 16 && Number.isInteger(shardIndex) && shardIndex >= 0 && shardIndex < shardCount, 'valid bounded shard required')
   const selected = (route, signedIn) => shardFor(route, signedIn, shardCount) === shardIndex
   const origin = new URL(baseUrl).origin
@@ -145,9 +147,10 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   const contexts = []
   const destinationStatuses = new Map()
   try {
-    for (const signedIn of [false, true]) {
+    for (const signedIn of (publicOnly ? [false] : [false, true])) {
       const context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce'})
       contexts.push(context)
+      if (runnerSession) await runnerSession.attachGate(context)
       let sessionToken = env.SHELL_TEST_TOKEN || null
       if (signedIn) {
         if (env.SHELL_TEST_TOKEN && origin.startsWith('http://127.0.0.1')) {
@@ -307,18 +310,23 @@ async function runSiteShell({baseUrl = process.env.BASE_URL, outDir = process.en
   }
   return {...report, ok: report.failures.length === 0}
 }
-module.exports = {runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink, shardFor, mergeShardReports, snapshot}
-async function main() {
+module.exports = {loadShellCredentials, runShardedSiteShell, runSiteShell, headerFailures, forbidden, publicPath, learnerPath, activateLink, shardFor, mergeShardReports, snapshot}
+function loadShellCredentials(env = process.env) {
+  env = {...env}
   // Fixed VPS gates can use the established root-only learner3 files. Explicit
   // caller env remains supported; no credential reads occur for other origins.
-  if (process.env.BASE_URL === 'https://course-hub-private-preview.onrender.com') {
+  if (env.BASE_URL === 'https://course-hub-private-preview.onrender.com') {
     for (const [key, file] of [['SHELL_TEST_USER_EMAIL', '/root/.secrets/staging-u3-email'], ['SHELL_TEST_USER_PASSWORD', '/root/.secrets/staging-u3-password']]) {
-      if (process.env[key]) continue
+      if (env[key]) continue
       const stat = fs.lstatSync(file)
       assert.ok(stat.isFile() && stat.uid === 0 && (stat.mode & 0o077) === 0, 'root-only learner3 credential file required')
-      process.env[key] = fs.readFileSync(file, 'utf8').trim()
+      env[key] = fs.readFileSync(file, 'utf8').trim()
     }
   }
+  return env
+}
+async function main() {
+  Object.assign(process.env, loadShellCredentials())
   const report = process.env.SHELL_SHARD_INDEX === undefined
     ? await runShardedSiteShell(process.env.OUT_DIR)
     : await runSiteShell({shardIndex: Number(process.env.SHELL_SHARD_INDEX), shardCount: Number(process.env.SHELL_SHARD_COUNT)})

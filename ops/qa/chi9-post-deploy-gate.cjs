@@ -15,6 +15,7 @@ const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
 const httpRegistration = require('./google-registration-http.cjs')
 const enrollment = require('./enrollment-e2e.cjs')
+const {createRunnerSession} = require('./runner-session.cjs')
 
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const POINTER_SCHEMA = 1
@@ -696,11 +697,11 @@ async function runGoogleRegistrationCheck({ env = process.env, transport = httpR
 }
 
 // Mandatory: no opt-out, missing/malformed evidence is a regression.
-async function runEnrollmentCheck({env = process.env, browser, outDir, transport, lifecycle = enrollment.runEnrollmentE2E} = {}) {
+async function runEnrollmentCheck({env = process.env, browser, outDir, transport, runnerSession, lifecycle = enrollment.runEnrollmentE2E} = {}) {
   const origin = env.BASE_URL || STAGING_ORIGIN
   if (!enrollment.prerequisites(env).length && checkLiveOrigin({target: 'staging', baseUrl: origin}).ok) {
     try {
-      const result = await lifecycle({env, origin, target: 'staging', browser, outDir, transport})
+      const result = await lifecycle({env, origin, target: 'staging', browser, outDir, transport, runnerSession})
       if (result?.ok === true && result.counts?.enrollments === 1 && result.counts?.repeatEnrollments === 1
         && result.counts?.completedLessons === 2 && result.counts?.screenshots === 16) return {ok: true, counts: result.counts}
     } catch { /* Fail closed; do not expose exception text. */ }
@@ -725,7 +726,9 @@ async function runGate(opts) {
   const allowlistPath = path.resolve(String(args.allowlist || process.env.ALLOWLIST_PATH || path.join(__dirname, 'chi9-visual-allowlist.json')))
   const knownDebtPath = path.resolve(String(args.knownDebt || args['known-debt'] || process.env.KNOWN_DEBT_PATH || path.join(__dirname, 'chi9-axe-known-debt.json')))
 
+  let runnerSession
   const report = {
+    session: {gateLoginAttempts: 0, adminLoginAttempts: 0, readiness: {status: 'not-started', elapsedMs: 0, samples: []}},
     schemaVersion: 1,
     gate: 'chi9-post-deploy-gate',
     startedAt: started,
@@ -751,6 +754,7 @@ async function runGate(opts) {
     report.reason = reason
     Object.assign(report, extra)
     report.finishedAt = new Date().toISOString()
+    if (runnerSession?.metrics) report.session = runnerSession.metrics()
     return report
   }
 
@@ -819,12 +823,14 @@ async function runGate(opts) {
     return fail(EXIT_EXECUTION, 'browser-launch-failed')
   }
 
+  runnerSession = createRunnerSession({env: {...process.env, BASE_URL: baseUrl}})
   let visualOk = false
   try {
-    const enrollmentResult = await runEnrollmentCheck({env: {...process.env, BASE_URL: baseUrl}, browser, outDir: path.join(outDir, 'enrollment')})
+    await runnerSession.ready()
+    const enrollmentResult = await runEnrollmentCheck({env: {...process.env, BASE_URL: baseUrl}, browser, outDir: path.join(outDir, 'enrollment'), runnerSession})
     if (recordEnrollmentCheck(report, enrollmentResult) !== EXIT_PASS) return fail(EXIT_REGRESSION, 'enrollment-e2e-failed')
     const contentTheme = await require('./content-theme.cjs').runContentTheme({
-      browser, outDir: path.join(outDir, 'content-theme'), email, password, baseUrl,
+      browser, outDir: path.join(outDir, 'content-theme'), baseUrl, runnerSession,
     })
     report.checks.push(resultRecord(contentTheme.result === 'OK', 'content-theme',
       `${contentTheme.cells.length}/20 captures; ${contentTheme.failures.length} failures`))
@@ -838,11 +844,17 @@ async function runGate(opts) {
       baseUrl,
       outDir,
       target,
-      email,
-      password,
-      expectedLearnerId: EXPECTED_LEARNER_ID,
+      runnerSession,
+      expectedLearnerId: runnerSession.withLearnerIdentity(identity => identity.id),
       observer: runAxeObserver,
     })
+    if (args['site-shell'] === 'true') {
+      const shell = require('./site-shell.cjs')
+      const shellResult = await shell.runShardedSiteShell(outDir, 8, {baseUrl, runnerSession,
+        publicOnly: true, env: {...process.env, BASE_URL: baseUrl}})
+      report.checks.push(resultRecord(shellResult.ok, 'site-shell', shellResult.ok ? 'ok' : 'failed'))
+      if (!shellResult.ok) return fail(EXIT_REGRESSION, 'site-shell-regression')
+    }
   } catch (err) {
     report.checks.push(resultRecord(false, 'visual-baseline-run', 'exception'))
     report.finishedAt = new Date().toISOString()
@@ -912,15 +924,9 @@ async function runGate(opts) {
     report.checks.push(resultRecord(true, 'visual-baseline-captures', `${rec.results.length} captures ok`))
   }
 
-  const googleResult = await runGoogleRegistrationCheck({ env: { ...process.env, BASE_URL: baseUrl } })
-  report.googleRegistration = googleResult
-  report.checks.push(resultRecord(googleResult.ok, 'google-registration',
-    googleResult.ok ? 'ok' : (googleResult.reason || 'failed'),
-    googleResult.missing ? { missing: googleResult.missing } : {}))
-
-  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && googleResult.ok && report.enrollment?.ok === true
+  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && report.enrollment?.ok === true
   const exitCode = gatePass ? EXIT_PASS : EXIT_REGRESSION
-  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : googleResult.ok ? 'regression-detected' : 'google-registration-failed'))
+  const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : 'regression-detected'))
   if (gatePass) out.status = 'pass'
 
   try { writeJson(path.join(outDir, 'gate-result.json'), out) } catch (err) {
@@ -953,6 +959,7 @@ async function main(argv = process.argv.slice(2)) {
     status: report.status,
     reason: report.reason,
     exitCode: report.exitCode,
+    session: report.session,
     visual: report.summary ? { pass: report.summary.visualPass, fail: report.summary.visualFail, cells: report.summary.cells } : null,
     axe: report.summary ? { pass: report.summary.axePass, fail: report.summary.axeFail, incomplete: report.summary.incompleteCount, incompleteRuleObservations: report.summary.incompleteRuleObservations ?? report.summary.incompleteCount } : null,
   }

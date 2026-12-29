@@ -310,7 +310,7 @@ test('human summary counts incomplete rule observations (not targets) and preser
 
 // CommonJS dependency doubles only, following the offline vm tests elsewhere in
 // this package. Source text is executed unchanged; no live browser/network.
-function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentResult = {ok: true, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}) {
+function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentResult = {ok: true, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}, runtime = {}) {
   const vm = require('node:vm')
   const { createRequire } = require('node:module')
   const modulePath = require.resolve(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
@@ -328,30 +328,34 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentRes
   }
   const compiled = { exports: {} }
   const customRequire = name => {
+    if (name === './runner-session.cjs') return {createRunnerSession: () => runtime.session || {async ready() {}, withLearnerIdentity: use => use({id: 20, email: 'fresh@example.invalid'})}}
+    if (name === './site-shell.cjs') return {loadShellCredentials: env => env, async runShardedSiteShell(outDir, count, options) {assert.equal(count, 8); if (runtime.shell) await runtime.shell(options); return {ok: true}}}
     if (name === './content-theme.cjs') return {
       async runContentTheme(options) {
+        if (runtime.content) await runtime.content(options)
         assert.equal(options.baseUrl, gate.STAGING_ORIGIN)
-        assert.equal(options.email, 'synthetic@example.invalid')
+        assert.equal(options.email, undefined)
+        assert.equal(options.password, undefined)
         return {result: contentResult, cells: Array(20).fill({}), failures: contentResult === 'OK' ? [] : ['unchanged']}
       },
     }
     if (name === './visual-baseline.cjs') return {
       ...baseline,
       async runVisualBaselineCase(options) {
-        onRunner(options)
+        const visualResult = await onRunner(options)
         const dir = path.join(options.outDir, 'baseline')
         fs.mkdirSync(dir, { recursive: true })
         for (const c of f.candidateManifest.captures) fs.writeFileSync(path.join(dir, c.screenshot), f.bytes)
         fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(f.candidateManifest))
         options.record({ ok: true, name: 'synthetic capture', detail: 'offline' })
-        return true
+        return visualResult !== false
       },
     }
     // The pinned audit is not invoked by this capture double. Keep its file
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), resolveAxeSource: () => f.inputs.pointerPath }
     // Offline double for the bounded HTTP registration lifecycle: no network.
-    if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E() {if (enrollmentResult === 'throw') throw Error('fixture-only'); return enrollmentResult}}
+    if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E(options) {const result = runtime.enrollment ? await runtime.enrollment(options) : enrollmentResult; if (result === 'throw') throw Error('fixture-only'); if (result?.ok && options.runnerSession.adoptEnrollmentLearner) { let adopted = false; try {options.runnerSession.withLearnerIdentity(() => {adopted = true})} catch {} if (!adopted) options.runnerSession.adoptEnrollmentLearner({id: 20, email: 'fresh@example.invalid', cookie: {name: '__Host-tds-google-session', value: 'X'.repeat(43)}}) } return result}}
     if (name === './google-registration-http.cjs') return {
       prerequisites: () => [],
       createTransport: () => async () => { throw new Error('offline lifecycle must not use transport') },
@@ -359,7 +363,7 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentRes
         return {ok: true, entries: 2, counts: qaCounts(0, 2), identities: [], repeat: {sameId: true, additionalUsers: 0}, deny: {enrollments: 403}}
       },
     }
-    if (name.endsWith('/playwright')) return { chromium: { async launch() { return { async close() {} } } } }
+    if (name.endsWith('/playwright')) return { chromium: { async launch() { return runtime.browser || { async close() {} } } } }
     return realRequire(name)
   }
   const source = fs.readFileSync(modulePath, 'utf8')
@@ -392,7 +396,7 @@ test('saved summary and console count rules rather than unequal node targets', a
 test('gate runtime supplies the dedicated policy to the shared capture runner', async () => {
   const f = fixture()
   let calls = 0
-  const h = offlineGate(f, options => { calls++; assert.equal(options.expectedLearnerId, 6) })
+  const h = offlineGate(f, options => { calls++; assert.equal(options.expectedLearnerId, 20) })
   await h.gate.main(h.args)
   assert.equal(calls, 1)
   assert.equal(h.fakeProcess.exitCode, 0)
@@ -668,4 +672,142 @@ test('mandatory enrollment result fails the actual gate before other browser wor
     assert.equal(report.reason, 'enrollment-e2e-failed')
     assert.equal(report.checks.find(c => c.name === 'enrollment-e2e').ok, false)
   }
+})
+
+
+// Exercise the real gate orchestration with mocked fetch, not detached counters.
+for (const status of [200, 401, 403, 429]) test(`orchestrated phase path shares sessions with admin read status ${status}`, async () => {
+  const f = fixture()
+  const mock = require('../../tests/fixtures/runner-session.cjs').fixture({
+    readStatus: (_, headers) => status === 401 && headers.get('Authorization') !== 'JWT fixture-token-1' ? 200 : status,
+  })
+  const phase = async (options, name, admin = false) => {
+    assert.equal(options.runnerSession, mock.session)
+    mock.log.phases.push(name)
+    const ctx = mock.context()
+    if (admin) await options.runnerSession.bindAdmin(ctx)
+    else {
+      await options.runnerSession.attachGate(ctx)
+      assert.deepEqual((await ctx.cookies()).map(c => c.name), ['__Host-staging-gate'])
+    }
+  }
+  const read = () => mock.session.readTransport({method: 'GET', url: gate.STAGING_ORIGIN + '/api/users?where[email][equals]=owned@example.invalid'})
+  const h = offlineGate(f, async options => {
+    for (let i = 0; i < 4; i++) await phase(options, 'visual-admin', true)
+    const reads = await Promise.all([read(), read()])
+    return reads.every(result => result.status === 200)
+  }, 'OK', undefined, {
+    session: mock.session,
+    enrollment: async options => {
+      await phase(options, 'enrollment')
+      await mock.session.admin()
+      const address = require('./google-registration.cjs').syntheticEmail(require('./google-registration.cjs').newRunID(), 'login')
+      // Repeat callback of the same subject must not introduce another identity.
+      const cookie = (await mock.session.gateCookies())[0]
+      for (let i = 0; i < 2; i++) await mock.fetchImpl(new URL(gate.STAGING_ORIGIN + '/auth/google/callback?' + new URLSearchParams({code: address})),
+        {method: 'GET', headers: {Cookie: `${cookie.name}=${cookie.value}`}, redirect: 'manual', signal: AbortSignal.timeout(60000)})
+      return {ok: true, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}
+    },
+    content: options => phase(options, 'content-theme'),
+    shell: options => phase(options, 'site-shell'),
+  })
+  await h.gate.main(h.args)
+  assert.equal(h.fakeProcess.exitCode, [403, 429].includes(status) ? 2 : 0)
+  assert.deepEqual(mock.log.phases, ['enrollment', 'content-theme', ...Array(4).fill('visual-admin')])
+  assert.equal(mock.log.gate, 1)
+  assert.equal(mock.log.admin, status === 401 ? 2 : 1)
+  assert.equal(mock.log.identities.size, 1)
+  const report = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+  assert.equal(report.summary.cells, 48)
+  assert.equal(report.enrollment.counts.screenshots, 16)
+  assert.equal(report.googleRegistration, undefined)
+})
+
+test('orchestrated gate with real enrollment lifecycle and shared session uses exactly one synthetic learner', {
+  timeout: 90000, skip: process.env.ENROLLMENT_BROWSER_FIXTURES !== 'true',
+}, async () => {
+  const {chromium} = require('playwright')
+  const browser = await chromium.launch({...require('./browser-launch.cjs').chromiumLaunchOptions(), args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:9']})
+  try {
+    const f = fixture()
+    const liveFixture = require('../../tests/fixtures/enrollment-browser.cjs').fixture(browser, {gated: true, video: true, targets: true})
+    const mock = require('../../tests/fixtures/runner-session.cjs').fixture({appFetch: liveFixture.fetchImpl})
+    const phases = []
+    const h = offlineGate(f, async options => {
+      phases.push('visual')
+      for (let i = 0; i < 4; i++) {
+        const ctx = await browser.newContext()
+        try {await options.runnerSession.bindAdmin(ctx)} finally {await ctx.close()}
+      }
+    }, 'OK', undefined, {
+      session: mock.session,
+      enrollment: async options => {
+        phases.push('enrollment')
+        return require('./enrollment-e2e.cjs').runEnrollmentE2E({...options, browser: liveFixture.browser,
+          env: {...options.env, ...mock.env, RENDER_EXTERNAL_HOSTNAME: new URL(gate.STAGING_ORIGIN).hostname,
+            EMAIL_TRANSPORT: 'capture', EMAIL_CAPTURE_DIR: '/fixture/private', EMAIL_SENDING_ENABLED: 'false'}})
+      },
+      content: async options => {
+        phases.push('content-theme')
+        const ctx = await browser.newContext()
+        try {
+          await options.runnerSession.attachGate(ctx)
+          assert.deepEqual((await ctx.cookies()).map(c => c.name), ['__Host-staging-gate'])
+        } finally {await ctx.close()}
+      },
+    })
+    await h.gate.main(h.args)
+    const report = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+    assert.equal(h.fakeProcess.exitCode, 0, report.reason)
+    assert.deepEqual(phases, ['enrollment', 'content-theme', 'visual'])
+    assert.equal(mock.log.gate, 1)
+    assert.equal(mock.log.admin, 1)
+    assert.equal(new Set(liveFixture.log.identities).size, 1)
+    assert.equal(liveFixture.log.identities.length, 2)
+    assert.equal(liveFixture.log.screenshots, 16)
+    assert.equal(liveFixture.log.gate.browserPosts, 0)
+    assert.equal(liveFixture.log.gate.transportPosts, 0)
+    assert.deepEqual(liveFixture.log.escapedTargets, [])
+    assert.equal(liveFixture.log.requests.filter(r => r.method === 'POST' && /(?:test-login|users\/login)$/.test(r.path)).length, 0)
+    assert.equal(mock.session.withLearnerIdentity(identity => identity.id), 20)
+    assert.ok(!JSON.stringify(report).includes('__Host-tds-google-session'))
+  } finally {await browser.close()}
+})
+
+test('orchestrator reports zero attempts on prerequisite refusal', async () => {
+  const report = await gate.runGate({target: 'production', baseUrl: gate.STAGING_ORIGIN})
+  assert.deepEqual(report.session, {gateLoginAttempts: 0, adminLoginAttempts: 0,
+    readiness: {status: 'not-started', elapsedMs: 0, samples: []}})
+})
+
+for (const stage of ['warmup', 'gate', 'admin', 'enrollment', 'content']) test(`orchestrator preserves safe metrics on ${stage} failure`, async () => {
+  const f = fixture()
+  const mock = require('../../tests/fixtures/runner-session.cjs').fixture(
+    stage === 'warmup' ? {healthStatus: 503} : stage === 'gate' ? {gateStatus: 429} : stage === 'admin' ? {loginStatus: [429]} : {})
+  const h = offlineGate(f, () => {}, stage === 'content' ? 'FAIL' : 'OK', undefined, {
+    session: mock.session,
+    enrollment: async () => {
+      await mock.session.admin()
+      return {ok: stage !== 'enrollment', counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}
+    },
+  })
+  await h.gate.main(h.args)
+  const report = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+  assert.deepEqual(report.session, mock.session.metrics())
+  assert.equal(report.session.gateLoginAttempts, mock.log.gate)
+  assert.equal(report.session.adminLoginAttempts, mock.log.admin)
+  assert.equal(report.status, 'fail')
+  assert.ok(report.session.readiness.samples.length >= 3)
+})
+
+test('wrapper shell mode shares the session and requests only public coverage', async () => {
+  const f = fixture()
+  const mock = require('../../tests/fixtures/runner-session.cjs').fixture()
+  let shells = 0
+  const h = offlineGate(f, () => {}, 'OK', undefined, {session: mock.session,
+    shell: async options => {shells++; assert.equal(options.runnerSession, mock.session); assert.equal(options.publicOnly, true)},
+  })
+  await h.gate.main([...h.args, '--site-shell', 'true'])
+  assert.equal(h.fakeProcess.exitCode, 0)
+  assert.equal(shells, 1)
 })
