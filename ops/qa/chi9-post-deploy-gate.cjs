@@ -14,6 +14,7 @@ const { audit, AXE_VERSION, AXE_SOURCE } = require('./chi9-admin-accessibility.c
 const { summarizeResults, isFailure } = require('./qa-results.cjs')
 const sanitizer = require('./log-sanitizer.cjs')
 const httpRegistration = require('./google-registration-http.cjs')
+const enrollment = require('./enrollment-e2e.cjs')
 
 const STAGING_ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const POINTER_SCHEMA = 1
@@ -694,6 +695,26 @@ async function runGoogleRegistrationCheck({ env = process.env, transport = httpR
   }
 }
 
+// Mandatory: no opt-out, missing/malformed evidence is a regression.
+async function runEnrollmentCheck({env = process.env, browser, outDir, transport, lifecycle = enrollment.runEnrollmentE2E} = {}) {
+  const origin = env.BASE_URL || STAGING_ORIGIN
+  if (!enrollment.prerequisites(env).length && checkLiveOrigin({target: 'staging', baseUrl: origin}).ok) {
+    try {
+      const result = await lifecycle({env, origin, target: 'staging', browser, outDir, transport})
+      if (result?.ok === true && result.counts?.enrollments === 1 && result.counts?.repeatEnrollments === 1
+        && result.counts?.completedLessons === 2 && result.counts?.screenshots === 16) return {ok: true, counts: result.counts}
+    } catch { /* Fail closed; do not expose exception text. */ }
+    return {ok: false, reason: 'enrollment-e2e-failed'}
+  }
+  return {ok: false, reason: 'enrollment-prerequisites-missing'}
+}
+
+function recordEnrollmentCheck(report, result) {
+  report.enrollment = result
+  report.checks.push(resultRecord(result.ok === true, 'enrollment-e2e', result.ok === true ? 'ok' : 'failed'))
+  return result.ok === true ? EXIT_PASS : EXIT_REGRESSION
+}
+
 async function runGate(opts) {
   const started = new Date().toISOString()
   const args = opts || {}
@@ -777,6 +798,12 @@ async function runGate(opts) {
   }
   report.checks.push(resultRecord(true, 'axe-source', 'present'))
 
+  const enrollmentMissing = enrollment.prerequisites({...process.env, BASE_URL: baseUrl})
+  if (enrollmentMissing.length) {
+    report.checks.push(resultRecord(false, 'enrollment-prerequisites', 'missing', {missing: enrollmentMissing}))
+    return fail(EXIT_REGRESSION, 'enrollment-prerequisites-missing')
+  }
+
   // 6) Live capture (shared visual baseline implementation) with axe observer.
   const { chromium } = require(path.join(process.env.NODE_PATH ? process.env.NODE_PATH.split(path.delimiter)[0] : '/srv/ops/qa/node_modules', 'playwright'))
   const { chromiumLaunchOptions } = require('./browser-launch.cjs')
@@ -794,6 +821,8 @@ async function runGate(opts) {
 
   let visualOk = false
   try {
+    const enrollmentResult = await runEnrollmentCheck({env: {...process.env, BASE_URL: baseUrl}, browser, outDir: path.join(outDir, 'enrollment')})
+    if (recordEnrollmentCheck(report, enrollmentResult) !== EXIT_PASS) return fail(EXIT_REGRESSION, 'enrollment-e2e-failed')
     const contentTheme = await require('./content-theme.cjs').runContentTheme({
       browser, outDir: path.join(outDir, 'content-theme'), email, password, baseUrl,
     })
@@ -889,7 +918,7 @@ async function runGate(opts) {
     googleResult.ok ? 'ok' : (googleResult.reason || 'failed'),
     googleResult.missing ? { missing: googleResult.missing } : {}))
 
-  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && googleResult.ok
+  const gatePass = evaluation.ok && visualOk && rec.results.length > 0 && captureFailures.length === 0 && googleResult.ok && report.enrollment?.ok === true
   const exitCode = gatePass ? EXIT_PASS : EXIT_REGRESSION
   const out = fail(exitCode, gatePass ? 'pass' : (evaluation.errors.length ? 'candidate-invalid' : googleResult.ok ? 'regression-detected' : 'google-registration-failed'))
   if (gatePass) out.status = 'pass'
@@ -975,6 +1004,8 @@ module.exports = {
   formatGateSummaryLines,
   googleQaPrerequisites,
   runGoogleRegistrationCheck,
+  runEnrollmentCheck,
+  recordEnrollmentCheck,
   runGate,
   main,
 }

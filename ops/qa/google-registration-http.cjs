@@ -402,4 +402,6 @@ module.exports = {
   STAGING_ORIGIN, SERVICE_ID, ATTEMPT_COOKIE, SESSION_COOKIE, MAX_BODY_BYTES, DEFAULT_TIMEOUT_MS,
   requestAllowed, checkOrigin, databaseHostsDistinct, prerequisites, createTransport,
   runRegistrationHttp,
+  // Shared read-only assertions for the focused enrollment journey.
+  call, collectionResult, adminLogin, exactUser, sessionUser,
 }
