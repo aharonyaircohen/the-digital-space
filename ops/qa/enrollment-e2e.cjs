@@ -5,6 +5,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const registration = require('./google-registration.cjs')
 const http = require('./google-registration-http.cjs')
+const gateAuth = require('./staging-gate-auth.cjs')
 const ORIGIN = registration.QA_ORIGIN
 const ENTRY = '/courses/chronic-dehydration/enroll'
 const LEGACY = '/courses/chronic-dehydration-1'
@@ -20,21 +21,28 @@ function prerequisites(env) {
   for (const key of ['SERVER_URL', 'NEXT_PUBLIC_SERVER_URL', 'BASE_URL']) {
     if (env[key] !== undefined && !registration.checkQaOrigin(env[key]).ok) missing.push('origin-marker')
   }
+  if ((env.STAGING_GATE_ENABLED === '1' || env.STAGING_GATE_PASSWORD !== undefined) && !gateAuth.passwordValid(env.STAGING_GATE_PASSWORD)) missing.push('staging-gate-password')
   return missing
 }
 
 // Reuse registration's exact-filter HTTP contract, translating its legacy API
 // spelling at the boundary to Payload's configured /admin/api route.
-function createReadTransport(fetchImpl = globalThis.fetch) {
+function createReadTransport(fetchImpl = globalThis.fetch, env = process.env) {
+  const gateHeaders = gateAuth.createGateClient(fetchImpl, env)
   return async request => {
-    const url = new URL(request.url)
-    if (!http.requestAllowed(request.method, url) || !url.pathname.startsWith('/api/')) throw Error('read-policy')
-    url.pathname = '/admin' + url.pathname
-    const {method, headers, body: requestBody} = request
-    const response = await fetchImpl(url, {method, headers, body: requestBody, redirect: 'manual', signal: AbortSignal.timeout(15000)})
-    const body = await response.text()
-    if (Buffer.byteLength(body) > http.MAX_BODY_BYTES) throw Error('read-size')
-    return {status: response.status, body, headers: response.headers, setCookies: []}
+    try {
+      const url = new URL(request.url)
+      if (!http.requestAllowed(request.method, url) || !url.pathname.startsWith('/api/')) throw Error('read-policy')
+      url.pathname = '/admin' + url.pathname
+      const {method, headers, body: requestBody} = request
+      const response = await fetchImpl(url, {method, headers: await gateHeaders(headers), body: requestBody, redirect: 'manual', signal: AbortSignal.timeout(15000)})
+      const body = await response.text()
+      if (Buffer.byteLength(body) > http.MAX_BODY_BYTES) throw Error('read-size')
+      return {status: response.status, body, headers: response.headers, setCookies: []}
+    } catch (error) {
+      const safe = new Set(['read-policy', 'read-size', 'staging-gate-refused'])
+      throw Error(safe.has(error?.message) ? error.message : 'read-transport-failed')
+    }
   }
 }
 
@@ -100,11 +108,12 @@ async function collection(transport, token, name, field, value, count) {
   return result.docs
 }
 
-async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport = createReadTransport()} = {}) {
+async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport} = {}) {
   if (target !== 'staging' || !registration.checkQaOrigin(origin).ok) return {ok: false, reason: 'enrollment-origin-refused'}
   const missing = prerequisites(env)
   if (missing.length) return {ok: false, reason: 'enrollment-prerequisites-missing', missing}
   if (!browser || !outDir || !path.isAbsolute(outDir)) return {ok: false, reason: 'enrollment-options-invalid'}
+  transport ||= createReadTransport(globalThis.fetch, env)
   // Always generated here: operators cannot replay an identity through options/env.
   const runID = registration.newRunID(), email = registration.syntheticEmail(runID, 'login')
   const policy = {runID, state: null, attempts: 0, enrollments: 0, progress: 0, owned: false, hydrating: false, lessons: []}
@@ -125,6 +134,9 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       }
     })
     let page
+    const gateNext = LEGACY
+    let gatePhase = env.STAGING_GATE_PASSWORD !== undefined ? 'form' : 'off'
+    let gateBody
     // Installed before any page exists: popup initial navigations, workers and
     // other targets never inherit the main page's OAuth/write authority.
     await context.route('**/*', async route => {
@@ -147,12 +159,33 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     await session.send('Fetch.enable', {patterns: [{urlPattern: '*'}]})
     session.on('Fetch.requestPaused', async event => {
       try {
+        if (event.responseStatusCode !== undefined || event.responseErrorReason) {
+          demand(gatePhase === 'posting' && event.request.url === ORIGIN + gateAuth.LOGIN && event.request.method === 'POST', 'staging-gate-refused')
+          gateAuth.validateLogin(event.responseStatusCode, event.responseHeaders || [], gateNext)
+          gatePhase = 'done'
+          return await session.send('Fetch.continueResponse', {requestId: event.requestId})
+        }
         let body = event.request.postData || ''
         if (event.request.hasPostData && !body && event.networkId) {
           body = (await session.send('Network.getRequestPostData', {requestId: event.networkId})).postData
         }
         const request = {url: () => event.request.url, method: () => event.request.method, postData: () => body}
         const url = new URL(request.url())
+        if (gatePhase !== 'off' && gatePhase !== 'done') {
+          if (gatePhase === 'form' && request.method() === 'GET' && url.href === gateAuth.formURL(gateNext)) {
+            gatePhase = 'reading'
+            return await session.send('Fetch.continueRequest', {requestId: event.requestId})
+          }
+          if (gatePhase === 'ready' && url.href === ORIGIN + gateAuth.LOGIN && request.method() === 'POST'
+            && body === gateBody && Buffer.byteLength(body) <= 4096
+            && Object.entries(event.request.headers).some(([key, value]) => key.toLowerCase() === 'origin' && value === ORIGIN)
+            && Object.entries(event.request.headers).some(([key, value]) => key.toLowerCase() === 'content-type' && value === 'application/x-www-form-urlencoded')) {
+            gatePhase = 'posting'
+            gateBody = undefined
+            return await session.send('Fetch.continueRequest', {requestId: event.requestId, interceptResponse: true})
+          }
+          throw Error('staging-gate-refused')
+        }
         if (url.href === ORIGIN + '/learn/4' && policy.state && !policy.hydrating && !policy.owned) {
           await bindInitialSession()
           policy.hydrating = true
@@ -165,6 +198,26 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
         await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'}).catch(() => {})
       }
     })
+    if (gatePhase === 'form') {
+      const form = await page.goto(gateAuth.formURL(gateNext), {waitUntil: 'networkidle'})
+      demand(form?.status() === 401 && page.url() === gateAuth.formURL(gateNext), 'staging-gate-refused')
+      const cookies = await context.cookies()
+      demand(cookies.length === 1 && cookies[0].name === gateAuth.CSRF && cookies[0].domain === new URL(ORIGIN).hostname
+        && cookies[0].path === '/' && cookies[0].secure && cookies[0].httpOnly && cookies[0].sameSite === 'Lax', 'staging-gate-refused')
+      // DOM serialization normalizes attributes; validate the original response instead.
+      gateAuth.parseForm(await form.text(), gateNext, cookies[0].value)
+      gateBody = gateAuth.formBody(env.STAGING_GATE_PASSWORD, cookies[0].value, gateNext)
+      gatePhase = 'ready'
+      await page.locator('#gate-password').fill(env.STAGING_GATE_PASSWORD)
+      await Promise.all([
+        page.waitForURL(ORIGIN + ENTRY, {waitUntil: 'networkidle'}),
+        page.locator('form[action="/_staging-gate/login"] button').click(),
+      ])
+      demand(gatePhase === 'done', 'staging-gate-refused')
+      const afterGate = await context.cookies()
+      demand(afterGate.length === 1 && afterGate[0].name === gateAuth.SESSION, 'session-not-fresh')
+      demand(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 0), 'session-not-fresh')
+    }
     for (const legacy of [LEGACY, LEGACY + '/enroll']) {
       const firstHop = redirects.length
       const response = await page.goto(ORIGIN + legacy + '?ref=legacy', {waitUntil: 'networkidle'})
@@ -306,7 +359,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     return {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots}}
   } catch (error) {
     error = bindingFailure || error
-    const reasons = new Set(['admin-login', 'collection-transport', 'collection-count-or-pagination', 'session-not-fresh', 'legacy-not-308', 'entry-unavailable', 'capture-response', 'capture-theme', 'capture-file', 'session-identity', 'rtl-missing', 'horizontal-overflow', 'authorize-missing', 'state-invalid', 'callback-return', 'identity-mismatch', 'identity-binding', 'enrollment-status', 'enrollment-row', 'later-lesson-missing', 'first-video-missing', 'lesson-view', 'progress-save', 'repeat-redirect', 'repeat-row-changed', 'journey-incomplete'])
+    const reasons = new Set(['staging-gate-refused', 'admin-login', 'collection-transport', 'collection-count-or-pagination', 'session-not-fresh', 'legacy-not-308', 'entry-unavailable', 'capture-response', 'capture-theme', 'capture-file', 'session-identity', 'rtl-missing', 'horizontal-overflow', 'authorize-missing', 'state-invalid', 'callback-return', 'identity-mismatch', 'identity-binding', 'enrollment-status', 'enrollment-row', 'later-lesson-missing', 'first-video-missing', 'lesson-view', 'progress-save', 'repeat-redirect', 'repeat-row-changed', 'journey-incomplete'])
     return {ok: false, reason: reasons.has(error.message) ? error.message : 'enrollment-browser-failed'}
   } finally { if (context) await context.close().catch(() => {}) }
 }

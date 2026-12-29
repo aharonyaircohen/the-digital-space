@@ -10,7 +10,15 @@ const { captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 const AXE_VERSION = '4.14.1'
-const AXE_SOURCE = '/srv/codex/projects/kod-q2-out/tools/node_modules/axe-core/axe.min.js'
+function resolveAxeSource() {
+  let source, version
+  try {
+    source = require.resolve('axe-core/axe.min.js')
+    version = require('axe-core/package.json').version
+  } catch { throw Error('axe-core-missing: install verified axe-core@4.14.1 in the QA package (see ops/qa/README.md)') }
+  if (version !== AXE_VERSION) throw Error('axe-core-version-mismatch: require exact 4.14.1')
+  return source
+}
 // Use the actual DOM targets, never substrings of axe's generated selectors.
 const CREATE_SELECTOR = '.dashboard .card__actions a[href*="/collections/"][href$="/create"]'
 const ACCESS_SELECTOR = 'main > p > a, main > button.MuiButton-root'
@@ -62,7 +70,7 @@ function summarizeAxe(result) {
 }
 
 async function audit(page) {
-  await page.addScriptTag({ path: AXE_SOURCE })
+  await page.addScriptTag({ path: resolveAxeSource() })
   const result = await page.evaluate(async tags => {
     if (window.axe.version !== '4.14.1') throw Error('axe-version-mismatch')
     const run = values => window.axe.run(document, {
@@ -99,7 +107,7 @@ async function main(baseUrl, outDir) {
   assert.equal(new URL(baseUrl).pathname, '/', 'origin-only-required')
   const email = process.env.TEST_USER_EMAIL, password = process.env.TEST_USER_PASSWORD
   assert(email && password, 'learner-credentials-required')
-  assert(fs.existsSync(AXE_SOURCE), 'pinned-axe-core-required')
+  resolveAxeSource()
   const admin = loadAdminCredentials({ target: 'staging', baseUrl, checkRequest: baseline.checkRequest })
   assert(admin.ok, 'admin-credentials-refused')
   const { chromium } = require('/srv/ops/qa/node_modules/playwright')
@@ -161,7 +169,7 @@ async function main(baseUrl, outDir) {
   if (!targetChecksOk) process.exitCode = 1
 }
 
-module.exports = { learnerIdentity, checkCell, summarizeAxe, audit, WCAG_TAGS, AXE_VERSION, AXE_SOURCE, CREATE_SELECTOR, ACCESS_SELECTOR, main }
+module.exports = { learnerIdentity, checkCell, summarizeAxe, audit, WCAG_TAGS, AXE_VERSION, resolveAxeSource, CREATE_SELECTOR, ACCESS_SELECTOR, main }
 if (require.main === module) main(...process.argv.slice(2)).catch(error => {
   sanitizer.safeConsole.error(JSON.stringify({ error: 'admin-accessibility-run-refused', reason: error.message, code: error.code }))
   process.exitCode = 1
