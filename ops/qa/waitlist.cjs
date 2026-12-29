@@ -188,7 +188,9 @@ async function assertAdminTable(page,width,theme){
    assert.equal(await page.locator('meta[name=build-sha]').getAttribute('content'),expectedSha)
    const panel=page.locator('[data-waitlist-admin]')
    assert.equal(await panel.evaluate(el=>getComputedStyle(el).direction),'ltr')
-   assert.equal(await panel.locator('fieldset').count(),0)
+   // Filters remain individually labeled; task114's display editor intentionally uses a fieldset.
+   assert.equal(await panel.locator('.course-waitlist__controls fieldset').count(),0)
+   assert.equal(await panel.locator('fieldset > legend').filter({hasText:'Display price stages (ILS)'}).count(),1)
    for(const name of ['Filter by status','Filter by cohort']){
     const select=panel.getByLabel(name)
     assert.equal(await select.evaluate(el=>getComputedStyle(el.parentElement).flexDirection),'column')
