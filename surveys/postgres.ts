@@ -1,4 +1,4 @@
-import {requireSurveyWritesOpen} from '../staging/survey-operations.mjs'
+import {requireSurveyWritesOpen, surveyStagingAllowed} from '../staging/survey-operations.mjs'
 import { insertLegacyResponse, surveyFence } from './phase2.mjs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -204,10 +204,12 @@ export async function readSurveyReport(pool: Pool, courseId: number) {
       LEFT JOIN survey_responses a ON a.legacy_course_stage AND a.user_id=u.id AND a.course_id=$1 AND a.stage='after' AND NOT a.preview
       WHERE u.role='learner' AND ${surveyReportEligiblePredicate('$1')}
       ORDER BY u.name, u.email, u.id`, [courseId])
+    // Keep legacy report values outside the exact staging deployment.
+    const projectSnapshots = surveyStagingAllowed()
     return {questions: beforeQuestions, beforeQuestions, afterQuestions, locked: survey.locked, rows: rows.map(row => ({
       name: row.name, email: row.email,
-      before: alignSnapshotAnswers(beforeQuestions, row.before_snapshot, row.before),
-      after: alignSnapshotAnswers(afterQuestions, row.after_snapshot, row.after),
+      before: projectSnapshots ? alignSnapshotAnswers(beforeQuestions, row.before_snapshot, row.before) : row.before,
+      after: projectSnapshots ? alignSnapshotAnswers(afterQuestions, row.after_snapshot, row.after) : row.after,
     }))}
   })
 }
