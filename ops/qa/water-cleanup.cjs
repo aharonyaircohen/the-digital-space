@@ -22,6 +22,34 @@ async function measurePhotoContribution(page, sharp) {
   }
   return changed / (visible.length / 3)
 }
+async function measureHeroContrast(page, sharp) {
+  const regions = await page.locator('.site-hero h1,.site-hero-copy>p:not(.site-eyebrow):not(.site-hero-note)').evaluateAll(elements => elements.map(element => {
+    const rect = element.getBoundingClientRect()
+    return {tag: element.tagName, color: getComputedStyle(element).color, clip: {x: rect.x, y: rect.y, width: rect.width, height: rect.height}}
+  }))
+  const luminance = rgb => rgb.map(value => {
+    const s = value / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0)
+  const results = []
+  // Conservative bound: every background pixel in each full text box must pass.
+  await page.locator('.site-hero-copy').evaluate(copy => {copy.style.visibility = 'hidden'})
+  try {
+    for (const region of regions) {
+      const pixels = await sharp(await page.screenshot({clip: region.clip})).removeAlpha().raw().toBuffer()
+      const foreground = luminance(region.color.match(/[\d.]+/g).slice(0, 3).map(Number))
+      let minimum = Infinity
+      for (let i = 0; i < pixels.length; i += 3) {
+        const background = luminance([pixels[i], pixels[i + 1], pixels[i + 2]])
+        minimum = Math.min(minimum, (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05))
+      }
+      const threshold = region.tag === 'H1' ? 3 : 4.5
+      assert.ok(minimum >= threshold, 'hero text contrast: ' + region.tag)
+      results.push({tag: region.tag, minimum, threshold})
+    }
+  } finally {await page.locator('.site-hero-copy').evaluate(copy => {copy.style.visibility = ''})}
+  return results
+}
 async function runWaterCleanup() {
   const base = approvedOrigin(process.env.BASE_URL)
   assert.ok(process.env.OUT_DIR, 'OUT_DIR required')
@@ -74,6 +102,7 @@ async function runWaterCleanup() {
         fs.writeFileSync(path.join(process.env.OUT_DIR, prefix + '-viewport.png'), viewport.bytes)
         // A decoded image must materially contribute pixels; the old shade must fail.
         const sharp = require(path.join(process.env.SITE_SOURCE || path.resolve(__dirname, '../..'), 'node_modules/sharp'))
+        const contrast = await measureHeroContrast(page, sharp)
         const photoContribution = await measurePhotoContribution(page, sharp)
         assert.ok(photoContribution > 0.1, 'photo visibly contributes to hero pixels')
         await page.locator('.site-hero-shade').evaluate(shade => {shade.style.background = 'var(--hero-gradient)'})
@@ -87,7 +116,7 @@ async function runWaterCleanup() {
         assert.equal(await page.locator('.site-image-credit').count(), 0)
         const failed = await page.locator('.site-hero-image').evaluate(image => ({width: image.naturalWidth, opacity: getComputedStyle(image).opacity}))
         assert.equal(failed.width, 0); assert.equal(failed.opacity, '0')
-        cells.push({width, theme, geometry, requests, failed, photoContribution, opaqueOverlayContribution, masking: full.masking, screenshot: prefix + '.png'})
+        cells.push({width, theme, geometry, requests, failed, photoContribution, opaqueOverlayContribution, contrast, masking: full.masking, screenshot: prefix + '.png'})
       } finally {await context.close()}
     }
   } finally {await browser.close()}
