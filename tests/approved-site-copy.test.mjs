@@ -1,3 +1,4 @@
+import './register-tsx.cjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -159,24 +160,24 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
       assert.equal(doc.querySelector('h1').textContent, expected.home.title)
       assert.equal(doc.querySelector('.site-hero-note'), null)
       assert.deepEqual(paragraphs('.site-hero-copy > p:not(.site-eyebrow)'), [compactCopy.L])
-      assert.deepEqual(paragraphs('#explore .site-card p'), expected.home.domains)
-      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.home.courses)
+      assert.deepEqual(paragraphs('#explore .site-card p'), expected.home.domains.map(value=>value.replaceAll('**','')))
+      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.home.courses.map(value=>value.replaceAll('**','')))
       assert.equal(doc.querySelector('#explore .site-actions a'), null)
       assert.equal(doc.querySelectorAll('#catalog .site-actions a[href="/courses"]').length, 1)
     } else if (path === '/water') {
       assert.equal(doc.querySelector('h1').textContent, expected.water.title)
-      assert.deepEqual(paragraphs('#water-story .site-section-heading p'), [expected.water.story])
+      assert.deepEqual(paragraphs('#water-story .site-section-heading p'), [expected.water.story.replaceAll('**','')])
       assert.equal(doc.querySelector('#water-story h2').textContent, expected.water.heading)
-      assert.equal(doc.querySelector('#water-updates h2').textContent, expected.water.updates)
+      assert.equal(doc.querySelector('#water-updates'), null)
       assert.equal(doc.querySelector('#water-story .site-eyebrow, #water-updates .site-eyebrow'), null)
-      assert.equal(doc.querySelectorAll('#water-updates form').length, 1)
+      assert.equal(doc.querySelectorAll('main form').length, 0)
     } else if (path === '/systems') {
       assert.deepEqual(paragraphs('.site-hero-copy > p:not(.site-eyebrow)'), [expected.systems.body])
       assert.deepEqual(paragraphs('#guides .site-card p'), [expected.systems.card])
       assert.equal(doc.querySelector('#explore'), null)
     } else if (path === '/courses') {
       assert.deepEqual(paragraphs('#catalog .site-section-heading p'), [expected.courses.body])
-      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.courses.cards)
+      assert.deepEqual(paragraphs('#catalog .site-card p'), expected.courses.cards.map(value=>value.replaceAll('**','')))
       assert.equal(doc.querySelector('#catalog .site-eyebrow'), null)
     } else if (path === '/about') {
       assert.ok(doc.body.textContent.includes(expected.about.paragraphs[0]))

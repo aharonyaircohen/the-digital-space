@@ -162,11 +162,11 @@ test('all four Text 1 paragraphs are present verbatim in #journey', () => {
 
 test('approved seven-evenings paragraph replaces the old copy and has a footnote', () => {
   const paragraph = 'למה שבעה ערבים ברצף? כי מפגש אחד לא מספיק. ראיתי שוב ושוב שהשקט שאחריו מתפוגג מהר. גם במחקרים על נשימה, ההשפעה הגופנית של תרגול אחד נמדדה בעיקר בזמן התרגול וקצת אחריו, ושינויים מחוץ לתרגול הופיעו רק אחרי תרגול חוזר, לאורך ימים ושבועות.* לכן כל ערב, שבוע שלם, נושמים עמוק ובעוצמה ונכנסים לדממה. ערב אחרי ערב, הגוף והראש לומדים להכיר את השקט.'
-  const footnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.'
+  const footnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את <span className="text-emphasis">דממה חיה</span> עצמה.'
 
   assert.ok(page.includes(paragraph), 'Approved seven-evenings paragraph should be present verbatim')
   assert.ok(page.includes(footnote), 'Approved footnote should be present verbatim')
-  assert.ok(page.includes('«דממה חיה»'), 'Footnote guillemets around דממה חיה should be visible text')
+  assert.ok(page.includes('<span className="text-emphasis">דממה חיה</span>'), 'Footnote uses the shared emphasis markup')
 
   assert.ok(!page.includes('אחרי הרבה תהליכים, טיפולים, קורסים ומחקר'), 'Old seven-evenings opening should be gone')
   assert.ok(!page.includes('רגיעה שאחרי מפגש חד־פעמי'), 'Old seven-evenings sentence should be gone')
@@ -220,7 +220,7 @@ test('journey copy paragraphs are wrapped in one journey-copy div', () => {
     'זו לא הרפיה. נושמים באופן פעיל',
     'עבודה עוצמתית דורשת אחריות: כל משתתף',
     'למה שבעה ערבים ברצף?',
-    '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.',
+    '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את <span className="text-emphasis">דממה חיה</span> עצמה.',
     'נפגשים בכל ערב, עד שעה,',
   ]
   for (const marker of paragraphMarkers) {
@@ -403,7 +403,7 @@ test('robots meta unchanged', () => {
 
 test('no raw markers reach the copy in source files', () => {
   const sources = [page, landingNav, consentPage, welcomePage]
-  const approvedFootnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את «דממה חיה» עצמה.'
+  const approvedFootnote = '* המחקרים עוסקים בנשימה איטית ובמדיטציה, ולא בדקו את <span className="text-emphasis">דממה חיה</span> עצמה.'
 
   for (const source of sources) {
     // Guillemets are visible copy inside the approved footnote, not leftover markers.

@@ -54,6 +54,6 @@ test('approved copy renders exactly and in order with same-tab article link', ()
 test('JourneyBody change is only an optional slot, preserving default source output', () => {
   const current=read('body.tsx')
   const original=current.replace(',offering,silenceLevels}',',offering}').replace(' silenceLevels?: ReactNode;','').replace('        {silenceLevels}\n\n','')
-  assert.equal(createHash('sha256').update(original).digest('hex'),'88eb6a2eafe6cb4af2aca16d15fb7388cd04d8177fd8dbec30f5101e884d7ef6')
+  assert.equal(createHash('sha256').update(original).digest('hex'),'70b1e581d894515707ad2a5a2c54240ec9b80117721eab8e86d7544915fb51e1')
   assert.match(current,/<\/section>\s*\{silenceLevels\}\s*<section className="practice"/)
 })

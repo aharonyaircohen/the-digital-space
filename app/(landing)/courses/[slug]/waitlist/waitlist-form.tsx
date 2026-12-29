@@ -1,4 +1,5 @@
 'use client'
+import {EmphasisText} from '../../../../../site/emphasis'
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import type {waterWaitlistProfile} from '../../../../../waitlist/course-profile'
 import {waitlistCopy as copy} from '../../../../../waitlist/copy'
@@ -25,7 +26,7 @@ export function WaitlistForm({slug,cohortKey,confirmation,confirmed=false,attrib
     } catch {setError(copy.retry)} finally {setBusy(false)}
   }
   const descriptionText = profile && description ? <p>{done ? description.split('. ')[0] + '.' : description}</p> : null
-  if (done) return <>{descriptionText}<section role="status" aria-live="polite"><h2 ref={heading} tabIndex={-1}>{confirmation}</h2></section></>
+  if (done) return <>{descriptionText}<section role="status" aria-live="polite"><h2 ref={heading} tabIndex={-1}><EmphasisText text={confirmation}/></h2></section></>
   return <>{descriptionText}<form className="waitlist-form" action={'/courses/'+encodeURIComponent(slug)+'/waitlist/submit'} method="post" onSubmit={send} aria-busy={busy}>
     <input type="hidden" name="source" value={attribution.source||'course_page'}/>
     {Object.entries(attribution).filter(([key])=>key!=='source').map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}

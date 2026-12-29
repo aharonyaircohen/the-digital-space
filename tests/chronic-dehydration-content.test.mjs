@@ -1,3 +1,4 @@
+import './register-tsx.cjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -66,7 +67,7 @@ function formHTML(profile) {
   const src = readFileSync(new URL('../app/(landing)/courses/[slug]/waitlist/waitlist-form.tsx', import.meta.url), 'utf8')
   const js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
   const mod = {exports: {}}
-  new Function('require', 'module', 'exports', js)(name => name.endsWith('/waitlist/copy') ? require('../waitlist/copy.ts') : require(name), mod, mod.exports)
+  new Function('require', 'module', 'exports', js)(name => name.endsWith('/waitlist/copy') ? require('../waitlist/copy.ts') : name.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(name), mod, mod.exports)
   return renderToStaticMarkup(require('react').createElement(mod.exports.WaitlistForm, {slug: water, confirmation: copy['waitlist.confirmation'], profile}))
 }
 test('rendered scoped form has two visible personal inputs, required email and price adjacent to submit; other forms unchanged', t => {

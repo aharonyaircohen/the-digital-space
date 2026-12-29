@@ -14,7 +14,7 @@ test('single seed contains complete editable copy and exact approved results', (
   for (const word of forbiddenWords) assert.equal(hasForbiddenCopy({...homeSeed, title: word}), true)
   assert.equal(homeSeed.sections.length, 8)
   assert.equal(homeSeed.sections.find(s => s.type === 'faq').entries.length, 6)
-  assert.ok(homeSeed.sections.find(s => s.anchor === 'method').body.includes('«דממה חיה» היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט.'))
+  assert.ok(homeSeed.sections.find(s => s.anchor === 'method').body.includes('**דממה חיה** היא שיטה של עבודת נשימה פעילה, מעמיקה, מדורגת ורציפה, שבניתי בשביל כניסה לשקט.'))
   const stats = homeSeed.sections.find(s => s.type === 'stats')
   assert.deepEqual(stats.entries.map(e => [e.title,e.before,e.after]), [
     ['שקט פנימי',6.2,8.5],['חיוניות',6.8,8.3],['בהירות מחשבתית',6.8,8.2],['תחושה רגשית',7,8.3],

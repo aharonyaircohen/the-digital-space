@@ -1,4 +1,5 @@
 import patches from './chronic-dehydration-76-patches.json' with {type: 'json'}
+import {legacyClose, legacyOpen} from '../shared/emphasis.ts'
 
 // Exact approved text pairs extracted from tasks76's verified content plan.
 const oldURL = 'https://digitalcommons.wku.edu/ijes/vol15/iss4/4/'
@@ -7,12 +8,59 @@ export const correctedStudyLabel = 'מחקר: צריכת מים גבוהה יו�
 const continuation = 'להמשך הדרך יש קורס המשך: שיטת רוויה תאית.'
 type Node = {type?: string; text?: string; children?: Node[]; fields?: {url?: string}; [key: string]: unknown}
 
+const prefix = 'התייבשות תוך־תאית ו'
+const emphasized = 'בצורת תאית'
+const prefixedPlain = 'שיעור 6: ' + prefix
+const legacyOpenPrefix = 'שיעור 6: ' + prefix + legacyOpen + emphasized + legacyClose
+const legacyReleased = prefix + legacyOpen + emphasized + legacyClose
+const migratedSingle = prefix + emphasized
+
+function findParent(root: Node | undefined, target: Node): Node | undefined {
+  if (!root) return undefined
+  for (const child of root.children ?? []) {
+    if (child === target) return root
+    const found = findParent(child, target)
+    if (found) return found
+  }
+  return undefined
+}
+
+// Position 6's legacy from-string contained the old guillemet pair. Accept both
+// pre-release and already-migrated bodies and normalize to the bold text nodes
+// rendered through .text-emphasis, without corrupting legacy match semantics.
+function canonizeLessonSixHeading(result: {root?: Node}, nodes: Node[]) {
+  const matches = nodes.filter(node => node.type === 'text' &&
+    [legacyOpenPrefix, legacyReleased, migratedSingle, prefix, prefixedPlain].includes(node.text ?? ''))
+  if (matches.length !== 1) throw new Error('TASKS76_CONTENT_DRIFT')
+  const node = matches[0]
+  const parent = findParent(result.root, node)
+  if (!parent?.children) throw new Error('TASKS76_BODY_INVALID')
+  const baseFormat = Number(node.format ?? 0)
+  if (node.text === prefix || node.text === prefixedPlain) {
+    const index = parent.children.indexOf(node)
+    const next = parent.children[index + 1]
+    if (next?.type === 'text' && next.text === emphasized && (Number(next.format ?? 0) & 1)) {
+      node.text = prefix
+      return
+    }
+    throw new Error('TASKS76_CONTENT_DRIFT')
+  }
+  parent.children = parent.children.flatMap(child => child === node ? [
+    {...node, text: prefix, format: baseFormat},
+    {...node, text: emphasized, format: baseFormat | 1},
+  ] : [child])
+}
+
 export function releaseLessonBody(body: unknown, position: number): unknown {
   const result = structuredClone(body) as {root?: Node}
   if (!result?.root || !Array.isArray(result.root.children)) throw new Error('TASKS76_BODY_INVALID')
   const nodes: Node[] = []
   function visit(node: Node) {nodes.push(node); node.children?.forEach(visit)}
   visit(result.root)
+  if (position === 6) {
+    canonizeLessonSixHeading(result, nodes)
+    return result
+  }
   for (const pair of (patches as Record<string, {from: string; to: string}[]>)[position] ?? []) {
     // The year change is scoped to the verified study paragraph, never other 2022 mentions.
     const candidates = position === 7 && pair.from !== patches['7'][0].from ? nodes.filter(n => n.type === 'paragraph' && n.children?.some(c =>

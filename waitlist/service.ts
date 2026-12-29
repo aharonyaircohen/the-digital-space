@@ -4,6 +4,7 @@ import {admit, admitContact, clientIP} from './rate.ts'
 import {requireActivation, WaitlistError} from './policy.ts'
 import {parseCourseSubmission, waterWaitlistProfile} from './course-profile.ts'
 import {chronicDehydrationCopy} from '../site/chronic-dehydration-draft-copy.ts'
+import {emphasisHtml} from '../shared/emphasis.ts'
 import {submit, publicCourse} from './postgres.ts'
 export const privateHeaders = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 export function sameOrigin(request: Pick<Request,'headers'>, origin = process.env.WAITLIST_ORIGIN) {
@@ -92,7 +93,7 @@ export async function handleSubmit(request: Request, poolSource: Pool | (() => P
     }
     if (json) return Response.json({ok:true},{headers:privateHeaders})
     // A rendered POST result cannot be forged by navigating to ?sent=1.
-    if (waterWaitlistProfile(slug)) return new Response('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><main role="status">' + chronicDehydrationCopy['waitlist.confirmation'] + '</main></html>', {headers: {...privateHeaders, 'Content-Type': 'text/html; charset=utf-8'}})
+    if (waterWaitlistProfile(slug)) return new Response('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><main role="status">' + emphasisHtml(chronicDehydrationCopy['waitlist.confirmation'], 'font-weight:600') + '</main></html>', {headers: {...privateHeaders, 'Content-Type': 'text/html; charset=utf-8'}})
     const url='/courses/'+encodeURIComponent(slug)+'/waitlist?sent=1'+(input.cohortKey?'&cohort='+encodeURIComponent(input.cohortKey):'')+'#waitlist-card'
     return new Response(null,{status:303,headers:{...privateHeaders,Location:url}})
   } catch (error) {return errorResponse(error)}

@@ -1,3 +1,4 @@
+import {emphasisHtml} from '../shared/emphasis.ts'
 import {readFileSync} from 'node:fs'
 import {journeySeedCopy} from '../site/journey.ts'
 
@@ -10,6 +11,7 @@ export function journeySource() {
   // Existing content contracts inspect the expanded shared JSX. Runtime tests
   // separately require both exact descriptions and their aria-describedby links.
   const body = template
+    .replace(/<EmphasisText text=\{copy\.(\w+)\}\s*\/>/g, (_, key) => emphasisHtml(journeySeedCopy[key], '', 'text-emphasis').replaceAll('class=','className='))
     .replaceAll('{registrationSummary}', summary ? '{' + summary + '}' : '{registrationSummary}')
     .replaceAll(/ aria-describedby="(?:hero|details)-registration-note"/g, '')
     .replace(/(aria-label|alt)=\{copy\.(\w+)\}/g, (_, attr, key) => attr+'='+JSON.stringify(journeySeedCopy[key]))

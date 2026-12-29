@@ -148,6 +148,15 @@ These contextual roles are intentional, not permission for per-page font patches
 The existing general `--lh-heading:1.15` remains a fallback. Marketing title tracking
 is currently −.035em; do not extend it to body copy or tighten Hebrew to fit a row.
 
+One inline emphasis token, `.text-emphasis`, is shared by site copy, email HTML
+(`font-weight:600` inline) and Lexical lesson bodies (bold text-format bit 1):
+`font-family:var(--font-body)` (JourneySans, the served Heebo face),
+`font-weight:600`, `color:inherit`. It never adds guillemets, shadows, borders or
+new colors; the surrounding surface's inherited ink is preserved in light and dark.
+Authored plain strings use paired `**...**` markers rendered by `EmphasisText` as
+safe React text; legacy guillemet pairs are normalized on read and migrated in
+Lexical data, never emitted to visitors.
+
 Use one page h1; section h2; card h3 under a section, or h2 on standalone lists.
 Rebase imported article headings without changing source text. Preserve approved
 line breaks; protect closing punctuation with the shared `ArticleTitle` behavior.
