@@ -416,3 +416,36 @@ test('capture identity binding is privacy-safe and derived from successful login
   assert.equal(baseline.extractCaptureIdentity({}), null)
   assert.equal(baseline.extractCaptureIdentity({ captureIdentity: { ...binding, identityVerified: 'true' } }).invalid, true)
 })
+
+
+test('actual visual runner shares the gate across all twelve contexts and binds four admin cells once', async () => {
+  const oldSha = process.env.STAGING_COMMIT_SHA
+  process.env.STAGING_COMMIT_SHA = 'b'.repeat(40)
+  const f = require('../../tests/fixtures/runner-session.cjs').fixture()
+  let attached = 0, admins = 0
+  const runnerSession = {...f.session,
+    async attachGate(ctx) {attached++; await f.session.attachGate(ctx)},
+    async bindAdmin(ctx) {admins++; return f.session.bindAdmin(ctx)},
+  }
+  const browser = {async newContext() {
+    const h = makeLoginHarness({postJsonThrows: true, meBody: {user: {id: 6, email: EMAIL, role: 'learner'}}})
+    h.page.close = async () => {}
+    return {...h.ctx, request: h.requestContext, async addInitScript() {}, async addCookies() {}, async route() {}, async close() {}, async newPage() {return h.page}}
+  }}
+  try {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 't98-shared-visual-'))
+    await baseline.runVisualBaselineCase({browser, installNetworkGuard: async () => {}, record: () => {}, note: () => {},
+      redact: String, baseUrl: STAGING, outDir, target: 'staging', email: EMAIL, password: 'fixture-only', expectedLearnerId: 6,
+      runnerSession, adminCredentialLoader: () => {throw Error('must-use-shared-admin')}})
+    assert.equal(attached, 12)
+    assert.equal(admins, 4)
+    assert.equal(f.log.gate, 1)
+    assert.equal(f.log.admin, 1)
+    const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'baseline/manifest.json')))
+    assert.equal(manifest.captures.length, 48)
+    assert.equal(manifest.captureIdentity.identityVerified, true)
+  } finally {
+    if (oldSha === undefined) delete process.env.STAGING_COMMIT_SHA
+    else process.env.STAGING_COMMIT_SHA = oldSha
+  }
+})

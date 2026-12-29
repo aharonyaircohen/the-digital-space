@@ -3,8 +3,9 @@
 This is a staging-only **synthetic Google** proof. `enrollment-e2e.cjs` owns the
 journey; CHI9 invokes that same module as a mandatory check. It changes no app
 routes, authentication policy, course content, schema or runtime environment.
-The existing registration HTTP proof remains separate and still requires zero
-registrations in its owned enrollment/consent/payment/redemption/send records.
+The full live gate creates only this one synthetic learner. The standalone
+registration HTTP proof remains available for explicit callers and offline
+coverage; it is not invoked by the full live gate.
 
 ## Review and deploy first
 
@@ -14,7 +15,8 @@ review. No live execution is part of the task98 implementation evidence.
 
 After merge/deploy, use the existing CHI9 post-deploy entrypoint with the normal
 baseline pointer, full staging commit SHA, output directory and credentials.
-Deploy the reviewed QA module, gate, `staging-gate-auth.cjs` and registration helpers together. CHI9
+Deploy the reviewed QA module, gate, `runner-session.cjs`, `staging-gate-auth.cjs`, visual/content-theme/shell
+modules and registration helpers together. CHI9
 creates a separate `enrollment/` screenshot directory and fails with a nonzero
 regression result if prerequisites, the journey or its evidence fail. There is
 no skip flag. Importing the module does not run anything.
@@ -29,8 +31,13 @@ The operator must supply an already verified deployment configuration snapshot:
 - Existing admin QA credentials and both independently verified database host
   proof markers (`QA_VERIFIED_STAGING_DB_HOST`, `QA_PRODUCTION_DB_HOST`), distinct.
   These are operator attestations, not remote configuration inspection.
-- Existing CHI9 registration prerequisites, including its own `QA_GOOGLE_RUN_ID`.
-  Task98 always generates a separate random 128-bit run ID internally; it accepts
+- `TEST_USER_EMAIL` / `TEST_USER_PASSWORD` remain dedicated existing learner
+  credentials for visual/content-theme checks. The shared admin comes only from
+  the existing root-owned 0600, single-link, non-symlink admin QA credential file
+  (`visual-baseline-admin.cjs`); it must prove matching email, admin role,
+  `testUser:true` and `disabled:false` in login JSON and `/users/me`.
+- No separate `QA_GOOGLE_RUN_ID` is required by the full gate.
+  Task98 generates a random 128-bit run ID internally; it accepts
   no identity, course, lesson, run ID or replay override from callers.
 
 Do not change remote environment values to make the proof pass. If any marker,
@@ -40,31 +47,56 @@ runner environment, in memory only. `STAGING_GATE_ENABLED=1` requires a nonempty
 password; an absent password on a gated deployment fails closed. Never place the
 password in arguments, output, screenshots, saved state or source files.
 
-Admin reads authenticate a separate in-memory gate cookie jar with one exact
-GET `/_staging-gate/login?next=%2Fadmin%2Fapi%2Fusers%2Flogin` and one bounded
-form POST. The client checks the released inert form, CSRF cookie/token, exact
-303 relative return path and only the two expected gate Set-Cookie operations.
-It never follows transport redirects, retries a failed gate password, or uses
-Payload login cookies; admin JWTs remain independent of gate cookies.
+The full gate owns one in-memory `runner-session.cjs` instance. Before **any**
+login it samples the public `/healthz` route with manual redirects and a 60-second
+request timeout: three consecutive 2xx/3xx responses, each within 10 seconds,
+spanning at least 60 seconds. Samples are spaced by 30 seconds; a slow/error
+sample resets the consecutive window and ten failed-window samples stop the run.
+A hard 360000ms wall deadline aborts in-flight health requests and bounds delays.
+The report includes readiness elapsed time/sample status and elapsed time, plus actual
+outer-gate/admin fetch POST counts including failures and early returns, without secrets.
+No cookie or authorization is sent during warmup.
 
-The learner context is asserted empty before any gate authentication. With the
-existing popup/frame/worker/WebSocket and per-hop CDP guards already installed,
-it reads the exact gate form for the legacy course path and submits one exact
-form/CSRF/next/password payload. CDP validates the POST response and gate cookies
-before permitting its redirect. Gate requests have temporary single-use authority,
-not a route allowlist. Unexpected redirects, extra cookies (including learner
-session cookies), mismatched forms and failed passwords stop the journey. After
-login, only the gate cookie may exist and browser storage must still be empty;
-no learner or admin session is imported. Raw Playwright/transport errors are
-mapped to fixed failure categories.
-It does not load browser storage state or reuse an existing learner session.
+After warmup, one gate form GET and one bounded POST establish the outer session.
+The existing released-form, CSRF, exact relative 303 and Set-Cookie validation
+remain unchanged. Gate failure is sticky: no password retry or gate refresh.
+Only that validated gate cookie is imported into anonymous, content-theme,
+learner and shell contexts. No storage state is loaded or saved.
+
+One shared admin login supplies the enrollment API token and all four isolated
+visual admin cookie jars. Only a GET returning 401 can trigger one shared refresh;
+concurrent failures join the same promise. Each operation replays at most once.
+The lifetime budget is two admin login attempts, counting failures. A failed
+login/refresh stays failed; 403, 429, network errors and other statuses never
+trigger login retries. Every retry retains manual redirect and origin guards.
+
+The enrollment browser is asserted completely empty before importing the outer
+gate cookie, and checked again to contain only that cookie. Admin tokens/cookies
+never enter it. Exact synthetic learner `/users/me` reads preserve the learner
+session cookie without admin authorization; Cookie plus Authorization is refused categorically; all exact admin collection reads
+use the current shared token. Existing identity, per-hop CDP, popup, frame,
+worker, WebSocket and bounded-write guards remain in force.
+
+Execution order is enrollment (16 screenshots), content-theme (20 captures),
+visual/axe (the complete 48-cell matrix). Direct JS runs stop at that boundary.
+The shell wrapper adds public-only eight-shard shell coverage using the same gate
+session, without learner3 credentials or protected course reads. The standalone
+broad shell crawl remains a separate flow. Content-theme denies every page write,
+including learner6 view-on-mount progress; E2E writes belong only to its fresh learner.
+
+Standalone exported helpers retain their existing staging/origin/prerequisite
+and browser freshness contracts. Explicit standalone enrollment with its own
+transport retains its strict isolated browser gate flow; the shared-session
+path is selected by the full orchestrator, not by a skip-auth environment flag.
+Raw Playwright/transport errors are mapped to fixed failure categories.
 Production origins and production mock markers are refusal cases only.
 
 ## Journey and evidence
 
-1. Authenticate outer-gate admin reads when configured. Collision-check the exact run-derived KOD134 `example.invalid` email with a
-   minimal admin read. Start with an empty browser context, then authenticate its
-   outer gate separately and verify it still has no learner session.
+1. Complete warmup, authenticate the shared outer gate and dedicated admin.
+   Collision-check the exact run-derived KOD134 `example.invalid` email with a
+   minimal admin read. Start with an empty browser context, import only the
+   shared outer gate cookie and verify it still has no learner session.
 2. Assert the original legacy GET response is 308 and lands on the exact enroll
    route. Capture the anonymous enrollment page.
 3. Submit the real auth attempt, intercept Google authorization and abort it.
@@ -149,3 +181,12 @@ Fixture screenshots prove runner behavior, not deployed app appearance. Actual
 staging configuration, released content, persisted staging state, real Google
 and the deployed screenshot matrix remain unverified until the authorized
 post-deploy run.
+
+The same CI enrollment command imports the shared-session and full-gate offline
+suites. Mocked fetch tests cover actual phase orchestration, one gate login,
+admin budgets including failure/concurrent 401 cases, no 403/429 retries, warmup
+ordering/window resets, and learner/admin isolation. An intercepted Chromium
+case drives the actual orchestrator with the actual enrollment lifecycle and
+asserts one unique synthetic learner across repeat auth, 16 screenshots, one
+admin login, one outer gate login and zero browser gate POSTs. Visual and
+content-theme setup tests exercise their real loops with the shared session.

@@ -108,19 +108,19 @@ async function collection(transport, token, name, field, value, count) {
   return result.docs
 }
 
-async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport} = {}) {
+async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport, runnerSession} = {}) {
   if (target !== 'staging' || !registration.checkQaOrigin(origin).ok) return {ok: false, reason: 'enrollment-origin-refused'}
   const missing = prerequisites(env)
   if (missing.length) return {ok: false, reason: 'enrollment-prerequisites-missing', missing}
   if (!browser || !outDir || !path.isAbsolute(outDir)) return {ok: false, reason: 'enrollment-options-invalid'}
-  transport ||= createReadTransport(globalThis.fetch, env)
+  transport ||= runnerSession ? runnerSession.readTransport : createReadTransport(globalThis.fetch, env)
   // Always generated here: operators cannot replay an identity through options/env.
   const runID = registration.newRunID(), email = registration.syntheticEmail(runID, 'login')
   const policy = {runID, state: null, attempts: 0, enrollments: 0, progress: 0, owned: false, hydrating: false, lessons: []}
   let context, bindingFailure
   let bindInitialSession
   try {
-    const admin = await http.adminLogin(transport, {origin: ORIGIN, email: env.TEST_USER_EMAIL, password: env.TEST_USER_PASSWORD})
+    const admin = runnerSession ? {ok: true, token: (await runnerSession.admin()).token} : await http.adminLogin(transport, {origin: ORIGIN, email: env.TEST_USER_EMAIL, password: env.TEST_USER_PASSWORD})
     demand(admin.ok, 'admin-login')
     const token = admin.token
     await collection(transport, token, 'users', 'email', email, 0)
@@ -128,6 +128,10 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     context.setDefaultTimeout(15000)
     const capture = registration.authorizeCapture()
     demand((await context.cookies()).length === 0, 'session-not-fresh')
+    if (runnerSession) {
+      await runnerSession.attachGate(context)
+      demand((await context.cookies()).every(c => c.name === gateAuth.SESSION), 'session-not-fresh')
+    }
     await context.addInitScript(() => {
       for (const name of ['Worker', 'SharedWorker']) {
         Object.defineProperty(globalThis, name, {value: class {constructor() {throw Error('qa-worker-denied')}}, writable: false, configurable: false})
@@ -135,7 +139,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     })
     let page
     const gateNext = LEGACY
-    let gatePhase = env.STAGING_GATE_PASSWORD !== undefined ? 'form' : 'off'
+    let gatePhase = runnerSession ? 'done' : env.STAGING_GATE_PASSWORD !== undefined ? 'form' : 'off'
     let gateBody
     // Installed before any page exists: popup initial navigations, workers and
     // other targets never inherit the main page's OAuth/write authority.

@@ -1,3 +1,5 @@
+import '../ops/qa/runner-session.test.cjs'
+import '../ops/qa/chi9-post-deploy-gate.test.cjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

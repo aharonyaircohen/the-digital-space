@@ -10,6 +10,7 @@ const crypto = require('node:crypto')
 const zlib = require('node:zlib')
 const { PUBLIC_NAME_MARKERS, captureMaskedScreenshot } = require('./visual-baseline-masking.cjs')
 
+const {withAdminSession} = require('./runner-session.cjs')
 const { loadAdminCredentials, loginAdmin, inspectOverviewInPage } = require('./visual-baseline-admin.cjs')
 
 const MODE = 'visual-baseline'
@@ -374,11 +375,11 @@ async function requestWithSafeRedirects(requestContext, rawUrl, baseOrigin, { ti
     if (hopReason) return { ok: false, reason: hopReason }
     let response
     try {
-      response = await requestContext.get(current, {
+      response = await withAdminSession(requestContext, () => requestContext.get(current, {
         timeout,
         maxRedirects: 0,
         headers: { Origin: String(baseOrigin) },
-      })
+      }))
     } catch {
       return { ok: false, reason: 'request-failed' }
     }
@@ -924,7 +925,15 @@ async function installBaselineGuard(ctx, scope, baseOrigin, note, state = create
       const reqHeaders = req && typeof req.allHeaders === 'function' ? await req.allHeaders() : undefined
       const fetchOpts = { maxRedirects: 0, timeout: 30000 }
       if (reqHeaders && typeof reqHeaders === 'object') fetchOpts.headers = reqHeaders
-      const response = await route.fetch(fetchOpts)
+      const fetchResponse = async auth => {
+        if (auth) {
+          const cookies = await ctx.cookies(url.href)
+          fetchOpts.headers = {...reqHeaders, cookie: cookies.map(c => `${c.name}=${c.value}`).join('; ')}
+        }
+        return route.fetch(fetchOpts)
+      }
+      const response = method === 'GET' || method === 'HEAD'
+        ? await withAdminSession(ctx, fetchResponse) : await fetchResponse()
       const status = Number(response.status()) || 0
       // Categorical refusal: GET and login POST alike. The login form posts JSON
       // to /api/users/login (or /auth/test-login) and both routes answer 200, so
@@ -1855,7 +1864,7 @@ function finalizeCaptures(captures) {
  * Isolated visual baseline case. Every context is closed in finally; the runner
  * closes the browser and writes qa-report.json/qa-log.txt after this returns.
  */
-async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials, observer = null, expectedLearnerId = undefined }) {
+async function runVisualBaselineCase({ browser, installNetworkGuard, record, note, redact, baseUrl, outDir, target, email, password, adminCredentialLoader = loadAdminCredentials, observer = null, expectedLearnerId = undefined, runnerSession = null }) {
   const scope = MODE
   const contexts = []
   let captures = []
@@ -1947,7 +1956,8 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
       return false
     }
 
-    const adminCredentials = adminCredentialLoader({ target, baseUrl, checkRequest })
+    if (runnerSession) await runnerSession.ready()
+    const adminCredentials = runnerSession ? {ok: true} : adminCredentialLoader({ target, baseUrl, checkRequest })
 
     for (const vp of VIEWPORTS) {
       for (const theme of THEMES) {
@@ -1959,6 +1969,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         const outState = createGuardState()
         try {
           outCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, signedOutScope, installNetworkGuard, note, q2b, outState)
+          if (runnerSession) await runnerSession.attachGate(outCtx)
           contexts.push(outCtx)
           guardStates.set(signedOutOwner, outState)
           for (const entry of groupEntries('signed-out', vp, theme)) {
@@ -1978,6 +1989,7 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
         const inState = createGuardState()
         try {
           inCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, inScope, installNetworkGuard, note, q2b, inState)
+          if (runnerSession) await runnerSession.attachGate(inCtx)
           contexts.push(inCtx)
           guardStates.set(signedInOwner, inState)
           signedInStage = 'login'
@@ -2060,13 +2072,14 @@ async function runVisualBaselineCase({ browser, installNetworkGuard, record, not
             setupFailures('admin', vp, theme, adminOwner, adminCredentials.reason)
           } else {
             adminCtx = await initThemedContext(browser, vp, theme, baseUrl, baseOrigin, adminScope, installNetworkGuard, note, q2b, adminState)
+            if (runnerSession) await runnerSession.attachGate(adminCtx)
             contexts.push(adminCtx)
             guardStates.set(adminOwner, adminState)
-            const identity = await loginAdmin({ ctx: adminCtx, baseOrigin, credentials: adminCredentials,
+            const identity = runnerSession ? await runnerSession.bindAdmin(adminCtx) : await loginAdmin({ ctx: adminCtx, baseOrigin, credentials: adminCredentials,
               checkRequest, navigateSafely, requestWithSafeRedirects, scope: adminScope, note })
             for (const entry of groupEntries('admin', vp, theme)) {
               addCapture(await capturePage({ ctx: adminCtx, entry, baseUrl, baseOrigin,
-                expectedEmail: adminCredentials.email, sensitiveValues: identity.sensitiveValues,
+                expectedEmail: identity.expectedEmail || adminCredentials.email, sensitiveValues: identity.sensitiveValues,
                 outDir, screenshotKind, note, scope: adminScope, observer }), adminOwner)
             }
           }

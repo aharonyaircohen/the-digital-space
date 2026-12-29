@@ -27,7 +27,7 @@ function contrastFailures(result) {
 function learnerIdentity(user) {
   return user?.id === 6 && user.role === 'learner' && user.testUser === true && user.disabled === false
 }
-function allowRequest({url, method, body, pageKey}) {
+function allowRequest({url, method}) {
   let parsed
   try { parsed = new URL(url) } catch { return false }
   if (parsed.origin !== ORIGIN) return false
@@ -36,9 +36,7 @@ function allowRequest({url, method, body, pageKey}) {
     if (/^\/learn(?:\/|$)/u.test(parsed.pathname)) return ['/learn', '/learn/4', '/learn/4/10'].includes(parsed.pathname)
     return true
   }
-  return method === 'POST' && parsed.pathname === '/api/progress-action' && pageKey === 'lesson' &&
-    body?.action === 'view' && body.courseId === 4 && body.lessonId === 10 &&
-    Object.keys(body).sort().join(',') === 'action,courseId,lessonId'
+  return false
 }
 async function snapshot(page, selector) {
   await page.locator(selector).first().waitFor({state: 'visible'})
@@ -57,7 +55,7 @@ async function snapshot(page, selector) {
     })
   }, selector)
 }
-async function runContentTheme({browser, outDir, email, password, baseUrl = ORIGIN}) {
+async function runContentTheme({browser, outDir, email, password, baseUrl = ORIGIN, runnerSession = null}) {
   assert.equal(baseUrl, ORIGIN, 'staging-only')
   assert.ok(path.isAbsolute(outDir), 'absolute-output-required')
   fs.mkdirSync(outDir, {recursive: true})
@@ -68,6 +66,7 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
       for (const theme of ['light', 'dark']) {
         const ctx = await browser.newContext({viewport: {width, height: 900}, colorScheme: theme, serviceWorkers: 'block'})
         try {
+          if (runnerSession) await runnerSession.attachGate(ctx)
           await ctx.addCookies([{name: 'tdspace-theme', value: theme, url: ORIGIN, sameSite: 'Lax'}])
           await ctx.addInitScript(theme => localStorage.setItem('tdspace-preview-theme', theme), theme)
           if (spec.key !== 'login') {
@@ -80,9 +79,7 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
           }
           await ctx.route('**/*', route => {
             const req = route.request()
-            let body
-            try { body = req.postDataJSON() } catch { /* Non-JSON writes are denied. */ }
-            return allowRequest({url: req.url(), method: req.method(), body, pageKey: spec.key})
+            return allowRequest({url: req.url(), method: req.method()})
               ? route.continue() : route.abort('blockedbyclient')
           })
           const page = await ctx.newPage()
