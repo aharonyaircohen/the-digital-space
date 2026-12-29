@@ -42,3 +42,6 @@ html:has(.waitlist-main) { scroll-behavior: smooth; }
 /* Confirmation is body copy in a calm semantic surface, with heading focus retained. */
 .waitlist-confirmation { padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--night); color: var(--on-night); }
 .waitlist-card .waitlist-confirmation h2 { margin: 0; font: inherit; line-height: 1.75; }
+
+/* An absent headline promotes the existing context without changing its geometry. */
+.waitlist-card h1.waitlist-context { font-family: inherit; font-size: var(--fs-small); font-weight: inherit; line-height: 1.75; text-wrap: initial; margin-block: 0 24px; }

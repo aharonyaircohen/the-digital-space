@@ -787,7 +787,10 @@ export interface CourseRegistrationPolicy {
 export interface CourseWaitlistConfiguration {
   id: number;
   course: number | Course;
-  headline: string;
+  /**
+   * Leave empty to hide the heading.
+   */
+  headline?: string | null;
   shortDescription: string;
   /**
    * Up to two display-only stages: label, amount (ILS), optional note. Configure using Course waitlist settings.

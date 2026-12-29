@@ -51,7 +51,7 @@ DO $$ DECLARE item record; BEGIN
  ('course_registration_policies','waitlist_policy_mode','CHECK(mode IN (''waitlist'',''open'',''closed''))'),
  ('course_registration_policies','waitlist_policy_revision','CHECK(revision>=1 AND revision=trunc(revision))'),
  ('course_waitlist_configurations','waitlist_config_revision','CHECK(revision>=1 AND revision=trunc(revision))'),
- ('course_waitlist_configurations','waitlist_config_copy','CHECK(length(trim(headline)) BETWEEN 1 AND 140 AND length(trim(short_description)) BETWEEN 1 AND 500 AND length(trim(confirmation_message)) BETWEEN 1 AND 300 AND length(trim(wording_version)) BETWEEN 1 AND 80 AND (estimated_price_label IS NULL OR length(trim(estimated_price_label)) BETWEEN 1 AND 120) AND (cohort_label IS NULL OR length(trim(cohort_label)) BETWEEN 1 AND 100))'),
+ ('course_waitlist_configurations','waitlist_config_copy','CHECK(length(trim(headline)) BETWEEN 0 AND 140 AND length(trim(short_description)) BETWEEN 1 AND 500 AND length(trim(confirmation_message)) BETWEEN 1 AND 300 AND length(trim(wording_version)) BETWEEN 1 AND 80 AND (estimated_price_label IS NULL OR length(trim(estimated_price_label)) BETWEEN 1 AND 120) AND (cohort_label IS NULL OR length(trim(cohort_label)) BETWEEN 1 AND 100))'),
  ('course_cohorts','waitlist_cohort_key','UNIQUE(course_id,key)'),
  ('course_cohorts','waitlist_cohort_identity','UNIQUE(id,course_id)'),
  ('course_cohorts','waitlist_cohort_mode','CHECK(mode IS NULL OR mode IN (''waitlist'',''open'',''closed''))'),
