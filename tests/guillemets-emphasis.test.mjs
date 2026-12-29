@@ -102,3 +102,13 @@ test('actual referral and client confirmation render shared emphasis, never lite
  const fixture=await linkFixture();const html=fixture.renderEmphasisSurfaces()
  assert.doesNotMatch(html,/[«»]|\*\*/);assert.match(html,/class="text-emphasis"/);assert.match(html,/>Success</)
 })
+
+test('current pinned Markdown seed and historical legacy bodies both release idempotently',async()=>{
+ const {loadChronicDehydrationPlan}=await import('../deployment/chronic-dehydration-source.mjs')
+ const {releaseLessonBody}=await import('../deployment/chronic-dehydration-76-body.ts')
+ for(const[index,unit]of loadChronicDehydrationPlan().units.entries()){
+  const original=structuredClone(unit.body), first=releaseLessonBody(unit.body,index+1)
+  assert.deepEqual(unit.body,original);assert.deepEqual(releaseLessonBody(first,index+1),first)
+  assert.ok(!hasLexicalGuillemets(first))
+ }
+})

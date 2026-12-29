@@ -10,6 +10,7 @@ type Node = {type?: string; text?: string; children?: Node[]; fields?: {url?: st
 
 const prefix = 'התייבשות תוך־תאית ו'
 const emphasized = 'בצורת תאית'
+const prefixedPlain = 'שיעור 6: ' + prefix
 const legacyOpenPrefix = 'שיעור 6: ' + prefix + legacyOpen + emphasized + legacyClose
 const legacyReleased = prefix + legacyOpen + emphasized + legacyClose
 const migratedSingle = prefix + emphasized
@@ -29,16 +30,19 @@ function findParent(root: Node | undefined, target: Node): Node | undefined {
 // rendered through .text-emphasis, without corrupting legacy match semantics.
 function canonizeLessonSixHeading(result: {root?: Node}, nodes: Node[]) {
   const matches = nodes.filter(node => node.type === 'text' &&
-    [legacyOpenPrefix, legacyReleased, migratedSingle, prefix].includes(node.text ?? ''))
+    [legacyOpenPrefix, legacyReleased, migratedSingle, prefix, prefixedPlain].includes(node.text ?? ''))
   if (matches.length !== 1) throw new Error('TASKS76_CONTENT_DRIFT')
   const node = matches[0]
   const parent = findParent(result.root, node)
   if (!parent?.children) throw new Error('TASKS76_BODY_INVALID')
   const baseFormat = Number(node.format ?? 0)
-  if (node.text === prefix) {
+  if (node.text === prefix || node.text === prefixedPlain) {
     const index = parent.children.indexOf(node)
     const next = parent.children[index + 1]
-    if (next?.type === 'text' && next.text === emphasized && (Number(next.format ?? 0) & 1)) return
+    if (next?.type === 'text' && next.text === emphasized && (Number(next.format ?? 0) & 1)) {
+      node.text = prefix
+      return
+    }
     throw new Error('TASKS76_CONTENT_DRIFT')
   }
   parent.children = parent.children.flatMap(child => child === node ? [
