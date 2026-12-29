@@ -1,3 +1,4 @@
+import '../ops/qa/enrollment-readiness.browser.test.cjs'
 import '../ops/qa/enrollment-diagnostics.test.cjs'
 import '../ops/qa/runner-session.test.cjs'
 import '../ops/qa/chi9-post-deploy-gate.test.cjs'
@@ -79,6 +80,8 @@ test('hydration locks one course4 canonical ID and never grants progress authori
   const request = (p, method = 'GET', body = '') => ({url: () => enrollment.ORIGIN + p, method: () => method, postData: () => body})
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), false)
   policy.hydrating = true // only the independently bound callback enables this phase
+  assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), false)
+  assert.equal(enrollment.allowed(request('/api/progress-action', 'POST', JSON.stringify({courseId: 4, lessonId: 10, action: 'view'})), policy), false)
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10&_rsc=first'), policy), true)
   assert.equal(enrollment.allowed(request('/learn/4?lesson=10'), policy), true)
   for (const p of ['/learn/4?lesson=11', '/learn/4/10', '/learn/2?lesson=10', '/learn/4?lesson=10&other=1', '/learn/4?lesson=10&_rsc=a&_rsc=b']) {
@@ -276,7 +279,7 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       })
     }
     await t.test('happy path captures 16 PNGs and repeats exact one enrollment with a fresh identity', async () => {
-      const fake = fixture(browser, {video: true, prefetchFirst: true})
+      const fake = fixture(browser, {video: true, prefetchFirst: true, prefetchValue: '3', hydrationDelay: 800})
       let proof
       const result = await gate.runEnrollmentCheck({env, browser: fake.browser, transport: fake.transport, outDir: path.join(output, 'happy'), lifecycle: async opts => {proof = await enrollment.runEnrollmentE2E(opts); return proof}})
       assert.equal(result.ok, true, JSON.stringify(proof))

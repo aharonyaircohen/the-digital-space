@@ -3,7 +3,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const {sanitizeDiagnostic, fromError} = require('./enrollment-diagnostics.cjs')
-const {allowed, ORIGIN} = require('./enrollment-e2e.cjs')
+const {allowed, ORIGIN, waitForFirstVideo} = require('./enrollment-e2e.cjs')
 
 test('enrollment diagnostics retain literal codes and drop all untrusted fields', () => {
   assert.deepEqual(sanitizeDiagnostic({step: 'enrollment-row', reason: 'collection-count-or-pagination',
@@ -27,9 +27,10 @@ test('browser diagnostics never serialize exception messages, stacks, causes or 
   }
 })
 
-for (const headers of [{'Next-Router-Prefetch': '1'}, {'next-router-prefetch': '1'},
+for (const headers of [...['1', '2', '3', '0', '', 'future'].flatMap(value =>
+  ['Next-Router-Prefetch', 'next-router-prefetch', 'NEXT-ROUTER-PREFETCH'].map(name => ({[name]: value}))),
   {Purpose: 'prefetch'}, {'sec-purpose': 'prefetch;prerender'}, {PURPOSE: 'PREFETCH'}]) {
-  test(`speculative ${Object.keys(headers)[0]} cannot poison hydration in either arrival order`, () => {
+  test(`speculative ${JSON.stringify(headers)} cannot poison hydration in either arrival order`, () => {
     for (const prefetchFirst of [true, false]) {
       const policy = {hydrating: true, owned: false, lessons: [], progress: 0}
       const request = (lesson, headers = {}) => ({url: () => `${ORIGIN}/learn/4?lesson=${lesson}&_rsc=fixture`,
@@ -38,6 +39,8 @@ for (const headers of [{'Next-Router-Prefetch': '1'}, {'next-router-prefetch': '
         assert.equal(allowed(request(11, headers), policy), false)
         assert.equal(policy.canonicalLesson, undefined)
       }
+      assert.equal(allowed({url: () => ORIGIN + '/api/progress-action', method: () => 'POST',
+        postData: () => JSON.stringify({courseId: 4, lessonId: 10, action: 'view'})}, policy), false)
       assert.equal(allowed(request(10), policy), true)
       assert.equal(allowed(request(11, headers), policy), false)
       assert.equal(policy.canonicalLesson, '10')
@@ -51,3 +54,83 @@ for (const headers of [{'Next-Router-Prefetch': '1'}, {'next-router-prefetch': '
     }
   })
 }
+
+
+test('canonical readiness requires one positive lesson on the exact bound course URL and selected first button', async () => {
+  const policy = {canonicalLesson: '10', owned: false, hydrating: true, progress: 0}
+  for (const [url, valid] of [
+    [ORIGIN + '/learn/4?lesson=10', true],
+    ...['/learn/4', '/learn/4?lesson=11', '/learn/4?lesson=0', '/learn/4?lesson=-1',
+      '/learn/4?lesson=01', '/learn/4?lesson=1.5', '/learn/4?lesson=1000000000000000',
+      '/learn/4?lesson=10&lesson=10', '/learn/4?lesson=10&_rsc=x',
+      '/learn/4?lesson=10&other=1', '/learn/4?lesson=10#fragment',
+      '/learn/2?lesson=10', '/learn/4/10?lesson=10'].map(p => [ORIGIN + p, false]),
+    ['https://example.invalid/learn/4?lesson=10', false],
+    [ORIGIN.replace('https://', 'https://fixture@') + '/learn/4?lesson=10', false],
+  ]) {
+    const first = {waitFor: async () => {}, count: async () => 1, isVisible: async () => true}
+    const page = {locator: () => ({first: () => ({locator: () => first})}), url: () => url,
+      waitForURL: async (match, options) => {
+        assert.ok(options.timeout > 0 && options.timeout <= 100)
+        assert.equal(match(new URL(url)), valid, url)
+        if (!valid) throw Object.assign(Error('fixture timeout'), {name: 'TimeoutError'})
+      }}
+    if (valid) assert.equal(await waitForFirstVideo(page, policy, {timeout: 100}), '10')
+    else await assert.rejects(waitForFirstVideo(page, policy, {timeout: 100}), {name: 'TimeoutError'})
+  }
+  assert.deepEqual(policy, {canonicalLesson: '10', owned: false, hydrating: true, progress: 0})
+})
+
+test('only exact bound initial view observes an immutable ID without write authority', () => {
+  const request = (body, overrides = {}) => ({url: () => ORIGIN + '/api/progress-action', method: () => 'POST',
+    postData: () => typeof body === 'string' ? body : JSON.stringify(body), ...overrides})
+  const view = {courseId: 4, lessonId: 10, action: 'view'}
+  const invalid = [null, [], {}, '{', {...view, extra: true}, {...view, courseId: 2}, {...view, courseId: '4'},
+    {...view, lessonId: '10'}, {...view, lessonId: 0}, {...view, lessonId: -1}, {...view, lessonId: 1.5},
+    {...view, lessonId: 1000000000000000}, {...view, action: 'complete'}, {...view, action: 'undo'}, ' '.repeat(2049)]
+  for (const body of invalid) {
+    const policy = {hydrating: true, owned: false, lessons: [], progress: 0}
+    assert.equal(allowed(request(body), policy), false)
+    assert.equal(policy.canonicalLesson, undefined)
+    assert.equal(policy.progress, 0)
+  }
+  for (const overrides of [
+    {url: () => 'https://example.invalid/api/progress-action'},
+    {url: () => ORIGIN + '/api/progress-action?extra=1'},
+    {url: () => ORIGIN + '/api/progress-action#extra'}, {method: () => 'GET'},
+  ]) {
+    const policy = {hydrating: true, owned: false, lessons: [], progress: 0}
+    assert.equal(allowed(request(view, overrides), policy), false)
+    assert.equal(policy.canonicalLesson, undefined)
+  }
+  const policy = {hydrating: false, owned: false, lessons: [], progress: 0}
+  assert.equal(allowed(request(view), policy), false)
+  assert.equal(policy.canonicalLesson, undefined)
+  policy.hydrating = true
+  for (const lessonId of [10, 11, 10]) {
+    assert.equal(allowed(request({...view, lessonId}), policy), false)
+    assert.equal(policy.canonicalLesson, '10')
+    assert.equal(policy.progress, 0)
+    assert.equal(policy.owned, false)
+  }
+})
+
+test('canonical GET before view is deferred finitely, headerless speculation cannot select ID', async () => {
+  const {admitRequest} = require('./enrollment-e2e.cjs')
+  const policy = {hydrating: true, owned: false, lessons: [], progress: 0}
+  const get = id => ({url: () => ORIGIN + '/learn/4?lesson=' + id, method: () => 'GET'})
+  assert.equal(allowed(get(11), policy), false)
+  assert.equal(policy.canonicalLesson, undefined)
+  const active = admitRequest(get(10), policy, {timeout: 300})
+  const speculative = admitRequest(get(11), policy, {timeout: 300})
+  assert.equal(policy.canonicalLesson, undefined)
+  allowed({url: () => ORIGIN + '/api/progress-action', method: () => 'POST',
+    postData: () => JSON.stringify({courseId: 4, lessonId: 10, action: 'view'})}, policy)
+  assert.deepEqual(await Promise.all([active, speculative]), [true, false])
+  const unobserved = {hydrating: true, owned: false, lessons: [], progress: 0}
+  const started = Date.now()
+  assert.equal(await admitRequest(get(10), unobserved, {timeout: 50}), false)
+  assert.ok(Date.now() - started < 1000)
+  assert.equal(unobserved.canonicalLesson, undefined)
+  assert.equal(unobserved.progress, 0)
+})

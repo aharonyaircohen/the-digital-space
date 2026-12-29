@@ -47,31 +47,61 @@ function createReadTransport(fetchImpl = globalThis.fetch, env = process.env) {
   }
 }
 
+// One classifier for immediate admission and bounded bootstrap deferral.
+function canonicalRequest(request, url = new URL(request.url())) {
+  if (request.method() !== 'GET' || url.origin !== ORIGIN || url.username || url.password || url.hash
+    || url.pathname !== '/learn/4' || speculative(request)) return null
+  const lesson = url.searchParams.get('lesson')
+  if (!/^[1-9]\d{0,14}$/.test(lesson || '') || url.searchParams.getAll('lesson').length !== 1) return null
+  if ([...url.searchParams.keys()].some(key => !['lesson', '_rsc'].includes(key))) return null
+  if (url.searchParams.has('_rsc') && (url.searchParams.getAll('_rsc').length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(url.searchParams.get('_rsc')))) return null
+  return lesson
+}
+
+function speculative(request) {
+  return Object.entries(request.headers?.() || {}).some(([name, value]) => name.toLowerCase() === 'next-router-prefetch'
+    || typeof value === 'string' && ['purpose', 'sec-purpose'].includes(name.toLowerCase()) && /\bprefetch\b/i.test(value))
+}
+
+function progressBody(request) {
+  let body
+  try { body = JSON.parse(request.postData()) } catch { return null }
+  if (!body || Object.keys(body).sort().join(',') !== 'action,courseId,lessonId'
+    || body.courseId !== 4 || !Number.isSafeInteger(body.lessonId) || !/^[1-9]\d{0,14}$/.test(String(body.lessonId))
+    || !['view', 'complete'].includes(body.action)) return null
+  return body
+}
+
+// GETs never choose identity. A mounted initial-view attempt pins it, while the
+// write itself remains blocked. Concurrent deferred reads share this immutable ID.
+async function waitForObservedLesson(policy, timeout) {
+  const deadline = Date.now() + timeout
+  while (!policy.canonicalLesson && policy.hydrating && !policy.owned && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, Math.min(20, Math.max(1, deadline - Date.now()))))
+  }
+  return Boolean(policy.canonicalLesson)
+}
+
+async function admitRequest(request, policy, {timeout = 15000} = {}) {
+  if (canonicalRequest(request) && policy.hydrating && !policy.owned) await waitForObservedLesson(policy, timeout)
+  return allowed(request, policy)
+}
+
 function allowed(request, policy) {
   const url = new URL(request.url())
   if (url.origin !== ORIGIN || url.username || url.password) return false
   const p = url.pathname, method = request.method()
   if (method === 'GET') {
-    // Speculative next-video RSC must never choose the active canonical ID.
-    const headers = request.headers?.() || {}
-    if (Object.entries(headers).some(([name, value]) => typeof value === 'string'
-      && (name.toLowerCase() === 'next-router-prefetch' && value === '1'
-        || ['purpose', 'sec-purpose'].includes(name.toLowerCase()) && /\bprefetch\b/i.test(value)))) return false
+    if (speculative(request)) return false
     if (p === '/auth/google/callback') {
       return policy.state && url.searchParams.size === 2 && url.searchParams.get('state') === policy.state
         && url.searchParams.get('code') === registration.mockCode(policy.runID, 'login', policy.state)
     }
     if (p === '/learn/4' && url.search) {
-      const lesson = url.searchParams.get('lesson')
-      if (!lesson || !/^[1-9]\d{0,14}$/.test(lesson) || url.searchParams.getAll('lesson').length !== 1) return false
-      if ([...url.searchParams.keys()].some(key => !['lesson', '_rsc'].includes(key))) return false
-      if (url.searchParams.has('_rsc') && (url.searchParams.getAll('_rsc').length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(url.searchParams.get('_rsc')))) return false
+      const lesson = canonicalRequest(request, url)
+      if (!lesson) return false
       if (policy.lessons.includes('/learn/4/' + lesson) && policy.owned) return true
-      // Only one candidate ID, only after independent session/enrollment binding,
-      // and read-only until the rendered outline validates the selection.
-      if (!policy.hydrating) return false
-      if (!policy.canonicalLesson) policy.canonicalLesson = lesson
-      return policy.canonicalLesson === lesson
+      return policy.hydrating && policy.canonicalLesson === lesson
     }
     if (url.search && !([LEGACY, LEGACY + '/enroll', ENTRY].includes(p) && url.search === '?ref=legacy')) return false
     return [LEGACY, LEGACY + '/enroll', ENTRY, '/learn/4', ...policy.lessons].includes(p)
@@ -91,18 +121,40 @@ function allowed(request, policy) {
     policy.enrollments++
     return true
   }
-  if (p === '/api/progress-action' && policy.owned) {
-    let body
-    try { body = JSON.parse(request.postData()) } catch { return false }
-    if (!body || Object.keys(body).sort().join(',') !== 'action,courseId,lessonId') return false
-    if (body.courseId !== 4 || !(policy.progressLessons || policy.lessons).includes('/learn/4/' + body.lessonId)) return false
-    if (!['view', 'complete'].includes(body.action) || ++policy.progress > 30) return false
+  if (p === '/api/progress-action' && !url.hash) {
+    const body = progressBody(request)
+    if (!body) return false
+    if (!policy.owned) {
+      if (policy.hydrating && body.action === 'view' && !policy.canonicalLesson) policy.canonicalLesson = String(body.lessonId)
+      return false
+    }
+    if (!(policy.progressLessons || policy.lessons).includes('/learn/4/' + body.lessonId)) return false
+    if (++policy.progress > 30) return false
     return true
   }
   return false
 }
 
 function demand(value, reason) { if (!value) throw Error(reason) }
+// A selected outline can render before router.replace commits the canonical URL.
+// This helper observes readiness only; the blocked mounted view binds the ID.
+async function waitForFirstVideo(page, policy, {timeout = 15000} = {}) {
+  const first = page.locator('[data-lesson-sidebar] ol > li').first().locator('button[aria-current="step"]:enabled')
+  const canonical = url => url.origin === ORIGIN && !url.username && !url.password && url.pathname === '/learn/4' && !url.hash
+    && url.searchParams.size === 1 && url.searchParams.getAll('lesson').length === 1
+    && /^[1-9]\d{0,14}$/.test(url.searchParams.get('lesson') || '')
+    && url.searchParams.get('lesson') === policy.canonicalLesson
+  // Share one deadline across DOM and URL readiness, including a missing commit.
+  const deadline = Date.now() + timeout
+  const remaining = () => Math.max(1, deadline - Date.now())
+  await first.waitFor({timeout: remaining()})
+  if (!await waitForObservedLesson(policy, remaining())) throw Object.assign(Error('first-video-missing'), {name: 'TimeoutError'})
+  await page.waitForURL(canonical, {timeout: remaining(), waitUntil: 'commit'})
+  const url = new URL(page.url())
+  demand(canonical(url) && await first.count() === 1 && await first.isVisible(), 'first-video-missing')
+  return url.searchParams.get('lesson')
+}
+
 async function collection(transport, token, name, field, value, count) {
   const response = await http.call(transport, {method: 'GET',
     url: ORIGIN + '/api/' + name + '?' + new URLSearchParams({[`where[${field}][equals]`]: String(value), depth: '0', limit: '2',
@@ -204,7 +256,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
           policy.hydrating = true
         }
         if (url.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth') capture.set(url)
-        else if (allowed(request, policy)) return await session.send('Fetch.continueRequest', {requestId: event.requestId})
+        else if (await admitRequest(request, policy)) return await session.send('Fetch.continueRequest', {requestId: event.requestId})
         await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'})
       } catch (error) {
         bindingFailure ||= diagnostics.fromError(step, error)
@@ -299,7 +351,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     step = 'google-callback'
     await page.goto(ORIGIN + '/auth/google/callback?' + new URLSearchParams({state: policy.state, code: registration.mockCode(runID, 'login', policy.state)}), {waitUntil: 'networkidle'})
     demand(new URL(page.url()).pathname === '/learn/4', 'callback-return')
-    await page.reload({waitUntil: 'networkidle'})
+    // Preserve this mount until its asynchronous canonical replacement commits.
     step = 'lesson-discovery'
     // DOM order is the app's released lesson order; no assumed lesson IDs.
     const links = await page.locator('a[href^="/learn/4/"]').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')))
@@ -307,10 +359,7 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     demand(policy.lessons.length >= 1, 'later-lesson-missing')
     let selected = [policy.lessons[0], policy.lessons.at(-1)]
     if (await page.locator('[data-lesson-sidebar]').count()) {
-      const first = page.locator('[data-lesson-sidebar] ol > li').first().locator('button[aria-current="step"]')
-      await first.waitFor()
-      const firstID = new URL(page.url()).searchParams.get('lesson')
-      demand(/^[1-9]\d{0,14}$/.test(firstID || '') && firstID === policy.canonicalLesson, 'first-video-missing')
+      const firstID = await waitForFirstVideo(page, policy)
       policy.lessons.unshift('/learn/4/' + firstID)
       // The released course's final unit is written-only; its outline anchor
       // shares the same ordered list as the first video button.
@@ -389,4 +438,4 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     return {ok: false, ...(bindingFailure || diagnostics.fromError(step, error))}
   } finally { if (context) await context.close().catch(() => {}) }
 }
-module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, runEnrollmentE2E}
+module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, admitRequest, waitForFirstVideo, runEnrollmentE2E}
