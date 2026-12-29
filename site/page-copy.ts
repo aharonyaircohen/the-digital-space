@@ -45,7 +45,7 @@ export function approvedSitePage<T extends PublicPage>(path: string, page: T): T
         if (section.type === 'hero') return {...section, eyebrow: null, title: copy.water.title, body: copy.water.body,
           primaryLabel: 'לצפייה בסדרה', primaryHref: chronicDehydrationEntry}
         if (section.anchor === 'water-story') return {...section, eyebrow: null, title: copy.water.storyTitle, body: copy.water.storyBody,
-          note: '**מים מרווים** · פרטים ומועד יפורסמו בהמשך'}
+          note: null}
       }
       if (path === '/systems') {
         if (section.type === 'hero') return {...section, body: copy.systems.body}

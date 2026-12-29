@@ -1,3 +1,5 @@
+import {HeroImage} from './hero-image'
+import {hasSectionActions, hasRichTextAside} from './section-content.ts'
 import {manualDemoPhoto} from '../content/manual-system-media'
 import {normalizePublicText} from './page-copy'
 import {publicLinkProps} from './link-policy'
@@ -26,6 +28,7 @@ function Paragraphs({text}: {text?: string | null}) {
   return text?.split('\n').filter(Boolean).map((text, i) => <p key={i}><EmphasisText text={text}/></p>)
 }
 function Actions({section: s}: {section: Section}) {
+  if (!hasSectionActions(s)) return null
   return <div className="site-actions">
     {s.primaryHref && s.primaryLabel && <a className="site-button" href={s.primaryHref} {...publicLinkProps(s.primaryHref)}><EmphasisText text={s.primaryLabel}/><span aria-hidden="true">↗</span></a>}
     {s.secondaryHref && s.secondaryLabel && <a className="site-button site-button-secondary" href={s.secondaryHref} {...publicLinkProps(s.secondaryHref)}><EmphasisText text={s.secondaryLabel}/><span aria-hidden="true">↙</span></a>}
@@ -69,16 +72,15 @@ function Signup({section: s, path, notice, requestLabel}: {section: Section; pat
 }
 export function SectionRenderer({section: s, path, notice, first = false, requestLabel}: {section: Section; path: string; notice?: 'sent' | 'error'; first?: boolean; requestLabel?: string | null}) {
   if (s.type === 'hero') return <section id={s.anchor || undefined} className="site-hero" aria-labelledby={'title-' + s.id}>
-    {s.image && <img className="site-hero-image" src={s.image} alt={plainEmphasisText(s.imageAlt || '')} fetchPriority="high" width="1800" height="1100"/>}
+    {s.image && <HeroImage key={s.image} src={s.image} alt={s.imageAlt} credit={s.imageCredit}/>}
     <div className="site-hero-shade"/><div className="site-hero-orbit" aria-hidden="true"/>
     <div className="site-wrap site-hero-copy">
       {s.eyebrow && <p className="site-eyebrow"><EmphasisText text={s.eyebrow}/></p>}
       <h1 id={'title-' + s.id}><EmphasisText text={s.title}/></h1><Paragraphs text={s.body}/><Actions section={s}/>
       {s.note && <p className="site-hero-note"><EmphasisText text={s.note}/></p>}
     </div>
-    {s.imageCredit && <small className="site-image-credit"><EmphasisText text={s.imageCredit}/></small>}
   </section>
-  return <section id={s.anchor || undefined} className={'site-section site-' + s.type} data-site-reveal>
+  return <section id={s.anchor || undefined} className={'site-section site-' + s.type + (s.type === 'richText' && !hasRichTextAside(s) ? ' site-richText-single' : '')} data-site-reveal>
     <div className="site-wrap">
       <SectionHeading section={requestLabel ? {...s, body: requestLabel} : s} first={first}/>
       {s.type === 'cards' && <div className="site-card-grid">{s.entries?.map((e, i) => <article className={'site-card' + (s.note === 'source:articles' ? ' site-article-card' : '')} data-domain={s.note !== 'source:articles' && ['breath', 'water', 'system'].includes(e.icon || '') ? e.icon : undefined} key={e.id || i}>

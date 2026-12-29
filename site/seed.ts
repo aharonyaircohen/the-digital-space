@@ -76,7 +76,7 @@ export const waterSeed: PageData = {
   seo: {title: 'מים מרווים | עם אהרון כהן', description: approvedPublicCopy.water.body, image: sea},
   sections: [
     {type: 'hero', anchor: 'water', eyebrow: null, title: approvedPublicCopy.water.title, body: approvedPublicCopy.water.body, image: sea, imageAlt: 'גלים רכים וצבעי טורקיז בשולי החוף', imageCredit: 'Shifaaz shamoon / Unsplash', primaryLabel: 'לצפייה בסדרה', primaryHref: chronicDehydrationEntry, secondaryLabel: 'בחזרה למרחב', secondaryHref: '/'},
-    {type: 'richText', anchor: 'water-story', title: approvedPublicCopy.water.storyTitle, body: approvedPublicCopy.water.storyBody, note: '**מים מרווים** · פרטים ומועד יפורסמו בהמשך'},
+    {type: 'richText', anchor: 'water-story', title: approvedPublicCopy.water.storyTitle, body: approvedPublicCopy.water.storyBody, note: null},
   ],
 }
 export const menuSeeds: RequiredDataFromCollectionSlug<'site-menus'>[] = [

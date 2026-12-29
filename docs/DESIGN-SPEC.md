@@ -648,3 +648,9 @@ same-tab article link has a 44px minimum target. All new CSS is scoped to
 page supplies it at render time exclusively for the identified private-preview
 Render Staging service. Unknown configuration fails closed. Verify with
 `tests/silence-levels.test.mjs` and `ops/qa/masa-silence-levels.cjs`.
+
+### Task110 — content-aware story layout and photo heroes
+
+Rich text uses one full-width column when portrait, note and complete action pairs are absent. Empty actions produce no DOM node. Meaningful companion content preserves the existing responsive two-column pattern. Keep existing typography, colors and RTL spacing at 390/1280 in light/dark.
+
+Image-backed heroes use the shared translucent photo shade token after a successful load; unloaded, failed or absent images retain the existing opaque gradient. Photo credit is present only with a successfully loaded image. Loading state belongs to the small shared client image component; server content/copy stays in the renderer. The /water story note is cleared without replacement in seed, projection and the explicitly operated scoped migration. No other approved Hebrew copy changes.

@@ -6,7 +6,7 @@ import test from 'node:test'
 const REPO = path.resolve(import.meta.dirname, '..')
 
 const SOURCE_EXT = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs', '.sql'])
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.next-proof', '.next-proof-t102', 'media'])
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', '.next-proof', '.next-proof-t102', '.next-proof-t110', '.next-proof-t110-before', 'media'])
 // Not learner-visibility decisions (tests/assertions, migrations, generated types).
 const SKIP_PATH_PREFIXES = ['tests/', 'migrations/']
 const SKIP_FILES = new Set(['payload-types.ts'])

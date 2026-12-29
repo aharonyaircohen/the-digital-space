@@ -20,3 +20,6 @@ tsconfig.tsbuildinfo
 
 # Owned tasks102/103 production-build proof
 .next-proof-t102/
+
+# Owned task110 before/after production proof
+.next-proof-t110*/

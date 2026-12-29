@@ -82,3 +82,10 @@
 
 /* Render the supplied demo system full-bleed cover with zero sidebars, natural colors and stable frames. */
 .site-card-photo img.site-card-photo-real{object-fit:cover;object-position:center;filter:none;transform:none}
+
+/* Image-backed heroes retain the gradient fallback until a real image loads. */
+.site-hero{--hero-photo-shade:linear-gradient(110deg,var(--photo-shade-base),var(--photo-shade-mid))}
+.site-hero-media{display:contents}.site-hero-media[data-loaded=false] .site-hero-image{opacity:0}
+.site-hero:has(.site-hero-media[data-loaded=true]) .site-hero-shade{background:var(--hero-photo-shade)}
+.site-richText-single>.site-wrap{grid-template-columns:minmax(0,1fr)}
+.site-richText-single .site-section-heading{grid-row:auto}
