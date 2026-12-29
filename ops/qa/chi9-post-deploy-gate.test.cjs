@@ -307,7 +307,7 @@ test('human summary counts incomplete rule observations (not targets) and preser
 
 // CommonJS dependency doubles only, following the offline vm tests elsewhere in
 // this package. Source text is executed unchanged; no live browser/network.
-function offlineGate(f, onRunner = () => {}, contentResult = 'OK') {
+function offlineGate(f, onRunner = () => {}, contentResult = 'OK', enrollmentResult = {ok: true, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots: 16}}) {
   const vm = require('node:vm')
   const { createRequire } = require('node:module')
   const modulePath = require.resolve(process.env.GATE_MODULE || './chi9-post-deploy-gate.cjs')
@@ -348,6 +348,7 @@ function offlineGate(f, onRunner = () => {}, contentResult = 'OK') {
     // prerequisite job-local so non-root tests need no VPS directory access.
     if (name === './chi9-admin-accessibility.cjs') return { ...realRequire(name), AXE_SOURCE: f.inputs.pointerPath }
     // Offline double for the bounded HTTP registration lifecycle: no network.
+    if (name === './enrollment-e2e.cjs') return {prerequisites: () => [], async runEnrollmentE2E() {if (enrollmentResult === 'throw') throw Error('fixture-only'); return enrollmentResult}}
     if (name === './google-registration-http.cjs') return {
       prerequisites: () => [],
       createTransport: () => async () => { throw new Error('offline lifecycle must not use transport') },
@@ -649,4 +650,19 @@ test('selected lesson supplemental failure keeps visual and axe evidence intact'
   assert.equal(result.axeResults.find(c => c.cell === key).status, 'pass')
   assert.equal(result.visualResults.find(c => c.cell === key).status, 'pass')
   assert.equal(result.ok, false)
+})
+
+
+test('mandatory enrollment result fails the actual gate before other browser work', async () => {
+  for (const result of [{ok: false}, {ok: true}, 'throw']) {
+    const f = fixture()
+    let captures = 0
+    const h = offlineGate(f, () => captures++, 'OK', result)
+    await h.gate.main(h.args)
+    assert.equal(h.fakeProcess.exitCode, gate.EXIT_REGRESSION)
+    assert.equal(captures, 0)
+    const report = JSON.parse(fs.readFileSync(path.join(f.candidateDir, 'gate-result.json')))
+    assert.equal(report.reason, 'enrollment-e2e-failed')
+    assert.equal(report.checks.find(c => c.name === 'enrollment-e2e').ok, false)
+  }
 })

@@ -1,0 +1,278 @@
+'use strict'
+/* eslint-disable @typescript-eslint/no-require-imports */
+// Staging-only course 4 proof. No cleanup, arbitrary identity or course parameter.
+const path = require('node:path')
+const fs = require('node:fs')
+const registration = require('./google-registration.cjs')
+const http = require('./google-registration-http.cjs')
+const ORIGIN = registration.QA_ORIGIN
+const ENTRY = '/courses/chronic-dehydration-1/enroll'
+const LEGACY = '/courses/chronic-dehydration-1'
+const COMPLETE = 'סימנתי כהושלם'
+const COMPLETED = 'ביטול סימון כהושלם'
+
+function prerequisites(env) {
+  const missing = http.prerequisites({...env, QA_GOOGLE_RUN_ID: 'a'.repeat(32)})
+  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR) || env.EMAIL_PROVIDER || env.BREVO_API_KEY) missing.push('capture-config')
+  if (env.EMAIL_TRANSPORT !== 'capture') missing.push('capture-transport')
+  if (env.EMAIL_SENDING_ENABLED !== 'false') missing.push('sending-disabled')
+  if (env.RENDER_EXTERNAL_HOSTNAME !== new URL(ORIGIN).hostname) missing.push('external-host')
+  for (const key of ['SERVER_URL', 'NEXT_PUBLIC_SERVER_URL', 'BASE_URL']) {
+    if (env[key] !== undefined && !registration.checkQaOrigin(env[key]).ok) missing.push('origin-marker')
+  }
+  return missing
+}
+
+// Reuse registration's exact-filter HTTP contract, translating its legacy API
+// spelling at the boundary to Payload's configured /admin/api route.
+function createReadTransport(fetchImpl = globalThis.fetch) {
+  return async request => {
+    const url = new URL(request.url)
+    if (!http.requestAllowed(request.method, url) || !url.pathname.startsWith('/api/')) throw Error('read-policy')
+    url.pathname = '/admin' + url.pathname
+    const {method, headers, body: requestBody} = request
+    const response = await fetchImpl(url, {method, headers, body: requestBody, redirect: 'manual', signal: AbortSignal.timeout(15000)})
+    const body = await response.text()
+    if (Buffer.byteLength(body) > http.MAX_BODY_BYTES) throw Error('read-size')
+    return {status: response.status, body, headers: response.headers, setCookies: []}
+  }
+}
+
+function allowed(request, policy) {
+  const url = new URL(request.url())
+  if (url.origin !== ORIGIN || url.username || url.password) return false
+  const p = url.pathname, method = request.method()
+  if (method === 'GET') {
+    if (p === '/auth/google/callback') {
+      return policy.state && url.searchParams.size === 2 && url.searchParams.get('state') === policy.state
+        && url.searchParams.get('code') === registration.mockCode(policy.runID, 'login', policy.state)
+    }
+    if (p === '/learn/4' && url.search) {
+      const lesson = url.searchParams.get('lesson')
+      if (!lesson || !/^[1-9]\d{0,14}$/.test(lesson) || url.searchParams.getAll('lesson').length !== 1) return false
+      if ([...url.searchParams.keys()].some(key => !['lesson', '_rsc'].includes(key))) return false
+      if (url.searchParams.has('_rsc') && (url.searchParams.getAll('_rsc').length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(url.searchParams.get('_rsc')))) return false
+      return policy.owned && (policy.discovering || policy.lessons.includes('/learn/4/' + lesson))
+    }
+    if (url.search) return false
+    return [LEGACY, ENTRY, '/learn/4', ...policy.lessons].includes(p)
+      || /^\/(?:_next\/static|assets|fonts)\/[A-Za-z0-9_./%~-]+$/.test(p)
+      || /^\/courses\/chronic-dehydration-1\/[A-Za-z0-9_-]+\.(?:css|svg|png|jpg|webp|woff2)$/.test(p)
+      || ['/courses/masa-banishima/design.css', '/courses/masa-banishima/consent.css', '/favicon.ico'].includes(p)
+  }
+  if (method !== 'POST' || (request.postData() || '').length > 2048) return false
+  if (p === '/auth/google/attempt') {
+    if (policy.attempts >= 2 || request.postData() || url.searchParams.size !== 1 || url.searchParams.get('next') !== ENTRY) return false
+    policy.attempts++
+    return true
+  }
+  if (url.search) return false
+  if (p === ENTRY + '/submit') {
+    if (!policy.owned || policy.enrollments >= 1 || request.postData()) return false
+    policy.enrollments++
+    return true
+  }
+  if (p === '/api/progress-action' && policy.owned) {
+    let body
+    try { body = JSON.parse(request.postData()) } catch { return false }
+    if (!body || Object.keys(body).sort().join(',') !== 'action,courseId,lessonId') return false
+    if (body.courseId !== 4 || !(policy.progressLessons || policy.lessons).includes('/learn/4/' + body.lessonId)) return false
+    if (!['view', 'complete'].includes(body.action) || ++policy.progress > 30) return false
+    return true
+  }
+  return false
+}
+
+function demand(value, reason) { if (!value) throw Error(reason) }
+async function collection(transport, token, name, field, value, count) {
+  const response = await http.call(transport, {method: 'GET',
+    url: ORIGIN + '/api/' + name + '?' + new URLSearchParams({[`where[${field}][equals]`]: String(value), depth: '0', limit: '2',
+      ...Object.fromEntries((name === 'users' ? ['id', 'email', 'role', 'disabled'] : name === 'enrollments' ? ['id', 'user', 'course', 'revokedAt'] : ['id']).map(key => [`select[${key}]`, 'true']))}),
+    headers: {Authorization: 'JWT ' + token}})
+  demand(response.ok, 'collection-transport')
+  const result = http.collectionResult(response.response, {expectDocs: count})
+  demand(result.ok, 'collection-count-or-pagination')
+  return result.docs
+}
+
+async function runEnrollmentE2E({env = process.env, origin, target, browser, outDir, transport = createReadTransport()} = {}) {
+  if (target !== 'staging' || !registration.checkQaOrigin(origin).ok) return {ok: false, reason: 'enrollment-origin-refused'}
+  const missing = prerequisites(env)
+  if (missing.length) return {ok: false, reason: 'enrollment-prerequisites-missing', missing}
+  if (!browser || !outDir || !path.isAbsolute(outDir)) return {ok: false, reason: 'enrollment-options-invalid'}
+  // Always generated here: operators cannot replay an identity through options/env.
+  const runID = registration.newRunID(), email = registration.syntheticEmail(runID, 'login')
+  const policy = {runID, state: null, attempts: 0, enrollments: 0, progress: 0, owned: false, discovering: false, lessons: []}
+  let context
+  try {
+    const admin = await http.adminLogin(transport, {origin: ORIGIN, email: env.TEST_USER_EMAIL, password: env.TEST_USER_PASSWORD})
+    demand(admin.ok, 'admin-login')
+    const token = admin.token
+    await collection(transport, token, 'users', 'email', email, 0)
+    context = await browser.newContext({serviceWorkers: 'block', reducedMotion: 'reduce', viewport: {width: 390, height: 844}})
+    context.setDefaultTimeout(15000)
+    const capture = registration.authorizeCapture()
+    demand((await context.cookies()).length === 0, 'session-not-fresh')
+    const page = await context.newPage()
+    // CDP checks every redirect hop. Playwright route() checks only the first
+    // URL of a redirect chain and cannot safely bound the OAuth destination.
+    const session = await context.newCDPSession(page)
+    await session.send('Fetch.enable', {patterns: [{urlPattern: '*'}]})
+    session.on('Fetch.requestPaused', async event => {
+      try {
+        let body = event.request.postData || ''
+        if (event.request.hasPostData && !body && event.networkId) {
+          body = (await session.send('Network.getRequestPostData', {requestId: event.networkId})).postData
+        }
+        const request = {url: () => event.request.url, method: () => event.request.method, postData: () => body}
+        const url = new URL(request.url())
+        if (url.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth') capture.set(url)
+        else if (allowed(request, policy)) return await session.send('Fetch.continueRequest', {requestId: event.requestId})
+        await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'})
+      } catch {
+        await session.send('Fetch.failRequest', {requestId: event.requestId, errorReason: 'Aborted'}).catch(() => {})
+      }
+    })
+    const response = await page.goto(ORIGIN + LEGACY, {waitUntil: 'networkidle'})
+    const redirect = response?.request().redirectedFrom()
+    demand(redirect && (await redirect.response()).status() === 308 && new URL(redirect.url()).pathname === LEGACY, 'legacy-not-308')
+    demand(new URL(page.url()).pathname === ENTRY && response.status() === 200, 'entry-unavailable')
+    let screenshots = 0
+    const shots = async label => {
+      for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
+        await context.addCookies([{name: 'tdspace-theme', value: theme, url: ORIGIN}])
+        await page.emulateMedia({colorScheme: theme})
+        await page.evaluate(mode => localStorage.setItem('tdspace-preview-theme', mode), theme)
+        await page.setViewportSize({width, height: width === 390 ? 844 : 900})
+        const loaded = await page.reload({waitUntil: 'networkidle'})
+        demand(loaded.status() === 200, 'capture-response')
+        demand(await page.locator(`html[data-${theme}]`).count() === 1, 'capture-theme')
+        demand(await page.locator('main[dir="rtl"], html[dir="rtl"]').count() > 0, 'rtl-missing')
+        demand(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'horizontal-overflow')
+        await registration.screenshot(page, outDir, `${label}-${width}-${theme}.png`)
+        demand(fs.statSync(path.join(outDir, `${label}-${width}-${theme}.png`)).size > 0, 'capture-file')
+        screenshots++
+      }
+    }
+    await shots('enroll')
+    await page.locator('form[action^="/auth/google/attempt"] button').click({noWaitAfter: true})
+    let authorize
+    for (let i = 0; i < 100 && !authorize; i++) {
+      authorize = capture.take()
+      if (!authorize) await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    demand(authorize?.searchParams.get('redirect_uri') === ORIGIN + '/auth/google/callback', 'authorize-missing')
+    policy.state = authorize.searchParams.get('state')
+    demand(/^[\w-]{43}$/.test(policy.state), 'state-invalid')
+    await page.goto(ORIGIN + '/auth/google/callback?' + new URLSearchParams({state: policy.state, code: registration.mockCode(runID, 'login', policy.state)}), {waitUntil: 'networkidle'})
+    demand(new URL(page.url()).pathname === '/learn/4', 'callback-return')
+    const users = await collection(transport, token, 'users', 'email', email, 1)
+    const user = users[0]
+    demand(Number.isSafeInteger(user.id) && user.id > 0 && user.id !== 4 && user.email === email && user.role === 'learner' && user.disabled === false, 'identity-mismatch')
+    demand((await http.exactUser(transport, {origin: ORIGIN, token, id: user.id, email})).ok, 'identity-binding')
+    const bindSession = async () => {
+      const cookie = (await context.cookies(ORIGIN)).find(c => c.name === http.SESSION_COOKIE)
+      demand(cookie && (await http.sessionUser(transport, {origin: ORIGIN, session: cookie.value, email})).user?.id === user.id, 'session-identity')
+    }
+    await bindSession()
+    policy.owned = true
+    policy.discovering = true
+    const assertEnrollment = async () => {
+      demand((await http.exactUser(transport, {origin: ORIGIN, token, id: user.id, email})).ok, 'identity-binding')
+      const rows = await collection(transport, token, 'enrollments', 'user', user.id, 1)
+      demand(rows[0].user === user.id && rows[0].course === 4 && rows[0].revokedAt === null, 'enrollment-row')
+      return rows[0].id
+    }
+    const enrollmentID = await assertEnrollment()
+    demand(Number.isSafeInteger(enrollmentID) && enrollmentID > 0, 'enrollment-row')
+    const assertOwned = async () => {
+      demand((await http.exactUser(transport, {origin: ORIGIN, token, id: user.id, email})).ok, 'identity-binding')
+      for (const [name, field, value] of [['payments', 'user', user.id], ['coupon-redemptions', 'user', user.id], ['course-consents', 'email', email], ['email-sends', 'user', user.id]]) await collection(transport, token, name, field, value, 0)
+    }
+    await assertOwned()
+    await page.reload({waitUntil: 'networkidle'})
+    // DOM order is the app's released lesson order; no assumed lesson IDs.
+    const links = await page.locator('a[href^="/learn/4/"]').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')))
+    policy.lessons = [...new Set(links.filter(href => /^\/learn\/4\/[1-9]\d*$/.test(href)))]
+    demand(policy.lessons.length >= 1, 'later-lesson-missing')
+    let selected = [policy.lessons[0], policy.lessons.at(-1)]
+    if (await page.locator('[data-lesson-sidebar]').count()) {
+      const first = page.locator('[data-lesson-sidebar] ol > li').first().locator('button[aria-current="step"]')
+      await first.waitFor()
+      const firstID = new URL(page.url()).searchParams.get('lesson')
+      demand(/^[1-9]\d{0,14}$/.test(firstID || ''), 'first-video-missing')
+      policy.lessons.unshift('/learn/4/' + firstID)
+      // The released course's final unit is written-only; its outline anchor
+      // shares the same ordered list as the first video button.
+      const last = await page.locator('[data-lesson-sidebar] ol > li').last().locator('a').getAttribute('href')
+      demand(policy.lessons.includes(last), 'later-lesson-missing')
+      selected = ['/learn/4?lesson=' + firstID, last]
+    }
+    demand(selected[0] !== selected[1], 'later-lesson-missing')
+    policy.progressLessons = selected.map(lesson => '/learn/4/' + (new URL(ORIGIN + lesson).searchParams.get('lesson') || lesson.split('/').at(-1)))
+    policy.discovering = false
+    const lessonID = lesson => Number(new URL(ORIGIN + lesson).searchParams.get('lesson') || lesson.split('/').at(-1))
+    await shots('learn')
+    for (const [index, lesson] of selected.entries()) {
+      const view = page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'view')
+      view.catch(() => {})
+      await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
+      demand(new URL(page.url()).pathname + new URL(page.url()).search === lesson && (await view).status() === 200, 'lesson-view')
+      const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'complete')
+      saved.catch(() => {})
+      await page.getByRole('button', {name: COMPLETE, exact: true}).click()
+      const savedResponse = await saved
+      demand(savedResponse.status() === 200, 'progress-save')
+      const result = await savedResponse.json()
+      demand(result.status === 'completed' && result.summary?.completedLessonIds?.includes(lessonID(lesson)), 'progress-save')
+      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+      await page.reload({waitUntil: 'networkidle'})
+      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+      await shots(index === 0 ? 'first-lesson' : 'later-lesson')
+    }
+    // Entry redirects enrolled learners, so repeat the exact empty form POST
+    // through the browser's cookie jar, without inventing a second UI control.
+    const repeatResponse = page.waitForResponse(r => new URL(r.url()).pathname === ENTRY + '/submit' && r.request().method() === 'POST')
+    repeatResponse.catch(() => {})
+    const repeat = await page.evaluate(async entry => {
+      const response = await fetch(entry + '/submit', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: ''})
+      return {status: response.status, path: new URL(response.url).pathname}
+    }, ENTRY)
+    const repeatRedirect = await repeatResponse
+    demand(repeatRedirect.status() === 303 && new URL((await repeatRedirect.headerValue('location')), ORIGIN).href === ORIGIN + '/learn/4', 'repeat-redirect')
+    demand(repeat.status === 200 && repeat.path === '/learn/4', 'repeat-redirect')
+    demand(await assertEnrollment() === enrollmentID, 'repeat-row-changed')
+    // Repeat authentication with a fresh state, preserving the same derived subject.
+    capture.take()
+    await page.evaluate(entry => {
+      const form = document.createElement('form')
+      form.method = 'POST'; form.action = '/auth/google/attempt?next=' + encodeURIComponent(entry)
+      document.body.appendChild(form); form.submit()
+    }, ENTRY)
+    let repeatedAuthorize
+    for (let i = 0; i < 100 && !repeatedAuthorize; i++) {
+      repeatedAuthorize = capture.take()
+      if (!repeatedAuthorize) await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    demand(repeatedAuthorize?.searchParams.get('redirect_uri') === ORIGIN + '/auth/google/callback', 'authorize-missing')
+    const previousState = policy.state
+    policy.state = repeatedAuthorize.searchParams.get('state')
+    demand(/^[\w-]{43}$/.test(policy.state) && previousState !== policy.state, 'state-invalid')
+    await page.goto(ORIGIN + '/auth/google/callback?' + new URLSearchParams({state: policy.state, code: registration.mockCode(runID, 'login', policy.state)}), {waitUntil: 'networkidle'})
+    demand(new URL(page.url()).pathname === '/learn/4', 'callback-return')
+    await bindSession()
+    await collection(transport, token, 'users', 'email', email, 1)
+    await assertOwned()
+    demand(await assertEnrollment() === enrollmentID, 'repeat-row-changed')
+    for (const lesson of selected) {
+      await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
+      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+    }
+    demand(policy.enrollments === 1 && screenshots === 16, 'journey-incomplete')
+    return {ok: true, reason: null, counts: {enrollments: 1, repeatEnrollments: 1, completedLessons: 2, screenshots}}
+  } catch (error) {
+    const reasons = new Set(['admin-login', 'collection-transport', 'collection-count-or-pagination', 'session-not-fresh', 'legacy-not-308', 'entry-unavailable', 'capture-response', 'capture-theme', 'capture-file', 'session-identity', 'rtl-missing', 'horizontal-overflow', 'authorize-missing', 'state-invalid', 'callback-return', 'identity-mismatch', 'identity-binding', 'enrollment-status', 'enrollment-row', 'later-lesson-missing', 'first-video-missing', 'lesson-view', 'progress-save', 'repeat-redirect', 'repeat-row-changed', 'journey-incomplete'])
+    return {ok: false, reason: reasons.has(error.message) ? error.message : 'enrollment-browser-failed'}
+  } finally { if (context) await context.close().catch(() => {}) }
+}
+module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, runEnrollmentE2E}
