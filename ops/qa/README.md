@@ -1220,3 +1220,11 @@ separate. Enrollment alone creates one fresh `example.invalid` learner and keeps
 all 16 screenshots and exact-once/progress assertions. The standalone Google
 registration helper remains exported but is absent from the full live gate.
 See [enrollment-e2e.md](enrollment-e2e.md) for deployment and offline evidence.
+
+### Task114 fix3 no-headline regression
+
+See [task114-fix3.md](task114-fix3.md). Run
+`node ops/qa/task114-fix3-run-local.cjs` with job-owned TMPDIR/TASK114_SHOTS via
+systemd and Node 24.22.3. Disposable loopback only; old-schema PostgreSQL regression,
+real Next Masa empty/error states, and isolated actual-page Water origin/develop
+BEFORE/AFTER markup and screenshot-hash equality at 390/1280 light/dark.

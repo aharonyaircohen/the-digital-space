@@ -33,7 +33,7 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     const [s,e,c]=await Promise.all([api(`/courses/${courseId}/settings`),api('/entries?'+query),api('/summary?course='+courseId+(cohortFilter?'&cohort='+cohortFilter:''))])
     setSettings(s);setRows(e.rows);setNext(e.next);setCounts(c);setMode(s.policy.mode)
     const config=s.configuration
-    if(config){setPriceStages(config.price_stages||[]);setFormHint(config.form_hint||'');setSubmitNote(config.submit_note||'');setHeadline(config.headline);setDescription(config.short_description);setPrice(config.estimated_price_label||'');setConfirmation(config.confirmation_message);setCohortLabel(config.cohort_label||'');setWording(config.wording_version)}
+    if(config){setPriceStages(config.price_stages||[]);setFormHint(config.form_hint||'');setSubmitNote(config.submit_note||'');setHeadline(config.headline ?? '');setDescription(config.short_description);setPrice(config.estimated_price_label||'');setConfirmation(config.confirmation_message);setCohortLabel(config.cohort_label||'');setWording(config.wording_version)}
   },[courseId,query,cohortFilter])
   useEffect(()=>{let active=true;Promise.resolve().then(()=>{if(active)return refresh()}).catch(()=>{if(active)setError('Could not load data. Try again.')});return ()=>{active=false}},[refresh])
   async function run(work:()=>Promise<unknown>) {
@@ -51,7 +51,7 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     {error?<p role="alert">{error}</p>:null}{notice?<p role="status">{notice}</p>:null}
     <details><summary style={control}>Waitlist settings</summary>
       <div style={{display:'grid',gap:12,maxWidth:560}}>
-        <label>Headline<input dir="auto" style={{...control,width:'100%'}} value={headline} maxLength={140} onChange={e=>setHeadline(e.target.value)}/></label>
+        <label>Headline <small>Leave empty to hide the heading.</small><input dir="auto" style={{...control,width:'100%'}} value={headline} maxLength={140} onChange={e=>setHeadline(e.target.value)}/></label>
         <label>Short description<textarea dir="auto" style={{...control,width:'100%'}} value={description} maxLength={500} onChange={e=>setDescription(e.target.value)}/></label>
         <label>Estimated price label<input dir="auto" style={{...control,width:'100%'}} value={price} maxLength={120} onChange={e=>setPrice(e.target.value)}/></label>
         <WaitlistPriceStages value={priceStages} onChange={setPriceStages} disabled={busy}/>

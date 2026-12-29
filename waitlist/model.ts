@@ -22,7 +22,7 @@ export const RegistrationPolicies = protectedCollection('course-registration-pol
   {...course,unique:true}, {name:'mode', label: "Registration mode",type:'text',required:true,defaultValue:'closed'},revision,
 ],'mode')
 export const WaitlistConfigurations = protectedCollection('course-waitlist-configurations',[
-  {...course,unique:true}, {name:'headline', label: "Headline",type:'text',required:true,maxLength:140}, {name:'shortDescription', label: "Short description",type:'textarea',required:true,maxLength:500},
+  {...course,unique:true}, {name:'headline', label: "Headline",type:'text',maxLength:140,admin:{description:'Leave empty to hide the heading.'}}, {name:'shortDescription', label: "Short description",type:'textarea',required:true,maxLength:500},
   {name:'priceStages', label:'Display price stages', type:'json', admin:{description:'Up to two display-only stages: label, amount (ILS), optional note. Configure using Course waitlist settings.'}},
   {name:'formHint', label:'Form hint', type:'text', maxLength:200},
   {name:'submitNote', label:'Submit note', type:'textarea', maxLength:300},
