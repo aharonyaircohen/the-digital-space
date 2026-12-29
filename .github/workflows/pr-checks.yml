@@ -57,6 +57,33 @@ jobs:
           DATABASE_URL=postgres://postgres@127.0.0.1:55477/t76_release npm exec -- payload run tests/chronic-dehydration-release-db.ts
           docker exec "$proof_container" createdb -U postgres t76_release_fresh
           DATABASE_URL=postgres://postgres@127.0.0.1:55477/t76_release_fresh npm exec -- payload run tests/chronic-dehydration-release-fresh-db.ts
+      - name: Regress old live Masa catalog data with the actual migration
+        env:
+          APP_ENV: local
+          EMAIL_SENDING_ENABLED: 'false'
+          EMAIL_TEST_SEND_ENABLED: 'false'
+          WAITLIST_ENABLED: 'true'
+          WAITLIST_CONVERSION_ENABLED: 'false'
+          WAITLIST_ORIGIN: http://127.0.0.1:8994
+          SERVER_URL: http://127.0.0.1:8994
+          PAYLOAD_SECRET: task114-local-ci-only-at-least-32-characters
+          WAITLIST_RATE_SECRET: task114-local-ci-rate-at-least-32-characters
+          WAITLIST_EXCLUDED_EMAILS: excluded@example.invalid
+          TASK114_FIXTURES: ${{ runner.temp }}/task114-fixtures.json
+          DATABASE_URL: postgres://task114@127.0.0.1:55494/task114
+        run: |
+          set -euo pipefail
+          proof_container="task114-catalog-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --rm --name "$proof_container" --publish 127.0.0.1:55494:5432 \
+            --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=task114 --env POSTGRES_DB=task114 postgres:16-bookworm
+          trap 'docker stop "$proof_container" >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec "$proof_container" pg_isready -U task114 >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$proof_container" pg_isready -U task114
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/ops/qa/task114-env-guard.cjs"
+          npm exec -- payload run tests/masa-free-registration-fixture.ts
       - name: Smoke-test with disposable PostgreSQL and loopback-only Next
         env:
           PG_BIN: /usr/lib/postgresql/16/bin

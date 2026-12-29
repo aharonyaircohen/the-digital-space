@@ -42,7 +42,9 @@ function CourseWaitlist({courseId}:{courseId:number}) {
     try{await work();await refresh();setNotice('Changes saved. No messages were sent.')}catch{setError('Could not save changes. Refresh the page and try again.')}finally{setBusy(false)}
   }
   return <section className="course-waitlist" dir="ltr" aria-label="Course waitlist" data-waitlist-admin="true">
-    <h3>Course waitlist</h3><WaitlistConversionLink courseId={courseId}/>
+    <h3>Course waitlist</h3>
+    <p><a className="btn btn--style-secondary" style={control} href={'/admin/api/waitlist/export?course='+courseId+'&status=all'}>Download waitlist CSV</a></p>
+    <WaitlistConversionLink courseId={courseId}/>
     {!settings&&!error?<p role="status">Loading…</p>:null}
     <dl className="course-waitlist__metrics"><div><dt>Interested leads</dt><dd data-waitlist-interested>{counts.interested??'—'}</dd></div>{[['total','Total'],['converted','Enrolled'],['unsubscribed','Unsubscribed']].map(([key,label])=><div key={key}><dt>{label}</dt><dd>{counts[key]??'—'}</dd></div>)}</dl>
     <p>Counts show deduplicated leads, not necessarily different people. Test submissions are excluded. Times are shown in Israel time.</p>

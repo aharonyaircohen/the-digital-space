@@ -9,6 +9,7 @@ import {masaCopy,masaSlug} from '../waitlist/masa-copy'
 import {masaRegistrationSeedSQL} from '../waitlist/masa-seed'
 import {up,down} from '../migrations/20261229_180000_masa_free_registration'
 import {up as scheduleUp,down as scheduleDown} from '../migrations/20261229_190000_payment_schedule_rule'
+import {verifyMasaCatalogMigration} from './helpers/masa-catalog-migration'
 import {readOffering} from '../offering/store'
 import {resolveCourseOffering} from '../offering/domain'
 import {command,exportCsv,saveConfiguration,submit} from '../waitlist/postgres'
@@ -24,7 +25,10 @@ try {
   const admin=await payload.create({collection:'users',data:{name:'Local QA',email:'admin@example.invalid',password,role:'admin',testUser:true,disabled:false}})
   const options={user:admin,overrideAccess:false}
   const learner=await payload.create({collection:'users',...options,data:{name:'Local learner',email:'learner@example.invalid',password,role:'learner',testUser:true,disabled:false}})
-  const course=await payload.create({collection:'courses',...options,data:{title:'מסע בנשימה',slug:masaSlug,format:'document',state:'draft',catalog:{display:'comingSoon',title:'מסע בנשימה',description:masaCopy.description,href:'/courses/masa-banishima',image:'/images/social/brand-default.jpg',formatLabel:masaCopy.details,statusLabel:masaCopy.badge,buttonLabel:masaCopy.cardCta},landing:{enabled:true,published:true,template:'legacyJourney',heroTitle:'מסע בנשימה',lead:masaCopy.intro}}})
+  const course=await payload.create({collection:'courses',...options,data:{title:'מסע בנשימה',slug:masaSlug,format:'document',state:'draft',landing:{enabled:true,published:true,template:'legacyJourney',heroTitle:'מסע בנשימה',lead:masaCopy.intro}}})
+  // Match the deployed insert-only seed layout: the editorial card is NOT the
+  // registration course and has neither its policy nor its payment schedule.
+  const card=await payload.create({collection:'courses',...options,data:{title:'מסע בנשימה',slug:'site-catalog-masa',format:'document',state:'draft',catalog:{display:'comingSoon',title:'מסע בנשימה',description:masaCopy.description,href:'/courses/masa-banishima',image:'/images/social/brand-default.jpg',formatLabel:masaCopy.details,statusLabel:'הרשמה לרשימת ההמתנה למחזור הבא',buttonLabel:'עדכנו אותי כשההרשמה נפתחת'}}})
   // A real water destination exists locally: Masa must still link back to itself.
   const water=await payload.create({collection:'courses',...options,data:{title:'Local water fixture',slug:'chronic-dehydration',format:'document',state:'draft',catalog:{...catalogMetadataSeed[1],image:'/images/social/brand-default.jpg'}}})
   await payload.create({collection:'lessons',...options,data:{course:water.id,title:'Local last lesson',position:1,state:'draft'}})
@@ -46,6 +50,7 @@ try {
   assert.equal((await readOffering(db,masaSlug))?.schedule?.paymentRequiresDates,true)
   assert.equal((await readOffering(db,'chronic-dehydration'))?.schedule?.paymentRequiresDates,false)
   assert.deepEqual((await db.query('SELECT * FROM course_waitlist_entries ORDER BY id')).rows,before)
+  await verifyMasaCatalogMigration(payload,card.id)
   const csv=await exportCsv(db,{course:course.id,limit:100,status:'all'},admin.id)
   assert.ok(csv.includes('Legacy phone-only'));assert.ok(csv.includes('+12025550114'));assert.ok(csv.includes('email_normalized'));assert.ok(csv.includes('created_at'))
   // Model an older nullable contact schema without weakening the application schema.
@@ -79,6 +84,6 @@ try {
   await submit(db,masaSlug,parseCourseSubmission(masaSlug,{fullName:'=1+1',email:'formula@example.invalid'}))
   assert.ok((await exportCsv(db,{course:course.id,limit:100},admin.id)).includes("'=1+1"))
   assert.equal((await db.query('SELECT count(*)::int n FROM email_sends')).rows[0].n,0)
-  await writeFile(process.env.TASK114_FIXTURES || '/tmp/task114-proof/fixtures.json',JSON.stringify({courseId:course.id,admin:{email:admin.email,password},learner:{email:learner.email,password},legacyPreserved:true,nullableLegacyPreserved:true,migrationUpDown:true}))
+  await writeFile(process.env.TASK114_FIXTURES || '/tmp/task114-proof/fixtures.json',JSON.stringify({courseId:course.id,admin:{email:admin.email,password},learner:{email:learner.email,password},legacyPreserved:true,nullableLegacyPreserved:true,migrationUpDown:true,oldCatalogMigration:true}))
   console.log('PASS actual migration up/down; phone-only + nullable legacy preserved; CSV; stages command 0/1/2; zero email sends')
 } finally {await payload.destroy()}
