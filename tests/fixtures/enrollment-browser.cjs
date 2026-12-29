@@ -143,7 +143,7 @@ function fixture(realBrowser, mutation = {}) {
       if (!headers.get('cookie')?.includes(gateAuth.SESSION + '=' + gateToken)) return route.fulfill({status: 401, body: ''})
     }
     const redirect = (location, status = 303, extra = {}) => route.fulfill({status, headers: {location, ...extra}, body: ''})
-    if (p === LEGACY) return redirect(ORIGIN + ENTRY, mutation.redirectStatus || 308)
+    if ([LEGACY, LEGACY + '/enroll'].includes(p)) return redirect(ORIGIN + ENTRY + url.search, mutation.redirectStatus || 308)
     if (p === ENTRY) return route.fulfill({contentType: 'text/html', body: html(`<h1>Fixture enrollment</h1>${mutation.targets ? `<script>
       window.open('https://outside.example.invalid/popup');
       window.open('${ORIGIN}/admin/api/users');

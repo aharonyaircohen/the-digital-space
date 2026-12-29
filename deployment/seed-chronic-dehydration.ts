@@ -20,20 +20,22 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
   const plan = loadChronicDehydrationPlan()
   const email = approvedTestEmail()
   const result = {courses: 0, lessons: 0, enrollments: 0, enrollment: 'missing-user'}
-  let course = (await payload.find({collection: 'courses', req, overrideAccess: true, depth: 0, limit: 1,
-    where: {slug: {equals: plan.course.slug}}})).docs[0]
-  if (course && options.release76) {
+  const course = (await payload.find({collection: 'courses', req, overrideAccess: true, depth: 0, limit: 2,
+    where: {slug: {in: [plan.course.slug, 'chronic-dehydration-1']}}}))
+  if (course.totalDocs > 1 || course.hasNextPage) throw new Error('CHRONIC_DEHYDRATION_SLUG_COLLISION')
+  let existingCourse = course.docs[0]
+  if (existingCourse && options.release76) {
     // Existing production rows must be snapshotted before any content mutation.
     // Never let the legacy seed add its different position layout to this course.
     const existing = await payload.find({collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 11,
-      sort: 'position', where: {course: {equals: course.id}}})
+      sort: 'position', where: {course: {equals: existingCourse.id}}})
     const positions = existing.docs.map(lesson => Number(lesson.position)).sort((a,b) => a-b)
     if (existing.totalDocs !== 10) throw new Error('TASKS76_LESSON_POSITIONS_INVALID')
     assertChronicDehydration76Positions(positions)
     return {...result, enrollment: 'release-preserved'}
   }
-  if (!course) {
-    course = await withSeedCoursePublication(req, () => payload.create({collection: 'courses', req,
+  if (!existingCourse) {
+    existingCourse = await withSeedCoursePublication(req, () => payload.create({collection: 'courses', req,
       overrideAccess: true, data: chronicDehydrationCourseData}))
     result.courses++
   }
@@ -42,10 +44,10 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
     const unit = options.release76 ? {...original, position: index+1} : original
     // Lessons have no slug field: position within this course is their identity.
     const existing = await payload.find({collection: 'lessons', req, overrideAccess: true, depth: 0, limit: 1,
-      where: {and: [{course: {equals: course.id}}, {position: {equals: unit.position}}]}})
+      where: {and: [{course: {equals: existingCourse.id}}, {position: {equals: unit.position}}]}})
     if (!existing.totalDocs) {
       await payload.create({collection: 'lessons', req, overrideAccess: true, data: {
-        course: course.id, title: unit.title, position: unit.position, state: 'published',
+        course: existingCourse.id, title: unit.title, position: unit.position, state: 'published',
         youtubeUrl: unit.youtubeUrl, body: unit.body as RequiredDataFromCollectionSlug<'lessons'>['body'],
       }})
       result.lessons++
@@ -56,14 +58,14 @@ export async function insertChronicDehydration(payload: Payload, req: PayloadReq
     where: {email: {equals: email}}})).docs[0]
   if (user) {
     const enrollment = (await payload.find({collection: 'enrollments', req, overrideAccess: true, depth: 0, limit: 1,
-      where: {and: [{course: {equals: course.id}}, {user: {equals: user.id}}]}})).docs[0]
+      where: {and: [{course: {equals: existingCourse.id}}, {user: {equals: user.id}}]}})).docs[0]
     if (enrollment) {
       // Unique (course,user) also covers revoked rows. Preserve revocation;
       // insert-only authorization cannot reactivate it or add a duplicate.
       result.enrollment = enrollment.revokedAt ? 'revoked-preserved' : 'already-active'
     } else {
       await payload.create({collection: 'enrollments', req, overrideAccess: true,
-        data: {course: course.id, user: user.id}})
+        data: {course: existingCourse.id, user: user.id}})
       result.enrollments++
       result.enrollment = 'inserted'
     }

@@ -230,7 +230,7 @@ test('transport pins origin, login and exact planned reads/writes only', async (
     return {ok: true, json: async () => json}
   }
   const api = await connectFull(plan, {email: 'qa@example.test', password: '[REDACTED]'}, {fetcher})
-  await api.get('courses?where[slug][equals]=chronic-dehydration-1&depth=0&limit=2')
+  await api.get('courses?where[slug][in]=chronic-dehydration,chronic-dehydration-1&depth=0&limit=2')
   await api.get(`lessons?where[course][equals]=${COURSE_ID}&depth=0&limit=50`)
   await api.get(`courses/${COURSE_ID}?depth=0`)
   await api.patch(`courses/${COURSE_ID}`, {format: 'video'})

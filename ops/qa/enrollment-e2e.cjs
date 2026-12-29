@@ -7,7 +7,7 @@ const registration = require('./google-registration.cjs')
 const http = require('./google-registration-http.cjs')
 const gateAuth = require('./staging-gate-auth.cjs')
 const ORIGIN = registration.QA_ORIGIN
-const ENTRY = '/courses/chronic-dehydration-1/enroll'
+const ENTRY = '/courses/chronic-dehydration/enroll'
 const LEGACY = '/courses/chronic-dehydration-1'
 const COMPLETE = 'סימנתי כהושלם'
 const COMPLETED = 'ביטול סימון כהושלם'
@@ -67,10 +67,10 @@ function allowed(request, policy) {
       if (!policy.canonicalLesson) policy.canonicalLesson = lesson
       return policy.canonicalLesson === lesson
     }
-    if (url.search) return false
-    return [LEGACY, ENTRY, '/learn/4', ...policy.lessons].includes(p)
+    if (url.search && !([LEGACY, LEGACY + '/enroll', ENTRY].includes(p) && url.search === '?ref=legacy')) return false
+    return [LEGACY, LEGACY + '/enroll', ENTRY, '/learn/4', ...policy.lessons].includes(p)
       || /^\/(?:_next\/static|assets|fonts)\/[A-Za-z0-9_./%~-]+$/.test(p)
-      || /^\/courses\/chronic-dehydration-1\/[A-Za-z0-9_-]+\.(?:css|svg|png|jpg|webp|woff2)$/.test(p)
+      || /^\/courses\/chronic-dehydration\/[A-Za-z0-9_-]+\.(?:css|svg|png|jpg|webp|woff2)$/.test(p)
       || ['/courses/masa-banishima/design.css', '/courses/masa-banishima/consent.css', '/favicon.ico'].includes(p)
   }
   if (method !== 'POST' || (request.postData() || '').length > 2048) return false
@@ -218,9 +218,13 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       demand(afterGate.length === 1 && afterGate[0].name === gateAuth.SESSION, 'session-not-fresh')
       demand(await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 0), 'session-not-fresh')
     }
-    const response = await page.goto(ORIGIN + LEGACY, {waitUntil: 'networkidle'})
-    demand(redirects.some(r => r.url === ORIGIN + LEGACY && r.status === 308), 'legacy-not-308')
-    demand(new URL(page.url()).pathname === ENTRY && response.status() === 200, 'entry-unavailable')
+    for (const legacy of [LEGACY, LEGACY + '/enroll']) {
+      const firstHop = redirects.length
+      const response = await page.goto(ORIGIN + legacy + '?ref=legacy', {waitUntil: 'networkidle'})
+      const hops = redirects.slice(firstHop)
+      demand(hops.length === 1 && hops[0].url === ORIGIN + legacy + '?ref=legacy' && hops[0].status === 308, 'legacy-not-308')
+      demand(page.url() === ORIGIN + ENTRY + '?ref=legacy' && response.status() === 200, 'entry-unavailable')
+    }
     let screenshots = 0
     const shots = async label => {
       for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {

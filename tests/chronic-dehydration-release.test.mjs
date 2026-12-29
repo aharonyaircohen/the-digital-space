@@ -24,8 +24,8 @@ test('production presentation and water profile open only with both consistent H
   t.after(() => {for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env,saved)})
   Object.assign(process.env,{APP_ENV:'production',SERVER_URL:'https://gameofcreation.tech',NEXT_PUBLIC_SERVER_URL:'https://gameofcreation.tech'})
   assert.equal(chronicDehydrationOpenEnabled(),true)
-  assert.equal(chronicLessonTitle('Original | התייבשות כרונית #1','chronic-dehydration-1'),'Original')
-  assert.equal(chronicReferralVisible('chronic-dehydration-1',10,10,true),true)
+  assert.equal(chronicLessonTitle('Original | התייבשות כרונית #1','chronic-dehydration'),'Original')
+  assert.equal(chronicReferralVisible('chronic-dehydration',10,10,true),true)
   assert.equal(waitlistCourseAllowed('mayim-marvim'),true)
   assert.ok(waterWaitlistProfile('mayim-marvim'))
   process.env.NEXT_PUBLIC_SERVER_URL='http://gameofcreation.tech'

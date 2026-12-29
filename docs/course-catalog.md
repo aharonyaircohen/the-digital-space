@@ -39,7 +39,7 @@ A local synthetic learner token additionally verifies catalog→library→catalo
 The staging runner permits reads only and never submits signup/registration.
 
 Tasks#76 part 1 projects `site-catalog-water` at runtime to the supplied draft
-Chronic Dehydration copy and `/courses/chronic-dehydration-1/enroll`, on both
+Chronic Dehydration copy and `/courses/chronic-dehydration/enroll`, on both
 catalog and home. `chronicDehydrationOpenEnabled` requires explicit Staging and
 consistent HTTPS public origins outside the production domain. No new flag,
 seed, migration or CMS update is involved. Production retains the legacy card.
