@@ -68,3 +68,38 @@ test('public shell passes only projected navigation identity to client header',(
 test('hidden and unset display metadata remains absent even with complete copy',async()=>{
  for(const display of ['hidden',null,undefined])assert.deepEqual(await readCatalogEntries({find:async()=>({docs:[{state:'published',catalog:{...catalogMetadataSeed[0],display}}]})}),[])
 })
+
+test('configured free registration projects authored copy without pending date; other catalog courses retain behavior',async()=>{
+ const env={APP_ENV:'local',WAITLIST_ENABLED:'true',EMAIL_SENDING_ENABLED:'false',EMAIL_TEST_SEND_ENABLED:'false',WAITLIST_CONVERSION_ENABLED:'false',WAITLIST_ORIGIN:'http://127.0.0.1:8994',WAITLIST_RATE_SECRET:'q'.repeat(32),WAITLIST_EXCLUDED_EMAILS:'excluded@example.invalid',OFFERING_CHECKOUT_CLOSED:'false'}
+ const prior=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]))
+ Object.assign(process.env,env)
+ try {
+ for(const slug of ['masa-banishima','another-scheduled-course']) {
+  const docs=[{id:100,slug,landing:{enabled:true,published:true},schedule:{paymentRequiresDates:true},catalog:{...catalogMetadataSeed[0],description:'Configured approved description'}},{id:101,slug:'chronic-dehydration',catalog:catalogMetadataSeed[1]}]
+  const entries=await readCatalogEntries({find:async()=>({docs}),db:{pool:{query:async()=>({rows:[{course_id:100,mode:'waitlist'}]})}}})
+  assert.equal(entries.length,2)
+  assert.equal(entries[0].body,'Configured approved description')
+  assert.equal(entries[0].href,'/courses/'+slug+'/waitlist')
+  assert.equal(entries[0].showPendingDate,false)
+  assert.equal(entries[1].showPendingDate,true)
+  assert.equal(entries[1].status,'upcoming')
+  assert.equal(entries[1].href,catalogMetadataSeed[1].href)
+ }
+ } finally {for(const [key,value] of Object.entries(prior)){if(value===undefined)delete process.env[key];else process.env[key]=value}}
+})
+
+
+test('separate editorial card uses only an exact canonical free-registration destination for its pending note',async()=>{
+ const canonical={course_id:100,slug:'masa-banishima',mode:'waitlist',schedule_payment_requires_dates:true}
+ const makeCard=href=>({id:114,slug:'site-catalog-masa',commerce:{reconciled:true},catalog:{...catalogMetadataSeed[0],href}})
+ const read=async(href,policies=[canonical])=>(await readCatalogEntries({find:async()=>({docs:[makeCard(href)]}),db:{pool:{query:async()=>({rows:policies})}}}))[0]
+ for(const href of ['/courses/masa-banishima','/courses/masa-banishima/waitlist']) {
+  const card=await read(href)
+  assert.equal(card.showPendingDate,false)
+  assert.equal(card.href,href,'CMS href remains migration-owned')
+ }
+ for(const href of ['https://example.invalid/courses/masa-banishima','//example.invalid/courses/masa-banishima','/courses/masa-banishima?preview=1','/courses/masa-banishima#details','/courses/another-course','/courses/masa-banishima/consent'])assert.equal((await read(href)).showPendingDate,true,href)
+ for(const policy of [{...canonical,mode:'closed'},{...canonical,mode:'open'},{...canonical,schedule_payment_requires_dates:false}])assert.equal((await read('/courses/masa-banishima',[policy])).showPendingDate,true)
+ assert.equal((await read('/courses/masa-banishima',[])).showPendingDate,true)
+ assert.equal((await read('/courses/masa-banishima',[canonical,{course_id:114,mode:'closed'}])).showPendingDate,true,'own closed policy takes precedence')
+})

@@ -221,6 +221,10 @@ if (process.env.GROW_ENABLED === 'true') {
 }
 
 
+// Commerce smoke explicitly models a dated future Masa. Undated refusal is covered
+// by task114's real local workflow; missing-course fallback must remain closed.
+const payUrl = 'https://example.invalid/pay-' + suffix
+const landingCourse = await legacyOfferingFixture({title:'Synthetic legacy landing',slug:'masa-banishima',growPageUrl:payUrl,announcedDates:{startsAt:'2027-01-01T18:00:00Z',endsAt:'2027-01-07T20:00:00Z'}})
 const landingPage = await query('/courses/masa-banishima')
 assert.equal(landingPage.status, 200)
 const landingHtml = await landingPage.text()
@@ -341,8 +345,6 @@ const missingSafety = await postConsent({firstName:'דנה', lastName:'בדיק�
 assert.equal(missingSafety.status, 303)
 assert.match(missingSafety.headers.get('location') ?? '', /error=/)
 
-const payUrl = 'https://example.invalid/pay-' + suffix
-const landingCourse = await legacyOfferingFixture({title:'Synthetic legacy landing',slug:'masa-banishima',growPageUrl:payUrl})
 const acceptedConsent = await postConsent({
   safety:'on', firstName:'דנה', lastName:'בדיקה', email:'consent-' + suffix + '@example.invalid', phone:'050-0000001',
 })

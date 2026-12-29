@@ -1,3 +1,6 @@
+import {PriceStages} from '../../../../waitlist/price-stages'
+import {publicCourse} from '../../../../waitlist/postgres'
+import {activationReady} from '../../../../waitlist/policy'
 import {publicLinkProps} from '../../../../site/link-policy'
 import {loadPublicOffering, offeringMetadata} from '../../../../site/seo-content'
 /* eslint-disable @next/next/no-img-element */
@@ -17,11 +20,13 @@ export default async function CourseLanding({params}:{params:Promise<{slug:strin
  const data=await loadPublicOffering((await params).slug)
  if (!data) notFound()
  const {course,offering}=data
+ const registration=activationReady() && course.waitlistPolicy ? await publicCourse(data.payload.db.pool,String(course.slug)) : null
  return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
  <main id="learner-main" className="consent-main" dir="rtl"><article className="consent-card frame">
  <h1>{course.landing.heroTitle||course.title}</h1>{data.heroUrl?<img src={data.heroUrl} alt="" style={{maxWidth:'100%',height:'auto'}}/>:null}<p className="consent-lead">{course.landing.lead}</p>
  {entries(course.landing.sections).map((s,i)=><section key={i}><h2>{s.title}</h2><p>{s.body}</p></section>)}
  {course.schedule?.datesAnnounced&&course.schedule.startsAt?<p>{formatOfferingDate(course.schedule.startsAt,course.schedule.timeZone||undefined)}</p>:null}
+ <PriceStages stages={registration?.config.price_stages}/>
  {offering.priceLabel?<p className="cta-price">{offering.priceLabel}</p>:null}
  {offering.cta?<a className="button primary" href={offering.cta} {...publicLinkProps(offering.cta)}>{offering.state==='interest'?'לעדכון כשהקורס ייפתח':'אישור והרשמה לתשלום'}</a>:<p>ההרשמה למחזור הבא תיפתח בקרוב</p>}
  {entries(course.landing.faqs).map((s,i)=><details key={i}><summary>{s.title}</summary><p>{s.body}</p></details>)}

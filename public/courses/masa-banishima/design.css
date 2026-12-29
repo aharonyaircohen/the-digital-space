@@ -350,3 +350,9 @@ h2{font:500 var(--fs-feature)/.99 var(--heading);letter-spacing:-.055em}
 .silence-levels a{display:inline-flex;align-items:center;min-height:44px;max-width:100%;margin-block-start:var(--s-5);padding-block:var(--s-2);color:var(--gold);text-decoration:underline;text-underline-offset:.2em}
 .silence-levels a:hover{color:var(--pale)}
 @media(min-width:760px){.silence-levels ol{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s-8)}}
+
+/* Shared display-only registration stages; no checkout semantics. */
+.waitlist-price-stages { display: grid; gap: var(--s-3, 12px); margin-block: var(--s-4, 16px); }
+.waitlist-price-stages p { margin: 0; padding-block: 12px; border-block-end: 1px solid var(--line); line-height: 1.75; }
+.waitlist-price-stages bdi { white-space: nowrap; font-weight: 700; }
+.waitlist-price-stages small { display: block; }

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import ts from 'typescript'
+import * as jsxRuntime from 'react/jsx-runtime'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {waitlistFormProfile} from '../waitlist/course-profile.ts'
 import {metadataForContent,siteOrigin} from '../site/seo.ts'
 
 function reader({active=true,course={title:'Existing course title',config:{short_description:'Existing approved course description'}},offering=null}={}) {
@@ -9,24 +12,26 @@ function reader({active=true,course={title:'Existing course title',config:{short
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText
  const calls=[]
  const seams={
+  '../../../../../waitlist/masa-copy':{masaSlug:'masa-banishima'},
+  '../../../../../waitlist/price-stages':{PriceStages:()=>null},
   '../../../../../site/emphasis':{},
-  '../../../../../site/link-policy':{},
-  '../../../../../waitlist/course-profile':{},
+  '../../../../../site/link-policy':{publicLinkProps:()=>({})},
+  '../../../../../waitlist/course-profile':{waitlistFormProfile},
   '../../../../../site/chronic-dehydration-draft-copy':{},
   '../../../../../courses/chronic-dehydration-policy':{},
   '../../../../../site/seo-content':{loadPublicOffering:async()=>offering},
   '../../../../../site/seo':{metadataForContent},
   'next/navigation':{notFound:()=>{throw new Error('not found')}},
-  payload:{getPayload:async()=>({db:{pool:{}}})},
+  payload:{getPayload:async()=>({db:{pool:{}},find:async()=>{throw Error('Masa must not query water lessons')}})},
   '@payload-config':{},
   '../../../../../waitlist/postgres':{publicCourse:async(_pool,slug,cohort)=>{calls.push({slug,cohort});return course}},
   '../../../../../waitlist/policy':{activationReady:()=>active},
   '../../../../../waitlist/normalize':{},'../../../../../waitlist/copy':{},
-  './waitlist-form':{},'./waitlist.css':{},'react/jsx-runtime':{},
+  './waitlist-form':{WaitlistForm:()=>null},'./waitlist.css':{},'react/jsx-runtime':jsxRuntime,
  }
  const mod={exports:{}}
  new Function('require','exports','module',js)(name=>{assert.ok(Object.hasOwn(seams,name),name);return seams[name]},mod.exports,mod)
- return {generate:mod.exports.generateMetadata,calls}
+ return {generate:mod.exports.generateMetadata,page:mod.exports.default,calls}
 }
 const props={params:Promise.resolve({slug:'existing-course'}),searchParams:Promise.resolve({cohort:'existing-cohort',utm_source:'private-tracking',sent:'1'})}
 for(const [label,offering,image] of [
@@ -57,4 +62,12 @@ for(const [label,offering,image] of [
 })
 test('disabled waitlists and unavailable courses do not expose metadata',async()=>{
  for(const options of [{active:false},{course:null}])await assert.rejects(reader(options).generate(props),/not found/)
+})
+
+
+test('Masa form profile keeps the course back link and never performs water-only lesson lookup',async()=>{
+ const {page}=reader({course:{title:'מסע בנשימה',mode:'waitlist',config:{headline:'מסע בנשימה',short_description:'Approved existing copy',confirmation_message:'Approved existing confirmation'}}})
+ const html=renderToStaticMarkup(await page({params:Promise.resolve({slug:'masa-banishima'}),searchParams:Promise.resolve({})}))
+ assert.ok(html.includes('class="waitlist-back" href="/courses/masa-banishima"'))
+ assert.doesNotMatch(html,/href="\/learn\//)
 })

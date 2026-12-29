@@ -1,3 +1,6 @@
+import * as masaCatalogCard from './20261229_200000_masa_catalog_card'
+import * as paymentScheduleRule from './20261229_190000_payment_schedule_rule'
+import * as masaFreeRegistration from './20261229_180000_masa_free_registration'
 import * as chronicCleanSlug from './20261229_120000_chronic_dehydration_clean_slug.ts'
 import * as chronicReleaseBackup from './20261228_160000_chronic_dehydration_release_backup.ts'
 import * as waitlistConversion from './20261222_160000_waitlist_conversion'
@@ -224,4 +227,7 @@ export const migrations = [
   {up:waitlistConversion.up,down:waitlistConversion.down,name:'20261222_160000_waitlist_conversion'},
   {up:chronicReleaseBackup.up,down:chronicReleaseBackup.down,name:'20261228_160000_chronic_dehydration_release_backup'},
   {up:chronicCleanSlug.up,down:chronicCleanSlug.down,name:'20261229_120000_chronic_dehydration_clean_slug'},
+  {up:masaFreeRegistration.up,down:masaFreeRegistration.down,name:'20261229_180000_masa_free_registration'},
+  {up:paymentScheduleRule.up,down:paymentScheduleRule.down,name:'20261229_190000_payment_schedule_rule'},
+  {up:masaCatalogCard.up,down:masaCatalogCard.down,name:'20261229_200000_masa_catalog_card'},
 ];

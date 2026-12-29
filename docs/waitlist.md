@@ -29,6 +29,17 @@ Status actions require explicit verified evidence: notification already approved
 
 `/admin/api/waitlist/` endpoints independently authenticate enabled Admins. POST commands require canonical Origin and same-origin Fetch Metadata plus verified Payload session cookies. Native REST/GraphQL access and Local API reads enforce collection access. Native writes are denied even with Local API access overrides; SQL commands own writes, contact locks and immutable audit. Unmigrated commerce editors remain unchanged; migrated commerce mode/legacy-interest changes are guarded by the database facade.
 
+### Masa CSV export
+
+Open `/admin/collections/courses?where[slug][equals]=masa-banishima`, then open
+that course at `/admin/collections/courses/<id>`. Scroll to **Course waitlist**
+(the embedded section, not a separate tab) and select **Download waitlist CSV**
+just below its heading. This exports all eligible statuses via
+`/admin/api/waitlist/export?course=<id>&status=all`, using the actual course ID.
+Do not use the separate `site-catalog-masa` editorial card record. No hardcoded
+Staging/Production ID or course-title lookup is needed. The existing Admin session,
+exclusion rules and export limits apply; downloading does not send messages.
+
 ## Learner routes
 
 `/courses/[slug]/waitlist?cohort=<stable-key>` displays allowlisted public course/configuration data only. It is dynamic and noindex/nofollow. POST `/submit` supports JSON confirmation or progressive HTML 303 with no contact values in URLs. Validation, transient failure and rate feedback preserve values in browser memory. Confirmation is deliberately generic and is not proof of a stored record. Duplicate contacts, cross-contact collision and honeypots expose no row identity. The old course `/interest` GET safely redirects opted-in courses; its POST rejects them instead of writing parallel legacy evidence.
@@ -119,3 +130,74 @@ provider navigation. It blocks other writes and all external requests. It covers
 390/1280 light/dark RTL, both cards, entry, first and last lessons, referral,
 name/email form, forged confirmation, submission and repeat entry. Synthetic
 provider evidence is distinct from live Google verification.
+
+## Task114 Masa free registration
+
+The additive `20261229_180000_masa_free_registration` migration adds nullable
+`price_stages`, `form_hint` and `submit_note` metadata and seeds the approved copy
+only for `masa-banishima`. It sets the existing course policy to waitlist and the
+catalog CTA to its registration route. It does not import, update or constrain
+registrants; down intentionally retains all metadata and evidence. Apply through
+the normal later deployment migration, never by running against live data here.
+
+Configure up to two **Display price stages (ILS)** in the existing course waitlist
+settings. Labels, amounts and optional notes display identically on registration
+and course pages; they do not affect transactional pricing. Save settings using
+the existing revision-checked command. Empty stages are hidden. Optional public
+form hint and submit note are in the same editor. Masa shows required name/email
+and rejects any forged phone field; other existing course profiles keep their
+contact requirements. Successful POST is required for confirmation.
+
+The existing admin-only CSV now explicitly includes `created_at` alongside
+`full_name`, `email_normalized`, `course_title` and retained phone/status/source
+columns. Phone-only waitlist rows keep their stored name and phone and have an
+empty email cell; absent nullable values encode as empty cells without invented
+names/emails. Legacy `course-interest` evidence remains in its existing Admin
+collection/export; this task neither moves nor silently imports that separate
+subsystem into the waitlist. Formula escaping applies to every text cell.
+
+For disposable local proof use the task114 fixture/environment guard and runner
+in `ops/qa`; instructions are in `ops/qa/task114.md`. Never point these at existing
+or live data. The runner writes only to its explicitly owned synthetic fixture.
+
+
+### Configurable payment schedule prerequisite (Task114 F1–F3)
+
+`schedule.paymentRequiresDates` defaults false, preserving legacy/self-paced
+undated commerce. Enabling it requires announced dates plus a valid zoned start
+before payment; all existing schedule/readiness/provider checks still apply.
+The additive `20261229_190000_payment_schedule_rule` migration enables it only for
+Masa as data configuration. Down intentionally retains the fail-closed setting
+and column. New/different courses opt in through the English Schedule Admin field.
+The domain resolver, coupon, conversion and legacy adapters share this prerequisite;
+there are no Masa slug exceptions in domain or catalog behavior. Apply the migration
+before serving this runtime; an absent setting preserves legacy behavior.
+
+A waitlist course with this prerequisite is projected as scheduled free registration:
+its authored catalog copy remains authoritative and its action omits the pending-date
+notice. Other catalog offerings preserve their existing copy and date notice.
+The local runner uses both Masa and chronic-dehydration and runs
+`ops/qa/task114-verify-shots.cjs` for complete matrix, PNG hashes and computed
+confirmation/intro typography equality. Human visual acceptance remains independent.
+
+## tasks#114 catalog correction
+
+The insert-only site seed owns `site-catalog-masa`, a separate catalog-only Course
+from the registration Course `masa-banishima`. Migration
+`20261229_200000_masa_catalog_card` snapshots and updates only the former's six
+catalog columns. It reuses the append-only `course_release_backups` table. Repeated
+up calls preserve the original snapshot and skip identical writes. Down restores
+those exact prior values only while all six fields still equal the migration's
+approved values; later editorial changes are preserved. The snapshot is retained.
+No course policy, schedule, contact, registration or enrollment is changed.
+
+There is no stored pending-date note: `CatalogAction` renders it only for an
+upcoming card with `showPendingDate`. Commerce reconciliation can keep a separate
+editorial row upcoming even with `catalog.display=open`. For a card without its
+own policy, `site/catalog.ts` resolves an exact local `/courses/<slug>` or
+`/courses/<slug>/waitlist` destination against the canonical registration policy.
+A waitlist policy requiring payment dates suppresses the pending note and retains
+its authored description. The card's own policy takes precedence. External URLs,
+query strings, fragments and unrelated paths cannot inherit this behavior. The
+migration supplies its approved CTA href; no policy is copied and the existing
+payment gate continues to apply to the real registration Course.

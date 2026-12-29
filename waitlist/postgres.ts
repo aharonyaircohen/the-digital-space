@@ -35,7 +35,7 @@ export async function publicCourse(pool: Pool, slug: string, cohortKey?: string)
   const {rows:[course]} = await pool.query(`SELECT c.id,c.title,c.slug,c.archived_at,c.registration_paused,c.landing_enabled,c.landing_published,p.mode
     FROM courses c JOIN course_registration_policies p ON p.course_id=c.id WHERE c.slug=$1`,[slug])
   if (!course || !available(course)) return null
-  const {rows:[config]} = await pool.query(`SELECT headline,short_description,estimated_price_label,confirmation_message,cohort_label,wording_version FROM course_waitlist_configurations WHERE course_id=$1`,[course.id])
+  const {rows:[config]} = await pool.query(`SELECT headline,short_description,estimated_price_label,confirmation_message,cohort_label,wording_version,price_stages,form_hint,submit_note FROM course_waitlist_configurations WHERE course_id=$1`,[course.id])
   if (!config) return null
   const {rows:cohorts} = await pool.query('SELECT key,label,mode FROM course_cohorts WHERE course_id=$1 ORDER BY id',[course.id])
   const selected = cohortKey ? cohorts.find(c=>c.key===cohortKey) : undefined
@@ -84,9 +84,9 @@ export async function saveConfiguration(pool: Pool, courseId: number, actor: num
     await lockCourse(db,courseId)
     const {rows:[old]} = await db.query('SELECT * FROM course_waitlist_configurations WHERE course_id=$1 FOR UPDATE',[courseId])
     if (Number(old?.revision ?? 0)!==input.expectedRevision) throw new WaitlistError(409,'stale_revision')
-    const values=[courseId,input.headline,input.shortDescription,input.estimatedPriceLabel??null,input.confirmationMessage,input.cohortLabel??null,input.wordingVersion]
-    const {rows:[config]}=await db.query(`INSERT INTO course_waitlist_configurations(course_id,headline,short_description,estimated_price_label,confirmation_message,cohort_label,wording_version)
-      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(course_id) DO UPDATE SET headline=$2,short_description=$3,estimated_price_label=$4,confirmation_message=$5,cohort_label=$6,wording_version=$7,revision=course_waitlist_configurations.revision+1,updated_at=now() RETURNING revision`,values)
+    const values=[courseId,input.headline,input.shortDescription,input.estimatedPriceLabel??null,input.confirmationMessage,input.cohortLabel??null,input.wordingVersion,JSON.stringify(input.priceStages ?? old?.price_stages ?? []),input.formHint === undefined ? old?.form_hint ?? null : input.formHint,input.submitNote === undefined ? old?.submit_note ?? null : input.submitNote]
+    const {rows:[config]}=await db.query(`INSERT INTO course_waitlist_configurations(course_id,headline,short_description,estimated_price_label,confirmation_message,cohort_label,wording_version,price_stages,form_hint,submit_note)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(course_id) DO UPDATE SET headline=$2,short_description=$3,estimated_price_label=$4,confirmation_message=$5,cohort_label=$6,wording_version=$7,price_stages=$8,form_hint=$9,submit_note=$10,revision=course_waitlist_configurations.revision+1,updated_at=now() RETURNING revision`,values)
     await audit(db,actor,courseId,'configuration',{revision:Number(config.revision)})
     return {revision:Number(config.revision)}
   })
@@ -208,7 +208,7 @@ export async function exportCsv(pool: Pool, filters: Filters, actor: number) {
   return command(pool,async db=> {
     const {rows}=await db.query(`SELECT e.*,c.title AS course_title,h.label AS cohort_label FROM course_waitlist_entries e JOIN courses c ON c.id=e.course_id LEFT JOIN course_cohorts h ON h.id=e.cohort_id WHERE ${q.text} ORDER BY e.created_at,e.id LIMIT 10001`,q.values)
     if (rows.length>10000) throw new WaitlistError(422,'narrow_export_filters')
-    const fields=['id','course_id','course_title','cohort_label','full_name','email_normalized','phone_normalized','status','requested_at','status_changed_at','first_source','utm_source','utm_medium','utm_campaign','utm_term','utm_content']
+    const fields=['id','course_id','course_title','cohort_label','full_name','email_normalized','phone_normalized','status','created_at','requested_at','status_changed_at','first_source','utm_source','utm_medium','utm_campaign','utm_term','utm_content']
     const csv=encodeCsv(fields,rows.map(r=>fields.map(k=>r[k] instanceof Date?r[k].toISOString():r[k])))
     if (Buffer.byteLength(csv)>10*1024*1024) throw new WaitlistError(422,'narrow_export_filters')
     await audit(db,actor,filters.course??null,'export',{filters,rowCount:rows.length})

@@ -116,7 +116,7 @@ export function CatalogSection({section, entries, first}: {section: Section; ent
           {!entry.image && <div className="site-card-top"><Icon kind={entry.href.startsWith('/water') ? 'water' : 'breath'}/></div>}
           <div className="site-course-details"><span className={'site-course-status site-course-status-' + entry.status}><EmphasisText text={entry.statusLabel}/></span><span><EmphasisText text={entry.formatLabel}/></span></div>
           <Heading><EmphasisText text={entry.title}/></Heading><Paragraphs text={entry.body}/>
-          {entry.linkLabel && <CatalogAction href={entry.href} label={<EmphasisText text={entry.linkLabel}/>} upcoming={entry.status === 'upcoming'}/>}
+          {entry.linkLabel && <CatalogAction href={entry.href} label={<EmphasisText text={entry.linkLabel}/>} upcoming={entry.status === 'upcoming'} showPendingDate={entry.showPendingDate}/>}
         </div>
       </article>)}</div>
       <Actions section={section}/>

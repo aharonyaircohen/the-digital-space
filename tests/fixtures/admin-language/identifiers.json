@@ -1064,6 +1064,30 @@
     ],
     [
       "name",
+      "priceStages"
+    ],
+    [
+      "type",
+      "json"
+    ],
+    [
+      "name",
+      "formHint"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "submitNote"
+    ],
+    [
+      "type",
+      "textarea"
+    ],
+    [
+      "name",
       "estimatedPriceLabel"
     ],
     [
@@ -1541,6 +1565,18 @@
     [
       "type",
       "group"
+    ],
+    [
+      "name",
+      "paymentRequiresDates"
+    ],
+    [
+      "type",
+      "checkbox"
+    ],
+    [
+      "defaultValue",
+      "false"
     ],
     [
       "name",
