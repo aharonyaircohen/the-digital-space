@@ -55,6 +55,29 @@ release merge. If the check already passes, record that the prerequisite is sati
 do not create a duplicate back-merge. Stop on any other check error. No back-merge or
 release is performed by this documentation change.
 
+### Production release gate: fresh verified backup before migrations (Chief, 29 December 2026)
+
+Every production deploy whose release range contains a migration (any new file under `migrations/`,
+or any data/seed change that runs in the pre-deploy step) must take a **fresh** database backup and
+verify it **before** the deploy is triggered. The nightly 02:23 UTC archive does not count, whatever its age.
+
+1. Confirm no production deploy is in progress, then trigger one manual run of the
+   `tdspace-postgres-backup` Render cron (API or dashboard) and wait for it to succeed.
+2. Verify in the private backup bucket (read-only listing) that a new archive exists under the
+   production prefix, created after the trigger time and within the last 30 minutes, with a
+   plausible size (not smaller than the previous nightly archive by more than 10%).
+3. Verify the archive is readable: download it to the job's private sandbox and run
+   `pg_restore --list` (must succeed and list the core tables and the migration ledger).
+   When a disposable PostgreSQL 16 cluster is available, run `npm run backup:restore-check` instead.
+   Delete the sandbox copy afterwards.
+4. Record the archive key, creation time, size and the verification result in the release report
+   and on the release issue. Only then trigger the single production deploy.
+5. If any step fails, stop: do not deploy, and report the failure. Render point-in-time recovery
+   is an extra layer, not a replacement for this gate.
+
+Releases with no migration and no pre-deploy data change may rely on the latest nightly archive
+(under 24 hours old), recorded in the report.
+
 ## 1. PR inventory (196–269)
 
 GitHub PR merge SHAs were checked with `git merge-base --is-ancestor` against both snapshot refs.
