@@ -15,7 +15,7 @@ const COMPLETED = 'ביטול סימון כהושלם'
 
 function prerequisites(env) {
   const missing = http.prerequisites({...env, QA_GOOGLE_RUN_ID: 'a'.repeat(32)})
-  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR) || env.EMAIL_PROVIDER || env.BREVO_API_KEY) missing.push('capture-config')
+  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR) || (env.EMAIL_PROVIDER !== undefined && env.EMAIL_PROVIDER !== 'log') || env.BREVO_API_KEY) missing.push('capture-config')
   if (env.EMAIL_TRANSPORT !== 'capture') missing.push('capture-transport')
   if (env.EMAIL_SENDING_ENABLED !== 'false') missing.push('sending-disabled')
   if (env.RENDER_EXTERNAL_HOSTNAME !== new URL(ORIGIN).hostname) missing.push('external-host')

@@ -27,7 +27,8 @@ The operator must supply an already verified deployment configuration snapshot:
   `APP_ENV=staging`, service `srv-dc3hk5gu01pc73emb7n0`, matching Render hostname,
   `QA_GOOGLE_MOCK_ENABLED=true`; any supplied public URL marker must agree.
 - `EMAIL_TRANSPORT=capture`, absolute private `EMAIL_CAPTURE_DIR`, explicit
-  `EMAIL_SENDING_ENABLED=false`; no provider configuration or Brevo key.
+  `EMAIL_SENDING_ENABLED=false`; `EMAIL_PROVIDER` unset or exactly `log`; no Brevo key. Empty strings, other
+  values, casing variants and whitespace are refused.
 - Existing admin QA credentials and both independently verified database host
   proof markers (`QA_VERIFIED_STAGING_DB_HOST`, `QA_PRODUCTION_DB_HOST`), distinct.
   These are operator attestations, not remote configuration inspection.
