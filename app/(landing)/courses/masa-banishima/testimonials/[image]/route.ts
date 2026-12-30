@@ -3,7 +3,11 @@ import path from 'node:path'
 import {shortLandingEnabled} from '../../_components/short-landing-gate.ts'
 
 export const dynamic = 'force-dynamic'
-const images = new Map([['tali.jpg', 'image/jpeg'], ['pnina.png', 'image/png'], ['yardena.png', 'image/png']])
+const images = new Map([
+  ['tali.jpg', 'image/jpeg'],
+  ['pnina.png', 'image/png'],
+  ['yardena.png', 'image/png'],
+])
 
 export async function GET(_request: Request, {params}: {params: Promise<{image: string}>}) {
   const {image} = await params

@@ -322,6 +322,7 @@ export function redirect(path) {
   const landing = await load('../app/(landing)/courses/masa-banishima/body.tsx', [
     ['./_components/experience', stub('LandingExperience')],
     ['./_components/LandingNav', stub('LandingNav')],
+    ['./_components/Testimonials', moduleUrl("export const meetingTime = ''; export function Testimonials(){throw Error('short landing remains off')} export const ResearchLink = Testimonials")],
     ['../../../../landing/site', siteUrl],
   ])
   return {renderToStaticMarkup, screening: screening.module, stop: stop.module, landing: landing.module}
