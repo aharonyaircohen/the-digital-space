@@ -1,10 +1,8 @@
-import { randomUUID } from 'node:crypto'
 import { inTransaction, type Pool } from '../database/transaction.ts'
 import { captureProvider, readCaptureConfig } from './capture.ts'
 import { emailPattern, senderSettings, type EmailConfig } from './config.ts'
-import { courseUrl } from './links.ts'
-import { brevoProvider, logProvider, type EmailProvider, type OutgoingEmail } from './provider.ts'
-import { fill, renderEmail, safeUrl, sampleVars, type EmailVars } from './render.ts'
+import { brevoProvider, logProvider, policyCheckedProvider, type EmailProvider } from './provider.ts'
+import { readEmailPolicy } from './policy.ts'
 
 export type TestSendConfig = {enabled: boolean; extraRecipients: string[]}
 
@@ -28,25 +26,6 @@ export const testSendRateLimit = {max: 5, windowMs: 10 * 60 * 1000}
 export const testSendUnresolvedAfterMs = 5 * 60 * 1000
 export const testSendFailedMessage = 'השליחה נכשלה. אפשר לנסות שוב.'
 export const testSendUnknownMessage = 'לא ברור אם המייל נשלח (תקלת תקשורת). בדקו את תיבת הדואר לפני שמנסים שוב.'
-
-function surveyPreviewStage(key: string): 'before' | 'after' | null {
-  if (key === 'opening-survey') return 'before'
-  if (key === 'closing-survey') return 'after'
-  return null
-}
-
-function testSendCtaUrl(ctaUrl: string | null, vars: EmailVars, stage: 'before' | 'after' | null, origin: string) {
-  const trimmed = ctaUrl?.trim()
-  if (!trimmed || !stage) return ctaUrl
-  const resolved = safeUrl(fill(trimmed, vars))
-  if (!resolved) return ctaUrl
-  const url = new URL(resolved)
-  if (url.origin !== origin) return ctaUrl
-  if (!/^\/learn\/[1-9]\d{0,9}\/survey$/.test(url.pathname)) return ctaUrl
-  if (url.search || url.hash) return ctaUrl
-  url.searchParams.set('preview', stage)
-  return url.href
-}
 
 export type TestSendStoredStatus = 'pending' | 'sent' | 'failed' | 'unknown'
 export type TestSendDisplayStatus = TestSendStoredStatus | 'unresolved'
@@ -76,6 +55,7 @@ export type TestSendTemplate = {
   ctaUrl: string | null
   courseId: number
   courseTitle: string
+  courseSlug: string
 }
 
 export type TestSendAttempt = {templateId: number; adminId: number; recipient: string}
@@ -102,25 +82,29 @@ export function isAllowedTestRecipient(to: string, adminEmail: string, extraReci
 // Builds the provider for a test send without requiring EMAIL_SENDING_ENABLED.
 export function testSendProvider(env: Record<string, string | undefined> = process.env, request: typeof fetch = fetch,
   clock: () => Date = () => new Date()): EmailProvider {
-  // Test-send bypasses EMAIL_SENDING_ENABLED but shares capture validation and clock injection.
+  const policy = readEmailPolicy(env)
+  const test = readTestSendConfig(env)
+  if (env.EMAIL_SENDING_ENABLED !== 'false' || !test.enabled || test.extraRecipients.length !== 1) {
+    throw new Error('Test sending requires general sending disabled and exactly one EMAIL_TEST_RECIPIENTS address')
+  }
+  const config: EmailConfig = {enabled: false, provider: 'log', allowlist: null, ...policy, testRecipient: test.extraRecipients[0]}
   const capture = readCaptureConfig(env)
-  if (capture) return captureProvider(capture, clock)
-  const provider = (env.EMAIL_PROVIDER || 'log') as EmailConfig['provider']
+  if (capture) return policyCheckedProvider(captureProvider(capture, clock), config)
+  const provider = env.EMAIL_PROVIDER || 'log'
   if (provider !== 'log' && provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be log or brevo')
-  if (provider === 'log') return logProvider
-  const apiKey = env.BREVO_API_KEY || undefined
+  if (provider === 'log') return policyCheckedProvider(logProvider, config)
+  const apiKey = env.BREVO_API_KEY
   if (!apiKey || !/^\S+$/.test(apiKey)) throw new Error('BREVO_API_KEY is required with EMAIL_PROVIDER=brevo')
-  const {from, replyTo} = senderSettings(env)
-  if (!emailPattern.test(from.email)) throw new Error('EMAIL_FROM_ADDRESS must be an email address')
-  if (replyTo && !emailPattern.test(replyTo)) throw new Error('EMAIL_REPLY_TO must be an email address')
-  return brevoProvider({enabled: true, provider: 'brevo', allowlist: null, apiKey, from, ...(replyTo ? {replyTo} : {})}, request)
+  const {from, replyTo, warnings} = senderSettings(env)
+  if (warnings.length) throw new Error('Email sender configuration is invalid')
+  return brevoProvider({...config, provider: 'brevo', apiKey, from, ...(replyTo ? {replyTo} : {})}, request)
 }
 
 export function testSendStore(pool: Pool): TestSendStore {
   return {
     async loadTemplate(id) {
       const {rows} = await pool.query(
-        `SELECT e.id, e.key, e.subject, e.body, e.cta_label, e.cta_url, e.course_id, c.title AS course_title
+        `SELECT e.id, e.key, e.subject, e.body, e.cta_label, e.cta_url, e.course_id, c.title AS course_title, c.slug AS course_slug
          FROM course_emails e JOIN courses c ON c.id = e.course_id WHERE e.id = $1`,
         [id],
       )
@@ -130,7 +114,7 @@ export function testSendStore(pool: Pool): TestSendStore {
         id: Number(row.id), key: String(row.key), subject: String(row.subject), body: String(row.body),
         ctaLabel: row.cta_label == null ? null : String(row.cta_label),
         ctaUrl: row.cta_url == null ? null : String(row.cta_url),
-        courseId: Number(row.course_id), courseTitle: String(row.course_title),
+        courseId: Number(row.course_id), courseTitle: String(row.course_title), courseSlug: String(row.course_slug),
       }
     },
     async reserveAttempt(attempt) {
@@ -167,68 +151,9 @@ export async function sendTestEmail(opts: {
   provider: EmailProvider
   input: TestSendInput
 }, env: Record<string, string | undefined> = process.env): Promise<TestSendResult> {
-  if (!opts.config.enabled) return {status: 404, message: 'לא נמצא.'}
-  const recipient = opts.input.to.trim().toLowerCase()
-  if (!emailPattern.test(recipient) || !Number.isInteger(opts.input.templateId) || opts.input.templateId < 1) {
-    return {status: 400, message: 'הבקשה אינה תקינה.'}
-  }
-  if (!isAllowedTestRecipient(recipient, opts.input.admin.email, opts.config.extraRecipients)) {
-    return {status: 403, message: 'אין הרשאה לפעולה זו.'}
-  }
-  let server: URL
-  try {
-    server = new URL((env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL || '').replace(/\/+$/, ''))
-    if (!['http:', 'https:'].includes(server.protocol) || server.href !== server.origin + '/') {
-      return {status: 503, message: 'שליחת הניסיון אינה מוגדרת כרגע.'}
-    }
-  } catch {
-    return {status: 503, message: 'שליחת הניסיון אינה מוגדרת כרגע.'}
-  }
-  const template = await opts.store.loadTemplate(opts.input.templateId)
-  if (!template) return {status: 400, message: 'הבקשה אינה תקינה.'}
-  const vars = {
-    ...sampleVars(template.courseTitle),
-    courseUrl: courseUrl(server.origin, template.courseId),
-    unsubscribeUrl: new URL('/emails/unsubscribe', server).href,
-  }
-  const rendered = renderEmail({
-    subject: testSendSubjectPrefix + template.subject,
-    body: template.body,
-    ctaLabel: template.ctaLabel,
-    ctaUrl: testSendCtaUrl(template.ctaUrl, vars, surveyPreviewStage(template.key), server.origin),
-  }, vars)
-  const email: OutgoingEmail = {
-    ...rendered,
-    to: {email: recipient, name: opts.input.admin.name?.trim() || opts.input.admin.email},
-    unsubscribeUrl: vars.unsubscribeUrl,
-    tags: ['email-test', 'course-' + template.courseId, template.key],
-    idempotencyKey: randomUUID(), templateKey: template.key,
-  }
-  // Reserve before the provider call: concurrent sends cannot both pass the limit. Every attempt
-  // counts, whether it ends sent, failed (clear rejection) or unknown (ambiguous or thrown).
-  const attemptId = await opts.store.reserveAttempt({
-    templateId: template.id, adminId: opts.input.admin.id, recipient,
-  })
-  if (attemptId === null) {
-    return {status: 429, message: 'אפשר לשלוח עד 5 ניסיונות ב־10 דקות. נסו שוב בעוד כמה דקות.'}
-  }
-  let result
-  try {
-    result = await opts.provider.send(email)
-  } catch {
-    // The provider may have sent it before throwing: only a clear rejection is a failure.
-    await opts.store.finalizeAttempt(attemptId, 'unknown', null)
-    return {status: 502, message: testSendUnknownMessage}
-  }
-  if (!result.ok) {
-    const rejected = result.outcome === 'rejected'
-    await opts.store.finalizeAttempt(attemptId, rejected ? 'failed' : 'unknown', null)
-    return {status: 502, message: rejected ? testSendFailedMessage : testSendUnknownMessage}
-  }
-  await opts.store.finalizeAttempt(attemptId, 'sent', result.messageId)
-  return {
-    status: 200,
-    message: opts.provider.dryRun ? 'נשלח (סימולציה)' : 'נשלח',
-    providerMessageId: result.messageId,
-  }
+  void env
+  // The legacy Admin endpoint cannot deliver arbitrary CMS content. Use the singleton CLI.
+  return opts.config.enabled
+    ? {status: 403, message: 'Use the enrollment confirmation test CLI.'}
+    : {status: 404, message: 'Not found.'}
 }

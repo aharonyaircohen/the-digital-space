@@ -1,3 +1,4 @@
+import * as enrollmentConfirmationEmail from './20261230_120000_enrollment_confirmation_email'
 import * as masaNoHeadline from './20261229_210000_masa_waitlist_no_headline'
 import * as masaCatalogCard from './20261229_200000_masa_catalog_card'
 import * as paymentScheduleRule from './20261229_190000_payment_schedule_rule'
@@ -232,4 +233,5 @@ export const migrations = [
   {up:paymentScheduleRule.up,down:paymentScheduleRule.down,name:'20261229_190000_payment_schedule_rule'},
   {up:masaCatalogCard.up,down:masaCatalogCard.down,name:'20261229_200000_masa_catalog_card'},
   {up:masaNoHeadline.up,down:masaNoHeadline.down,name:'20261229_210000_masa_waitlist_no_headline'},
+  {up:enrollmentConfirmationEmail.up,down:enrollmentConfirmationEmail.down,name:'20261230_120000_enrollment_confirmation_email'},
 ];

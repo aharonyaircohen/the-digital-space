@@ -27,7 +27,7 @@ const settings: EmailConfig = {
   enabled: true,
   provider: 'brevo',
   allowlist: null,
-  serverURL: 'https://test.example.invalid',
+  serverURL: 'https://test.example.invalid', allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0),
   linkSecret: 'synthetic-email-link-secret-0123456789',
 }
 const hourMs = 3_600_000

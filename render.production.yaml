@@ -78,6 +78,18 @@ services:
         sync: false
       - key: EMAIL_REPLY_TO
         sync: false
+      - key: EMAIL_ALLOWED_TYPES
+        sync: false
+      - key: EMAIL_TEST_SEND_ENABLED
+        sync: false
+      - key: EMAIL_TEST_RECIPIENTS
+        sync: false
+      - key: WAITLIST_CONVERSION_ENABLED
+        sync: false
+      - key: WAITLIST_CONVERSION_TRANSPORT_ENABLED
+        sync: false
+      - key: EMAIL_ENROLLMENT_CUTOFF
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_SYNC_ENABLED
@@ -139,6 +151,18 @@ services:
       - key: EMAIL_FROM_NAME
         sync: false
       - key: EMAIL_REPLY_TO
+        sync: false
+      - key: EMAIL_ALLOWED_TYPES
+        sync: false
+      - key: EMAIL_TEST_SEND_ENABLED
+        sync: false
+      - key: EMAIL_TEST_RECIPIENTS
+        sync: false
+      - key: WAITLIST_CONVERSION_ENABLED
+        sync: false
+      - key: WAITLIST_CONVERSION_TRANSPORT_ENABLED
+        sync: false
+      - key: EMAIL_ENROLLMENT_CUTOFF
         sync: false
       - key: SENTRY_DSN
         sync: false

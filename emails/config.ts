@@ -1,5 +1,6 @@
 import {captureTransport, readCaptureConfig} from './capture.ts'
 import {normalizeEmailAddress} from './normalize-address.ts'
+import {readEmailPolicy, type EmailType} from './policy.ts'
 
 type Environment = Record<string, string | undefined>
 export type EmailProviderName = 'log' | 'brevo'
@@ -16,6 +17,9 @@ export type EmailConfig = {
   // log/brevo config shape exactly as it was.
   transport?: 'capture'
   captureDir?: string
+  allowedTypes: EmailType[]
+  enrollmentCutoff: Date | null
+  testRecipient?: string
 }
 
 export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -57,7 +61,8 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
     ? env.EMAIL_ALLOWLIST.split(',').map(item => normalizeEmailAddress(item)).filter(Boolean)
     : null
   if (allowlist?.some(item => !emailPattern.test(item))) throw new Error('EMAIL_ALLOWLIST must be comma-separated email addresses')
-  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist}
+  const policy = readEmailPolicy(env)
+  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist, ...policy}
   if (capture) {
     config.transport = captureTransport
     config.captureDir = capture.directory

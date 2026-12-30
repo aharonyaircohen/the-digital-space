@@ -133,7 +133,7 @@ try {
     const records = async (): Promise<CaptureRecord[]> => Promise.all((await captured()).map(async name =>
       JSON.parse(await readFile(path.join(captureDir, name), 'utf8')) as CaptureRecord))
     for (const flow of welcomeFlows) {
-      const scoped: EmailConfig = {enabled: true, provider: 'log', allowlist: [flow.claims.email], linkSecret, serverURL: origin}
+      const scoped: EmailConfig = {enabled: true, provider: 'log', allowlist: [flow.claims.email], linkSecret, serverURL: origin, allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0)}
       const before = (await captured()).length
       // Disabled first: the real capture provider is never reached.
       const disabled = readEmailConfig()

@@ -1,3 +1,9 @@
+> Current sending policy (tasks#101): default deny. Only the code-pinned
+> chronic-dehydration enrollment-confirmation template can send, and only for
+> enrollments at or after the configured UTC cutoff. The legacy Admin test-send
+> endpoint is closed. Earlier generic mail procedures below do not authorize
+> sending. See [current policy and exact commands](enrollment-confirmation.md).
+
 # Course emails
 
 The portal sends course emails itself. Templates live in **מיילי קורס** (`course-emails`), and every delivery has one row in **יומן שליחת מיילים** (`email-sends`).

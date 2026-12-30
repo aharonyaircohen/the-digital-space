@@ -1,9 +1,10 @@
 import { captureProvider } from './capture.ts'
 import type { EmailConfig } from './config.ts'
+import { enrollmentConfirmationSenderName, isEmailDeliveryAllowed, type EmailDeliveryPolicy } from './policy.ts'
 import type { RenderedEmail } from './render.ts'
 export const emailProviderTimeoutMs = 15_000
 
-export type OutgoingEmail = RenderedEmail & {to: {email: string; name: string}; unsubscribeUrl: string; tags: string[]; idempotencyKey: string; templateKey?: string}
+export type OutgoingEmail = RenderedEmail & {to: {email: string; name: string}; unsubscribeUrl: string; tags: string[]; idempotencyKey: string; templateKey?: string; senderName?: string; emailPolicy?: EmailDeliveryPolicy}
 // retry: clearly not accepted (429, connection refused before sending). rejected: refused for good (4xx).
 // unknown: the provider may have accepted it (timeout, dropped connection, 5xx); never retried automatically.
 export type SendResult = {ok: true; messageId: string | null; note?: string} | {ok: false; code: string; outcome: 'retry' | 'rejected' | 'unknown'}
@@ -32,13 +33,14 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
   return {
     name: 'brevo', dryRun: false,
     async send(email) {
+      if (!deliveryAllowed(config, email)) return {ok: false, code: 'email_type_not_allowed', outcome: 'rejected'}
       let response: Response
       try {
         response = await request('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: {'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json'},
           body: JSON.stringify({
-            sender: from, to: [email.to], ...(replyTo ? {replyTo: {email: replyTo}} : {}),
+            sender: {...from, name: enrollmentConfirmationSenderName}, to: [email.to], ...(replyTo ? {replyTo: {email: replyTo}} : {}),
             subject: email.subject, htmlContent: email.html, textContent: email.text, tags: email.tags,
             // Brevo deduplicates repeats of the same idempotencyKey (UUID, 30-minute TTL) with 400 duplicate_parameter.
             headers: {idempotencyKey: email.idempotencyKey, 'List-Unsubscribe': `<${email.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'},
@@ -61,8 +63,32 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
   }
 }
 
+function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient'>, email: OutgoingEmail) {
+  if (!isEmailDeliveryAllowed(config, email.emailPolicy)) return false
+  if (email.templateKey !== email.emailPolicy?.templateKey) return false
+  if (email.emailPolicy?.test === true) {
+    return config.enabled === false && !!config.testRecipient && email.to.email === config.testRecipient
+  }
+  return config.enabled === true && !config.testRecipient
+}
+
+export function policyCheckedProvider(provider: EmailProvider,
+  config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient'>): EmailProvider {
+  return {
+    ...provider,
+    async send(email) {
+      if (!deliveryAllowed(config, email)) {
+        return {ok: false, code: 'email_type_not_allowed', outcome: 'rejected'}
+      }
+      return provider.send(email)
+    },
+  }
+}
+
 export function emailProvider(config: EmailConfig, request: typeof fetch = fetch, clock: () => Date = () => new Date()): EmailProvider {
   // The injected clock only affects capture timestamps; log and Brevo decisions are unchanged.
-  if (config.transport === 'capture') return captureProvider({directory: config.captureDir || ''}, clock)
-  return config.provider === 'brevo' ? brevoProvider(config, request) : logProvider
+  const provider = config.transport === 'capture'
+    ? captureProvider({directory: config.captureDir || ''}, clock)
+    : config.provider === 'brevo' ? brevoProvider(config, request) : logProvider
+  return policyCheckedProvider(provider, config)
 }

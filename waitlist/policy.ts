@@ -1,3 +1,4 @@
+import {readEmailPolicy} from '../emails/policy.ts'
 import type {Where} from 'payload'
 import {normalizeEmail} from './normalize.ts'
 export type Env = Readonly<Record<string,string | undefined>>
@@ -42,9 +43,17 @@ export function productionProxyReady(env: Env = process.env) {
   return productionConfigured(env) && env.RENDER === 'true' && env.WAITLIST_TRUST_RENDER_PROXY === 'true'
 }
 export function activationReady(env: Env = process.env) {
-  if (env.WAITLIST_ENABLED !== 'true' || env.EMAIL_SENDING_ENABLED !== 'false') return false
+  if (env.WAITLIST_ENABLED !== 'true') return false
+  if (env.EMAIL_SENDING_ENABLED !== 'false' && env.EMAIL_SENDING_ENABLED !== 'true') return false
+  if (env.EMAIL_TEST_SEND_ENABLED !== undefined && !['false', 'true'].includes(env.EMAIL_TEST_SEND_ENABLED)) return false
+  // Email activation is safe only under the narrow default-deny delivery policy.
+  if (env.EMAIL_SENDING_ENABLED === 'true' || env.EMAIL_TEST_SEND_ENABLED === 'true') {
+    try {
+      const policy = readEmailPolicy(env)
+      if (policy.allowedTypes.length !== 1 || !policy.enrollmentCutoff) return false
+    } catch {return false}
+  }
   if ((env.WAITLIST_RATE_SECRET?.length ?? 0) < 32) return false
-  if (env.EMAIL_TEST_SEND_ENABLED !== undefined && env.EMAIL_TEST_SEND_ENABLED !== 'false') return false
   if (env.WAITLIST_CONVERSION_ENABLED !== undefined && env.WAITLIST_CONVERSION_ENABLED !== 'false') return false
   const origin = env.WAITLIST_ORIGIN
   if (!origin || (origin === PRODUCTION_ORIGIN && env.APP_ENV !== 'production')) return false

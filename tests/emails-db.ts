@@ -15,7 +15,7 @@ import { enrollStudent } from '../students/postgres'
 const payload = await getPayload({config})
 const db = payload.db.pool
 const secret = 'synthetic-email-link-secret-0123456789'
-const settings: EmailConfig = {enabled: true, provider: 'brevo', allowlist: null, serverURL: 'https://test.example.invalid', linkSecret: secret}
+const settings: EmailConfig = {enabled: true, provider: 'brevo', allowlist: null, serverURL: 'https://test.example.invalid', allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0), linkSecret: secret}
 const hour = 3_600_000
 
 function fakeProvider(result: (to: string) => SendResult = () => ({ok: true, messageId: 'synthetic'})) {

@@ -18,7 +18,7 @@ const db = payload.db.pool
 const stamp = Date.now().toString(36)
 const settings: EmailConfig = {
   enabled: true, provider: 'brevo', allowlist: null,
-  serverURL: 'https://test.example.invalid', linkSecret: 'synthetic-email-link-secret-0123456789',
+  serverURL: 'https://test.example.invalid', allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0), linkSecret: 'synthetic-email-link-secret-0123456789',
 }
 
 function fakeProvider(result: (to: string) => SendResult = () => ({ok: true, messageId: 'synthetic'})) {
