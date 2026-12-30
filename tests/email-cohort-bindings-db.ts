@@ -37,6 +37,14 @@ try {
   assert.equal((await db.query(`SELECT count(*)::int n FROM ${table}`)).rows[0].n,0,'no inferred/backfilled bindings')
  }
  console.log('PASS additive migration/replay: existing enrollment/template/send rows unchanged; zero bindings')
+ // An incomplete local table must be repaired even though CREATE TABLE IF NOT EXISTS skips it.
+ await db.query('ALTER TABLE email_cohort_enrollments DROP CONSTRAINT email_member_enrollment')
+ await db.query('ALTER TABLE email_cohort_templates DROP CONSTRAINT email_template_qualified_key')
+ await db.query(cohortBindingsSQL)
+ await assert.rejects(()=>db.query('INSERT INTO email_cohort_enrollments(enrollment_id,cohort_id,course_id,user_id) VALUES(-1,-1,-1,-1)'),/email_member_enrollment|email_member_cohort/)
+ const repaired=await db.query("SELECT conname FROM pg_constraint WHERE conname IN ('email_member_enrollment','email_template_qualified_key')")
+ assert.equal(repaired.rows.length,2)
+ console.log('PASS incomplete local-table bootstrap repairs missing foreign key and template check')
  const stamp=randomUUID().replaceAll('-','')
  const user=async(label:string)=>(await db.query("INSERT INTO users(email,name,role,test_user) VALUES($1,'Synthetic cohort proof','learner',true) RETURNING id",[`t126b-${stamp}-${label}@example.invalid`])).rows[0].id
  const a=await user('a'),b=await user('b')

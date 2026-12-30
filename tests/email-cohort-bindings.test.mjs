@@ -15,3 +15,24 @@ test('cohort template identity rejects missing or ambiguous identity', () => {
     assert.throws(() => cohortTemplateKey(1, key))
   }
 })
+
+test('Payload schema declares every isolation FK and check before local push', async () => {
+  const {pgTable,integer,text,getTableConfig}=await import('drizzle-orm/pg-core')
+  const {extendDrizzleTable}=await import('@payloadcms/drizzle')
+  const {cohortBindingTables,extendCohortBindingSchema}=await import('../emails/readiness/bindings.ts')
+  const table=(name,fields)=>pgTable(name,fields,()=>({}))
+  const tables={
+    enrollments:table('enrollments',{id:integer(),course:integer('course_id'),user:integer('user_id')}),
+    course_emails:table('course_emails',{id:integer(),course:integer('course_id'),key:text()}),
+    email_sends:table('email_sends',{id:integer(),courseEmail:integer('course_email_id'),user:integer('user_id'),course:integer('course_id')}),
+    course_cohorts:table('course_cohorts',{id:integer(),course:integer('course_id')}),
+    ...cohortBindingTables,
+  }
+  extendCohortBindingSchema({schema:{tables},extendTable:extendDrizzleTable})
+  const configs=Object.fromEntries(Object.entries(tables).map(([name,t])=>[name,getTableConfig(t)]))
+  assert.deepEqual(configs.email_cohort_enrollments.foreignKeys.map(k=>k.getName()).sort(),['email_member_cohort','email_member_enrollment'])
+  assert.deepEqual(configs.email_cohort_templates.foreignKeys.map(k=>k.getName()).sort(),['email_template_cohort','email_template_record'])
+  assert.deepEqual(configs.email_cohort_sends.foreignKeys.map(k=>k.getName()).sort(),['email_send_member','email_send_record','email_send_template'])
+  assert.deepEqual(configs.email_cohort_templates.checks.map(c=>c.name).sort(),['email_template_logical_key','email_template_qualified_key'])
+  for(const name of ['enrollments','course_emails','email_sends']) assert.equal(configs[name].uniqueConstraints.length,1)
+})

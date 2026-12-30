@@ -1,4 +1,4 @@
-import {cohortBindingTables,cohortBindingsSQL} from './emails/readiness/bindings'
+import {cohortBindingTables,cohortBindingsSQL,extendCohortBindingSchema} from './emails/readiness/bindings'
 import {readinessTables,readinessSchemaSQL} from './emails/readiness/schema'
 import {simulationTables,ensureLocalSimulationSchema} from './simulation/schema'
 import {assertConversionRuntime} from './conversion/runtime-role'
@@ -145,7 +145,7 @@ export default buildConfig({
       sends.idempotencyKey = {...sends.idempotencyKey, notNull: true, default: sql`gen_random_uuid()`}
       return schema
     }],
-    afterSchemaInit: [({schema, extendTable}) => {
+    afterSchemaInit: [({schema, extendTable, adapter}) => {
       Object.assign(schema.tables, cohortBindingTables, readinessTables, simulationTables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
       for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events','waitlist_rate_buckets']) {
         extendTable({table:schema.tables[name],extraConfig:() => Object.fromEntries(waitlistChecks.filter(c=>c.table===name).map(c=>[c.name,check(c.name,sql.raw(c.expression))]))})
@@ -154,6 +154,7 @@ export default buildConfig({
         courseKey:unique('waitlist_cohort_key').on(table.course,table.key),
         identity:unique('waitlist_cohort_identity').on(table.id,table.course),
       })})
+      extendCohortBindingSchema({schema,extendTable,adapter})
       extendTable({table:schema.tables.course_waitlist_entries,extraConfig:table=>({
         cohortCourse:foreignKey({name:'waitlist_entry_cohort_course',columns:[table.cohort,table.course],foreignColumns:[schema.tables.course_cohorts.id,schema.tables.course_cohorts.course]}).onDelete('restrict'),
         email:uniqueIndex('waitlist_course_email').on(table.course,table.emailNormalized).where(sql`${table.emailNormalized} IS NOT NULL`),
