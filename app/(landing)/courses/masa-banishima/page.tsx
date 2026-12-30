@@ -1,3 +1,4 @@
+import {shortLandingEnabled} from './_components/short-landing-gate'
 import {scheduleDateCopy} from '../../../../journey/schedule'
 import {getPayload} from 'payload'
 import config from '@payload-config'
@@ -35,6 +36,7 @@ import {loadSiteJourney} from '../../../../site/data'
 import {journeyCopy} from '../../../../site/journey'
 
 export default async function MasaBanishimaLanding() {
+  const shortLanding = shortLandingEnabled()
   const journey = await loadSiteJourney('masa-banishima')
   if (!journey) notFound()
   const offering=await legacyOffering()
@@ -43,5 +45,5 @@ export default async function MasaBanishimaLanding() {
   const {rows:[schedule]}=await payload.db.pool.query("SELECT schedule_starts_at,schedule_time_zone FROM courses WHERE slug='masa-banishima'")
   const copy={...sourceCopy,faqAnnouncedDate:scheduleDateCopy(sourceCopy.faqAnnouncedDate,schedule?.schedule_starts_at?.toISOString(),schedule?.schedule_time_zone||'Asia/Jerusalem')}
   const registration = activationReady() ? await publicCourse((await getPayload({config})).db.pool,'masa-banishima') : null
-  return <JourneyBody priceStages={<PriceStages stages={registration?.config.price_stages}/>} silenceLevels={silenceLevelsEnabled() ? <SilenceLevels/> : undefined} offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={<CourseOverview/>} />
+  return <JourneyBody shortLanding={shortLanding} priceStages={<PriceStages stages={registration?.config.price_stages}/>} silenceLevels={!shortLanding && silenceLevelsEnabled() ? <SilenceLevels/> : undefined} offering={offering} checkoutActive={await legacyCheckoutIsActive()} copy={offering?{...copy,priceLabel:offering.priceLabel||''}:copy} overview={shortLanding ? undefined : <CourseOverview/>} />
 }

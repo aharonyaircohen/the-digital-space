@@ -20,6 +20,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
     '/courses/masa-banishima/consent', '/courses/masa-banishima/screening', '/courses/masa-banishima/screening/stop', '/courses/masa-banishima/welcome'].map(stage),
   policy('/courses/chronic-dehydration/enroll', 'disabled', 'Staging/production free entry requires a consistent HTTPS public origin; dedicated tasks76 QA verifies runtime gate and noindex.', {noindex:true}),
   ...['/courses/masa-banishima/payment-simulation','/payment-simulation/[intentId]'].map(path=>policy(path,'disabled','Explicit simulation capability and authenticated test learner required; dedicated local payment-simulation QA covers enabled states.',{noindex:true})),
+  policy('/courses/masa-banishima/testimonials/[image]', 'non-html', 'Original testimonial image bytes; default-off runtime flag and Production denial, private/no-store responses'),
   policy('/waitlist/opt-out', 'tokenized', 'Signed action link; unsigned GET returns clean non-indexable 400 HTML. Dedicated opt-out tests verify signed confirmation and POST validation.', {noindex: true}),
   policy('/courses/[slug]/waitlist', 'disabled', 'Waitlist rollout is disabled by default; dedicated waitlist CI verifies the enabled synthetic course matrix and noindex contract.', {noindex:true}),
   policy('/home', 'redirect', 'Permanent homepage alias', {destination: '/'}),

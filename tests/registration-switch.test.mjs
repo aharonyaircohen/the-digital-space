@@ -260,6 +260,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
   const landing = await load('../app/(landing)/courses/masa-banishima/body.tsx', [
     ['./_components/experience', stubUrl('LandingExperience')],
     ['./_components/LandingNav', stubUrl('LandingNav')],
+    ['./_components/Testimonials', moduleUrl("export const meetingTime = ''; export function Testimonials(){throw Error('short landing remains off')} export const ResearchLink = Testimonials")],
     ['../../../../landing/site', siteUrl],
   ])
   const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [

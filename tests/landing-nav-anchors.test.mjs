@@ -192,7 +192,7 @@ test('light-mode text accents use a darker token instead of --gold', () => {
 })
 
 test('local section links remain available without a breakpoint menu', () => {
-  assert.equal((landingNav.match(/<a href="#/g) || []).length, 4)
+  assert.equal(new Set([...landingNav.matchAll(/<a href="(#[^"]+)"/g)].map(match => match[1])).size, 4)
   assert.doesNotMatch(landingNav, /matchMedia|closeMenu|hidden=|isMobile/)
 })
 

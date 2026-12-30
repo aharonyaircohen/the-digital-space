@@ -136,6 +136,7 @@ for (const path of Object.keys(pages)) test('actual public renderer shows exact 
     '../../../../waitlist/copy': require('../waitlist/copy.ts'),
     '../../../../landing/site': require('../landing/site.ts'),
     './_components/LandingNav': {LandingNav: () => null},
+    './_components/Testimonials': {meetingTime: '', Testimonials: () => assert.fail('short landing remains off'), ResearchLink: () => assert.fail('short landing remains off')},
     './_components/experience': {LandingExperience: () => null},
   })
   const overview = path === courseOverviewPath ? await renderer.CourseOverview() : null

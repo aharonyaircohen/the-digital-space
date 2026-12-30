@@ -39,7 +39,7 @@ test('approved copy replaces existing CMS rows across all six pages in both them
         let content=route==='/about'?<About/>:route==='/courses/masa-banishima'?<JourneyBody copy={journeyCopy((await loadSiteJourney('masa-banishima')).copy)} checkoutActive={false} overview={await CourseOverview()}/>:await ContentPage({path:route});
         const links=(await loadSiteMenu('primary')).links;
         return renderToStaticMarkup(route==='/courses/masa-banishima'?content:<><SiteHeader links={links}/><SiteBreadcrumbs links={links}/>{content}<SiteFooter/></>)};`, resolveDir: root, loader: 'tsx'},
-    bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty'}, logLevel: 'silent',
+    bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', loader: {'.css': 'empty', '.module.css': 'empty'}, logLevel: 'silent',
     alias: {'next/navigation': path.join(root, 'tests/next-navigation-mock.mjs'), 'next/link': path.join(root, 'tests/next-navigation-mock.mjs')},
     plugins: [{name: 'read-only-public-fixture', setup(build) {
       build.onResolve({filter: /^@payload-config$/}, () => ({path: 'fixture-config', namespace: 'fixture'}))

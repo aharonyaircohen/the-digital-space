@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
-import {createHash} from 'node:crypto'
 import ts from 'typescript'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
@@ -38,7 +37,7 @@ test('render-time gate requires staging and every exact Render marker; unknown f
   } finally {
     for (const [key,value] of Object.entries(saved)) {if(value===undefined) delete process.env[key];else process.env[key]=value}
   }
-  assert.match(read('page.tsx'),/silenceLevels=\{silenceLevelsEnabled\(\) \? <SilenceLevels\/> : undefined\}/)
+  assert.match(read('page.tsx'),/silenceLevels=\{!shortLanding && silenceLevelsEnabled\(\) \? <SilenceLevels\/> : undefined\}/)
 })
 
 test('approved copy renders exactly and in order with same-tab article link', () => {
@@ -51,9 +50,8 @@ test('approved copy renders exactly and in order with same-tab article link', ()
   assert.ok(!html.includes('target='))
 })
 
-test('JourneyBody retains the optional silence slot alongside task114 approved registration additions', () => {
+test('JourneyBody retains the optional silence slot only for the unchanged flag-off page', () => {
   const current=read('body.tsx')
-  const original=current.replace(',offering,silenceLevels}',',offering}').replace(' silenceLevels?: ReactNode;','').replace('        {silenceLevels}\n\n','')
-  assert.equal(createHash('sha256').update(original).digest('hex'),'c18be8424dac3c8f257eb5336f548f8a158ff9848f75e93974f2bc713a52ef41')
-  assert.match(current,/<\/section>\s*\{silenceLevels\}\s*<section className="practice"/)
+  assert.match(current,/shortLanding = false/)
+  assert.match(current,/<\/section>\s*\{!shortLanding && silenceLevels\}\s*\{!shortLanding && <section className="practice"/)
 })

@@ -22,6 +22,7 @@ test('groups, static precedence and narrow exclusions', () => {
   assert.equal(routePolicyFor('/courses/synthetic/waitlist/submit').kind, 'non-html')
   assert.equal(routePolicyFor('/courses/future/welcome').kind, 'public')
   assert.equal(routePolicyFor('/surveys/test').kind, 'protected')
+  assert.equal(routePolicyFor('/courses/masa-banishima/testimonials/tali.jpg').kind, 'non-html')
   assert.throws(() => assertExcludedResponse({kind: 'protected', template: '/learn'}, 200, 'text/html'), /protected/)
   assert.throws(() => assertExcludedResponse({kind: 'non-html', template: '/healthz'}, 200, 'text/html'), /unexpected HTML/)
 })

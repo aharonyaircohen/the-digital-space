@@ -1,3 +1,4 @@
+import {ResearchLink, Testimonials, meetingTime} from './_components/Testimonials'
 import {masaCopy} from '../../../../waitlist/masa-copy.ts'
 import type {resolveCourseOffering} from '../../../../offering/domain'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
@@ -11,7 +12,7 @@ import {EmphasisText} from '../../../../site/emphasis'
 import type {JourneyCopy} from '../../../../site/journey'
 const canonical = landingCanonical()
 
-export function JourneyBody({copy, overview, priceStages, checkoutActive = true,offering,silenceLevels}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; priceStages?: ReactNode; silenceLevels?: ReactNode; checkoutActive?: boolean}) {
+export function JourneyBody({copy, overview, priceStages, checkoutActive = true,offering,silenceLevels,shortLanding = false}: {offering?:ReturnType<typeof resolveCourseOffering>|null;copy: JourneyCopy; overview?: ReactNode; priceStages?: ReactNode; silenceLevels?: ReactNode; shortLanding?: boolean; checkoutActive?: boolean}) {
   const shareWhatsApp = 'https://wa.me/?text=' + encodeURIComponent(canonical)
   const courseDatesAnnounced = offering ? offering.datesAnnounced : legacyCourseDatesAnnounced
   const showIntroEvening = offering ? offering.introEveningVisible : courseDatesAnnounced && isIntroEveningVisible()
@@ -27,7 +28,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
     <LandingExperience />
     <a className="skip" href="#learner-main">{copy.skipLink}</a>
       <span id="top" />
-      <LandingNav/>
+      {shortLanding ? <LandingNav shortLanding/> : <LandingNav/>}
       <main id="learner-main" tabIndex={-1}>
         <section className="hero" aria-labelledby="title">
           <div className="frame hero-body">
@@ -40,6 +41,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <h1 id="title">{copy.heroTitle}</h1>
               <p className="hero-sub">{copy.heroSubtitle}</p>
               {interest && priceStages}
+              {shortLanding && <p className="registration-note">{meetingTime}</p>}
               {interest && <div className="waitlist-actions">
                 {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{masaCopy.cardCta}</a>}
                 <p className="registration-note" id="hero-waitlist-note">{masaCopy.note}</p>
@@ -70,7 +72,8 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
                 <p>{copy.journeySafety}</p>
                 <p>{copy.journeyRepetition}</p>
                 <p className="journey-footnote"><EmphasisText text={copy.journeyResearchFootnote}/></p>
-                <p>{copy.journeyMeetings}</p>
+                {!shortLanding && <p>{copy.journeyMeetings}</p>}
+                {shortLanding && <p><ResearchLink label={copy.researchLinkLabel} arrow={copy.researchLinkArrow}/></p>}
               </div>
             </div>
             <div className="ribbon" aria-hidden="true">
@@ -81,9 +84,9 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
           </div>
         </section>
 
-        {silenceLevels}
+        {!shortLanding && silenceLevels}
 
-        <section className="practice" id="practice" aria-labelledby="practice-title">
+        {!shortLanding && <section className="practice" id="practice" aria-labelledby="practice-title">
           <div className="frame practice-grid">
             <div className="practice-intro">
               <h2 id="practice-title">{copy.practiceTitle}</h2>
@@ -93,7 +96,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <p>{copy.practiceBody}</p>
             </div>
           </div>
-        </section>
+        </section>}
 
         <section className="guide" aria-labelledby="guide-title">
           <div className="frame guide-grid">
@@ -119,7 +122,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
         </section>
         ) : null}
 
-        <section id="research" aria-labelledby="research-title" className="guide">
+        {!shortLanding && <section id="research" aria-labelledby="research-title" className="guide">
           <div className="frame guide-grid">
             <div data-reveal>
               <p className="label"><span className="pin"></span>{copy.researchEyebrow}</p>
@@ -130,7 +133,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <p><a href="https://aharonyaircohen.github.io/breath-and-silence-site/" target="_blank" rel="noopener noreferrer">{copy.researchLinkLabel}<span aria-hidden="true">{copy.researchLinkArrow}</span></a></p>
             </div>
           </div>
-        </section>
+        </section>}
 
         <section className="previous-results" id="previous-results" aria-labelledby="results-title">
           <div className="frame">
@@ -165,6 +168,8 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
           </div>
         </section>
 
+        {shortLanding && <Testimonials/>}
+
         <section className="faq" id="faq" aria-labelledby="faq-title">
           <div className="frame faq-grid">
             <div data-reveal><p className="label"><span className="pin"></span>{copy.faqEyebrow}</p><h2 id="faq-title">{copy.faqTitleFirst}<br /><span>{copy.faqTitleSecond}</span></h2></div>
@@ -178,11 +183,12 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
           </div>
         </section>
 
-        {overview}
+        {!shortLanding && overview}
         <section className="details" id="details" aria-labelledby="details-title">
           <div className="frame close-grid">
-            <div data-reveal><p className="label"><span className="pin"></span>{copy.detailsEyebrow}</p><h2 id="details-title">{copy.detailsTitleFirst}<em>{copy.detailsTitleSecond}</em></h2><p>{copy.detailsBody}</p></div>
+            <div data-reveal>{!shortLanding && <p className="label"><span className="pin"></span>{copy.detailsEyebrow}</p>}<h2 id="details-title">{copy.detailsTitleFirst}<em>{copy.detailsTitleSecond}</em></h2><p>{copy.detailsBody}</p></div>
             <div className="status" data-reveal>
+              {shortLanding && <p className="registration-note">{meetingTime}</p>}
               {interest ? (
                 <>
                   <span className="badge"><span className="pin"></span>{masaCopy.badge}</span>
