@@ -124,3 +124,7 @@ retry exclusion, backoff/attempt cap, ambiguous holds/confirmed resend identity,
 claim-time races, suppression before/after claim, bounded advisory-lock contention
 with a one-connection pool, deadline/deduplication expiry and interrupted sends.
 Use a fresh disposable database, never a connected Staging/Prod database.
+
+For the standing isolated VPS check when Render one-off jobs are unavailable,
+see [Local worker capture procedure](enrollment-worker-local.md). It restores a
+Staging snapshot locally and proves two real worker runs without network delivery.
