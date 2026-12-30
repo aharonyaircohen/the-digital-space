@@ -26,6 +26,7 @@ export type EmailDeliveryPolicy = {
   templateKey: string
   enrollmentCreatedAt?: Date | null
   test?: boolean
+  render?: {firstName?: string | null; courseId: number}
 }
 
 type Environment = Readonly<Record<string, string | undefined>>
@@ -75,4 +76,13 @@ export function isEmailDeliveryAllowed(config: Pick<EmailPolicyConfig, 'allowedT
   const createdAt = policy.enrollmentCreatedAt
   if (!(createdAt instanceof Date) || !Number.isFinite(createdAt.getTime())) return false
   return createdAt.getTime() >= config.enrollmentCutoff.getTime()
+}
+
+export function normalizedEmailOrigin(value: string | undefined): string | null {
+  if (!value) return null
+  const origin = value.replace(/\/+$/, '')
+  try {
+    const parsed = new URL(origin)
+    return ['https:', 'http:'].includes(parsed.protocol) && origin === parsed.origin ? origin : null
+  } catch {return null}
 }

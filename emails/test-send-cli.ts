@@ -90,7 +90,7 @@ export async function runTestSendCli(options: {
       idempotencyKey: randomUUID(), templateKey: enrollmentConfirmationTemplateKey,
       senderName: enrollmentConfirmationSenderName,
       emailPolicy: {type: enrollmentConfirmationType, courseSlug: enrollmentConfirmationCourseSlug,
-        templateKey: enrollmentConfirmationTemplateKey, test: true},
+        templateKey: enrollmentConfirmationTemplateKey, test: true, render: {firstName: '', courseId}},
     })
     if (!result.ok) return {exitCode: 1, output: {status: 'failed', code: result.code, outcome: result.outcome}}
     return {exitCode: 0, output: {status: provider.dryRun ? 'simulated' : 'sent'}}

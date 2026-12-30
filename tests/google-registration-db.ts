@@ -17,6 +17,7 @@ import {workEmails} from '../emails/worker'
 import {derivedQaIdentity, newQaRunID, qaSignInGuard} from '../auth/google-qa'
 
 // Runs only against the disposable migrated proof database, with synthetic fixtures.
+assert.ok(['127.0.0.1','localhost'].includes(new URL(process.env.DATABASE_URL!).hostname))
 const payload = await getPayload({config})
 const db = payload.db.pool
 const sessions = store(payload)
@@ -108,7 +109,7 @@ try {
   assert.equal((await db.query('SELECT uses FROM coupons WHERE course_id=$1 AND code=$2', [course.id, 'REGOPENQA'])).rows[0].uses, 2)
 
   // Welcome regression: the real registration/course-linking flows above must
-  // produce exactly one welcome through the real worker and capture transport,
+  // remain blocked for this other-course welcome through the real worker/capture transport,
   // and signing the same learner in again must not produce another. The process
   // environment stays on EMAIL_SENDING_ENABLED=false; the enabled config below is
   // a test-only driver for the scoped allowlist, never an operational setting.
@@ -144,24 +145,16 @@ try {
       // Only the explicit test-local enabled config drives the scoped worker.
       await workEmails(db, scoped, captureProvider(capture))
       const mine = (await records()).filter(record => record.to?.email === flow.claims.email)
-      assert.equal(mine.length, 1, flow.label + ': one welcome')
-      const [record] = mine
-      assert.equal(record.subject, 'Welcome to ' + course.title)
-      assert.equal(record.templateKey, 'welcome')
-      assert.deepEqual(record.tags, ['course-' + course.id, 'welcome'])
-      assert.ok(record.text?.includes('Synthetic welcome body for ' + course.title))
-      assert.ok(record.text?.includes(origin + '/learn/' + course.id))
-      assert.match(record.html ?? '', /dir="rtl"/)
-      assert.ok(record.unsubscribeUrl?.startsWith(origin + '/emails/unsubscribe?u='))
+      assert.equal(mine.length, 0, flow.label + ': other-course welcome is blocked')
       const again = await sessions.signIn(flow.claims, null)
       assert.ok('session' in again, flow.label + ': repeated sign-in')
       if ('session' in again) assert.equal(again.id, flow.learnerId, flow.label + ': same learner ID')
       await workEmails(db, scoped, captureProvider(capture))
-      assert.equal((await records()).filter(item => item.to?.email === flow.claims.email).length, 1, flow.label + ': no duplicate welcome')
+      assert.equal((await records()).filter(item => item.to?.email === flow.claims.email).length, 0, flow.label + ': no other-course welcome')
       assert.deepEqual((await db.query(`SELECT count(*)::int AS n, min(status) AS status FROM email_sends
-        WHERE user_id=$1 AND course_email_id=$2`, [flow.learnerId, welcomeTemplate.id])).rows[0], {n: 1, status: 'sent'})
+        WHERE user_id=$1 AND course_email_id=$2`, [flow.learnerId, welcomeTemplate.id])).rows[0], {n: 0, status: null})
     }
-    console.log('PASS welcome: real registration/course-link dispatches one captured welcome; disabled config captures none; repeat sign-in keeps the same ID and no duplicate')
+    console.log('PASS registration: learner linking remains idempotent and other-course welcome email stays blocked')
   } finally {
     for (const [name, value] of Object.entries(savedWelcomeEnv)) {
       if (value === undefined) delete process.env[name]

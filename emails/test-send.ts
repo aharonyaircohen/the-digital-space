@@ -2,7 +2,7 @@ import { inTransaction, type Pool } from '../database/transaction.ts'
 import { captureProvider, readCaptureConfig } from './capture.ts'
 import { emailPattern, senderSettings, type EmailConfig } from './config.ts'
 import { brevoProvider, logProvider, policyCheckedProvider, type EmailProvider } from './provider.ts'
-import { readEmailPolicy } from './policy.ts'
+import { normalizedEmailOrigin, readEmailPolicy } from './policy.ts'
 
 export type TestSendConfig = {enabled: boolean; extraRecipients: string[]}
 
@@ -87,7 +87,8 @@ export function testSendProvider(env: Record<string, string | undefined> = proce
   if (env.EMAIL_SENDING_ENABLED !== 'false' || !test.enabled || test.extraRecipients.length !== 1) {
     throw new Error('Test sending requires general sending disabled and exactly one EMAIL_TEST_RECIPIENTS address')
   }
-  const config: EmailConfig = {enabled: false, provider: 'log', allowlist: null, ...policy, testRecipient: test.extraRecipients[0]}
+  const config: EmailConfig = {enabled: false, provider: 'log', allowlist: null, ...policy, testRecipient: test.extraRecipients[0], serverURL: normalizedEmailOrigin(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL) || undefined}
+  if (!config.serverURL || !/^https?:\/\//.test(config.serverURL)) throw new Error('SERVER_URL is required for test sending')
   const capture = readCaptureConfig(env)
   if (capture) return policyCheckedProvider(captureProvider(capture, clock), config)
   const provider = env.EMAIL_PROVIDER || 'log'

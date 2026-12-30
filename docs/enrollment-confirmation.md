@@ -5,7 +5,7 @@ values deny all mail; unknown types throw before delivery. This is bound to the
 `enrollment-confirmation` template key, `enrollment` trigger and exact course slug
 `chronic-dehydration`. Other courses' welcome emails, surveys, recordings,
 reminders, broadcasts, waitlist and conversion are blocked. The provider also
-requires the matching metadata; untyped messages cannot use Brevo or the public
+requires matching structured rendering inputs and byte-for-byte approved subject/HTML/text; untyped messages cannot use Brevo or the public
 capture factory. Existing low-level capture I/O tests are not a sending entrypoint.
 
 `EMAIL_ENROLLMENT_CUTOFF` is required for every delivery, including the synthetic
@@ -113,3 +113,14 @@ HTTP intake without enrollment/email writes in disabled/narrow/test states.
 is blocked even with a no-network injected transport. Browser QA loads only local
 HTML, blocks network, and checks exact visible copy, RTL, links and overflow at
 390/1280 in light/dark contexts. This does not claim delivery or mail-client QA.
+
+The disposable-local `payload run tests/emails-db.ts` and
+`payload run tests/email-suppression-db.ts` entrypoints share
+`tests/enrollment-confirmation-db-proof.ts`. It requires a loopback database before Payload initialization and either
+APP_ENV=local or the explicitly owner-bound migrated CI proof database. Positive cases use only the
+approved slug/key; unrelated mail stays negative. It covers actual PostgreSQL
+migration missing-course no-op/replay, concurrent deduplication, historical
+retry exclusion, backoff/attempt cap, ambiguous holds/confirmed resend identity,
+claim-time races, suppression before/after claim, bounded advisory-lock contention
+with a one-connection pool, deadline/deduplication expiry and interrupted sends.
+Use a fresh disposable database, never a connected Staging/Prod database.

@@ -1,6 +1,7 @@
 import { captureProvider } from './capture.ts'
 import type { EmailConfig } from './config.ts'
-import { enrollmentConfirmationSenderName, isEmailDeliveryAllowed, type EmailDeliveryPolicy } from './policy.ts'
+import { enrollmentConfirmationSenderName, isEmailDeliveryAllowed, normalizedEmailOrigin, type EmailDeliveryPolicy } from './policy.ts'
+import { renderEnrollmentConfirmation } from './enrollment-confirmation.ts'
 import type { RenderedEmail } from './render.ts'
 export const emailProviderTimeoutMs = 15_000
 
@@ -63,9 +64,13 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
   }
 }
 
-function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient'>, email: OutgoingEmail) {
+function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL'>, email: OutgoingEmail) {
   if (!isEmailDeliveryAllowed(config, email.emailPolicy)) return false
   if (email.templateKey !== email.emailPolicy?.templateKey) return false
+  const render = email.emailPolicy?.render
+  if (!render || !Number.isSafeInteger(render.courseId) || render.courseId < 1 || !config.serverURL || normalizedEmailOrigin(config.serverURL) !== config.serverURL) return false
+  const approved = renderEnrollmentConfirmation({...render, origin: config.serverURL})
+  if (email.subject !== approved.subject || email.html !== approved.html || email.text !== approved.text) return false
   if (email.emailPolicy?.test === true) {
     return config.enabled === false && !!config.testRecipient && email.to.email === config.testRecipient
   }
@@ -73,7 +78,7 @@ function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 
 }
 
 export function policyCheckedProvider(provider: EmailProvider,
-  config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient'>): EmailProvider {
+  config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL'>): EmailProvider {
   return {
     ...provider,
     async send(email) {

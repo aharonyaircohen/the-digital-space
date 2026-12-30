@@ -321,7 +321,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
             unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key,
             templateKey: template.key, senderName: enrollmentConfirmationSenderName,
             emailPolicy: {type: enrollmentConfirmationType, courseSlug: claim.course_slug,
-              templateKey: claim.template_key, enrollmentCreatedAt: claim.enrollment_created_at}})
+              templateKey: claim.template_key, enrollmentCreatedAt: claim.enrollment_created_at, render: {firstName: claim.name, courseId: template.course_id}}})
           if (result.ok) {
             await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
               [claim.id, result.messageId, result.note ?? null])

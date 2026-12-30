@@ -1,3 +1,4 @@
+import {renderEnrollmentConfirmation} from '../emails/enrollment-confirmation.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {defaultSender, readEmailConfig, senderSettings} from '../emails/config.ts'
@@ -137,11 +138,11 @@ test('cycle 2 schedule matches the agreed dates and the approved copy', () => {
 })
 
 test('Brevo adapter sends RTL content with idempotency and unsubscribe headers and classifies outcomes', async () => {
-  const config = {allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0), enabled: true, provider: 'brevo', apiKey: 'synthetic-key', from: {email: 'course@example.invalid', name: 'Course'}, allowlist: null}
+  const config = {allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0), serverURL: 'https://x.invalid', enabled: true, provider: 'brevo', apiKey: 'synthetic-key', from: {email: 'course@example.invalid', name: 'Course'}, allowlist: null}
   const calls = []
   const ok = brevoProvider(config, async (url, init) => { calls.push({url, init}); return new Response(JSON.stringify({messageId: '<m1@x>'}), {status: 201}) })
-  const email = {...renderEmail({subject: 's', body: 'b'}, sampleVars()), to: {email: 'learner@example.invalid', name: 'L'}, unsubscribeUrl: 'https://x.invalid/u', tags: ['day-1'],
-    idempotencyKey: '00000000-0000-4000-8000-000000000001', templateKey: 'enrollment-confirmation', emailPolicy: {type: 'enrollment-confirmation', courseSlug: 'chronic-dehydration', templateKey: 'enrollment-confirmation', enrollmentCreatedAt: new Date()}}
+  const email = {...renderEnrollmentConfirmation({firstName: 'Synthetic', origin: 'https://x.invalid', courseId: 4}), to: {email: 'learner@example.invalid', name: 'L'}, unsubscribeUrl: 'https://x.invalid/u', tags: ['day-1'],
+    idempotencyKey: '00000000-0000-4000-8000-000000000001', templateKey: 'enrollment-confirmation', emailPolicy: {type: 'enrollment-confirmation', courseSlug: 'chronic-dehydration', templateKey: 'enrollment-confirmation', enrollmentCreatedAt: new Date(), render: {firstName: 'Synthetic', courseId: 4}}}
   assert.deepEqual(await ok.send(email), {ok: true, messageId: '<m1@x>'})
   const sent = JSON.parse(calls[0].init.body)
   assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email')

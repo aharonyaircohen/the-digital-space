@@ -1,6 +1,6 @@
 import {captureTransport, readCaptureConfig} from './capture.ts'
 import {normalizeEmailAddress} from './normalize-address.ts'
-import {readEmailPolicy, type EmailType} from './policy.ts'
+import {normalizedEmailOrigin, readEmailPolicy, type EmailType} from './policy.ts'
 
 type Environment = Record<string, string | undefined>
 export type EmailProviderName = 'log' | 'brevo'
@@ -69,9 +69,9 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
   }
   if (!config.enabled) return config
   config.linkSecret = linkSecret(env)
-  const server = env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL
+  const server = normalizedEmailOrigin(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL)
   if (!config.linkSecret) throw new Error('EMAIL_LINK_SECRET is required with EMAIL_SENDING_ENABLED=true')
-  if (!server || !/^https?:\/\//.test(server)) throw new Error('SERVER_URL is required with EMAIL_SENDING_ENABLED=true')
+  if (!server) throw new Error('SERVER_URL is required with EMAIL_SENDING_ENABLED=true')
   config.serverURL = server.replace(/\/+$/, '')
   if (provider === 'brevo') {
     if (!config.serverURL.startsWith('https://')) throw new Error('SERVER_URL must be an https:// origin with EMAIL_PROVIDER=brevo')

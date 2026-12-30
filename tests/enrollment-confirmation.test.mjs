@@ -14,7 +14,7 @@ import {dispatchBatch} from '../conversion/dispatch.ts'
 const cutoff='2026-12-30T00:00:00.000Z'
 const policyEnv={EMAIL_ALLOWED_TYPES:'enrollment-confirmation',EMAIL_ENROLLMENT_CUTOFF:cutoff}
 const policy=readEmailPolicy(policyEnv)
-const metadata={type:'enrollment-confirmation',courseSlug:'chronic-dehydration',templateKey:'enrollment-confirmation',enrollmentCreatedAt:new Date(cutoff)}
+const metadata={type:'enrollment-confirmation',courseSlug:'chronic-dehydration',templateKey:'enrollment-confirmation',render:{firstName:'Synthetic',courseId:4},enrollmentCreatedAt:new Date(cutoff)}
 const config={...policy,enabled:true,provider:'brevo',allowlist:null,apiKey:'synthetic',from:{email:'sender@example.invalid',name:'Other'},serverURL:'https://example.invalid',linkSecret:'synthetic-confirmation-link-secret-32-characters'}
 const message={...renderEnrollmentConfirmation({firstName:'Synthetic',origin:'https://example.invalid',courseId:4}),to:{email:'recipient@example.invalid',name:'Synthetic'},unsubscribeUrl:'https://example.invalid/unsubscribe',tags:['enrollment-confirmation'],idempotencyKey:'00000000-0000-4000-8000-000000000101',templateKey:'enrollment-confirmation',emailPolicy:metadata}
 const testEnv={...policyEnv,EMAIL_SENDING_ENABLED:'false',EMAIL_TEST_SEND_ENABLED:'true',EMAIL_TEST_RECIPIENTS:'recipient@example.invalid',SERVER_URL:'https://example.invalid',EMAIL_PROVIDER:'brevo',BREVO_API_KEY:'synthetic'}
@@ -51,10 +51,11 @@ test('both provider factories and direct Brevo reject every nonapproved type/cou
  let calls=0
  const request=async()=>{calls++;return new Response('{}',{status:201})}
  for(const factory of [brevoProvider,emailProvider]){
+  for(const field of ['subject','html','text'])assert.equal((await factory(config,request).send({...message,[field]:'Altered'})).ok,false)
   for(const patch of [{type:'survey'},{type:'recording'},{type:'reminder'},{type:'broadcast'},{type:'waitlist'},{type:'waitlist-conversion'},{courseSlug:'other'},{templateKey:'welcome'},{enrollmentCreatedAt:new Date(0)}]){
    assert.equal((await factory(config,request).send({...message,emailPolicy:{...metadata,...patch}})).ok,false)
   }
-  for(const c of [{...config,allowedTypes:[]},{...config,enrollmentCutoff:null},{...config,enabled:false}])assert.equal((await factory(c,request).send(message)).ok,false)
+  for(const c of [{...config,allowedTypes:[]},{...config,enrollmentCutoff:null},{...config,enabled:false},{...config,serverURL:'https://example.invalid/path'},{...config,serverURL:'https://user:pass@example.invalid'}])assert.equal((await factory(c,request).send(message)).ok,false)
   assert.equal((await factory(config,request).send({...message,emailPolicy:undefined})).ok,false)
   assert.equal((await factory(config,request).send({...message,emailPolicy:{...metadata,test:true}})).ok,false)
  }
@@ -75,6 +76,7 @@ test('synthetic test provider requires cutoff, general disabled and the one exac
  for(const env of [{...testEnv,EMAIL_ENROLLMENT_CUTOFF:undefined},{...testEnv,EMAIL_ALLOWED_TYPES:undefined}])assert.equal((await testSendProvider(env,request).send(email)).ok,false)
  assert.equal((await testSendProvider(testEnv,request).send({...email,to:{email:'other@example.invalid',name:''}})).ok,false)
  for(const patch of [{EMAIL_SENDING_ENABLED:'true'},{EMAIL_TEST_SEND_ENABLED:'false'},{EMAIL_TEST_RECIPIENTS:'a@example.invalid,b@example.invalid'},{EMAIL_TEST_RECIPIENTS:''}])assert.throws(()=>testSendProvider({...testEnv,...patch},request))
+ for(const field of ['subject','html','text'])assert.equal((await testSendProvider(testEnv,request).send({...email,[field]:'Altered'})).ok,false)
  assert.equal(calls,1)
 })
 
