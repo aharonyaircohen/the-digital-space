@@ -123,3 +123,42 @@ staging CMS readiness/price/consent reconciliation; approved copy/mobile decisio
 opening authorization (never before 10 January 2027). Current restored Masa is ID 8,
 520 ILS, interest mode, with no consent policy: it is not ready for stage-A checkout.
 No existing CMS data is changed to bypass these gates.
+
+## Versioned security setup semantics
+
+The two JSON files are connector/setup documents, **not native blueprints**. Their action
+filters are executable locally via `definition-evaluator.mjs`: all conditions in the single
+AND group must pass before Grow. Capture the literal `x-grow-make-secret` header, compare
+it to the privately configured secret, and reject missing/wrong values. Never expose the
+secret as request data. B also requires the privately configured environment, fixed HTTPS
+notify origin and exact raw `/api/webhooks/grow-make/[a-f0-9]{64}` path, without query,
+fragment, encoding, credentials or port. The amount/product remain fixed. Translate these
+conditions to native filters and verify actual header capture/field paths in authorized
+sandbox setup; local evaluator tests do not establish native enforcement.
+
+`structured:CreateJSON` is an explicit setup operation: map its typed `object` to the native
+Create JSON data structure and feed the serialized output to WebhookRespond. The local
+semantic evaluator uses built-in `JSON.stringify`; it never concatenates JSON text. Every
+mapped response field is regression tested with quotes, slashes, newlines, Unicode and
+control characters. Provider field mappings, including the independent creation process
+pair, remain unverified and must fail closed until evidenced.
+
+For **each** scenario configure maximum one concurrent execution, maximum ten starts per
+minute and no automatic Grow-action retry. `nativeSetup.executionLimits` records required
+values, not invented Make API parameters. Verify plan-specific native availability and
+actual enforcement, including excess handling before Grow. If native controls cannot enforce
+these requirements, activation stays blocked until equivalent ingress controls are proven.
+Filters alone do not prevent unauthenticated webhook executions from consuming credits.
+
+The application callback applies a synchronous per-process limiter before params, Payload,
+body parsing, DB or provider work: 60 requests per trusted client per 60-second fixed window,
+300 globally and at most 300 client keys, cleared each window. It uses the existing last
+trusted appended forwarded address; missing/invalid addresses share one fallback bucket.
+The ingress proxy must append the real peer; arbitrary client forwarding must never replace
+it. No secret URL becomes a key. Excess requests return 429 with Retry-After seconds and
+no receipt mutation. Initial delivery plus up to five redeliveries fit a client budget;
+shared-NAT bursts can still be throttled and must respect Retry-After. This is a bounded
+local protection, not a distributed quota or guarantee against sustained denial of service.
+It remains active with creation/main flags off, and admitted outstanding callbacks retain
+the existing transaction/approval behavior. Process restart resets budgets; multi-instance
+or hosted edge enforcement and native execution limits remain activation verification gates.

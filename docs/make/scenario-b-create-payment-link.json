@@ -1,6 +1,6 @@
 {
   "_contract": "grow-make-v1",
-  "_status": "SANITIZED BLUEPRINT - inactive draft, no credentials, no webhook URLs, no personal data",
+  "_status": "INACTIVE CONNECTOR/SETUP DOCUMENT — not a native Make blueprint or verified provider API",
   "scenario": {
     "name": "B - Grow 130 - create personal payment link (sanitized)",
     "status": "inactive",
@@ -11,7 +11,7 @@
     ]
   },
   "security": {
-    "triggerAuthentication": "Shared-secret header {{GROW_MAKE_HEADER}} checked before any Grow action; use native Make webhook authentication where supported.",
+    "triggerAuthentication": "Shared-secret header x-grow-make-secret checked before any Grow action; use native Make webhook authentication where supported.",
     "ingress": "Call only from the application server; HTTPS, no redirects, 8s timeout, rate-limited.",
     "serverAuthoritative": "Amount, currency, product, notify destination and environment are fixed server-side; never read from browser or webhook body.",
     "environmentBinding": "Bind the configured Grow connection and exact payment hostname to the declared environment. Reject mismatches before actions."
@@ -19,7 +19,7 @@
   "inputContract": {
     "method": "POST",
     "contentType": "application/json",
-    "requiredHeader": "{{GROW_MAKE_HEADER}}: {{GROW_MAKE_HEADER_SECRET}}",
+    "requiredHeader": "x-grow-make-secret: {{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
     "fields": {
       "contractVersion": "grow-make-v1",
       "environment": "sandbox | production (server-selected)",
@@ -57,9 +57,18 @@
       "label": "Create Grow personal payment link - credit card only, no sending",
       "follows": 4,
       "filter": {
-        "name": "Required registration fields",
+        "name": "Authenticate and validate before Grow (all conditions required)",
         "conditions": [
           [
+            {
+              "a": "{{4.headers.x-grow-make-secret}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.headers.x-grow-make-secret}}",
+              "o": "equal",
+              "b": "{{private.headerSecret}}"
+            },
             {
               "a": "{{4.contractVersion}}",
               "o": "equal",
@@ -84,6 +93,35 @@
             {
               "a": "{{4.notifyUrl}}",
               "o": "exist"
+            },
+            {
+              "a": "{{4.environment}}",
+              "o": "equal",
+              "b": "{{private.environment}}"
+            },
+            {
+              "a": "{{4.expectedAmountMinor}}",
+              "o": "equal",
+              "b": 36000
+            },
+            {
+              "a": "{{4.currency}}",
+              "o": "equal",
+              "b": "ILS"
+            },
+            {
+              "a": "{{4.notifyUrl}}",
+              "o": "exactNotifyDestination",
+              "origin": "{{private.notifyOrigin}}",
+              "pathPattern": "^/api/webhooks/grow-make/[a-f0-9]{64}$"
+            },
+            {
+              "a": "{{private.environment}}",
+              "o": "oneOf",
+              "values": [
+                "sandbox",
+                "production"
+              ]
             }
           ]
         ]
@@ -124,15 +162,37 @@
       }
     },
     {
+      "id": 6,
+      "module": "structured:CreateJSON",
+      "label": "Serialize typed response object",
+      "follows": 2,
+      "config": {
+        "object": {
+          "status": "{{2.status}}",
+          "err": "{{2.err}}",
+          "contractVersion": "{{4.contractVersion}}",
+          "environment": "{{4.environment}}",
+          "intentId": "{{4.intentId}}",
+          "registrationId": "{{4.registrationId}}",
+          "paymentUrl": "{{2.data.url}}",
+          "processId": "{{2.data.processId}}",
+          "processToken": "{{2.data.processToken}}",
+          "paymentLinkProcessId": "{{2.data.paymentLinkProcessId}}",
+          "paymentLinkProcessToken": "{{2.data.paymentLinkProcessToken}}"
+        },
+        "serialization": "JSON.stringify (local evaluator); map object to native Create JSON data structure during setup"
+      }
+    },
+    {
       "id": 5,
       "module": "gateway:WebhookRespond",
       "version": 1,
       "label": "Return structured creation result to the application server",
-      "follows": 2,
+      "follows": 6,
       "config": {
         "mapper": {
           "status": 200,
-          "body": "{\"status\":\"{{2.status}}\",\"err\":\"{{2.err}}\",\"contractVersion\":\"{{4.contractVersion}}\",\"environment\":\"{{4.environment}}\",\"intentId\":\"{{4.intentId}}\",\"registrationId\":\"{{4.registrationId}}\",\"paymentUrl\":\"{{2.data.url}}\",\"processId\":\"{{2.data.processId}}\",\"processToken\":\"{{2.data.processToken}}\",\"paymentLinkProcessId\":\"{{2.data.paymentLinkProcessId}}\",\"paymentLinkProcessToken\":\"{{2.data.paymentLinkProcessToken}}\"}",
+          "body": "{{6.json}}",
           "headers": [
             {
               "key": "Content-Type",
@@ -165,5 +225,30 @@
     "creationBinding": "Both pairs must be separately evidenced. Supplied output schema omits processId/processToken: fail closed until sandbox proof; never infer or copy.",
     "failure": "Missing IDs, mismatched echoes, invalid URL, plain Accepted, error body or timeout mean no usable link; mark intent for manual review without retry"
   },
-  "releaseGate": "Not importable/deployable as-is. Creation-time processId/processToken mapping unproven; obtain authorized sandbox evidence without adding an information lookup."
+  "releaseGate": "Not importable/deployable as-is. Creation-time processId/processToken mapping unproven; obtain authorized sandbox evidence without adding an information lookup.",
+  "privateConfiguration": {
+    "headerSecret": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
+    "environment": "{{PRIVATE_CONFIGURED_ENVIRONMENT}}",
+    "notifyOrigin": "{{PRIVATE_FIXED_HTTPS_NOTIFY_ORIGIN}}"
+  },
+  "nativeSetup": {
+    "verification": "UNVERIFIED: operator must configure and prove these controls before activation; these keys are setup requirements, not Make API fields.",
+    "webhookAuthentication": {
+      "header": "x-grow-make-secret",
+      "expected": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
+      "required": true,
+      "native": "Enable native webhook authentication if supported; retain pre-action filter regardless. Reject without action."
+    },
+    "executionLimits": {
+      "maximumConcurrentExecutions": 1,
+      "maximumStartsPerMinute": 10,
+      "automaticActionRetries": 0,
+      "excess": "Reject/defer before Grow; preserve retry evidence. Verify native plan supports these limits; otherwise activation blocked until equivalent ingress enforcement is proven."
+    }
+  },
+  "definitionSemantics": {
+    "filters": "OR of AND groups; strict equal, literal allowed-list oneOf, present nonempty exist, exactNotifyDestination requires literal fixed HTTPS origin + exact raw path, no normalization/query/fragment/userinfo/port. Operators translate to native filters and verify before activation. Header capture must be enabled and its native field mapping verified.",
+    "structured:CreateJSON": "Local setup operation, not a claimed native module identifier. Map the typed object to Make Create JSON and feed its serialized output to WebhookRespond; never interpolate JSON text.",
+    "providerFields": "Connector mappings remain provisional, especially creation processId/processToken; no new verified provider fields are asserted."
+  }
 }
