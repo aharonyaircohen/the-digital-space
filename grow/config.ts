@@ -1,9 +1,11 @@
+import {paymentSimulationEnabled} from '../simulation/config.ts'
 const production = 'https://secure.meshulam.co.il/api/light/server/1.0'
 const sandbox = 'https://sandbox.meshulam.co.il/api/light/server/1.0'
 type Environment = Readonly<Record<string, string | undefined>>
 export type GrowApprovalConfig = {base: string; pageCode: string; userId: string}
 
 export function readGrowConfig(env: Environment = process.env) {
+  if (paymentSimulationEnabled(env)) return {enabled:false, approval:undefined}
   const base = env.GROW_API_BASE || production
   if (base !== production && base !== sandbox) throw new Error('Invalid GROW_API_BASE')
   if (env.GROW_ENABLED && !['true', 'false'].includes(env.GROW_ENABLED)) throw new Error('Invalid GROW_ENABLED')

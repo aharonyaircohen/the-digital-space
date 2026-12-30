@@ -399,6 +399,7 @@ export function getPayload() {
 }
 `)
   const consent = await loadTs('../landing/consent.ts', [
+    ['../simulation/config', new URL('../simulation/config.ts', import.meta.url).href],
     ['@payload-config', moduleUrl(`export default {}`)],
     ['payload', payloadUrl],
     ['./consent-parse', moduleUrl(`export function parseConsentForm() { return {ok: false} }`)],

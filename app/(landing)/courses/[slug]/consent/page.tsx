@@ -1,3 +1,5 @@
+import {paymentSimulationEnabled} from '../../../../../simulation/config'
+import {simulationLearner} from '../../../../../simulation/policy'
 import {headers} from 'next/headers'
 import {transaction} from '../../../../../conversion/store'
 import {publicConversionAccess} from '../../../../../conversion/public-checkout'
@@ -16,6 +18,11 @@ export default async function GenericConsent({params}:{params:Promise<{slug:stri
  const {slug}=await params,data=await loadPublicOffering(slug)
  if (!data) notFound()
  const {course,consent}=data
+ if(slug==='masa-banishima'&&paymentSimulationEnabled()){
+  const {user}=await data.payload.auth({headers:await headers()});let simulationAllowed=false
+  try{await simulationLearner(data.payload.db.pool,user);simulationAllowed=true}catch{/* Ordinary learners retain the approved flow. */}
+  if(simulationAllowed)redirect('/courses/masa-banishima/payment-simulation')
+ }
  let offering=data.offering
  if(course.conversion){const {user}=await data.payload.auth({headers:await headers()});if(!user)redirect('/login?next='+encodeURIComponent('/courses/'+slug+'/consent'));try{await transaction(data.payload.db.pool,db=>publicConversionAccess(db,course.id,user));offering={...offering,state:'open'}}catch{offering={...offering,state:'closed'}}}
  const secret=process.env.PAYLOAD_SECRET||''

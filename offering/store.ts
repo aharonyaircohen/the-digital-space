@@ -1,3 +1,4 @@
+import {simulationOffering,type SimulationContext} from '../simulation/policy.ts'
 import {approvedManifest} from './approved-manifests.ts'
 import {reconciliationEvidence} from './reconciliation-evidence.ts'
 import {freshScreeningPass} from './screening.ts'
@@ -39,7 +40,7 @@ export const digest = (s:string) => createHash('sha256').update(s).digest('hex')
 export async function createCheckoutIntent(pool: Pool, input: {slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string}) {
  return inTransaction(pool,db=>createCheckoutIntentOnConnection(db,input))
 }
-export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string) {
+export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string, simulation?:SimulationContext) {
   const emailHash=digest(input.fields.email), ipHash=digest(input.ip)
   // Deterministic order serializes the whole count+attempt+intent operation.
   await db.query('SELECT pg_advisory_xact_lock(734841,hashtext($1))',[ipHash])
@@ -50,7 +51,7 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   await db.query('INSERT INTO offering_attempts(ip_hash,email_hash) VALUES($1,$2)',[ipHash,emailHash])
   const course=await readOffering(db,input.slug,true)
   if (!course) return {ok:false as const,reason:'unavailable'}
-  const resolved=resolveCourseOffering(course,new Date(),offeringOptions())
+  const resolved=resolveCourseOffering(simulationOffering(course,simulation),new Date(),{...offeringOptions(),correlationReady:!!simulation || correlationReady})
   if (course.conversion&&!conversionCheckoutId) return {ok:false as const,reason:'conversion_reference_required'}
   if (!resolved.checkoutReady || input.revision!==course.landing.consentRevision || input.fields.scholarshipCode) return {ok:false as const,reason:'unavailable'}
   const policy=await approvedPolicy(db,input.revision,'consent')
@@ -60,7 +61,7 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   if (resolved.screeningRequired) {
    if (!screeningId || !await approvedPolicy(db,course.landing.screeningPolicy!,'screening')) return {ok:false as const,reason:'screening_required'}
   }
-  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(course.commerce!.growPageUrl!,id)
+  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(course.commerce!.growPageUrl!,id,!!simulation)
   if (!url) return {ok:false as const,reason:'unavailable'}
   const f=input.fields
   const {rows:[consent]}=await db.query<{id:number}>(`INSERT INTO course_consents(first_name,last_name,email,phone,course_id,slug,wording_version,wording,

@@ -728,3 +728,16 @@ profile headline) retain their existing markup. Configured cohort labels may be
 null; selected validated cohort labels retain precedence. Masa's exact default
 route clears both headline and configured cohort label via a backed-up forward
 migration. Admin saves an explicit empty string and must not restore default copy.
+
+
+## Payment simulation (tasks#119)
+
+A guarded technical English/LTR panel uses the existing night/paper, on-night,
+line and focus tokens, 520px maximum width, 16px mobile gutters and 48px controls.
+The surrounding public shell remains RTL. No public waitlist copy/CTA or Admin
+language changes. The single simulation policy permits an ephemeral Masa-only
+missing-date exception after authenticated test-learner validation; ordinary
+resolvers preserve Task114's date gate. Commerce, screening and conversion
+requirements stay authoritative. See payment-simulation.md for the server-owned
+intake, environment identity and durable provenance contracts. Validate choice,
+success/failure, hover and keyboard focus at 390x844/1280, light/dark.
