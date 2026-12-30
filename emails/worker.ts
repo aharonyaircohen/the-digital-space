@@ -1,3 +1,4 @@
+import {noSimulationEnrollmentSql} from './simulation-exclusion.ts'
 import { type Connection, type Pool } from '../database/transaction.ts'
 import type { EmailConfig } from './config.ts'
 import { unsubscribeUrl } from './links.ts'
@@ -75,6 +76,7 @@ const eligible = `
     AND e.created_at >= $4::timestamptz
     AND (t.trigger<>'enrollment' OR t.not_before IS NULL OR e.created_at >= t.not_before)
     AND ${allowed}
+    AND ${noSimulationEnrollmentSql()}
     AND ${notSuppressed}
     AND (t.requires_lesson_id IS NULL OR EXISTS (
       SELECT 1 FROM lessons l
@@ -240,6 +242,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         AND ($6::timestamptz IS NULL OR e.created_at < $6)
         AND ($8::text[] IS NULL OR normalize_email_address(u.email) = ANY($8::text[]))
         AND e.created_at >= $9::timestamptz
+        AND ${noSimulationEnrollmentSql()}
         AND ${notSuppressed}
       ORDER BY e.created_at, e.user_id LIMIT $7`,
     [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist, config.enrollmentCutoff])
@@ -306,6 +309,12 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
           )
           if (suppressedRows.length) {
             await db.query(`UPDATE email_sends SET status='skipped', last_error='suppressed', updated_at=now() WHERE id=$1`, [claim.id])
+            return 'skipped' as const
+          }
+          const {rows: simulationSafe} = await db.query(
+            `SELECT 1 WHERE ${noSimulationEnrollmentSql('$1', '$2')}`, [claim.course_id, candidate.user_id])
+          if (!simulationSafe.length) {
+            await db.query(`UPDATE email_sends SET status='skipped', last_error='simulation_enrollment', updated_at=now() WHERE id=$1`, [claim.id])
             return 'skipped' as const
           }
           // Both deadlines are rechecked after the final read, which can wait for the lock.
