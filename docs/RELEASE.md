@@ -55,6 +55,13 @@ release merge. If the check already passes, record that the prerequisite is sati
 do not create a duplicate back-merge. Stop on any other check error. No back-merge or
 release is performed by this documentation change.
 
+### Release gate: verify existing Staging CMS data (tasks#128)
+
+Every change affecting CMS-sourced content must be verified against the **existing CMS data on
+Staging before release**. Clean test fixtures alone are not sufficient. Record the affected content,
+verification steps and results, with evidence, in the release report. If verification fails or
+evidence is missing, stop: do not release.
+
 ### Production release gate: fresh verified backup before migrations (Chief, 29 December 2026)
 
 Every production deploy whose release range contains a migration (any new file under `migrations/`,
