@@ -1,3 +1,5 @@
+import {restoreMasaJourney} from '../journey/restore.ts'
+import {openMasaJourney} from '../journey/open.ts'
 import type {Endpoint,PayloadRequest} from 'payload'
 import {z} from 'zod'
 import {enabledAdmin} from '../cms/admin.ts'
@@ -33,6 +35,8 @@ function endpoint(path:string,method:'get'|'post',action:(req:PayloadRequest,act
 }
 export const conversionEndpoints:Endpoint[]=[
  endpoint('','get',async req=>({...await workspace(req.payload.db.pool,course(req)),csrf:csrfToken('conversion:'+course(req),process.env.PAYLOAD_SECRET||'')})),
+ endpoint('/journey-open','post',(req,actor,body)=>{return openMasaJourney(req.payload.db.pool,actor,course(req),z.object({commandId:uuid,expectedRevision:revision,cohortId:id,startsAt:z.string().datetime({offset:true}),endsAt:z.string().datetime({offset:true}),publishReviewedCourse:z.boolean().optional()}).strict().parse(body))}),
+ endpoint('/journey-restore','post',(req,actor,body)=>restoreMasaJourney(req.payload.db.pool,actor,course(req),base.strict().parse(body))),
  endpoint('/command','post',(req,actor,body)=>execute(req.payload.db.pool,course(req),actor,executeSchema.parse(body))),
  endpoint('/preview','get',req=>{
   const p=new URL(req.url!).searchParams

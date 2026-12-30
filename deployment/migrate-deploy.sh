@@ -13,11 +13,11 @@ if [[ "$mode" == staging ]]; then
   ')
   echo '[deploy] credential boundary validated; starting bounded forward migrations'
   DATABASE_URL="$migration_url" env -u MIGRATION_DATABASE_URL timeout -k 5s 360s node --import tsx staging/migrate-render.ts
-  unset migration_url MIGRATION_DATABASE_URL
+  unset migration_url
 else
   # Preserve the existing production contract; its rollout is a separate task.
   echo '[deploy] starting bounded forward migrations'
   timeout -k 5s 360s npm run migrate
 fi
 echo '[deploy] migrations complete; starting insert-if-missing CMS seed'
-timeout -k 5s 120s ./node_modules/.bin/tsx deployment/seed-site.ts
+timeout -k 5s 120s node deployment/with-staging-runtime.mjs ./node_modules/.bin/tsx deployment/seed-site.ts

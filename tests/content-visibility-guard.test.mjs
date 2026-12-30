@@ -137,6 +137,7 @@ function formatViolations(violations) {
 // Precise allow-list. Each entry binds to one legitimate independent case (not a whole file).
 // Each precise entry permits one occurrence; copied exceptions exhaust that allowance.
 const ALLOWED = [
+  {file:'journey/open.ts',kind:'sql-state-published',lineIncludes:"if(input.publishReviewedCourse)await db.query",lineIncludesAlso:"UPDATE courses SET state='published'",reason:'Tasks#135 explicit Admin-reviewed publication WRITE command, not a visibility predicate. Ordinary course/lesson visibility remains owned by content/visibility.ts.'},
   ...['app/(landing)/courses/chronic-dehydration/enroll/page.tsx', 'courses/free-enrollment-postgres.ts'].map(file => ({file, kind: 'sql-state-published', lineIncludes: "AND state='published' AND archived_at IS NULL", reason: 'Tasks#76 fixed free-grant eligibility prerequisite; narrower than ordinary enrolled-course visibility, no general learner visibility decision.'})),
   {file:'surveys/model.ts',kind:'payload-state-equals-published',lineIncludes:"filterOptions: ({data})",reason:'Assignment picker restricts to immutable published revisions; independent of content publication visibility.'},
   ...["originalDoc?.status ===", "data.publishedAt =", "data.publishedBy =", "collection.slug === 'survey-revisions'"].map(lineIncludes => ({file:'surveys/admin.ts',kind:'js-state-published-compare',lineIncludes,reason:'Immutable revision authoring/publication invariant, not course or lesson visibility.'})),

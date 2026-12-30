@@ -28,7 +28,7 @@ export async function readOffering(db: Pick<Pool,'query'>, slug: string, lock = 
  const {rows:[row]} = await db.query('SELECT * FROM courses WHERE slug=$1'+(lock?' FOR SHARE':''), [slug])
  if (!row) return null
  const {rows:[policy]} = await db.query('SELECT mode FROM course_registration_policies WHERE course_id=$1',[row.id])
- const {rows:[conversion]}=process.env.WAITLIST_CONVERSION_ENABLED==='true'?await db.query('SELECT state,starts_at,expires_at,capacity FROM registration_offerings WHERE course_id=$1',[row.id]):{rows:[]}
+ const {rows:[conversion]}=process.env.WAITLIST_CONVERSION_ENABLED==='true'?await db.query("SELECT state,starts_at,expires_at,capacity FROM registration_offerings WHERE course_id=$1 AND state<>'archived'",[row.id]):{rows:[]}
  return offeringFromRow({...row,waitlist_policy_mode:policy?.mode,conversion_state:conversion?.state,conversion_starts_at:conversion?.starts_at,conversion_expires_at:conversion?.expires_at,conversion_capacity:conversion?.capacity})
 }
 export const offeringOptions = () => ({forceClosed:process.env.OFFERING_CHECKOUT_CLOSED === 'true',correlationReady:correlationReady||growMakeFeatureEnabled(),personalLinks:growMakeFeatureEnabled()})
