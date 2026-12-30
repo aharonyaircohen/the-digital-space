@@ -219,7 +219,7 @@ export async function processGrowMakeCallback(pool: Pool, input: {
       "SELECT id,checkout_intent_id,decision_digest,approval_outcome,approval_attempts,approval_eligible FROM payments WHERE provider='grow_make' AND environment=$1 AND transaction_id=$2 FOR UPDATE",
       [intent.environment,callback.transactionId])
     const decisionIntent = {...toDecisionIntent(intent), login_email:intent.login_email, course_id:intent.course_id}
-    const {rows:[conversion]}=await db.query('SELECT id FROM conversion_checkouts WHERE id=$1',[intent.id])
+    const {rows:[conversion]}=await db.query('SELECT id,offering_id FROM conversion_checkouts WHERE id=$1',[intent.id])
     let conversionUnavailable=false
     if(conversion){
       await db.query("SELECT set_config('conversion.command','authorized',true); SELECT set_config('waitlist.command','authorized',true)")
@@ -229,12 +229,14 @@ export async function processGrowMakeCallback(pool: Pool, input: {
       }
     }
     let decision:GrowMakeDecision = previous && previous.checkout_intent_id!==intent.id ? {kind:'conflict' as const,digest:'',reason:'decision_conflict' as const,approvalEligible:false as const} : evaluateGrowMakeDecision({intent:decisionIntent,binding:binding ?? null,callback,previous:previous ?? null,now:options.now})
-    if(conversionUnavailable && decision.kind==='accept')decision={kind:'review',digest:decision.digest,reason:'conversion_unavailable',approvalEligible:false}
+    if(conversionUnavailable)decision=decision.kind==='accept'
+      ? {kind:'review',digest:decision.digest,reason:'conversion_unavailable',approvalEligible:false}
+      : {...decision,approvalEligible:false}
     const record = await commitDecision(db,{intent:decisionIntent,binding:binding ?? null,decision,callback,previous:previous ?? null,
       receivedAt:options.now ?? new Date().toISOString(),courseId:intent.course_id,pageId:binding?.payment_link_process_id ?? null})
     if(conversion && conversionUnavailable && !previous && record.paymentId){
-      const {rows:[exception]}=await db.query("UPDATE conversion_checkouts SET status='exception',updated_at=now() WHERE id=$1 RETURNING offering_id",[conversion.id])
-      await journal(db,exception.offering_id,'checkout_receipt_review','verified_provider',{checkoutId:conversion.id,paymentId:record.paymentId,reason:'conversion_unavailable'})
+      await db.query("UPDATE conversion_checkouts SET status='exception',updated_at=now() WHERE id=$1 AND status='pending'",[conversion.id])
+      await journal(db,conversion.offering_id,'checkout_receipt_review','verified_provider',{checkoutId:conversion.id,paymentId:record.paymentId,reason:'conversion_unavailable'})
     }
     if(conversion && decision.kind==='accept' && record.paymentId && ['enrolled','already_enrolled'].includes(record.outcome)){
       const {rows:[enrollment]}=await db.query('UPDATE enrollments SET conversion_offering_id=c.offering_id,conversion_checkout_id=c.id FROM conversion_checkouts c WHERE c.id=$1 AND enrollments.user_id=c.learner_id AND enrollments.course_id=$2 AND enrollments.revoked_at IS NULL RETURNING enrollments.id',[conversion.id,intent.course_id])

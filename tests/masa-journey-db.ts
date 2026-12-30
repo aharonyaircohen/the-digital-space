@@ -95,7 +95,7 @@ try{
  }
  assert.equal(bCalls,7,'seven learners each receive their own B call')
  request=firstRequest
- const callback=(dbPool=pool,transaction='synthetic-journey-transaction')=>processGrowMakeCallback(dbPool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:transaction,...binding}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
+ const callback=(dbPool=pool,transaction='synthetic-journey-transaction',patch:Record<string,unknown>={})=>processGrowMakeCallback(dbPool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:transaction,...binding,...patch}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
  await assert.rejects(()=>conversionConsent(pool,user,{...consent,fields:{...consent.fields,phone:'0501111111'}},{config,send}),/request_replay_conflict/)
  assert.equal(bCalls,7)
 // Pause callback after the offering lock, then queue an opening command on it.
@@ -144,7 +144,19 @@ try{
   assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1',[b.userId])).rows[0].n,0)
   assert.equal((await db.query('SELECT status FROM course_waitlist_entries WHERE id=$1',[b.entryId])).rows[0].status,'waiting')
  }
- assert.equal(aCalls,1)
+for(let n=2;n<6;n++){
+  const b=batchRequests[n];request=b.request
+  const mode=n%2?'expired':'cancelled',patch=n<4?{sum:'359'}:{statusCode:'1'}
+  if(mode==='cancelled')await db.query("UPDATE waitlist_invitations SET status='cancelled' WHERE entry_id=$1",[b.entryId])
+  else await db.query("UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' WHERE entry_id=$1",[b.entryId])
+  const tx='synthetic-mismatch-'+n
+  const first=await callback(pool,tx,patch)
+  assert.equal(first.result,'review');assert.equal(first.approval,false)
+  assert.equal((await callback(pool,tx,patch)).status,200)
+  assert.equal((await db.query('SELECT approval_eligible FROM payments WHERE transaction_id=$1',[tx])).rows[0].approval_eligible,false)
+  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1',[b.userId])).rows[0].n,0)
+ }
+ assert.equal(aCalls,1,'no Make A for revoked-authority amount/status reviews or duplicate reviews')
  assert.deepEqual(await protectedHash(),before)
- console.log('PASS stale-price race; cancelled/expired first-receipt evidence with no enrollment; invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
+ console.log('PASS terminal settlement preserved and all revoked-authority review/duplicate acknowledgments denied; stale-price race; cancelled/expired first-receipt evidence with no enrollment; invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
 }finally{await db.end()}
