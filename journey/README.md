@@ -7,7 +7,8 @@ Outstanding verified receipts still settle with the creation flag off.
 
 ## Staging operator journey
 
-1. After an approved deployment, keep `EMAIL_SENDING_ENABLED=false`, set
+1. `GROW_MAKE_REQUIRE_MOBILE=true` was approved on **30.12.2026 at 18:51** for the **Grow/Make consent form only**; waitlist/pre-registration is unchanged.
+   After an approved deployment, keep `EMAIL_SENDING_ENABLED=false`, set
    `APP_ENV=staging`, `MASA_JOURNEY_ENABLED=true`, `WAITLIST_CONVERSION_ENABLED=true`,
    `EMAIL_TRANSPORT=capture`, `EMAIL_PROVIDER=log`, an absolute writable
    `EMAIL_CAPTURE_DIR` (`/tmp/kod134-email-capture` is valid for one test run), and no Brevo key. Use sandbox Grow/Make settings, simulator
@@ -41,7 +42,7 @@ Outstanding verified receipts still settle with the creation flag off.
    password is required. Existing accounts are not overwritten.
 7. Complete the styled consent form using that same email and the sandbox mobile
    test value. Submit once. Make B receives a server-generated `successUrl` ending
-   `/courses/masa-banishima/welcome`. Map it to Grow's `mapper.successUrl` in the
+   `/courses/masa-banishima/welcome`. Grow returns to this `successUrl` after the payer clicks **"אישור"**. Map it to Grow's `mapper.successUrl` in the
    existing Make scenario. Allow at least 60 seconds for the enclosing request:
    Make calls now have a 20-second timeout, outside checkout locks.
 8. Complete only a separately approved sandbox payment. The redirect alone proves
@@ -70,14 +71,31 @@ back-link removal reuse existing design tokens and approved labels.
 
 ## Verification
 
-`tests/masa-journey-db.ts` uses a network-isolated disposable newest Staging dump,
-mock Make and capture only. It proves pre-registration before readiness, revoke,
-once-only capture, Admin-only synthetic signup/single-use ticket/no enrollment,
-settlement and stored status. `ops/qa/masa-journey.cjs` exercises the real Admin
-components with synthetic API responses at 390/1280 light/dark. The actual optimized
-app browser proof additionally covers pending/paid, published course access,
-February landing date and invited consent styling. Hosted end-to-end payment,
-Make scenario mapping and hosted runtime ACLs remain release prerequisites.
+The **Masa journey gate** GitHub Actions workflow runs on every PR to `develop`
+and `main` and on pushes to both branches, including all journey-related changes.
+Require the `masa-journey` check before releasing a change touching this flow.
+Run locally with Node 24.22.3 and Docker: `bash tests/run-masa-journey.sh`.
+It reuses `tests/masa-journey-db.ts` with a disposable Postgres 16 database and
+synthetic fixtures; no private Staging dump, credentials or provider connections.
+The environment excludes dotenv and inherited secrets; the existing loopback guard
+blocks outbound sockets, Make is injected and email is capture-only. It covers
+pre-registration before readiness, dates/opening at 21:00 Asia/Jerusalem, date
+capture, invited signup, required mobile, one link, settlement, stored paid welcome,
+ordinary course access, confirmation capture, duplicate callback and restore. It
+also exercises authenticated/anonymous dispatch REST reads against the migration's
+`approved_by` column (the former HTTP 500 mapped it as `approved_by_id`).
+`ops/qa/masa-journey.cjs` remains the separate component/browser visual proof.
+
+The optional hosted sandbox test is complementary: it verifies the real Make/Grow
+mapping and UAT browser forms, never part of CI. The sanitized runner is committed
+under `ops/qa/masa-hosted/` and mirrored to
+`/srv/codex/projects/_inputs/grow-make/journey/`. See its README for prerequisites,
+approval, a fresh run ID, the single-browser entry point and compensating restore.
+Do not execute it until the dispatch fix is deployed through the normal approved
+release process. This task does not authorize a hosted run or hosted changes.
+
+When tasks#139 approved copy lands, email dates must be in **Hebrew** and show
+**21:00** (Asia/Jerusalem). Current English TEST captures are unchanged.
 
 ## Hosted free-plan activation and restoration
 

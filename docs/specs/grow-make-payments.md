@@ -12,13 +12,14 @@ No implementation, provider call, activation, merge or release is authorized her
 - Exceptions go to manual review, with no automatic access or refund.
 - Consume the queued sandbox proof through a controlled sandbox run of A; no manual deletion.
 - Send public copy and live opening to Aharon before release.
-- Required Israeli mobile on the payment path is **pending Aharon** and built only behind the off flag.
+- `GROW_MAKE_REQUIRE_MOBILE=true` was approved on **30.12.2026 at 18:51** for the **Grow/Make consent form only**; waitlist/pre-registration is unchanged.
 - No live opening before **10 January 2027**; the date does not authorize opening.
 
 ## One flow, two small scenarios
 
 The app owns identity, eligibility, consent, intents, payment validation and access.
 Make holds the Grow connection; Grow hosts checkout. Browser redirects prove nothing.
+Grow returns to `successUrl` after the payer clicks **"אישור"**.
 
 1. Under existing offering checks, commit a pending intent with the authenticated learner,
    immutable consent/commercial snapshot, expected amount/currency and environment.
@@ -53,7 +54,7 @@ B input includes contract version, environment, intent ID, reference, payer name
 server-authoritative amount/product and notify URL. Never take amount, connection, environment,
 return destination or notify destination from browser input. Use sending mode `none`.
 Require email (sandbox creation without it failed); retain existing name validation.
-Reuse the existing consent phone field and phone utilities for the pending Israeli-mobile rule;
+Reuse the existing consent phone field and phone utilities for the approved Grow/Make-only Israeli-mobile rule;
 do not add another phone field or change waitlist requirements. No unapproved public copy.
 
 B must echo intent/reference/environment and return JSON containing an HTTPS payment URL
@@ -153,7 +154,7 @@ Rollback stops new links while retaining outstanding receipt handling. No automa
    `proof130a` through sandbox A with no learner access and no manual queue deletion.
 7. Before release: independent security review, implementation checks, existing Staging CMS
    offering/consent/price/config evidence (fixtures alone insufficient), approved public copy,
-   pending mobile decision and Aharon's live-opening approval. Flags remain off until authorized.
+   the approved Grow/Make-only mobile requirement and Aharon's live-opening approval. Flags remain off until authorized.
 
 Sources: supplied Grow/Make docs under `/srv/codex/projects/_inputs/grow-make/`, prior tasks#130
 report, and [sanitized sandbox fixture](fixtures/sandbox-callback-proof130a.json).
