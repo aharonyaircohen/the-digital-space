@@ -137,7 +137,7 @@ test('worker filters unrelated templates, old enrollments and rechecks cutoff/co
   const seen=[];let delivered=0
   const template={id:1,course_id:4,key:'enrollment-confirmation',course_slug:'chronic-dehydration',trigger:'enrollment',send_at:null,send_until:null,not_before:null,requires_lesson_id:null}
   const candidates=[{user_id:1,created_at:new Date(Date.parse(cutoff)-1),send_id:null},{user_id:2,created_at:new Date(cutoff),send_id:retry?10:null}]
-  const claim={id:10,attempts:1,idempotency_key:'synthetic',email:'recipient@example.invalid',name:'Synthetic',allowed:true,deadline:null,course_slug:'chronic-dehydration',template_key:'enrollment-confirmation',enrollment_created_at:new Date(cutoff)}
+  const claim={course_id:retry?5:4,id:10,attempts:1,idempotency_key:'synthetic',email:'recipient@example.invalid',name:'Synthetic',allowed:true,deadline:null,course_slug:'chronic-dehydration',template_key:'enrollment-confirmation',enrollment_created_at:new Date(cutoff)}
   const db={release(){},async query(sql,params){seen.push({sql,params})
    if(sql.includes('pg_try_advisory_xact_lock'))return {rows:[{locked:true}]}
    if(sql.includes('SELECT dedupe_until FROM email_sends'))return {rows:[{dedupe_until:null}]}
@@ -148,7 +148,7 @@ test('worker filters unrelated templates, old enrollments and rechecks cutoff/co
    return {rows:[],rowCount:0}
   }}
   const pool={query:db.query,connect:async()=>db}
-  const provider={dryRun:false,send:async email=>{delivered++;assert.deepEqual(email.emailPolicy,{...metadata,enrollmentCreatedAt:claim.enrollment_created_at});return {ok:true,messageId:null}}}
+  const provider={dryRun:false,send:async email=>{delivered++;assert.deepEqual(email.emailPolicy,{...metadata,render:{firstName:claim.name,courseId:claim.course_id},enrollmentCreatedAt:claim.enrollment_created_at});assert.ok(email.text.includes('/learn/'+claim.course_id));assert.equal(email.tags[0],'course-'+claim.course_id);return {ok:true,messageId:null}}}
   await workEmails(pool,config,provider,new Date(cutoff))
   assert.equal(delivered,1)
   assert.equal(seen.filter(x=>x.sql.includes('WITH k AS')).length,1)

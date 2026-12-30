@@ -35,7 +35,7 @@ type Template = {id: number; course_id: number; key: string; trigger: Trigger; s
 type Candidate = {user_id: number; created_at: Date; email: string; name: string | null; send_id: number | null}
 // Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
 type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
-  subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; course_slug: string; template_key: string; enrollment_created_at: Date; deadline: Date | null}
+  subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string; course_id: number; course_slug: string; template_key: string; enrollment_created_at: Date; deadline: Date | null}
 type Stats = {due: number; sent: number; failed: number; unknown: number; expired: number; skipped: number; released: number}
 type SendOutcome = 'sent' | 'failed' | 'skipped' | 'expired' | 'unknown' | 'abandoned' | 'released'
 export type EmailRunSummary = {disabled?: boolean; heldAsUnknown: number; templates: Record<string, Stats>; dryRun: boolean}
@@ -50,7 +50,7 @@ function timing(template: Template): Timing {
 // $2 = user id, $3 = allowlist or null.
 const deadline = `COALESCE(t.send_until, CASE WHEN t.trigger='scheduled' THEN t.send_at + interval '${defaultWindowHours} hours' END, 'infinity'::timestamptz)`
 const allowed = `($3::text[] IS NULL OR normalize_email_address(u.email) = ANY($3::text[]))`
-const claimed = `normalize_email_address(u.email) AS email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title, c.slug AS course_slug, t.key AS template_key,
+const claimed = `normalize_email_address(u.email) AS email, u.name, ${allowed} AS allowed, t.subject, t.body, t.cta_label, t.cta_url, c.title AS course_title, c.id AS course_id, c.slug AS course_slug, t.key AS template_key,
   (SELECT e.created_at FROM enrollments e WHERE e.user_id=u.id AND e.course_id=c.id) AS enrollment_created_at,
   NULLIF(${deadline}, 'infinity'::timestamptz) AS deadline`
 // Reads the claimed row's recipient and template in the same statement as the claim. Within one
@@ -283,8 +283,8 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         await pool.query(`UPDATE email_sends SET status='expired', last_error='window_closed', updated_at=now() WHERE id=$1`, [claim.id])
         continue
       }
-      const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, template.course_id)
-      const rendered = renderEnrollmentConfirmation({firstName: claim.name, origin: serverURL, courseId: template.course_id})
+      const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, claim.course_id)
+      const rendered = renderEnrollmentConfirmation({firstName: claim.name, origin: serverURL, courseId: claim.course_id})
       if (hooks.afterClaim) await hooks.afterClaim(claim)
       // Re-check suppression under the same per-address advisory lock that addSuppression
       // takes, so a suppression that commits after the claim either waits for this send
@@ -318,10 +318,10 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
             return 'unknown' as const
           }
           const result = await provider.send({...rendered, to: {email: claim.email, name: claim.name ?? ''},
-            unsubscribeUrl: link, tags: ['course-' + template.course_id, template.key], idempotencyKey: claim.idempotency_key,
+            unsubscribeUrl: link, tags: ['course-' + claim.course_id, claim.template_key], idempotencyKey: claim.idempotency_key,
             templateKey: template.key, senderName: enrollmentConfirmationSenderName,
             emailPolicy: {type: enrollmentConfirmationType, courseSlug: claim.course_slug,
-              templateKey: claim.template_key, enrollmentCreatedAt: claim.enrollment_created_at, render: {firstName: claim.name, courseId: template.course_id}}})
+              templateKey: claim.template_key, enrollmentCreatedAt: claim.enrollment_created_at, render: {firstName: claim.name, courseId: claim.course_id}}})
           if (result.ok) {
             await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
               [claim.id, result.messageId, result.note ?? null])
