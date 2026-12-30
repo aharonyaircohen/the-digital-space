@@ -254,3 +254,5 @@ Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revoc
 and approved-copy draft generation. No catch-up is authorized or implemented. Do not
 activate or release this foundation as a complete automatic sender. December
 legacy templates and pending/failed/unknown/sending records remain untouched.
+
+Masa cohort emails now have their own default-off `EMAIL_MASA_ENABLED` gate and Admin readiness workflow (see course-emails.md). Waitlist intake policy and manual conversion launch remain unchanged; cohort email approval does not open commerce or authorize conversion.

@@ -26,6 +26,7 @@ export type EmailDeliveryPolicy = {
   templateKey: string
   enrollmentCreatedAt?: Date | null
   test?: boolean
+  cohortId?: number
   render?: {firstName?: string | null; courseId: number}
 }
 
@@ -67,7 +68,10 @@ export function isAllowedEmailType(config: Pick<EmailPolicyConfig, 'allowedTypes
   return type === enrollmentConfirmationType && config.allowedTypes.includes(enrollmentConfirmationType)
 }
 
-export function isEmailDeliveryAllowed(config: Pick<EmailPolicyConfig, 'allowedTypes' | 'enrollmentCutoff'>, policy: EmailDeliveryPolicy | undefined): boolean {
+export function isEmailDeliveryAllowed(config: Pick<EmailPolicyConfig, 'allowedTypes' | 'enrollmentCutoff'> & {masaEnabled?: boolean}, policy: EmailDeliveryPolicy | undefined): boolean {
+  if (config.masaEnabled === true && policy?.type === 'masa-course' && policy.courseSlug === 'masa-banishima' && policy.test !== true) {
+    return Number.isSafeInteger(policy.cohortId) && policy.cohortId! > 0 && new RegExp(`^cohort-${policy.cohortId}-[a-z][a-z0-9-]{0,29}$`).test(policy.templateKey)
+  }
   if (!policy || config.allowedTypes?.length !== 1 || config.allowedTypes[0] !== enrollmentConfirmationType) return false
   if (!(config.enrollmentCutoff instanceof Date) || !Number.isFinite(config.enrollmentCutoff.getTime())) return false
   if (policy.type !== enrollmentConfirmationType) return false

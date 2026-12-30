@@ -658,3 +658,5 @@ Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revoc
 and approved-copy draft generation. No catch-up is authorized or implemented. Do not
 activate or release this foundation as a complete automatic sender. December
 legacy templates and pending/failed/unknown/sending records remain untouched.
+
+Masa gate (#126): ship web/outbox with `EMAIL_MASA_ENABLED` unset/off. After separately approved deployment, use the Admin Course email preview gate to create source-supplied drafts, approve copy, inspect counts and approve readiness. First readiness approval is the fixed enrollment cutoff; older members are excluded permanently (no catch-up). Do not preapprove on a hosted database before deployment. Missing/ambiguous current cohort dates block new Masa enrollment. Verify current hosted CMS and runtime ACLs before activation. No deployment, env mutation or activation is authorized by the implementation PR.

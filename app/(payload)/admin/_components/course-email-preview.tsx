@@ -1,5 +1,6 @@
 'use client'
 
+import {MasaEmailGate} from './masa-email-gate'
 import Link from 'next/link'
 import {useAuth} from '@payloadcms/ui'
 import {useCallback, useState, type FormEvent} from 'react'
@@ -86,6 +87,7 @@ export function CourseEmailPreviewView() {
 
   return <main dir="ltr" style={{padding: '2rem', maxWidth: 1100, margin: '0 auto'}}>
     <h1>Course email preview</h1>
+    <MasaEmailGate/>
     <p>Emails use sample data. No messages are sent, no send records are created and template statuses stay unchanged.</p>
     <form onSubmit={load} style={{display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', margin: '16px 0 24px'}}>
       <label style={{display: 'grid', gap: 4}}>

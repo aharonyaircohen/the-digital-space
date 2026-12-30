@@ -83,6 +83,8 @@ services:
         sync: false
       - key: GROW_MAKE_REQUIRE_MOBILE
         sync: false
+      - key: EMAIL_MASA_ENABLED
+        sync: false
       - key: EMAIL_SENDING_ENABLED
         sync: false
       - key: EMAIL_PROVIDER
@@ -175,6 +177,8 @@ services:
       - key: GROW_MAKE_CREATION_ENABLED
         sync: false
       - key: GROW_MAKE_REQUIRE_MOBILE
+        sync: false
+      - key: EMAIL_MASA_ENABLED
         sync: false
       - key: EMAIL_SENDING_ENABLED
         sync: false

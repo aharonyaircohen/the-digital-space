@@ -165,6 +165,7 @@ test('config readers expose the expected env keys', () => {
     'EMAIL_FROM_ADDRESS',
     'EMAIL_FROM_NAME',
     'EMAIL_LINK_SECRET',
+    'EMAIL_MASA_ENABLED',
     'EMAIL_PROVIDER',
     'EMAIL_REPLY_TO',
     'EMAIL_SENDING_ENABLED',

@@ -41,7 +41,7 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
           method: 'POST',
           headers: {'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json'},
           body: JSON.stringify({
-            sender: {...from, name: enrollmentConfirmationSenderName}, to: [email.to], ...(replyTo ? {replyTo: {email: replyTo}} : {}),
+            sender: {...from, name: email.emailPolicy?.type === 'masa-course' ? from.name : enrollmentConfirmationSenderName}, to: [email.to], ...(replyTo ? {replyTo: {email: replyTo}} : {}),
             subject: email.subject, htmlContent: email.html, textContent: email.text, tags: email.tags,
             // Brevo deduplicates repeats of the same idempotencyKey (UUID, 30-minute TTL) with 400 duplicate_parameter.
             headers: {idempotencyKey: email.idempotencyKey, 'List-Unsubscribe': `<${email.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'},
@@ -64,9 +64,10 @@ export function brevoProvider(config: EmailConfig, request: typeof fetch = fetch
   }
 }
 
-function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL'>, email: OutgoingEmail) {
+function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL' | 'masaEnabled'>, email: OutgoingEmail) {
   if (!isEmailDeliveryAllowed(config, email.emailPolicy)) return false
   if (email.templateKey !== email.emailPolicy?.templateKey) return false
+  if (email.emailPolicy?.type === 'masa-course') return config.enabled === true && !config.testRecipient
   const render = email.emailPolicy?.render
   if (!render || !Number.isSafeInteger(render.courseId) || render.courseId < 1 || !config.serverURL || normalizedEmailOrigin(config.serverURL) !== config.serverURL) return false
   const approved = renderEnrollmentConfirmation({...render, origin: config.serverURL})
@@ -78,7 +79,7 @@ function deliveryAllowed(config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 
 }
 
 export function policyCheckedProvider(provider: EmailProvider,
-  config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL'>): EmailProvider {
+  config: Pick<EmailConfig, 'enabled' | 'allowedTypes' | 'enrollmentCutoff' | 'testRecipient' | 'serverURL' | 'masaEnabled'>): EmailProvider {
   return {
     ...provider,
     async send(email) {
