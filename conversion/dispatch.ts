@@ -1,3 +1,4 @@
+import {conversionCohortReady} from '../emails/readiness/store.ts'
 import type {Pool} from '../database/transaction.ts'
 import {emailProvider,type EmailProvider} from '../emails/provider.ts'
 import {readEmailConfig,senderSettings,defaultSender} from '../emails/config.ts'
@@ -24,11 +25,14 @@ export async function dispatchBatch(pool:Pool,courseId:number,batchId:number,act
  if(!isAllowedEmailType(readEmailPolicy(),'waitlist-conversion'))return {disabled:true,sent:0}
  if(!transportEnabled()&&!provider?.noNetwork)return {disabled:true,sent:0}
  const transport=launchTransport(provider),config=readEmailConfig(),canSend=()=>transport.noNetwork===true||transportEnabled()
+ const {rows:[offering]}=await pool.query<Registration>('SELECT * FROM registration_offerings WHERE course_id=$1',[courseId])
+ if(!offering||!await conversionCohortReady(pool,courseId,offering.cohort_id))return {disabled:true,sent:0}
  const {rows:recipients}=await pool.query("SELECT id FROM conversion_recipients WHERE batch_id=$1 AND status='pending' ORDER BY id LIMIT 200",[batchId])
  let sent=0
  for(const row of recipients) {
   const claim=await transaction(pool,async db=>{
    const o=await lockOffering(db,courseId)
+   if(!await conversionCohortReady(db,courseId,o.cohort_id))return null
    const {rows:[b]}=await db.query('SELECT * FROM conversion_dispatches WHERE id=$1 AND offering_id=$2 FOR UPDATE',[batchId,o.id])
    if(!b||b.status!=='approved'||Number(b.opening_revision)!==Number(o.opening_revision))return null
    const {rows:[r]}=await db.query("SELECT r.*,i.entry_id FROM conversion_recipients r JOIN waitlist_invitations i ON i.id=r.invitation_id WHERE r.id=$1 AND r.batch_id=$2 AND r.status='pending' FOR UPDATE OF r",[row.id,batchId])
@@ -44,7 +48,7 @@ export async function dispatchBatch(pool:Pool,courseId:number,batchId:number,act
   })
   if(!claim)continue
   // The shared address lock is held from the final suppression read through submission.
-  // No offering/invitation locks are held during network I/O.
+  // Masa date/readiness locks additionally cover the final check through submission.
   const result=await (async()=>{
    const db=await pool.connect()
    try {
@@ -54,7 +58,7 @@ export async function dispatchBatch(pool:Pool,courseId:number,batchId:number,act
     const {rows:[b]}=await db.query('SELECT status FROM conversion_dispatches WHERE id=$1',[batchId])
     const {rows:[attempt]}=await db.query('SELECT status,attempts FROM conversion_recipients WHERE id=$1',[claim.r.id])
     if(attempt?.status!=='sending'||Number(attempt.attempts)!==Number(claim.r.attempts)+1)return {ok:false as const,code:'attempt_superseded',outcome:'rejected' as const}
-    if(!e||!fresh||b?.status!=='approved'||Number(fresh.opening_revision)!==Number(claim.o.opening_revision)||!batchTiming(claim.b.kind,fresh,await dbNow(db))||!canSend())return {ok:false as const,code:'final_policy_denied',outcome:'rejected' as const}
+    if(!e||!fresh||b?.status!=='approved'||Number(fresh.opening_revision)!==Number(claim.o.opening_revision)||!batchTiming(claim.b.kind,fresh,await dbNow(db))||!canSend()||!await conversionCohortReady(db,courseId,fresh.cohort_id,true))return {ok:false as const,code:'final_policy_denied',outcome:'rejected' as const}
     const s=claim.snapshot
     const rendered=renderConversion(claim.b.kind,{courseTitle:s.courseTitle,firstName:e.full_name.split(' ')[0],deadline:s.deadline,link:s.link})
     return await transport.send({...rendered,to:{email:claim.r.email,name:e.full_name},unsubscribeUrl:optOutUrl(config.serverURL||process.env.WAITLIST_ORIGIN!,config.linkSecret||process.env.PAYLOAD_SECRET||'',e.id,e.course_id),tags:['waitlist-conversion',claim.b.kind],idempotencyKey:claim.r.idempotency_key})
@@ -89,6 +93,7 @@ export async function dispatchBatch(pool:Pool,courseId:number,batchId:number,act
 export async function reconcileDelivery(pool:Pool,courseId:number,actor:number,input:{recipientId:number;provenNotDelivered:boolean;reauthorize:boolean;evidenceReference:string}) {
  return transaction(pool,async db=>{
   const o=await lockOffering(db,courseId)
+  if(!await conversionCohortReady(db,courseId,o.cohort_id))fail('cohort_email_not_ready')
   const {rows:[r]}=await db.query('SELECT r.*,d.status AS batch_status,d.kind AS batch_kind,d.opening_revision FROM conversion_recipients r JOIN conversion_dispatches d ON d.id=r.batch_id WHERE r.id=$1 AND d.offering_id=$2 FOR UPDATE OF r',[input.recipientId,o.id])
   if(!r||!['unknown','failed'].includes(r.status)||input.provenNotDelivered!==true||input.reauthorize!==true||!input.evidenceReference.trim())fail('positive_non_delivery_evidence_required')
   if(Number(r.attempts)>=3)fail('retry_limit_reached')
