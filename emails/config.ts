@@ -6,6 +6,7 @@ type Environment = Record<string, string | undefined>
 export type EmailProviderName = 'log' | 'brevo'
 export type EmailConfig = {
   enabled: boolean
+  masaEnabled?: boolean
   provider: EmailProviderName
   apiKey?: string
   from?: {email: string; name: string}
@@ -61,8 +62,9 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
     ? env.EMAIL_ALLOWLIST.split(',').map(item => normalizeEmailAddress(item)).filter(Boolean)
     : null
   if (allowlist?.some(item => !emailPattern.test(item))) throw new Error('EMAIL_ALLOWLIST must be comma-separated email addresses')
+  if (env.EMAIL_MASA_ENABLED && !['true', 'false'].includes(env.EMAIL_MASA_ENABLED)) throw new Error('EMAIL_MASA_ENABLED must be true or false')
   const policy = readEmailPolicy(env)
-  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist, ...policy}
+  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist, ...policy, ...(env.EMAIL_MASA_ENABLED === 'true' ? {masaEnabled: true} : {})}
   if (capture) {
     config.transport = captureTransport
     config.captureDir = capture.directory

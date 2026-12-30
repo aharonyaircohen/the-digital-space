@@ -1,3 +1,4 @@
+import {renderEmail, firstName} from './render.ts'
 import {noSimulationEnrollmentSql} from './simulation-exclusion.ts'
 import { type Connection, type Pool } from '../database/transaction.ts'
 import type { EmailConfig } from './config.ts'
@@ -32,7 +33,7 @@ export function retryDelaySeconds(attempts: number) {
 
 type Template = {id: number; course_id: number; key: string; trigger: Trigger; send_at: Date | null; send_until: Date | null;
   not_before: Date | null; subject: string; body: string; cta_label: string | null; cta_url: string | null; course_title: string;
-  course_slug: string; requires_lesson_id?: number | null; survey_closing_enabled?: boolean | null}
+  course_slug: string; cohort_id?: number; logical_key?: string; requires_lesson_id?: number | null; survey_closing_enabled?: boolean | null}
 type Candidate = {user_id: number; created_at: Date; email: string; name: string | null; send_id: number | null}
 // Everything delivery uses comes from the claim statement, read at the moment the row was claimed.
 type Claim = {id: number; attempts: number; idempotency_key: string; email: string; name: string | null; allowed: boolean;
@@ -64,12 +65,13 @@ const notSuppressed = activeSuppressionSql('u.email')
 // a private empty parameters array is safe (visibilitySql PR1 emits only static literals).
 const coursePublished = visibilitySql(courseContent, { alias: 'c', parameters: [] }, systemViewer)
 const lessonReleasedAtClaim = visibilitySql(lessonContent, { alias: 'l', clock: 'clock_timestamp()', parameters: [] }, systemViewer)
-const eligible = `
+export const eligible = `
   FROM course_emails t
   JOIN courses c ON c.id=t.course_id AND c.slug=$5 AND ${coursePublished}
   JOIN enrollments e ON e.course_id=t.course_id AND e.user_id=$2 AND e.revoked_at IS NULL AND e.emails_unsubscribed_at IS NULL
   JOIN users u ON u.id=e.user_id AND u.role='learner' AND NOT u.disabled
-  WHERE t.id=$1 AND t.status='approved' AND t.key=$6 AND t.trigger='enrollment'
+  WHERE t.id=$1 AND t.status='approved' AND t.key=$6 AND (c.slug='masa-banishima' OR t.trigger='enrollment')
+    AND (c.slug<>'masa-banishima' OR masa_email_ready(t.id,u.id,NULL))
     AND (t.trigger='enrollment' OR t.send_at <= clock_timestamp())
     AND clock_timestamp() < ${deadline}
     AND e.created_at < ${deadline}
@@ -84,17 +86,22 @@ const eligible = `
         AND l.course_id = t.course_id
         AND (${lessonReleasedAtClaim})
     ))
-    AND NOT (t.key ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)
-    AND (t.key <> 'closing-survey' OR c.survey_closing_enabled IS TRUE)`
+    AND NOT (COALESCE((SELECT logical_key FROM email_cohort_templates WHERE template_id=t.id),t.key) ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)
+    AND (COALESCE((SELECT logical_key FROM email_cohort_templates WHERE template_id=t.id),t.key) <> 'closing-survey' OR c.survey_closing_enabled IS TRUE)`
+
+// Legacy Masa rows remain untouched. Only post-cutoff, explicitly bound work may recover.
+const recoverableSend = `(course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') OR EXISTS (
+ SELECT 1 FROM email_cohort_sends binding WHERE binding.send_id=email_sends.id
+ AND email_sends.created_at>=masa_email_cutoff(binding.cohort_id)))`
 
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
   const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='interrupted', updated_at=now()
-    WHERE status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
+    WHERE ${recoverableSend} AND status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
   // An unconfirmed admin resend that did not go out while Brevo could still deduplicate it is
   // ambiguous again: hold it until an admin confirms the original was not delivered.
   const {rowCount: lapsed} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now()
-    WHERE status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
+    WHERE ${recoverableSend} AND status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
   return (rowCount ?? 0) + (lapsed ?? 0)
 }
 
@@ -185,26 +192,33 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
   summary.templates = summary.templates ?? {}
   const lockWaitCapMs = hooks.lockWaitCapMs ?? defaultAddressLockWaitCapMs
   if (!config.enabled || !config.serverURL || !config.linkSecret) return {...summary, disabled: true}
-  if (config.allowedTypes?.length !== 1 || config.allowedTypes[0] !== enrollmentConfirmationType || !(config.enrollmentCutoff instanceof Date) || !Number.isFinite(config.enrollmentCutoff.getTime())) return {...summary, disabled: true}
+  const confirmationEnabled = config.allowedTypes?.length === 1 && config.allowedTypes[0] === enrollmentConfirmationType && config.enrollmentCutoff instanceof Date && Number.isFinite(config.enrollmentCutoff.getTime())
+  if (!config.masaEnabled && (config.allowedTypes?.length !== 1 || config.allowedTypes[0] !== enrollmentConfirmationType || !(config.enrollmentCutoff instanceof Date) || !Number.isFinite(config.enrollmentCutoff.getTime()))) return {...summary, disabled: true}
   const {serverURL, linkSecret} = config
   if (!provider.dryRun) summary.heldAsUnknown = await holdInterruptedSends(pool)
   const {rows: templates} = await pool.query<Template>(`
     SELECT t.id, t.course_id, t.key, t.trigger, t.send_at, t.send_until, t.not_before, t.subject, t.body,
-      t.cta_label, t.cta_url, c.title AS course_title, c.slug AS course_slug, t.requires_lesson_id, c.survey_closing_enabled
-    FROM course_emails t JOIN courses c ON c.id=t.course_id
-    WHERE t.status='approved' AND t.key='${enrollmentConfirmationTemplateKey}' AND c.slug='${enrollmentConfirmationCourseSlug}' AND t.trigger='enrollment' AND ${coursePublished}
+      t.cta_label, t.cta_url, c.title AS course_title, c.slug AS course_slug, t.requires_lesson_id, c.survey_closing_enabled, b.cohort_id, b.logical_key
+    FROM course_emails t JOIN courses c ON c.id=t.course_id LEFT JOIN email_cohort_templates b ON b.template_id=t.id
+    WHERE t.status='approved' AND ${coursePublished} AND (
+      (${confirmationEnabled ? 'TRUE' : 'FALSE'} AND t.key='${enrollmentConfirmationTemplateKey}' AND c.slug='${enrollmentConfirmationCourseSlug}' AND t.trigger='enrollment') OR
+      (${config.masaEnabled === true ? 'TRUE' : 'FALSE'} AND c.slug='masa-banishima' AND b.template_id IS NOT NULL))
     ORDER BY t.send_at NULLS FIRST, t.id`)
   let remaining = sendBatch
   for (const template of templates) {
     if (remaining <= 0) break
-    if (!isApprovedEnrollmentTemplate(template.key, template.course_slug) || template.trigger !== 'enrollment') continue
+    const masa = template.course_slug === 'masa-banishima' && config.masaEnabled === true && !!template.cohort_id
+    if (!masa && (!isApprovedEnrollmentTemplate(template.key, template.course_slug) || template.trigger !== 'enrollment')) continue
+    const cutoff = masa ? (await pool.query<{cutoff: Date}>('SELECT masa_email_cutoff($1) AS cutoff', [template.cohort_id])).rows[0]?.cutoff : config.enrollmentCutoff
+    if (!(cutoff instanceof Date)) continue
+    const logicalKey = template.logical_key ?? template.key
     const when = timing(template)
     if (!isOpen(when, now)) continue
 
     // The closing survey email must never lead a learner to a closed survey:
     // hold it until the course's closing survey toggle is explicitly active.
     // The claim statement rechecks the same condition atomically.
-    if (closingSurveyHeld(template, template.survey_closing_enabled)) continue
+    if (closingSurveyHeld({...template, key: logicalKey}, template.survey_closing_enabled)) continue
 
     // --- lesson-release gate for all templates with requires_lesson_id ---
     // Templates whose key matches /^day-[1-9]\d*$/ need a released lesson
@@ -223,7 +237,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         // Lesson not released yet (draft, future publish_at, or missing); HOLD.
         continue
       }
-    } else if (isDailyEmailKey(template.key)) {
+    } else if (isDailyEmailKey(logicalKey)) {
       // No requires_lesson_id set + day-N key → treat recording as missing → HOLD
       continue
     }
@@ -243,11 +257,12 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         AND ($8::text[] IS NULL OR normalize_email_address(u.email) = ANY($8::text[]))
         AND e.created_at >= $9::timestamptz
         AND ${noSimulationEnrollmentSql()}
+        AND ${masa ? 'masa_email_ready($1,u.id,s.id)' : 'TRUE'}
         AND ${notSuppressed}
       ORDER BY e.created_at, e.user_id LIMIT $7`,
-    [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist, config.enrollmentCutoff])
+    [template.id, template.course_id, maxSendAttempts, now, template.trigger === 'enrollment' ? template.not_before : null, end, remaining, config.allowlist, cutoff])
     for (const candidate of candidates) {
-      if (candidate.created_at < config.enrollmentCutoff) continue
+      if (candidate.created_at < cutoff) continue
       if (!qualifies(when, candidate.created_at, now)) continue
       stats.due++
       if (provider.dryRun) {
@@ -263,16 +278,17 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
             SELECT t.id, e.user_id, t.course_id, 'sending', 1, now(), now() ${eligible}
             ON CONFLICT (course_email_id, user_id) DO NOTHING RETURNING id, attempts, idempotency_key, course_email_id, user_id)
           ${fromClaim}`,
-        [template.id, candidate.user_id, config.allowlist, config.enrollmentCutoff, enrollmentConfirmationCourseSlug, enrollmentConfirmationTemplateKey])
+        [template.id, candidate.user_id, config.allowlist, cutoff, template.course_slug, template.key])
         : await pool.query<Claim>(`
           WITH k AS (
             UPDATE email_sends s SET status='sending', attempts=s.attempts+1, first_attempted_at=COALESCE(s.first_attempted_at, now()), updated_at=now()
             WHERE s.id=$7 AND s.course_email_id=$1 AND s.user_id=$2 AND s.status='failed' AND s.attempts < $8
               AND s.next_attempt_at <= clock_timestamp() AND (s.dedupe_until IS NULL OR clock_timestamp() < s.dedupe_until)
               AND EXISTS (SELECT 1 ${eligible})
+              AND (${masa ? 'masa_email_ready($1,$2,s.id)' : 'TRUE'})
             RETURNING id, attempts, idempotency_key, course_email_id, user_id)
           ${fromClaim}`,
-        [template.id, candidate.user_id, config.allowlist, config.enrollmentCutoff, enrollmentConfirmationCourseSlug, enrollmentConfirmationTemplateKey, candidate.send_id, maxSendAttempts])
+        [template.id, candidate.user_id, config.allowlist, cutoff, template.course_slug, template.key, candidate.send_id, maxSendAttempts])
       if (!claim) continue
       remaining--
       if (!claim.allowed) {
@@ -287,7 +303,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
         continue
       }
       const link = unsubscribeUrl(serverURL, linkSecret, candidate.user_id, claim.course_id)
-      const rendered = renderEnrollmentConfirmation({firstName: claim.name, origin: serverURL, courseId: claim.course_id})
+      const rendered = masa ? renderEmail({subject: claim.subject, body: claim.body, ctaLabel: claim.cta_label, ctaUrl: claim.cta_url}, {firstName: firstName(claim.name), courseTitle: claim.course_title, courseUrl: `${serverURL}/learn/${claim.course_id}`, unsubscribeUrl: link}) : renderEnrollmentConfirmation({firstName: claim.name, origin: serverURL, courseId: claim.course_id})
       if (hooks.afterClaim) await hooks.afterClaim(claim)
       // Re-check suppression under the same per-address advisory lock that addSuppression
       // takes, so a suppression that commits after the claim either waits for this send
@@ -303,6 +319,14 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
             [claim.id, claim.attempts, claim.idempotency_key],
           )
           if (!owned) return 'abandoned' as const
+          if (masa) {
+            await db.query('SELECT pg_advisory_xact_lock(2026123015,$1)', [claim.course_id])
+            const {rows: ready} = await db.query(`SELECT 1 ${eligible} AND masa_email_ready($1,$2,$7)`, [template.id, candidate.user_id, config.allowlist, cutoff, template.course_slug, template.key, claim.id])
+            if (!ready.length) {
+              await db.query("UPDATE email_sends SET status='failed', attempts=attempts-1, next_attempt_at=now(), last_error='masa_gate_closed', updated_at=now() WHERE id=$1", [claim.id])
+              return 'released' as const
+            }
+          }
           const {rows: suppressedRows} = await db.query(
             `SELECT 1 FROM email_suppressions WHERE cleared_at IS NULL AND email = normalize_email_address($1) LIMIT 1`,
             [claim.email],
@@ -329,7 +353,7 @@ export async function workEmails(pool: Pool, config: EmailConfig, provider: Emai
           const result = await provider.send({...rendered, to: {email: claim.email, name: claim.name ?? ''},
             unsubscribeUrl: link, tags: ['course-' + claim.course_id, claim.template_key], idempotencyKey: claim.idempotency_key,
             templateKey: template.key, senderName: enrollmentConfirmationSenderName,
-            emailPolicy: {type: enrollmentConfirmationType, courseSlug: claim.course_slug,
+            emailPolicy: {type: masa ? 'masa-course' : enrollmentConfirmationType, ...(masa ? {cohortId: template.cohort_id} : {}), courseSlug: claim.course_slug,
               templateKey: claim.template_key, enrollmentCreatedAt: claim.enrollment_created_at, render: {firstName: claim.name, courseId: claim.course_id}}})
           if (result.ok) {
             await db.query(`UPDATE email_sends SET status='sent', sent_at=now(), provider_message_id=$2, last_error=$3, updated_at=now() WHERE id=$1`,
@@ -374,12 +398,12 @@ export type ResolveResult = 'resolved' | 'unchanged' | 'confirmation_required'
 export async function resolveEmailSend(pool: Pool, id: number, {resolution, adminId, confirmedNotDelivered = false}: Resolution): Promise<ResolveResult> {
   if (resolution === 'sent') {
     const {rowCount} = await pool.query(`UPDATE email_sends SET status='sent', sent_at=COALESCE(sent_at, now()), last_error='confirmed_by_admin',
-      delivery_uncertain=false, resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead')`, [id, adminId])
+      delivery_uncertain=false, resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead') AND ${recoverableSend}`, [id, adminId])
     return (rowCount ?? 0) > 0 ? 'resolved' : 'unchanged'
   }
   const window = `s.first_attempted_at + interval '${dedupeWindowMinutes} minutes'`
   const {rows: [row]} = await pool.query<{released: boolean; held: boolean}>(`
-    WITH target AS (SELECT id, status, delivery_uncertain OR status='unknown' AS uncertain FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') FOR UPDATE),
+    WITH target AS (SELECT id, status, delivery_uncertain OR status='unknown' AS uncertain FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') AND ${recoverableSend} FOR UPDATE),
     released AS (
       UPDATE email_sends s SET status='failed', attempts=0, next_attempt_at=now(), last_error='released_by_admin',
         resolved_by_id=$2, resolved_at=now(), resend_confirmed_not_delivered=$3,

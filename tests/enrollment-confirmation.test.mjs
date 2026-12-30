@@ -143,7 +143,7 @@ test('worker filters unrelated templates, old enrollments and rechecks cutoff/co
    if(sql.includes('SELECT dedupe_until FROM email_sends'))return {rows:[{dedupe_until:null}]}
    if(sql.trim().startsWith('SELECT 1 FROM email_suppressions'))return {rows:[]}
    if(sql.startsWith('SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payment_simulation_checkouts'))return {rows:[{}]}
-   if(sql.includes('WITH k AS')){assert.match(sql,/c.slug=\$5/);assert.match(sql,/t.key=\$6 AND t.trigger='enrollment'/);assert.match(sql,/e.created_at >= \$4::timestamptz/);assert.equal(params[4],'chronic-dehydration');assert.equal(params[5],'enrollment-confirmation');if(retry){assert.match(sql,/s.id=\$7/);assert.equal(params[6],10)}return {rows:[claim]}}
+   if(sql.includes('WITH k AS')){assert.match(sql,/c.slug=\$5/);assert.match(sql,/t.key=\$6 AND \(c.slug='masa-banishima' OR t.trigger='enrollment'\)/);assert.match(sql,/e.created_at >= \$4::timestamptz/);assert.equal(params[4],'chronic-dehydration');assert.equal(params[5],'enrollment-confirmation');if(retry){assert.match(sql,/s.id=\$7/);assert.equal(params[6],10)}return {rows:[claim]}}
    if(sql.includes('FROM course_emails t JOIN courses c'))return {rows:[{...template,key:'welcome'},{...template,course_slug:'other'},{...template,trigger:'scheduled'},template]}
    if(sql.includes('FROM enrollments e JOIN users u'))return {rows:candidates}
    return {rows:[],rowCount:0}

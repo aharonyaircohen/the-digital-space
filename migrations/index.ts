@@ -1,3 +1,4 @@
+import * as emailCohortBindings from './20261230_170000_email_cohort_bindings'
 import * as growMakePayments from './20261230_160000_grow_make_payments'
 import * as cohortEmailReadiness from './20261230_150000_cohort_email_readiness'
 import * as paymentSimulation from './20261230_140000_payment_simulation'
@@ -240,4 +241,5 @@ export const migrations = [
   {up:paymentSimulation.up,down:paymentSimulation.down,name:'20261230_140000_payment_simulation'},
   {up:cohortEmailReadiness.up,down:cohortEmailReadiness.down,name:'20261230_150000_cohort_email_readiness'},
   {up:growMakePayments.up,down:growMakePayments.down,name:'20261230_160000_grow_make_payments'},
+  {up:emailCohortBindings.up,down:emailCohortBindings.down,name:'20261230_170000_email_cohort_bindings'},
 ];

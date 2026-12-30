@@ -1,3 +1,6 @@
+import {masaGateEndpoints} from './emails/readiness/endpoints'
+import {masaOperationsSQL} from './emails/readiness/operations-schema'
+import {cohortBindingTables,cohortBindingsSQL,extendCohortBindingSchema} from './emails/readiness/bindings'
 import {readinessTables,readinessSchemaSQL} from './emails/readiness/schema'
 import {simulationTables,ensureLocalSimulationSchema} from './simulation/schema'
 import {assertConversionRuntime} from './conversion/runtime-role'
@@ -74,6 +77,8 @@ export default buildConfig({
       await ensureLocalConversionSchema(payload.db.pool)
       await ensureLocalSimulationSchema(payload.db.pool)
       await payload.db.pool.query(readinessSchemaSQL)
+      await payload.db.pool.query(cohortBindingsSQL)
+      await payload.db.pool.query(masaOperationsSQL)
       await payload.db.pool.query(retentionSQL)
     }
     if(process.env.WAITLIST_CONVERSION_ENABLED==='true')await assertConversionRuntime(payload.db.pool)
@@ -91,7 +96,7 @@ export default buildConfig({
       views: {waitlistConversion:{path:'/waitlist-conversion',Component:'./app/(payload)/admin/_components/waitlist-conversion#WaitlistConversionView'},students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
-  endpoints: [...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  endpoints: [...masaGateEndpoints, ...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
   collections: [...conversionCollections, ...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
@@ -143,8 +148,8 @@ export default buildConfig({
       sends.idempotencyKey = {...sends.idempotencyKey, notNull: true, default: sql`gen_random_uuid()`}
       return schema
     }],
-    afterSchemaInit: [({schema, extendTable}) => {
-      Object.assign(schema.tables, readinessTables, simulationTables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
+    afterSchemaInit: [({schema, extendTable, adapter}) => {
+      Object.assign(schema.tables, cohortBindingTables, readinessTables, simulationTables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
       for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events','waitlist_rate_buckets']) {
         extendTable({table:schema.tables[name],extraConfig:() => Object.fromEntries(waitlistChecks.filter(c=>c.table===name).map(c=>[c.name,check(c.name,sql.raw(c.expression))]))})
       }
@@ -152,6 +157,7 @@ export default buildConfig({
         courseKey:unique('waitlist_cohort_key').on(table.course,table.key),
         identity:unique('waitlist_cohort_identity').on(table.id,table.course),
       })})
+      extendCohortBindingSchema({schema,extendTable,adapter})
       extendTable({table:schema.tables.course_waitlist_entries,extraConfig:table=>({
         cohortCourse:foreignKey({name:'waitlist_entry_cohort_course',columns:[table.cohort,table.course],foreignColumns:[schema.tables.course_cohorts.id,schema.tables.course_cohorts.course]}).onDelete('restrict'),
         email:uniqueIndex('waitlist_course_email').on(table.course,table.emailNormalized).where(sql`${table.emailNormalized} IS NOT NULL`),
