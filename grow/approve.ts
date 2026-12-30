@@ -1,3 +1,4 @@
+import {paymentSimulationEnabled} from '../simulation/config.ts'
 import { retryAfterSeconds } from '../integrations/brevo.ts'
 import type { GrowApprovalConfig } from './config.ts'
 import { approvalFields, record } from './notification.ts'
@@ -14,6 +15,7 @@ export function approvalForm(config: GrowApprovalConfig, fields: Record<string, 
 }
 
 export async function deliverGrow(config: GrowApprovalConfig, fields: Record<string, unknown>, send: typeof fetch) {
+  if (paymentSimulationEnabled()) return {code:'grow_simulation_disabled',permanent:true}
   try {
     const response = await send(config.base + '/approveTransaction', {
       method:'POST', body:approvalForm(config, fields), redirect:'error', signal:AbortSignal.timeout(5000),

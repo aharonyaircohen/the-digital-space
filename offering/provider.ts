@@ -3,7 +3,9 @@
  * Activation requires a reviewed adapter plus an actual round-trip fixture test.
  */
 export const correlationReady = false
-export function checkoutProviderUrl(_url: string, _intentId: string): string | null {
+import {requirePaymentSimulation} from '../simulation/config.ts'
+export function checkoutProviderUrl(_url: string, _intentId: string, simulation = false): string | null {
+  if (simulation) {requirePaymentSimulation(); return '/payment-simulation/' + encodeURIComponent(_intentId)}
   void _url; void _intentId
   return null
 }

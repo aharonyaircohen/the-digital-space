@@ -1,3 +1,5 @@
+import {preparedSimulationOffering} from '../simulation/prerequisites.ts'
+import {simulationOffering,type SimulationContext} from '../simulation/policy.ts'
 import {approvedManifest} from './approved-manifests.ts'
 import {reconciliationEvidence} from './reconciliation-evidence.ts'
 import {freshScreeningPass} from './screening.ts'
@@ -39,7 +41,7 @@ export const digest = (s:string) => createHash('sha256').update(s).digest('hex')
 export async function createCheckoutIntent(pool: Pool, input: {slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string}) {
  return inTransaction(pool,db=>createCheckoutIntentOnConnection(db,input))
 }
-export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string) {
+export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string, simulation?:SimulationContext) {
   const emailHash=digest(input.fields.email), ipHash=digest(input.ip)
   // Deterministic order serializes the whole count+attempt+intent operation.
   await db.query('SELECT pg_advisory_xact_lock(734841,hashtext($1))',[ipHash])
@@ -50,9 +52,10 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   await db.query('INSERT INTO offering_attempts(ip_hash,email_hash) VALUES($1,$2)',[ipHash,emailHash])
   const course=await readOffering(db,input.slug,true)
   if (!course) return {ok:false as const,reason:'unavailable'}
-  const resolved=resolveCourseOffering(course,new Date(),offeringOptions())
-  if (course.conversion&&!conversionCheckoutId) return {ok:false as const,reason:'conversion_reference_required'}
-  if (!resolved.checkoutReady || input.revision!==course.landing.consentRevision || input.fields.scholarshipCode) return {ok:false as const,reason:'unavailable'}
+  const effective = simulation ? preparedSimulationOffering(course) : simulationOffering(course)
+  const resolved=resolveCourseOffering(effective,new Date(),{...offeringOptions(),correlationReady:!!simulation || correlationReady})
+  if (!simulation && course.conversion&&!conversionCheckoutId) return {ok:false as const,reason:'conversion_reference_required'}
+  if (!resolved.checkoutReady || input.revision!==effective.landing.consentRevision || input.fields.scholarshipCode) return {ok:false as const,reason:'unavailable'}
   const policy=await approvedPolicy(db,input.revision,'consent')
   if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'|| !policy[k])) return {ok:false as const,reason:'unavailable'}
   const snapshot=policy as ConsentSnapshot
@@ -60,7 +63,7 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   if (resolved.screeningRequired) {
    if (!screeningId || !await approvedPolicy(db,course.landing.screeningPolicy!,'screening')) return {ok:false as const,reason:'screening_required'}
   }
-  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(course.commerce!.growPageUrl!,id)
+  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(effective.commerce!.growPageUrl!,id,!!simulation)
   if (!url) return {ok:false as const,reason:'unavailable'}
   const f=input.fields
   const {rows:[consent]}=await db.query<{id:number}>(`INSERT INTO course_consents(first_name,last_name,email,phone,course_id,slug,wording_version,wording,
@@ -68,7 +71,7 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   [f.firstName,f.lastName,f.email,f.phone,course.id,course.slug,snapshot.wordingVersion,snapshot.wording,f.marketingOptIn,snapshot.marketingWordingVersion,snapshot.marketingWording,screeningId])
   await db.query(`INSERT INTO checkout_intents(id,course_id,commercial_revision,price_minor,currency,expected_page_id,consent_id,consent_revision,consent_snapshot,screening_id,screening_policy,login_email,expires_at)
    VALUES($1,$2,$3,$4,'ILS',$5,$6,$7,$8,$9,$10,$11,now()+interval '30 minutes')`,
-  [id,course.id,course.commerce!.revision,course.commerce!.priceMinor,course.commerce!.growPageId,consent.id,input.revision,JSON.stringify({...snapshot,marketingOptIn:f.marketingOptIn}),screeningId,course.landing.screeningPolicy??null,f.email])
+  [id,course.id,effective.commerce!.revision,effective.commerce!.priceMinor,effective.commerce!.growPageId,consent.id,input.revision,JSON.stringify({...snapshot,marketingOptIn:f.marketingOptIn}),screeningId,effective.landing.screeningPolicy??null,f.email])
   return {ok:true as const,url,intentId:id}
 }
 export type Reconciliation = {courseId:number; actor:string; approvalReference:string; hashes:Record<string,string>;

@@ -262,6 +262,8 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     ['../../../../landing/site', siteUrl],
   ])
   const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [
+    ['../../../../../simulation/config', moduleUrl('export const paymentSimulationEnabled = () => false')],
+    ['../../../../../simulation/policy', moduleUrl('export const simulationLearner = async () => {throw Error("unexpected simulation")}')],
     ['next/headers', moduleUrl('export const headers = async () => new Headers()')],
     ['next/navigation', moduleUrl('export function redirect(url) { throw new Error("redirect:" + url) }')],
     ['payload', moduleUrl(`export async function getPayload() { return {auth: async () => ({user: ${JSON.stringify(user)}})} }`)],

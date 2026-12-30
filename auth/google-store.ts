@@ -1,4 +1,6 @@
 import type { AuthStrategy, Payload } from 'payload'
+import {qaGoogleSeam,simulationQaIdentity} from './google-qa.ts'
+import {paymentSimulationEnabled} from '../simulation/config.ts'
 import { courseContent, learnerViewer, systemViewer, visibilitySql } from '../content/visibility.ts'
 import { googleConfig } from './google-config.ts'
 import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
@@ -62,6 +64,10 @@ export function store(payload: Payload) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}
         }
+        // Only the verified, server-derived seam identity can qualify itself. The
+        // seam's pre-link guard has already rejected collisions; repeat the exact
+        // subject/email binding under the resolver's transaction lock.
+        await qualifySimulationLearner(connection,result.id,identity)
         const free = intent === chronicDehydrationEntry ? await enrollFreeCourse(connection, result.id) : null
         if (free && 'reason' in free) {
           await connection.query('ROLLBACK')
@@ -128,4 +134,12 @@ export const googleLearnerStrategy: AuthStrategy = {
     select: {name: true, email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
     return {user: docs[0] ? {...docs[0], collection: 'users', _strategy: 'google-learner-session'} : null}
   },
+}
+
+/** Called only after verified identity resolution, inside its locked transaction. */
+export async function qualifySimulationLearner(connection:Pick<import('../database/transaction.ts').Connection,'query'>,id:number,identity:Identity,env:Readonly<Record<string,string|undefined>>=process.env) {
+ if (!paymentSimulationEnabled(env) || !qaGoogleSeam(env) || !simulationQaIdentity(identity)) return
+ const {rowCount}=await connection.query(`UPDATE users SET test_user=true
+  WHERE id=$1 AND id<>4 AND role='learner' AND disabled=false AND google_subject=$2 AND email=$3`,[id,identity.sub,identity.email])
+ if(rowCount!==1)throw new Error('simulation_identity_mismatch')
 }

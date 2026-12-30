@@ -1,3 +1,4 @@
+import * as paymentSimulation from './20261230_140000_payment_simulation'
 import * as enrollmentConfirmationEmail from './20261230_120000_enrollment_confirmation_email'
 import * as masaNoHeadline from './20261229_210000_masa_waitlist_no_headline'
 import * as masaCatalogCard from './20261229_200000_masa_catalog_card'
@@ -234,4 +235,5 @@ export const migrations = [
   {up:masaCatalogCard.up,down:masaCatalogCard.down,name:'20261229_200000_masa_catalog_card'},
   {up:masaNoHeadline.up,down:masaNoHeadline.down,name:'20261229_210000_masa_waitlist_no_headline'},
   {up:enrollmentConfirmationEmail.up,down:enrollmentConfirmationEmail.down,name:'20261230_120000_enrollment_confirmation_email'},
+  {up:paymentSimulation.up,down:paymentSimulation.down,name:'20261230_140000_payment_simulation'},
 ];

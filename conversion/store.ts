@@ -1,3 +1,4 @@
+import {simulationOffering,type SimulationContext} from '../simulation/policy.ts'
 import {assertConversionRuntime} from './runtime-role.ts'
 import {createHash} from 'node:crypto'
 import {dispatchBatch,launchTransport,type DispatchTransport} from './dispatch.ts'
@@ -27,11 +28,11 @@ export async function lockOffering(db:Connection,courseId:number) {
   if (!o) fail('offering_required')
   return o
 }
-export async function courseReadiness(db:Connection,courseId:number) {
+export async function courseReadiness(db:Connection,courseId:number,simulation?:SimulationContext) {
   const {rows:[row]}=await db.query('SELECT * FROM courses WHERE id=$1 FOR SHARE',[courseId])
   if (!row) fail('course_unavailable')
   const c=offeringFromRow({...row,commerce_registration_mode:'open'})
-  if (resolveCourseOffering(c).state!=='open' || !c.landing.consentRevision || !await approvedPolicy(db,c.landing.consentRevision,'consent') || c.landing.screeningPolicy && !await approvedPolicy(db,c.landing.screeningPolicy,'screening')) fail('checkout_not_ready')
+  if (resolveCourseOffering(simulationOffering(c,simulation)).state!=='open' || !c.landing.consentRevision || !await approvedPolicy(db,c.landing.consentRevision,'consent') || c.landing.screeningPolicy && !await approvedPolicy(db,c.landing.screeningPolicy,'screening')) fail('checkout_not_ready')
   return row
 }
 export async function replay(db:Connection,commandId:string,actor:number,courseId:number,input:unknown) {

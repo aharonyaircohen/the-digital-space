@@ -1,3 +1,4 @@
+import {paymentSimulationEnabled} from '../simulation/config'
 import config from '@payload-config'
 import {getPayload} from 'payload'
 import {parseConsentForm, type ConsentFields} from './consent-parse'
@@ -8,6 +9,7 @@ export {parseConsentForm, type ConsentFields}
 export const consentFormAction = consentSubmitPath
 
 export async function recordConsentAndPaymentUrl(fields: ConsentFields, screeningId?: number) {
+  if (paymentSimulationEnabled()) return {ok:false as const,error:'unavailable'}
   const payload = await getPayload({config})
   const courses = await payload.find({
     collection: 'courses',
