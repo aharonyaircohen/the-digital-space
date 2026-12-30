@@ -239,3 +239,35 @@ existing loopback TCP guard blocked other server egress. This exercised the
 hosted-runner mode without contacting hosted Staging. Its local gate was disabled;
 the hosted preview gate and restricted runtime database role were not exercised.
 Evidence and transport details: the task report's `staging-shape/` artifacts.
+
+## Grow/Make contract mode (tasks#130, still off by default)
+
+With `GROW_MAKE_PAYMENTS_ENABLED=false` (or absent), simulator behavior and evidence
+response shape remain unchanged. With the main flag true **and** the existing isolated
+simulator capability enabled, synthetic intents additionally retain independent
+reference/process bindings and run the same Grow/Make normalization and decision checks.
+They still settle through existing enrollment/conversion machinery with
+`payment_simulation` inbox and `simulation` payment provenance. No real A/B call or
+Make credit is used. The repository QA runner checks contract evidence only in this mode;
+installed `/srv/ops/qa/payment-simulation.cjs` and its defaults remain unchanged.
+
+The local parser/adapter unit suite is `node --test tests/grow-make.test.mjs`.
+Against the same newest disposable restore and loopback guard, run
+`node --import tsx tests/grow-make-db.ts` with `T130_HASH_REPORT` set to a private job
+JSON path. This fixture requires `127.0.0.1:55519/task119_t130proof`, creates only
+synthetic records (course ID above protected IDs), uses mocked Make transports and
+checks all pre-existing rows by count/hash. It does not activate or edit existing CMS
+courses. Existing `tests/payment-simulation-fixture.ts` supports both contract modes.
+
+`ops/qa/grow-make-consent.cjs` captures actual consent-route JSX through synthetic local
+request/data seams, at 390/1280, light/dark, RTL. It requires `APP_ENV=local`,
+`EMAIL_SENDING_ENABLED=false`, the loopback guard and absolute `T130_CONSENT_SHOTS`.
+It checks optional phone with the main flag off and required phone only with both flags,
+reusing approved labels. This rendering proof supplements the real Next simulator runner;
+it is not a real authenticated payment-provider browser journey.
+
+In Grow/Make contract mode, successful simulator receipts record a synthetic approval outcome.
+The server-only fixture option `finishSimulation(..., {approvalFailure:true})` retains access
+with a failed simulated approval; an identical success redelivery retries only that simulated
+approval, increments attempts and records success without enrolling again. This option is not
+accepted by browser forms and never invokes Make. The on-mode integration fixture proves it.

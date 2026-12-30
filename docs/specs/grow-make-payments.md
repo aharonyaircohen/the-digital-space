@@ -155,3 +155,13 @@ Rollback stops new links while retaining outstanding receipt handling. No automa
 Sources: supplied Grow/Make docs under `/srv/codex/projects/_inputs/grow-make/`, prior tasks#130
 report, and [sanitized sandbox fixture](fixtures/sandbox-callback-proof130a.json).
 Existing proof is not a secure end-to-end run; all implementation/release checks above remain open.
+
+
+## Implementation reference (off by default)
+
+The local implementation contract and remaining provider mapping gates are in
+[`docs/make/README.md`](../make/README.md). In particular, the supplied creation
+schema does not establish creation-time `processId/processToken`; missing pairs fail
+closed. Versioned sanitized definitions are setup documents, not native importable
+Make blueprints or proof of a real sandbox round trip. Implementation does not
+activate checkout or authorize the release steps above.

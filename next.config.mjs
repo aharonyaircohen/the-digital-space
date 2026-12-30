@@ -48,7 +48,7 @@ export default withPayload({
       {source:'/images/systems/manual-ro-vortex-hero-v3.jpg', headers:[{key:'Cache-Control',value:'public, max-age=31536000, immutable'}]}]
   },
   env: {NEXT_PUBLIC_LINK_ORIGIN: siteOrigin(), NEXT_PUBLIC_BUILD_SHA: buildSha, NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
-  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//, /^\/api\/webhooks\/brevo\//]}},
+  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow(?:-make)?\//, /^\/api\/webhooks\/brevo\//]}},
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),

@@ -1,0 +1,169 @@
+{
+  "_contract": "grow-make-v1",
+  "_status": "SANITIZED BLUEPRINT - inactive draft, no credentials, no webhook URLs, no personal data",
+  "scenario": {
+    "name": "B - Grow 130 - create personal payment link (sanitized)",
+    "status": "inactive",
+    "isActive": false,
+    "teamId": "{{MAKE_TEAM_ID}}",
+    "connections": [
+      "{{GROW_CONNECTION_NAME}}"
+    ]
+  },
+  "security": {
+    "triggerAuthentication": "Shared-secret header {{GROW_MAKE_HEADER}} checked before any Grow action; use native Make webhook authentication where supported.",
+    "ingress": "Call only from the application server; HTTPS, no redirects, 8s timeout, rate-limited.",
+    "serverAuthoritative": "Amount, currency, product, notify destination and environment are fixed server-side; never read from browser or webhook body.",
+    "environmentBinding": "Bind the configured Grow connection and exact payment hostname to the declared environment. Reject mismatches before actions."
+  },
+  "inputContract": {
+    "method": "POST",
+    "contentType": "application/json",
+    "requiredHeader": "{{GROW_MAKE_HEADER}}: {{GROW_MAKE_HEADER_SECRET}}",
+    "fields": {
+      "contractVersion": "grow-make-v1",
+      "environment": "sandbox | production (server-selected)",
+      "intentId": "UUID of the pending checkout intent",
+      "registrationId": "32 lowercase hex characters, passed to Grow customFields.cField1",
+      "fullName": "First and last name, each at least 2 characters",
+      "phone": "Existing consent phone; Israeli mobile enforcement is behind both feature/mobile flags. Connector prerequisites still require sandbox proof.",
+      "email": "Required by Grow even with sendingMode none",
+      "expectedAmountMinor": 36000,
+      "currency": "ILS",
+      "notifyUrl": "https://<app-origin>/api/webhooks/grow-make/<32-byte-secret>"
+    }
+  },
+  "trigger": {
+    "module": "gateway:CustomWebHook",
+    "webhookId": "{{PLACEHOLDER_B_WEBHOOK_ID}}"
+  },
+  "modules": [
+    {
+      "id": 4,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "label": "Receive server-authenticated link request",
+      "root": "main",
+      "config": {
+        "parameters": {
+          "hook": "{{PLACEHOLDER_B_WEBHOOK_ID}}"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "grow:CreatePaymentLink",
+      "version": 1,
+      "label": "Create Grow personal payment link - credit card only, no sending",
+      "follows": 4,
+      "filter": {
+        "name": "Required registration fields",
+        "conditions": [
+          [
+            {
+              "a": "{{4.contractVersion}}",
+              "o": "equal",
+              "b": "grow-make-v1"
+            },
+            {
+              "a": "{{4.registrationId}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.fullName}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.phone}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.email}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.notifyUrl}}",
+              "o": "exist"
+            }
+          ]
+        ]
+      },
+      "config": {
+        "mapper": {
+          "paymentLinkType": 2,
+          "isActive": 1,
+          "sendingMode": 3,
+          "chargeType": 1,
+          "transactionType": [
+            1
+          ],
+          "pageFieldSettings": {
+            "fullName": "{{4.fullName}}",
+            "phone": "{{4.phone}}",
+            "email": "{{4.email}}"
+          },
+          "notifyUrl": "{{4.notifyUrl}}",
+          "title": "{{APPROVED_PRODUCT_TITLE}}",
+          "paymentTypes": {
+            "type": "payments",
+            "maxOrCustom": "custom",
+            "paymentsPaymentNum": 1
+          },
+          "products": {
+            "data": [
+              {
+                "name": "{{APPROVED_PRODUCT_TITLE}}",
+                "price": 360,
+                "quantity": 1,
+                "vatType": 1
+              }
+            ]
+          },
+          "cField1": "{{4.registrationId}}"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "module": "gateway:WebhookRespond",
+      "version": 1,
+      "label": "Return structured creation result to the application server",
+      "follows": 2,
+      "config": {
+        "mapper": {
+          "status": 200,
+          "body": "{\"status\":\"{{2.status}}\",\"err\":\"{{2.err}}\",\"contractVersion\":\"{{4.contractVersion}}\",\"environment\":\"{{4.environment}}\",\"intentId\":\"{{4.intentId}}\",\"registrationId\":\"{{4.registrationId}}\",\"paymentUrl\":\"{{2.data.url}}\",\"processId\":\"{{2.data.processId}}\",\"processToken\":\"{{2.data.processToken}}\",\"paymentLinkProcessId\":\"{{2.data.paymentLinkProcessId}}\",\"paymentLinkProcessToken\":\"{{2.data.paymentLinkProcessToken}}\"}",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputContract": {
+    "required": [
+      "contractVersion",
+      "environment",
+      "intentId",
+      "registrationId",
+      "paymentUrl",
+      "processId",
+      "processToken",
+      "paymentLinkProcessId",
+      "paymentLinkProcessToken",
+      "status",
+      "err"
+    ],
+    "paymentUrl": "HTTPS on exact configured GROW_MAKE_PAYMENT_HOST, environment-specific; prove actual host in sandbox.",
+    "creationBinding": "Both pairs must be separately evidenced. Supplied output schema omits processId/processToken: fail closed until sandbox proof; never infer or copy.",
+    "failure": "Missing IDs, mismatched echoes, invalid URL, plain Accepted, error body or timeout mean no usable link; mark intent for manual review without retry"
+  },
+  "releaseGate": "Not importable/deployable as-is. Creation-time processId/processToken mapping unproven; obtain authorized sandbox evidence without adding an information lookup."
+}

@@ -150,6 +150,7 @@ async function run(env=process.env){
    await capture('result')
    const state=await evidence()
    assert.equal(state.price_minor,36000);assert.equal(state.currency,'ILS');assert.equal(state.provider,'simulation')
+   if(env.GROW_MAKE_PAYMENTS_ENABLED==='true'){assert.equal(state.contract_version,'grow-make-v1');assert.match(state.grow_make_reference,/^[a-f0-9]{32}$/)}else{assert.equal(state.contract_version,undefined);assert.equal(state.grow_make_reference,undefined)}
    assert.equal(state.access,outcome==='success'?1:0);assert.equal(state.outcome,outcome==='success'?'enrolled':'not_paid')
    assert.equal(state.public_mode,'waitlist');assert.equal(state.journey,journey)
    assert.equal(state.waitlist,journey==='conversion'?(outcome==='success'?'converted':'waiting'):null)

@@ -1,3 +1,4 @@
+import {growMakeFeatureEnabled} from '../../../../../../offering/grow-make-config'
 import {POST as genericConsentPost} from '../../../[slug]/consent/submit/route'
 import {legacyOffering} from '../../../../../../landing/lifecycle'
 import {legacyCheckoutIsActive} from '../../../../../../landing/lifecycle'
@@ -20,7 +21,7 @@ function screeningRedirect() {
 }
 
 export async function POST(request: Request) {
-  if(await legacyOffering())return genericConsentPost(request,{params:Promise.resolve({slug:'masa-banishima'})})
+  if(growMakeFeatureEnabled()||await legacyOffering())return genericConsentPost(request,{params:Promise.resolve({slug:'masa-banishima'})})
   // Close the gate before reading the body, touching the database, redeeming a
   // scholarship/coupon or recording consent and a Grow payment URL.
   if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {

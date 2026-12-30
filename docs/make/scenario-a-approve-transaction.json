@@ -1,0 +1,101 @@
+{
+  "_contract": "grow-make-v1",
+  "_status": "SANITIZED BLUEPRINT - inactive draft, no credentials, no webhook URLs, no personal data",
+  "scenario": {
+    "name": "A - Grow 130 - approve transaction (sanitized)",
+    "status": "inactive",
+    "isActive": false,
+    "teamId": "{{MAKE_TEAM_ID}}",
+    "connections": [
+      "{{GROW_CONNECTION_NAME}}"
+    ]
+  },
+  "security": {
+    "triggerAuthentication": "Shared-secret header {{GROW_MAKE_HEADER}} checked before any Grow action; use native Make webhook authentication where supported.",
+    "ingress": "Call only from the application server after a committed payment decision; HTTPS, no redirects, 8s timeout.",
+    "noCallbackHop": "A never calls the application; it only executes grow:approveTransaction and returns its result."
+  },
+  "inputContract": {
+    "method": "POST",
+    "contentType": "application/json",
+    "requiredHeader": "{{GROW_MAKE_HEADER}}: {{GROW_MAKE_HEADER_SECRET}}",
+    "fields": {
+      "transactionId": "From the authenticated Grow callback",
+      "transactionToken": "From the authenticated Grow callback; never stored",
+      "fullName": "From the authenticated Grow callback",
+      "payerPhone": "From the authenticated Grow callback",
+      "asmachta": "From the authenticated Grow callback"
+    },
+    "excluded": [
+      "payment URL",
+      "secret URL",
+      "card data",
+      "email",
+      "amount",
+      "environment",
+      "connection override"
+    ]
+  },
+  "trigger": {
+    "module": "gateway:CustomWebHook",
+    "webhookId": "{{PLACEHOLDER_A_WEBHOOK_ID}}"
+  },
+  "modules": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "label": "Receive authenticated approval request",
+      "root": "main",
+      "config": {
+        "parameters": {
+          "hook": "{{PLACEHOLDER_A_WEBHOOK_ID}}"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "grow:approveTransaction",
+      "version": 1,
+      "label": "Approve Grow transaction notification",
+      "follows": 1,
+      "config": {
+        "mapper": {
+          "transactionId": "{{1.transactionId}}",
+          "transactionToken": "{{1.transactionToken}}",
+          "fullName": "{{1.fullName}}",
+          "payerPhone": "{{1.payerPhone}}",
+          "asmachta": "{{1.asmachta}}"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "gateway:WebhookRespond",
+      "version": 1,
+      "label": "Return structured Grow result",
+      "follows": 2,
+      "config": {
+        "mapper": {
+          "status": 200,
+          "body": "{\"status\":\"{{2.status}}\",\"err\":\"{{2.err}}\",\"message\":\"{{2.message}}\"}",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputContract": {
+    "success": "HTTP 200 with Grow status 1 and empty err; application then records approval_outcome=approved",
+    "failure": "Non-2xx, Grow status 0, err or timeout leaves approval unfinished; Grow redelivery drives the next attempt without reprocessing the transaction",
+    "redelivery": "An identical redelivery after approval success needs no new approval; after exhaustion an operator resolves unfinished approval from authorized provider/Make evidence"
+  }
+}

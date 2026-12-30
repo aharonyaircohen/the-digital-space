@@ -64,6 +64,31 @@ services:
         sync: false
       - key: GROW_USER_ID
         sync: false
+      # Grow/Make personal payment links (tasks#130): all off unless explicitly configured.
+      - key: GROW_MAKE_PAYMENTS_ENABLED
+        sync: false
+      - key: GROW_MAKE_ENVIRONMENT
+        sync: false
+      - key: GROW_MAKE_B_URL
+        sync: false
+      - key: GROW_MAKE_A_URL
+        sync: false
+      - key: GROW_MAKE_HEADER_SECRET
+        sync: false
+      - key: GROW_MAKE_NOTIFY_ORIGIN
+        sync: false
+      - key: GROW_MAKE_PAYMENT_HOST
+        sync: false
+      - key: GROW_MAKE_MONTHLY_USAGE
+        sync: false
+      - key: GROW_MAKE_USAGE_MONTH
+        sync: false
+      - key: GROW_MAKE_MONTHLY_CREDIT_CAP
+        sync: false
+      - key: GROW_MAKE_CREATION_ENABLED
+        sync: false
+      - key: GROW_MAKE_REQUIRE_MOBILE
+        sync: false
       - key: EMAIL_SENDING_ENABLED
         sync: false
       - key: EMAIL_PROVIDER
@@ -137,6 +162,31 @@ services:
       - key: GROW_PAGE_CODE
         sync: false
       - key: GROW_USER_ID
+        sync: false
+      # Grow/Make personal payment links (tasks#130): all off unless explicitly configured.
+      - key: GROW_MAKE_PAYMENTS_ENABLED
+        sync: false
+      - key: GROW_MAKE_ENVIRONMENT
+        sync: false
+      - key: GROW_MAKE_B_URL
+        sync: false
+      - key: GROW_MAKE_A_URL
+        sync: false
+      - key: GROW_MAKE_HEADER_SECRET
+        sync: false
+      - key: GROW_MAKE_NOTIFY_ORIGIN
+        sync: false
+      - key: GROW_MAKE_PAYMENT_HOST
+        sync: false
+      - key: GROW_MAKE_MONTHLY_USAGE
+        sync: false
+      - key: GROW_MAKE_USAGE_MONTH
+        sync: false
+      - key: GROW_MAKE_MONTHLY_CREDIT_CAP
+        sync: false
+      - key: GROW_MAKE_CREATION_ENABLED
+        sync: false
+      - key: GROW_MAKE_REQUIRE_MOBILE
         sync: false
       - key: EMAIL_SENDING_ENABLED
         sync: false

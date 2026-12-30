@@ -37,3 +37,20 @@ test('HTTP consent route closes ordinary payment, preserves required coupon path
   if(previous===undefined)delete process.env.PAYLOAD_SECRET;else process.env.PAYLOAD_SECRET=previous
  }
 })
+
+test('Grow/Make mobile stays optional off flag and reuses approved phone label when required',async()=>{
+ const previous={...process.env}
+ try{
+  process.env.PAYLOAD_SECRET='disposable-consent-http-fixture-secret'
+  for(const [enabled,mobile,required] of [['false','true',false],['true','false',false],['true','true',true]]){
+   process.env.GROW_MAKE_PAYMENTS_ENABLED=enabled;process.env.GROW_MAKE_REQUIRE_MOBILE=mobile
+   const html=await consentMarkup({checkoutReady:true,user:{id:999999,role:'learner'}}),window=new Window()
+   window.document.write(html)
+   assert.equal(window.document.querySelector('[name=phone]').required,required)
+   assert.equal(!!window.document.querySelector('.consent-optional'),!required)
+   await window.happyDOM.close()
+  }
+  process.env.GROW_MAKE_PAYMENTS_ENABLED='true'
+  await assert.rejects(()=>consentMarkup({checkoutReady:true}),/redirect:\/login/)
+ }finally{for(const key of Object.keys(process.env))if(!(key in previous))delete process.env[key];Object.assign(process.env,previous)}
+})
