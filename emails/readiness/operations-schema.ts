@@ -16,6 +16,9 @@ $$;
 CREATE OR REPLACE FUNCTION bind_new_masa_enrollment() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE cohort integer; matches integer;
 BEGIN
+ -- Preserve simulator settlement without inferring a real cohort or granting email eligibility.
+ IF EXISTS(SELECT 1 FROM public.payment_simulation_checkouts sim JOIN public.checkout_intents i ON i.id=sim.id
+  WHERE i.course_id=NEW.course_id AND sim.learner_id=NEW.user_id) THEN RETURN NEW; END IF;
  IF EXISTS(SELECT 1 FROM public.courses WHERE id=NEW.course_id AND slug='masa-banishima') THEN
   PERFORM pg_catalog.pg_advisory_xact_lock(2026123015,NEW.course_id);
   SELECT min(h.id),count(*) INTO cohort,matches FROM public.course_cohorts h JOIN public.courses c ON c.id=h.course_id
