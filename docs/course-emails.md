@@ -1,3 +1,27 @@
+## Masa cohort readiness (tasks#126, staged first slice)
+
+The target rule for `masa-banishima` is explicit Admin readiness approval for one
+cohort and its exact opening date. `course_cohorts.starts_at` is authoritative and
+must match `courses.schedule.startsAt`. Missing or changed dates, disagreement,
+or revocation hold delivery until fresh approval; reaching the opening day is
+not a prerequisite. Approval never authorizes copy or opens checkout.
+
+This first slice adds readiness evidence and an extra check on manual conversion
+dispatch. It deliberately keeps the #101 default-deny transport policy: only the
+pinned chronic-dehydration confirmation is allowed. No automatic Masa email is
+activated, and old December templates, old pending sends and retries stay blocked.
+There is no approval UI or readiness approval endpoint in this slice. Operational
+approval must wait for the remaining controls below; the migration approves nothing.
+
+Remaining before automatic Masa delivery: cohort-bound enrollment/template/send
+identity; a deployment-fixed enrollment cutoff and separately approved catch-up;
+new draft schedules derived from the cohort date with approved copy; dry-run counts
+by type (due, blocked, expired) before approval; authenticated approval/revocation
+workflow; and gate checks at candidate, claim, retry and final provider boundaries.
+Keep fixed send windows, lesson/survey gates, opt-outs, suppression and idempotency.
+Unknown/sending deliveries require reconciliation and must never be auto-requeued.
+Readiness must become an additional condition, never a bypass of type authorization.
+
 > Current sending policy (tasks#101): default deny. Only the code-pinned
 > chronic-dehydration enrollment-confirmation template can send, and only for
 > enrollments at or after the configured UTC cutoff. The legacy Admin test-send
