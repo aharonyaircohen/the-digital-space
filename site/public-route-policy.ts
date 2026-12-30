@@ -29,7 +29,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   policy('/courses/dmama-haya', 'redirect', 'Existing proxy permanently redirects this former preview to the course catalog before page environment gates', {destination:'/courses',noindex:true}),
   policy('/admin/[[...segments]]', 'admin', 'Payload owns its separate HTML root'),
   ...['/courses/masa-banishima/payment-simulation/start','/payment-simulation/[intentId]/submit','/payment-simulation/[intentId]/state','/courses/chronic-dehydration/enroll/submit', '/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
-    '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
+    '/auth/masa-test', '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
     '/api/webhooks/brevo/[token]', '/api/webhooks/enroll', '/api/webhooks/grow/[token]', '/api/webhooks/grow-make/[secret]',
     '/courses/[slug]/consent/submit', '/courses/[slug]/interest/submit', '/courses/[slug]/waitlist/submit', '/courses/[slug]/screening/submit',
     '/courses/masa-banishima/consent/submit', '/courses/masa-banishima/screening/submit',
