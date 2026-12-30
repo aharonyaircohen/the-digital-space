@@ -64,3 +64,41 @@ test('Next optimizer rejects protected originals before cache access while other
   }
   for (const url of ['/courses/masa-banishima/hero.webp', '/images/example.png', '/api/media/file/example.jpg']) assert.equal(hasLocalMatch([{pathname}], url), true)
 })
+
+
+test('short journey keeps only its own copy and never reads practiceBody', async () => {
+  const result = await require('esbuild').build({stdin:{contents:`export {JourneyBody} from './app/(landing)/courses/masa-banishima/body'`,resolveDir:root.pathname,loader:'tsx'},bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic',plugins:[{name:'render',setup(b){
+    b.onLoad({filter:/experience\.tsx$/},()=>({contents:'export const LandingExperience=()=>null',loader:'js'}))
+    b.onLoad({filter:/\.module\.css$/},()=>({contents:'export default {}',loader:'js'}))
+  }}]})
+  const mod={exports:{}}
+  new Function('module','exports','require',result.outputFiles[0].text)(mod,mod.exports,require)
+  const {renderToStaticMarkup}=await import('react-dom/server')
+  const {createElement}=await import('react')
+  const {Window}=await import('happy-dom')
+  const copy=JSON.parse(readFileSync(new URL('content/journey-copy.json',root),'utf8'))
+  const render=(copy,shortLanding)=>renderToStaticMarkup(createElement(mod.exports.JourneyBody,{copy,shortLanding}))
+  const original=render(copy,true)
+  const window=new Window()
+  try {
+    window.document.body.innerHTML=original
+    const section=window.document.querySelector('#journey')
+    const paragraphs=[...section.querySelectorAll('.journey-copy > p')].map(p=>p.textContent)
+    assert.deepEqual(paragraphs,[copy.journeyMethodName+copy.journeyMethodDescription+copy.journeyChallengeName+copy.journeyChallengeDescription,copy.journeyPractice,copy.journeySafety,copy.journeyRepetition,copy.journeyResearchFootnote.replace(/\*\*/g,''),copy.researchLinkLabel+copy.researchLinkArrow])
+    assert.ok(!section.textContent.includes(copy.journeyMeetings))
+    assert.doesNotMatch(section.textContent,/יאיר מסביר על עבודת הנשימה ומנחה תרגול קבוצתי/)
+    for (const sentence of copy.practiceBody.match(/[^.!?]+[.!?]?/g)) assert.ok(!section.textContent.includes(sentence.trim()))
+    // Any CMS practice copy, with or without the old split delimiter, must be irrelevant.
+    for (const practiceBody of ['CMS practice sentinel', 'CMS opening. זו עבודת נשימה CMS remainder.', '']) {
+      assert.equal(render({...copy,practiceBody},true),original)
+    }
+    let practiceReads=0
+    const guarded={...copy,get practiceBody(){practiceReads++;return copy.practiceBody}}
+    assert.equal(render(guarded,true),original)
+    assert.equal(practiceReads,0)
+    assert.equal(render(copy),render(copy,false))
+    window.document.body.innerHTML=render(copy,false)
+    assert.equal(window.document.querySelector('#practice .practice-stage p').textContent,copy.practiceBody)
+    assert.ok(window.document.querySelector('#journey').textContent.includes(copy.journeyMeetings))
+  } finally {await window.happyDOM.close()}
+})

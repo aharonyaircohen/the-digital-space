@@ -69,7 +69,6 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <div className="journey-copy">
                 <p><strong>{copy.journeyMethodName}</strong>{copy.journeyMethodDescription}<strong>{copy.journeyChallengeName}</strong>{copy.journeyChallengeDescription}</p>
                 <p>{copy.journeyPractice}</p>
-                {shortLanding && <p>{copy.practiceBody.split(" זו עבודת נשימה")[0]}</p>}
                 <p>{copy.journeySafety}</p>
                 <p>{copy.journeyRepetition}</p>
                 <p className="journey-footnote"><EmphasisText text={copy.journeyResearchFootnote}/></p>
