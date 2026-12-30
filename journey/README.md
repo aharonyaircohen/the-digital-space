@@ -38,6 +38,9 @@ after commit. Duplicate callbacks do not create another enrollment or conversion
 preparation rejection rolls back the invitation claim, allowing corrected consent.
 Authenticated learner IDs supply independent attempt budgets; opening takes the
 offering lock before readiness, matching settlement and enrollment triggers.
+The reviewed price is reread under the course row lock. First receipts after
+invitation expiry/cancellation retain a payment review and conversion exception
+without enrollment or Make A approval; manual reconciliation remains necessary.
 
 ## Remaining work (do not activate as a complete journey)
 

@@ -42,6 +42,20 @@ try{
  assert.equal((await invoke({role:'learner'},input)).status,403)
  assert.equal((await invoke({id:admin.id,role:'admin'},input)).status,403)
  assert.equal((await invoke({id:admin.id,role:'admin'},{...input,csrf:csrfToken('conversion:8',process.env.PAYLOAD_SECRET!)},'https://attacker.invalid')).status,403)
+// Concurrent price edit after the initial snapshot must be seen under the row lock.
+ let priceEntered!:()=>void,priceRelease!:()=>void
+ const priceRead=new Promise<void>(r=>priceEntered=r),priceHold=new Promise<void>(r=>priceRelease=r)
+ const pausedPrice={query:db.query.bind(db),connect:async()=>{
+  const c=await db.connect();return {query:async(sql:string,args:unknown[])=>{
+   const result=await c.query(sql,args)
+   if(sql==="SELECT id,commerce_price_minor,commerce_currency FROM courses WHERE slug='masa-banishima'"){priceEntered();await priceHold}
+   return result
+  },release:()=>c.release()}
+ }} as unknown as Pool
+ const priceOpening=openMasaJourney(pausedPrice,admin.id,8,input).then(()=>({error:''}),error=>({error:error.message}))
+ await priceRead;await db.query('UPDATE courses SET commerce_price_minor=52000 WHERE id=8');priceRelease()
+ assert.equal((await priceOpening).error,'reviewed_grow_make_price_required')
+ await db.query('UPDATE courses SET commerce_price_minor=36000 WHERE id=8')
  const opened=await openMasaJourney(pool,admin.id,8,input)
  assert.equal(opened.invitations,1)
  assert.deepEqual(JSON.parse(JSON.stringify(await openMasaJourney(pool,admin.id,8,input))),JSON.parse(JSON.stringify(opened)))
@@ -68,7 +82,7 @@ try{
  assert.equal((await db.query('SELECT status FROM waitlist_invitations WHERE entry_id=$1',[entry.id])).rows[0].status,'active')
  assert.equal((await conversionConsent(pool,user,consent,{config,send})).url,'https://sandbox.grow.link/synthetic')
  assert.equal((await conversionConsent(pool,user,consent,{config,send})).url,'https://sandbox.grow.link/synthetic');assert.equal(bCalls,1)
-const firstRequest={...request}
+ const firstRequest={...request},batchRequests:{request:Record<string,string>;userId:number;entryId:number}[]=[]
  for(let n=0;n<6;n++){
   const email=`journey-batch-${n}@example.invalid`
   const {rows:[e]}=await db.query("INSERT INTO course_waitlist_entries(course_id,full_name,email_normalized,first_source,requested_at,status_changed_at,request_wording_version) VALUES(8,'Synthetic Batch',$1,'direct',now(),now(),'synthetic-journey') RETURNING id",[email])
@@ -77,11 +91,11 @@ const firstRequest={...request}
   const account=await identities.signIn({sub:'synthetic-batch-'+n,email,email_verified:true},null,'/courses/masa-banishima/consent')
   assert.ok('id'in account);if(!('id'in account))throw Error('batch account')
   const result=await conversionConsent(pool,{id:account.id,role:'learner',disabled:false,_strategy:'google-learner-session'},{...consent,fields:{...consent.fields,email},requestId:randomUUID()},{config,send})
-  assert.equal(result.url,'https://sandbox.grow.link/synthetic')
+  assert.equal(result.url,'https://sandbox.grow.link/synthetic');batchRequests.push({request:{...request},userId:account.id,entryId:e.id})
  }
  assert.equal(bCalls,7,'seven learners each receive their own B call')
  request=firstRequest
- const callback=(dbPool=pool)=>processGrowMakeCallback(dbPool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:'synthetic-journey-transaction',...binding}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
+ const callback=(dbPool=pool,transaction='synthetic-journey-transaction')=>processGrowMakeCallback(dbPool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:transaction,...binding}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
  await assert.rejects(()=>conversionConsent(pool,user,{...consent,fields:{...consent.fields,phone:'0501111111'}},{config,send}),/request_replay_conflict/)
  assert.equal(bCalls,7)
 // Pause callback after the offering lock, then queue an opening command on it.
@@ -116,6 +130,21 @@ const firstRequest={...request}
  assert.equal((await db.query('SELECT status FROM conversion_checkouts WHERE learner_id=$1',[signed.id])).rows[0].status,'settled')
  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1 AND course_id=8',[signed.id])).rows[0].n,1)
  assert.equal((await db.query("SELECT count(*)::int n FROM course_waitlist_status_events WHERE entry_id=$1 AND to_status='converted'",[entry.id])).rows[0].n,1)
+// First receipts after cancellation or invitation expiry are retained for review,
+ // with no enrollment, conversion, or acknowledgment of an unaccepted payment.
+ for(const [n,mode] of ['cancelled','expired'].entries()){
+  const b=batchRequests[n];request=b.request
+  if(mode==='cancelled')await db.query("UPDATE waitlist_invitations SET status='cancelled' WHERE entry_id=$1",[b.entryId])
+  else await db.query("UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' WHERE entry_id=$1",[b.entryId])
+  const tx='synthetic-review-'+mode
+  assert.equal((await callback(pool,tx)).result,'review')
+  assert.equal((await callback(pool,tx)).status,200)
+  assert.equal((await db.query("SELECT count(*)::int n FROM payments WHERE transaction_id=$1 AND outcome='needs_review' AND grow_make_review_reason='conversion_unavailable'",[tx])).rows[0].n,1)
+  assert.equal((await db.query('SELECT status FROM conversion_checkouts WHERE learner_id=$1',[b.userId])).rows[0].status,'exception')
+  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1',[b.userId])).rows[0].n,0)
+  assert.equal((await db.query('SELECT status FROM course_waitlist_entries WHERE id=$1',[b.entryId])).rows[0].status,'waiting')
+ }
+ assert.equal(aCalls,1)
  assert.deepEqual(await protectedHash(),before)
- console.log('PASS invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
+ console.log('PASS stale-price race; cancelled/expired first-receipt evidence with no enrollment; invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
 }finally{await db.end()}
