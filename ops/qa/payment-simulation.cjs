@@ -22,7 +22,7 @@ function settings(env){
   assert.equal(env.RENDER_SERVICE_ID,registration.SERVICE_ID)
   assert.equal(env.RENDER_EXTERNAL_HOSTNAME,new URL(ORIGIN).hostname)
   assert.equal(env.QA_GOOGLE_MOCK_ENABLED,'true');assert.equal(env.EMAIL_TRANSPORT,'capture')
-  assert.ok(path.isAbsolute(env.EMAIL_CAPTURE_DIR||''));assert.ok(!env.EMAIL_PROVIDER&&!env.BREVO_API_KEY)
+  assert.ok(path.isAbsolute(env.EMAIL_CAPTURE_DIR||''));assert.ok((env.EMAIL_PROVIDER===undefined||env.EMAIL_PROVIDER==='log')&&!env.BREVO_API_KEY)
   assert.ok(env.QA_VERIFIED_STAGING_DB_HOST&&env.QA_PRODUCTION_DB_HOST&&env.QA_VERIFIED_STAGING_DB_HOST!==env.QA_PRODUCTION_DB_HOST)
   assert.ok(!env.DATABASE_URL,'hosted runner takes no database credentials')
  }else{

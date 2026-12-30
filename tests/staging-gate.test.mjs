@@ -179,3 +179,24 @@ test('raw path ambiguity is rejected before normalized health/favicon exemption'
   for(const path of ['/./healthz','/x/../healthz','/%2e/healthz','/x/%2e%2e/healthz','/x/.%2E/healthz','/%2e/favicon.ico','/%5chealthz','/%2fhealthz']) assert.equal(ambiguousRawPath(path),true,path)
   for(const path of ['/healthz','/favicon.ico','/images/a.b.jpg'])assert.equal(ambiguousRawPath(path),false,path)
 })
+
+
+test('Grow/Make callback exemption is canonical POST only and keeps provider authentication', async () => {
+  const previous = {...process.env}; Object.assign(process.env,env)
+  const path = '/api/webhooks/grow-make/' + 'a'.repeat(64)
+  let calls = 0
+  const application = async () => {calls++; return new Response(null,{status:404})}
+  try {
+    const response = await withStagingGate(request(path,{method:'POST'}),application)
+    assert.equal(response.status,404); assert.equal(calls,1); checkHeaders(response)
+    for (const method of ['GET','HEAD','OPTIONS','PUT','PATCH','DELETE']) {
+      assert.equal((await withStagingGate(request(path,{method}),application)).status,401)
+    }
+    for (const other of [path+'/',path+'/extra',path.slice(0,-1),path+'a',path.replace('grow-make','grow'),path.replace('aaaa','AAAA'),path.replace('aaaa','%61aaa')]) {
+      assert.equal((await withStagingGate(request(other,{method:'POST'}),application,undefined,other)).status,401,other)
+    }
+    assert.equal((await withStagingGate(request(path,{method:'POST',headers:{host:'other.invalid'}}),application)).status,421)
+    assert.equal((await withStagingGate(request(path,{method:'POST'}),application,undefined,path+'/../'+ 'a'.repeat(64))).status,401)
+    assert.equal(calls,1)
+  } finally {for(const key of Object.keys(process.env))if(!(key in previous))delete process.env[key];Object.assign(process.env,previous)}
+})

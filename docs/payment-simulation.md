@@ -35,8 +35,10 @@ Keep the existing absolute private `EMAIL_CAPTURE_DIR`, `PAYLOAD_SECRET`,
 `WAITLIST_RATE_SECRET`, `WAITLIST_EXCLUDED_EMAILS`, database URLs, gate settings,
 `EMAIL_ALLOWED_TYPES`, `EMAIL_ENROLLMENT_CUTOFF`, `EMAIL_LINK_SECRET`,
 `EMAIL_TEST_SEND_ENABLED`, `WAITLIST_CONVERSION_TRANSPORT_ENABLED`, and all other
-#440 email policy settings unchanged. The Google QA seam already requires no
-Brevo provider/API key alongside capture. Do not change email policy or transport
+#440 email policy settings unchanged. The hosted QA runner requires
+`EMAIL_PROVIDER` unset or exactly `log` alongside capture, with `BREVO_API_KEY`
+absent. Empty strings, other provider values, casing variants and whitespace are
+refused by the hosted QA runner. Do not change email policy or transport
 flags to make a journey pass; missing prerequisites are a stop condition.
 `NEXT_PUBLIC_SERVER_URL`, if supplied, must equal `SERVER_URL` exactly.
 

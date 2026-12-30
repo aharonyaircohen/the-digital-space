@@ -1,3 +1,16 @@
+## Masa email readiness boundary (tasks#126)
+
+Waitlist intake remains separate from delivery under the #101 default-deny policy;
+it accepts registrations with the permitted confirmation type enabled and sends
+no email itself. Readiness does not open registration or payment. Conversion
+launch and each batch remain manual and require all existing approvals and
+transport checks, plus a valid approval for the offering's explicit Masa cohort.
+This slice does not authorize conversion transport or change intake feature gates.
+Simulator checkout evidence permanently excludes its learner/course pair from
+course delivery and conversion delivery even after simulation is switched off.
+No course, cohort or template is approved by migration. The readiness approval
+workflow and automatic course-email delivery remain a follow-up; see course-emails.md.
+
 # Course waitlist
 
 Writer: Codex Executing Engineer fallback after two provider-limit failures. Independent review is owned by the coordinator; this document is not a review verdict.

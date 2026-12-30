@@ -1,4 +1,5 @@
-import * as growMakePayments from './20261230_150000_grow_make_payments'
+import * as growMakePayments from './20261230_160000_grow_make_payments'
+import * as cohortEmailReadiness from './20261230_150000_cohort_email_readiness'
 import * as paymentSimulation from './20261230_140000_payment_simulation'
 import * as enrollmentConfirmationEmail from './20261230_120000_enrollment_confirmation_email'
 import * as masaNoHeadline from './20261229_210000_masa_waitlist_no_headline'
@@ -237,5 +238,6 @@ export const migrations = [
   {up:masaNoHeadline.up,down:masaNoHeadline.down,name:'20261229_210000_masa_waitlist_no_headline'},
   {up:enrollmentConfirmationEmail.up,down:enrollmentConfirmationEmail.down,name:'20261230_120000_enrollment_confirmation_email'},
   {up:paymentSimulation.up,down:paymentSimulation.down,name:'20261230_140000_payment_simulation'},
-  {up:growMakePayments.up,down:growMakePayments.down,name:'20261230_150000_grow_make_payments'},
+  {up:cohortEmailReadiness.up,down:cohortEmailReadiness.down,name:'20261230_150000_cohort_email_readiness'},
+  {up:growMakePayments.up,down:growMakePayments.down,name:'20261230_160000_grow_make_payments'},
 ];
