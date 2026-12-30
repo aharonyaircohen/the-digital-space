@@ -19,10 +19,10 @@ export async function openMasaJourney(pool:Pool,actor:number,courseId:number,inp
   const old=await replay(db,input.commandId,actor,course.id,input);if(old)return old
   // Same lock as conversion commands. Course/cohort changes share the readiness lock.
   await db.query('SELECT pg_advisory_xact_lock(734852,$1)',[course.id])
-  await db.query('SELECT pg_advisory_xact_lock(2026123015,$1)',[course.id])
   const {rows:[offering]}=await db.query('SELECT * FROM registration_offerings WHERE course_id=$1 FOR UPDATE',[course.id])
   if(Number(offering?.revision??0)!==input.expectedRevision)return fail('stale_revision')
   if(offering&&!['draft','closed'].includes(offering.state))return fail('close_before_editing')
+  await db.query('SELECT pg_advisory_xact_lock(2026123015,$1)',[course.id])
   if(course.commerce_price_minor!=36000||course.commerce_currency!=='ILS')return fail('reviewed_grow_make_price_required')
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.startsAt)<=Date.now()||Date.parse(input.endsAt)<=Date.parse(input.startsAt))return fail('invalid_dates',422)
   const {rows:[cohort]}=await db.query('SELECT id,delivery_type FROM course_cohorts WHERE id=$1 AND course_id=$2 FOR UPDATE',[input.cohortId,course.id])

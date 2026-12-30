@@ -21,7 +21,7 @@ export async function conversionConsent(pool:Pool,user:unknown,input:{slug:strin
  if(masaJourneyEnabled() && input.slug==='masa-banishima' && !input.fields.scholarshipCode){
   const learner=await transaction(pool,db=>verifiedLearner(db,user))
   if(learner.email!==input.fields.email)return fail('identity_mismatch',403)
-  const result=await createGrowMakeIntent(pool,{...input,ip:'conversion',learnerId:learner.id,idempotencyKey:digest(input.slug+':'+learner.id+':'+input.requestId),conversion:{user,requestId:input.requestId}},options)
+  const result=await createGrowMakeIntent(pool,{...input,ip:'conversion-learner:'+learner.id,learnerId:learner.id,idempotencyKey:digest(input.slug+':'+learner.id+':'+input.requestId),conversion:{user,requestId:input.requestId}},options)
   if(!result.ok)return fail(result.reason)
   return {url:result.url}
  }

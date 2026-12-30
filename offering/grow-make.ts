@@ -64,27 +64,32 @@ export async function createGrowMakeIntent(pool: Pool, input: {
   const notifyUrl=config.notifyOrigin+'/api/webhooks/grow-make/'+notifySecret
   const prepared=await inTransaction(pool,async db=>{
     if(input.conversion)await db.query("SELECT set_config('conversion.command','authorized',true); SELECT set_config('waitlist.command','authorized',true)")
+    if(input.conversion)await db.query('SAVEPOINT journey_preparation')
+    const reject=async(reason:string)=>{
+      if(input.conversion)await db.query('ROLLBACK TO SAVEPOINT journey_preparation')
+      return {ok:false as const,reason}
+    }
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['student-email:'+input.fields.email])
     const {rows:[learner]}=await db.query("SELECT id FROM users WHERE id=$1 AND role='learner' AND disabled=false AND lower(btrim(email))=$2 FOR UPDATE",[input.learnerId,input.fields.email])
-    if(!learner)return {ok:false as const,reason:'identity_required'}
+    if(!learner)return reject('identity_required')
     const conversion=input.conversion ? await claimCheckoutOnConnection(db,(await db.query('SELECT id FROM courses WHERE slug=$1',[input.slug])).rows[0].id,input.conversion.user,{requestId:input.conversion.requestId,payload:{fields:input.fields,revision:input.revision}},undefined,true) : null
-    if(conversion?.status==='settled')return {ok:false as const,reason:'already_enrolled'}
+    if(conversion?.status==='settled')return reject('already_enrolled')
     await db.query('SELECT pg_advisory_xact_lock(734843,hashtext($1))',[input.idempotencyKey])
     const {rows:[replay]}=await db.query<{id:string;learner_id:number;login_email:string;course_id:number;status:string;expires_at:Date;consent_revision:string;commercial_revision:string;current_revision:string;slug:string}>(`SELECT i.*,c.slug,c.commerce_revision current_revision FROM checkout_intents i JOIN courses c ON c.id=i.course_id
       WHERE i.grow_make_idempotency_key=$1 OR (i.provider='grow_make' AND i.learner_id=$2 AND c.slug=$3 AND i.status IN ('created','review') AND (i.expires_at>now() OR NOT EXISTS(SELECT 1 FROM grow_make_link_bindings b WHERE b.intent_id=i.id)))
       ORDER BY i.created_at DESC LIMIT 1`,[input.idempotencyKey,input.learnerId,input.slug])
     if(replay){
-      if(conversion && conversion.id!==replay.id)return {ok:false as const,reason:'identity_required'}
-      if(replay.learner_id!==input.learnerId||replay.login_email!==input.fields.email||replay.slug!==input.slug||replay.consent_revision!==input.revision||String(replay.commercial_revision)!==String(replay.current_revision))return {ok:false as const,reason:'identity_required'}
+      if(conversion && conversion.id!==replay.id)return reject('identity_required')
+      if(replay.learner_id!==input.learnerId||replay.login_email!==input.fields.email||replay.slug!==input.slug||replay.consent_revision!==input.revision||String(replay.commercial_revision)!==String(replay.current_revision))return reject('identity_required')
       const existing=await loadBinding(db,replay.id)
-      return existing && replay.status==='created' && +replay.expires_at>Date.now() ? {ok:true as const,reused:true as const,url:existing.payment_url,intentId:replay.id,reference:existing.reference} : {ok:false as const,reason:'manual_review'}
+      return existing && replay.status==='created' && +replay.expires_at>Date.now() ? {ok:true as const,reused:true as const,url:existing.payment_url,intentId:replay.id,reference:existing.reference} : await reject('manual_review')
     }
     const check=growMakeCreationRequest({intentId:'00000000-0000-4000-8000-000000000000',reference,environment:config.environment,
       firstName:input.fields.firstName,lastName:input.fields.lastName,email:input.fields.email,phone:input.fields.phone,notifyUrl,requireMobile:config.requireMobile})
-    if(!check.ok)return check
+    if(!check.ok)return reject(check.reason)
     const init:GrowMakeIntentInit={reference,notifySecretHash:growMakeHash(notifySecret),environment:config.environment,idempotencyKey:input.idempotencyKey,learnerId:input.learnerId}
     const result=await createCheckoutIntentOnConnection(db,input,conversion?.id,undefined,init)
-    if(!result.ok)return result
+    if(!result.ok)return reject(result.reason)
     return {ok:true as const,reused:false as const,intentId:result.intentId,request:{...check.value,intentId:result.intentId}}
   })
   if(!prepared.ok)return prepared

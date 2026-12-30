@@ -34,7 +34,10 @@ Account creation grants no enrollment. After consent, existing conversion checks
 claim a checkout, then Make B runs outside the committed transaction. The exact
 checkout UUID follows the verified callback into payment, enrollment, invitation,
 waitlist state and retained status event in a single transaction. Make A runs only
-after commit. Duplicate callbacks do not create another enrollment or conversion.
+after commit. Duplicate callbacks do not create another enrollment or conversion. Pre-network
+preparation rejection rolls back the invitation claim, allowing corrected consent.
+Authenticated learner IDs supply independent attempt budgets; opening takes the
+offering lock before readiness, matching settlement and enrollment triggers.
 
 ## Remaining work (do not activate as a complete journey)
 

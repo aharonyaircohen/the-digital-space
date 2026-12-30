@@ -63,14 +63,53 @@ try{
   return Response.json({status:1,err:'',...request,...binding,paymentUrl:'https://sandbox.grow.link/synthetic'})
  }
  const consent={slug:'masa-banishima',fields:{firstName:'Synthetic',lastName:'Journey',email,phone:'0500000000',scholarshipCode:null,marketingOptIn:false},revision,requestId:randomUUID(),headers:new Headers()}
+ await assert.rejects(()=>conversionConsent(pool,user,{...consent,fields:{...consent.fields,phone:''}},{config,send}),/mobile_required/)
+ assert.equal((await db.query('SELECT count(*)::int n FROM conversion_checkouts WHERE learner_id=$1',[signed.id])).rows[0].n,0,'invalid preparation rolls back checkout')
+ assert.equal((await db.query('SELECT status FROM waitlist_invitations WHERE entry_id=$1',[entry.id])).rows[0].status,'active')
  assert.equal((await conversionConsent(pool,user,consent,{config,send})).url,'https://sandbox.grow.link/synthetic')
  assert.equal((await conversionConsent(pool,user,consent,{config,send})).url,'https://sandbox.grow.link/synthetic');assert.equal(bCalls,1)
- const callback=()=>processGrowMakeCallback(pool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:'synthetic-journey-transaction',...binding}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
+const firstRequest={...request}
+ for(let n=0;n<6;n++){
+  const email=`journey-batch-${n}@example.invalid`
+  const {rows:[e]}=await db.query("INSERT INTO course_waitlist_entries(course_id,full_name,email_normalized,first_source,requested_at,status_changed_at,request_wording_version) VALUES(8,'Synthetic Batch',$1,'direct',now(),now(),'synthetic-journey') RETURNING id",[email])
+  await db.query("SELECT set_config('conversion.command','authorized',false)")
+  await db.query("INSERT INTO waitlist_invitations(entry_id,offering_id,opening_revision,expires_at,status) SELECT $1,id,opening_revision,expires_at,'active' FROM registration_offerings WHERE course_id=8",[e.id])
+  const account=await identities.signIn({sub:'synthetic-batch-'+n,email,email_verified:true},null,'/courses/masa-banishima/consent')
+  assert.ok('id'in account);if(!('id'in account))throw Error('batch account')
+  const result=await conversionConsent(pool,{id:account.id,role:'learner',disabled:false,_strategy:'google-learner-session'},{...consent,fields:{...consent.fields,email},requestId:randomUUID()},{config,send})
+  assert.equal(result.url,'https://sandbox.grow.link/synthetic')
+ }
+ assert.equal(bCalls,7,'seven learners each receive their own B call')
+ request=firstRequest
+ const callback=(dbPool=pool)=>processGrowMakeCallback(dbPool,{secret:request.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,customFields:{cField1:request.registrationId},transactionId:'synthetic-journey-transaction',...binding}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{aCalls++;return Response.json({status:'1',err:''})}})
  await assert.rejects(()=>conversionConsent(pool,user,{...consent,fields:{...consent.fields,phone:'0501111111'}},{config,send}),/request_replay_conflict/)
- assert.equal(bCalls,1)
+ assert.equal(bCalls,7)
+// Pause callback after the offering lock, then queue an opening command on it.
+ let entered!:()=>void,release!:()=>void
+ const locked=new Promise<void>(r=>entered=r),hold=new Promise<void>(r=>release=r)
+ const paused={query:db.query.bind(db),connect:async()=>{
+  const c=await db.connect()
+  return {query:async(sql:string,args:unknown[])=>{
+   const result=await c.query(sql,args)
+   if(sql==='SELECT * FROM registration_offerings WHERE id=$1 FOR UPDATE'){entered();await hold}
+   return result
+  },release:()=>c.release()}
+ }} as unknown as Pool
+ const pendingCallback=callback(paused);await locked
+ const pendingOpen=openMasaJourney(pool,admin.id,8,{...input,commandId:randomUUID(),expectedRevision:opened.revision}).then(()=>({error:''}),error=>({error:error.message}))
+ let waiting=false
+ for(let n=0;n<100;n++){
+  waiting=(await db.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT * FROM registration_offerings WHERE course_id=%'")).rowCount!>0
+  if(waiting)break
+  await new Promise(r=>setTimeout(r,20))
+ }
+ assert.equal(waiting,true,'opening is actually queued behind callback offering lock')
  // A paid outstanding link still settles when only the new creation switch is off.
  delete process.env.MASA_JOURNEY_ENABLED
- assert.equal((await callback()).status,200)
+ const released=Date.now();release()
+ assert.equal((await pendingCallback).status,200)
+ assert.equal((await pendingOpen).error,'close_before_editing')
+ assert.ok(Date.now()-released<1500,'no readiness/offering lock cycle or 3s lock timeout')
  assert.equal((await callback()).status,200)
  assert.equal(aCalls,1)
  assert.equal((await db.query('SELECT status FROM course_waitlist_entries WHERE id=$1',[entry.id])).rows[0].status,'converted')
@@ -78,5 +117,5 @@ try{
  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1 AND course_id=8',[signed.id])).rows[0].n,1)
  assert.equal((await db.query("SELECT count(*)::int n FROM course_waitlist_status_events WHERE entry_id=$1 AND to_status='converted'",[entry.id])).rows[0].n,1)
  assert.deepEqual(await protectedHash(),before)
- console.log('PASS existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
+ console.log('PASS invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
 }finally{await db.end()}
