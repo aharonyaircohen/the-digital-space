@@ -7,7 +7,7 @@ export const meetingTime = 'כל ערב בשעה 21:00, אונליין בגוג�
 export function Testimonials() {
   return <section className="guide" id="testimonials" aria-labelledby="testimonials-title">
     <div className="frame">
-      <h2 id="testimonials-title">מה כתבו משתתפות בקבוצות קודמות שלי.</h2>
+      <h2 id="testimonials-title">מה כתבו משתתפות בסבבים הקודמים של התהליך</h2>
       <div className={styles.grid}>{quotes.map(quote => <figure className={styles.quote} key={quote.name}>
         <blockquote>{quote.text}</blockquote>
         <figcaption>{quote.image && <img src={'/courses/masa-banishima/testimonials/' + quote.image} width="72" height="72" loading="lazy" alt=""/>}<span>{quote.name}</span></figcaption>

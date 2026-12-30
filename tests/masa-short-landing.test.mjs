@@ -33,6 +33,7 @@ test('all rendered testimonial names, quotes and line breaks equal the byte-exac
   window.document.body.innerHTML=renderToStaticMarkup(createElement(mod.exports.Testimonials))
   const actual=[...window.document.querySelectorAll('figure')].map(el=>({name:el.querySelector('figcaption span').textContent,text:el.querySelector('blockquote').textContent}))
   assert.deepEqual(actual,sourceQuotes())
+  assert.equal(window.document.querySelector('#testimonials-title').textContent, 'מה כתבו משתתפות בסבבים הקודמים של התהליך')
   assert.equal(window.document.querySelectorAll('img').length,3)
   assert.equal(actual.length,6)
   await window.happyDOM.close()

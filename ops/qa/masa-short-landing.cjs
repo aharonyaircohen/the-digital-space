@@ -30,7 +30,7 @@ const quotes = source.split('\n## ').slice(1).map(part => {
       await page.evaluate(() => document.fonts.ready)
       const actual = await page.locator('#testimonials figure').evaluateAll(elements => elements.map(el => ({name: el.querySelector('figcaption span').textContent, text: el.querySelector('blockquote').textContent})))
       assert.deepEqual(actual, quotes)
-      assert.equal(await page.locator('#testimonials h2').textContent(), 'מה כתבו משתתפות בקבוצות קודמות שלי.')
+      assert.equal(await page.locator('#testimonials h2').textContent(), 'מה כתבו משתתפות בסבבים הקודמים של התהליך')
       assert.deepEqual(await page.locator('#learner-main > section').evaluateAll(elements => elements.map(el => el.id || el.className)), ['hero', 'journey', 'guide', 'previous-results', 'testimonials', 'faq', 'details'])
       assert.equal(await page.getByText(time, {exact: true}).count(), 2)
       assert.equal(await page.locator('#faq details').count(), 5)
