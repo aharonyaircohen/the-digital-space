@@ -66,7 +66,7 @@
   "app/(learner)/home/page.tsx": "2c6e6a835380256524f54f7966548deb2751c9dd10cf87cd5d708a84279354bc",
   "app/(learner)/layout.tsx": "09e91c1280f267dd9ee0386f84f91c18d90df819f10c08c96be831fae0689041",
   "app/(learner)/learn/[courseId]/[lessonId]/page.tsx": "9e42f2ef5918867fd47feef5af769e9f9233cd6f61787dff2750d5a39b3f856c",
-  "app/(learner)/learn/[courseId]/page.tsx": "51f74a26f6268c9f77ffe3cf8bfe4004fbbb266e1643474f8073bd144a9d522a",
+  "app/(learner)/learn/[courseId]/page.tsx": "c585e086ad7560a9648c16bdd2f1bd24ae4edbc01fd234166544b71fd63309d4",
   "app/(learner)/learn/[courseId]/survey/page.tsx": "49606e42e90a6c9e7128aaa2923bf31e5455849dfbf46bfc27e48149b503a5f0",
   "app/(learner)/learn/[courseId]/survey/preview-query.ts": "46f7df5b88d2d0888c72d0aace778236d00a49d4008cb5cd84d1bc4dd946a77b",
   "app/(learner)/learn/error.tsx": "dba6a3c1eaa720f5354174996ef887df6247a7e0e1765006851f8267c16c31d7",
