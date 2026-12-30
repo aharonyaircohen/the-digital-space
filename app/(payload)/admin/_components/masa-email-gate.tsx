@@ -1,4 +1,5 @@
 'use client'
+import {MasaJourneyPanel} from './masa-journey'
 import {useState} from 'react'
 
 /** Deliberately small operator panel. Template copy approval stays in Course emails. */
@@ -34,5 +35,6 @@ export function MasaEmailGate() {
   <p>Required: key, subject, body, trigger (enrollment or scheduled), offsetHours from cohort start, windowHours. Optional: requiresLesson (ID). No copy is generated.</p>
   <button disabled={busy||!cohort||!source} onClick={()=>run('draft')}>Create unapproved draft</button>
   <output style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</output>
+ <MasaJourneyPanel/>
  </section>
 }

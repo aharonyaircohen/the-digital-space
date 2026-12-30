@@ -1,8 +1,13 @@
 /** Disposable newest-Staging restore; unix socket + no network, mocked Make only. */
+import {syntheticMasaLogin} from '../journey/synthetic-login.ts'
+import {journeyEndpoints} from '../journey/endpoints.ts'
+import {captureJourneyEmails,journeyCaptures} from '../journey/capture.ts'
+import {masaOperate} from '../emails/readiness/operations.ts'
+import {masaPaymentStatus} from '../journey/status.ts'
 import assert from 'node:assert/strict'
 import {networkInterfaces} from 'node:os'
 import {randomUUID} from 'node:crypto'
-import {readFile} from 'node:fs/promises'
+import {readFile,mkdtemp} from 'node:fs/promises'
 import pg from 'pg'
 import {openMasaJourney} from '../journey/open.ts'
 import {invitedMasaIdentity} from '../journey/invitation.ts'
@@ -15,7 +20,7 @@ import {csrfToken} from '../offering/request.ts'
 import type {Pool} from '../database/transaction.ts'
 assert.ok(Object.values(networkInterfaces()).flat().every(a=>!a||a.internal))
 assert.equal(process.env.EMAIL_SENDING_ENABLED,'false')
-assert.equal(process.env.T135_SOCKET,'/srv/codex/projects/kod-t135-build-work/tmp/pgsocket')
+assert.equal(process.env.T135_SOCKET,'/srv/codex/projects/kod-t135-build3-work/tmp/pgsocket')
 const db=new pg.Pool({host:process.env.T135_SOCKET,database:'task135',user:'postgres'}),pool=db as unknown as Pool
 const config={paymentHost:'sandbox.grow.link',environment:'sandbox' as const,bUrl:'https://hook.eu1.make.com/synthetic-b',aUrl:'https://hook.eu1.make.com/synthetic-a',headerSecret:'local-only-test-header-00000000000000',notifyOrigin:'https://example.invalid',creationEnabled:true,requireMobile:true}
 const fixture=JSON.parse(await readFile(new URL('../docs/specs/fixtures/sandbox-callback-proof130a.json',import.meta.url),'utf8'))
@@ -25,11 +30,11 @@ try{
  const {rows:[admin]}=await db.query("SELECT id FROM users WHERE role='admin' AND NOT disabled ORDER BY id LIMIT 1")
  await db.query("SELECT set_config('waitlist.command','authorized',false)")
  const {rows:[cohort]}=await db.query("INSERT INTO course_cohorts(course_id,key,label) VALUES(8,'synthetic-journey','TEST journey') RETURNING id")
- const email='journey-invited@example.invalid',revision='synthetic-journey-approved-reuse'
+ const email='journey-invited@example.com',revision='synthetic-journey-approved-reuse'
  const {rows:[entry]}=await db.query("INSERT INTO course_waitlist_entries(course_id,full_name,email_normalized,first_source,requested_at,status_changed_at,request_wording_version) VALUES(8,'Synthetic Journey',$1,'direct',now(),now(),'synthetic-journey') RETURNING id",[email])
  await db.query("INSERT INTO offering_policies(key,kind,snapshot,approved_by,approval_reference,published_at) VALUES($1,'consent',$2,'synthetic','local proof approved source reuse',now())",[revision,JSON.stringify(simulationConsent)])
  await db.query("UPDATE courses SET commerce_price_minor=36000,commerce_registration_mode='open',landing_enabled=true,landing_published=true,landing_consent_revision=$1,commerce_verification_policy='intentRequired' WHERE id=8",[revision])
- const input={commandId:randomUUID(),expectedRevision:0,cohortId:cohort.id,startsAt:'2027-02-01T08:00:00Z',endsAt:'2027-02-02T08:00:00Z'}
+ const input={commandId:randomUUID(),expectedRevision:0,cohortId:cohort.id,startsAt:'2027-02-01T08:00:00Z',endsAt:'2027-02-02T08:00:00Z',publishReviewedCourse:true}
  delete process.env.MASA_JOURNEY_ENABLED
  await assert.rejects(()=>openMasaJourney(pool,admin.id,8,input),/journey_disabled/)
  process.env.MASA_JOURNEY_ENABLED='true'
@@ -58,14 +63,42 @@ try{
  await db.query('UPDATE courses SET commerce_price_minor=36000 WHERE id=8')
  const opened=await openMasaJourney(pool,admin.id,8,input)
  assert.equal(opened.invitations,1)
+ assert.equal((await db.query('SELECT state FROM courses WHERE id=8')).rows[0].state,'published')
+ process.env.APP_ENV='staging';process.env.EMAIL_CAPTURE_DIR=await mkdtemp('/srv/codex/projects/kod-t135-build3-work/tmp/capture-')
+ assert.equal((await captureJourneyEmails(pool,8,'opening')).blocked,'readiness')
+ await masaOperate(pool,cohort.id,admin.id,{action:'approve'})
+ const {rows:[ordering]}=await db.query('SELECT e.requested_at<r.approved_at AS before FROM course_waitlist_entries e CROSS JOIN cohort_email_readiness r WHERE e.id=$1 AND r.cohort_id=$2 AND r.invalidated_at IS NULL',[entry.id,cohort.id])
+ assert.equal(ordering.before,true)
+ assert.equal((await captureJourneyEmails(pool,8,'opening')).captured,1)
+ assert.equal((await captureJourneyEmails(pool,8,'opening')).captured,0)
+ assert.equal((await journeyCaptures()).length,1)
+ assert.match((await journeyCaptures())[0].text,/1 February 2027/)
+ await masaOperate(pool,cohort.id,admin.id,{action:'revoke'})
+ assert.equal((await captureJourneyEmails(pool,8,'opening')).blocked,'readiness')
+ await masaOperate(pool,cohort.id,admin.id,{action:'approve'})
+
  assert.deepEqual(JSON.parse(JSON.stringify(await openMasaJourney(pool,admin.id,8,input))),JSON.parse(JSON.stringify(opened)))
  assert.equal((await db.query('SELECT schedule_starts_at FROM courses WHERE id=8')).rows[0].schedule_starts_at.toISOString(),input.startsAt.replace('Z','.000Z'))
  assert.equal(await invitedMasaIdentity(db,{email,email_verified:true},'/courses/masa-banishima/consent'),true)
  assert.equal(await invitedMasaIdentity(db,{email:'stranger@example.invalid',email_verified:true},'/courses/masa-banishima/consent'),false)
  const identities=store({db:{pool}} as never)
  assert.deepEqual(await identities.signIn({sub:'synthetic-stranger',email:'stranger@example.invalid',email_verified:true},null,'/courses/masa-banishima/consent'),{reason:'unknown_email'})
- const signed=await identities.signIn({sub:'synthetic-journey',email,email_verified:true},null,'/courses/masa-banishima/consent')
- assert.ok('id' in signed);if(!('id'in signed))throw Error('sign in failed')
+ const signup=journeyEndpoints.find(e=>e.method==='post')!
+ const signupRequest=(user:unknown,body:unknown)=>{
+  const request=new Request('https://example.invalid/admin/api/masa-journey',{method:'POST',headers:{origin:'https://example.invalid','sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)})
+  return signup.handler({user,headers:request.headers,body:request.body,payload:{db:{pool},find:async()=>({docs:[]})}} as never)
+ }
+ assert.equal((await signupRequest({role:'learner'},{action:'account',email})).status,403)
+ assert.equal((await signupRequest({id:admin.id,role:'admin'},{action:'account',email:'not-invited@example.com'})).status,403)
+ const minted=await signupRequest({id:admin.id,role:'admin'},{action:'account',email})
+ assert.equal(minted.status,200)
+ const loginUrl=new URL((await minted.json()).login,'https://example.invalid')
+ const login=await syntheticMasaLogin({db:{pool}} as never,new Request(loginUrl))
+ assert.equal(login.status,303);assert.match(login.headers.get('set-cookie')!,/HttpOnly; Secure; SameSite=Lax/)
+ assert.equal((await syntheticMasaLogin({db:{pool}} as never,new Request(loginUrl))).status,403,'single-use signup')
+ const signed=(await db.query('SELECT id,test_user FROM users WHERE email=$1',[email])).rows[0]
+ assert.equal(signed.test_user,true)
+
  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1',[signed.id])).rows[0].n,0)
  const user={id:signed.id,role:'learner',disabled:false,_strategy:'google-learner-session'}
  let bCalls=0,aCalls=0,request:Record<string,string>={}
@@ -166,5 +199,17 @@ for(let n=2;n<6;n++){
  }
  assert.equal(aCalls,1,'no Make A for revoked-authority amount/status reviews or duplicate reviews')
  assert.deepEqual(await protectedHash(),before)
+ process.env.MASA_JOURNEY_ENABLED='true'
+ assert.equal((await captureJourneyEmails(pool,8,'confirmation')).captured,1)
+ assert.equal((await captureJourneyEmails(pool,8,'confirmation')).captured,0)
+ assert.equal(Number((await db.query("SELECT evaluated_price_minor FROM payments WHERE transaction_id='synthetic-journey-transaction'")).rows[0].evaluated_price_minor),36000)
+ const captures=await journeyCaptures()
+ assert.equal(captures.filter(e=>e.kind==='opening').length,1)
+ assert.equal(captures.filter(e=>e.kind==='confirmation').length,1)
+ const {rows:[paidUser]}=await db.query('SELECT id FROM users WHERE email=$1',[email])
+ assert.equal((await masaPaymentStatus(pool,{id:paidUser.id,role:'learner'})).paid,true)
+ assert.equal((await masaPaymentStatus(pool,null)).paid,false)
+ assert.equal((await masaPaymentStatus(pool,{id:admin.id,role:'learner'})).paid,false)
+ console.log('PASS preregistration BEFORE readiness receives date capture; duplicate/revoke gate; confirmation capture; stored paid state; reviewed publication')
  console.log('PASS terminal settlement preserved and all revoked-authority review/duplicate acknowledgments denied; stale-price race; cancelled/expired first-receipt evidence with no enrollment; invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
 }finally{await db.end()}

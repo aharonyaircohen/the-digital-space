@@ -1,3 +1,4 @@
+import {captureJourneyEmails} from '../journey/capture.ts'
 import {WaitlistError} from '../waitlist/policy.ts'
 import {journal} from '../conversion/store.ts'
 import {masaJourneyEnabled} from '../journey/policy.ts'
@@ -16,7 +17,7 @@ import {createCheckoutIntentOnConnection, type GrowMakeIntentInit} from './store
 import type {ConsentFields} from '../landing/consent-parse.ts'
 
 export const GROW_MAKE_HEADER = 'x-grow-make-secret'
-const MAKE_TIMEOUT_MS = 8000
+export const MAKE_TIMEOUT_MS = 20000
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 export type MakeCallOptions = {
@@ -98,7 +99,7 @@ export async function createGrowMakeIntent(pool: Pool, input: {
   if(prepared.reused)return prepared
   // The committed unique intent is the creation claim. Concurrent refresh sees it and cannot call B.
   // No transaction or course lock spans this network request; uncertain outcomes are never retried.
-  const response=await callMakeScenario(config.bUrl,config.headerSecret,{...prepared.request},options.send??fetch)
+  const response=await callMakeScenario(config.bUrl,config.headerSecret,{...prepared.request,...(masaJourneyEnabled()&&input.slug==='masa-banishima'?{successUrl:config.notifyOrigin+'/courses/masa-banishima/welcome'}:{})},options.send??fetch)
   const parsed=response.ok?parseGrowMakeCreationResponse(response.body,prepared.request,config.paymentHost):{ok:false as const,reason:response.reason}
   return inTransaction(pool,async db=>{
     const {rows:[intent]}=await db.query('SELECT status FROM checkout_intents WHERE id=$1 FOR UPDATE',[prepared.intentId])
@@ -179,13 +180,13 @@ async function commitDecision(db: Connection, input: DecisionDb & {courseId:numb
   }
   const {rows:[payment]} = await db.query<{id:number}>(`INSERT INTO payments(provider,environment,inbox_id,transaction_id,asmachta,status_code,
    payments_num,all_payments_num,payment_type,transaction_type_id,sum,login_email,course_id,user_id,page_id,outcome,review_reason,
-   grow_make_review_reason,approve_status,approval_outcome,approval_attempts,decision_digest,grow_make_reference,paid_at,checkout_intent_id,approval_eligible)
-   VALUES('grow_make',$2,$1,$3,$4,$5,$19,$20,$21,$22,$6,$7,$8,$9,$10,$11,$12,$13,'not_configured','pending',0,$14,$15,$16,$17,$18)
+   grow_make_review_reason,approve_status,approval_outcome,approval_attempts,decision_digest,grow_make_reference,paid_at,checkout_intent_id,approval_eligible,evaluated_price_minor)
+   VALUES('grow_make',$2,$1,$3,$4,$5,$19,$20,$21,$22,$6,$7,$8,$9,$10,$11,$12,$13,'not_configured','pending',0,$14,$15,$16,$17,$18,$23)
    ON CONFLICT (provider,environment,transaction_id) DO NOTHING RETURNING id`,
   [inbox.id,intent.environment,callback.transactionId,callback.asmachta,callback.statusCode,
    callback.amountMinor === null ? null : (callback.amountMinor / 100).toFixed(2),
    decision.kind === 'accept' ? intent.login_email : null, courseId, userId, pageId, outcome, reviewEnum(reason), reason,
-   decision.digest,intent.reference,decision.kind === 'accept' && outcome !== 'failed' ? receivedAt : null,intent.id,decision.approvalEligible && reason!=='admin_email' && reason!=='invalid_learner',/^\d{1,6}$/.test(callback.paymentsNum)?Number(callback.paymentsNum):null,/^\d{1,6}$/.test(callback.allPaymentsNum)?Number(callback.allPaymentsNum):null,callback.paymentType,callback.transactionTypeId])
+   decision.digest,intent.reference,decision.kind === 'accept' && outcome !== 'failed' ? receivedAt : null,intent.id,decision.approvalEligible && reason!=='admin_email' && reason!=='invalid_learner',/^\d{1,6}$/.test(callback.paymentsNum)?Number(callback.paymentsNum):null,/^\d{1,6}$/.test(callback.allPaymentsNum)?Number(callback.allPaymentsNum):null,callback.paymentType,callback.transactionTypeId,intent.price_minor])
   if (!payment) return {outcome:'duplicate', paymentId:null, approvalOutcome:null}
   await db.query("UPDATE checkout_intents SET status=$2,payment_id=$3 WHERE id=$1 AND status='created' AND payment_id IS NULL",
     [intent.id,outcome === 'enrolled' || outcome === 'already_enrolled' ? 'paid' : 'review',payment.id])
@@ -265,6 +266,10 @@ export async function processGrowMakeCallback(pool: Pool, input: {
     return {status:503, result:'approval_unfinished', decision, approval:false}
   }
   await recordApproval(pool,environment,callback,'approved')
+  if(record.paymentId){
+    const {rows:[p]}=await pool.query('SELECT course_id FROM payments WHERE id=$1',[record.paymentId])
+    if(p)await captureJourneyEmails(pool,p.course_id,'confirmation',record.paymentId).catch(()=>{})
+  }
   return {status:200, result:decision.kind === 'accept' ? 'processed' : 'review_acknowledged', decision, approval:true}
 }
 async function recordApproval(pool: Pool, environment: string | null, callback: GrowMakeCallbackFields, outcome: 'approved' | 'failed') {

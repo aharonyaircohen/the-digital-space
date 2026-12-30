@@ -7,7 +7,7 @@ import {readGrowMakeConfig} from '../offering/grow-make-config.ts'
 
 /** Manual Admin command. No email, provider call or automatic conversion launch.
  * Existing reviewed price, policies and cohort are prerequisites, never inferred. */
-export async function openMasaJourney(pool:Pool,actor:number,courseId:number,input:{commandId:string;expectedRevision:number;cohortId:number;startsAt:string;endsAt:string}) {
+export async function openMasaJourney(pool:Pool,actor:number,courseId:number,input:{commandId:string;expectedRevision:number;cohortId:number;startsAt:string;endsAt:string;publishReviewedCourse?:boolean}) {
  if(!masaJourneyEnabled())return fail('journey_disabled',503)
  const config=readGrowMakeConfig()
  if(!config?.creationEnabled)return fail('grow_make_not_ready')
@@ -32,6 +32,7 @@ export async function openMasaJourney(pool:Pool,actor:number,courseId:number,inp
   await db.query('UPDATE courses SET schedule_starts_at=$2,schedule_ends_at=$3,schedule_dates_announced=true,updated_at=now() WHERE id=$1',[course.id,input.startsAt,input.endsAt])
   await db.query('UPDATE course_cohorts SET starts_at=$2,updated_at=now() WHERE id=$1',[cohort.id,input.startsAt])
   await courseReadiness(db,course.id,undefined,true)
+  if(input.publishReviewedCourse)await db.query("UPDATE courses SET state='published',updated_at=now() WHERE id=$1",[course.id])
   const {rows:[o]}=await db.query(`INSERT INTO registration_offerings(course_id,cohort_id,delivery_type,state,priority,starts_at,expires_at)
    VALUES($1,$2,$3,'priority_open',true,date_trunc('milliseconds',now()),date_trunc('milliseconds',now())+interval '48 hours')
    ON CONFLICT(course_id) DO UPDATE SET cohort_id=$2,delivery_type=$3,state='priority_open',priority=true,capacity=NULL,

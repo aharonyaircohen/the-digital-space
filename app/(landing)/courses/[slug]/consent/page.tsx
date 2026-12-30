@@ -37,13 +37,13 @@ export default async function GenericConsent({params}:{params:Promise<{slug:stri
  {(!ready||!offering.checkoutReady)&&<p>ההרשמה לתשלום אינה זמינה כרגע. אפשר לנסות שוב מאוחר יותר.</p>}
  {ready&&<form id="consent-form" className="consent-form" method="post" action={`/courses/${encodeURIComponent(slug)}/consent/submit`}>
  <input type="hidden" name="csrf" value={csrfToken(slug,secret)}/><input type="hidden" name="consentRevision" value={course.landing.consentRevision!}/>
- <label><input type="checkbox" name="safety" value="on" required/>{String(consent.wording)}</label>
- <label><input type="checkbox" name="marketing" value="on"/>{String(consent.marketingWording)}</label>
- <label>שם פרטי<input name="firstName" autoComplete="given-name" required maxLength={80}/></label>
- <label>שם משפחה<input name="lastName" autoComplete="family-name" required maxLength={80}/></label>
+ <label className="consent-safety"><input type="checkbox" name="safety" value="on" required/>{String(consent.wording)}</label>
+ <label className="consent-marketing"><input type="checkbox" name="marketing" value="on"/>{String(consent.marketingWording)}</label>
+ <label>שם פרטי<input type="text" name="firstName" autoComplete="given-name" required maxLength={80}/></label>
+ <label>שם משפחה<input type="text" name="lastName" autoComplete="family-name" required maxLength={80}/></label>
  <label>אימייל<input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160}/></label>
  <label>טלפון {!mobileRequired&&<span className="consent-optional">(רשות)</span>}<input required={mobileRequired} type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30}/></label>
- <label>{scholarshipFieldLabel}<input name="scholarshipCode" dir="ltr" maxLength={40} required={!offering.checkoutReady}/></label>
+ <label>{scholarshipFieldLabel}<input type="text" name="scholarshipCode" dir="ltr" maxLength={40} required={!offering.checkoutReady}/></label>
  <button className="button primary" type="submit">{offering.checkoutReady?'המשך לתשלום':scholarshipFieldLabel}</button>{offering.checkoutReady&&<span className="cta-price">{offering.priceLabel}</span>}
  </form>}
  <a href={`/courses/${encodeURIComponent(slug)}`}>חזרה לדף הקורס</a>

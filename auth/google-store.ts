@@ -1,3 +1,4 @@
+import {journeyCaptureDirectory} from '../journey/capture.ts'
 import {invitedMasaIdentity} from '../journey/invitation.ts'
 import type { AuthStrategy, Payload } from 'payload'
 import {qaGoogleSeam,simulationQaIdentity} from './google-qa.ts'
@@ -124,7 +125,7 @@ export const googleLearnerStrategy: AuthStrategy = {
   name: 'google-learner-session',
   async authenticate({headers, payload}) {
     const session = requestCookie({headers}, googleSessionCookie)
-    if (!session || !googleConfig()) return {user: null}
+    if (!session || (!googleConfig() && !journeyCaptureDirectory())) return {user: null}
     const id = await store(payload).userID(session)
     if (!id) return {user: null}
     const {docs} = await payload.find({collection: 'users', where: {and: [

@@ -20,6 +20,7 @@ function screeningRedirect() {
   return new Response(null, {status: 303, headers: {Location: screeningPath, 'Cache-Control': 'no-store'}})
 }
 
+export const maxDuration = 60
 export async function POST(request: Request) {
   if(growMakeFeatureEnabled()||await legacyOffering())return genericConsentPost(request,{params:Promise.resolve({slug:'masa-banishima'})})
   // Close the gate before reading the body, touching the database, redeeming a

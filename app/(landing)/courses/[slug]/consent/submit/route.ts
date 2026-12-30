@@ -13,6 +13,7 @@ import {digest} from '../../../../../../offering/store'
 import {createGrowMakeIntent} from '../../../../../../offering/grow-make'
 import {readGrowMakeConfig} from '../../../../../../offering/grow-make-config'
 import {clientIpFromHeaders} from '../../../../../../landing/coupon-rate'
+export const maxDuration = 60
 export async function POST(request:Request,{params}:{params:Promise<{slug:string}>}) {
  const {slug}=await params,secret=process.env.PAYLOAD_SECRET||'',origin=process.env.SERVER_URL||process.env.NEXT_PUBLIC_SERVER_URL||''
  const back=()=>new Response(null,{status:303,headers:{Location:`/courses/${encodeURIComponent(slug)}/consent`,'Cache-Control':'no-store'}})

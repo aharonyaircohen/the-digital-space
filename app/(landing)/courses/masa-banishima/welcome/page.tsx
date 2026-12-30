@@ -1,3 +1,9 @@
+import {headers} from 'next/headers'
+import {getPayload} from 'payload'
+import config from '@payload-config'
+import {masaJourneyEnabled} from '../../../../../journey/policy'
+import {masaPaymentStatus} from '../../../../../journey/status'
+import {appEnvironment} from '../../../../../staging/environment'
 import {metadataForContent} from '../../../../../site/seo'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
@@ -10,7 +16,16 @@ export const metadata: Metadata = metadataForContent({
   robots: {index: false, follow: false},
 })
 
-export default function WelcomePage() {
+export const dynamic='force-dynamic'
+export default async function WelcomePage() {
+  if(masaJourneyEnabled()) {
+    const payload=await getPayload({config}),{user}=await payload.auth({headers:await headers()})
+    const status=await masaPaymentStatus(payload.db.pool,user)
+    return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
+      <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame">
+      {status.paid?<><h1>ההרשמה הושלמה</h1><a className="button primary" href={'/learn/'+status.courseId}>לקורסים שלי</a></>:<><h1>{appEnvironment()==='staging'?'TEST — Payment pending verification':'—'}</h1><a className="button" href="/login?next=%2Fcourses%2Fmasa-banishima%2Fwelcome">לעמוד הכניסה</a></>}
+      </section></main></>
+  }
   const google = googleConfig()
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
