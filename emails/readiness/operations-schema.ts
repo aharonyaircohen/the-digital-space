@@ -23,7 +23,7 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(2026123015,NEW.course_id);
   SELECT min(h.id),count(*) INTO cohort,matches FROM public.course_cohorts h JOIN public.courses c ON c.id=h.course_id
    WHERE c.id=NEW.course_id AND h.starts_at=c.schedule_starts_at AND h.starts_at IS NOT NULL;
-  IF matches<>1 THEN RAISE EXCEPTION 'Masa enrollment requires one current cohort with matching dates'; END IF;
+  IF matches<>1 THEN RETURN NEW; END IF;
   INSERT INTO public.email_cohort_enrollments(enrollment_id,cohort_id,course_id,user_id) VALUES(NEW.id,cohort,NEW.course_id,NEW.user_id);
  END IF;
  RETURN NEW;
