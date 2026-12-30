@@ -29,9 +29,8 @@ paymentsPaymentNum:1}`. One approved stage-A product, price 360 ILS, quantity 1,
 never browser input. Preserve `notifyUrl` exactly. No email/SMS sending or automatic retry.
 
 B response is a JSON object with `status=1`, `err=""`, exact echoes of
-`contractVersion/environment/intentId/registrationId`, `paymentUrl`, `processId`,
-`processToken`, `paymentLinkProcessId`, `paymentLinkProcessToken`. All four process
-fields must be independently evidenced; do not copy one pair into the other.
+`contractVersion/environment/intentId/registrationId`, `paymentUrl`,
+`paymentLinkProcessId`, `paymentLinkProcessToken`. Map Grow `url` to `paymentUrl`.
 `paymentUrl` must be HTTPS, without credentials/port/fragment, on the **exact**
 `GROW_MAKE_PAYMENT_HOST`. Sandbox allows `sandbox.meshulam.co.il` or `sandbox.grow.link`;
 production allows `pay.grow.link`, `secure.meshulam.co.il` or `meshulam.co.il`.
@@ -41,18 +40,16 @@ response yield no usable link. The committed intent is retained for review; a re
 cannot retry B. A valid refresh reuses the already bound link while the intent is active.
 No database transaction or course lock spans B.
 
-**Unproven provider mapping is a release gate:** supplied CreatePaymentLink output schema
-only documents `paymentLinkProcessId/paymentLinkProcessToken/url`. It does not document
-creation-time `processId/processToken`. The captured callback has distinct process IDs;
-its zeroed tokens prove neither equality nor a mapping. The adapter deliberately fails
-closed until sandbox proves both pairs are available without inventing fields or adding
-an unauthorized information lookup. These definitions are not claimed deployable as-is.
+Create Payment Link returns only `paymentLinkProcessId/paymentLinkProcessToken/url`.
+Bind only that payment-link pair; `processId/processToken` are different callback-only
+values and are not required. Confirm the link pair matches in the sandbox round trip.
+These definitions are not claimed deployable as-is.
 
 ## Grow → application
 
 POST JSON or bracket-form encoding, at most 64 KiB, duplicate keys (including escaped JSON
 keys), malformed UTF-8/JSON/form escapes and unsupported media types rejected.
-The secret hash selects the existing intent; exact reference and both process pairs bind
+The secret hash selects the existing intent; exact reference and the payment-link pair bind
 it to its stored environment. Optional callback environment/currency must agree when supplied.
 Outer `status=1`, empty `err`, `statusCode=2`, `transactionTypeId=1`, `paymentType=2`,
 `paymentsNum=0`, `allPaymentsNum=1`, `firstPaymentSum=0`, `periodicalPaymentSum=0`,
@@ -94,13 +91,11 @@ Server-only variables (none `NEXT_PUBLIC`): `GROW_MAKE_PAYMENTS_ENABLED` (defaul
 `GROW_MAKE_ENVIRONMENT`, `GROW_MAKE_PAYMENT_HOST`, `GROW_MAKE_B_URL`, `GROW_MAKE_A_URL`,
 `GROW_MAKE_HEADER_SECRET` (32–256 URL-safe characters), `GROW_MAKE_NOTIFY_ORIGIN`
 (must equal `SERVER_URL`), `GROW_MAKE_CREATION_ENABLED` (default false),
-`GROW_MAKE_REQUIRE_MOBILE` (default false), `GROW_MAKE_MONTHLY_CREDIT_CAP` (default 800,
-maximum 800), `GROW_MAKE_MONTHLY_USAGE`, `GROW_MAKE_USAGE_MONTH` (UTC `YYYY-MM`).
+`GROW_MAKE_REQUIRE_MOBILE` (default false).
 
 One operator reads **total organization usage**, including sandbox, failures and unrelated
-activity, updates the current-month usage snapshot and switches creation off at 800 or
-when usage is unknown. Missing/stale-month snapshots close creation. This is manual monitoring,
-not an estimated per-link ledger or a guarantee against usage increasing after a snapshot.
+activity, and switches `GROW_MAKE_CREATION_ENABLED` off at 800 credits or when usage is
+unknown. Manual monitoring replaces automated accounting.
 Monitor often and close early; reserve headroom for approvals. Never purchase an upgrade.
 
 Rollback disables new creation/mobile/Admin visibility with the main flag. Keep environment,
@@ -140,14 +135,13 @@ sandbox setup; local evaluator tests do not establish native enforcement.
 Create JSON data structure and feed the serialized output to WebhookRespond. The local
 semantic evaluator uses built-in `JSON.stringify`; it never concatenates JSON text. Every
 mapped response field is regression tested with quotes, slashes, newlines, Unicode and
-control characters. Provider field mappings, including the independent creation process
-pair, remain unverified and must fail closed until evidenced.
+control characters. Confirm the payment-link pair matches in an authorized sandbox run.
 
-For **each** scenario configure maximum one concurrent execution, maximum ten starts per
-minute and no automatic Grow-action retry. `nativeSetup.executionLimits` records required
-values, not invented Make API parameters. Verify plan-specific native availability and
-actual enforcement, including excess handling before Grow. If native controls cannot enforce
-these requirements, activation stays blocked until equivalent ingress controls are proven.
+One concurrent execution per scenario is acceptable. Ten starts per minute and no automatic
+Grow-action retry are non-blocking recommendations where supported.
+`nativeSetup.executionLimits` records recommendations, not Make API parameters or
+activation blockers. Pre-Grow secret checks, fixed amount/callback origin and structured
+JSON remain required.
 Filters alone do not prevent unauthenticated webhook executions from consuming credits.
 
 The application callback applies a synchronous per-process limiter before params, Payload,
@@ -161,4 +155,5 @@ shared-NAT bursts can still be throttled and must respect Retry-After. This is a
 local protection, not a distributed quota or guarantee against sustained denial of service.
 It remains active with creation/main flags off, and admitted outstanding callbacks retain
 the existing transaction/approval behavior. Process restart resets budgets; multi-instance
-or hosted edge enforcement and native execution limits remain activation verification gates.
+or hosted edge enforcement should be assessed operationally; unproven native limits are
+non-blocking recommendations.

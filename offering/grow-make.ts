@@ -45,7 +45,7 @@ export async function callMakeScenario(url: string, headerSecret: string, payloa
 async function loadBinding(db: Pick<Connection,'query'>, intentId: string) {
   const {rows:[binding]} = await db.query<{
     intent_id:string; reference:string; environment:string; payment_url:string
-    process_id:string; process_token_hash:string; payment_link_process_id:string; payment_link_process_token_hash:string
+    payment_link_process_id:string; payment_link_process_token_hash:string
   }>('SELECT * FROM grow_make_link_bindings WHERE intent_id=$1',[intentId])
   return binding
 }
@@ -55,7 +55,7 @@ export async function createGrowMakeIntent(pool: Pool, input: {
   slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string; idempotencyKey:string; learnerId:number
 }, options: MakeCallOptions = {}): Promise<GrowMakeResult> {
   const config = options.config ?? readGrowMakeConfig()
-  if (!config || !config.creationEnabled || config.monthlyUsage === null || config.monthlyUsage >= config.monthlyCreditCap) return {ok:false,reason:'unavailable'}
+  if (!config || !config.creationEnabled) return {ok:false,reason:'unavailable'}
   if(!Number.isSafeInteger(input.learnerId)||!/^[a-f0-9]{64}$/.test(input.idempotencyKey))return {ok:false,reason:'identity_required'}
   const reference=newGrowMakeReference(), notifySecret=newGrowMakeNotifySecret()
   const notifyUrl=config.notifyOrigin+'/api/webhooks/grow-make/'+notifySecret
@@ -93,8 +93,8 @@ export async function createGrowMakeIntent(pool: Pool, input: {
       return {ok:false,reason:'manual_review'}
     }
     const binding:GrowMakeLinkBinding=parsed.value
-    await db.query(`INSERT INTO grow_make_link_bindings(intent_id,reference,environment,payment_url,process_id,process_token_hash,payment_link_process_id,payment_link_process_token_hash)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[prepared.intentId,reference,config.environment,binding.paymentUrl,binding.processId,binding.processTokenHash,binding.paymentLinkProcessId,binding.paymentLinkProcessTokenHash])
+    await db.query(`INSERT INTO grow_make_link_bindings(intent_id,reference,environment,payment_url,payment_link_process_id,payment_link_process_token_hash)
+      VALUES($1,$2,$3,$4,$5,$6)`,[prepared.intentId,reference,config.environment,binding.paymentUrl,binding.paymentLinkProcessId,binding.paymentLinkProcessTokenHash])
     return {ok:true,url:binding.paymentUrl,intentId:prepared.intentId,reference}
   })
 }

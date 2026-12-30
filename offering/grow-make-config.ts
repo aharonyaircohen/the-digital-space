@@ -8,8 +8,6 @@ export type GrowMakeConfig = Readonly<{
   aUrl: string
   headerSecret: string
   notifyOrigin: string
-  monthlyCreditCap: number
-  monthlyUsage: number | null
   creationEnabled: boolean
   requireMobile: boolean
 }>
@@ -59,18 +57,12 @@ export function readGrowMakeConfig(env: Environment = process.env): GrowMakeConf
   }
   const notifyOrigin = originOf(env.GROW_MAKE_NOTIFY_ORIGIN, 'GROW_MAKE_NOTIFY_ORIGIN')
   if (env.SERVER_URL && originOf(env.SERVER_URL, 'SERVER_URL') !== notifyOrigin) throw new Error('GROW_MAKE_NOTIFY_ORIGIN mismatch')
-  const capRaw = env.GROW_MAKE_MONTHLY_CREDIT_CAP ?? '800'
-  if (!/^\d{1,3}$/.test(capRaw)) throw new Error('Invalid GROW_MAKE_MONTHLY_CREDIT_CAP')
-  const monthlyCreditCap = Number(capRaw)
-  if (monthlyCreditCap < 1 || monthlyCreditCap > 800) throw new Error('Invalid GROW_MAKE_MONTHLY_CREDIT_CAP')
   return {
     environment,paymentHost,
     bUrl: hookUrl(env.GROW_MAKE_B_URL, 'GROW_MAKE_B_URL'),
     aUrl: hookUrl(env.GROW_MAKE_A_URL, 'GROW_MAKE_A_URL'),
     headerSecret,
     notifyOrigin,
-    monthlyCreditCap,
-    monthlyUsage: /^\d{1,6}$/.test(env.GROW_MAKE_MONTHLY_USAGE ?? '') && env.GROW_MAKE_USAGE_MONTH === new Date().toISOString().slice(0,7) ? Number(env.GROW_MAKE_MONTHLY_USAGE) : null,
     creationEnabled: flag(env.GROW_MAKE_CREATION_ENABLED, 'GROW_MAKE_CREATION_ENABLED'),
     requireMobile: flag(env.GROW_MAKE_REQUIRE_MOBILE, 'GROW_MAKE_REQUIRE_MOBILE'),
   }

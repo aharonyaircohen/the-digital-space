@@ -28,7 +28,7 @@ Make holds the Grow connection; Grow hosts checkout. Browser redirects prove not
    Send the reference as `registrationId` / Grow `customFields.cField1`, validated payer
    fields, server-selected product/amount and the per-link secret application notify URL.
    B runs **Create Payment Link**, then returns structured JSON with the payment URL
-   and creation process IDs/tokens. Store the binding before showing the URL.
+   and paymentLinkProcessId/paymentLinkProcessToken. Store the binding before showing the URL.
 3. Grow POSTs directly to `https://<app-origin>/api/webhooks/grow-make/<secret>`.
    The app verifies the secret, reference, stored process binding, amount and status.
    In one DB transaction, record the payment decision and grant eligible access once.
@@ -58,8 +58,9 @@ do not add another phone field or change waitlist requirements. No unapproved pu
 
 B must echo intent/reference/environment and return JSON containing an HTTPS payment URL
 on the configured Grow host and the exact creation IDs/tokens needed for callback binding.
-Prove field mapping in sandbox: `processId/processToken` and
-`paymentLinkProcessId/paymentLinkProcessToken` are distinct unless evidence maps them.
+Bind creation and callback only on `paymentLinkProcessId/paymentLinkProcessToken`.
+Create Payment Link returns that pair and `url`; `processId/processToken` exist only in
+the callback and are different values. Confirm the payment-link pair matches in sandbox.
 Missing IDs, mismatched echoes, invalid URL, plain `Accepted`, errors or timeout mean no
 usable link. Mark the intent for manual review; do not retry an uncertain creation.
 Serialize creation for an intent; refresh reuses its stored link, never creates a second one.
@@ -107,7 +108,7 @@ unfinished approval using authorized provider/Make evidence, never automatic re-
 ## Free-plan operation and configuration
 
 One operator checks total monthly organization usage in Make, including sandbox and failures,
-and keeps a simple creation-enabled switch off at 800 credits or when usage is unknown.
+and keeps `GROW_MAKE_CREATION_ENABLED` (default false) off at 800 credits or when usage is unknown.
 At this volume, manual monitoring and conservative early closure replace automated accounting.
 Reserve the remaining credits for approvals/redeliveries; it is not guaranteed retry capacity.
 No precise cost-per-payment claim until the two minimal scenarios are measured in sandbox.
@@ -118,7 +119,9 @@ Keep only A and B active. Sandbox runs use sandbox connections with production c
 never switch a connection under outstanding production callbacks. Simulator uses no Make credits.
 Protect both Make webhooks with a shared-secret header checked before provider actions,
 using native webhook authentication where supported. Keep URLs/keys server-only; rate-limit ingress
-and creation using existing controls. A header filter can still consume credits: monitor failures.
+and creation using existing controls. One concurrent execution is acceptable; ten starts
+per minute and other unproven native execution constraints are non-blocking recommendations.
+A header filter can still consume credits: monitor failures.
 Store sanitized, versioned A/B blueprints and field/setup mapping in Git; private connections,
 webhook URLs, keys, execution samples and personal data stay outside Git.
 Existing connector JSON is evidence, not an importable native blueprint.
@@ -161,7 +164,8 @@ Existing proof is not a secure end-to-end run; all implementation/release checks
 
 The local implementation contract and remaining provider mapping gates are in
 [`docs/make/README.md`](../make/README.md). In particular, the supplied creation
-schema does not establish creation-time `processId/processToken`; missing pairs fail
-closed. Versioned sanitized definitions are setup documents, not native importable
+schema establishes only `paymentLinkProcessId/paymentLinkProcessToken/url`; bind
+only that pair and confirm equality in the sandbox callback. Versioned sanitized
+definitions are setup documents, not native importable
 Make blueprints or proof of a real sandbox round trip. Implementation does not
 activate checkout or authorize the release steps above.

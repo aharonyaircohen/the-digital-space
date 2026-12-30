@@ -79,12 +79,6 @@ services:
         sync: false
       - key: GROW_MAKE_PAYMENT_HOST
         sync: false
-      - key: GROW_MAKE_MONTHLY_USAGE
-        sync: false
-      - key: GROW_MAKE_USAGE_MONTH
-        sync: false
-      - key: GROW_MAKE_MONTHLY_CREDIT_CAP
-        sync: false
       - key: GROW_MAKE_CREATION_ENABLED
         sync: false
       - key: GROW_MAKE_REQUIRE_MOBILE
@@ -177,12 +171,6 @@ services:
       - key: GROW_MAKE_NOTIFY_ORIGIN
         sync: false
       - key: GROW_MAKE_PAYMENT_HOST
-        sync: false
-      - key: GROW_MAKE_MONTHLY_USAGE
-        sync: false
-      - key: GROW_MAKE_USAGE_MONTH
-        sync: false
-      - key: GROW_MAKE_MONTHLY_CREDIT_CAP
         sync: false
       - key: GROW_MAKE_CREATION_ENABLED
         sync: false

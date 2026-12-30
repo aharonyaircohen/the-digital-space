@@ -12,7 +12,7 @@ const url=new URL(process.env.DATABASE_URL??'')
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,'55519');assert.equal(url.pathname,'/task119_t130proof')
 assert.equal(process.env.EMAIL_SENDING_ENABLED,'false');assert.match(process.env.NODE_OPTIONS??'',/ci-loopback/)
 const db=new pg.Pool({connectionString:url.href}),pool=db as unknown as Pool,run=randomBytes(8).toString('hex')
-const config={paymentHost:'sandbox.grow.link',environment:'sandbox' as const,bUrl:'https://hook.eu1.make.com/synthetic-b',aUrl:'https://hook.eu1.make.com/synthetic-a',headerSecret:'local-only-test-header-00000000000000',notifyOrigin:'https://app.example.invalid',monthlyCreditCap:800,monthlyUsage:10,creationEnabled:true,requireMobile:true}
+const config={paymentHost:'sandbox.grow.link',environment:'sandbox' as const,bUrl:'https://hook.eu1.make.com/synthetic-b',aUrl:'https://hook.eu1.make.com/synthetic-a',headerSecret:'local-only-test-header-00000000000000',notifyOrigin:'https://app.example.invalid',creationEnabled:true,requireMobile:true}
 const transport={aUrl:config.aUrl,headerSecret:config.headerSecret}
 const fixture=JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../docs/specs/fixtures/sandbox-callback-proof130a.json',import.meta.url),'utf8'))
 const tables=['users','courses','enrollments','course_consents','payments','coupons','coupon_redemptions']
@@ -34,7 +34,7 @@ try{
   const input={slug,revision,ip:'synthetic-'+run+'-'+n,idempotencyKey:growMakeHash(run+':'+n),learnerId:user.id,fields:{firstName:'Synthetic',lastName:'Proof',email,phone:'0500000000',scholarshipCode:null,marketingOptIn:false}}
   return {input,userId:user.id}
  }
- const binding={processId:'841449',processToken:'0'.repeat(32),paymentLinkProcessId:'91604',paymentLinkProcessToken:'0'.repeat(32)}
+ const binding={paymentLinkProcessId:'91604',paymentLinkProcessToken:'0'.repeat(32)}
  const bRequests=new Map<string,Record<string,unknown>>()
  const sendB:typeof fetch=async (_url,options)=>{
   bCalls++;assert.equal(options?.redirect,'error');assert.equal((options?.headers as Record<string,string>)['x-grow-make-secret'],config.headerSecret)
@@ -57,10 +57,10 @@ try{
   return processGrowMakeCallback(dbPool,{secret,body:Buffer.from(JSON.stringify(body(created,patch))),contentType:'application/json',oversized:false},{transport,send,now})
  }
  const access=async(id:number)=>Number((await db.query('SELECT count(*) n FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',[id,courseId])).rows[0].n)
- // Auth / quota deny before B, with no draft intent.
+ // Auth / creation switch deny before B, with no draft intent.
  const denied=await setup(),initialB=bCalls
  for(const input of [{...denied.input,learnerId:4},{...denied.input,fields:{...denied.input.fields,email:'other@example.invalid'}}])assert.equal((await createGrowMakeIntent(pool,input,{config,send:sendB})).ok,false)
- for(const monthlyUsage of [null,800,801])assert.equal((await createGrowMakeIntent(pool,denied.input,{config:{...config,monthlyUsage},send:sendB})).ok,false)
+ assert.equal((await createGrowMakeIntent(pool,denied.input,{config:{...config,creationEnabled:false},send:sendB})).ok,false)
  assert.equal(bCalls,initialB)
  const first=await create(await setup());const firstB=bCalls
  const refreshed=await createGrowMakeIntent(pool,first.input,{config,send:sendB});assert.equal(refreshed.ok,true);assert.equal(bCalls,firstB)
@@ -71,10 +71,10 @@ try{
  assert.equal((await callback(first,{sum:'359.99'})).decision?.kind,'conflict');assert.equal(aCalls,approvedCalls)
  assert.equal((await callback(first,{transactionId:'second-'+run})).decision?.reason,'intent_already_used');assert.equal(await access(first.userId),1)
  // Exceptions are durably recorded, but never grant access. Identity/binding never approves.
- for(const patch of [{sum:'359.99'},{statusCode:'1'},{paymentType:'1'},{firstPaymentSum:'1'},{environment:'production'},{processToken:'wrong'},{processId:'wrong'},{customFields:{cField1:'f'.repeat(32)}}]){
+ for(const patch of [{sum:'359.99'},{statusCode:'1'},{paymentType:'1'},{firstPaymentSum:'1'},{environment:'production'},{paymentLinkProcessToken:'wrong'},{paymentLinkProcessId:'wrong'},{customFields:{cField1:'f'.repeat(32)}}]){
   const c=await create(await setup()),priorA=aCalls;const result=await callback(c,patch);assert.equal(result.decision?.kind,'review');assert.equal(await access(c.userId),0)
   if(patch.paymentType)assert.equal((await db.query('SELECT payment_type FROM payments WHERE checkout_intent_id=$1',[c.intentId])).rows[0].payment_type,patch.paymentType)
-  if(patch.processToken||patch.processId||patch.customFields||patch.environment)assert.equal(aCalls,priorA)
+  if(patch.paymentLinkProcessToken||patch.paymentLinkProcessId||patch.customFields||patch.environment)assert.equal(aCalls,priorA)
  }
  const late=await create(await setup());assert.equal((await callback(late,{},sendA,pool,'2100-01-01')).decision?.reason,'intent_expired');assert.equal(await access(late.userId),0)
  await create(await setup());const priorA=aCalls
@@ -142,5 +142,5 @@ try{
  const after=await hashes();assert.deepEqual(after,before,'every pre-existing row preserved')
  const cms=(await db.query('SELECT id,commerce_price_minor,commerce_registration_mode,landing_consent_revision FROM courses WHERE id=8')).rows[0]
  await writeFile(process.env.T130_HASH_REPORT!,JSON.stringify({before,after,cms,run,bCalls,aCalls,result:'PASS'},null,2))
- console.log('PASS mocked B → app → A; identity/quota; refresh/concurrent creation; concurrent duplicate/access once; changed evidence/second transaction; amount/status/binding/secret; late/early; B Accepted/timeout; atomic rollback; A failure/lost response/redelivery; all pre-existing rows unchanged')
+ console.log('PASS mocked B → app → A; identity/creation switch; refresh/concurrent creation; concurrent duplicate/access once; changed evidence/second transaction; amount/status/binding/secret; late/early; B Accepted/timeout; atomic rollback; A failure/lost response/redelivery; all pre-existing rows unchanged')
 }finally{await db.end()}

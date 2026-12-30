@@ -23,7 +23,6 @@ export const offeringInternalTables = {
  }),
  grow_make_link_bindings:pgTable('grow_make_link_bindings',{
   intentId:uuid('intent_id').primaryKey(),reference:text().notNull(),environment:text().notNull(),paymentUrl:text('payment_url').notNull(),
-  processId:text('process_id').notNull(),processTokenHash:text('process_token_hash').notNull(),
   paymentLinkProcessId:text('payment_link_process_id').notNull(),paymentLinkProcessTokenHash:text('payment_link_process_token_hash').notNull(),
   createdAt:time('created_at').notNull().defaultNow(),
  }),

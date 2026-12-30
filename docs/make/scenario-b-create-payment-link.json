@@ -175,8 +175,6 @@
           "intentId": "{{4.intentId}}",
           "registrationId": "{{4.registrationId}}",
           "paymentUrl": "{{2.data.url}}",
-          "processId": "{{2.data.processId}}",
-          "processToken": "{{2.data.processToken}}",
           "paymentLinkProcessId": "{{2.data.paymentLinkProcessId}}",
           "paymentLinkProcessToken": "{{2.data.paymentLinkProcessToken}}"
         },
@@ -214,25 +212,23 @@
       "intentId",
       "registrationId",
       "paymentUrl",
-      "processId",
-      "processToken",
       "paymentLinkProcessId",
       "paymentLinkProcessToken",
       "status",
       "err"
     ],
     "paymentUrl": "HTTPS on exact configured GROW_MAKE_PAYMENT_HOST, environment-specific; prove actual host in sandbox.",
-    "creationBinding": "Both pairs must be separately evidenced. Supplied output schema omits processId/processToken: fail closed until sandbox proof; never infer or copy.",
+    "creationBinding": "Bind only paymentLinkProcessId/paymentLinkProcessToken; confirm the creation and callback pair matches in sandbox.",
     "failure": "Missing IDs, mismatched echoes, invalid URL, plain Accepted, error body or timeout mean no usable link; mark intent for manual review without retry"
   },
-  "releaseGate": "Not importable/deployable as-is. Creation-time processId/processToken mapping unproven; obtain authorized sandbox evidence without adding an information lookup.",
+  "releaseGate": "Not importable/deployable as-is. Confirm the payment-link pair and hostname in an authorized sandbox round trip.",
   "privateConfiguration": {
     "headerSecret": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
     "environment": "{{PRIVATE_CONFIGURED_ENVIRONMENT}}",
     "notifyOrigin": "{{PRIVATE_FIXED_HTTPS_NOTIFY_ORIGIN}}"
   },
   "nativeSetup": {
-    "verification": "UNVERIFIED: operator must configure and prove these controls before activation; these keys are setup requirements, not Make API fields.",
+    "verification": "UNVERIFIED: verify pre-Grow secret checks, fixed amount/callback destination and structured JSON before activation. Native execution limits are non-blocking recommendations, not Make API fields.",
     "webhookAuthentication": {
       "header": "x-grow-make-secret",
       "expected": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
@@ -243,12 +239,13 @@
       "maximumConcurrentExecutions": 1,
       "maximumStartsPerMinute": 10,
       "automaticActionRetries": 0,
-      "excess": "Reject/defer before Grow; preserve retry evidence. Verify native plan supports these limits; otherwise activation blocked until equivalent ingress enforcement is proven."
+      "excess": "Recommendations only: prefer ten starts per minute and no automatic Grow-action retry where supported. Unproven native limits do not block setup; one concurrent execution is acceptable.",
+      "recommendationsOnly": true
     }
   },
   "definitionSemantics": {
     "filters": "OR of AND groups; strict equal, literal allowed-list oneOf, present nonempty exist, exactNotifyDestination requires literal fixed HTTPS origin + exact raw path, no normalization/query/fragment/userinfo/port. Operators translate to native filters and verify before activation. Header capture must be enabled and its native field mapping verified.",
     "structured:CreateJSON": "Local setup operation, not a claimed native module identifier. Map the typed object to Make Create JSON and feed its serialized output to WebhookRespond; never interpolate JSON text.",
-    "providerFields": "Connector mappings remain provisional, especially creation processId/processToken; no new verified provider fields are asserted."
+    "providerFields": "Create Payment Link returns paymentLinkProcessId/paymentLinkProcessToken/url. Confirm the payment-link pair in the sandbox callback."
   }
 }

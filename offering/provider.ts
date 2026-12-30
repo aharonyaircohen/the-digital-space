@@ -85,13 +85,11 @@ export function growMakeCreationRequest(input: GrowMakeCreationInput): {ok:true;
 }
 
 export type GrowMakeLinkBinding = {
-  processId: string
-  processTokenHash: string
   paymentLinkProcessId: string
   paymentLinkProcessTokenHash: string
   paymentUrl: string
 }
-/** B must echo intent/reference/environment and return independently evidenced process pairs plus an approved HTTPS URL. */
+/** B must echo intent/reference/environment and return the payment-link process pair plus an approved HTTPS URL. */
 export function parseGrowMakeCreationResponse(raw: unknown, request: GrowMakeCreationRequest, expectedHost?:string): {ok:true; value:GrowMakeLinkBinding} | {ok:false; reason:string} {
   const body = isRecord(raw) ? raw : null
   if (!body) return {ok:false, reason:'invalid_creation_response'}
@@ -104,12 +102,9 @@ export function parseGrowMakeCreationResponse(raw: unknown, request: GrowMakeCre
   try {url = new URL(paymentUrl)} catch {return {ok:false, reason:'invalid_payment_url'}}
   if (url.protocol !== 'https:' || url.username || url.password || url.port || !growMakeHosts[request.environment].has(url.hostname) || !!url.hash || !!expectedHost && url.hostname!==expectedHost) return {ok:false, reason:'invalid_payment_url'}
   const data = isRecord(body.data) ? body.data : body
-  const processId = opaque(data.processId), processToken = opaque(data.processToken)
   const paymentLinkProcessId = opaque(data.paymentLinkProcessId), paymentLinkProcessToken = opaque(data.paymentLinkProcessToken)
-  if (!processId || !processToken || !paymentLinkProcessId || !paymentLinkProcessToken) return {ok:false, reason:'missing_process_binding'}
-  // Store both explicit pairs. Sanitized zero tokens prove neither equality nor a mapping.
-  return {ok:true, value:{processId, processTokenHash:growMakeHash(processToken),
-    paymentLinkProcessId, paymentLinkProcessTokenHash:growMakeHash(paymentLinkProcessToken), paymentUrl:url.href}}
+  if (!paymentLinkProcessId || !paymentLinkProcessToken) return {ok:false, reason:'missing_process_binding'}
+  return {ok:true, value:{paymentLinkProcessId, paymentLinkProcessTokenHash:growMakeHash(paymentLinkProcessToken), paymentUrl:url.href}}
 }
 
 export type GrowMakeCallbackFields = Readonly<{
@@ -124,8 +119,6 @@ export type GrowMakeCallbackFields = Readonly<{
   firstPaymentMinor: number | null
   periodicalPaymentMinor: number | null
   amountMinor: number | null
-  processId: string
-  processToken: string
   paymentLinkProcessId: string
   paymentLinkProcessToken: string
   asmachta: string | null
@@ -155,10 +148,9 @@ export function normalizeGrowMakeCallback(parsed: unknown): {ok:true; value:Grow
   const transactionId = opaque(data.transactionId)
   const statusCode = scalar(data.statusCode, 16), transactionTypeId = scalar(data.transactionTypeId, 16)
   const paymentType = scalar(data.paymentType, 16), paymentsNum = scalar(data.paymentsNum, 16), allPaymentsNum = scalar(data.allPaymentsNum, 16)
-  const processId = opaque(data.processId), processToken = opaque(data.processToken, 256)
   const paymentLinkProcessId = opaque(data.paymentLinkProcessId), paymentLinkProcessToken = opaque(data.paymentLinkProcessToken, 256)
   if (!transactionId || !statusCode || !transactionTypeId || !paymentType || !paymentsNum || !allPaymentsNum ||
-    !processId || !processToken || !paymentLinkProcessId || !paymentLinkProcessToken) return {ok:false, reason:'missing_callback_fields'}
+    !paymentLinkProcessId || !paymentLinkProcessToken) return {ok:false, reason:'missing_callback_fields'}
   if(data.currency!==undefined && data.currency!=='ILS')return {ok:false,reason:'invalid_currency'}
   const amountMinor = decimalToMinor(data.sum)
   const firstPaymentMinor=decimalToMinor(data.firstPaymentSum),periodicalPaymentMinor=decimalToMinor(data.periodicalPaymentSum)
@@ -169,14 +161,14 @@ export function normalizeGrowMakeCallback(parsed: unknown): {ok:true; value:Grow
   const approval = transactionToken && asmachta && fullName && payerPhone
     ? {transactionId, transactionToken, fullName, payerPhone, asmachta} : null
   return {ok:true, value:{reference, environment,transactionId, statusCode, transactionTypeId, paymentType, paymentsNum, allPaymentsNum,
-    amountMinor, firstPaymentMinor,periodicalPaymentMinor,processId, processToken, paymentLinkProcessId, paymentLinkProcessToken, asmachta, fullName, payerPhone, approval}}
+    amountMinor, firstPaymentMinor,periodicalPaymentMinor,paymentLinkProcessId, paymentLinkProcessToken, asmachta, fullName, payerPhone, approval}}
 }
 
 /** Canonical digest of the decision evidence (no PII, tokens or raw bodies). */
 export function growMakeDecisionDigest(fields: GrowMakeCallbackFields) {
   return growMakeHash(JSON.stringify([GROW_MAKE_CONTRACT_VERSION, fields.reference, fields.transactionId,
     fields.environment,fields.statusCode, fields.transactionTypeId, fields.paymentType, fields.paymentsNum, fields.allPaymentsNum,
-    fields.amountMinor,fields.firstPaymentMinor,fields.periodicalPaymentMinor,fields.processId, growMakeHash(fields.processToken),
+    fields.amountMinor,fields.firstPaymentMinor,fields.periodicalPaymentMinor,
     fields.paymentLinkProcessId, growMakeHash(fields.paymentLinkProcessToken),fields.approval?growMakeHash(JSON.stringify(fields.approval)):null]))
 }
 
@@ -202,8 +194,6 @@ export const toDecisionIntent = <T extends GrowMakeDecisionIntent>(row:T) => ({
 export type GrowMakeDecisionBinding = {
   reference: string
   environment: string
-  process_id: string
-  process_token_hash: string
   payment_link_process_id: string
   payment_link_process_token_hash: string
 }
@@ -233,8 +223,7 @@ export function evaluateGrowMakeDecision(input: {
   if(callback.environment!==null && callback.environment!==intent.environment)return review('binding_mismatch')
   if (callback.reference !== intent.reference) return review('reference_mismatch')
   if (!binding || binding.reference !== intent.reference || binding.environment !== intent.environment) return review('callback_before_binding')
-  if (binding.process_id !== callback.processId || binding.payment_link_process_id !== callback.paymentLinkProcessId ||
-    !matchesGrowMakeHash(callback.processToken, binding.process_token_hash) ||
+  if (binding.payment_link_process_id !== callback.paymentLinkProcessId ||
     !matchesGrowMakeHash(callback.paymentLinkProcessToken, binding.payment_link_process_token_hash)) return review('binding_mismatch')
   if (previous) {
     if (previous.decision_digest === digest) {

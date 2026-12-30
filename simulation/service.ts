@@ -15,8 +15,7 @@ async function command(db:Connection) {
 }
 /** Synthetic Make binding for simulator intents; no Make credits or provider calls. */
 function simulatedTokens(intentId:string) {
- return {process_id:'sim-'+intentId.slice(0,12),process_token:growMakeHash('sim-process:'+intentId),
-  payment_link_process_id:'sim-link-'+intentId.slice(0,12),payment_link_process_token:growMakeHash('sim-link:'+intentId)}
+ return {payment_link_process_id:'sim-link-'+intentId.slice(0,12),payment_link_process_token:growMakeHash('sim-link:'+intentId)}
 }
 export async function startSimulation(pool:Pool,user:unknown,input:{fields:ConsentFields;revision:string;screeningPass?:string;ip:string;journey?:SimulationJourney}) {
  requirePaymentSimulation()
@@ -36,9 +35,9 @@ export async function startSimulation(pool:Pool,user:unknown,input:{fields:Conse
   if(!result.ok)throw new Error(result.reason)
   if(growMakeFeatureEnabled()){
   const tokens=simulatedTokens(result.intentId)
-  await db.query(`INSERT INTO grow_make_link_bindings(intent_id,reference,environment,payment_url,process_id,process_token_hash,payment_link_process_id,payment_link_process_token_hash)
-   VALUES($1,$2,'sandbox','https://pay.grow.link/payment-simulation',$3,$4,$5,$6)`,[result.intentId,reference,
-    tokens.process_id,growMakeHash(tokens.process_token),tokens.payment_link_process_id,growMakeHash(tokens.payment_link_process_token)])
+  await db.query(`INSERT INTO grow_make_link_bindings(intent_id,reference,environment,payment_url,payment_link_process_id,payment_link_process_token_hash)
+   VALUES($1,$2,'sandbox','https://pay.grow.link/payment-simulation',$3,$4)`,[result.intentId,reference,
+    tokens.payment_link_process_id,growMakeHash(tokens.payment_link_process_token)])
   }
   await db.query(`INSERT INTO payment_simulation_checkouts(id,learner_id,journey,entry_id,invitation_status,expires_at)
    VALUES($1,$2,$3,$4,$5,now()+interval '30 minutes')`,[result.intentId,learner.id,journey,entryId,entryId?'redeeming':'none'])
@@ -64,8 +63,6 @@ export function simulatedCallbackBody(intent:CheckoutIntent, binding:GrowMakeDec
   statusCode:choice==='success'?'2':'0',status:'Simulated payment',transactionTypeId:'1',paymentType:'2',
   sum:(Number(intent.price_minor)/100).toFixed(2),firstPaymentSum:'0',periodicalPaymentSum:'0',paymentsNum:'0',allPaymentsNum:'1',
   transactionId:'simulation:'+intent.id,transactionToken:growMakeHash('sim-txn:'+intent.id),
-  processId:simulatedTokens(intent.id).process_id,
-  processToken:simulatedTokens(intent.id).process_token,
   paymentLinkProcessId:simulatedTokens(intent.id).payment_link_process_id,
   paymentLinkProcessToken:simulatedTokens(intent.id).payment_link_process_token,
   asmachta:'simulation:'+intent.id.slice(0,12),fullName:consent.first_name+' '+consent.last_name,
@@ -101,8 +98,7 @@ export async function finishSimulation(pool:Pool,user:unknown,intentId:string,ch
       fullName:consent.first_name+' '+consent.last_name,payerPhone:consent.phone,asmachta:'simulation:'+intentId}})
     return {courseId:intent.course_id,receivedAt:new Date().toISOString(),grow:receipt}
   }
-  const {rows:[bindingRow]}=await db.query<GrowMakeDecisionBinding & {payment_url:string;process_token_hash:string;
-   payment_link_process_token_hash:string}>('SELECT * FROM grow_make_link_bindings WHERE intent_id=$1',[intentId])
+  const {rows:[bindingRow]}=await db.query<GrowMakeDecisionBinding & {payment_url:string}>('SELECT * FROM grow_make_link_bindings WHERE intent_id=$1',[intentId])
   if(!bindingRow)throw new Error('simulation_binding_required')
   const receivedAt=new Date().toISOString()
   const body=simulatedCallbackBody(intent,bindingRow,consent,choice,receivedAt)

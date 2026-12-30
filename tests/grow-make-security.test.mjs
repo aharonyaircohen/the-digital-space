@@ -16,6 +16,7 @@ test('both setup graphs require private header equality before every Grow action
   assert.equal(definition.modules.filter(m=>m.module.startsWith('grow:')).length,1)
   assert.equal(definition.nativeSetup.executionLimits.maximumConcurrentExecutions,1)
   assert.equal(definition.nativeSetup.executionLimits.maximumStartsPerMinute,10)
+  assert.equal(definition.nativeSetup.executionLimits.recommendationsOnly,true)
  }
 })
 test('B rejects foreign environment, amount and every ambiguous or foreign notify destination',()=>{

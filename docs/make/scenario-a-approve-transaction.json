@@ -134,7 +134,7 @@
     "notifyOrigin": "{{PRIVATE_FIXED_HTTPS_NOTIFY_ORIGIN}}"
   },
   "nativeSetup": {
-    "verification": "UNVERIFIED: operator must configure and prove these controls before activation; these keys are setup requirements, not Make API fields.",
+    "verification": "UNVERIFIED: verify pre-Grow secret checks, fixed amount/callback destination and structured JSON before activation. Native execution limits are non-blocking recommendations, not Make API fields.",
     "webhookAuthentication": {
       "header": "x-grow-make-secret",
       "expected": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
@@ -145,12 +145,13 @@
       "maximumConcurrentExecutions": 1,
       "maximumStartsPerMinute": 10,
       "automaticActionRetries": 0,
-      "excess": "Reject/defer before Grow; preserve retry evidence. Verify native plan supports these limits; otherwise activation blocked until equivalent ingress enforcement is proven."
+      "excess": "Recommendations only: prefer ten starts per minute and no automatic Grow-action retry where supported. Unproven native limits do not block setup; one concurrent execution is acceptable.",
+      "recommendationsOnly": true
     }
   },
   "definitionSemantics": {
     "filters": "OR of AND groups; strict equal, present nonempty exist, exactNotifyDestination requires literal fixed HTTPS origin + exact raw path, no normalization/query/fragment/userinfo/port. Operators translate to native filters and verify before activation. Header capture must be enabled and its native field mapping verified.",
     "structured:CreateJSON": "Local setup operation, not a claimed native module identifier. Map the typed object to Make Create JSON and feed its serialized output to WebhookRespond; never interpolate JSON text.",
-    "providerFields": "Connector mappings remain provisional, especially creation processId/processToken; no new verified provider fields are asserted."
+    "providerFields": "Create Payment Link returns paymentLinkProcessId/paymentLinkProcessToken/url. Confirm the payment-link pair in the sandbox callback."
   }
 }

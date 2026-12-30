@@ -21,8 +21,6 @@ CREATE TABLE IF NOT EXISTS grow_make_link_bindings (
  reference text NOT NULL UNIQUE CHECK(reference ~ '^[a-f0-9]{32}$'),
  environment text NOT NULL CHECK(environment IN ('sandbox','production')),
  payment_url text NOT NULL,
- process_id text NOT NULL,
- process_token_hash text NOT NULL CHECK(process_token_hash ~ '^[a-f0-9]{64}$'),
  payment_link_process_id text NOT NULL,
  payment_link_process_token_hash text NOT NULL CHECK(payment_link_process_token_hash ~ '^[a-f0-9]{64}$'),
  created_at timestamptz NOT NULL DEFAULT now()
