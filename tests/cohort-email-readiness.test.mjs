@@ -69,3 +69,11 @@ test('simulator provenance recorded after claim blocks the final provider bounda
  assert.equal(sends,0);assert.equal(summary.templates['4:enrollment-confirmation'].skipped,1)
  assert.ok(queries.some(sql=>sql.includes("last_error='simulation_enrollment'")))
 })
+
+test('conversion simulator exclusion keeps retained entry and checkout identity alongside current identity',async()=>{
+ const {noSimulationRecipientSql}=await import('../emails/simulation-exclusion.ts')
+ const sql=noSimulationRecipientSql()
+ assert.match(sql,/sim\.entry_id=e\.id/)
+ assert.match(sql,/normalize_email_address\(si\.login_email\)=normalize_email_address\(e\.email_normalized\)/)
+ assert.match(sql,/normalize_email_address\(su\.email\)=normalize_email_address\(e\.email_normalized\)/)
+})
