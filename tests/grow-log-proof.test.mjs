@@ -14,7 +14,7 @@ test('Grow smoke logs require missing-reference review and duplicate without a p
 })
 
 test('Grow smoke logs reject callback tokens and private fixture payloads even with expected events', () => {
-  for (const leak of ['/api/webhooks/grow/' + 'a'.repeat(64), 'grow-route-fixture', 'grow-private-fixture']) {
+  for (const leak of ['/api/webhooks/grow-make/' + 'a'.repeat(64), '/api/webhooks/grow/' + 'a'.repeat(64), 'grow-route-fixture', 'grow-private-fixture']) {
     assert.throws(() => assertGrowReceiptLogs(valid + '\n' + leak), /Grow token or fixture payload/)
   }
 })

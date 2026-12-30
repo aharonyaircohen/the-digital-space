@@ -68,6 +68,9 @@ jobs:
           docker exec "$proof_container" pg_isready -U task119
           export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
           node node_modules/payload/bin.js run tests/payment-simulation-fixture.ts
+          docker exec "$proof_container" createdb -U task119 task119_t130_schema
+          DATABASE_URL=postgres://task119@127.0.0.1:55519/task119_t130_schema T130_SCHEMA_SEED=true node node_modules/payload/bin.js run tests/grow-make-schema-push.ts
+          DATABASE_URL=postgres://task119@127.0.0.1:55519/task119_t130_schema node node_modules/payload/bin.js run tests/grow-make-schema-push.ts
       - name: Verify tasks76 production release with disposable PostgreSQL 16
         env:
           APP_ENV: local

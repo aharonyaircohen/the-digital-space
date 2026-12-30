@@ -1,3 +1,4 @@
+import {growMakeFeatureEnabled} from '../../../../../offering/grow-make-config'
 import {paymentSimulationEnabled} from '../../../../../simulation/config'
 import {simulationLearner} from '../../../../../simulation/policy'
 import {metadataForContent} from '../../../../../site/seo'
@@ -26,7 +27,7 @@ export default async function ConsentPage({searchParams}: {searchParams: Promise
     try{await simulationLearner(payload.db.pool,user);allowed=true}catch{/* Public behavior is unchanged. */}
     if(allowed)redirect('/courses/masa-banishima/payment-simulation')
   }
-  if(await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})
+  if(growMakeFeatureEnabled()||await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})
   const {error} = await searchParams
   // Read on every request; awaiting searchParams keeps this route dynamic.
   if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {

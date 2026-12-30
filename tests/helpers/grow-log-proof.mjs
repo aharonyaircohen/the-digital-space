@@ -8,7 +8,7 @@ export function assertGrowReceiptLogs(log) {
     assert.ok(log.includes('"event":"grow_webhook_' + result + '"'),
       'Missing Grow structured ' + result + ' receipt log')
   }
-  assert.doesNotMatch(log, /\/api\/webhooks\/grow\/[a-f0-9]{64}|grow-route-fixture|grow-private-fixture/,
+  assert.doesNotMatch(log, /\/api\/webhooks\/grow(?:-make)?\/[a-f0-9]{64}|grow-route-fixture|grow-private-fixture/,
     'Grow token or fixture payload appeared in app logs')
 }
 

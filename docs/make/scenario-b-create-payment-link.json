@@ -1,0 +1,251 @@
+{
+  "_contract": "grow-make-v1",
+  "_status": "INACTIVE CONNECTOR/SETUP DOCUMENT — not a native Make blueprint or verified provider API",
+  "scenario": {
+    "name": "B - Grow 130 - create personal payment link (sanitized)",
+    "status": "inactive",
+    "isActive": false,
+    "teamId": "{{MAKE_TEAM_ID}}",
+    "connections": [
+      "{{GROW_CONNECTION_NAME}}"
+    ]
+  },
+  "security": {
+    "triggerAuthentication": "Shared-secret header x-grow-make-secret checked before any Grow action; use native Make webhook authentication where supported.",
+    "ingress": "Call only from the application server; HTTPS, no redirects, 8s timeout, rate-limited.",
+    "serverAuthoritative": "Amount, currency, product, notify destination and environment are fixed server-side; never read from browser or webhook body.",
+    "environmentBinding": "Bind the configured Grow connection and exact payment hostname to the declared environment. Reject mismatches before actions."
+  },
+  "inputContract": {
+    "method": "POST",
+    "contentType": "application/json",
+    "requiredHeader": "x-grow-make-secret: {{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
+    "fields": {
+      "contractVersion": "grow-make-v1",
+      "environment": "sandbox | production (server-selected)",
+      "intentId": "UUID of the pending checkout intent",
+      "registrationId": "32 lowercase hex characters, passed to Grow customFields.cField1",
+      "fullName": "First and last name, each at least 2 characters",
+      "phone": "Existing consent phone; Israeli mobile enforcement is behind both feature/mobile flags. Connector prerequisites still require sandbox proof.",
+      "email": "Required by Grow even with sendingMode none",
+      "expectedAmountMinor": 36000,
+      "currency": "ILS",
+      "notifyUrl": "https://<app-origin>/api/webhooks/grow-make/<32-byte-secret>"
+    }
+  },
+  "trigger": {
+    "module": "gateway:CustomWebHook",
+    "webhookId": "{{PLACEHOLDER_B_WEBHOOK_ID}}"
+  },
+  "modules": [
+    {
+      "id": 4,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "label": "Receive server-authenticated link request",
+      "root": "main",
+      "config": {
+        "parameters": {
+          "hook": "{{PLACEHOLDER_B_WEBHOOK_ID}}"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "grow:CreatePaymentLink",
+      "version": 1,
+      "label": "Create Grow personal payment link - credit card only, no sending",
+      "follows": 4,
+      "filter": {
+        "name": "Authenticate and validate before Grow (all conditions required)",
+        "conditions": [
+          [
+            {
+              "a": "{{4.headers.x-grow-make-secret}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.headers.x-grow-make-secret}}",
+              "o": "equal",
+              "b": "{{private.headerSecret}}"
+            },
+            {
+              "a": "{{4.contractVersion}}",
+              "o": "equal",
+              "b": "grow-make-v1"
+            },
+            {
+              "a": "{{4.registrationId}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.fullName}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.phone}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.email}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.notifyUrl}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{4.environment}}",
+              "o": "equal",
+              "b": "{{private.environment}}"
+            },
+            {
+              "a": "{{4.expectedAmountMinor}}",
+              "o": "equal",
+              "b": 36000
+            },
+            {
+              "a": "{{4.currency}}",
+              "o": "equal",
+              "b": "ILS"
+            },
+            {
+              "a": "{{4.notifyUrl}}",
+              "o": "exactNotifyDestination",
+              "origin": "{{private.notifyOrigin}}",
+              "pathPattern": "^/api/webhooks/grow-make/[a-f0-9]{64}$"
+            },
+            {
+              "a": "{{private.environment}}",
+              "o": "oneOf",
+              "values": [
+                "sandbox",
+                "production"
+              ]
+            }
+          ]
+        ]
+      },
+      "config": {
+        "mapper": {
+          "paymentLinkType": 2,
+          "isActive": 1,
+          "sendingMode": 3,
+          "chargeType": 1,
+          "transactionType": [
+            1
+          ],
+          "pageFieldSettings": {
+            "fullName": "{{4.fullName}}",
+            "phone": "{{4.phone}}",
+            "email": "{{4.email}}"
+          },
+          "notifyUrl": "{{4.notifyUrl}}",
+          "title": "{{APPROVED_PRODUCT_TITLE}}",
+          "paymentTypes": {
+            "type": "payments",
+            "maxOrCustom": "custom",
+            "paymentsPaymentNum": 1
+          },
+          "products": {
+            "data": [
+              {
+                "name": "{{APPROVED_PRODUCT_TITLE}}",
+                "price": 360,
+                "quantity": 1,
+                "vatType": 1
+              }
+            ]
+          },
+          "cField1": "{{4.registrationId}}"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "structured:CreateJSON",
+      "label": "Serialize typed response object",
+      "follows": 2,
+      "config": {
+        "object": {
+          "status": "{{2.status}}",
+          "err": "{{2.err}}",
+          "contractVersion": "{{4.contractVersion}}",
+          "environment": "{{4.environment}}",
+          "intentId": "{{4.intentId}}",
+          "registrationId": "{{4.registrationId}}",
+          "paymentUrl": "{{2.data.url}}",
+          "paymentLinkProcessId": "{{2.data.paymentLinkProcessId}}",
+          "paymentLinkProcessToken": "{{2.data.paymentLinkProcessToken}}"
+        },
+        "serialization": "JSON.stringify (local evaluator); map object to native Create JSON data structure during setup"
+      }
+    },
+    {
+      "id": 5,
+      "module": "gateway:WebhookRespond",
+      "version": 1,
+      "label": "Return structured creation result to the application server",
+      "follows": 6,
+      "config": {
+        "mapper": {
+          "status": 200,
+          "body": "{{6.json}}",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputContract": {
+    "required": [
+      "contractVersion",
+      "environment",
+      "intentId",
+      "registrationId",
+      "paymentUrl",
+      "paymentLinkProcessId",
+      "paymentLinkProcessToken",
+      "status",
+      "err"
+    ],
+    "paymentUrl": "HTTPS on exact configured GROW_MAKE_PAYMENT_HOST, environment-specific; prove actual host in sandbox.",
+    "creationBinding": "Bind only paymentLinkProcessId/paymentLinkProcessToken; confirm the creation and callback pair matches in sandbox.",
+    "failure": "Missing IDs, mismatched echoes, invalid URL, plain Accepted, error body or timeout mean no usable link; mark intent for manual review without retry"
+  },
+  "releaseGate": "Not importable/deployable as-is. Confirm the payment-link pair and hostname in an authorized sandbox round trip.",
+  "privateConfiguration": {
+    "headerSecret": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
+    "environment": "{{PRIVATE_CONFIGURED_ENVIRONMENT}}",
+    "notifyOrigin": "{{PRIVATE_FIXED_HTTPS_NOTIFY_ORIGIN}}"
+  },
+  "nativeSetup": {
+    "verification": "UNVERIFIED: verify pre-Grow secret checks, fixed amount/callback destination and structured JSON before activation. Native execution limits are non-blocking recommendations, not Make API fields.",
+    "webhookAuthentication": {
+      "header": "x-grow-make-secret",
+      "expected": "{{PRIVATE_GROW_MAKE_HEADER_SECRET}}",
+      "required": true,
+      "native": "Enable native webhook authentication if supported; retain pre-action filter regardless. Reject without action."
+    },
+    "executionLimits": {
+      "maximumConcurrentExecutions": 1,
+      "maximumStartsPerMinute": 10,
+      "automaticActionRetries": 0,
+      "excess": "Recommendations only: prefer ten starts per minute and no automatic Grow-action retry where supported. Unproven native limits do not block setup; one concurrent execution is acceptable.",
+      "recommendationsOnly": true
+    }
+  },
+  "definitionSemantics": {
+    "filters": "OR of AND groups; strict equal, literal allowed-list oneOf, present nonempty exist, exactNotifyDestination requires literal fixed HTTPS origin + exact raw path, no normalization/query/fragment/userinfo/port. Operators translate to native filters and verify before activation. Header capture must be enabled and its native field mapping verified.",
+    "structured:CreateJSON": "Local setup operation, not a claimed native module identifier. Map the typed object to Make Create JSON and feed its serialized output to WebhookRespond; never interpolate JSON text.",
+    "providerFields": "Create Payment Link returns paymentLinkProcessId/paymentLinkProcessToken/url. Confirm the payment-link pair in the sandbox callback."
+  }
+}

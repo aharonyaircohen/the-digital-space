@@ -24,7 +24,7 @@ import { en } from '@payloadcms/translations/languages/en'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bigint, integer, check, index, unique, uniqueIndex, uuid, foreignKey } from 'drizzle-orm/pg-core'
+import { bigint, integer, check, index, unique, uniqueIndex, uuid, foreignKey, text, boolean } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -171,6 +171,8 @@ export default buildConfig({
       extendTable({table: schema.tables.payments, columns: {
         policyHistoryId: bigint('policy_history_id', {mode: 'number'}).references(() => schema.tables.offering_policy_history.id, {onDelete: 'restrict'}),
         checkoutIntentId: uuid('checkout_intent_id').references(() => schema.tables.checkout_intents.id, {onDelete: 'restrict'}),
+        growMakeReference: text('grow_make_reference'),
+        approvalEligible: boolean('approval_eligible').notNull().default(false),
       }})
       extendTable({table:schema.tables.payments,columns:{conversionCheckoutId:uuid('conversion_checkout_id').references(()=>schema.tables.conversion_checkouts.id,{onDelete:'restrict'})}})
       extendTable({table:schema.tables.enrollments,columns:{conversionOfferingId:integer('conversion_offering_id').references(()=>schema.tables.registration_offerings.id,{onDelete:'restrict'}),conversionCheckoutId:uuid('conversion_checkout_id').references(()=>schema.tables.conversion_checkouts.id,{onDelete:'restrict'})}})
