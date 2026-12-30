@@ -663,8 +663,11 @@ test('email test scanning separates cycle pins from generic fixtures', async () 
   assert.ok(classifications.has('cycle-pin'))
   assert.ok(classifications.has('generic-fixture'))
   const cycleLines = emailsTest.replacements.map(replacement => replacement.line)
-  assert.ok(cycleLines.includes(106))
-  assert.ok(cycleLines.includes(113))
+  const fixtureLines = sources['tests/emails.test.mjs'].split('\n')
+  for (const expression of ["byKey['opening-survey'].sendAt.toISOString()", "byKey['closing-survey'].sendAt.toISOString()"]) {
+    const line = fixtureLines.findIndex(text => text.includes(expression)) + 1
+    assert.ok(line > 0 && cycleLines.includes(line), expression)
+  }
   const copySet = report.files.find(file => file.path === 'tests/email-copy-set.test.mjs')
   assert.equal(copySet.replacements.length, 0)
   assert.ok(copySet.deferred.some(entry => entry.reason.includes('independent generic schedule fixture')))

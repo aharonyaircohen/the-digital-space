@@ -39,16 +39,16 @@ const throwsWith = (env, message) => assert.throws(() => readEmailConfig(env), e
 test('unset or empty EMAIL_TRANSPORT leaves log and brevo config decisions exactly unchanged', () => {
   for (const value of [undefined, '']) {
     const env = value === undefined ? {} : {EMAIL_TRANSPORT: value}
-    assert.deepEqual(readEmailConfig(env), {enabled: false, provider: 'log', allowlist: null})
+    assert.deepEqual(readEmailConfig(env), {enabled: false, provider: 'log', allowlist: null, allowedTypes: [], enrollmentCutoff: null})
     assert.equal('transport' in readEmailConfig(env), false)
     assert.equal('captureDir' in readEmailConfig(env), false)
     assert.equal(readCaptureConfig(env), undefined)
     assert.equal(emailProvider(readEmailConfig(env)).name, 'log')
     const live = readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid/', ...env})
-    assert.deepEqual(live, {enabled: true, provider: 'log', allowlist: null, linkSecret: secret, serverURL: 'https://x.invalid'})
+    assert.deepEqual(live, {allowedTypes: [], enrollmentCutoff: null, enabled: true, provider: 'log', allowlist: null, linkSecret: secret, serverURL: 'https://x.invalid'})
     const brevo = readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret, SERVER_URL: 'https://x.invalid',
       EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'synthetic-key', ...env})
-    assert.deepEqual(brevo, {enabled: true, provider: 'brevo', allowlist: null, linkSecret: secret, serverURL: 'https://x.invalid',
+    assert.deepEqual(brevo, {allowedTypes: [], enrollmentCutoff: null, enabled: true, provider: 'brevo', allowlist: null, linkSecret: secret, serverURL: 'https://x.invalid',
       apiKey: 'synthetic-key', from: {email: defaultSender.email, name: defaultSender.name}, replyTo: defaultSender.replyTo})
     assert.equal(emailProvider(brevo, undefined, clock).name, 'brevo', 'an injected clock does not change normal decisions')
     assert.equal(emailProvider(brevo, undefined, clock).dryRun, false)
@@ -111,7 +111,7 @@ test('capture config works with http links, still requires EMAIL_LINK_SECRET whe
   const {directory, cleanup} = await tempCaptureDir()
   try {
     const disabled = readEmailConfig(captureEnv(directory))
-    assert.deepEqual(disabled, {enabled: false, provider: 'log', allowlist: null, transport: 'capture', captureDir: directory})
+    assert.deepEqual(disabled, {enabled: false, provider: 'log', allowlist: null, allowedTypes: [], enrollmentCutoff: null, transport: 'capture', captureDir: directory})
     assert.equal(emailProvider(disabled).name, 'capture')
     assert.equal(emailProvider(disabled).dryRun, false)
     const sends = []
@@ -344,41 +344,21 @@ test('worker keeps legacy config errors after outbox; capture errors fail before
   assert.match(source, /workEmails\(pool, email, provider, new Date\(\), clock, \{summary\}\)/)
 })
 
-test('emailProvider passes an injected request and clock through without changing normal decisions', async () => {
-  const requests = []
-  const spy = async () => { requests.push('called'); return {ok: true, json: async () => ({messageId: 'synthetic'})} }
-  assert.equal(emailProvider(readEmailConfig({}), spy, clock).name, 'log')
-  assert.deepEqual(requests, [])
+test('emailProvider denies an untyped message before invoking request or capture', async () => {
+  const trap = () => assert.fail('untyped mail must not reach network')
   const brevo = readEmailConfig({EMAIL_SENDING_ENABLED: 'true', EMAIL_LINK_SECRET: secret,
     SERVER_URL: 'https://x.invalid', EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'synthetic-key'})
-  assert.deepEqual(await emailProvider(brevo, spy, clock).send(syntheticEmail()), {ok: true, messageId: 'synthetic'})
-  assert.equal(requests.length, 1, 'the injected request spy is the one emailProvider uses')
+  assert.equal((await emailProvider(brevo, trap, clock).send(syntheticEmail())).ok, false)
   const {directory, cleanup} = await tempCaptureDir()
   try {
-    const captured = emailProvider(readEmailConfig(captureEnv(directory)), spy, clock)
-    assert.equal(captured.name, 'capture')
-    assert.deepEqual(await captured.send(syntheticEmail()), {ok: true, messageId: 'capture:capture-key-1'})
-    assert.equal(requests.length, 1, 'capture never uses the request spy')
-    const files = await readdir(directory)
-    assert.equal(JSON.parse(await readFile(join(directory, files[0]), 'utf8')).capturedAt, fixedNow.toISOString())
-  } finally {
-    await cleanup()
-  }
+    const captured = emailProvider(readEmailConfig(captureEnv(directory)), trap, clock)
+    assert.equal((await captured.send(syntheticEmail())).ok, false)
+    assert.deepEqual(await readdir(directory), [])
+  } finally {await cleanup()}
 })
 
-test('test-send capture is selected only for capture and uses the injected clock', async () => {
-  assert.equal(testSendProvider({}).name, 'log')
-  assert.equal(testSendProvider({EMAIL_TRANSPORT: '', EMAIL_PROVIDER: 'log'}).name, 'log')
-  const {directory, cleanup} = await tempCaptureDir()
-  try {
-    const provider = testSendProvider(captureEnv(directory), undefined, clock)
-    assert.equal(provider.name, 'capture')
-    assert.equal(provider.dryRun, false)
-    assert.deepEqual(await provider.send(syntheticEmail()), {ok: true, messageId: 'capture:capture-key-1'})
-    const files = await readdir(directory)
-    assert.equal(files.length, 1)
-    assert.equal(JSON.parse(await readFile(join(directory, files[0]), 'utf8')).capturedAt, fixedNow.toISOString())
-  } finally {
-    await cleanup()
+test('test-send provider requires explicit singleton authorization before selecting capture', () => {
+  for (const env of [{}, {EMAIL_TRANSPORT: '', EMAIL_PROVIDER: 'log'}, {EMAIL_SENDING_ENABLED: 'true'}]) {
+    assert.throws(() => testSendProvider(env), /general sending disabled/)
   }
 })

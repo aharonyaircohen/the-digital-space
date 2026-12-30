@@ -20,6 +20,7 @@ const spyProvider = (name, dryRun) => ({
 export const logProvider = spyProvider('log', true)
 export const brevoProvider = () => spyProvider('brevo', false)
 export const emailProvider = () => logProvider
+export const policyCheckedProvider = provider => provider
 export const classifyNetworkError = () => ({ok: false, code: 'stub', outcome: 'unknown'})
 `
 const providerUrl = new URL('../emails/provider.ts', import.meta.url).href

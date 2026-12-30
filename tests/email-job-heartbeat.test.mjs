@@ -269,7 +269,7 @@ test('a failed live email run records dryRun=false, its partial counters and one
   const queries = []
   let heartbeat
   const template = {
-    id: 7, course_id: 3, key: 'welcome', trigger: 'enrollment', send_at: null, send_until: null,
+    id: 7, course_id: 3, key: 'enrollment-confirmation', course_slug: 'chronic-dehydration', trigger: 'enrollment', send_at: null, send_until: null,
     not_before: null, subject: 'בדיקה', body: 'תוכן', cta_label: null, cta_url: null, course_title: 'קורס',
   }
   const candidate = {
@@ -290,7 +290,7 @@ test('a failed live email run records dryRun=false, its partial counters and one
   }
   const liveEmail = {
     enabled: true, provider: 'brevo', apiKey: 'k', from: {email: 'course@example.invalid', name: 'Test'},
-    allowlist: null, linkSecret: 's'.repeat(32), serverURL: 'https://x.invalid',
+    allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0), allowlist: null, linkSecret: 's'.repeat(32), serverURL: 'https://x.invalid',
   }
   // Mutable summary that workEmails will fill as it goes; a throw leaves partial counters and dryRun.
   const summary = {templates: {}, dryRun: true, heldAsUnknown: 0}
@@ -305,10 +305,10 @@ test('a failed live email run records dryRun=false, its partial counters and one
   assert.equal(status, 'failed')
   assert.equal(errorCode, 'STEP_FAILED')
   assert.equal(dryRun, false, 'a failed live run must not claim dryRun=true')
-  const counts = JSON.parse(templates)['3:welcome']
+  const counts = JSON.parse(templates)['3:enrollment-confirmation']
   assert.equal(counts.due, 1, 'the counter accumulated before the failure is preserved')
   assert.equal(summary.dryRun, false)
-  assert.equal(summary.templates['3:welcome'].due, 1)
+  assert.equal(summary.templates['3:enrollment-confirmation'].due, 1)
 })
 
 test('the heartbeat endpoint requires an enabled admin before it touches the database', async () => {

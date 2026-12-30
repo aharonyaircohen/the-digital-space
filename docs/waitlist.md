@@ -10,7 +10,9 @@ Default is disabled. Required server-only configuration:
 
 - `WAITLIST_ENABLED=true`
 - `APP_ENV=staging` with `WAITLIST_ORIGIN=https://course-hub-private-preview.onrender.com`; local disposable QA also permits `APP_ENV=local` with an exact IPv4 loopback HTTP origin and port.
-- `EMAIL_SENDING_ENABLED=false`
+- `EMAIL_SENDING_ENABLED=false` normally. Narrow enrollment-confirmation sending or the singleton test may coexist with intake when `EMAIL_ALLOWED_TYPES=enrollment-confirmation` and a valid `EMAIL_ENROLLMENT_CUTOFF` UTC timestamp are configured. Missing/invalid narrow policy with either email switch on fails intake closed.
+- `EMAIL_TEST_SEND_ENABLED=false` (or absent) normally; only the separately authorized one-off test job sets it true.
+- `WAITLIST_CONVERSION_ENABLED=false` (or absent) remains required; any enabled/invalid conversion flag still closes intake.
 - `WAITLIST_RATE_SECRET`: at least 32 characters, managed as a secret. Rotation resets contact/IP token matching for future buckets.
 - `WAITLIST_EXCLUDED_EMAILS`: comma-separated **exact normalized mailboxes**. A masked identity is rejected. The actual identity was not supplied to this task and must be configured by its owner. No guessed Gmail pattern is used.
 - Optional `WAITLIST_EXCLUDED_ENTRY_IDS`: comma-separated positive IDs for explicitly identified phone-only fixtures; `WAITLIST_EXCLUDED_PHONES`: verified linked E.164 phones. Neither is inferred from anonymous submissions. A trusted Admin must configure verified links.
@@ -201,3 +203,22 @@ its authored description. The card's own policy takes precedence. External URLs,
 query strings, fragments and unrelated paths cannot inherit this behavior. The
 migration supplies its approved CTA href; no policy is copied and the existing
 payment gate continues to apply to the real registration Course.
+
+## Enrollment confirmation coexistence (tasks#101)
+
+`activationReady` no longer requires both email switches to be off. It accepts a
+valid narrow enrollment-confirmation policy while retaining explicit boolean checks,
+all origin/proxy/reporting/rate-secret guards, and the conversion-disabled guard.
+This keeps `/courses/masa-banishima/waitlist` open during narrow outbox sending
+and during an authorized singleton test. Intake creates only waitlist evidence; it
+never creates an enrollment or queues/sends an email. Conversion dispatch rejects
+its email type before DB access, even with an injected no-network transport.
+
+Configure the web and tdspace-outbox independently; updating the web alone does
+not update the cron build or environment. Both services must run the new code
+before later activation. Source Blueprint declarations are dashboard-managed
+(`sync: false`) and do not enable anything. See [the exact service matrix and
+one-off command](enrollment-confirmation.md). Tests in
+`tests/enrollment-confirmation.test.mjs` submit the real HTTP handler using
+synthetic stores under all three switch states, verify successful intake without
+enrollment/email writes, and prove conversion never reaches a transport.

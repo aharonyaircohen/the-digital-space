@@ -27,7 +27,7 @@ const settings: EmailConfig = {
   enabled: true,
   provider: 'brevo',
   allowlist: null,
-  serverURL: 'https://test.example.invalid',
+  serverURL: 'https://test.example.invalid', allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0),
   linkSecret: 'synthetic-email-link-secret-0123456789',
 }
 const hourMs = 3_600_000
@@ -191,22 +191,12 @@ try {
   const wrapped = wrapPool(realPool)
   await workEmails(wrapped.pool, { ...settings, allowlist }, fakeProvider, new Date(), () => new Date())
 
-  // Only the two released lessons in the published course send to the active enrolled learner.
-  assert.equal(sent.length, 2)
-  assert.deepEqual(sent.map((entry) => entry.to), [activeEmail, activeEmail])
-  assert.deepEqual(
-    sent.map((entry) => entry.templateKey).sort(),
-    [`sys-pub-nodate-${nonce}`, `sys-pub-past-${nonce}`].sort(),
-  )
+  // These are unrelated templates: even released lessons never authorize this email type.
+  assert.deepEqual(sent, [])
 
-  // The executed claim SQL must compare the lesson release time to clock_timestamp() (actual l alias).
-  const claimQueries = wrapped.calls.filter(
-    (call) => call.text.includes('email_sends') && call.text.includes('course_emails') && call.text.includes('requires_lesson_id'),
-  )
-  const hasClockLessonCompare = claimQueries.some((call) =>
-    /\bl\.publish_at\s+IS\s+NULL\s+OR\s+l\.publish_at\s*<=\s*clock_timestamp\(\)/i.test(call.text),
-  )
-  assert.equal(hasClockLessonCompare, true)
+  // No claim SQL is executed for a type outside the central policy.
+  const claims = wrapped.calls.filter(call => call.text.includes('WITH k AS'))
+  assert.equal(claims.length, 0)
 
   // Progress baseline: for each course only published+past/no-date lessons count; completed is null-date only.
   const completeLesson = async (lessonId: number) => {
