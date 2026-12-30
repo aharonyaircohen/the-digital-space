@@ -6,7 +6,7 @@ import type {Payload} from 'payload'
 import type {EmailConfig} from '../emails/config.ts'
 import {addSuppression} from '../emails/suppression.ts'
 import {lockSuppressionAddressSql} from '../emails/normalize-address.ts'
-import {holdInterruptedSends,resolveEmailSend,workEmails} from '../emails/worker.ts'
+import {emailHealth,holdInterruptedSends,resolveEmailSend,workEmails} from '../emails/worker.ts'
 import {sendTestEmail,testSendStore} from '../emails/test-send.ts'
 import {enrollStudent} from '../students/postgres.ts'
 import type {EmailProvider,SendResult} from '../emails/provider.ts'
@@ -82,6 +82,45 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
     const confirmed=fake();await workEmails(db,scoped(unknown.email),confirmed.provider)
     assert.equal(confirmed.messages[0].key,uncertain.idempotency_key)
 
+    // An ambiguous acceptance remains uncertain through unconfirmed retry rejection/exhaustion.
+    const stickyA=await createLearner('sticky-rejected'),stickyB=await createLearner('sticky-exhausted')
+    const stickySettings={...settings,allowlist:[stickyA.email,stickyB.email]}
+    const outcomes:Record<string,SendResult>={},stickyKeys:Record<string,string[]>={}
+    const sticky:EmailProvider={name:'fake',dryRun:false,async send(email){
+      (stickyKeys[email.to.email]??=[]).push(email.idempotencyKey)
+      return outcomes[email.to.email]??{ok:false,code:'timeout',outcome:'unknown'}
+    }}
+    const healthBefore=(await emailHealth(db)).unknown
+    await workEmails(db,stickySettings,sticky)
+    const stickyRows=[await row(stickyA.id),await row(stickyB.id)]
+    for(const entry of stickyRows){
+      assert.deepEqual([entry.status,entry.delivery_uncertain],['unknown',true])
+      assert.equal(await resolveEmailSend(db,entry.id,{resolution:'resend',adminId:one.id}),'resolved')
+      const released=await row(entry.user_id)
+      assert.equal(released.delivery_uncertain,true);assert.ok(released.dedupe_until)
+    }
+    outcomes[stickyA.email]={ok:false,code:'http_400',outcome:'rejected'}
+    outcomes[stickyB.email]={ok:false,code:'http_429',outcome:'retry'}
+    await workEmails(db,stickySettings,sticky)
+    for(let attempt=2;attempt<=3;attempt++){
+      await db.query('UPDATE email_sends SET next_attempt_at=now() WHERE user_id=$1',[stickyB.id])
+      await workEmails(db,stickySettings,sticky)
+    }
+    for(const learner of [stickyA,stickyB]){
+      const entry=await row(learner.id)
+      assert.deepEqual([entry.status,entry.delivery_uncertain],['dead',true])
+      assert.equal(new Set(stickyKeys[learner.email]).size,1,'unconfirmed retries retain the original UUID')
+    }
+    assert.equal((await emailHealth(db)).unknown,healthBefore+2)
+    await db.query("UPDATE email_sends SET first_attempted_at=now()-interval '1 hour' WHERE id=ANY($1)",[stickyRows.map(entry=>entry.id)])
+    for(const entry of stickyRows){
+      assert.equal(await resolveEmailSend(db,entry.id,{resolution:'resend',adminId:one.id}),'confirmation_required')
+      assert.equal((await row(entry.user_id)).status,'dead')
+      assert.equal(await resolveEmailSend(db,entry.id,{resolution:'sent',adminId:one.id}),'resolved')
+      assert.equal((await row(entry.user_id)).delivery_uncertain,false)
+    }
+    assert.equal((await emailHealth(db)).unknown,healthBefore)
+
     const capped=await createLearner('attempt-cap'),retrying=fake({ok:false,code:'http_429',outcome:'retry'})
     for(let i=0;i<3;i++){await db.query('UPDATE email_sends SET next_attempt_at=now() WHERE user_id=$1',[capped.id]);await workEmails(db,scoped(capped.email),retrying.provider)}
     assert.equal((await row(capped.id)).status,'dead');assert.equal(retrying.messages.length,3)
@@ -124,6 +163,38 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
       const released=fake();await workEmails(single as typeof db,scoped(locked.email),released.provider)
       assert.equal(released.messages.length,1);assert.equal(released.messages[0].key,lockedKey)
     } finally {await holder.query('ROLLBACK');holder.release();await single.end()}
+
+    // Recovery wins ownership while a live worker is actually waiting on the address lock.
+    const recovering=await createLearner('recovery-race'),recoverySend=fake(),recoveryHolder=await db.connect()
+    let attempted!:()=>void
+    const waiting=new Promise<void>(resolve=>{attempted=resolve})
+    const observing={query:db.query.bind(db),connect:async()=>{
+      const connection=await db.connect()
+      return new Proxy(connection,{get(target,property){
+        if(property==='query')return async(text:string,values?:unknown[])=>{
+          const result=await target.query(text,values)
+          if(text.includes('pg_try_advisory_xact_lock')&&result.rows[0]?.locked===false)attempted()
+          return result
+        }
+        const value=Reflect.get(target,property)
+        return typeof value==='function'?value.bind(target):value
+      }})
+    }}
+    let run:ReturnType<typeof workEmails>|undefined
+    try {
+      await recoveryHolder.query('BEGIN');await recoveryHolder.query(lockSuppressionAddressSql,[recovering.email])
+      run=workEmails(observing as typeof db,scoped(recovering.email),recoverySend.provider)
+      await Promise.race([waiting,new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('worker never entered lock wait')),3000))])
+      const claimed=await row(recovering.id),originalKey=claimed.idempotency_key
+      await db.query("UPDATE email_sends SET updated_at=now()-interval '20 minutes' WHERE id=$1",[claimed.id])
+      await holdInterruptedSends(db)
+      await recoveryHolder.query('COMMIT')
+      await run
+      const recovered=await row(recovering.id)
+      assert.equal(recoverySend.messages.length,0)
+      assert.deepEqual([recovered.status,recovered.last_error,recovered.delivery_uncertain],['unknown','interrupted',true])
+      assert.equal(recovered.idempotency_key,originalKey)
+    } finally {await recoveryHolder.query('ROLLBACK');recoveryHolder.release();if(run)await run}
 
     const deadline=await createLearner('deadline'),deadlineSend=fake(),start=Date.now();let clock=start
     await db.query('UPDATE course_emails SET send_until=$2 WHERE id=$1',[template.id,new Date(start+60_000)])
