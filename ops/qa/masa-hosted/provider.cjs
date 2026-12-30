@@ -3,13 +3,20 @@ const assert=require('node:assert/strict');
 const growHost='sandbox.grow.link';
 const uatHost=host=>/^[a-z0-9-]*uat[a-z0-9-]*\.creditguard\.co\.il$/.test(host);
 const productionHost=host=>['grow.link','pay.grow.link','secure.meshulam.co.il','meshulam.co.il'].includes(host)||(host.endsWith('.creditguard.co.il')&&!uatHost(host));
-function requestAllowed(url,method,origin,armed){
+const sandboxHosts=new Set(['sandbox.grow.link','sandboxapi.grow.link','dev.meshulam.co.il','cdndev.meshulam.co.il','sandbox.meshulam.co.il']);
+const resourceHosts=new Set(['fonts.googleapis.com','fonts.gstatic.com','cdnjs.cloudflare.com','cdn.jsdelivr.net','code.jquery.com','www.gstatic.com']);
+const passiveTypes=new Set(['script','stylesheet','image','font']);
+function requestAllowed(url,method,origin,armed,resourceType='document'){
  const u=new URL(url);
  if(productionHost(u.hostname))return false;
  if(u.origin===origin)return true;
- // Passive third party resources may load. Writes stay on observed sandbox hosts.
- return method==='GET'||(u.protocol==='https:'&&(['sandbox.grow.link','sandboxapi.grow.link','dev.meshulam.co.il','cdndev.meshulam.co.il','sandbox.meshulam.co.il'].includes(u.hostname)||(uatHost(u.hostname)&&armed)));
+ if(u.protocol!=='https:'||u.port||u.username||u.password)return false;
+ if(sandboxHosts.has(u.hostname))return ['GET','HEAD','POST'].includes(method);
+ if(uatHost(u.hostname))return ['GET','HEAD'].includes(method)||(method==='POST'&&armed);
+ // Explicit passive CDN resources only; never arbitrary GET webhooks/navigation.
+ return method==='GET'&&passiveTypes.has(resourceType)&&resourceHosts.has(u.hostname);
 }
+
 async function frameWith(page,host,selector,timeout=90000){
  const end=Date.now()+timeout;
  while(Date.now()<end){

@@ -9,7 +9,11 @@ test('provider boundary permits sandbox only and never arms production card host
  assert(requestAllowed('https://sandboxapi.grow.link/flow','POST',origin,false));
  assert.equal(requestAllowed('https://ppsuat.creditguard.co.il','POST',origin,false),false);
  assert(requestAllowed('https://ppsuat.creditguard.co.il','POST',origin,true));
- assert.equal(requestAllowed('https://outside.example.invalid','POST',origin,true),false);
+ for(const url of ['https://outside.example.invalid','https://hook.eu1.make.com/webhook','http://127.0.0.1:8000/action','https://api.grow.link/production','http://sandbox.grow.link/form','https://sandbox.grow.link:8443/form','https://sandbox.grow.link.evil.test/form'])for(const armed of [false,true])assert.equal(requestAllowed(url,'GET',origin,armed),false,url);
+ assert(requestAllowed('https://fonts.gstatic.com/font.woff2','GET',origin,false,'font'));
+ assert.equal(requestAllowed('https://fonts.gstatic.com/action','GET',origin,false,'document'),false);
+ assert.equal(requestAllowed('https://fonts.gstatic.com/action','POST',origin,true,'script'),false);
+ assert.equal(requestAllowed('https://outside.example.invalid/track.gif','GET',origin,true,'image'),false);
 });
 function fixture({mismatch=false}={}){
  const actions=[],values={fullName:'Synthetic Sandbox',phone:'0500000000',email:mismatch?'other@example.com':'one@example.com'};

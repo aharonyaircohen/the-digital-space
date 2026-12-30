@@ -43,7 +43,9 @@ that same participant. Hidden SDK controls are ignored. It drives CreditGuard UA
 with Grow's public test Visa, future expiry and synthetic ID, then clicks Grow's
 **“אישור”** (`#Gr0W8-confirm-btn`) to return to successUrl. This is the expected
 provider flow; it does not report an unprompted automatic redirect. Production
-payment hosts and non-sandbox writes are refused. One exclusive payment guard is
+payment hosts, arbitrary external GETs and non-sandbox writes are refused.
+External HTTPS passive resources are limited to the explicit CDN host list in
+provider.cjs; unlisted dependencies stop loading rather than widening the boundary. One exclusive payment guard is
 written before the sole charge click; an uncertain result stops the run.
 
 It polls stored paid welcome for up to three minutes, opens `/learn/8` from its

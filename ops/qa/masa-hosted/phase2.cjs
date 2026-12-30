@@ -12,7 +12,7 @@ async function phase2(c,{ctx,page}){
   if(url.origin===C.ORIGIN&&req.method()==='POST'&&url.pathname.endsWith('/consent/submit')){
    consentPosts++;if(consentPosts>1)return route.abort();
   }
-  return requestAllowed(req.url(),req.method(),C.ORIGIN,paymentArmed)?route.continue():route.abort();
+  return requestAllowed(req.url(),req.method(),C.ORIGIN,paymentArmed,req.resourceType())?route.continue():route.abort();
  });
  await page.goto(C.ORIGIN+ticket.login,{waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForURL(u=>u.pathname==='/courses/masa-banishima/consent',{timeout:90000});
