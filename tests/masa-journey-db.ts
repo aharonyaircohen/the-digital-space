@@ -130,7 +130,15 @@ try{
  assert.equal((await db.query('SELECT status FROM conversion_checkouts WHERE learner_id=$1',[signed.id])).rows[0].status,'settled')
  assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1 AND course_id=8',[signed.id])).rows[0].n,1)
  assert.equal((await db.query("SELECT count(*)::int n FROM course_waitlist_status_events WHERE entry_id=$1 AND to_status='converted'",[entry.id])).rows[0].n,1)
-// First receipts after cancellation or invitation expiry are retained for review,
+ const settledBefore=(await db.query('SELECT status,payment_id,enrollment_id,provider_reference FROM conversion_checkouts WHERE learner_id=$1',[signed.id])).rows[0]
+ assert.equal((await callback(pool,'synthetic-different-transaction-after-settlement')).result,'review')
+ assert.equal((await callback(pool,'synthetic-different-transaction-after-settlement')).status,200)
+ assert.deepEqual((await db.query('SELECT status,payment_id,enrollment_id,provider_reference FROM conversion_checkouts WHERE learner_id=$1',[signed.id])).rows[0],settledBefore,'additional transaction preserves terminal settlement identity')
+ assert.equal((await db.query("SELECT count(*)::int n FROM payments WHERE transaction_id='synthetic-different-transaction-after-settlement' AND outcome='needs_review'")).rows[0].n,1)
+ assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1 AND course_id=8',[signed.id])).rows[0].n,1)
+ assert.equal((await db.query("SELECT count(*)::int n FROM course_waitlist_status_events WHERE entry_id=$1 AND to_status='converted'",[entry.id])).rows[0].n,1)
+ assert.equal(aCalls,1,'additional transaction and duplicate review never call Make A')
+ // First receipts after cancellation or invitation expiry are retained for review,
  // with no enrollment, conversion, or acknowledgment of an unaccepted payment.
  for(const [n,mode] of ['cancelled','expired'].entries()){
   const b=batchRequests[n];request=b.request
