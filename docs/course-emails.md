@@ -171,3 +171,22 @@ Its existing self-hosted fonts and mark still load normally.
 are not production consumers. The shared AST color ratchet has zero allowances
 for both migrated consumers; numeric literals belong in the adapter/shared
 owner only. No sending or unsubscribe action is needed to exercise rendering.
+
+
+### tasks#126 second slice: cohort identity foundation (not activation)
+
+Cohort membership must be recorded explicitly, never inferred from course readiness.
+This slice adds internal, immutable enrollment/template/send bindings. An enrollment
+may belong to more than one cohort without replacing its course-wide portal access.
+Each cohort has its own logical template key and its own physical template record;
+the existing course/key and template/user uniqueness rules remain intact. Composite
+foreign keys reject cross-course, cross-cohort and cross-learner send bindings.
+Existing enrollments, templates and send history are not assigned to a cohort.
+
+These tables have no writable Payload collection or endpoint. Masa delivery remains
+denied by emails/policy.ts. Follow-up work must atomically write bindings with new
+records, apply cohort readiness at every delivery boundary behind a new default-off
+Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revocation
+and approved-copy draft generation. No catch-up is authorized or implemented. Do not
+activate or release this foundation as a complete automatic sender. December
+legacy templates and pending/failed/unknown/sending records remain untouched.
