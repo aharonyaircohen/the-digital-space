@@ -171,3 +171,10 @@ test('additive migration is scoped, parameterized, registered and cannot overwri
  await down({db:{execute:()=>assert.fail('down must not delete')}})
  assert.match(readFileSync(new URL('../migrations/index.ts',import.meta.url),'utf8'),/20261230_120000_enrollment_confirmation_email/)
 })
+
+test('documented npm CLI command exists and targets the singleton implementation',()=>{
+ const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+ assert.equal(pkg.scripts['email:test-enrollment'],'node --env-file-if-exists=.env emails/test-send-cli.ts')
+ const docs=readFileSync(new URL('../docs/enrollment-confirmation.md',import.meta.url),'utf8')
+ assert.ok(docs.includes('npm run email:test-enrollment -- --to'))
+})

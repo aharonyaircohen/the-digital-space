@@ -15,7 +15,7 @@
     "migrate:deploy": "bash deployment/migrate-deploy.sh",
     "media:migrate-to-r2": "payload run deployment/migrate-media-to-r2.ts",
     "outbox:work": "node --env-file-if-exists=.env integrations/run-worker.ts",
-    "email:test-send": "node --env-file-if-exists=.env emails/test-send-cli.ts",
+    "email:test-enrollment": "node --env-file-if-exists=.env emails/test-send-cli.ts",
     "backup:restore-check": "node --env-file-if-exists=.env ops/backup-cli.ts restore-check",
     "backup:create": "node --env-file-if-exists=.env ops/backup-cli.ts create",
     "pilot:seed": "payload run staging/pilot-seed.ts",
