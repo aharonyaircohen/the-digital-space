@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import pg from 'pg'
 import type {Payload} from 'payload'
 import type {EmailConfig} from '../emails/config.ts'
-import {addSuppression} from '../emails/suppression.ts'
+import {addSuppression, clearSuppression} from '../emails/suppression.ts'
 import {lockSuppressionAddressSql} from '../emails/normalize-address.ts'
 import {emailHealth,holdInterruptedSends,resolveEmailSend,workEmails} from '../emails/worker.ts'
 import {sendTestEmail,testSendStore} from '../emails/test-send.ts'
@@ -146,9 +146,16 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
     const suppressed=await createLearner('suppressed'),blocked=fake()
     await addSuppression(db,{email:suppressed.email,reason:'manual',note:'Synthetic proof'})
     await workEmails(db,scoped(suppressed.email),blocked.provider);assert.equal(blocked.messages.length,0)
+    assert.equal(await row(suppressed.id),undefined,'suppression before claim creates no send row')
+    const activeSuppression=(await db.query('SELECT id FROM email_suppressions WHERE email=$1 AND cleared_at IS NULL',[suppressed.email])).rows[0]
+    await clearSuppression(db,{id:activeSuppression.id,note:'Synthetic resume proof'})
+    const resumed=fake();await workEmails(db,scoped(suppressed.email),resumed.provider)
+    assert.deepEqual(resumed.messages.map(message=>message.email),[suppressed.email],'clear resumes eligible confirmation delivery')
+    assert.equal((await row(suppressed.id)).status,'sent')
     const race=await createLearner('suppression-race'),raceSend=fake()
     await workEmails(db,scoped(race.email),raceSend.provider,new Date(),()=>new Date(),{afterClaim:async()=>{await addSuppression(db,{email:race.email,reason:'manual',note:'Synthetic claim race'})}})
     assert.equal(raceSend.messages.length,0);assert.equal((await row(race.id)).status,'skipped')
+    assert.equal((await row(race.id)).last_error,'suppressed')
 
     // One-connection worker must release bounded lock waits without losing retry identity.
     const locked=await createLearner('one-connection'),holder=await db.connect()
@@ -156,8 +163,17 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
     try {
       await holder.query('BEGIN');await holder.query(lockSuppressionAddressSql,[locked.email])
       const noSend=fake()
-      await workEmails(single as typeof db,scoped(locked.email),noSend.provider,new Date(),()=>new Date(),{lockWaitCapMs:25})
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          workEmails(single as typeof db,scoped(locked.email),noSend.provider,new Date(),()=>new Date(),{lockWaitCapMs:25}),
+          new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error('max=1 lock wait must finish within four seconds')),4000)}),
+        ])
+      } finally {clearTimeout(timeout)}
       assert.equal(noSend.messages.length,0);assert.equal((await row(locked.id)).attempts,0)
+      assert.equal((await row(locked.id)).status,'failed')
+      assert.equal((await row(locked.id)).last_error,'address_lock_timeout')
+      assert.ok((await row(locked.id)).next_attempt_at<=new Date(Date.now()+5000))
       const lockedKey=(await row(locked.id)).idempotency_key
       await holder.query('COMMIT')
       const released=fake();await workEmails(single as typeof db,scoped(locked.email),released.provider)
@@ -200,7 +216,38 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
     await db.query('UPDATE course_emails SET send_until=$2 WHERE id=$1',[template.id,new Date(start+60_000)])
     await workEmails(db,scoped(deadline.email),deadlineSend.provider,new Date(start),()=>new Date(clock),{afterClaim:async()=>{clock=start+120_000}})
     assert.equal(deadlineSend.messages.length,0);assert.equal((await row(deadline.id)).status,'expired')
+    assert.equal((await row(deadline.id)).last_error,'window_closed')
     await db.query('UPDATE course_emails SET send_until=NULL WHERE id=$1',[template.id])
+
+    // A deadline that closes during lock contention expires rather than becoming retryable.
+    const waitingDeadline=await createLearner('waiting-deadline'),waitingSend=fake(),waitingHolder=await db.connect()
+    const waitingStart=Date.now();let waitingClock=waitingStart,lockObserved=false
+    const waitingPool={query:db.query.bind(db),connect:async()=>{
+      const connection=await db.connect()
+      return new Proxy(connection,{get(target,property){
+        if(property==='query')return async(text:string,values?:unknown[])=>{
+          const result=await target.query(text,values)
+          if(text.includes('pg_try_advisory_xact_lock')&&result.rows[0]?.locked===false){
+            lockObserved=true;waitingClock=waitingStart+120_000
+          }
+          return result
+        }
+        const value=Reflect.get(target,property)
+        return typeof value==='function'?value.bind(target):value
+      }})
+    }}
+    try {
+      await db.query('UPDATE course_emails SET send_until=$2 WHERE id=$1',[template.id,new Date(waitingStart+60_000)])
+      await waitingHolder.query('BEGIN');await waitingHolder.query(lockSuppressionAddressSql,[waitingDeadline.email])
+      await workEmails(waitingPool as typeof db,scoped(waitingDeadline.email),waitingSend.provider,
+        new Date(waitingStart),()=>new Date(waitingClock),{lockWaitCapMs:150})
+      assert.equal(lockObserved,true,'deadline proof entered actual address lock contention')
+      assert.equal(waitingSend.messages.length,0)
+      assert.deepEqual([(await row(waitingDeadline.id)).status,(await row(waitingDeadline.id)).last_error],['expired','window_closed'])
+    } finally {
+      await waitingHolder.query('ROLLBACK');waitingHolder.release()
+      await db.query('UPDATE course_emails SET send_until=NULL WHERE id=$1',[template.id])
+    }
 
     const dedupe=await createLearner('dedupe-window'),dedupeSend=fake({ok:false,code:'http_429',outcome:'retry'})
     await workEmails(db,scoped(dedupe.email),dedupeSend.provider)
@@ -208,6 +255,8 @@ export async function enrollmentConfirmationDbProof(payload:Payload) {
     const dedupeAfter=fake();let future=Date.now()
     await workEmails(db,scoped(dedupe.email),dedupeAfter.provider,new Date(),()=>new Date(future),{afterClaim:async()=>{future+=120_000}})
     assert.equal(dedupeAfter.messages.length,0);assert.equal((await row(dedupe.id)).status,'unknown')
+    assert.equal((await row(dedupe.id)).last_error,'resend_window_passed')
+    assert.equal((await row(dedupe.id)).delivery_uncertain,true)
     await db.query("UPDATE email_sends SET status='sending',updated_at=now()-interval '20 minutes' WHERE user_id=$1",[dedupe.id])
     assert.ok(await holdInterruptedSends(db));assert.equal((await row(dedupe.id)).status,'unknown')
 
