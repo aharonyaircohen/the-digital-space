@@ -1,3 +1,5 @@
+import {journeyCaptureDirectory} from '../journey/capture.ts'
+import {invitedMasaIdentity} from '../journey/invitation.ts'
 import type { AuthStrategy, Payload } from 'payload'
 import {qaGoogleSeam,simulationQaIdentity} from './google-qa.ts'
 import {paymentSimulationEnabled} from '../simulation/config.ts'
@@ -59,7 +61,7 @@ export function store(payload: Payload) {
           async bind(id, sub) {
             await connection.query('UPDATE users SET google_subject=$1, google_bound_at=now(), updated_at=now() WHERE id=$2', [sub, id])
           },
-        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()))
+        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()) || await invitedMasaIdentity(connection,identity,intent))
         if ('reason' in result) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}
@@ -123,7 +125,7 @@ export const googleLearnerStrategy: AuthStrategy = {
   name: 'google-learner-session',
   async authenticate({headers, payload}) {
     const session = requestCookie({headers}, googleSessionCookie)
-    if (!session || !googleConfig()) return {user: null}
+    if (!session || (!googleConfig() && !journeyCaptureDirectory())) return {user: null}
     const id = await store(payload).userID(session)
     if (!id) return {user: null}
     const {docs} = await payload.find({collection: 'users', where: {and: [

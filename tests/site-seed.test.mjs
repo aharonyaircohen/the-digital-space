@@ -167,6 +167,8 @@ for (const {mode, failure, migration, runtime} of startupCases) {
     mkdirSync(join(dir, 'node_modules/.bin'), {recursive: true})
     mkdirSync(join(dir, 'bin'))
     mkdirSync(join(dir, 'deployment'))
+    mkdirSync(join(dir, 'staging'))
+    writeFileSync(join(dir, 'staging/start-runtime.sh'), readFileSync(new URL('../staging/start-runtime.sh', import.meta.url)))
     writeFileSync(join(dir, 'deployment/migrate-deploy.sh'), readFileSync(new URL('../deployment/migrate-deploy.sh', import.meta.url)))
     writeFileSync(join(dir, 'deployment/migration-urls.mjs'), readFileSync(new URL('../deployment/migration-urls.mjs', import.meta.url)))
     writeFileSync(join(dir, 'start.sh'), readFileSync(new URL('../staging/start-render.sh', import.meta.url)))
@@ -174,6 +176,7 @@ for (const {mode, failure, migration, runtime} of startupCases) {
     const check = (stage, expected) => `echo ${stage} >> "$TRACE"; [ "$DATABASE_URL" = "${expected}" ] && [ -z "\${MIGRATION_DATABASE_URL:-}" ] || echo BAD-${stage} >> "$TRACE";`
     writeFileSync(join(dir, 'bin/node'), `#!/bin/sh
 case "$*" in
+  deployment/with-staging-runtime.mjs*) shift; unset MIGRATION_DATABASE_URL; exec "$@";;
   *migration-urls.mjs*) echo validate >> "$TRACE"; exec "$REAL_NODE" "$@";;
   *staging/start-server.mjs*) ${check('listener', '$RUNTIME_URL')} exit 0;;
   *migrate-render.ts*) ${check('migration', '$MIGRATION_URL')} [ "$FAILURE" != migration ]; exit $?;;

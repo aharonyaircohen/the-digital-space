@@ -1,3 +1,4 @@
+import {journeyEndpoints} from './journey/endpoints'
 import {masaGateEndpoints} from './emails/readiness/endpoints'
 import {masaOperationsSQL} from './emails/readiness/operations-schema'
 import {cohortBindingTables,cohortBindingsSQL,extendCohortBindingSchema} from './emails/readiness/bindings'
@@ -96,7 +97,7 @@ export default buildConfig({
       views: {waitlistConversion:{path:'/waitlist-conversion',Component:'./app/(payload)/admin/_components/waitlist-conversion#WaitlistConversionView'},students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
-  endpoints: [...masaGateEndpoints, ...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  endpoints: [...journeyEndpoints,...masaGateEndpoints, ...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
   collections: [...conversionCollections, ...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],

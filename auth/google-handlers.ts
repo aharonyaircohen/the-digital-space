@@ -1,3 +1,4 @@
+import {masaJourneyEnabled,masaConsentPath} from '../journey/policy.ts'
 import type { JWTPayload } from 'jose'
 import { googleCallbackPath, googleRegistrationPath, isCourseRegistrationPath, learnerReturn, type GoogleConfig } from './google-config.ts'
 import {
@@ -112,7 +113,7 @@ export function buildGoogleHandlers(deps: Dependencies) {
           !/^[A-Za-z0-9_-]{1,255}$/.test(claims.sub) || !sameNonce(claims.nonce, nonce)) return fail('token_invalid')
         const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
         const maskedEmail = email ? maskEmail(email) : null
-        const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash, freeIntent ? chronicDehydrationEntry : undefined)
+        const learner = await db.signIn({ sub: claims.sub, email: claims.email, email_verified: claims.email_verified }, attempt.previousHash, freeIntent ? chronicDehydrationEntry : masaJourneyEnabled() && attempt.next===masaConsentPath ? masaConsentPath : undefined)
         if ('reason' in learner) return fail(learner.reason, 'google_denied', maskedEmail)
         if (freeIntent) {
           if (!Number.isSafeInteger(learner.courseId) || learner.courseId! <= 0) return fail('free_unavailable')
