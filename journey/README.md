@@ -103,7 +103,7 @@ already exists, leave the switch unset and retain that connection instead.
 Return state uses the authenticated learner's stored records only: **paid** means
 an approved, unrefunded Grow/Make payment and active enrollment; **pending** means
 confirmation is still absent; **review** means mismatch, failed link creation or
-other reconciliation evidence; **failed** means expiry or cancellation without a
+refund or other reconciliation evidence; **failed** means expiry or cancellation without a
 paid receipt. Review evidence takes priority over expiry. No course link appears
 except in paid. English TEST messages are Staging-only pending approved #139 copy.
 

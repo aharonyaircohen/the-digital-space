@@ -33,6 +33,11 @@ test('restored disposable Staging: provision restricted role and classify actual
    }
    // Retain only the synthetic accepted receipt as return authority in this transaction.
    await db.query("UPDATE payments SET grow_make_review_reason=NULL WHERE user_id=$1 AND transaction_id='synthetic-journey-transaction'",[user.id])
+   await db.query("UPDATE payments SET refunded_at=now() WHERE user_id=$1",[user.id])
+   assert.equal((await masaPaymentStatus(db,user)).state,'review','stored refund with active access is terminal review, never pending')
+   await db.query("UPDATE enrollments SET revoked_at=now() WHERE user_id=$1",[user.id])
+   assert.equal((await masaPaymentStatus(db,user)).state,'review','stored refund with revoked access is terminal review')
+   await db.query("UPDATE payments SET refunded_at=NULL WHERE user_id=$1",[user.id])
    await db.query("UPDATE enrollments SET revoked_at=now() WHERE user_id=$1",[user.id])
    assert.notEqual((await masaPaymentStatus(db,user)).state,'paid','revoked access never displays paid')
    await db.query("UPDATE enrollments SET revoked_at=NULL WHERE user_id=$1",[user.id])
