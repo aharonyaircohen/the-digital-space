@@ -24,6 +24,16 @@ const env = {
 const gatedEnv = {...env, STAGING_GATE_ENABLED: '1', STAGING_GATE_PASSWORD: 'offline-gate-only'}
 const options = {env, origin: enrollment.ORIGIN, target: 'staging'}
 
+test('capture permits only unset or exact log provider and still refuses Brevo credentials', () => {
+  for (const EMAIL_PROVIDER of [undefined, 'log']) {
+    assert.deepEqual(enrollment.prerequisites({...env, EMAIL_PROVIDER}), [])
+    assert.ok(enrollment.prerequisites({...env, EMAIL_PROVIDER, BREVO_API_KEY: 'fixture-only'}).includes('capture-config'))
+  }
+  for (const EMAIL_PROVIDER of ['brevo', 'arbitrary', '', 'LOG', 'Log', ' log', 'log ', 'log\n', ' ']) {
+    assert.ok(enrollment.prerequisites({...env, EMAIL_PROVIDER}).includes('capture-config'))
+  }
+})
+
 test('all required safety markers refuse before browser or transport effects', async () => {
   let calls = 0
   const transport = async () => {calls++; throw Error('forbidden')}

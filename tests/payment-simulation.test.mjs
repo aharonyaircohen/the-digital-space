@@ -111,6 +111,11 @@ test('hosted runner refuses production, missing markers and arbitrary origin bef
  const runner=require('../ops/qa/payment-simulation.cjs')
  const env={...staging,TASK119_HOSTED:'true',QA_GOOGLE_MOCK_ENABLED:'true',EMAIL_TRANSPORT:'capture',EMAIL_CAPTURE_DIR:'/tmp/unused',WAITLIST_ENABLED:'true',WAITLIST_CONVERSION_ENABLED:'false',QA_VERIFIED_STAGING_DB_HOST:'staging.invalid',QA_PRODUCTION_DB_HOST:'production.invalid',TASK119_SHOTS:'/tmp/shots'}
  assert.equal(runner.settings(env).hosted,true)
+ for(const EMAIL_PROVIDER of [undefined,'log']){
+  assert.equal(runner.settings({...env,EMAIL_PROVIDER}).hosted,true)
+  assert.throws(()=>runner.settings({...env,EMAIL_PROVIDER,BREVO_API_KEY:'fixture-only'}))
+ }
+ for(const EMAIL_PROVIDER of ['brevo','arbitrary','','LOG','Log',' log','log ','log\n',' '])assert.throws(()=>runner.settings({...env,EMAIL_PROVIDER}))
  for(const patch of [{APP_ENV:'production'},{BASE_URL:'https://tdspace.onrender.com'},{RENDER_SERVICE_ID:'srv-dc5t55s9v7es73btkb3g'},{WAITLIST_CONVERSION_ENABLED:'true'},{DATABASE_URL:'postgres://unused'},{EMAIL_SENDING_ENABLED:'true'},{QA_PRODUCTION_DB_HOST:'staging.invalid'}])assert.throws(()=>runner.settings({...env,...patch}))
  const policy={origin:runner.settings(env).origin,runID:'c'.repeat(32),attempts:0,starts:0,finishes:0}
  for(const request of [{url:policy.origin+'/admin/api/users',method:'POST'},{url:'https://tdspace.onrender.com',method:'GET'},{url:policy.origin+'/courses/masa-banishima/waitlist/submit',method:'POST'},{url:policy.origin+'/auth/google/callback?state=forged&code=forged',method:'GET'}])assert.equal(runner.allowed(request,policy),false)
