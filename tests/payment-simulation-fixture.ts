@@ -38,6 +38,22 @@ try{
  const success=await start(1);const results=await Promise.all([finishSimulation(db,users[1],success.intentId,'success'),finishSimulation(db,users[1],success.intentId,'failure')]);assert.ok(results.every(x=>x==='enrolled'));assert.equal(await access(1),1)
  const expired=await start(2);const clock=Date.now;try{Date.now=()=>clock()+31*60*1000;await assert.rejects(()=>finishSimulation(db,users[2],expired.intentId,'success'),/unavailable/)}finally{Date.now=clock}assert.equal(await access(2),0)
  assert.equal((await db.query("SELECT count(*)::int n FROM payments WHERE provider='simulation'")).rows[0].n,2)
+ // Force both settlement transactions past the initial identity read together.
+ // Before the lock-order fix, shared learner locks followed by intent locking
+ // allowed a loser to retain a lock needed by the winner's enrollment update.
+ const concurrent=await start(2)
+ let reads=0,releaseBarrier:()=>void=()=>{}
+ const barrier=new Promise<void>(resolve=>{releaseBarrier=resolve})
+ const concurrentPool={query:db.query.bind(db),connect:async()=>{
+  const c=await db.connect();return {query:async(sql:string,args:unknown[])=>{
+   const result=await c.query(sql,args)
+   if(sql.startsWith('SELECT id,email FROM users')&&!sql.includes('FOR UPDATE')){reads++;if(reads===2)releaseBarrier();await barrier}
+   return result
+  },release:()=>c.release()}
+ }}
+ const concurrentResults=await Promise.all([finishSimulation(concurrentPool as unknown as typeof db,users[2],concurrent.intentId,'success'),finishSimulation(concurrentPool as unknown as typeof db,users[2],concurrent.intentId,'success')])
+ assert.deepEqual(concurrentResults,['enrolled','enrolled']);assert.equal(await access(2),1)
+ console.log('PASS barrier-controlled same-learner concurrent settlement: one grant, two terminal outcomes, no deadlock')
  console.log('PASS normal success/failure, conflicting concurrent replay, identity, test-only policy, expiry, no external HTTP, simulated marker')
  // The browser fixture begins with genuine waitlist entries and active invitations.
  process.env.WAITLIST_CONVERSION_ENABLED='true'

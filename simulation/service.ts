@@ -14,7 +14,7 @@ export async function startSimulation(pool:Pool,user:unknown,input:{fields:Conse
  requirePaymentSimulation()
  return inTransaction(pool,async db=>{
   await command(db)
-  const learner=await simulationLearner(db,user),context={learnerId:learner.id}
+  const learner=await simulationLearner(db,user,true),context={learnerId:learner.id}
   if(input.fields.email!==learner.email)throw new Error('identity_mismatch')
   const course=await readOffering(db,'masa-banishima',true)
   if(!course)throw new Error('course_unavailable')
@@ -44,7 +44,7 @@ export async function finishSimulation(pool:Pool,user:unknown,intentId:string,ch
  await simulationPayment(pool,user,intentId)
  return inTransaction(pool,async db=>{
   await command(db)
-  const learner=await simulationLearner(db,user),context={learnerId:learner.id,intentId}
+  const learner=await simulationLearner(db,user,true),context={learnerId:learner.id,intentId}
   const intent=await loadIntent(db,intentId)
   if(!intent||intent.login_email!==learner.email)throw new Error('intent_unavailable')
   // One terminal outcome per intent; a contradictory replay never changes access.
