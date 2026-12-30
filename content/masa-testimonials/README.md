@@ -13,7 +13,9 @@ Images are the three original repository blobs, stored outside `public/`.
 route locally, or on the existing private-preview Staging service only. It defaults
 off, rejects Production/unknown Render identities, and is never configured by this
 change. Every image response (including 404) is private/no-store; no optimizer URL
-is used. No CMS writes, migration, article or survey edits.
+is used. Next local image patterns exclude this route even for manually crafted
+optimizer requests, so optimizer caches cannot retain photos after flag disablement.
+No CMS writes, migration, article or survey edits.
 
 The approved proposal's pending-approval lines are superseded by the task brief.
 Chief's 18:46 override removes journeyMeetings and omits the proposed replacement.

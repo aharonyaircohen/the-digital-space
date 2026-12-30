@@ -52,6 +52,8 @@ export default withPayload({
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),
+  // Prevent optimizer caches from retaining flag-protected testimonial originals.
+  images: {localPatterns: [{pathname: '!/courses/masa-banishima/testimonials/**'}]},
   outputFileTracingIncludes: {'/courses/masa-banishima/testimonials/*': ['./content/masa-testimonials/images/*']},
   experimental: {globalNotFound: true},
 })

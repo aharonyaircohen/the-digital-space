@@ -22,6 +22,10 @@ const quotes = source.split('\n## ').slice(1).map(part => {
     for (const width of [390, 1280, 1440]) for (const theme of ['light', 'dark']) {
       const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block'})
       await page.route('**/*', r => [enabled, disabled].includes(new URL(r.request().url()).origin) && r.request().method() === 'GET' ? r.continue() : r.abort())
+      for (const origin of [enabled, disabled]) for (const image of ['tali.jpg', 'pnina.png', 'yardena.png']) {
+        const optimized = await page.request.get(origin + '/_next/image?' + new URLSearchParams({url: route + '/testimonials/' + image, w: '640', q: '75'}))
+        assert.equal(optimized.status(), 400)
+      }
       await page.goto(enabled + route)
       await page.evaluate(() => document.fonts.ready)
       const actual = await page.locator('#testimonials figure').evaluateAll(elements => elements.map(el => ({name: el.querySelector('figcaption span').textContent, text: el.querySelector('blockquote').textContent})))

@@ -51,3 +51,16 @@ test('private image route gates every request, rejects unknown paths, returns no
     assert.deepEqual(Buffer.from(await response.arrayBuffer()),readFileSync(new URL('content/masa-testimonials/images/tali.jpg',root)))
   } finally {if(old===undefined)delete process.env.MASA_SHORT_LANDING_ENABLED;else process.env.MASA_SHORT_LANDING_ENABLED=old}
 })
+
+
+test('Next optimizer rejects protected originals before cache access while other local images remain allowed', () => {
+  const config = readFileSync(new URL('next.config.mjs', root), 'utf8')
+  const pathname = /images: \{localPatterns: \[\{pathname: '([^']+)'/.exec(config)?.[1]
+  assert.ok(pathname)
+  const {hasLocalMatch} = require('next/dist/shared/lib/match-local-pattern')
+  for (const image of ['tali.jpg', 'pnina.png', 'yardena.png']) {
+    assert.equal(hasLocalMatch([{pathname}], '/courses/masa-banishima/testimonials/' + image), false)
+    assert.equal(hasLocalMatch([{pathname}], '/courses/masa-banishima/testimonials/' + image + '?cache=1'), false)
+  }
+  for (const url of ['/courses/masa-banishima/hero.webp', '/images/example.png', '/api/media/file/example.jpg']) assert.equal(hasLocalMatch([{pathname}], url), true)
+})
