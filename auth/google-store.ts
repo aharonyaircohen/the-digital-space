@@ -1,3 +1,4 @@
+import {invitedMasaIdentity} from '../journey/invitation.ts'
 import type { AuthStrategy, Payload } from 'payload'
 import {qaGoogleSeam,simulationQaIdentity} from './google-qa.ts'
 import {paymentSimulationEnabled} from '../simulation/config.ts'
@@ -59,7 +60,7 @@ export function store(payload: Payload) {
           async bind(id, sub) {
             await connection.query('UPDATE users SET google_subject=$1, google_bound_at=now(), updated_at=now() WHERE id=$2', [sub, id])
           },
-        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()))
+        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()) || await invitedMasaIdentity(connection,identity,intent))
         if ('reason' in result) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}

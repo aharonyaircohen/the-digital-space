@@ -1,3 +1,6 @@
+import {masaJourneyEnabled} from '../journey/policy.ts'
+import {createGrowMakeIntent,type MakeCallOptions} from '../offering/grow-make.ts'
+import {digest} from '../offering/store.ts'
 import {paymentScheduleClosed} from '../offering/domain.ts'
 import {snapshotDigest} from './templates.ts'
 import type {Connection,Pool} from '../database/transaction.ts'
@@ -11,10 +14,17 @@ import {createCheckoutIntentOnConnection} from '../offering/store.ts'
 /** Server session only; no identity or invitation proof is accepted from a form. */
 export async function publicConversionAccess(db:Connection,courseId:number,user:unknown) {
  const o=await lockOffering(db,courseId),learner=await verifiedLearner(db,user)
- await authorize(db,o,learner)
+ await authorize(db,o,learner,undefined,undefined,masaJourneyEnabled()&&o.course_id===(await db.query("SELECT id FROM courses WHERE slug='masa-banishima'")).rows[0]?.id)
  return learner
 }
-export async function conversionConsent(pool:Pool,user:unknown,input:{slug:string;fields:ConsentFields;revision:string;screeningPass?:string;requestId:string;headers:Headers}) {
+export async function conversionConsent(pool:Pool,user:unknown,input:{slug:string;fields:ConsentFields;revision:string;screeningPass?:string;requestId:string;headers:Headers},options:MakeCallOptions={}) {
+ if(masaJourneyEnabled() && input.slug==='masa-banishima' && !input.fields.scholarshipCode){
+  const learner=await transaction(pool,db=>verifiedLearner(db,user))
+  if(learner.email!==input.fields.email)return fail('identity_mismatch',403)
+  const result=await createGrowMakeIntent(pool,{...input,ip:'conversion',learnerId:learner.id,idempotencyKey:digest(input.slug+':'+learner.id+':'+input.requestId),conversion:{user,requestId:input.requestId}},options)
+  if(!result.ok)return fail(result.reason)
+  return {url:result.url}
+ }
  return transaction(pool,async db=>{
   const course=await readOffering(db,input.slug)
   if(!course?.conversion || paymentScheduleClosed(course))return fail()

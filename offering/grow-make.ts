@@ -1,3 +1,5 @@
+import {masaJourneyEnabled} from '../journey/policy.ts'
+import {claimCheckoutOnConnection,revalidateCheckout,settleCheckout} from '../conversion/checkout.ts'
 import {inTransaction, type Connection, type Pool} from '../database/transaction.ts'
 import {createEnrollStudent, StudentInputError} from '../students/enroll.ts'
 import {studentRepository} from '../students/postgres.ts'
@@ -52,22 +54,27 @@ async function loadBinding(db: Pick<Connection,'query'>, intentId: string) {
 
 /** Authenticated session identity is rechecked against the DB; browser email is never authority. */
 export async function createGrowMakeIntent(pool: Pool, input: {
-  slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string; idempotencyKey:string; learnerId:number
+  slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string; idempotencyKey:string; learnerId:number; conversion?:{user:unknown;requestId:string}
 }, options: MakeCallOptions = {}): Promise<GrowMakeResult> {
   const config = options.config ?? readGrowMakeConfig()
+  if (input.conversion && (!masaJourneyEnabled() || input.slug!=='masa-banishima'))return {ok:false,reason:'unavailable'}
   if (!config || !config.creationEnabled) return {ok:false,reason:'unavailable'}
   if(!Number.isSafeInteger(input.learnerId)||!/^[a-f0-9]{64}$/.test(input.idempotencyKey))return {ok:false,reason:'identity_required'}
   const reference=newGrowMakeReference(), notifySecret=newGrowMakeNotifySecret()
   const notifyUrl=config.notifyOrigin+'/api/webhooks/grow-make/'+notifySecret
   const prepared=await inTransaction(pool,async db=>{
+    if(input.conversion)await db.query("SELECT set_config('conversion.command','authorized',true); SELECT set_config('waitlist.command','authorized',true)")
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['student-email:'+input.fields.email])
     const {rows:[learner]}=await db.query("SELECT id FROM users WHERE id=$1 AND role='learner' AND disabled=false AND lower(btrim(email))=$2 FOR UPDATE",[input.learnerId,input.fields.email])
     if(!learner)return {ok:false as const,reason:'identity_required'}
+    const conversion=input.conversion ? await claimCheckoutOnConnection(db,(await db.query('SELECT id FROM courses WHERE slug=$1',[input.slug])).rows[0].id,input.conversion.user,{requestId:input.conversion.requestId,payload:{fields:input.fields,revision:input.revision}},undefined,true) : null
+    if(conversion?.status==='settled')return {ok:false as const,reason:'already_enrolled'}
     await db.query('SELECT pg_advisory_xact_lock(734843,hashtext($1))',[input.idempotencyKey])
     const {rows:[replay]}=await db.query<{id:string;learner_id:number;login_email:string;course_id:number;status:string;expires_at:Date;consent_revision:string;commercial_revision:string;current_revision:string;slug:string}>(`SELECT i.*,c.slug,c.commerce_revision current_revision FROM checkout_intents i JOIN courses c ON c.id=i.course_id
       WHERE i.grow_make_idempotency_key=$1 OR (i.provider='grow_make' AND i.learner_id=$2 AND c.slug=$3 AND i.status IN ('created','review') AND (i.expires_at>now() OR NOT EXISTS(SELECT 1 FROM grow_make_link_bindings b WHERE b.intent_id=i.id)))
       ORDER BY i.created_at DESC LIMIT 1`,[input.idempotencyKey,input.learnerId,input.slug])
     if(replay){
+      if(conversion && conversion.id!==replay.id)return {ok:false as const,reason:'identity_required'}
       if(replay.learner_id!==input.learnerId||replay.login_email!==input.fields.email||replay.slug!==input.slug||replay.consent_revision!==input.revision||String(replay.commercial_revision)!==String(replay.current_revision))return {ok:false as const,reason:'identity_required'}
       const existing=await loadBinding(db,replay.id)
       return existing && replay.status==='created' && +replay.expires_at>Date.now() ? {ok:true as const,reused:true as const,url:existing.payment_url,intentId:replay.id,reference:existing.reference} : {ok:false as const,reason:'manual_review'}
@@ -76,7 +83,7 @@ export async function createGrowMakeIntent(pool: Pool, input: {
       firstName:input.fields.firstName,lastName:input.fields.lastName,email:input.fields.email,phone:input.fields.phone,notifyUrl,requireMobile:config.requireMobile})
     if(!check.ok)return check
     const init:GrowMakeIntentInit={reference,notifySecretHash:growMakeHash(notifySecret),environment:config.environment,idempotencyKey:input.idempotencyKey,learnerId:input.learnerId}
-    const result=await createCheckoutIntentOnConnection(db,input,undefined,undefined,init)
+    const result=await createCheckoutIntentOnConnection(db,input,conversion?.id,undefined,init)
     if(!result.ok)return result
     return {ok:true as const,reused:false as const,intentId:result.intentId,request:{...check.value,intentId:result.intentId}}
   })
@@ -205,9 +212,20 @@ export async function processGrowMakeCallback(pool: Pool, input: {
       "SELECT id,checkout_intent_id,decision_digest,approval_outcome,approval_attempts,approval_eligible FROM payments WHERE provider='grow_make' AND environment=$1 AND transaction_id=$2 FOR UPDATE",
       [intent.environment,callback.transactionId])
     const decisionIntent = {...toDecisionIntent(intent), login_email:intent.login_email, course_id:intent.course_id}
+    const {rows:[conversion]}=await db.query('SELECT id FROM conversion_checkouts WHERE id=$1',[intent.id])
+    if(conversion){
+      await db.query("SELECT set_config('conversion.command','authorized',true); SELECT set_config('waitlist.command','authorized',true)")
+      if(!previous)await revalidateCheckout(db,conversion.id,intent.learner_id,undefined,true)
+    }
     const decision = previous && previous.checkout_intent_id!==intent.id ? {kind:'conflict' as const,digest:'',reason:'decision_conflict' as const,approvalEligible:false as const} : evaluateGrowMakeDecision({intent:decisionIntent,binding:binding ?? null,callback,previous:previous ?? null,now:options.now})
     const record = await commitDecision(db,{intent:decisionIntent,binding:binding ?? null,decision,callback,previous:previous ?? null,
       receivedAt:options.now ?? new Date().toISOString(),courseId:intent.course_id,pageId:binding?.payment_link_process_id ?? null})
+    if(conversion && decision.kind==='accept' && record.paymentId && ['enrolled','already_enrolled'].includes(record.outcome)){
+      const {rows:[enrollment]}=await db.query('UPDATE enrollments SET conversion_offering_id=c.offering_id,conversion_checkout_id=c.id FROM conversion_checkouts c WHERE c.id=$1 AND enrollments.user_id=c.learner_id AND enrollments.course_id=$2 AND enrollments.revoked_at IS NULL RETURNING enrollments.id',[conversion.id,intent.course_id])
+      if(!enrollment)throw Error('conversion_enrollment_required')
+      await db.query("UPDATE payments SET conversion_checkout_id=$2,verification_version='intent-v1' WHERE id=$1",[record.paymentId,conversion.id])
+      await settleCheckout(db,conversion.id,{paymentId:record.paymentId,enrollmentId:enrollment.id,providerReference:'grow_make:'+intent.environment+':'+callback.transactionId},undefined,true)
+    }
     return {decision,record,environment:intent.environment}
   })
   if (!committed) return {status:404, result:'not_found'}
