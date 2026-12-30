@@ -52,5 +52,6 @@ export default withPayload({
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),
+  outputFileTracingIncludes: {'/courses/masa-banishima/testimonials/*': ['./content/masa-testimonials/images/*']},
   experimental: {globalNotFound: true},
 })

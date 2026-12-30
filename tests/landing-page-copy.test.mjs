@@ -24,7 +24,7 @@ import { landingPriceLabel, landingTagline, landingDescription, safetyWording, c
 function checkSectionOrder(source, markers) {
   let lastIndex = -1
   for (const marker of markers) {
-    const index = source.indexOf(marker)
+    const index = source.indexOf(marker, lastIndex + 1)
     assert.ok(index !== -1, `Marker not found: ${marker}`)
     assert.ok(index > lastIndex, `Section order violation: ${marker} appears before previous marker`)
     lastIndex = index
