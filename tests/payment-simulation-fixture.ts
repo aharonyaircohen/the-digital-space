@@ -55,10 +55,19 @@ try{
   const results=await Promise.all([finishSimulation(db,users[i+1],success.intentId,'success'),finishSimulation(db,users[i+1],success.intentId,'success')])
   assert.deepEqual(results,['enrolled','enrolled']);assert.equal(await finishSimulation(db,users[i+1],success.intentId,'failure'),'enrolled');assert.equal(await access(i+1),1)
   const {rows:[intent]}=await db.query('SELECT price_minor,currency FROM checkout_intents WHERE id=$1',[success.intentId]);assert.equal(Number(intent.price_minor),36000);assert.equal(intent.currency,'ILS')
+  const evidence=(await db.query('SELECT provider,grow_make_reference FROM checkout_intents WHERE id=$1',[success.intentId])).rows[0];assert.equal(evidence.provider,null);if(process.env.GROW_MAKE_PAYMENTS_ENABLED==='true')assert.match(evidence.grow_make_reference,/^[a-f0-9]{32}$/);else assert.equal(evidence.grow_make_reference,null)
   if(journey==='conversion'){
    assert.equal((await db.query('SELECT status FROM course_waitlist_entries WHERE email_normalized=$1',[users[i+1].email])).rows[0].status,'converted')
    assert.equal((await db.query('SELECT invitation_status FROM payment_simulation_checkouts WHERE id=$1',[success.intentId])).rows[0].invitation_status,'redeemed')
   }
+ }
+ if(process.env.GROW_MAKE_PAYMENTS_ENABLED==='true'){
+  const approval=await start(6)
+  assert.equal(await finishSimulation(db,users[6],approval.intentId,'success',{approvalFailure:true}),'enrolled')
+  const receipt=async()=>(await db.query("SELECT p.approval_outcome,p.approval_attempts FROM payments p JOIN checkout_intents i ON i.payment_id=p.id WHERE i.id=$1 AND p.provider='simulation'",[approval.intentId])).rows[0]
+  assert.deepEqual(await receipt(),{approval_outcome:'failed',approval_attempts:1});assert.equal(await access(6),1)
+  assert.equal(await finishSimulation(db,users[6],approval.intentId,'success'),'enrolled')
+  assert.deepEqual(await receipt(),{approval_outcome:'approved',approval_attempts:2});assert.equal(await access(6),1)
  }
  const rollback=await start(2,'conversion')
  const wrapper={query:db.query.bind(db),connect:async()=>{const c=await db.connect();return {query:(sql:string,args:unknown[])=>{if(sql.startsWith('UPDATE payment_simulation_checkouts SET status=\'settled\''))throw Error('injected settlement failure');return c.query(sql,args)},release:()=>c.release()}}}
@@ -75,5 +84,6 @@ try{
  assert.deepEqual(await counts(),countsBefore)
  assert.equal(resolveCourseOffering((await readOffering(db,'masa-banishima'))!).checkoutReady,false)
  await writeFile(process.env.TASK119_FIXTURES!,JSON.stringify({courseId:course.id,policy:simulationConsentRevision,run,integration:'PASS'}))
+ console.log('Grow/Make contract mode: '+(process.env.GROW_MAKE_PAYMENTS_ENABLED==='true'?'on':'off'));
  console.log('PASS normal/conversion success/failure; 360 ILS; flag=false; public isolation; identity; replay/concurrency; expiry; atomic rollback; prod denial; no Grow/email; existing course and all pre-existing learner/evidence rows retained unchanged')
 }finally{globalThis.fetch=originalFetch;await payload.destroy()}

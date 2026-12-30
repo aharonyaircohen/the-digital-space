@@ -154,6 +154,7 @@ export function isScreeningEnabled() { return false }
     .replace('function back(error: string)', 'function back(error)')
     .replace('let screeningRecordId: number | undefined', 'let screeningRecordId')
   const source = `
+import {growMakeFeatureEnabled} from '${new URL('../offering/grow-make-config.ts', import.meta.url).href}'
 import {consentPath, isRegistrationOpen} from '${siteUrl}'
 import {isScreeningEnabled, screeningPath} from '${screeningConfigUrl}'
 export const legacyCheckoutIsActive = async () => true
@@ -262,6 +263,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     ['../../../../landing/site', siteUrl],
   ])
   const consent = await load('../app/(landing)/courses/masa-banishima/consent/page.tsx', [
+    ['../../../../../offering/grow-make-config',new URL('../offering/grow-make-config.ts',import.meta.url).href],
     ['../../../../../simulation/config', moduleUrl('export const paymentSimulationEnabled = () => false')],
     ['../../../../../simulation/policy', moduleUrl('export const simulationLearner = async () => {throw Error("unexpected simulation")}')],
     ['next/headers', moduleUrl('export const headers = async () => new Headers()')],

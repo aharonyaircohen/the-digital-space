@@ -1,3 +1,4 @@
+import {growMakeFeatureEnabled,growMakeMobileRequired} from '../../../../../offering/grow-make-config'
 import {paymentSimulationEnabled} from '../../../../../simulation/config'
 import {simulationLearner} from '../../../../../simulation/policy'
 import {headers} from 'next/headers'
@@ -25,6 +26,8 @@ export default async function GenericConsent({params}:{params:Promise<{slug:stri
  }
  let offering=data.offering
  if(course.conversion){const {user}=await data.payload.auth({headers:await headers()});if(!user)redirect('/login?next='+encodeURIComponent('/courses/'+slug+'/consent'));try{await transaction(data.payload.db.pool,db=>publicConversionAccess(db,course.id,user));offering={...offering,state:'open'}}catch{offering={...offering,state:'closed'}}}
+ const mobileRequired=growMakeMobileRequired()
+ if(growMakeFeatureEnabled()){const {user}=await data.payload.auth({headers:await headers()});if(!user)redirect('/login?next='+encodeURIComponent('/courses/'+slug+'/consent'))}
  const secret=process.env.PAYLOAD_SECRET||''
  if(offering.state==='open'&&course.landing.screeningPolicy&&!await freshScreeningPass(data.payload.db.pool,(await cookies()).get(screeningCookie(slug))?.value,slug,course.id,course.landing.screeningPolicy,secret))redirect(`/courses/${encodeURIComponent(slug)}/screening`)
  const ready=offering.state==='open'&&consent&&secret.length>=32
@@ -39,7 +42,7 @@ export default async function GenericConsent({params}:{params:Promise<{slug:stri
  <label>שם פרטי<input name="firstName" autoComplete="given-name" required maxLength={80}/></label>
  <label>שם משפחה<input name="lastName" autoComplete="family-name" required maxLength={80}/></label>
  <label>אימייל<input type="email" name="email" autoComplete="email" dir="ltr" required maxLength={160}/></label>
- <label>טלפון <span className="consent-optional">(רשות)</span><input type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30}/></label>
+ <label>טלפון {!mobileRequired&&<span className="consent-optional">(רשות)</span>}<input required={mobileRequired} type="tel" name="phone" autoComplete="tel" dir="ltr" maxLength={30}/></label>
  <label>{scholarshipFieldLabel}<input name="scholarshipCode" dir="ltr" maxLength={40} required={!offering.checkoutReady}/></label>
  <button className="button primary" type="submit">{offering.checkoutReady?'המשך לתשלום':scholarshipFieldLabel}</button>{offering.checkoutReady&&<span className="cta-price">{offering.priceLabel}</span>}
  </form>}

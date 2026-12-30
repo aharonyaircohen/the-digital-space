@@ -18,7 +18,7 @@ function eventIdentity(value: unknown) {
   const provider = data?.provider
   return {
     id: identifier(id) && !id.toLowerCase().startsWith('invalid:') ? id : null,
-    provider: providerName(provider) && !['grow','payment_simulation'].includes(provider.toLowerCase()) ? provider.toLowerCase() : null,
+    provider: providerName(provider) && !['grow','grow_make','payment_simulation'].includes(provider.toLowerCase()) ? provider.toLowerCase() : null,
   }
 }
 
@@ -48,7 +48,7 @@ export async function processInbox(pool: Pool, id: number, {pendingOnly = false}
     const {rows: [row]} = await db.query(`SELECT id,provider,payload FROM webhook_inbox WHERE id=$1
       AND (status='pending' OR (NOT $2 AND status='failed')) FOR UPDATE`, [id, pendingOnly])
     if (!row) return 'unchanged'
-    if (row.provider === 'payment_simulation') return 'unchanged'
+    if (row.provider === 'payment_simulation' || row.provider === 'grow_make') return 'unchanged'
     if (row.provider === 'grow') {
       if (!row.payload?.grow) return 'unchanged'
       return processGrowPayment(db,row)

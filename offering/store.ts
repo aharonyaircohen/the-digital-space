@@ -6,6 +6,7 @@ import {freshScreeningPass} from './screening.ts'
 import type {Connection, Pool} from '../database/transaction.ts'
 import {inTransaction} from '../database/transaction.ts'
 import {decimalToMinor, resolveCourseOffering, type OfferingCourse} from './domain.ts'
+import {growMakeFeatureEnabled} from './grow-make-config.ts'
 import {correlationReady, checkoutProviderUrl} from './provider.ts'
 import {createHash, randomUUID} from 'node:crypto'
 import type {ConsentFields} from '../landing/consent-parse.ts'
@@ -30,7 +31,7 @@ export async function readOffering(db: Pick<Pool,'query'>, slug: string, lock = 
  const {rows:[conversion]}=process.env.WAITLIST_CONVERSION_ENABLED==='true'?await db.query('SELECT state,starts_at,expires_at,capacity FROM registration_offerings WHERE course_id=$1',[row.id]):{rows:[]}
  return offeringFromRow({...row,waitlist_policy_mode:policy?.mode,conversion_state:conversion?.state,conversion_starts_at:conversion?.starts_at,conversion_expires_at:conversion?.expires_at,conversion_capacity:conversion?.capacity})
 }
-export const offeringOptions = () => ({forceClosed:process.env.OFFERING_CHECKOUT_CLOSED === 'true',correlationReady})
+export const offeringOptions = () => ({forceClosed:process.env.OFFERING_CHECKOUT_CLOSED === 'true',correlationReady:correlationReady||growMakeFeatureEnabled(),personalLinks:growMakeFeatureEnabled()})
 export type ConsentSnapshot = {wording: string; wordingVersion: string; marketingWording: string; marketingWordingVersion: string}
 export async function approvedPolicy(db: Pick<Pool,'query'>, key: string, kind:'consent'|'screening') {
  const {rows:[row]}=await db.query<{snapshot:Record<string,unknown>}>('SELECT snapshot FROM offering_policies WHERE key=$1 AND kind=$2 AND published_at<=now()', [key,kind])
@@ -41,7 +42,8 @@ export const digest = (s:string) => createHash('sha256').update(s).digest('hex')
 export async function createCheckoutIntent(pool: Pool, input: {slug:string; fields:ConsentFields; revision:string; ip:string; screeningPass?:string}) {
  return inTransaction(pool,db=>createCheckoutIntentOnConnection(db,input))
 }
-export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string, simulation?:SimulationContext) {
+export type GrowMakeIntentInit = Readonly<{reference:string; notifySecretHash:string; environment:string; idempotencyKey:string;learnerId?:number}>
+export async function createCheckoutIntentOnConnection(db:Connection,input:{slug:string;fields:ConsentFields;revision:string;ip:string;screeningPass?:string},conversionCheckoutId?:string, simulation?:SimulationContext, growMake?:GrowMakeIntentInit) {
   const emailHash=digest(input.fields.email), ipHash=digest(input.ip)
   // Deterministic order serializes the whole count+attempt+intent operation.
   await db.query('SELECT pg_advisory_xact_lock(734841,hashtext($1))',[ipHash])
@@ -53,8 +55,9 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   const course=await readOffering(db,input.slug,true)
   if (!course) return {ok:false as const,reason:'unavailable'}
   const effective = simulation ? preparedSimulationOffering(course) : simulationOffering(course)
-  const resolved=resolveCourseOffering(effective,new Date(),{...offeringOptions(),correlationReady:!!simulation || correlationReady})
+  const resolved=resolveCourseOffering(effective,new Date(),{...offeringOptions(),correlationReady:!!simulation || !!growMake || correlationReady,personalLinks:!!growMake&&!simulation})
   if (!simulation && course.conversion&&!conversionCheckoutId) return {ok:false as const,reason:'conversion_reference_required'}
+  if (growMake && !simulation && (effective.commerce?.priceMinor!==36000 || effective.commerce?.currency!=='ILS'))return {ok:false as const,reason:'unavailable'}
   if (!resolved.checkoutReady || input.revision!==effective.landing.consentRevision || input.fields.scholarshipCode) return {ok:false as const,reason:'unavailable'}
   const policy=await approvedPolicy(db,input.revision,'consent')
   if (!policy || ['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof policy[k]!=='string'|| !policy[k])) return {ok:false as const,reason:'unavailable'}
@@ -63,16 +66,17 @@ export async function createCheckoutIntentOnConnection(db:Connection,input:{slug
   if (resolved.screeningRequired) {
    if (!screeningId || !await approvedPolicy(db,course.landing.screeningPolicy!,'screening')) return {ok:false as const,reason:'screening_required'}
   }
-  const id=conversionCheckoutId??randomUUID(),url=checkoutProviderUrl(effective.commerce!.growPageUrl!,id,!!simulation)
-  if (!url) return {ok:false as const,reason:'unavailable'}
+  const id=conversionCheckoutId??randomUUID(),url=growMake && !simulation ? '' : checkoutProviderUrl(effective.commerce!.growPageUrl!,id,!!simulation)
+  if (!growMake && !url) return {ok:false as const,reason:'unavailable'}
   const f=input.fields
   const {rows:[consent]}=await db.query<{id:number}>(`INSERT INTO course_consents(first_name,last_name,email,phone,course_id,slug,wording_version,wording,
    marketing_opt_in,marketing_wording_version,marketing_wording,screening_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
   [f.firstName,f.lastName,f.email,f.phone,course.id,course.slug,snapshot.wordingVersion,snapshot.wording,f.marketingOptIn,snapshot.marketingWordingVersion,snapshot.marketingWording,screeningId])
-  await db.query(`INSERT INTO checkout_intents(id,course_id,commercial_revision,price_minor,currency,expected_page_id,consent_id,consent_revision,consent_snapshot,screening_id,screening_policy,login_email,expires_at)
-   VALUES($1,$2,$3,$4,'ILS',$5,$6,$7,$8,$9,$10,$11,now()+interval '30 minutes')`,
-  [id,course.id,effective.commerce!.revision,effective.commerce!.priceMinor,effective.commerce!.growPageId,consent.id,input.revision,JSON.stringify({...snapshot,marketingOptIn:f.marketingOptIn}),screeningId,effective.landing.screeningPolicy??null,f.email])
-  return {ok:true as const,url,intentId:id}
+  await db.query(`INSERT INTO checkout_intents(id,course_id,commercial_revision,price_minor,currency,expected_page_id,consent_id,consent_revision,consent_snapshot,screening_id,screening_policy,login_email,expires_at${growMake ? ',provider,environment,grow_make_reference,notify_secret_hash,grow_make_idempotency_key,learner_id' : ''})
+   VALUES($1,$2,$3,$4,'ILS',$5,$6,$7,$8,$9,$10,$11,now()+interval '30 minutes'${growMake ? ',$12,$13,$14,$15,$16,$17' : ''})`,
+  [id,course.id,effective.commerce!.revision,effective.commerce!.priceMinor,growMake&&!simulation?null:effective.commerce!.growPageId,consent.id,input.revision,JSON.stringify({...snapshot,marketingOptIn:f.marketingOptIn}),screeningId,effective.landing.screeningPolicy??null,f.email,
+   ...(growMake ? [simulation?null:'grow_make',growMake.environment,growMake.reference,growMake.notifySecretHash,growMake.idempotencyKey,growMake.learnerId??simulation?.learnerId??null] : [])])
+  return {ok:true as const,url:url??'',intentId:id}
 }
 export type Reconciliation = {courseId:number; actor:string; approvalReference:string; hashes:Record<string,string>;
  priceMinor:number; growPageId:string|null; growPageUrl:string; effectiveConfig:Record<string,unknown>|null; policy:'intentRequired'|'legacyGrandfathered'}
@@ -97,7 +101,7 @@ export async function reconcileOfferingOnConnection(db: Connection, manifest: Re
   commerce_verification_policy=$5,commerce_reconciled=true,commerce_registration_mode='closed' WHERE id=$1`,
  [manifest.courseId,manifest.priceMinor,manifest.growPageId,manifest.growPageUrl,manifest.policy])
 }
-export type CheckoutIntent = {id:string;course_id:number;expected_page_id:string;price_minor:string|number;expires_at:string|Date;login_email:string;status:string;payment_id:number|null;consent_snapshot:unknown;screening_policy?:string|null;screening_id?:number|null}
+export type CheckoutIntent = {grow_make_reference?:string|null;id:string;course_id:number;expected_page_id:string;price_minor:string|number;expires_at:string|Date;login_email:string;status:string;payment_id:number|null;consent_snapshot:unknown;screening_policy?:string|null;screening_id?:number|null}
 export function intentReceiptReason(intent:CheckoutIntent, receipt:{pageId:string|null;sum:string|null;loginEmail:string|null}, courseId:number, receivedAt:string) {
  if(intent.payment_id!==null||intent.status==='paid')return 'intent_already_used'
  if(!Number.isFinite(+new Date(intent.expires_at))||!Number.isFinite(+new Date(receivedAt)))return 'intent_expired'

@@ -135,7 +135,7 @@ export async function intakeGrow(pool: Pool, token: string, body: Uint8Array, co
 export async function retryGrowPayment(pool: Pool, paymentId: number, correction?: {courseId?:number; loginEmail?:string}) {
   return inTransaction(pool, async db => {
     const {rows:[inbox]} = await db.query<InboxRow>(`SELECT i.id,i.payload FROM webhook_inbox i JOIN payments p ON p.inbox_id=i.id
-      WHERE p.id=$1 AND p.provider<>'simulation' AND p.outcome IN ('needs_review','failed') FOR UPDATE OF i`, [paymentId])
+      WHERE p.id=$1 AND p.provider='grow' AND p.outcome IN ('needs_review','failed') FOR UPDATE OF i`, [paymentId])
     if (!inbox?.payload?.grow) return 'unchanged'
     if (correction?.loginEmail && !growEmail(correction.loginEmail)) return 'invalid'
     return processGrowPayment(db,inbox,null,correction)

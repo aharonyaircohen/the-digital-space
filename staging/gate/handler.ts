@@ -47,6 +47,9 @@ async function handle(request: NextRequest, application: () => Promise<Response>
   if (pathname === '/healthz' && rawPath === '/healthz' && read) return new Response(request.method === 'HEAD' ? null : 'ok')
   if (request.headers.get('host') !== gateHost && request.headers.get('host') !== `${gateHost}:443`) return empty(421)
   if (pathname === '/favicon.ico' && rawPath === '/favicon.ico' && read) return empty(204)
+  // Provider callbacks authenticate with their per-link secret, never a browser cookie.
+  // Match the canonical raw path and the adapter's exact secret format only.
+  if (request.method === 'POST' && rawPath === pathname && /^\/api\/webhooks\/grow-make\/[a-f0-9]{64}$/.test(rawPath)) return application()
   const credentials = gateCredentials()
   if (!credentials) return empty(503)
   const csrf = () => issueToken(credentials, 'preview-csrf')

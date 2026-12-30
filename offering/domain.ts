@@ -40,14 +40,14 @@ export function scheduleErrors(s: OfferingCourse['schedule']) {
   if (s.introEveningAt && s.introEveningCutoff && instant(s.introEveningCutoff) > instant(s.introEveningAt)) errors.push('invalid_intro_cutoff')
   return errors
 }
-export function resolveCourseOffering(course: OfferingCourse, now = new Date(), options: {forceClosed?: boolean; correlationReady?: boolean} = {}) {
+export function resolveCourseOffering(course: OfferingCourse, now = new Date(), options: {forceClosed?: boolean; correlationReady?: boolean;personalLinks?:boolean} = {}) {
   const c = course.commerce ?? {}, l = course.landing ?? {}
   const errors = scheduleErrors(course.schedule)
   // Opt-in scheduled offerings cannot sell through stale open/conversion settings.
   if (paymentScheduleClosed(course)) errors.push('payment_date_required')
   if (!Number.isSafeInteger(c.priceMinor) || c.priceMinor! < 1 || c.priceMinor! > 9999999999) errors.push('invalid_price')
   if (c.currency !== 'ILS') errors.push('invalid_currency')
-  if (!validGrowUrl(c.growPageUrl) || !c.growPageId?.trim()) errors.push('invalid_grow_connection')
+  if (!options.personalLinks && (!validGrowUrl(c.growPageUrl) || !c.growPageId?.trim())) errors.push('invalid_grow_connection')
   if (!l.enabled || !l.published || !l.consentRevision) errors.push('landing_not_ready')
   if (!c.reconciled) errors.push('unreconciled')
   if (!course.slug || course.archivedAt || course.registrationPaused) errors.push('course_unavailable')
