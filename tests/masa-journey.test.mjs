@@ -26,3 +26,11 @@ test('invited verified OAuth email only; off and unrelated intents perform no qu
   assert.equal(created,1)
  }finally{if(old===undefined)delete process.env.MASA_JOURNEY_ENABLED;else process.env.MASA_JOURNEY_ENABLED=old}
 })
+
+import {restoreMasaJourney} from '../journey/restore.ts'
+test('Staging restoration is disabled outside the explicit capture journey before any DB access',async()=>{
+ const old=process.env.MASA_JOURNEY_ENABLED
+ delete process.env.MASA_JOURNEY_ENABLED
+ try {await assert.rejects(()=>restoreMasaJourney({},1,8,{commandId:'synthetic',expectedRevision:0}),/staging_capture_required/)}
+ finally {if(old!==undefined)process.env.MASA_JOURNEY_ENABLED=old}
+})

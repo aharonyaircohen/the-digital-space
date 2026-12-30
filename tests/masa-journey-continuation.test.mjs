@@ -16,9 +16,9 @@ test('only the CMS date slot changes; February schedule replaces stale December'
 })
 test('welcome requires stored approved payment with active enrollment and authenticated owner',async()=>{
  let calls=0
- const db={query:async(sql,args)=>{calls++;assert.deepEqual(args,[28]);assert.match(sql,/e.revoked_at IS NULL/);assert.match(sql,/p.approval_outcome='approved'/);assert.match(sql,/p.paid_at IS NOT NULL/);return {rows:[{id:8}]}}}
+ const db={query:async(sql,args)=>{calls++;assert.deepEqual(args,[28]);assert.match(sql,/e.revoked_at IS NULL/);assert.match(sql,/p.approval_outcome='approved'/);assert.match(sql,/p.paid_at IS NOT NULL/);return {rows:[{id:8,state:'paid'}]}}}
  for(const user of [null,{id:28,role:'admin'},{id:28,role:'learner',disabled:true}])assert.equal((await masaPaymentStatus(db,user)).paid,false)
- assert.equal(calls,0);assert.deepEqual(await masaPaymentStatus(db,{id:28,role:'learner'}),{paid:true,courseId:8})
+ assert.equal(calls,0);assert.deepEqual(await masaPaymentStatus(db,{id:28,role:'learner'}),{state:'paid',paid:true,courseId:8})
  assert.equal((await masaPaymentStatus({query:async()=>({rows:[]})},{id:28,role:'learner'})).paid,false)
 })
 test('Make timeout is 20 seconds and both consent entrypoints allow 60 seconds',async()=>{

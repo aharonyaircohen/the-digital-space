@@ -23,7 +23,7 @@ export default async function WelcomePage() {
     const status=await masaPaymentStatus(payload.db.pool,user)
     return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
       <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame">
-      {status.paid?<><h1>ההרשמה הושלמה</h1><a className="button primary" href={'/learn/'+status.courseId}>לקורסים שלי</a></>:<><h1>{appEnvironment()==='staging'?'TEST — Payment pending verification':'—'}</h1><a className="button" href="/login?next=%2Fcourses%2Fmasa-banishima%2Fwelcome">לעמוד הכניסה</a></>}
+      {status.paid?<><h1>ההרשמה הושלמה</h1><a className="button primary" href={'/learn/'+status.courseId}>לקורסים שלי</a></>:<><h1>{appEnvironment()==='staging'?({pending:'TEST — Payment pending verification',review:'TEST — Payment requires review',failed:'TEST — Payment window expired or order cancelled',paid:''}[status.state]):'—'}</h1><a className="button" href="/login?next=%2Fcourses%2Fmasa-banishima%2Fwelcome">לעמוד הכניסה</a></>}
       </section></main></>
   }
   const google = googleConfig()

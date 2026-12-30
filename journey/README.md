@@ -10,9 +10,10 @@ Outstanding verified receipts still settle with the creation flag off.
 1. After an approved deployment, keep `EMAIL_SENDING_ENABLED=false`, set
    `APP_ENV=staging`, `MASA_JOURNEY_ENABLED=true`, `WAITLIST_CONVERSION_ENABLED=true`,
    `EMAIL_TRANSPORT=capture`, `EMAIL_PROVIDER=log`, an absolute writable
-   `EMAIL_CAPTURE_DIR`, and no Brevo key. Use sandbox Grow/Make settings, simulator
+   `EMAIL_CAPTURE_DIR` (`/tmp/kod134-email-capture` is valid for one test run), and no Brevo key. Use sandbox Grow/Make settings, simulator
    off, and `REGISTRATION_OPEN=false`. Keep the existing restricted conversion
-   runtime role; owner credentials are refused. Configure consent wording versions,
+   runtime role; owner credentials are refused. If it is absent or lacks grants, use
+   the opt-in hosted startup bootstrap described below. Configure consent wording versions,
    exclusions and rate secret using the existing conversion requirements.
 2. Pre-register a fresh synthetic `example.com` participant on the Masa waitlist
    BEFORE approving readiness. Retain the same email for the whole journey.
@@ -52,7 +53,7 @@ Outstanding verified receipts still settle with the creation flag off.
    If readiness was revoked, capture failed or the journey flag was off at settlement,
    the manual capture button also retries eligible stored confirmations idempotently.
    Captures are private files under `EMAIL_CAPTURE_DIR/masa-journey`, not provider
-   sends; retain the directory across restarts if evidence must persist.
+   sends; export the captures before a free-plan restart/deploy; `/tmp` is ephemeral.
 
 ## Scope and copy
 
@@ -77,3 +78,54 @@ components with synthetic API responses at 390/1280 light/dark. The actual optim
 app browser proof additionally covers pending/paid, published course access,
 February landing date and invited consent styling. Hosted end-to-end payment,
 Make scenario mapping and hosted runtime ACLs remain release prerequisites.
+
+## Hosted free-plan activation and restoration
+
+No one-off job, external database connection, persistent disk or weakened runtime
+check is required. After a separately approved activation, set
+`STAGING_CONVERSION_RUNTIME_BOOTSTRAP=true` on service
+`srv-dc3hk5gu01pc73emb7n0`, together with the journey/conversion flags and
+`PAYMENT_SIMULATION_ENABLED=false`. The normal `bash staging/start-render.sh`
+start command runs migrations, then the seed and bootstrap/listener through
+`deployment/with-staging-runtime.mjs`. It provisions `masa_staging_runtime` using
+`MIGRATION_DATABASE_URL` (fallback: the validated `DATABASE_URL`), grants ordinary
+application DML except protected audit/byte/journal mutations, and connects as
+that role. The managed migration principal must own these tables and be able to
+create roles. Provisioning is transaction-locked and repeatable; an unmarked
+pre-existing role is refused. No owner membership, schema CREATE or TRUNCATE is
+granted. Both existing runtime guards remain mandatory. The wrapper removes
+`MIGRATION_DATABASE_URL` and sets `ENFORCE_RESTRICTED_DB_ROLE=true` in its child.
+The runtime password is derived from `PAYLOAD_SECRET`; preserve that secret
+between restarts. Secret rotation requires separately managed role credentials.
+Do not enable this switch on any other service. If a valid restricted runtime
+already exists, leave the switch unset and retain that connection instead.
+
+Return state uses the authenticated learner's stored records only: **paid** means
+an approved, unrefunded Grow/Make payment and active enrollment; **pending** means
+confirmation is still absent; **review** means mismatch, failed link creation or
+other reconciliation evidence; **failed** means expiry or cancellation without a
+paid receipt. Review evidence takes priority over expiry. No course link appears
+except in paid. English TEST messages are Staging-only pending approved #139 copy.
+
+Before opening, the command snapshots course publication/dates, cohort start and
+registration mode in its immutable journal. To restore after the test, while the
+journey/conversion/capture gates remain enabled, fetch
+`GET /admin/api/waitlist-conversion/courses/8` as Admin; POST its `csrf`, a fresh
+UUID `commandId` and current `expectedRevision` to the same path plus
+`/journey-restore`. Use same-origin headers. This restores the captured state
+(including draft/unpublished when originally draft), dates and mode, revokes
+readiness, cancels unused invitations/dispatches and archives the offering. The
+forward migration permits a restored mode only for archived offerings; archived
+offerings no longer override ordinary offering display. New opens can reuse the
+retained offering with a fresh revision. A pre-snapshot historical opening cannot
+be restored automatically: the command refuses without its snapshot.
+
+Separately restore any operator-edited commerce/consent/content values from the
+pre-test export; those precede the opening snapshot. Export captures, then restore
+the saved env flags using per-key approved changes. Keep webhook reconciliation
+available for outstanding provider links; disabling creation does not cancel a
+provider link. Retained residue: synthetic accounts/sessions, cohort, waitlist and
+invitation rows, consent/screening evidence, checkout intents, payment/enrollment
+records, opening/readiness/audit journals and the runtime role/grants. Nothing in
+this command refunds, deletes, revokes paid enrollment or erases provider data.
+Unpublishing prevents ordinary access to draft content independently of enrollment.

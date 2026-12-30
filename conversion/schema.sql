@@ -74,7 +74,7 @@ END $$;
 -- another writer for an opted-in conversion. Compatibility projection stays closed.
 CREATE OR REPLACE FUNCTION conversion_policy_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF EXISTS(SELECT 1 FROM registration_offerings WHERE course_id=NEW.course_id) AND NEW.mode<>'closed' THEN RAISE EXCEPTION 'Use conversion registration authority'; END IF;
+ IF EXISTS(SELECT 1 FROM registration_offerings WHERE course_id=NEW.course_id AND state<>'archived') AND NEW.mode<>'closed' THEN RAISE EXCEPTION 'Use conversion registration authority'; END IF;
  RETURN NEW;
 END $$;
 DO $$ BEGIN

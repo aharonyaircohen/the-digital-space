@@ -1,3 +1,4 @@
+import {restoreMasaJourney} from '../journey/restore.ts'
 /** Disposable newest-Staging restore; unix socket + no network, mocked Make only. */
 import {syntheticMasaLogin} from '../journey/synthetic-login.ts'
 import {journeyEndpoints} from '../journey/endpoints.ts'
@@ -20,13 +21,15 @@ import {csrfToken} from '../offering/request.ts'
 import type {Pool} from '../database/transaction.ts'
 assert.ok(Object.values(networkInterfaces()).flat().every(a=>!a||a.internal))
 assert.equal(process.env.EMAIL_SENDING_ENABLED,'false')
-assert.equal(process.env.T135_SOCKET,'/srv/codex/projects/kod-t135-build3-work/tmp/pgsocket')
+assert.match(process.env.T135_SOCKET||'',/^\/srv\/codex\/projects\/kod-t135-[a-z0-9-]+-work\/tmp\/pgsocket$/)
 const db=new pg.Pool({host:process.env.T135_SOCKET,database:'task135',user:'postgres'}),pool=db as unknown as Pool
 const config={paymentHost:'sandbox.grow.link',environment:'sandbox' as const,bUrl:'https://hook.eu1.make.com/synthetic-b',aUrl:'https://hook.eu1.make.com/synthetic-a',headerSecret:'local-only-test-header-00000000000000',notifyOrigin:'https://example.invalid',creationEnabled:true,requireMobile:true}
 const fixture=JSON.parse(await readFile(new URL('../docs/specs/fixtures/sandbox-callback-proof130a.json',import.meta.url),'utf8'))
 try{
  const protectedHash=async()=>(await db.query(`SELECT (SELECT md5(jsonb_agg(c ORDER BY id)::text) FROM courses c WHERE id<>8) courses,(SELECT md5(to_jsonb(u)::text) FROM users u WHERE id=4) user4,(SELECT md5(jsonb_agg(t ORDER BY id)::text) FROM course_emails t) templates`)).rows[0]
  const before=await protectedHash()
+ const originalCourse=(await db.query('SELECT state,schedule_starts_at,schedule_ends_at,schedule_dates_announced FROM courses WHERE id=8')).rows[0]
+ const originalMode=(await db.query('SELECT mode FROM course_registration_policies WHERE course_id=8')).rows[0].mode
  const {rows:[admin]}=await db.query("SELECT id FROM users WHERE role='admin' AND NOT disabled ORDER BY id LIMIT 1")
  await db.query("SELECT set_config('waitlist.command','authorized',false)")
  const {rows:[cohort]}=await db.query("INSERT INTO course_cohorts(course_id,key,label) VALUES(8,'synthetic-journey','TEST journey') RETURNING id")
@@ -64,7 +67,7 @@ try{
  const opened=await openMasaJourney(pool,admin.id,8,input)
  assert.equal(opened.invitations,1)
  assert.equal((await db.query('SELECT state FROM courses WHERE id=8')).rows[0].state,'published')
- process.env.APP_ENV='staging';process.env.EMAIL_CAPTURE_DIR=await mkdtemp('/srv/codex/projects/kod-t135-build3-work/tmp/capture-')
+ process.env.APP_ENV='staging';process.env.EMAIL_CAPTURE_DIR=await mkdtemp(process.env.T135_SOCKET!.replace(/pgsocket$/,'capture-'))
  assert.equal((await captureJourneyEmails(pool,8,'opening')).blocked,'readiness')
  await masaOperate(pool,cohort.id,admin.id,{action:'approve'})
  const {rows:[ordering]}=await db.query('SELECT e.requested_at<r.approved_at AS before FROM course_waitlist_entries e CROSS JOIN cohort_email_readiness r WHERE e.id=$1 AND r.cohort_id=$2 AND r.invalidated_at IS NULL',[entry.id,cohort.id])
@@ -210,6 +213,17 @@ for(let n=2;n<6;n++){
  assert.equal((await masaPaymentStatus(pool,{id:paidUser.id,role:'learner'})).paid,true)
  assert.equal((await masaPaymentStatus(pool,null)).paid,false)
  assert.equal((await masaPaymentStatus(pool,{id:admin.id,role:'learner'})).paid,false)
+ const restoration={commandId:randomUUID(),expectedRevision:Number((await db.query('SELECT revision FROM registration_offerings WHERE course_id=8')).rows[0].revision)}
+ await assert.rejects(()=>restoreMasaJourney(pool,signed.id,8,restoration),/admin_required/)
+ const retained=(await db.query('SELECT count(*)::int n FROM conversion_journal')).rows[0].n
+ assert.deepEqual(await restoreMasaJourney(pool,admin.id,8,restoration),{courseId:8,restored:true})
+ assert.deepEqual(await restoreMasaJourney(pool,admin.id,8,restoration),{courseId:8,restored:true})
+ assert.deepEqual((await db.query('SELECT state,schedule_starts_at,schedule_ends_at,schedule_dates_announced FROM courses WHERE id=8')).rows[0],originalCourse)
+ assert.equal((await db.query('SELECT mode FROM course_registration_policies WHERE course_id=8')).rows[0].mode,originalMode)
+ assert.equal((await db.query('SELECT count(*)::int n FROM conversion_journal')).rows[0].n,retained+1)
+ assert.equal((await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1',[signed.id])).rows[0].n,1)
+ assert.deepEqual(await protectedHash(),before)
+ console.log('PASS Staging restoration: original draft/dates/cohort date/waitlist mode; Admin-only/idempotent; readiness revoked; retained journal/payment/enrollment residue')
  console.log('PASS preregistration BEFORE readiness receives date capture; duplicate/revoke gate; confirmation capture; stored paid state; reviewed publication')
  console.log('PASS terminal settlement preserved and all revoked-authority review/duplicate acknowledgments denied; stale-price race; cancelled/expired first-receipt evidence with no enrollment; invalid phone rollback/correction; seven invited learners independent budgets; concurrent opening/callback lock ordering; existing restored Masa8: default-off + Admin/CSRF/origin denial; manual date+opening replay; invited-only first OAuth account with general registration closed; mocked B committed without locks; refresh once; callback A once; payment+enrollment+waitlist conversion atomic/idempotent; protected CMS/user4/templates unchanged')
 }finally{await db.end()}

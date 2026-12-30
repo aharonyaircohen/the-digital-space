@@ -1,3 +1,4 @@
+import * as masaJourneyRestore from './20261230_180000_masa_journey_restore'
 import * as emailCohortBindings from './20261230_170000_email_cohort_bindings'
 import * as growMakePayments from './20261230_160000_grow_make_payments'
 import * as cohortEmailReadiness from './20261230_150000_cohort_email_readiness'
@@ -242,4 +243,5 @@ export const migrations = [
   {up:cohortEmailReadiness.up,down:cohortEmailReadiness.down,name:'20261230_150000_cohort_email_readiness'},
   {up:growMakePayments.up,down:growMakePayments.down,name:'20261230_160000_grow_make_payments'},
   {up:emailCohortBindings.up,down:emailCohortBindings.down,name:'20261230_170000_email_cohort_bindings'},
+  {up:masaJourneyRestore.up,down:masaJourneyRestore.down,name:'20261230_180000_masa_journey_restore'},
 ];

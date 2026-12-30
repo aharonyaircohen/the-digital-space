@@ -21,13 +21,15 @@ export async function openMasaJourney(pool:Pool,actor:number,courseId:number,inp
   await db.query('SELECT pg_advisory_xact_lock(734852,$1)',[course.id])
   const {rows:[offering]}=await db.query('SELECT * FROM registration_offerings WHERE course_id=$1 FOR UPDATE',[course.id])
   if(Number(offering?.revision??0)!==input.expectedRevision)return fail('stale_revision')
-  if(offering&&!['draft','closed'].includes(offering.state))return fail('close_before_editing')
+  if(offering&&!['draft','closed','archived'].includes(offering.state))return fail('close_before_editing')
   await db.query('SELECT pg_advisory_xact_lock(2026123015,$1)',[course.id])
-  const {rows:[lockedCourse]}=await db.query('SELECT commerce_price_minor,commerce_currency FROM courses WHERE id=$1 FOR UPDATE',[course.id])
+  const {rows:[lockedCourse]}=await db.query('SELECT commerce_price_minor,commerce_currency,state,schedule_starts_at,schedule_ends_at,schedule_dates_announced FROM courses WHERE id=$1 FOR UPDATE',[course.id])
   if(lockedCourse.commerce_price_minor!=36000||lockedCourse.commerce_currency!=='ILS')return fail('reviewed_grow_make_price_required')
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.startsAt)<=Date.now()||Date.parse(input.endsAt)<=Date.parse(input.startsAt))return fail('invalid_dates',422)
-  const {rows:[cohort]}=await db.query('SELECT id,delivery_type FROM course_cohorts WHERE id=$1 AND course_id=$2 FOR UPDATE',[input.cohortId,course.id])
+  const {rows:[cohort]}=await db.query('SELECT id,delivery_type,starts_at FROM course_cohorts WHERE id=$1 AND course_id=$2 FOR UPDATE',[input.cohortId,course.id])
   if(!cohort)return fail('invalid_cohort',422)
+  const {rows:[policy]}=await db.query('SELECT mode FROM course_registration_policies WHERE course_id=$1 FOR UPDATE',[course.id])
+  const restore={courseState:lockedCourse.state,startsAt:lockedCourse.schedule_starts_at,endsAt:lockedCourse.schedule_ends_at,datesAnnounced:lockedCourse.schedule_dates_announced,cohortId:cohort.id,cohortStartsAt:cohort.starts_at,mode:policy?.mode??'closed'}
   // Changing dates invalidates prior readiness approval; #126 must approve the new date.
   await db.query('UPDATE courses SET schedule_starts_at=$2,schedule_ends_at=$3,schedule_dates_announced=true,updated_at=now() WHERE id=$1',[course.id,input.startsAt,input.endsAt])
   await db.query('UPDATE course_cohorts SET starts_at=$2,updated_at=now() WHERE id=$1',[cohort.id,input.startsAt])
@@ -45,7 +47,7 @@ export async function openMasaJourney(pool:Pool,actor:number,courseId:number,inp
   }
   await db.query("INSERT INTO course_registration_policies(course_id,mode) VALUES($1,'closed') ON CONFLICT(course_id) DO UPDATE SET mode='closed',revision=course_registration_policies.revision+1,updated_at=now()",[course.id])
   const result={courseId:course.id,revision:o.revision,invitations,startsAt:input.startsAt,expiresAt:o.expires_at,link:'/courses/masa-banishima/consent'}
-  await journal(db,o.id,'journey_open',String(actor),{courseId:course.id,inputDigest:(await import('../conversion/templates.ts')).snapshotDigest(input),result},input.commandId)
+  await journal(db,o.id,'journey_open',String(actor),{courseId:course.id,restore,openingRevision:o.opening_revision,inputDigest:(await import('../conversion/templates.ts')).snapshotDigest(input),result},input.commandId)
   return result
  })
 }
