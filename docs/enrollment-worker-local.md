@@ -30,7 +30,9 @@ Serialize access to the fixed repository; preserve unpushed work and open PR fil
      --env POSTGRES_DB=t101_worker_restored postgres:17-alpine
    ```
 
-   Bound readiness checks to 30 seconds. Restore with `pg_restore --no-owner
+   Bound TCP readiness checks (`pg_isready -h 127.0.0.1 -U postgres`) to
+   30 seconds; the temporary socket-only initialization server is not ready for
+   restore. Restore with `pg_restore --no-owner
    --no-acl --exit-on-error` into `t101_worker_restored`. Mount a source archive
    read-only if using a helper container, also with `--network none`. Never restore
    over a service database. Preserve source archives.
