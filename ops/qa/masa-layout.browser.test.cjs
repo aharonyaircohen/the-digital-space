@@ -44,7 +44,7 @@ test(
       format: 'cjs',
       packages: 'external',
       jsx: 'automatic',
-      loader: { '.css': 'empty' },
+      loader: { '.css': 'empty', '.module.css': 'empty' },
       plugins: [
         {
           name: 'read-only',
