@@ -93,6 +93,9 @@ Server-only variables (none `NEXT_PUBLIC`): `GROW_MAKE_PAYMENTS_ENABLED` (defaul
 (must equal `SERVER_URL`), `GROW_MAKE_CREATION_ENABLED` (default false),
 `GROW_MAKE_REQUIRE_MOBILE` (default false).
 
+`GROW_MAKE_REQUIRE_MOBILE=true` was approved on **30.12.2026 at 18:51** for the **Grow/Make consent form only**; waitlist/pre-registration is unchanged.
+Grow returns to `successUrl` after the payer clicks **"אישור"**.
+
 One operator reads **total organization usage**, including sandbox, failures and unrelated
 activity, and switches `GROW_MAKE_CREATION_ENABLED` off at 800 credits or when usage is
 unknown. Manual monitoring replaces automated accounting.

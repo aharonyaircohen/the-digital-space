@@ -125,6 +125,8 @@ export default buildConfig({
           if(adapter.rawTables[name].columns[key])adapter.rawTables[name].columns[key]={...adapter.rawTables[name].columns[key],type:'integer'}
         }
       }
+      // The command/migration schema predates Payload's relationship _id suffix.
+      adapter.rawTables.conversion_dispatches.columns.approvedBy={...adapter.rawTables.conversion_dispatches.columns.approvedBy,name:'approved_by'}
       adapter.rawTables.conversion_journal.columns.commandId={...adapter.rawTables.conversion_journal.columns.commandId,type:'uuid'}
       const revisions = adapter.rawTables.survey_revisions.columns
       revisions.revision = {...revisions.revision, type: 'integer'}
