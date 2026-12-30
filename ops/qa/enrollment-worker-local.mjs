@@ -10,6 +10,7 @@ import {readEmailConfig} from '../../emails/config.ts'
 import {emailProvider} from '../../emails/provider.ts'
 import {workEmails} from '../../emails/worker.ts'
 import {renderEnrollmentConfirmation} from '../../emails/enrollment-confirmation.ts'
+import {courseContent, systemViewer, visibilitySql} from '../../content/visibility.ts'
 
 // A closed environment rejects inherited sending, telemetry and cloud credentials.
 const allowedEnvironment = new Set(['PATH', 'APP_ENV', 'NODE_ENV', 'DATABASE_URL',
@@ -57,7 +58,8 @@ try {
   assert(originalEnrollments.every(row => row.created_at < config.enrollmentCutoff), 'Cutoff must follow every restored enrollment')
   const originalSends = (await pool.query('SELECT * FROM email_sends ORDER BY id')).rows
   assert.deepEqual(originalSends, [], 'This procedure requires a snapshot with no send history; do not erase history')
-  const courses = (await pool.query("SELECT id FROM courses WHERE slug='chronic-dehydration' AND state='published'")).rows
+  const published = visibilitySql(courseContent, {alias: 'c', parameters: []}, systemViewer)
+  const courses = (await pool.query(`SELECT c.id FROM courses c WHERE c.slug='chronic-dehydration' AND ${published}`)).rows
   assert.equal(courses.length, 1)
   const courseId = courses[0].id
   assert.equal((await pool.query("SELECT count(*)::int n FROM course_emails WHERE course_id=$1 AND key='enrollment-confirmation' AND status='approved' AND trigger='enrollment'", [courseId])).rows[0].n, 1)
