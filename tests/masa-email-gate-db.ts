@@ -5,7 +5,7 @@ import {readdir} from 'node:fs/promises'
 import pg from 'pg'
 import {handleMasaGate} from '../emails/readiness/endpoints.ts'
 import {masaOperate,masaDryRun} from '../emails/readiness/operations.ts'
-import {workEmails} from '../emails/worker.ts'
+import {workEmails,holdInterruptedSends,emailHealth,resolveEmailSend} from '../emails/worker.ts'
 import {emailProvider} from '../emails/provider.ts'
 import {readEmailConfig} from '../emails/config.ts'
 assert.equal(process.env.APP_ENV,'local')
@@ -99,6 +99,19 @@ try {
  assert.ok(expiredDry.counts.find(x=>x.type==='expired')!.expired>0)
  assert.equal(expiredDry.counts.find(x=>x.type==='expired')!.due,0)
  console.log('PASS logical daily/recording and closing-survey gates; expired dry-run counts')
+ // A newly bound interrupted send is visible, safely held, and audited reconciliation works.
+ await masaOperate(db,h,admin.id,{...source,key:'interrupted'})
+ const {rows:[interruptTemplate]}=await db.query('SELECT id FROM course_emails WHERE key=$1',[`cohort-${h}-interrupted`])
+ const {rows:[interrupted]}=await db.query("INSERT INTO email_sends(course_email_id,user_id,course_id,status,attempts,first_attempted_at,updated_at) VALUES($1,$2,$3,'sending',1,now()-interval '1 hour',now()-interval '20 minutes') RETURNING id",[interruptTemplate.id,fresh,masa.id])
+ assert.ok((await emailHealth(db)).stuck>=1)
+ await holdInterruptedSends(db)
+ assert.equal((await db.query('SELECT status FROM email_sends WHERE id=$1',[interrupted.id])).rows[0].status,'unknown')
+ assert.equal(await legacyHash(),legacyBefore)
+ assert.equal(await resolveEmailSend(db,interrupted.id,{resolution:'resend',adminId:admin.id}),'confirmation_required')
+ assert.equal(await resolveEmailSend(db,interrupted.id,{resolution:'resend',adminId:admin.id,confirmedNotDelivered:true}),'resolved')
+ const resolved=(await db.query('SELECT resolved_by_id,resolved_at FROM email_sends WHERE id=$1',[interrupted.id])).rows[0]
+ assert.equal(resolved.resolved_by_id,admin.id);assert.ok(resolved.resolved_at)
+ console.log('PASS new bound interrupted sends remain visible, become unknown, require safe audited reconciliation; legacy unchanged')
  const h2=await cohort('synthetic-gate6-second')
  const ambiguous=await user('gate6-ambiguous')
  await assert.rejects(()=>enroll(ambiguous),/one current cohort/)
@@ -116,6 +129,31 @@ try {
  assert.equal((await db.query('SELECT count(*)::int n FROM email_sends s JOIN email_cohort_templates t ON t.template_id=s.course_email_id WHERE t.cohort_id=$1 AND s.user_id<>$2',[h2,second])).rows[0].n,0)
  console.log('PASS second cohort auto-binding/delivery and isolation from first cohort members')
  assert.equal((await db.query('SELECT cohort_id FROM email_cohort_enrollments WHERE enrollment_id=$1',[e])).rows[0].cohort_id,h)
+ // First approval blocked on a lock must not admit enrollments begun during the wait.
+ const raceDate=new Date('2030-01-17T08:00:00Z')
+ await db.query('UPDATE courses SET schedule_starts_at=$2 WHERE id=$1',[masa.id,raceDate])
+ const {rows:[raceCohort]}=await db.query("INSERT INTO course_cohorts(course_id,key,label,starts_at) VALUES($1,'synthetic-cutoff-race','Synthetic cutoff race',$2) RETURNING id",[masa.id,raceDate])
+ const during=await user('gate6-cutoff-wait')
+ const blocker=await db.connect()
+ await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock(2026123015,$1)',[masa.id])
+ const approval=masaOperate(db,raceCohort.id,admin.id,{action:'approve'})
+ async function waitForLocks(count:number){
+  const end=Date.now()+3000
+  while(Date.now()<end){
+   if((await db.query('SELECT count(*)::int n FROM pg_locks WHERE locktype=\'advisory\' AND classid=2026123015 AND NOT granted')).rows[0].n>=count)return
+   await new Promise(resolve=>setTimeout(resolve,10))
+  }
+  assert.fail('Expected blocked course lock waiters')
+ }
+ await waitForLocks(1)
+ const enrollment= enroll(during)
+ await waitForLocks(2)
+ await blocker.query('COMMIT');blocker.release()
+ await Promise.all([approval,enrollment])
+ assert.equal((await db.query('SELECT e.created_at<masa_email_cutoff($1) excluded FROM enrollments e WHERE e.user_id=$2 AND e.course_id=$3',[raceCohort.id,during,masa.id])).rows[0].excluded,true)
+ const instant=(await db.query('SELECT r.approved_at=masa_email_cutoff(r.cohort_id) same FROM cohort_email_readiness r WHERE r.cohort_id=$1',[raceCohort.id])).rows[0]
+ assert.equal(instant.same,true)
+ console.log('PASS concurrent first approval/enrollment lock wait: preapproval enrollment excluded; one exact cutoff/approval instant')
  await db.query('UPDATE courses SET state=$2,schedule_starts_at=$3,survey_closing_enabled=$4 WHERE id=$1',[masa.id,masa.state,masa.schedule_starts_at,masa.survey_closing_enabled])
  assert.deepEqual(await protectedHash(),before)
  console.log('PASS existing restored CMS courses/protected user/#101 unchanged; second cohort',h2)

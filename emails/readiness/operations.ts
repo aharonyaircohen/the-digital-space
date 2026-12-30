@@ -43,8 +43,13 @@ export async function masaOperate(pool:Pool,cohort:number,actor:number,raw:unkno
   if(!admin)throw new Error('Active admin required')
   if(command.action==='approve') {
    await db.query("SELECT set_config('waitlist.command','authorized',true)")
-   await db.query(`INSERT INTO waitlist_command_audit(course_id,actor_id,kind,details) SELECT $1,$2,'masa_email_cutoff',jsonb_build_object('cohortId',$3::integer) WHERE NOT EXISTS(SELECT 1 FROM waitlist_command_audit WHERE kind='masa_email_cutoff' AND (details->>'cohortId')::integer=$3)`,[h.course_id,actor,cohort])
-   await db.query(`INSERT INTO cohort_email_readiness(cohort_id,course_id,approved_by_id,approved_at,approved_starts_at) VALUES($1,$2,$3,clock_timestamp(),$4)`,[cohort,h.course_id,actor,h.starts_at])
+   await db.query(`WITH instant AS MATERIALIZED(SELECT clock_timestamp() AS at), cutoff AS (
+    INSERT INTO waitlist_command_audit(course_id,actor_id,kind,details,occurred_at)
+    SELECT $1,$2,'masa_email_cutoff',jsonb_build_object('cohortId',$3::integer),at FROM instant
+    WHERE NOT EXISTS(SELECT 1 FROM waitlist_command_audit WHERE kind='masa_email_cutoff' AND (details->>'cohortId')::integer=$3)
+    RETURNING occurred_at)
+    INSERT INTO cohort_email_readiness(cohort_id,course_id,approved_by_id,approved_at,approved_starts_at)
+    SELECT $3,$1,$2,at,$4 FROM instant`,[h.course_id,actor,cohort,h.starts_at])
   } else if(command.action==='revoke') {
    await db.query('UPDATE cohort_email_readiness SET invalidated_at=clock_timestamp() WHERE cohort_id=$1 AND invalidated_at IS NULL',[cohort])
   } else {

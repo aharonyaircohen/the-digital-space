@@ -17,6 +17,7 @@ CREATE OR REPLACE FUNCTION bind_new_masa_enrollment() RETURNS trigger LANGUAGE p
 DECLARE cohort integer; matches integer;
 BEGIN
  IF EXISTS(SELECT 1 FROM public.courses WHERE id=NEW.course_id AND slug='masa-banishima') THEN
+  PERFORM pg_catalog.pg_advisory_xact_lock(2026123015,NEW.course_id);
   SELECT min(h.id),count(*) INTO cohort,matches FROM public.course_cohorts h JOIN public.courses c ON c.id=h.course_id
    WHERE c.id=NEW.course_id AND h.starts_at=c.schedule_starts_at AND h.starts_at IS NOT NULL;
   IF matches<>1 THEN RAISE EXCEPTION 'Masa enrollment requires one current cohort with matching dates'; END IF;

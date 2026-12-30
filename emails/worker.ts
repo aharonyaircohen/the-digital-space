@@ -89,14 +89,19 @@ export const eligible = `
     AND NOT (COALESCE((SELECT logical_key FROM email_cohort_templates WHERE template_id=t.id),t.key) ~ '^day-[1-9][0-9]*$' AND t.requires_lesson_id IS NULL)
     AND (COALESCE((SELECT logical_key FROM email_cohort_templates WHERE template_id=t.id),t.key) <> 'closing-survey' OR c.survey_closing_enabled IS TRUE)`
 
+// Legacy Masa rows remain untouched. Only post-cutoff, explicitly bound work may recover.
+const recoverableSend = `(course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') OR EXISTS (
+ SELECT 1 FROM email_cohort_sends binding WHERE binding.send_id=email_sends.id
+ AND email_sends.created_at>=masa_email_cutoff(binding.cohort_id)))`
+
 // A row left in 'sending' means the process died mid-delivery; the provider may have sent it.
 export async function holdInterruptedSends(pool: Pool) {
   const {rowCount} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='interrupted', updated_at=now()
-    WHERE course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') AND status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
+    WHERE ${recoverableSend} AND status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes'`)
   // An unconfirmed admin resend that did not go out while Brevo could still deduplicate it is
   // ambiguous again: hold it until an admin confirms the original was not delivered.
   const {rowCount: lapsed} = await pool.query(`UPDATE email_sends SET status='unknown', delivery_uncertain=true, last_error='resend_window_passed', updated_at=now()
-    WHERE course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') AND status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
+    WHERE ${recoverableSend} AND status='failed' AND dedupe_until IS NOT NULL AND dedupe_until <= now()`)
   return (rowCount ?? 0) + (lapsed ?? 0)
 }
 
@@ -393,12 +398,12 @@ export type ResolveResult = 'resolved' | 'unchanged' | 'confirmation_required'
 export async function resolveEmailSend(pool: Pool, id: number, {resolution, adminId, confirmedNotDelivered = false}: Resolution): Promise<ResolveResult> {
   if (resolution === 'sent') {
     const {rowCount} = await pool.query(`UPDATE email_sends SET status='sent', sent_at=COALESCE(sent_at, now()), last_error='confirmed_by_admin',
-      delivery_uncertain=false, resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead')`, [id, adminId])
+      delivery_uncertain=false, resolved_by_id=$2, resolved_at=now(), updated_at=now() WHERE id=$1 AND status IN ('unknown','dead') AND ${recoverableSend}`, [id, adminId])
     return (rowCount ?? 0) > 0 ? 'resolved' : 'unchanged'
   }
   const window = `s.first_attempted_at + interval '${dedupeWindowMinutes} minutes'`
   const {rows: [row]} = await pool.query<{released: boolean; held: boolean}>(`
-    WITH target AS (SELECT id, status, delivery_uncertain OR status='unknown' AS uncertain FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') AND course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') FOR UPDATE),
+    WITH target AS (SELECT id, status, delivery_uncertain OR status='unknown' AS uncertain FROM email_sends WHERE id=$1 AND status IN ('unknown','dead') AND ${recoverableSend} FOR UPDATE),
     released AS (
       UPDATE email_sends s SET status='failed', attempts=0, next_attempt_at=now(), last_error='released_by_admin',
         resolved_by_id=$2, resolved_at=now(), resend_confirmed_not_delivered=$3,
@@ -415,7 +420,7 @@ type HealthReader = {query: (text: string) => Promise<{rows: Array<{unknown: num
 export async function emailHealth(db: HealthReader) {
   const {rows: [row]} = await db.query(`
     SELECT count(*) FILTER (WHERE status='unknown' OR (status='dead' AND delivery_uncertain))::int AS unknown,
-      count(*) FILTER (WHERE course_id NOT IN (SELECT id FROM courses WHERE slug='masa-banishima') AND status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes')::int AS stuck
+      count(*) FILTER (WHERE status='sending' AND updated_at < now() - interval '${stuckSendingMinutes} minutes')::int AS stuck
     FROM email_sends`)
   return row
 }
