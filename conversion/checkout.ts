@@ -91,8 +91,7 @@ export async function settleCheckout(db:Connection,id:string,evidence:{paymentId
  if(c.invitation_id) {
   await db.query("UPDATE waitlist_invitations SET status='redeemed',updated_at=now() WHERE id=$1",[c.invitation_id])
   const {rows:[e]}=await db.query('SELECT e.* FROM course_waitlist_entries e JOIN waitlist_invitations i ON i.entry_id=e.id WHERE i.id=$1 FOR UPDATE OF e',[c.invitation_id])
-  await db.query("UPDATE course_waitlist_entries SET status='converted',converted_at=coalesce(converted_at,now()),status_changed_at=now(),revision=revision+1,updated_at=now() WHERE id=$1",[e.id])
-  await db.query("INSERT INTO course_waitlist_status_events(entry_id,from_status,to_status,reason,service_actor,enrollment_id,occurred_at) VALUES($1,$2,'converted','verified_enrollment','conversion_settlement',$3,now())",[e.id,e.status,evidence.enrollmentId])
+  await settleWaitlistEntry(db,e.id,e.status,evidence.enrollmentId)
  }
  await journal(db,o.id,'checkout_settled','verified_provider',{checkoutId:id,...evidence})
  return {enrollmentId:evidence.enrollmentId}
@@ -114,4 +113,9 @@ export async function reconcileCheckout(pool:Pool,courseId:number,actor:number,i
   if(c.invitation_id)await db.query("UPDATE waitlist_invitations SET status=$2,learner_id=NULL,updated_at=now() WHERE id=$1",[c.invitation_id,priorityActive(o,await dbNow(db))&&c.opening_revision===o.opening_revision?'active':'expired'])
   await journal(db,o.id,'checkout_reconciled',String(actor),{checkoutId:c.id,evidenceReference:input.evidenceReference,outcome:'proven_cannot_settle'})
  })
+}
+/** Caller must verify enrollment and own/lock the eligible entry in its transaction. */
+export async function settleWaitlistEntry(db:Connection,entryId:number,status:string,enrollmentId:number) {
+ await db.query("UPDATE course_waitlist_entries SET status='converted',converted_at=coalesce(converted_at,now()),status_changed_at=now(),revision=revision+1,updated_at=now() WHERE id=$1",[entryId])
+ await db.query("INSERT INTO course_waitlist_status_events(entry_id,from_status,to_status,reason,service_actor,enrollment_id,occurred_at) VALUES($1,$2,'converted','verified_enrollment','conversion_settlement',$3,now())",[entryId,status,enrollmentId])
 }

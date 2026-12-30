@@ -28,7 +28,7 @@ export const publicRoutePolicies: readonly RoutePolicy[] = [
   ...['/learn/preview', '/learn/preview/dmama-haya'].map(path => policy(path, 'protected', 'requirePrivatePreview; never public by prefix or query', {noindex: true})),
   policy('/courses/dmama-haya', 'redirect', 'Existing proxy permanently redirects this former preview to the course catalog before page environment gates', {destination:'/courses',noindex:true}),
   policy('/admin/[[...segments]]', 'admin', 'Payload owns its separate HTML root'),
-  ...['/courses/masa-banishima/payment-simulation/start','/payment-simulation/[intentId]/submit','/courses/chronic-dehydration/enroll/submit', '/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
+  ...['/courses/masa-banishima/payment-simulation/start','/payment-simulation/[intentId]/submit','/payment-simulation/[intentId]/state','/courses/chronic-dehydration/enroll/submit', '/admin/api/[...slug]', '/api/[...slug]', '/api/health', '/api/health/deep', '/healthz', '/site/updates', '/account/name',
     '/auth/google/attempt', '/auth/google/callback', '/auth/google/logout', '/auth/test-login',
     '/api/webhooks/brevo/[token]', '/api/webhooks/enroll', '/api/webhooks/grow/[token]',
     '/courses/[slug]/consent/submit', '/courses/[slug]/interest/submit', '/courses/[slug]/waitlist/submit', '/courses/[slug]/screening/submit',

@@ -1,3 +1,4 @@
+import {simulationTables,ensureLocalSimulationSchema} from './simulation/schema'
 import {assertConversionRuntime} from './conversion/runtime-role'
 import {conversionCollections} from './conversion/model'
 import {conversionEndpoints} from './conversion/endpoints'
@@ -70,6 +71,7 @@ export default buildConfig({
       await ensureLocalOfferingSchema(payload.db.pool)
       await ensureLocalWaitlistSchema(payload.db.pool)
       await ensureLocalConversionSchema(payload.db.pool)
+      await ensureLocalSimulationSchema(payload.db.pool)
       await payload.db.pool.query(retentionSQL)
     }
     if(process.env.WAITLIST_CONVERSION_ENABLED==='true')await assertConversionRuntime(payload.db.pool)
@@ -140,7 +142,7 @@ export default buildConfig({
       return schema
     }],
     afterSchemaInit: [({schema, extendTable}) => {
-      Object.assign(schema.tables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
+      Object.assign(schema.tables, simulationTables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
       for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events','waitlist_rate_buckets']) {
         extendTable({table:schema.tables[name],extraConfig:() => Object.fromEntries(waitlistChecks.filter(c=>c.table===name).map(c=>[c.name,check(c.name,sql.raw(c.expression))]))})
       }

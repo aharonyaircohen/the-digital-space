@@ -1,16 +1,16 @@
-import {randomUUID} from 'node:crypto'
 import {inTransaction,type Pool,type Connection} from '../database/transaction.ts'
 import type {ConsentFields} from '../landing/consent-parse.ts'
 import {readOffering,createCheckoutIntentOnConnection,loadIntent} from '../offering/store.ts'
-import {claimCheckoutOnConnection,settleCheckout} from '../conversion/checkout.ts'
+import {settleWaitlistEntry} from '../conversion/checkout.ts'
 import {processGrowPayment} from '../grow/intake.ts'
 import {growNotification} from '../grow/notification.ts'
 import {simulationLearner,simulationOffering} from './policy.ts'
+import {ensureSimulationConsent,simulationEntry,simulationJourney,requireSimulationCheckout,type SimulationJourney} from './prerequisites.ts'
 import {requirePaymentSimulation} from './config.ts'
 async function command(db:Connection) {
- await db.query("SELECT set_config('conversion.command','authorized',true),set_config('waitlist.command','authorized',true)")
+ await db.query("SELECT set_config('simulation.command','authorized',true),set_config('waitlist.command','authorized',true)")
 }
-export async function startSimulation(pool:Pool,user:unknown,input:{fields:ConsentFields;revision:string;screeningPass?:string;ip:string}) {
+export async function startSimulation(pool:Pool,user:unknown,input:{fields:ConsentFields;revision:string;screeningPass?:string;ip:string;journey?:SimulationJourney}) {
  requirePaymentSimulation()
  return inTransaction(pool,async db=>{
   await command(db)
@@ -19,12 +19,13 @@ export async function startSimulation(pool:Pool,user:unknown,input:{fields:Conse
   const course=await readOffering(db,'masa-banishima',true)
   if(!course)throw new Error('course_unavailable')
   simulationOffering(course,context)
-  const {rows:[conversion]}=await db.query('SELECT id FROM registration_offerings WHERE course_id=$1',[course.id])
-  if(conversion&&process.env.WAITLIST_CONVERSION_ENABLED!=='true')throw new Error('conversion_disabled')
-  const checkout=conversion?await claimCheckoutOnConnection(db,course.id,user,{requestId:randomUUID(),payload:{fields:input.fields,revision:input.revision}},context):null
-  if(checkout){const prior=await loadIntent(db,checkout.id);if(prior&&prior.status==='created')return {ok:true as const,url:'/payment-simulation/'+prior.id,intentId:prior.id}}
-  const result=await createCheckoutIntentOnConnection(db,{slug:'masa-banishima',...input,ip:'simulation:'+learner.id},checkout?.id,context)
+  const journey=simulationJourney(input.journey??'normal')
+  await ensureSimulationConsent(db)
+  const entryId=journey==='conversion'?await simulationEntry(db,course.id,learner):null
+  const result=await createCheckoutIntentOnConnection(db,{slug:'masa-banishima',...input,ip:'simulation:'+learner.id},undefined,context)
   if(!result.ok)throw new Error(result.reason)
+  await db.query(`INSERT INTO payment_simulation_checkouts(id,learner_id,journey,entry_id,invitation_status,expires_at)
+   VALUES($1,$2,$3,$4,$5,now()+interval '30 minutes')`,[result.intentId,learner.id,journey,entryId,entryId?'redeeming':'none'])
   return result
  })
 }
@@ -32,6 +33,7 @@ export async function simulationPayment(pool:Pool,user:unknown,intentId:string) 
  requirePaymentSimulation()
  if(!/^[a-f0-9-]{36}$/i.test(intentId))throw new Error('intent_unavailable')
  const learner=await simulationLearner(pool,user)
+ await requireSimulationCheckout(pool,intentId,user)
  const {rows:[intent]}=await pool.query(`SELECT i.id,i.status,i.expires_at,p.outcome FROM checkout_intents i
  JOIN courses c ON c.id=i.course_id LEFT JOIN payments p ON p.id=i.payment_id
  WHERE i.id=$1 AND i.login_email=$2 AND c.slug='masa-banishima'`,[intentId,learner.email])
@@ -45,11 +47,13 @@ export async function finishSimulation(pool:Pool,user:unknown,intentId:string,ch
  return inTransaction(pool,async db=>{
   await command(db)
   const learner=await simulationLearner(db,user,true),context={learnerId:learner.id,intentId}
+  const run=await requireSimulationCheckout(db,intentId,user,true)
   const intent=await loadIntent(db,intentId)
   if(!intent||intent.login_email!==learner.email)throw new Error('intent_unavailable')
   // One terminal outcome per intent; a contradictory replay never changes access.
   const {rows:[prior]}=await db.query("SELECT p.outcome FROM payments p JOIN webhook_inbox i ON i.id=p.inbox_id WHERE i.provider='payment_simulation' AND i.external_event_id=$1",[intentId])
   if(prior)return prior.outcome as string
+  if(run.status!=='pending'||+new Date(run.expires_at)<=Date.now())throw new Error('intent_unavailable')
   if(intent.status!=='created'||+new Date(intent.expires_at)<=Date.now())throw new Error('intent_unavailable')
   const {rows:[consent]}=await db.query('SELECT first_name,last_name,phone FROM course_consents WHERE id=(SELECT consent_id FROM checkout_intents WHERE id=$1)',[intentId])
   if(!consent)throw new Error('consent_required')
@@ -63,18 +67,29 @@ export async function finishSimulation(pool:Pool,user:unknown,intentId:string,ch
   if(!payment)throw new Error('payment_required')
   if(choice==='success'){
    if(!['enrolled','already_enrolled'].includes(payment.outcome)||payment.user_id!==learner.id)throw new Error('simulation_settlement_failed')
-   const {rows:[conversion]}=await db.query('SELECT offering_id FROM conversion_checkouts WHERE id=$1',[intentId])
-   if(conversion){
-    await db.query('UPDATE payments SET conversion_checkout_id=$2 WHERE id=$1',[payment.id,intentId])
-    const {rows:[enrollment]}=await db.query('UPDATE enrollments SET conversion_offering_id=$3,conversion_checkout_id=$4 WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL RETURNING id',[learner.id,intent.course_id,conversion.offering_id,intentId])
-    if(!enrollment)throw new Error('enrollment_required')
-    await settleCheckout(db,intentId,{paymentId:payment.id,enrollmentId:enrollment.id,providerReference:'simulation:'+intentId},context)
+   const {rows:[enrollment]}=await db.query('SELECT id FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',[learner.id,intent.course_id])
+   if(!enrollment)throw new Error('enrollment_required')
+   if(run.journey==='conversion'){
+    const {rows:[entry]}=await db.query(`SELECT * FROM course_waitlist_entries WHERE id=$1 AND course_id=$2 AND email_normalized=$3 AND request_wording_version=$4 FOR UPDATE`,[run.entry_id,intent.course_id,learner.email,'payment-simulation-masa-v1'])
+    if(!entry||!['waiting','notified'].includes(entry.status)||entry.converted_at||entry.unsubscribed_at||run.invitation_status!=='redeeming')throw new Error('simulation_entry_unavailable')
+    await settleWaitlistEntry(db,entry.id,entry.status,enrollment.id)
    }
+   await db.query("UPDATE payment_simulation_checkouts SET status='settled',invitation_status=CASE WHEN journey='conversion' THEN 'redeemed' ELSE 'none' END WHERE id=$1",[intentId])
   }else{
    await db.query("UPDATE checkout_intents SET status='review',payment_id=$2 WHERE id=$1",[intentId,payment.id])
-   const {rows:[conversion]}=await db.query("UPDATE conversion_checkouts SET status='failed',updated_at=now() WHERE id=$1 AND status='pending' RETURNING invitation_id",[intentId])
-   if(conversion?.invitation_id)await db.query("UPDATE waitlist_invitations SET status='active',learner_id=NULL,updated_at=now() WHERE id=$1 AND status='redeeming'",[conversion.invitation_id])
+   await db.query("UPDATE payment_simulation_checkouts SET status='failed',invitation_status=CASE WHEN journey='conversion' THEN 'active' ELSE 'none' END WHERE id=$1",[intentId])
   }
   return payment.outcome as string
  })
+}
+
+/** Minimal owned evidence for hosted QA; no collection enumeration or personal data. */
+export async function simulationEvidence(pool:Pool,user:unknown,id:string) {
+ const run=await requireSimulationCheckout(pool,id,user)
+ const {rows:[row]}=await pool.query(`SELECT i.price_minor,i.currency,i.status,p.provider,p.outcome,
+ (SELECT count(*)::int FROM enrollments WHERE user_id=$2 AND course_id=i.course_id AND revoked_at IS NULL) access,
+ (SELECT status FROM course_waitlist_entries WHERE id=$3) waitlist,
+ (SELECT mode FROM course_registration_policies WHERE course_id=i.course_id) public_mode
+ FROM checkout_intents i LEFT JOIN payments p ON p.id=i.payment_id WHERE i.id=$1`,[id,run.learner_id,run.entry_id])
+ return {...row,price_minor:Number(row.price_minor),journey:run.journey,invitation:run.invitation_status,simulation_status:run.status}
 }

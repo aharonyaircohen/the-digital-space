@@ -14,7 +14,7 @@
   "app/(learner)/_components/course-survey-navigation.ts": "dee6b9b835d0fbd84da0deec0c1e3183a922144762c9f15fd6ec982a29ac77ed",
   "app/(learner)/_components/course-survey.tsx": "5b93074103be5cf9ce430c13834ca8fe73ad3b8182dce2a9cbdc10ab3f56c3bc",
   "app/(learner)/_components/learner-credentials.ts": "239f18bbd84269fea45a3e94dd9e9d94d271b45c9bc8f767f931d8b6c502b0a2",
-  "app/(learner)/_components/learner-data.ts": "bb9bbeb6b0c2ecc981890e8533caba512d8ca0569c9a020e5993360d74cc1c0c",
+  "app/(learner)/_components/learner-data.ts": "bcf740295c1717af93c393065cd296fd4fd969e698a5ef290b2b157239eda8fe",
   "app/(learner)/_components/learner-link.tsx": "6cfade9e642dd25d0c09200eedd49b498baa46200c7692fe52ee76afd769e48e",
   "app/(learner)/_components/learner-loading.tsx": "bdb7c84b14065157da0b36152c2900401c030d697d839fec10aac05b6bfe0d38",
   "app/(learner)/_components/learner-nav-identity.ts": "c793028344f69679361bcaceae54208133d94e2bec136471ca94005227648918",
