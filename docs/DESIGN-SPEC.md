@@ -741,3 +741,22 @@ resolvers preserve Task114's date gate. Commerce, screening and conversion
 requirements stay authoritative. See payment-simulation.md for the server-owned
 intake, environment identity and durable provenance contracts. Validate choice,
 success/failure, hover and keyboard focus at 390x844/1280, light/dark.
+## Chronic-dehydration enrollment confirmation (tasks#101)
+
+Architect contract: preserve the existing independent emailColors adapter and 16px
+inline email styling. `emails/enrollment-confirmation.ts` is the canonical delivery
+renderer; the approved source is `emails/templates/enrollment-confirmation.approved.md`.
+Only first-name and portal-link substitutions are permitted. Empty or email-derived
+names use the approved missing-name greeting. Keep RTL Hebrew paragraphs and signature,
+LTR-isolated clickable bare portal URL, and wrapping for long names/URLs. No visible
+CTA, preheader, generic unsubscribe footer or test subject prefix may be appended.
+The generic CMS preview is not this delivery renderer; use the documented render-only
+CLI for this template. Browser preview QA covers 390/1280 and light/dark viewing
+contexts; it does not certify third-party email-client dark-mode rewriting.
+
+The central email policy owns the exact type/course/template binding and mandatory
+UTC enrollment cutoff. Worker scan and atomic insert/retry claim enforce that binding;
+provider boundaries fail closed as defense in depth. Template CMS content cannot
+replace the code-pinned approved delivery copy. Existing suppression, visibility,
+unsubscribe and delivery idempotency remain mandatory. Waitlist intake is a separate
+domain and remains open under this narrow policy; conversion is still disabled.

@@ -2,15 +2,18 @@ import type {Pool} from '../database/transaction.ts'
 import {emailProvider,type EmailProvider} from '../emails/provider.ts'
 import {readEmailConfig,senderSettings,defaultSender} from '../emails/config.ts'
 import {lockSuppressionAddressSql} from '../emails/normalize-address.ts'
+import {isAllowedEmailType,readEmailPolicy} from '../emails/policy.ts'
 import {transaction,lockOffering,dbNow,currentEligibility,journal,type BatchSnapshot} from './store.ts'
 import {batchTiming,fail,transportEnabled,type Registration} from './policy.ts'
 import {renderConversion} from './templates.ts'
 import {optOutUrl} from './opt-out.ts'
 export type DispatchTransport=EmailProvider & {noNetwork?:true}
 export function launchTransport(provider?:DispatchTransport):DispatchTransport {
+ const config=readEmailConfig()
+ if(!isAllowedEmailType(config,'waitlist-conversion'))fail('email_type_not_allowed',403)
  if(provider?.noNetwork===true && process.env.APP_ENV==='local')return provider
  if(!transportEnabled())fail('transport_disabled',503)
- const config=readEmailConfig(),sender=senderSettings()
+ const sender=senderSettings()
  if(!config.enabled||sender.from.email!==defaultSender.email||sender.replyTo!==defaultSender.replyTo||config.transport||config.provider!=='brevo')fail('protected_transport_required')
  const transport=provider??emailProvider(config)
  if(transport.dryRun)fail('real_transport_required')
@@ -18,6 +21,7 @@ export function launchTransport(provider?:DispatchTransport):DispatchTransport {
 }
 /** Explicit invocation only. A committed intent precedes each transport call. No scheduler hook. */
 export async function dispatchBatch(pool:Pool,courseId:number,batchId:number,actor:number,provider?:DispatchTransport) {
+ if(!isAllowedEmailType(readEmailPolicy(),'waitlist-conversion'))return {disabled:true,sent:0}
  if(!transportEnabled()&&!provider?.noNetwork)return {disabled:true,sent:0}
  const transport=launchTransport(provider),config=readEmailConfig(),canSend=()=>transport.noNetwork===true||transportEnabled()
  const {rows:recipients}=await pool.query("SELECT id FROM conversion_recipients WHERE batch_id=$1 AND status='pending' ORDER BY id LIMIT 200",[batchId])

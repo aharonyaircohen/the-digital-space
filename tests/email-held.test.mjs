@@ -32,7 +32,7 @@ test('the closing survey is held unless the course toggle is explicitly true', (
 // worker's own queries proves the early `continue` in workEmails.
 const hour = 3_600_000
 const heldNow = new Date('2026-12-13T12:00:00.000Z')
-const heldConfig = {enabled: true, serverURL: 'https://example.invalid', linkSecret: 'synthetic-secret-0123456789', allowlist: null, provider: 'log'}
+const heldConfig = {enabled: true, serverURL: 'https://example.invalid', linkSecret: 'synthetic-secret-0123456789', allowlist: null, provider: 'log', allowedTypes: ['enrollment-confirmation'], enrollmentCutoff: new Date(0)}
 const closingSurveyTemplate = surveyClosingEnabled => ({
   id: 41, course_id: 7, key: 'closing-survey', trigger: 'scheduled',
   send_at: new Date(heldNow.getTime() - hour), send_until: new Date(heldNow.getTime() + hour), not_before: null,
@@ -55,7 +55,7 @@ function closingSurveyRun(surveyClosingEnabled) {
   return {pool, provider, queries, sent}
 }
 
-test('the worker holds a closing survey before the enrollment query, and releases it when the toggle is on', async () => {
+test('closing surveys remain blocked before the enrollment query even when the course toggle is on', async () => {
   const held = closingSurveyRun(false)
   const summary = await workEmails(held.pool, heldConfig, held.provider, heldNow)
   assert.deepEqual(held.sent, [], 'closing survey disabled must hold')
@@ -69,5 +69,7 @@ test('the worker holds a closing survey before the enrollment query, and release
   // Positive control: the same fixture passes the hold once the course toggle is true.
   const released = closingSurveyRun(true)
   const releasedSummary = await workEmails(released.pool, heldConfig, released.provider, heldNow)
-  assert.ok(releasedSummary.templates['7:closing-survey'], 'an enabled closing survey reaches the send loop')
+  assert.equal(releasedSummary.templates['7:closing-survey'], undefined)
+  assert.deepEqual(released.sent, [])
+  assert.equal(released.queries.some(sql => sql.includes('FROM enrollments e JOIN users u')), false)
 })
