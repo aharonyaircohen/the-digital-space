@@ -10,6 +10,7 @@ import ListItemButton from '@mui/material/ListItemButton'
 import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import Tooltip from '@mui/material/Tooltip'
 import { createRoot, type Root } from 'react-dom/client'
 import { CheckMark } from '../app/(learner)/_components/lesson-card'
 import { LearnerTheme, ThemeModeSelect } from '../app/(learner)/_components/learner-theme'
@@ -22,6 +23,7 @@ const courses = [
 
 function Fixture() {
   return <LearnerTheme>
+    <Tooltip open title="Tooltip contrast fixture" slotProps={{ popper: { disablePortal: true } }}><button type="button">Tooltip trigger</button></Tooltip>
     <div data-testid="night-frame" style={{ background: 'var(--night)', color: 'var(--on-night)', padding: 24 }}>
       <Link href="#night" underline="hover" data-testid="night-link" sx={{ color: 'var(--on-night)' }}>קישור על הלילה</Link>
       <Button data-testid="night-button" variant="outlined">כפתור על הלילה</Button>

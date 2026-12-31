@@ -7,6 +7,9 @@ export async function consentMarkup({state='open',checkoutReady=false,consent=tr
  const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64')
  const data={course:{id:7,...(conversion?{conversion:{state:'priority_open'}}:{}),title:'Synthetic course',landing:{consentRevision:'approved-v1'}},offering:{state,checkoutReady,priceLabel:'₪520.00'},consent:consent?{wording:'Approved fixture consent',marketingWording:'Approved fixture marketing'}:null}
  const replacements=new Map([
+  ['../../../../../offering/grow-make-config',new URL('../../offering/grow-make-config.ts',import.meta.url).href],
+  ['../../../../../simulation/config',new URL('../../simulation/config.ts',import.meta.url).href],
+  ['../../../../../simulation/policy',new URL('../../simulation/policy.ts',import.meta.url).href],
   ['../../../../../conversion/store',conversion?moduleUrl('export async function transaction(_pool,work){return work({})}'):new URL('../../conversion/store.ts',import.meta.url).href],
   ['../../../../../conversion/public-checkout',conversion?moduleUrl('export async function publicConversionAccess(_db,_course,user){if(user?.role!=="learner"||user?._strategy!=="google-learner-session")throw Error("unavailable")}'):new URL('../../conversion/public-checkout.ts',import.meta.url).href],
   ['next/headers',moduleUrl('export async function cookies(){return {get(){}}};export async function headers(){return new Headers()}')],

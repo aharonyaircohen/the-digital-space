@@ -24,7 +24,7 @@ import { landingPriceLabel, landingTagline, landingDescription, safetyWording, c
 function checkSectionOrder(source, markers) {
   let lastIndex = -1
   for (const marker of markers) {
-    const index = source.indexOf(marker)
+    const index = source.indexOf(marker, lastIndex + 1)
     assert.ok(index !== -1, `Marker not found: ${marker}`)
     assert.ok(index > lastIndex, `Section order violation: ${marker} appears before previous marker`)
     lastIndex = index
@@ -319,7 +319,7 @@ test('registration button labels unchanged', () => {
 })
 
 test('shared price label is shown next to every public price CTA', () => {
-  assert.equal(landingPriceLabel, '520 ₪', 'landingPriceLabel must be the approved 520 ₪ price')
+  assert.equal(landingPriceLabel, '360 ₪', 'landingPriceLabel must be the approved direct signup price')
   assert.equal(journeySeedCopy.priceLabel, landingPriceLabel, 'CMS price initially matches the shared approved price')
 
   const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'

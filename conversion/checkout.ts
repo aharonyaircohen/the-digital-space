@@ -1,3 +1,4 @@
+import {simulationLearner,type SimulationContext} from '../simulation/policy.ts'
 import type {Connection,Pool} from '../database/transaction.ts'
 import {snapshotDigest} from './templates.ts'
 import {transaction,lockOffering,dbNow,journal,courseReadiness} from './store.ts'
@@ -6,17 +7,18 @@ import {normalizeEmail} from '../waitlist/normalize.ts'
 export type VerifiedLearner={id:number;email:string}
 /** Only a server-authenticated Google learner session represents verified email.
  * google-store creates this strategy through resolveLearnerIdentity, never from form fields. */
-export async function verifiedLearner(db:Pick<Pool,'query'>,user:unknown):Promise<VerifiedLearner> {
+export async function verifiedLearner(db:Pick<Pool,'query'>,user:unknown,simulation?:SimulationContext):Promise<VerifiedLearner> {
+ if(simulation){const learner=await simulationLearner(db,user);if(learner.id!==simulation.learnerId)fail('identity_mismatch',403);return learner}
  const u=user as {id?:number;role?:string;disabled?:boolean;_strategy?:string}|null
  if(!u||u.role!=='learner'||u.disabled||u._strategy!=='google-learner-session'||!Number.isSafeInteger(u.id))fail('unavailable',403)
  const {rows:[row]}=await db.query("SELECT id,email FROM users WHERE id=$1 AND role='learner' AND disabled=false AND google_subject IS NOT NULL",[u!.id])
  if(!row)fail('unavailable',403)
  return {id:row.id,email:normalizeEmail(row.email)!}
 }
-export async function authorize(db:Connection,o:Registration,learner:VerifiedLearner,invitationId?:number) {
+export async function authorize(db:Connection,o:Registration,learner:VerifiedLearner,invitationId?:number,simulation?:SimulationContext,personalLinks=false) {
  assertUnlimited(o)
  if(process.env.OFFERING_CHECKOUT_CLOSED==='true')fail()
- await courseReadiness(db,o.course_id)
+ await courseReadiness(db,o.course_id,simulation,personalLinks)
  const now=await dbNow(db)
  if(o.state==='public_open'&&!invitationId)return null
  if(!priorityActive(o,now))fail()
@@ -31,8 +33,8 @@ export async function authorize(db:Connection,o:Registration,learner:VerifiedLea
 export async function claimCheckout(pool:Pool,courseId:number,user:unknown,input:{requestId:string;payload:unknown}) {
  return transaction(pool,db=>claimCheckoutOnConnection(db,courseId,user,input))
 }
-export async function claimCheckoutOnConnection(db:Connection,courseId:number,user:unknown,input:{requestId:string;payload:unknown}) {
-  const o=await lockOffering(db,courseId),learner=await verifiedLearner(db,user),digest=snapshotDigest(input.payload)
+export async function claimCheckoutOnConnection(db:Connection,courseId:number,user:unknown,input:{requestId:string;payload:unknown},simulation?:SimulationContext,personalLinks=false) {
+  const o=await lockOffering(db,courseId),learner=await verifiedLearner(db,user,simulation),digest=snapshotDigest(input.payload)
   // Request IDs serialize across offerings, then uniqueness remains the final database guard.
   await db.query('SELECT pg_advisory_xact_lock(734851,hashtext($1))',[input.requestId])
   const {rows:[prior]}=await db.query('SELECT * FROM conversion_checkouts WHERE request_id=$1',[input.requestId])
@@ -43,10 +45,10 @@ export async function claimCheckoutOnConnection(db:Connection,courseId:number,us
     if(!proof)fail('settlement_evidence_required')
     return prior
    }
-   await authorize(db,o,learner,prior.invitation_id??undefined)
+   await authorize(db,o,learner,prior.invitation_id??undefined,simulation,personalLinks)
    return prior
   }
-  const i=await authorize(db,o,learner)
+  const i=await authorize(db,o,learner,undefined,simulation,personalLinks)
   if(i) {
    const {rows:[live]}=await db.query("SELECT * FROM conversion_checkouts WHERE invitation_id=$1 AND status IN ('pending','settled','exception') FOR UPDATE",[i.id])
    if(live) {
@@ -62,26 +64,26 @@ export async function claimCheckoutOnConnection(db:Connection,courseId:number,us
   return checkout
 }
 /** Called by provider/enrollment adapters in their own settlement transaction. No redirect evidence. */
-export async function revalidateCheckout(db:Connection,id:string,learnerId?:number) {
+export async function revalidateCheckout(db:Connection,id:string,learnerId?:number,simulation?:SimulationContext,personalLinks=false) {
  const {rows:[ref]}=await db.query('SELECT offering_id FROM conversion_checkouts WHERE id=$1',[id])
  if(!ref)fail()
  const {rows:[o]}=await db.query<Registration>('SELECT * FROM registration_offerings WHERE id=$1 FOR UPDATE',[ref.offering_id])
  const {rows:[c]}=await db.query('SELECT * FROM conversion_checkouts WHERE id=$1',[id])
  if(!o||!c||learnerId&&c.learner_id!==learnerId||c.opening_revision!==o.opening_revision||c.status!=='pending')fail()
- const {rows:[u]}=await db.query("SELECT id,email FROM users WHERE id=$1 AND role='learner' AND disabled=false AND google_subject IS NOT NULL",[c.learner_id])
+ const {rows:[u]}=await db.query("SELECT id,email FROM users WHERE id=$1 AND role='learner' AND disabled=false "+(simulation&&process.env.APP_ENV==='local'?'':' AND google_subject IS NOT NULL'),[c.learner_id])
  if(!u)fail()
- await authorize(db,o,{id:u.id,email:normalizeEmail(u.email)!},c.invitation_id??undefined)
+ await authorize(db,o,{id:u.id,email:normalizeEmail(u.email)!},c.invitation_id??undefined,simulation,personalLinks)
  await db.query('SELECT id FROM conversion_checkouts WHERE id=$1 FOR UPDATE',[id])
  return {checkout:c,offering:o}
 }
-export async function settleCheckout(db:Connection,id:string,evidence:{paymentId:number;enrollmentId:number;providerReference:string}) {
+export async function settleCheckout(db:Connection,id:string,evidence:{paymentId:number;enrollmentId:number;providerReference:string},simulation?:SimulationContext,personalLinks=false) {
  // Callers must already have authenticated and verified the provider receipt.
  const {rows:[prior]}=await db.query('SELECT * FROM conversion_checkouts WHERE id=$1',[id])
  if(prior?.status==='settled') {
   if(prior.payment_id!==evidence.paymentId||prior.enrollment_id!==evidence.enrollmentId||prior.provider_reference!==evidence.providerReference)fail('settlement_replay_conflict')
   return {enrollmentId:prior.enrollment_id}
  }
- const {checkout:c,offering:o}=await revalidateCheckout(db,id)
+ const {checkout:c,offering:o}=await revalidateCheckout(db,id,undefined,simulation,personalLinks)
  const {rows:[proof]}=await db.query(`SELECT n.id FROM enrollments n JOIN payments p ON p.id=$1 WHERE n.id=$2 AND n.user_id=$3 AND n.course_id=$4 AND n.revoked_at IS NULL AND p.course_id=$4 AND p.login_email=(SELECT email FROM users WHERE id=$3) AND p.outcome IN ('enrolled','already_enrolled') AND p.verification_version='intent-v1' AND p.conversion_checkout_id=$5 AND n.conversion_checkout_id=$5 AND n.conversion_offering_id=$6`,[evidence.paymentId,evidence.enrollmentId,c.learner_id,o.course_id,id,o.id])
  if(!proof||!evidence.providerReference.trim())fail('settlement_evidence_required')
  if(evidence.providerReference.startsWith('coupon:')){const {rows:[coupon]}=await db.query('SELECT id FROM coupon_redemptions WHERE payment_id=$1 AND user_id=$2 AND course_id=$3',[evidence.paymentId,c.learner_id,o.course_id]);if(!coupon)fail('coupon_evidence_required')}
@@ -89,8 +91,7 @@ export async function settleCheckout(db:Connection,id:string,evidence:{paymentId
  if(c.invitation_id) {
   await db.query("UPDATE waitlist_invitations SET status='redeemed',updated_at=now() WHERE id=$1",[c.invitation_id])
   const {rows:[e]}=await db.query('SELECT e.* FROM course_waitlist_entries e JOIN waitlist_invitations i ON i.entry_id=e.id WHERE i.id=$1 FOR UPDATE OF e',[c.invitation_id])
-  await db.query("UPDATE course_waitlist_entries SET status='converted',converted_at=coalesce(converted_at,now()),status_changed_at=now(),revision=revision+1,updated_at=now() WHERE id=$1",[e.id])
-  await db.query("INSERT INTO course_waitlist_status_events(entry_id,from_status,to_status,reason,service_actor,enrollment_id,occurred_at) VALUES($1,$2,'converted','verified_enrollment','conversion_settlement',$3,now())",[e.id,e.status,evidence.enrollmentId])
+  await settleWaitlistEntry(db,e.id,e.status,evidence.enrollmentId)
  }
  await journal(db,o.id,'checkout_settled','verified_provider',{checkoutId:id,...evidence})
  return {enrollmentId:evidence.enrollmentId}
@@ -112,4 +113,9 @@ export async function reconcileCheckout(pool:Pool,courseId:number,actor:number,i
   if(c.invitation_id)await db.query("UPDATE waitlist_invitations SET status=$2,learner_id=NULL,updated_at=now() WHERE id=$1",[c.invitation_id,priorityActive(o,await dbNow(db))&&c.opening_revision===o.opening_revision?'active':'expired'])
   await journal(db,o.id,'checkout_reconciled',String(actor),{checkoutId:c.id,evidenceReference:input.evidenceReference,outcome:'proven_cannot_settle'})
  })
+}
+/** Caller must verify enrollment and own/lock the eligible entry in its transaction. */
+export async function settleWaitlistEntry(db:Connection,entryId:number,status:string,enrollmentId:number) {
+ await db.query("UPDATE course_waitlist_entries SET status='converted',converted_at=coalesce(converted_at,now()),status_changed_at=now(),revision=revision+1,updated_at=now() WHERE id=$1",[entryId])
+ await db.query("INSERT INTO course_waitlist_status_events(entry_id,from_status,to_status,reason,service_actor,enrollment_id,occurred_at) VALUES($1,$2,'converted','verified_enrollment','conversion_settlement',$3,now())",[entryId,status,enrollmentId])
 }

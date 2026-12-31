@@ -1,3 +1,27 @@
+## tasks#126: Masa readiness first slice, no sending activation
+
+Documentation precedes implementation. This release adds fail-closed cohort email
+readiness infrastructure and extra manual-conversion checks only. It does not
+activate automatic Masa email or extend the #101 permitted-type list. All cohorts
+start unapproved. No email/public copy is created; December 2026 templates remain
+blocked. Existing chronic-dehydration confirmation copy and eligibility are retained.
+
+Before any future live release, complete cohort recipient/template/send binding,
+deployment-fixed cutoff, draft schedule generation from approved dates and copy,
+pre-approval dry-run counts, Admin approval/revocation workflow, and candidate,
+claim, retry and final-send gate coverage. Aharon must approve the exact live
+behavior/version, recipients, readiness/date, copy, catch-up policy, monitoring
+window and emergency stop, and any real test email. Deploy web and outbox together.
+`EMAIL_SENDING_ENABLED` remains an emergency stop; no environment change, deploy,
+real email or production access is authorized by this task. Conversion stays manual.
+Any older instructions below describing live mail as enabled are historical and
+must not be treated as evidence of current service settings.
+
+Local proof must use the newest available staging backup in a disposable restore,
+capture-only transport and blocked outbound networking. Reuse `.next-proof` for
+any proof build. Record backup identity, existing CMS observations, tests, exact
+reviewed commit, independent security verdict and CI in the job REPORT.md.
+
 # develop → main release package — HOLD / DO NOT RELEASE
 
 Prepared 16 December 2026 by Codex. This is a documentation package, not release authorization.
@@ -54,6 +78,13 @@ Then recheck that main is an ancestor before proceeding with the separately appr
 release merge. If the check already passes, record that the prerequisite is satisfied;
 do not create a duplicate back-merge. Stop on any other check error. No back-merge or
 release is performed by this documentation change.
+
+### Release gate: verify existing Staging CMS data (tasks#128)
+
+Every change affecting CMS-sourced content must be verified against the **existing CMS data on
+Staging before release**. Clean test fixtures alone are not sufficient. Record the affected content,
+verification steps and results, with evidence, in the release report. If verification fails or
+evidence is missing, stop: do not release.
 
 ### Production release gate: fresh verified backup before migrations (Chief, 29 December 2026)
 
@@ -608,3 +639,24 @@ read-only names/safety/link audit, `dryrun.log`, independent review, CI/gate and
 The documentation may be independently CLEAN while production remains HOLD. No passage here
 asserts that the older-schema migration/seed rehearsal, production backup, frozen-link audit or
 release execution has passed. The current-staging result is recorded separately above.
+
+
+### tasks#126 second slice: cohort identity foundation (not activation)
+
+Cohort membership must be recorded explicitly, never inferred from course readiness.
+This slice adds internal, immutable enrollment/template/send bindings. An enrollment
+may belong to more than one cohort without replacing its course-wide portal access.
+Each cohort has its own logical template key and its own physical template record;
+the existing course/key and template/user uniqueness rules remain intact. Composite
+foreign keys reject cross-course, cross-cohort and cross-learner send bindings.
+Existing enrollments, templates and send history are not assigned to a cohort.
+
+These tables have no writable Payload collection or endpoint. Masa delivery remains
+denied by emails/policy.ts. Follow-up work must atomically write bindings with new
+records, apply cohort readiness at every delivery boundary behind a new default-off
+Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revocation
+and approved-copy draft generation. No catch-up is authorized or implemented. Do not
+activate or release this foundation as a complete automatic sender. December
+legacy templates and pending/failed/unknown/sending records remain untouched.
+
+Masa gate (#126): ship web/outbox with `EMAIL_MASA_ENABLED` unset/off. After separately approved deployment, use the Admin Course email preview gate to create source-supplied drafts, approve copy, inspect counts and approve readiness. First readiness approval is the fixed enrollment cutoff; older members are excluded permanently (no catch-up). Do not preapprove on a hosted database before deployment. Missing/ambiguous current cohort dates block email binding, while existing enrollment behavior is preserved. Verify current hosted CMS and runtime ACLs before activation. No deployment, env mutation or activation is authorized by the implementation PR.

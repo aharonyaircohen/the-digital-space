@@ -749,3 +749,16 @@ test('selected lesson text and focus remain readable on light and dark surfaces'
     }
   }
 })
+
+test('dark tooltip text meets AA without a contrast-reducing fade', async () => {
+  const { window, document, unmount } = await setup({ cookie: 'tdspace-theme=dark', storage: 'dark' })
+  try {
+    const tooltip = document.querySelector('.MuiTooltip-tooltip')
+    assert.ok(tooltip, 'MUI tooltip rendered')
+    const styles = window.getComputedStyle(tooltip)
+    assert.equal(styles.transition, 'none', 'dark tooltip must appear without an opacity fade')
+    const foreground = resolveColor(styles, styles.color)
+    const background = resolveColor(styles, styles.backgroundColor)
+    assert.ok(contrast(foreground, background) >= 4.5, `${foreground} on ${background}`)
+  } finally { await unmount() }
+})

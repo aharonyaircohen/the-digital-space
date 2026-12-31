@@ -36,6 +36,7 @@ export default withPayload({
   ...security,
   async redirects() {
     return [
+      {source: '/courses/masa-banishima/waitlist', destination: '/courses/masa-banishima', statusCode: 308},
       {source: '/courses/chronic-dehydration-1', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
       {source: '/courses/chronic-dehydration-1/enroll', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
       {source: '/courses/chronic-dehydration-1/enroll/submit', destination: '/courses/chronic-dehydration/enroll/submit', statusCode: 308},
@@ -48,9 +49,12 @@ export default withPayload({
       {source:'/images/systems/manual-ro-vortex-hero-v3.jpg', headers:[{key:'Cache-Control',value:'public, max-age=31536000, immutable'}]}]
   },
   env: {NEXT_PUBLIC_LINK_ORIGIN: siteOrigin(), NEXT_PUBLIC_BUILD_SHA: buildSha, NEXT_PUBLIC_SENTRY_DSN: dsn || '', NEXT_PUBLIC_APP_ENV: appEnvironment(), NEXT_PUBLIC_APP_RELEASE: release || ''},
-  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow\//, /^\/api\/webhooks\/brevo\//]}},
+  logging: {incomingRequests: {ignore: [/^\/api\/webhooks\/grow(?:-make)?\//, /^\/api\/webhooks\/brevo\//]}},
   reactStrictMode: true,
   agentRules: false,
   distDir: proofDistDir(),
+  // Prevent optimizer caches from retaining flag-protected testimonial originals.
+  images: {localPatterns: [{pathname: '!/courses/masa-banishima/testimonials/**'}]},
+  outputFileTracingIncludes: {'/courses/masa-banishima/testimonials/*': ['./content/masa-testimonials/images/*']},
   experimental: {globalNotFound: true},
 })

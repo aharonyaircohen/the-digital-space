@@ -1,3 +1,5 @@
+import {requirePaymentSimulation} from '../simulation/config.ts'
+import {verifySimulationReceipt,type SimulationReceiptContext} from '../simulation/verification.ts'
 import {verifyOfferingReceipt} from '../offering/verification.ts'
 import { inTransaction, type Connection, type Pool } from '../database/transaction.ts'
 import { createEnrollStudent, StudentInputError } from '../students/enroll.ts'
@@ -19,7 +21,8 @@ export async function growCourseByToken(db: Pick<Pool,'query'>, token: string, l
 }
 
 export async function processGrowPayment(db: Connection, inbox: InboxRow, approval?: Record<string,string> | null,
-  correction?: {courseId?:number; loginEmail?:string}) {
+  correction?: {courseId?:number; loginEmail?:string}, simulation?:SimulationReceiptContext) {
+  if (simulation) requirePaymentSimulation()
   const stored = inbox.payload
   const {rows: [previous]} = await db.query<PaymentRow>(
     'SELECT id,course_id,user_id,login_email,approve_status,outcome FROM payments WHERE inbox_id=$1 FOR UPDATE', [inbox.id])
@@ -43,7 +46,7 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
       outcome = 'not_paid'
       reason = null
     } else {
-      verification = await verifyOfferingReceipt(db,courseId,receipt,stored.receivedAt)
+      verification = simulation ? await verifySimulationReceipt(db,inbox.id,courseId,receipt,stored.receivedAt,simulation) : await verifyOfferingReceipt(db,courseId,receipt,stored.receivedAt)
       reason = verification.reason
       if ('email' in verification && verification.email) receipt.loginEmail=verification.email
       outcome = 'needs_review'
@@ -81,7 +84,7 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
       }
     }
   }
-  const queue = !previous && !!approval && !!readGrowConfig().approval
+  const queue = !simulation && !previous && !!approval && !!readGrowConfig().approval
   const approvalStatus = previous?.approve_status ?? (queue ? 'queued' : 'not_configured')
   const values = [inbox.id,receipt.transaction,receipt.asmachta,receipt.statusCode,receipt.statusText,
     receipt.sum,receipt.paymentsNum,receipt.allPaymentsNum,receipt.paymentType,receipt.transactionTypeId,
@@ -96,6 +99,7 @@ export async function processGrowPayment(db: Connection, inbox: InboxRow, approv
     ON CONFLICT(inbox_id) DO UPDATE SET login_email=excluded.login_email,course_id=excluded.course_id,
       user_id=excluded.user_id,outcome=excluded.outcome,review_reason=excluded.review_reason,updated_at=now()
     RETURNING id`, values)
+  if (simulation) await db.query("UPDATE payments SET provider='simulation' WHERE id=$1",[payment.id])
   if (verification) {
     await db.query(`UPDATE payments SET verification_version=$2,evaluated_price_minor=$3,policy_history_id=$4,checkout_intent_id=$5 WHERE id=$1`,
       [payment.id,verification.version,verification.priceMinor??null,verification.historyId??null,verification.intentId??null])
@@ -131,7 +135,7 @@ export async function intakeGrow(pool: Pool, token: string, body: Uint8Array, co
 export async function retryGrowPayment(pool: Pool, paymentId: number, correction?: {courseId?:number; loginEmail?:string}) {
   return inTransaction(pool, async db => {
     const {rows:[inbox]} = await db.query<InboxRow>(`SELECT i.id,i.payload FROM webhook_inbox i JOIN payments p ON p.inbox_id=i.id
-      WHERE p.id=$1 AND p.outcome IN ('needs_review','failed') FOR UPDATE OF i`, [paymentId])
+      WHERE p.id=$1 AND p.provider='grow' AND p.outcome IN ('needs_review','failed') FOR UPDATE OF i`, [paymentId])
     if (!inbox?.payload?.grow) return 'unchanged'
     if (correction?.loginEmail && !growEmail(correction.loginEmail)) return 'invalid'
     return processGrowPayment(db,inbox,null,correction)

@@ -1203,6 +1203,11 @@ export interface Payment {
       )
     | null;
   approveStatus: 'not_configured' | 'queued' | 'retrying' | 'sent' | 'failed';
+  environment?: string | null;
+  growMakeReviewReason?: string | null;
+  decisionDigest?: string | null;
+  approvalOutcome?: ('pending' | 'approved' | 'failed') | null;
+  approvalAttempts?: number | null;
   consentStatus?: string | null;
   approvalData?:
     | {
@@ -2392,6 +2397,11 @@ export interface PaymentsSelect<T extends boolean = true> {
   evaluatedPriceMinor?: T;
   reviewReason?: T;
   approveStatus?: T;
+  environment?: T;
+  growMakeReviewReason?: T;
+  decisionDigest?: T;
+  approvalOutcome?: T;
+  approvalAttempts?: T;
   consentStatus?: T;
   approvalData?: T;
   paidAt?: T;

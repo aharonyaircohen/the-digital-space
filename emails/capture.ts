@@ -65,6 +65,7 @@ export function captureProvider(config: CaptureConfig, clock: CaptureClock = () 
           capturedAt, idempotencyKey, to: email.to, subject: email.subject, html: email.html, text: email.text,
           unsubscribeUrl: email.unsubscribeUrl, tags: email.tags,
           ...(email.templateKey ? { templateKey: email.templateKey } : {}),
+          ...(email.senderName ? { senderName: email.senderName } : {}),
         }
         const contents = JSON.stringify(payload) + '\n'
         await secureDirectory(config.directory)

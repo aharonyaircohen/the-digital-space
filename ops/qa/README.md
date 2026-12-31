@@ -1228,3 +1228,11 @@ See [task114-fix3.md](task114-fix3.md). Run
 systemd and Node 24.22.3. Disposable loopback only; old-schema PostgreSQL regression,
 real Next Masa empty/error states, and isolated actual-page Water origin/develop
 BEFORE/AFTER markup and screenshot-hash equality at 390/1280 light/dark.
+
+Content-theme discovers the released written unit from course 4's lesson links,
+then requires its exact route and rich text (video units use buttons and canonical
+`?lesson=` URLs). At mobile widths it checks the drawer's theme radios and closes
+the drawer before sampling content. The closed mobile header checks navigation;
+desktop-only account/theme pixels are checked at desktop widths. The local
+`content-theme.browser.test.cjs` regression requires the installed QA Playwright
+and browser bundle, and makes no service requests.

@@ -1,3 +1,9 @@
+import {journeyEndpoints} from './journey/endpoints'
+import {masaGateEndpoints} from './emails/readiness/endpoints'
+import {masaOperationsSQL} from './emails/readiness/operations-schema'
+import {cohortBindingTables,cohortBindingsSQL,extendCohortBindingSchema} from './emails/readiness/bindings'
+import {readinessTables,readinessSchemaSQL} from './emails/readiness/schema'
+import {simulationTables,ensureLocalSimulationSchema} from './simulation/schema'
 import {assertConversionRuntime} from './conversion/runtime-role'
 import {conversionCollections} from './conversion/model'
 import {conversionEndpoints} from './conversion/endpoints'
@@ -22,7 +28,7 @@ import { en } from '@payloadcms/translations/languages/en'
 import { payloadLogger } from './ops/payload-log'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bigint, integer, check, index, unique, uniqueIndex, uuid, foreignKey } from 'drizzle-orm/pg-core'
+import { bigint, integer, check, index, unique, uniqueIndex, uuid, foreignKey, text, boolean } from 'drizzle-orm/pg-core'
 import { sql, postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig } from 'payload'
@@ -70,6 +76,10 @@ export default buildConfig({
       await ensureLocalOfferingSchema(payload.db.pool)
       await ensureLocalWaitlistSchema(payload.db.pool)
       await ensureLocalConversionSchema(payload.db.pool)
+      await ensureLocalSimulationSchema(payload.db.pool)
+      await payload.db.pool.query(readinessSchemaSQL)
+      await payload.db.pool.query(cohortBindingsSQL)
+      await payload.db.pool.query(masaOperationsSQL)
       await payload.db.pool.query(retentionSQL)
     }
     if(process.env.WAITLIST_CONVERSION_ENABLED==='true')await assertConversionRuntime(payload.db.pool)
@@ -87,7 +97,7 @@ export default buildConfig({
       views: {waitlistConversion:{path:'/waitlist-conversion',Component:'./app/(payload)/admin/_components/waitlist-conversion#WaitlistConversionView'},students: {path: '/students', Component: './app/(payload)/admin/_components/students#StudentsView'}, unpaidConsents: {path: '/unpaid-consents', Component: './app/(payload)/admin/_components/unpaid-consents#UnpaidConsentsView'}, emailPreview: {path: '/email-preview', Component: './app/(payload)/admin/_components/course-email-preview#CourseEmailPreviewView'}},
     },
   },
-  endpoints: [...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
+  endpoints: [...journeyEndpoints,...masaGateEndpoints, ...conversionEndpoints, ...courseReconciliationEndpoints, ...waitlistEndpoints, ...studentEndpoints, ...progressEndpoints, ...surveyEndpoints, ...surveyVerificationEndpoints, ...integrationEndpoints, ...growEndpoints, ...paymentExportEndpoints, ...unpaidConsentsEndpoints, ...interestEndpoints, ...emailEndpoints, ...suppressionEndpoints, ...courseOverviewEndpoints, ...emailJobHeartbeatEndpoints],
   collections: [...conversionCollections, ...waitlistCollections, OfferingPolicies, SiteArticles, SiteArticleMedia, SitePages, SiteMenus, SiteSystems, SiteJourneys, Users, Courses, Lessons, Enrollments, Media, LessonProgressRecords, DomainEvents, Surveys, SurveyRevisions, SurveyAssignments, SurveyResponses, WebhookInbox, Payments, CourseConsents, CourseScreenings, CourseInterest, CourseInterestAttempts, Coupons, CouponRedemptions, CouponGuesses, CourseEmails, EmailSends, EmailTestSends, EmailSuppressions],
   editor: lexicalEditor(),
   plugins: [mediaStoragePlugin(mediaStorage)],
@@ -115,6 +125,8 @@ export default buildConfig({
           if(adapter.rawTables[name].columns[key])adapter.rawTables[name].columns[key]={...adapter.rawTables[name].columns[key],type:'integer'}
         }
       }
+      // The command/migration schema predates Payload's relationship _id suffix.
+      adapter.rawTables.conversion_dispatches.columns.approvedBy={...adapter.rawTables.conversion_dispatches.columns.approvedBy,name:'approved_by'}
       adapter.rawTables.conversion_journal.columns.commandId={...adapter.rawTables.conversion_journal.columns.commandId,type:'uuid'}
       const revisions = adapter.rawTables.survey_revisions.columns
       revisions.revision = {...revisions.revision, type: 'integer'}
@@ -139,8 +151,8 @@ export default buildConfig({
       sends.idempotencyKey = {...sends.idempotencyKey, notNull: true, default: sql`gen_random_uuid()`}
       return schema
     }],
-    afterSchemaInit: [({schema, extendTable}) => {
-      Object.assign(schema.tables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
+    afterSchemaInit: [({schema, extendTable, adapter}) => {
+      Object.assign(schema.tables, cohortBindingTables, readinessTables, simulationTables, conversionInternalTables, surveyInternalTables, offeringInternalTables, waitlistInternalTables)
       for (const name of ['course_registration_policies','course_waitlist_configurations','course_cohorts','course_waitlist_entries','course_waitlist_status_events','waitlist_rate_buckets']) {
         extendTable({table:schema.tables[name],extraConfig:() => Object.fromEntries(waitlistChecks.filter(c=>c.table===name).map(c=>[c.name,check(c.name,sql.raw(c.expression))]))})
       }
@@ -148,6 +160,7 @@ export default buildConfig({
         courseKey:unique('waitlist_cohort_key').on(table.course,table.key),
         identity:unique('waitlist_cohort_identity').on(table.id,table.course),
       })})
+      extendCohortBindingSchema({schema,extendTable,adapter})
       extendTable({table:schema.tables.course_waitlist_entries,extraConfig:table=>({
         cohortCourse:foreignKey({name:'waitlist_entry_cohort_course',columns:[table.cohort,table.course],foreignColumns:[schema.tables.course_cohorts.id,schema.tables.course_cohorts.course]}).onDelete('restrict'),
         email:uniqueIndex('waitlist_course_email').on(table.course,table.emailNormalized).where(sql`${table.emailNormalized} IS NOT NULL`),
@@ -167,6 +180,8 @@ export default buildConfig({
       extendTable({table: schema.tables.payments, columns: {
         policyHistoryId: bigint('policy_history_id', {mode: 'number'}).references(() => schema.tables.offering_policy_history.id, {onDelete: 'restrict'}),
         checkoutIntentId: uuid('checkout_intent_id').references(() => schema.tables.checkout_intents.id, {onDelete: 'restrict'}),
+        growMakeReference: text('grow_make_reference'),
+        approvalEligible: boolean('approval_eligible').notNull().default(false),
       }})
       extendTable({table:schema.tables.payments,columns:{conversionCheckoutId:uuid('conversion_checkout_id').references(()=>schema.tables.conversion_checkouts.id,{onDelete:'restrict'})}})
       extendTable({table:schema.tables.enrollments,columns:{conversionOfferingId:integer('conversion_offering_id').references(()=>schema.tables.registration_offerings.id,{onDelete:'restrict'}),conversionCheckoutId:uuid('conversion_checkout_id').references(()=>schema.tables.conversion_checkouts.id,{onDelete:'restrict'})}})

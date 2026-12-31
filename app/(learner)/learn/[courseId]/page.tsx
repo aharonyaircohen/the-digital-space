@@ -99,7 +99,6 @@ async function CourseContent({
     ?? (videoLessons.some(lesson => lesson.id === progress.resumeLessonId) ? progress.resumeLessonId ?? undefined : undefined)
   const placements = await readPlacements(session.payload.db.pool, session.user.id, course.id)
   return <PortalFrame signedIn variant={course.format === 'video' ? 'lesson-workspace' : undefined} wide={course.format === 'video'} courseLabel={course.title}>
-    {course.format !== 'video' && <BackTo href="/learn">לקורסים שלי</BackTo>}
     {course.format === 'video'
       ? <Typography component="h1" id={`course-heading-${course.id}`} tabIndex={-1} variant="h1" sx={{ fontSize: { xs: 29, sm: 40 }, mb: { xs: 1.5, sm: 2.5 } }}>{course.title}</Typography>
       : <PageHeading eyebrow="קורס" title={course.title} subtitle={course.description} />}

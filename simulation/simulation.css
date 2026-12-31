@@ -1,0 +1,7 @@
+.simulation-main *{box-sizing:border-box}
+.simulation-main{min-height:70vh;display:grid;place-items:center;padding:32px 16px;color:var(--on-night);background:var(--night)}
+.simulation-panel{width:100%;max-width:520px;padding:clamp(24px,5vw,40px);border:1px solid var(--line);border-radius:24px;background:var(--night-2)}
+.simulation-panel h1{font-size:clamp(26px,5vw,36px);line-height:1.2;margin:8px 0 24px}.simulation-label{font-size:13px;opacity:.8}
+.simulation-panel form,.simulation-panel label{display:grid;gap:12px}.simulation-panel form{gap:20px}.simulation-panel input,.simulation-panel select{min-height:44px;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--night);color:inherit;font:inherit}
+.simulation-panel input[type=checkbox]{width:20px;min-height:20px}.simulation-panel button,.simulation-panel .simulation-link{display:block;min-height:48px;padding:12px 20px;border-radius:12px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;text-align:center;cursor:pointer;text-decoration:none}
+.simulation-panel button:hover,.simulation-panel .simulation-link:hover{background:var(--marketing-share-hover-fill);color:var(--marketing-share-hover-ink)}.simulation-panel :focus-visible{outline:3px solid var(--focus);outline-offset:4px}.simulation-panel button:disabled{opacity:.5;cursor:wait}.simulation-result{font-size:24px;font-weight:600}.simulation-panel p{overflow-wrap:anywhere}

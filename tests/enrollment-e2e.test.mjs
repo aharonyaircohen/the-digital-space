@@ -24,6 +24,16 @@ const env = {
 const gatedEnv = {...env, STAGING_GATE_ENABLED: '1', STAGING_GATE_PASSWORD: 'offline-gate-only'}
 const options = {env, origin: enrollment.ORIGIN, target: 'staging'}
 
+test('capture permits only unset or exact log provider and still refuses Brevo credentials', () => {
+  for (const EMAIL_PROVIDER of [undefined, 'log']) {
+    assert.deepEqual(enrollment.prerequisites({...env, EMAIL_PROVIDER}), [])
+    assert.ok(enrollment.prerequisites({...env, EMAIL_PROVIDER, BREVO_API_KEY: 'fixture-only'}).includes('capture-config'))
+  }
+  for (const EMAIL_PROVIDER of ['brevo', 'arbitrary', '', 'LOG', 'Log', ' log', 'log ', 'log\n', ' ']) {
+    assert.ok(enrollment.prerequisites({...env, EMAIL_PROVIDER}).includes('capture-config'))
+  }
+})
+
 test('all required safety markers refuse before browser or transport effects', async () => {
   let calls = 0
   const transport = async () => {calls++; throw Error('forbidden')}
@@ -322,18 +332,19 @@ test('real Chromium runs the shared gate journey entirely on intercepted offline
       duplicate: {extraRow: true}, repeatDuplicate: {duplicateRepeat: true}, pagination: {pagination: {hasNextPage: true}},
       protectedUser: {user: {id: 4}}, wrongMe: {video: true, me: {email: 'other@example.invalid'}},
       emailSend: {emailSend: true}, redirect: {redirectStatus: 307}, progress: {progressFailure: true},
+      missingPlayer: {video: true, missingPlayer: true},
       persistence: {noPersistence: true}, screenshot: {screenshotFailure: true},
     })) {
       await t.test(name + ' fails the actual shared journey', async () => {
         const fake = fixture(browser, mutation)
         const result = await enrollment.runEnrollmentE2E({...options, browser: fake.browser, transport: fake.transport, outDir: path.join(output, name)})
         assert.equal(result.ok, false, name)
-        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', persistence: 'browser-timeout', screenshot: 'enrollment-browser-failed'}
+        const reason = {collision: 'collection-count-or-pagination', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row', duplicate: 'collection-count-or-pagination', repeatDuplicate: 'collection-count-or-pagination', pagination: 'collection-count-or-pagination', protectedUser: 'identity-mismatch', wrongMe: 'session-identity', emailSend: 'collection-count-or-pagination', redirect: 'legacy-not-308', progress: 'progress-save', missingPlayer: 'video-player-missing', persistence: 'completion-persistence-timeout', screenshot: 'enrollment-browser-failed'}
         assert.equal(result.reason, reason[name], name)
         const step = {collision: 'setup', wrongUser: 'enrollment-row', wrongCourse: 'enrollment-row', revoked: 'enrollment-row',
           duplicate: 'enrollment-row', repeatDuplicate: 'repeat-enrollment', pagination: 'setup',
           protectedUser: 'identity-binding', wrongMe: 'identity-binding', emailSend: 'side-effect-audit',
-          redirect: 'legacy-redirects', progress: 'first-lesson', persistence: 'first-lesson', screenshot: 'enroll-capture'}
+          redirect: 'legacy-redirects', progress: 'first-lesson', missingPlayer: 'first-lesson', persistence: 'first-lesson', screenshot: 'enroll-capture'}
         assert.equal(result.step, step[name], name)
         assert.equal(gate.recordEnrollmentCheck({checks: []}, result), gate.EXIT_REGRESSION)
         if (name === 'collision' || name === 'pagination') assert.equal(fake.log.identities.length, 0)

@@ -728,3 +728,40 @@ profile headline) retain their existing markup. Configured cohort labels may be
 null; selected validated cohort labels retain precedence. Masa's exact default
 route clears both headline and configured cohort label via a backed-up forward
 migration. Admin saves an explicit empty string and must not restore default copy.
+
+
+## Payment simulation (tasks#119)
+
+A guarded technical English/LTR panel uses the existing night/paper, on-night,
+line and focus tokens, 520px maximum width, 16px mobile gutters and 48px controls.
+The surrounding public shell remains RTL. No public waitlist copy/CTA or Admin
+language changes. The simulator projects a separate, authenticated synthetic-only Masa commercial
+snapshot (360 ILS / stage A) and reuses the existing approved consent wording.
+Its normal/conversion selector is technical English. It does not change public
+commerce, screening, dates, registration policy, waitlist copy/CTA or the disabled
+global conversion flag. Namespaced simulation checkouts own invitations and
+synthetic entries; successful settlement reuses the existing payment/enrollment
+intake and waitlist settlement operation. No fictional navigation course is needed
+for a fresh learner with no enrollments. See payment-simulation.md for exact
+identity, HTTP prerequisites, provenance and local/hosted proof boundaries.
+Validate choice, success/failure and public intake at 390x844/1280x900, light/dark,
+including keyboard focus and the existing paired hover tokens.
+## Chronic-dehydration enrollment confirmation (tasks#101)
+
+Architect contract: preserve the existing independent emailColors adapter and 16px
+inline email styling. `emails/enrollment-confirmation.ts` is the canonical delivery
+renderer; the approved source is `emails/templates/enrollment-confirmation.approved.md`.
+Only first-name and portal-link substitutions are permitted. Empty or email-derived
+names use the approved missing-name greeting. Keep RTL Hebrew paragraphs and signature,
+LTR-isolated clickable bare portal URL, and wrapping for long names/URLs. No visible
+CTA, preheader, generic unsubscribe footer or test subject prefix may be appended.
+The generic CMS preview is not this delivery renderer; use the documented render-only
+CLI for this template. Browser preview QA covers 390/1280 and light/dark viewing
+contexts; it does not certify third-party email-client dark-mode rewriting.
+
+The central email policy owns the exact type/course/template binding and mandatory
+UTC enrollment cutoff. Worker scan and atomic insert/retry claim enforce that binding;
+provider boundaries fail closed as defense in depth. Template CMS content cannot
+replace the code-pinned approved delivery copy. Existing suppression, visibility,
+unsubscribe and delivery idempotency remain mandatory. Waitlist intake is a separate
+domain and remains open under this narrow policy; conversion is still disabled.

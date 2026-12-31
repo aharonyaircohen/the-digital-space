@@ -1,3 +1,6 @@
+import {growMakeFeatureEnabled} from '../../../../../offering/grow-make-config'
+import {paymentSimulationEnabled} from '../../../../../simulation/config'
+import {simulationLearner} from '../../../../../simulation/policy'
 import {metadataForContent} from '../../../../../site/seo'
 import GenericConsent from '../../[slug]/consent/page'
 import {legacyOffering} from '../../../../../landing/lifecycle'
@@ -18,7 +21,13 @@ export const metadata: Metadata = metadataForContent({
 })
 
 export default async function ConsentPage({searchParams}: {searchParams: Promise<{error?: string}>}) {
-  if(await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})
+  if(paymentSimulationEnabled()) {
+    const payload=await getPayload({config}),{user}=await payload.auth({headers:await headers()})
+    let allowed=false
+    try{await simulationLearner(payload.db.pool,user);allowed=true}catch{/* Public behavior is unchanged. */}
+    if(allowed)redirect('/courses/masa-banishima/payment-simulation')
+  }
+  if(growMakeFeatureEnabled()||await legacyOffering()) return GenericConsent({params:Promise.resolve({slug:'masa-banishima'})})
   const {error} = await searchParams
   // Read on every request; awaiting searchParams keeps this route dynamic.
   if (!isRegistrationOpen() || !await legacyCheckoutIsActive()) {

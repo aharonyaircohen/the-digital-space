@@ -1,3 +1,7 @@
+import {readGrowMakeConfig} from '../offering/grow-make-config.ts'
+import {offeringOptions} from '../offering/store.ts'
+import {noSimulationRecipientSql} from '../emails/simulation-exclusion.ts'
+import {simulationOffering,type SimulationContext} from '../simulation/policy.ts'
 import {assertConversionRuntime} from './runtime-role.ts'
 import {createHash} from 'node:crypto'
 import {dispatchBatch,launchTransport,type DispatchTransport} from './dispatch.ts'
@@ -27,11 +31,11 @@ export async function lockOffering(db:Connection,courseId:number) {
   if (!o) fail('offering_required')
   return o
 }
-export async function courseReadiness(db:Connection,courseId:number) {
+export async function courseReadiness(db:Connection,courseId:number,simulation?:SimulationContext,personalLinks=false) {
   const {rows:[row]}=await db.query('SELECT * FROM courses WHERE id=$1 FOR SHARE',[courseId])
   if (!row) fail('course_unavailable')
   const c=offeringFromRow({...row,commerce_registration_mode:'open'})
-  if (resolveCourseOffering(c).state!=='open' || !c.landing.consentRevision || !await approvedPolicy(db,c.landing.consentRevision,'consent') || c.landing.screeningPolicy && !await approvedPolicy(db,c.landing.screeningPolicy,'screening')) fail('checkout_not_ready')
+  if (resolveCourseOffering(simulationOffering(c,simulation),new Date(),personalLinks?{...offeringOptions(),personalLinks:true,correlationReady:true}:{}).state!=='open' || !c.landing.consentRevision || !await approvedPolicy(db,c.landing.consentRevision,'consent') || c.landing.screeningPolicy && !await approvedPolicy(db,c.landing.screeningPolicy,'screening')) fail('checkout_not_ready')
   return row
 }
 export async function replay(db:Connection,commandId:string,actor:number,courseId:number,input:unknown) {
@@ -66,11 +70,11 @@ export async function execute(pool:Pool,courseId:number,actor:number,input:{comm
       if(!o)fail('offering_required')
       if(input.action==='confirm') {
         if(o.state!=='draft')fail('draft_required')
-        assertUnlimited(o);await courseReadiness(db,courseId)
+        assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
         await db.query("UPDATE registration_offerings SET state=$2::varchar,public_opened_at=CASE WHEN $2::varchar='public_open' THEN clock_timestamp() ELSE NULL END,revision=revision+1,updated_at=now() WHERE id=$1",[o.id,o.priority?'ready':'public_open'])
       } else if(input.action==='public') {
         if(o.state!=='priority_open'||!o.expires_at||+(await dbNow(db))<+new Date(o.expires_at))fail('priority_not_expired')
-        assertUnlimited(o);await courseReadiness(db,courseId)
+        assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
         await db.query("UPDATE registration_offerings SET state='public_open',public_opened_at=clock_timestamp(),revision=revision+1,updated_at=now() WHERE id=$1",[o.id])
         await db.query("UPDATE conversion_dispatches SET status='cancelled',updated_at=now() WHERE offering_id=$1 AND status='approved'",[o.id])
       } else if(input.action==='cancel') {
@@ -105,7 +109,7 @@ export async function preview(db:Pick<Pool,'query'>,courseId:number,kind:'openin
   const {rows}=await db.query<Recipient>(`SELECT e.id,e.email_normalized,e.phone_normalized,e.full_name,e.request_wording_version ${kind==='reminder'?',i.id AS invitation_id':''}
    FROM course_waitlist_entries e ${kind==='reminder'?"JOIN waitlist_invitations i ON i.entry_id=e.id JOIN conversion_recipients r ON r.invitation_id=i.id AND r.kind='opening' AND r.status='sent'":''}
    WHERE ${exclusions.text} AND e.course_id=$4 AND e.id>$5 AND e.id<=${cutoff} AND e.status IN ('waiting','notified') AND e.converted_at IS NULL AND e.email_normalized IS NOT NULL
-   AND ${activeSuppressionSql('e.email_normalized')} AND e.request_wording_version=ANY($6::text[])
+   AND ${noSimulationRecipientSql()} AND ${activeSuppressionSql('e.email_normalized')} AND e.request_wording_version=ANY($6::text[])
    AND NOT EXISTS(SELECT 1 FROM users u JOIN enrollments n ON n.user_id=u.id WHERE n.course_id=e.course_id AND n.revoked_at IS NULL AND lower(trim(u.email))=e.email_normalized)
    ${kind==='reminder'?"AND i.offering_id=$7 AND i.opening_revision=$8 AND i.status='active' AND NOT EXISTS(SELECT 1 FROM conversion_recipients m JOIN conversion_dispatches md ON md.id=m.batch_id WHERE m.invitation_id=i.id AND m.kind='reminder' AND md.status='approved')":''}
    ORDER BY e.id LIMIT 200`,[...exclusions.values,courseId,cursor,(process.env.WAITLIST_CONVERSION_CONSENT_VERSIONS||'').split(',').filter(Boolean),...(kind==='reminder'?[o.id,o.opening_revision]:[])])
@@ -153,7 +157,7 @@ export async function approveBatch(pool:Pool,courseId:number,actor:number,input:
   if(!b||b.status!=='prepared'||b.digest!==input.digest||Number(o.revision)!==input.expectedRevision||Number(b.opening_revision)!==Number(o.opening_revision))fail('stale_snapshot')
   if(input.acknowledgment!==manualAcknowledgment||input.commitAtExpiry!==true)fail('manual_opening_commitment_required',422)
   const now=await dbNow(db),snapshot=b.snapshot as BatchSnapshot
-  assertUnlimited(o);await courseReadiness(db,courseId)
+  assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
   if(b.kind==='opening') {
    if(o.state!=='ready'||o.starts_at)fail('opening_already_launched')
    const expiry=new Date(+now+priorityDuration)
@@ -172,7 +176,7 @@ export async function approveBatch(pool:Pool,courseId:number,actor:number,input:
 export async function currentEligibility(db:Pick<Pool,'query'>,entryId:number) {
  const {rows:[e]}=await db.query('SELECT * FROM course_waitlist_entries WHERE id=$1',[entryId])
  if(!e||!eligibleStatus(e.status)||e.converted_at||!allowedWording(e.request_wording_version)||!emailEligible(e.email_normalized,e.id,e.phone_normalized))return null
- const {rows}=await db.query(`SELECT e.id FROM course_waitlist_entries e WHERE e.id=$1 AND ${activeSuppressionSql('e.email_normalized')} AND NOT EXISTS(SELECT 1 FROM users u JOIN enrollments n ON n.user_id=u.id WHERE n.course_id=e.course_id AND n.revoked_at IS NULL AND lower(trim(u.email))=e.email_normalized)`,[entryId])
+ const {rows}=await db.query(`SELECT e.id FROM course_waitlist_entries e WHERE e.id=$1 AND ${noSimulationRecipientSql()} AND ${activeSuppressionSql('e.email_normalized')} AND NOT EXISTS(SELECT 1 FROM users u JOIN enrollments n ON n.user_id=u.id WHERE n.course_id=e.course_id AND n.revoked_at IS NULL AND lower(trim(u.email))=e.email_normalized)`,[entryId])
  return rows.length?e:null
 }
 export async function workspace(pool:Pool,courseId:number) {

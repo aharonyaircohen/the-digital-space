@@ -34,7 +34,7 @@ export const growCourseFields: Field[] = [
 export const Payments: CollectionConfig = {
   slug:'payments', labels:{singular:'Payment',plural:'Payments'}, access:integrationAccess, defaultSort:'-paidAt',
   admin:{useAsTitle:'asmachta', components:{beforeListTable:['./app/(payload)/admin/_components/grow-admin#PaymentFilters']}, defaultColumns:['paidAt','course','payerName','payerEmail','sum','asmachta','outcome','consentStatus','reviewReason','approveStatus']},
-  indexes:[{fields:['provider','transactionId'],unique:true}],
+  indexes:[{fields:['provider','environment','transactionId'],unique:true}],
   fields:[
     {name:'provider',type:'text',label:'Provider',required:true,defaultValue:'grow'},
     {name:'inbox',type:'relationship',relationTo:'webhook-inbox',unique:true,label:'Incoming event'},
@@ -65,6 +65,13 @@ export const Payments: CollectionConfig = {
       {value:'invalid_body',label:'Invalid request'}, {value:'invalid_learner',label:'Invalid learner details'},
     ]},
     {name:'approveStatus',type:'select',required:true,options:approvalStates,label:'Grow approval'},
+    {name:'environment',type:'text',label:'Environment',admin:{readOnly:true,hidden:process.env.GROW_MAKE_PAYMENTS_ENABLED!=='true'}},
+    {name:'growMakeReviewReason',type:'text',label:'Grow/Make review reason',admin:{readOnly:true,hidden:process.env.GROW_MAKE_PAYMENTS_ENABLED!=='true'}},
+    {name:'decisionDigest',type:'text',label:'Decision digest',admin:{readOnly:true,hidden:true}},
+    {name:'approvalOutcome',type:'select',label:'Grow/Make approval',options:[
+      {value:'pending',label:'Pending'},{value:'approved',label:'Approved'},{value:'failed',label:'Failed'},
+    ],admin:{readOnly:true,hidden:process.env.GROW_MAKE_PAYMENTS_ENABLED!=='true'}},
+    {name:'approvalAttempts',type:'number',label:'Approval attempts',admin:{readOnly:true,hidden:process.env.GROW_MAKE_PAYMENTS_ENABLED!=='true'}},
     {name:'consentStatus',type:'text',label:'Consent',virtual:true,admin:{readOnly:true,components:{Cell:'./app/(payload)/admin/_components/grow-admin#ConsentCell',Field:'./app/(payload)/admin/_components/grow-admin#ConsentField'}},
      hooks:{afterRead:[async ({context, data, req, siblingData, value}) => {
        if (typeof value === 'string' && value) return value

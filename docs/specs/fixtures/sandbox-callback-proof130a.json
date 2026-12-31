@@ -1,0 +1,56 @@
+{
+  "_note": "Sanitized Grow sandbox callback, proof130a, received 30.12.2026 12:22 Israel time on scenario A webhook. Tokens replaced with zeros of the same length. Body arrived as application/x-www-form-urlencoded; Make parsed it into this structure.",
+  "method": "POST",
+  "contentType": "application/x-www-form-urlencoded",
+  "body": {
+    "err": "",
+    "status": "1",
+    "data": {
+      "status": "שולם",
+      "statusCode": "2",
+      "transactionTypeId": "1",
+      "paymentType": "2",
+      "sum": "360",
+      "paymentsNum": "0",
+      "allPaymentsNum": "1",
+      "paymentDate": "30/12/26",
+      "description": "מסע בנשימה",
+      "fullName": "Test Proof",
+      "payerPhone": "0500000000",
+      "payerEmail": "proof130a@example.com",
+      "transactionId": "592610",
+      "transactionToken": "00000000000000000000000000000000",
+      "paymentLinkProcessId": "91604",
+      "paymentLinkProcessToken": "00000000000000000000000000000000",
+      "asmachta": "137013139",
+      "cardSuffix": "0000",
+      "cardType": "Foreign",
+      "cardTypeCode": "2",
+      "cardBrand": "Visa",
+      "cardBrandCode": "3",
+      "cardExp": "1230",
+      "firstPaymentSum": "0",
+      "periodicalPaymentSum": "0",
+      "payerBankAccountDetails": "",
+      "invoice_license_number": "000000018",
+      "invoice_name": "Test Proof",
+      "productData": [
+        {
+          "product_id": "72465",
+          "name": "מסע בנשימה",
+          "catalog_number": "",
+          "vat": "1",
+          "quantity": "1",
+          "price": "360",
+          "sum": "360.00",
+          "price_mark": "0"
+        }
+      ],
+      "processId": "841449",
+      "processToken": "00000000000000000000000000000000",
+      "customFields": {
+        "cField1": "proof130a"
+      }
+    }
+  }
+}

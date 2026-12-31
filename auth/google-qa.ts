@@ -199,3 +199,10 @@ export async function qaVerify<T>(credential: string, audience: string, realVeri
   if (!claims) throw new Error('QA mock credential rejected')
   return claims
 }
+
+/** Exact verified KOD134 login identity; domain/name resemblance alone grants nothing. */
+export function simulationQaIdentity(identity: Identity) {
+  const match = /^kod134-qa-login-([a-f0-9]{32})$/.exec(identity.sub)
+  return identity.email_verified === true && !!match &&
+    identity.email === derivedQaIdentity(match[1], 'login').email
+}

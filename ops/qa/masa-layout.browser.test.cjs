@@ -34,7 +34,7 @@ test(
     const built = await require('esbuild').build({
       absWorkingDir: root,
       stdin: {
-        contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import WelcomePage from './app/(landing)/courses/masa-banishima/welcome/page';import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';import {SectionRenderer} from './site/renderer';import copy from './content/journey-copy.json';import {homeCopy} from './site/home-about-copy';import {approvedPublicCopy} from './site/approved-public-copy';${seedData.replace('export const homeSeed: PageData', 'const homeSeed')}\nexport const welcome=renderToStaticMarkup(<WelcomePage/>);export const html=renderToStaticMarkup(<JourneyBody copy={copy} overview={<div className="site-content course-overview">{homeSeed.sections.filter(s=>['method','how','results','questions'].includes(s.anchor)).map((s,i)=><SectionRenderer key={i} section={s} path="/courses/masa-banishima"/>)}</div>}/>);`,
+        contents: `import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import WelcomePage from './app/(landing)/courses/masa-banishima/welcome/page';import {JourneyBody} from './app/(landing)/courses/masa-banishima/body';import {SectionRenderer} from './site/renderer';import copy from './content/journey-copy.json';import {homeCopy} from './site/home-about-copy';import {approvedPublicCopy} from './site/approved-public-copy';${seedData.replace('export const homeSeed: PageData', 'const homeSeed')}\nexport const welcome=WelcomePage().then(page=>renderToStaticMarkup(page));export const html=renderToStaticMarkup(<JourneyBody copy={copy} overview={<div className="site-content course-overview">{homeSeed.sections.filter(s=>['method','how','results','questions'].includes(s.anchor)).map((s,i)=><SectionRenderer key={i} section={s} path="/courses/masa-banishima"/>)}</div>}/>);`,
         resolveDir: root,
         loader: 'tsx',
       },
@@ -44,11 +44,15 @@ test(
       format: 'cjs',
       packages: 'external',
       jsx: 'automatic',
-      loader: { '.css': 'empty' },
+      loader: { '.css': 'empty', '.module.css': 'empty' },
       plugins: [
         {
           name: 'read-only',
           setup(b) {
+            b.onLoad({filter: /journey\/policy\.ts$/}, () => ({contents: 'export const masaJourneyEnabled=()=>false;', loader: 'js'}))
+            b.onLoad({filter: /journey\/status\.ts$/}, () => ({contents: 'export const masaPaymentStatus=()=>{throw Error("layout fixture must not query payments")};', loader: 'js'}))
+            b.onResolve({filter: /^(payload|@payload-config|next\/headers)$/}, args => ({path: args.path, namespace: 'server-only'}))
+            b.onLoad({filter: /.*/, namespace: 'server-only'}, () => ({contents: 'export default {}; export const getPayload=()=>{throw Error("layout fixture must not initialize Payload")}; export const headers=()=>new Headers();', loader: 'js'}))
             b.onLoad({ filter: /auth\/google-config\.ts$/ }, () => ({contents: 'export const googleConfig=()=>null;', loader: 'js'}))
             b.onLoad({ filter: /site\/article-pages\.tsx$/ }, () => ({
               contents: 'export const heroURL=()=>undefined;',
@@ -78,6 +82,7 @@ test(
       mod.exports,
       require,
     )
+    const welcome = await mod.exports.welcome
     const css = [
       'app/tokens.css',
       'site/site.css', 'site/article-image.css',
@@ -105,7 +110,7 @@ test(
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(
-        `<html lang="he" dir="rtl"><head><style>${css}</style></head><body>${req.url === '/welcome' ? mod.exports.welcome : mod.exports.html}</body></html>`,
+        `<html lang="he" dir="rtl"><head><style>${css}</style></head><body>${req.url === '/welcome' ? welcome : mod.exports.html}</body></html>`,
       )
     })
     await new Promise((r) => server.listen(0, '127.0.0.1', r))

@@ -1,3 +1,33 @@
+## Masa cohort readiness (tasks#126, staged first slice)
+
+The target rule for `masa-banishima` is explicit Admin readiness approval for one
+cohort and its exact opening date. `course_cohorts.starts_at` is authoritative and
+must match `courses.schedule.startsAt`. Missing or changed dates, disagreement,
+or revocation hold delivery until fresh approval; reaching the opening day is
+not a prerequisite. Approval never authorizes copy or opens checkout.
+
+This first slice adds readiness evidence and an extra check on manual conversion
+dispatch. It deliberately keeps the #101 default-deny transport policy: only the
+pinned chronic-dehydration confirmation is allowed. No automatic Masa email is
+activated, and old December templates, old pending sends and retries stay blocked.
+There is no approval UI or readiness approval endpoint in this slice. Operational
+approval must wait for the remaining controls below; the migration approves nothing.
+
+Remaining before automatic Masa delivery: cohort-bound enrollment/template/send
+identity; a deployment-fixed enrollment cutoff and separately approved catch-up;
+new draft schedules derived from the cohort date with approved copy; dry-run counts
+by type (due, blocked, expired) before approval; authenticated approval/revocation
+workflow; and gate checks at candidate, claim, retry and final provider boundaries.
+Keep fixed send windows, lesson/survey gates, opt-outs, suppression and idempotency.
+Unknown/sending deliveries require reconciliation and must never be auto-requeued.
+Readiness must become an additional condition, never a bypass of type authorization.
+
+> Current sending policy (tasks#101): default deny. Only the code-pinned
+> chronic-dehydration enrollment-confirmation template can send, and only for
+> enrollments at or after the configured UTC cutoff. The legacy Admin test-send
+> endpoint is closed. Earlier generic mail procedures below do not authorize
+> sending. See [current policy and exact commands](enrollment-confirmation.md).
+
 # Course emails
 
 The portal sends course emails itself. Templates live in **מיילי קורס** (`course-emails`), and every delivery has one row in **יומן שליחת מיילים** (`email-sends`).
@@ -141,3 +171,40 @@ Its existing self-hosted fonts and mark still load normally.
 are not production consumers. The shared AST color ratchet has zero allowances
 for both migrated consumers; numeric literals belong in the adapter/shared
 owner only. No sending or unsubscribe action is needed to exercise rendering.
+
+
+### tasks#126 second slice: cohort identity foundation (not activation)
+
+Cohort membership must be recorded explicitly, never inferred from course readiness.
+This slice adds internal, immutable enrollment/template/send bindings. An enrollment
+may belong to more than one cohort without replacing its course-wide portal access.
+Each cohort has its own logical template key and its own physical template record;
+the existing course/key and template/user uniqueness rules remain intact. Composite
+foreign keys reject cross-course, cross-cohort and cross-learner send bindings.
+Existing enrollments, templates and send history are not assigned to a cohort.
+
+These tables have no writable Payload collection or endpoint. Masa delivery remains
+denied by emails/policy.ts. Follow-up work must atomically write bindings with new
+records, apply cohort readiness at every delivery boundary behind a new default-off
+Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revocation
+and approved-copy draft generation. No catch-up is authorized or implemented. Do not
+activate or release this foundation as a complete automatic sender. December
+legacy templates and pending/failed/unknown/sending records remain untouched.
+
+### Masa operational gate (tasks#126, third slice)
+
+`EMAIL_MASA_ENABLED` defaults off and independently authorizes only cohort-qualified Masa course templates. It does not authorize conversion or alter #101. `EMAIL_SENDING_ENABLED` remains the emergency stop. No service variables are changed by this PR.
+
+The small operator panel is in **Admin → Course email preview → Masa email gate**. Supply the cohort ID, inspect **Dry run**, approve or revoke readiness. GET/POST `/admin/api/masa-email-gate/:id` require an enabled Admin session and same-origin fetch metadata (POST also requires the exact configured SERVER_URL Origin). Actor IDs and timestamps come from the session/database, never the request body. Readiness history and the latest 20 audit operations appear in the dry run. Existing Course emails remains the separate copy approval surface.
+
+Current cohort means the **single** Masa cohort whose non-null start equals the course start. New enrollment inserts atomically acquire immutable membership through a database trigger; absent/ambiguous dates leave the enrollment unbound and email-blocked instead of guessing. Durable simulator-provenance enrollments bypass real-cohort binding and remain excluded from email at all existing boundaries, preserving simulator settlement when dates are absent. There is no inferred membership or enrollment backfill. This preserves existing coupon/payment enrollment behavior while failing closed for email. Unbound enrollments are never retroactively backfilled. An existing course enrollment is not automatically moved to a later cohort.
+
+The first successful readiness approval **after deployment** fixes that cohort's enrollment cutoff to the database timestamp of that operation. Cutoff and approval share one database clock instant sampled after acquiring the course lock; enrollment binding serializes on that same lock. Reapproval never moves it. This is intentionally stricter than a migration-time cutoff, which could precede deployment: all pre-approval enrollments remain blocked, even if they already belong to the cohort. There is no catch-up operation. Approving readiness neither enqueues work nor changes template windows. Migration/bootstrap records a fixed installation marker only, with no approval, binding backfill, or queue mutation. A database without an active Admin has no marker and remains fail-closed until privileged bootstrap can record one.
+
+Draft source is supplied as JSON, one template per operation: `{"key":"welcome","subject":"<Admin source>","body":"<Admin source>","trigger":"enrollment","offsetHours":0,"windowHours":12}`. Optional `requiresLesson` is a same-course lesson ID. Times derive from the matching cohort start plus offsetHours, with a fixed windowHours duration. Source is never generated, copied from December templates, or auto-approved. Drafts get a unique `cohort-ID-logical-key` physical identity; the logical key still controls day-N and closing-survey gates. Only dates/schedules in 2027 or later qualify. Create a new draft key for another window; readiness approval does not extend it.
+
+Dry-run counts partition all course enrollments per bound template into due, blocked, expired. Due is prospective (ignores readiness approval only), preserving template approval, membership/cutoff, content, suppression, simulator and retry gates. Before the first readiness approval there is no cutoff, so all existing enrollments are blocked. Expired windows count all course enrollments as expired; already delivered and other-cohort/legacy members count as blocked for open windows. Counts are an operator snapshot, not an enqueue promise.
+
+Candidate selection, initial claim, retry claim and the final provider transaction all recheck cohort readiness and the fixed cutoff. Final submission shares the existing course readiness advisory lock with date invalidation/revocation. Qualified send binding is created atomically by the insert trigger. Existing suppression/address locks, opt-out, learner/course visibility, lesson and survey gates, attempts and template/user idempotency remain. Legacy unbound or pre-cutoff Masa work is never sent/requeued/deleted; legacy interrupted Masa sending rows remain held unchanged, and legacy Masa resend reconciliation is disabled. New post-cutoff bound interrupted sends remain visible in health, recover to unknown, and use existing actor/time-stamped reconciliation with the existing provider non-delivery confirmation rule. Other courses retain existing recovery. Unknown/sending require human reconciliation; no automatic catch-up is supplied.
+
+Pragmatic trade-off: reuse the existing worker, Course emails editor and retained waitlist audit rather than add a second scheduler, CMS entity or bulk generator. JSON source input is deliberately plain for a course with tens of participants. Hosted current CMS/ACL verification and explicit release/activation approval remain mandatory before release.

@@ -15,7 +15,7 @@ const COMPLETED = 'ביטול סימון כהושלם'
 
 function prerequisites(env) {
   const missing = http.prerequisites({...env, QA_GOOGLE_RUN_ID: 'a'.repeat(32)})
-  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR) || env.EMAIL_PROVIDER || env.BREVO_API_KEY) missing.push('capture-config')
+  if (!env.EMAIL_CAPTURE_DIR || !path.isAbsolute(env.EMAIL_CAPTURE_DIR) || (env.EMAIL_PROVIDER !== undefined && env.EMAIL_PROVIDER !== 'log') || env.BREVO_API_KEY) missing.push('capture-config')
   if (env.EMAIL_TRANSPORT !== 'capture') missing.push('capture-transport')
   if (env.EMAIL_SENDING_ENABLED !== 'false') missing.push('sending-disabled')
   if (env.RENDER_EXTERNAL_HOSTNAME !== new URL(ORIGIN).hostname) missing.push('external-host')
@@ -105,7 +105,9 @@ function allowed(request, policy) {
     }
     if (url.search && !([LEGACY, LEGACY + '/enroll', ENTRY].includes(p) && url.search === '?ref=legacy')) return false
     return [LEGACY, LEGACY + '/enroll', ENTRY, '/learn/4', ...policy.lessons].includes(p)
-      || /^\/(?:_next\/static|assets|fonts)\/[A-Za-z0-9_./%~-]+$/.test(p)
+      // Next webpack chunk names preserve route groups and dynamic segments.
+      || /^\/_next\/static\/[A-Za-z0-9_./%~()[\]-]+$/.test(p)
+      || /^\/(?:assets|fonts)\/[A-Za-z0-9_./%~-]+$/.test(p)
       || /^\/courses\/chronic-dehydration\/[A-Za-z0-9_-]+\.(?:css|svg|png|jpg|webp|woff2)$/.test(p)
       || ['/courses/masa-banishima/design.css', '/courses/masa-banishima/consent.css', '/favicon.ico'].includes(p)
   }
@@ -135,6 +137,13 @@ function allowed(request, policy) {
   return false
 }
 
+async function namedWait(reason, wait) {
+  try { return await wait() } catch (error) {
+    if (error?.name === 'TimeoutError') throw Object.assign(Error(reason), {name: 'TimeoutError'})
+    throw error
+  }
+}
+
 function demand(value, reason) { if (!value) throw Error(reason) }
 // A selected outline can render before router.replace commits the canonical URL.
 // This helper observes readiness only; the blocked mounted view binds the ID.
@@ -147,12 +156,24 @@ async function waitForFirstVideo(page, policy, {timeout = 15000} = {}) {
   // Share one deadline across DOM and URL readiness, including a missing commit.
   const deadline = Date.now() + timeout
   const remaining = () => Math.max(1, deadline - Date.now())
-  await first.waitFor({timeout: remaining()})
-  if (!await waitForObservedLesson(policy, remaining())) throw Object.assign(Error('first-video-missing'), {name: 'TimeoutError'})
-  await page.waitForURL(canonical, {timeout: remaining(), waitUntil: 'commit'})
+  await namedWait('first-video-selection-timeout', () => first.waitFor({timeout: remaining()}))
+  if (!await waitForObservedLesson(policy, remaining())) throw Object.assign(Error('initial-view-observation-timeout'), {name: 'TimeoutError'})
+  await namedWait('canonical-url-timeout', () => page.waitForURL(canonical, {timeout: remaining(), waitUntil: 'commit'}))
   const url = new URL(page.url())
   demand(canonical(url) && await first.count() === 1 && await first.isVisible(), 'first-video-missing')
   return url.searchParams.get('lesson')
+}
+
+// The player mount is sufficient: external scripts/frames remain denied, so
+// this also accepts the app's local iframe fallback without loading media.
+async function waitForVideoPlayer(page, {timeout = 15000} = {}) {
+  const deadline = Date.now() + timeout
+  const remaining = () => Math.max(1, deadline - Date.now())
+  await namedWait('video-activation-timeout', () => page.getByRole('button', {name: 'לצפייה בשיעור', exact: true}).click({timeout: remaining()}))
+  const frame = page.locator('[data-lesson-player] iframe[src^="https://www.youtube-nocookie.com/embed/"]')
+  await namedWait('video-player-timeout', () => frame.waitFor({state: 'visible', timeout: remaining()}))
+  const src = new URL(await frame.getAttribute('src'))
+  demand(src.origin === 'https://www.youtube-nocookie.com' && /^\/embed\/[\w-]{11}$/.test(src.pathname), 'video-player-invalid')
 }
 
 async function collection(transport, token, name, field, value, count) {
@@ -358,7 +379,8 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     policy.lessons = [...new Set(links.filter(href => /^\/learn\/4\/[1-9]\d*$/.test(href)))]
     demand(policy.lessons.length >= 1, 'later-lesson-missing')
     let selected = [policy.lessons[0], policy.lessons.at(-1)]
-    if (await page.locator('[data-lesson-sidebar]').count()) {
+    const videoCourse = await page.locator('[data-lesson-sidebar]').count() > 0
+    if (videoCourse) {
       const firstID = await waitForFirstVideo(page, policy)
       policy.lessons.unshift('/learn/4/' + firstID)
       // The released course's final unit is written-only; its outline anchor
@@ -376,20 +398,24 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     await shots('learn')
     for (const [index, lesson] of selected.entries()) {
       step = index === 0 ? 'first-lesson' : 'later-lesson'
-      const view = page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'view')
+      const view = namedWait('lesson-view-timeout', () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'view'))
       view.catch(() => {})
-      await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
+      await namedWait('lesson-navigation-timeout', () => page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'}))
       demand(new URL(page.url()).pathname + new URL(page.url()).search === lesson && (await view).status() === 200, 'lesson-view')
-      const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'complete')
+      if (index === 0 && videoCourse) {
+        demand(await page.locator('[data-lesson-player]').count() === 1, 'video-player-missing')
+        await waitForVideoPlayer(page)
+      }
+      const saved = namedWait('progress-response-timeout', () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'complete'))
       saved.catch(() => {})
-      await page.getByRole('button', {name: COMPLETE, exact: true}).click()
+      await namedWait('completion-control-timeout', () => page.getByRole('button', {name: COMPLETE, exact: true}).click())
       const savedResponse = await saved
       demand(savedResponse.status() === 200, 'progress-save')
       const result = await savedResponse.json()
       demand(result.status === 'completed' && result.summary?.completedLessonIds?.includes(lessonID(lesson)), 'progress-save')
-      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+      await namedWait('completion-persistence-timeout', () => page.getByRole('button', {name: COMPLETED, exact: true}).waitFor())
       await page.reload({waitUntil: 'networkidle'})
-      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+      await namedWait('completion-persistence-timeout', () => page.getByRole('button', {name: COMPLETED, exact: true}).waitFor())
       await shots(index === 0 ? 'first-lesson' : 'later-lesson')
     }
     // Entry redirects enrolled learners, so repeat the exact empty form POST
@@ -427,8 +453,8 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     demand(await assertEnrollment() === enrollmentID, 'repeat-row-changed')
     step = 'persistence'
     for (const lesson of selected) {
-      await page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'})
-      await page.getByRole('button', {name: COMPLETED, exact: true}).waitFor()
+      await namedWait('lesson-navigation-timeout', () => page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'}))
+      await namedWait('completion-persistence-timeout', () => page.getByRole('button', {name: COMPLETED, exact: true}).waitFor())
     }
     demand(policy.enrollments === 1 && screenshots === 16, 'journey-incomplete')
     if (runnerSession) runnerSession.adoptEnrollmentLearner({id: user.id, email,
@@ -438,4 +464,4 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     return {ok: false, ...(bindingFailure || diagnostics.fromError(step, error))}
   } finally { if (context) await context.close().catch(() => {}) }
 }
-module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, admitRequest, waitForFirstVideo, runEnrollmentE2E}
+module.exports = {ORIGIN, ENTRY, LEGACY, prerequisites, createReadTransport, allowed, admitRequest, waitForFirstVideo, waitForVideoPlayer, runEnrollmentE2E}

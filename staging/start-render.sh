@@ -8,11 +8,6 @@ export NODE_ENV=production
 export NEXT_TELEMETRY_DISABLED=1
 export PAYLOAD_MEDIA_DIR=/tmp/course-hub-staging-media
 npm run migrate:deploy
-# Startup uses only DATABASE_URL. Migrations used the separately resolved
-# MIGRATION_DATABASE_URL in their own child; remove it before bootstrap and the
-# public listener so no startup process can inherit it.
-unset MIGRATION_DATABASE_URL
-echo '[start] migrations and seed complete; bootstrapping with application runtime credential'
-./node_modules/.bin/tsx staging/bootstrap.ts
-echo '[start] bootstrap complete; starting HTTP listener'
-exec node staging/start-server.mjs --hostname 0.0.0.0 --port "${PORT:?}"
+# The opt-in Staging wrapper provisions a restricted connection using the
+# migration owner, then strips that owner credential before bootstrap/listener.
+exec node deployment/with-staging-runtime.mjs bash staging/start-runtime.sh

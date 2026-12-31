@@ -34,6 +34,22 @@ export async function mountCourseEmailPreview({sourceUrl, user = {role: 'admin',
   const js = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022}}).outputText
   const compiled = {exports: {}}
   new Function('require', 'module', 'exports', js)(id => {
+    if (id === './masa-email-gate') {
+      const child = {exports: {}}
+      const childSource = readFileSync(new URL('../../app/(payload)/admin/_components/masa-email-gate.tsx', import.meta.url), 'utf8')
+      const childJs = ts.transpileModule(childSource, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022}}).outputText
+      new Function('require', 'module', 'exports', childJs)(id => {
+        if(id==='./masa-journey'){
+          const journey={exports:{}}
+          const journeySource=readFileSync(new URL('../../app/(payload)/admin/_components/masa-journey.tsx',import.meta.url),'utf8')
+          const journeyJs=ts.transpileModule(journeySource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText
+          new Function('require','module','exports',journeyJs)(require,journey,journey.exports)
+          return journey.exports
+        }
+        return require(id)
+      }, child, child.exports)
+      return child.exports
+    }
     if (id === '@payloadcms/ui') return {useAuth: () => ({user})}
     if (id === 'next/link') return {default: ({children, ...props}) => React.createElement('a', props, children)}
     return require(id)

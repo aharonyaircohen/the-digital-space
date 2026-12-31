@@ -1,3 +1,16 @@
+## Masa email readiness boundary (tasks#126)
+
+Waitlist intake remains separate from delivery under the #101 default-deny policy;
+it accepts registrations with the permitted confirmation type enabled and sends
+no email itself. Readiness does not open registration or payment. Conversion
+launch and each batch remain manual and require all existing approvals and
+transport checks, plus a valid approval for the offering's explicit Masa cohort.
+This slice does not authorize conversion transport or change intake feature gates.
+Simulator checkout evidence permanently excludes its learner/course pair from
+course delivery and conversion delivery even after simulation is switched off.
+No course, cohort or template is approved by migration. The readiness approval
+workflow and automatic course-email delivery remain a follow-up; see course-emails.md.
+
 # Course waitlist
 
 Writer: Codex Executing Engineer fallback after two provider-limit failures. Independent review is owned by the coordinator; this document is not a review verdict.
@@ -10,7 +23,9 @@ Default is disabled. Required server-only configuration:
 
 - `WAITLIST_ENABLED=true`
 - `APP_ENV=staging` with `WAITLIST_ORIGIN=https://course-hub-private-preview.onrender.com`; local disposable QA also permits `APP_ENV=local` with an exact IPv4 loopback HTTP origin and port.
-- `EMAIL_SENDING_ENABLED=false`
+- `EMAIL_SENDING_ENABLED=false` normally. Narrow enrollment-confirmation sending or the singleton test may coexist with intake when `EMAIL_ALLOWED_TYPES=enrollment-confirmation` and a valid `EMAIL_ENROLLMENT_CUTOFF` UTC timestamp are configured. Missing/invalid narrow policy with either email switch on fails intake closed.
+- `EMAIL_TEST_SEND_ENABLED=false` (or absent) normally; only the separately authorized one-off test job sets it true.
+- `WAITLIST_CONVERSION_ENABLED=false` (or absent) remains required; any enabled/invalid conversion flag still closes intake.
 - `WAITLIST_RATE_SECRET`: at least 32 characters, managed as a secret. Rotation resets contact/IP token matching for future buckets.
 - `WAITLIST_EXCLUDED_EMAILS`: comma-separated **exact normalized mailboxes**. A masked identity is rejected. The actual identity was not supplied to this task and must be configured by its owner. No guessed Gmail pattern is used.
 - Optional `WAITLIST_EXCLUDED_ENTRY_IDS`: comma-separated positive IDs for explicitly identified phone-only fixtures; `WAITLIST_EXCLUDED_PHONES`: verified linked E.164 phones. Neither is inferred from anonymous submissions. A trusted Admin must configure verified links.
@@ -201,3 +216,43 @@ its authored description. The card's own policy takes precedence. External URLs,
 query strings, fragments and unrelated paths cannot inherit this behavior. The
 migration supplies its approved CTA href; no policy is copied and the existing
 payment gate continues to apply to the real registration Course.
+
+## Enrollment confirmation coexistence (tasks#101)
+
+`activationReady` no longer requires both email switches to be off. It accepts a
+valid narrow enrollment-confirmation policy while retaining explicit boolean checks,
+all origin/proxy/reporting/rate-secret guards, and the conversion-disabled guard.
+This keeps `/courses/masa-banishima/waitlist` open during narrow outbox sending
+and during an authorized singleton test. Intake creates only waitlist evidence; it
+never creates an enrollment or queues/sends an email. Conversion dispatch rejects
+its email type before DB access, even with an injected no-network transport.
+
+Configure the web and tdspace-outbox independently; updating the web alone does
+not update the cron build or environment. Both services must run the new code
+before later activation. Source Blueprint declarations are dashboard-managed
+(`sync: false`) and do not enable anything. See [the exact service matrix and
+one-off command](enrollment-confirmation.md). Tests in
+`tests/enrollment-confirmation.test.mjs` submit the real HTTP handler using
+synthetic stores under all three switch states, verify successful intake without
+enrollment/email writes, and prove conversion never reaches a transport.
+
+
+### tasks#126 second slice: cohort identity foundation (not activation)
+
+Cohort membership must be recorded explicitly, never inferred from course readiness.
+This slice adds internal, immutable enrollment/template/send bindings. An enrollment
+may belong to more than one cohort without replacing its course-wide portal access.
+Each cohort has its own logical template key and its own physical template record;
+the existing course/key and template/user uniqueness rules remain intact. Composite
+foreign keys reject cross-course, cross-cohort and cross-learner send bindings.
+Existing enrollments, templates and send history are not assigned to a cohort.
+
+These tables have no writable Payload collection or endpoint. Masa delivery remains
+denied by emails/policy.ts. Follow-up work must atomically write bindings with new
+records, apply cohort readiness at every delivery boundary behind a new default-off
+Masa switch, and implement deployment-fixed cutoff, Admin dry-run/approval/revocation
+and approved-copy draft generation. No catch-up is authorized or implemented. Do not
+activate or release this foundation as a complete automatic sender. December
+legacy templates and pending/failed/unknown/sending records remain untouched.
+
+Masa cohort emails now have their own default-off `EMAIL_MASA_ENABLED` gate and Admin readiness workflow (see course-emails.md). Waitlist intake policy and manual conversion launch remain unchanged; cohort email approval does not open commerce or authorize conversion.

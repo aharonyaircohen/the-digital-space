@@ -36,6 +36,41 @@ jobs:
         run: node scripts/check-guillemets.mjs
       - name: Run unit tests
         run: npm run test:unit
+      - name: Verify payment simulation and waitlist settlement on disposable PostgreSQL
+        env:
+          APP_ENV: local
+          NODE_ENV: development
+          PAYLOAD_LOCAL_BENCHMARK: '1'
+          PAYMENT_SIMULATION_ENABLED: 'true'
+          EMAIL_TEST_SEND_ENABLED: 'false'
+          GROW_ENABLED: 'true'
+          GROW_USER_ID: local-proof
+          GROW_PAGE_CODE: local-proof
+          WAITLIST_ENABLED: 'true'
+          WAITLIST_CONVERSION_ENABLED: 'false'
+          WAITLIST_ORIGIN: http://127.0.0.1:8919
+          SERVER_URL: http://127.0.0.1:8919
+          PAYLOAD_SECRET: task119-local-ci-secret-at-least-32-characters
+          WAITLIST_RATE_SECRET: task119-local-ci-rate-at-least-32-characters
+          WAITLIST_EXCLUDED_EMAILS: excluded@example.invalid
+          TASK119_FIXTURES: ${{ runner.temp }}/task119-fixtures.json
+          DATABASE_URL: postgres://task119@127.0.0.1:55519/task119
+        run: |
+          set -euo pipefail
+          proof_container="task119-simulation-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --rm --name "$proof_container" --publish 127.0.0.1:55519:5432 \
+            --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_USER=task119 --env POSTGRES_DB=task119 postgres:16-bookworm
+          trap 'docker stop "$proof_container" >/dev/null' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec "$proof_container" pg_isready -U task119 >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$proof_container" pg_isready -U task119
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/.github/scripts/ci-loopback.cjs"
+          node node_modules/payload/bin.js run tests/payment-simulation-fixture.ts
+          docker exec "$proof_container" createdb -U task119 task119_t130_schema
+          DATABASE_URL=postgres://task119@127.0.0.1:55519/task119_t130_schema T130_SCHEMA_SEED=true node node_modules/payload/bin.js run tests/grow-make-schema-push.ts
+          DATABASE_URL=postgres://task119@127.0.0.1:55519/task119_t130_schema node node_modules/payload/bin.js run tests/grow-make-schema-push.ts
       - name: Verify tasks76 production release with disposable PostgreSQL 16
         env:
           APP_ENV: local
@@ -148,7 +183,7 @@ jobs:
       - name: Offline enrollment E2E and fail-closed gate regression
         run: ENROLLMENT_BROWSER_FIXTURES=true NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test tests/enrollment-e2e.test.mjs
       - name: Check article tables, masa and editorial layouts in both themes
-        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-hero-responsive.browser.test.cjs ops/qa/article-hero-404.browser.test.cjs ops/qa/home-article-thumbnails.browser.test.cjs ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs ops/qa/systemic-tokens.browser.test.cjs ops/qa/midnight-palette.browser.test.cjs ops/qa/cosmic-amethyst.browser.test.cjs ops/qa/cosmic-enrichment.browser.test.cjs ops/qa/p3-polish.browser.test.cjs ops/qa/learner-not-found.browser.test.cjs ops/qa/ux-p1-*.browser.test.cjs ops/qa/ux-p2-*.browser.test.cjs ops/qa/cms-phase1-safety.browser.test.cjs ops/qa/mobile-drawer.browser.test.cjs ops/qa/cms-phase3-capture.browser.test.cjs ops/qa/lesson-ux.browser.test.cjs
+        run: NODE_PATH="$RUNNER_TEMP/article-browser/node_modules" node --test --test-concurrency=1 ops/qa/article-hero-responsive.browser.test.cjs ops/qa/article-hero-404.browser.test.cjs ops/qa/home-article-thumbnails.browser.test.cjs ops/qa/article-tables.browser.test.cjs ops/qa/masa-layout.browser.test.cjs ops/qa/masa-return.browser.test.cjs ops/qa/p2-editorial.browser.test.cjs ops/qa/systemic-tokens.browser.test.cjs ops/qa/midnight-palette.browser.test.cjs ops/qa/cosmic-amethyst.browser.test.cjs ops/qa/cosmic-enrichment.browser.test.cjs ops/qa/p3-polish.browser.test.cjs ops/qa/learner-not-found.browser.test.cjs ops/qa/ux-p1-*.browser.test.cjs ops/qa/ux-p2-*.browser.test.cjs ops/qa/cms-phase1-safety.browser.test.cjs ops/qa/mobile-drawer.browser.test.cjs ops/qa/content-theme.browser.test.cjs ops/qa/header-theme.browser.test.cjs ops/qa/cms-phase3-capture.browser.test.cjs ops/qa/lesson-ux.browser.test.cjs
 
   public-social-metadata:
     runs-on: ubuntu-24.04

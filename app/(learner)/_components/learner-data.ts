@@ -1,3 +1,4 @@
+import {isPayloadForbidden} from '../../../auth/payload-forbidden'
 import {chronicDehydrationOpenEnabled} from '../../../courses/chronic-dehydration-policy'
 import {chronicLessonTitle} from '../../../courses/chronic-dehydration-presentation'
 import {contentIsVisible, courseContent, type Viewer} from '../../../content/visibility'
@@ -39,7 +40,7 @@ export async function visibleDocs<T>(query: () => Promise<{ docs: T[] }>): Promi
   try {
     return (await query()).docs
   } catch (error) {
-    if (error instanceof Forbidden) return []
+    if (error instanceof Forbidden || isPayloadForbidden(error)) return []
     throw error
   }
 }

@@ -9,7 +9,11 @@ import config from '@payload-config'
 import {sameOrigin,validCsrf,boundedConsentForm} from '../../../../../../offering/request'
 import {parseConsentForm} from '../../../../../../landing/consent-parse'
 import {createCheckoutIntent} from '../../../../../../offering/store'
+import {digest} from '../../../../../../offering/store'
+import {createGrowMakeIntent} from '../../../../../../offering/grow-make'
+import {readGrowMakeConfig} from '../../../../../../offering/grow-make-config'
 import {clientIpFromHeaders} from '../../../../../../landing/coupon-rate'
+export const maxDuration = 60
 export async function POST(request:Request,{params}:{params:Promise<{slug:string}>}) {
  const {slug}=await params,secret=process.env.PAYLOAD_SECRET||'',origin=process.env.SERVER_URL||process.env.NEXT_PUBLIC_SERVER_URL||''
  const back=()=>new Response(null,{status:303,headers:{Location:`/courses/${encodeURIComponent(slug)}/consent`,'Cache-Control':'no-store'}})
@@ -32,6 +36,18 @@ export async function POST(request:Request,{params}:{params:Promise<{slug:string
   const result=await redeemFullDiscountCoupon({...parsed.value,scholarshipCode:parsed.value.scholarshipCode},request.headers,payload.db.pool,undefined,undefined,{slug,revision:String(form.get('consentRevision')||''),screeningPass})
   return result.ok?new Response(null,{status:303,headers:{Location:result.welcomeUrl,'Cache-Control':'no-store'}}):back()
  }
- const result=await createCheckoutIntent(payload.db.pool,{slug,fields:parsed.value,revision:String(form.get('consentRevision')||''),ip:clientIpFromHeaders(request.headers),screeningPass:(await cookies()).get(screeningCookie(slug))?.value})
+ const input={slug,fields:parsed.value,revision:String(form.get('consentRevision')||''),ip:clientIpFromHeaders(request.headers),screeningPass}
+ let make:ReturnType<typeof readGrowMakeConfig>
+ try {make=readGrowMakeConfig()} catch {return back()}
+ if(make){
+  if(!make.creationEnabled)return back()
+  try {
+   const {user}=await payload.auth({headers:request.headers})
+   if(!user||user.role!=='learner'||user.disabled||user.email.toLowerCase()!==input.fields.email)return back()
+   const created=await createGrowMakeIntent(payload.db.pool,{...input,idempotencyKey:digest(slug+':'+String(user.id)+':'+String(form.get('csrf'))),learnerId:user.id})
+   return created.ok?new Response(null,{status:303,headers:{Location:created.url,'Cache-Control':'no-store'}}):back()
+  } catch {return back()}
+ }
+ const result=await createCheckoutIntent(payload.db.pool,input)
  return result.ok?new Response(null,{status:303,headers:{Location:result.url,'Cache-Control':'no-store'}}):back()
 }

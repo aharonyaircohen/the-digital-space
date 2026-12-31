@@ -1,4 +1,8 @@
+import {journeyCaptureDirectory} from '../journey/capture.ts'
+import {invitedMasaIdentity} from '../journey/invitation.ts'
 import type { AuthStrategy, Payload } from 'payload'
+import {qaGoogleSeam,simulationQaIdentity} from './google-qa.ts'
+import {paymentSimulationEnabled} from '../simulation/config.ts'
 import { courseContent, learnerViewer, systemViewer, visibilitySql } from '../content/visibility.ts'
 import { googleConfig } from './google-config.ts'
 import { attemptLifetime, googleSessionCookie, hash, isOpaque, opaque, requestCookie, sessionLifetime } from './google-tokens.ts'
@@ -57,11 +61,15 @@ export function store(payload: Payload) {
           async bind(id, sub) {
             await connection.query('UPDATE users SET google_subject=$1, google_bound_at=now(), updated_at=now() WHERE id=$2', [sub, id])
           },
-        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()))
+        }, isRegistrationOpen() || (intent === chronicDehydrationEntry && chronicDehydrationOpenEnabled()) || await invitedMasaIdentity(connection,identity,intent))
         if ('reason' in result) {
           await connection.query('ROLLBACK')
           return {reason: result.reason}
         }
+        // Only the verified, server-derived seam identity can qualify itself. The
+        // seam's pre-link guard has already rejected collisions; repeat the exact
+        // subject/email binding under the resolver's transaction lock.
+        await qualifySimulationLearner(connection,result.id,identity)
         const free = intent === chronicDehydrationEntry ? await enrollFreeCourse(connection, result.id) : null
         if (free && 'reason' in free) {
           await connection.query('ROLLBACK')
@@ -117,7 +125,7 @@ export const googleLearnerStrategy: AuthStrategy = {
   name: 'google-learner-session',
   async authenticate({headers, payload}) {
     const session = requestCookie({headers}, googleSessionCookie)
-    if (!session || !googleConfig()) return {user: null}
+    if (!session || (!googleConfig() && !journeyCaptureDirectory())) return {user: null}
     const id = await store(payload).userID(session)
     if (!id) return {user: null}
     const {docs} = await payload.find({collection: 'users', where: {and: [
@@ -128,4 +136,12 @@ export const googleLearnerStrategy: AuthStrategy = {
     select: {name: true, email: true, role: true, disabled: true, testUser: true, createdAt: true, updatedAt: true}})
     return {user: docs[0] ? {...docs[0], collection: 'users', _strategy: 'google-learner-session'} : null}
   },
+}
+
+/** Called only after verified identity resolution, inside its locked transaction. */
+export async function qualifySimulationLearner(connection:Pick<import('../database/transaction.ts').Connection,'query'>,id:number,identity:Identity,env:Readonly<Record<string,string|undefined>>=process.env) {
+ if (!paymentSimulationEnabled(env) || !qaGoogleSeam(env) || !simulationQaIdentity(identity)) return
+ const {rowCount}=await connection.query(`UPDATE users SET test_user=true
+  WHERE id=$1 AND id<>4 AND role='learner' AND disabled=false AND google_subject=$2 AND email=$3`,[id,identity.sub,identity.email])
+ if(rowCount!==1)throw new Error('simulation_identity_mismatch')
 }

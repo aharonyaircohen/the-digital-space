@@ -27,7 +27,8 @@ The operator must supply an already verified deployment configuration snapshot:
   `APP_ENV=staging`, service `srv-dc3hk5gu01pc73emb7n0`, matching Render hostname,
   `QA_GOOGLE_MOCK_ENABLED=true`; any supplied public URL marker must agree.
 - `EMAIL_TRANSPORT=capture`, absolute private `EMAIL_CAPTURE_DIR`, explicit
-  `EMAIL_SENDING_ENABLED=false`; no provider configuration or Brevo key.
+  `EMAIL_SENDING_ENABLED=false`; `EMAIL_PROVIDER` unset or exactly `log`; no Brevo key. Empty strings, other
+  values, casing variants and whitespace are refused.
 - Existing admin QA credentials and both independently verified database host
   proof markers (`QA_VERIFIED_STAGING_DB_HOST`, `QA_PRODUCTION_DB_HOST`), distinct.
   These are operator attestations, not remote configuration inspection.
@@ -278,3 +279,24 @@ GET-before-view deferral, cached commit with no GET, and a URL commit delayed
 until after network idle, bounded missing/wrong commits, malformed queries and
 selection changes. Unit coverage includes mixed-case headers and unknown/empty
 values. Fixtures verify runner behavior; deployed app timing remains unverified.
+
+
+### Lesson hydration and player readiness (tasks#140)
+
+Next webpack static chunks include route groups such as `(learner)` and dynamic
+segments such as `[courseId]` (also percent encoded). The same-origin GET
+allowlist admits these characters only beneath `/_next/static/`; ordinary
+assets, paths, query restrictions and all write/identity guards stay unchanged.
+Blocking those chunks prevents hydration, leaving the server-rendered outline
+buttons disabled before any mounted view POST or canonical replacement occurs.
+The offline lifecycle now requires a route-group chunk to enable its video UI.
+
+Discovery reports separate closed failure names for first selection, mounted
+view observation and canonical URL commitment. Lesson navigation, view responses,
+completion controls/responses and persistence have named timeout failures too.
+Video readiness activates the selected video's local player and requires a
+visible, valid youtube-nocookie embed iframe. All external scripts, subframes and
+media remain blocked; the app's local fallback iframe is sufficient. This proves
+player mounting, not remote player loading or actual YouTube playback.
+An authorized standalone branch proof may run from a temporary module copy
+against an existing Staging deployment without installing QA files or deploying.

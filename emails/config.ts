@@ -1,10 +1,12 @@
 import {captureTransport, readCaptureConfig} from './capture.ts'
 import {normalizeEmailAddress} from './normalize-address.ts'
+import {normalizedEmailOrigin, readEmailPolicy, type EmailType} from './policy.ts'
 
 type Environment = Record<string, string | undefined>
 export type EmailProviderName = 'log' | 'brevo'
 export type EmailConfig = {
   enabled: boolean
+  masaEnabled?: boolean
   provider: EmailProviderName
   apiKey?: string
   from?: {email: string; name: string}
@@ -16,6 +18,9 @@ export type EmailConfig = {
   // log/brevo config shape exactly as it was.
   transport?: 'capture'
   captureDir?: string
+  allowedTypes: EmailType[]
+  enrollmentCutoff: Date | null
+  testRecipient?: string
 }
 
 export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -57,16 +62,18 @@ export function readEmailConfig(env: Environment = process.env): EmailConfig {
     ? env.EMAIL_ALLOWLIST.split(',').map(item => normalizeEmailAddress(item)).filter(Boolean)
     : null
   if (allowlist?.some(item => !emailPattern.test(item))) throw new Error('EMAIL_ALLOWLIST must be comma-separated email addresses')
-  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist}
+  if (env.EMAIL_MASA_ENABLED && !['true', 'false'].includes(env.EMAIL_MASA_ENABLED)) throw new Error('EMAIL_MASA_ENABLED must be true or false')
+  const policy = readEmailPolicy(env)
+  const config: EmailConfig = {enabled: flag === 'true', provider, allowlist, ...policy, ...(env.EMAIL_MASA_ENABLED === 'true' ? {masaEnabled: true} : {})}
   if (capture) {
     config.transport = captureTransport
     config.captureDir = capture.directory
   }
   if (!config.enabled) return config
   config.linkSecret = linkSecret(env)
-  const server = env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL
+  const server = normalizedEmailOrigin(env.SERVER_URL || env.NEXT_PUBLIC_SERVER_URL)
   if (!config.linkSecret) throw new Error('EMAIL_LINK_SECRET is required with EMAIL_SENDING_ENABLED=true')
-  if (!server || !/^https?:\/\//.test(server)) throw new Error('SERVER_URL is required with EMAIL_SENDING_ENABLED=true')
+  if (!server) throw new Error('SERVER_URL is required with EMAIL_SENDING_ENABLED=true')
   config.serverURL = server.replace(/\/+$/, '')
   if (provider === 'brevo') {
     if (!config.serverURL.startsWith('https://')) throw new Error('SERVER_URL must be an https:// origin with EMAIL_PROVIDER=brevo')

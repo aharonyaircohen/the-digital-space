@@ -2748,6 +2748,54 @@
     ],
     [
       "name",
+      "environment"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "growMakeReviewReason"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "decisionDigest"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "approvalOutcome"
+    ],
+    [
+      "type",
+      "select"
+    ],
+    [
+      "options",
+      [
+        "pending",
+        "approved",
+        "failed"
+      ]
+    ],
+    [
+      "name",
+      "approvalAttempts"
+    ],
+    [
+      "type",
+      "number"
+    ],
+    [
+      "name",
       "consentStatus"
     ],
     [
