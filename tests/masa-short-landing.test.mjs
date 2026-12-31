@@ -87,6 +87,16 @@ test('short journey keeps only its own copy and never reads practiceBody', async
     const paragraphs=[...section.querySelectorAll('.journey-copy > p')].map(p=>p.textContent)
     assert.deepEqual(paragraphs,[copy.journeyMethodName+copy.journeyMethodDescription+copy.journeyChallengeName+copy.journeyChallengeDescription,copy.journeyPractice,copy.journeySafety,copy.journeyRepetition,copy.journeyResearchFootnote.replace(/\*\*/g,''),copy.researchLinkLabel+copy.researchLinkArrow])
     assert.ok(!section.textContent.includes(copy.journeyMeetings))
+    assert.ok(!section.textContent.includes(copy.journeyClosing))
+    assert.equal(window.document.querySelectorAll('#journey').length,1)
+    assert.equal(window.document.querySelector('.hero-copy a.button.secondary').getAttribute('href'),'#journey')
+    assert.equal(window.document.querySelector('#faq details p').textContent,copy.faqExperienceAnswer.replace(', ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע',''))
+    assert.equal(window.document.querySelectorAll('#details .label').length,0)
+    assert.equal(window.document.querySelectorAll('#faq details')[3].querySelector('p').textContent,copy.faqStopAnswer)
+    // Both offering states use the same process anchor.
+    window.document.body.innerHTML=renderToStaticMarkup(createElement(mod.exports.JourneyBody,{copy,shortLanding:true,offering:{state:'interest',cta:'/courses/masa-banishima/waitlist'}}))
+    assert.equal(window.document.querySelector('.hero-copy a.button.secondary').getAttribute('href'),'#journey')
+
     assert.doesNotMatch(section.textContent,/יאיר מסביר על עבודת הנשימה ומנחה תרגול קבוצתי/)
     for (const sentence of copy.practiceBody.match(/[^.!?]+[.!?]?/g)) assert.ok(!section.textContent.includes(sentence.trim()))
     // Any CMS practice copy, with or without the old split delimiter, must be irrelevant.
@@ -101,5 +111,10 @@ test('short journey keeps only its own copy and never reads practiceBody', async
     window.document.body.innerHTML=render(copy,false)
     assert.equal(window.document.querySelector('#practice .practice-stage p').textContent,copy.practiceBody)
     assert.ok(window.document.querySelector('#journey').textContent.includes(copy.journeyMeetings))
+    assert.ok(window.document.querySelector('#journey').textContent.includes(copy.journeyClosing))
+    assert.equal(window.document.querySelector('.hero-copy a.button.secondary').getAttribute('href'),'#details')
+    assert.equal(window.document.querySelector('#faq details p').textContent,copy.faqExperienceAnswer)
+    assert.equal(window.document.querySelector('#details .label').textContent,copy.detailsEyebrow)
+
   } finally {await window.happyDOM.close()}
 })
