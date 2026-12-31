@@ -20,7 +20,7 @@ for (const mode of ['staging', 'production']) test(`${mode} seed preserves its i
     './seed-environment.ts': 'export const deploySeedEnvironment=()=> process.env.APP_ENV',
     '../payload.config': 'export default {onInit: async()=>{}}',
     './seed-chronic-dehydration.ts': 'export async function seedChronicDehydration(){console.log("COURSE_SEEDED"); return {courses:1,lessons:10,enrollments:0,enrollment:"missing-user"}}',
-    './release-chronic-dehydration-76.ts': 'export function assertChronicDehydration76Environment(){}; export async function releaseChronicDehydration76(){console.log("COURSE_RELEASED")}',
+    './release-chronic-dehydration-76.ts': 'export async function isChronicDehydration76Complete(){return false}; export function assertChronicDehydration76Environment(){}; export async function releaseChronicDehydration76(){console.log("COURSE_RELEASED")}',
     '../site/seed': 'export async function seedSite(){console.log("SEEDED")}',
   }
   const urls = Object.fromEntries(Object.entries(modules).map(([name, text]) => [name, 'data:text/javascript,' + encodeURIComponent(text)]))

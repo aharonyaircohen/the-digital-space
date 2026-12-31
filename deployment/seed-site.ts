@@ -38,9 +38,11 @@ try {
   // Production keeps its existing privileged seed contract; no rollout change.
   phase = 'payload-init'
   payload = await getPayload({config: {...loaded, logger}, ...(mode === 'production' ? {disableOnInit: true} : {})})
+  let release76Complete = false
   if (mode === 'production') {
-    const {assertChronicDehydration76Environment} = await import('./release-chronic-dehydration-76.ts')
-    assertChronicDehydration76Environment()
+    const {assertChronicDehydration76Environment, isChronicDehydration76Complete} = await import('./release-chronic-dehydration-76.ts')
+    release76Complete = await isChronicDehydration76Complete(payload.db.pool)
+    if (!release76Complete) assertChronicDehydration76Environment()
   }
   phase = 'content-seed'
   await seedSite(payload, 'deploy')
@@ -50,7 +52,7 @@ try {
     const counts = await seedChronicDehydration(payload, {release76: true})
     phase = 'chronic-dehydration-release'
     const {releaseChronicDehydration76} = await import('./release-chronic-dehydration-76.ts')
-    await releaseChronicDehydration76(payload)
+    if (!release76Complete) await releaseChronicDehydration76(payload)
     console.log(`[site-seed] chronic-dehydration courses=${counts.courses} lessons=${counts.lessons} enrollments=${counts.enrollments} enrollment=${counts.enrollment}`)
   }
   console.log('[site-seed] insert-if-missing complete')
