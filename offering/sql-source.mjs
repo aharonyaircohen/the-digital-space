@@ -9,3 +9,5 @@ export const readOfferingSQL = () => readFile(path.join(directory, 'schema.sql')
 export const readApprovedManifestSQL = () => readFile(path.join(directory, 'approved-manifests.sql'), 'utf8')
 
 export const readGrowMakeSchema = () => readFile(path.join(directory, 'grow-make-schema.sql'), 'utf8')
+
+export const readPartialCouponsSQL = () => readFile(path.join(directory, 'partial-coupons.sql'), 'utf8')
