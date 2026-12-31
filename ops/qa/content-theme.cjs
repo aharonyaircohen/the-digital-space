@@ -4,7 +4,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const ORIGIN = 'https://course-hub-private-preview.onrender.com'
 const PAGES = [
-  { key: 'lesson', route: '/learn/4/10', content: 'article .payload-richtext' },
+  { key: 'lesson', route: '/learn/4', discoverWrittenLesson: true, content: 'article .payload-richtext' },
   { key: 'course', route: '/learn/4', content: 'main' },
   { key: 'library', route: '/learn', content: 'main' },
   { key: 'login', route: '/login', content: '#auth-card-title' },
@@ -28,16 +28,35 @@ function learnerIdentity(user, expected) {
   if (expected) return user?.id === expected.id && user.email === expected.email && user.role === 'learner' && user.disabled === false
   return user?.id === 6 && user.role === 'learner' && user.testUser === true && user.disabled === false
 }
-function allowRequest({url, method}) {
+function allowRequest({url, method}, lessonRoute = null) {
   let parsed
   try { parsed = new URL(url) } catch { return false }
   if (parsed.origin !== ORIGIN) return false
   if (['GET', 'HEAD'].includes(method)) {
     if (/^\/admin(?:\/|$)/u.test(parsed.pathname)) return false
-    if (/^\/learn(?:\/|$)/u.test(parsed.pathname)) return ['/learn', '/learn/4', '/learn/4/10'].includes(parsed.pathname)
+    if (/^\/learn(?:\/|$)/u.test(parsed.pathname)) return ['/learn', '/learn/4', '/learn/4/10', lessonRoute].includes(parsed.pathname)
     return true
   }
   return false
+}
+// Video units use buttons; released written units retain same-course lesson links.
+function writtenLessonRoute(hrefs) {
+  const routes = [...new Set(hrefs.filter(href => /^\/learn\/4\/[1-9]\d{0,14}$/u.test(href)))]
+  assert.ok(routes.length, 'written-lesson-missing')
+  return routes.at(-1)
+}
+async function waitForContentThemeReady(page, width) {
+  const theme = require('./theme-icon-only.cjs')
+  if (width >= 900) {
+    await theme.waitForThemeReady(page)
+    if (await theme.hasThemeMenu(page)) await page.keyboard.press('Escape')
+    return
+  }
+  // The desktop theme menu remains in the DOM but is hidden at mobile widths.
+  await page.locator('#learner-mobile-nav-trigger').click()
+  await theme.waitForThemeReady(page, '#learner-mobile-nav [role="radiogroup"]')
+  await page.keyboard.press('Escape')
+  await page.locator('#learner-mobile-nav').waitFor({state: 'hidden'})
 }
 async function snapshot(page, selector) {
   await page.locator(selector).first().waitFor({state: 'visible'})
@@ -80,17 +99,23 @@ async function runContentTheme({browser, outDir, email, password, baseUrl = ORIG
             const user = (await me.json()).user
             assert.ok(learnerIdentity(user), 'learner6-required')
           }
+          let lessonRoute = null
           await ctx.route('**/*', route => {
             const req = route.request()
-            return allowRequest({url: req.url(), method: req.method()})
+            return allowRequest({url: req.url(), method: req.method()}, lessonRoute)
               ? route.continue() : route.abort('blockedbyclient')
           })
           const page = await ctx.newPage()
-          const response = await page.goto(ORIGIN + spec.route, {waitUntil: 'networkidle', timeout: 45000})
+          let response = await page.goto(ORIGIN + spec.route, {waitUntil: 'networkidle', timeout: 45000})
           assert.equal(response.status(), 200, 'page-status')
           assert.equal(new URL(page.url()).pathname, spec.route, 'page-route')
-          await require('./theme-icon-only.cjs').waitForThemeReady(page)
-          if (await require('./theme-icon-only.cjs').hasThemeMenu(page)) await page.keyboard.press('Escape')
+          if (spec.discoverWrittenLesson) {
+            lessonRoute = writtenLessonRoute(await page.locator('main a[href]').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+            response = await page.goto(ORIGIN + lessonRoute, {waitUntil: 'networkidle', timeout: 45000})
+            assert.equal(response.status(), 200, 'written-lesson-status')
+            assert.equal(new URL(page.url()).pathname, lessonRoute, 'written-lesson-route')
+          }
+          await waitForContentThemeReady(page, width)
           assert.ok(await page.locator(`html[data-${theme}]`).count(), 'wrong-theme')
           // Give axe actual input text to measure; never submit the login form.
           if (spec.key === 'login') {
@@ -143,5 +168,5 @@ async function main() {
     if (result.result !== 'OK') process.exitCode = 2
   } finally { await browser.close() }
 }
-module.exports = {runContentTheme, comparePair, contrastFailures, learnerIdentity, allowRequest, PAGES}
+module.exports = {runContentTheme, comparePair, contrastFailures, learnerIdentity, allowRequest, writtenLessonRoute, waitForContentThemeReady, PAGES}
 if (require.main === module) main().catch(() => {console.error('CONTENT_THEME_FAILED'); process.exitCode = 1})

@@ -35,7 +35,7 @@ async function visibleGroupCount(page, groupSelector = GROUP) {
 }
 
 async function waitForThemeReady(page, groupSelector = GROUP) {
-  if (await hasThemeMenu(page)) { await openThemeMenu(page); return }
+  if (await page.locator(`${TRIGGER}:visible`).count()) { await openThemeMenu(page); return }
   await page.waitForFunction((sel) => {
     const groups = [...document.querySelectorAll(sel)].filter((g) => {
       const r = g.getBoundingClientRect()

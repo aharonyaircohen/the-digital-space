@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const {comparePair, contrastFailures, learnerIdentity, allowRequest, PAGES} = require('./content-theme.cjs')
 const light = [{key: 'article-0', background: 'white', color: 'black'}]
 test('every key page includes the real text lesson', () => {
-  assert.deepEqual(PAGES.map(p => p.route), ['/learn/4/10', '/learn/4', '/learn', '/login', '/account'])
+  assert.deepEqual(PAGES.map(p => p.route), ['/learn/4', '/learn/4', '/learn', '/login', '/account'])
 })
 test('theme regression rejects either unchanged content color independently', () => {
   assert.deepEqual(comparePair(light, [{key: 'article-0', background: 'black', color: 'white'}]), [])
@@ -99,4 +99,16 @@ test('ordinary fresh learner identity uses exact trusted id/email without testUs
   for (const change of [{id: 6}, {email: 'other@example.invalid'}, {role: 'admin'}, {disabled: true}]) {
     assert.equal(learnerIdentity({...user, ...change}, expected), false)
   }
+})
+
+
+test('written lesson discovery follows released course links without assuming lesson 10', () => {
+  const {writtenLessonRoute} = require('./content-theme.cjs')
+  assert.equal(writtenLessonRoute(['/learn/4/83', '/learn/4/83', '/learn/4?lesson=10', '/learn/2/3']), '/learn/4/83')
+  for (const links of [[], ['/learn/4?lesson=10'], ['/learn/2/83'], ['https://foreign.invalid/learn/4/83']]) assert.throws(() => writtenLessonRoute(links), /written-lesson-missing/)
+  const {allowRequest} = require('./content-theme.cjs')
+  const req = {url: 'https://course-hub-private-preview.onrender.com/learn/4/83', method: 'GET'}
+  assert.equal(allowRequest(req), false)
+  assert.equal(allowRequest(req, '/learn/4/83'), true)
+  assert.equal(allowRequest({...req, method: 'POST'}, '/learn/4/83'), false)
 })
