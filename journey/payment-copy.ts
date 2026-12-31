@@ -1,5 +1,6 @@
+import {bindMasaCancellationPolicy} from '../content/masa-cancellation-copy.ts'
 import copy from '../content/masa-payment-approved-copy.json' with {type:'json'}
-export const masaReturnCopy = copy.return
+export const masaReturnCopy = {...copy.return, paid: {...copy.return.paid, body: bindMasaCancellationPolicy(copy.return.paid.body)}}
 export const masaCourseLinkLabel = copy.courseLinkLabel
 const escape = (value:string) => value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 export function masaEmailDate(value:string|Date) {
@@ -16,7 +17,7 @@ export function renderMasaPaymentEmail(kind:'opening'|'confirmation',input:{firs
     if(!(key in values))throw Error('Unknown Masa payment template variable')
     return values[key]
   })
-  const body=values.firstName?template.body:template.body.replace('היי {{firstName}},',copy.greeting)
+  const body=bindMasaCancellationPolicy(values.firstName?template.body:template.body.replace('היי {{firstName}},',copy.greeting))
   const text=bind(body),subject=bind(template.subject)
   const htmlBody=escape(body).replace(/\{\{(\w+)\}\}/g,(_match,key:string)=>{
     if(!(key in values))throw Error('Unknown Masa payment template variable')

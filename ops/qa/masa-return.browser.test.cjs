@@ -33,6 +33,11 @@ test('Masa return states render only verified paid access at 390/1280 in both th
    await page.setViewportSize({width,height:900});await page.goto(origin+'/'+state)
    await page.evaluate(t=>document.documentElement.setAttribute('data-'+t,''),theme)
    const text=await page.locator('h1').innerText()
+   const policy=require('../../content/masa-direct-approved-copy.json').refundLine
+   const channel='לביטול כתבו ל-the.digital.reality.space@gmail.com.'
+   const bodyText=await page.locator('body').innerText()
+   assert.equal(bodyText.includes(policy+' '+channel),state==='paid')
+   assert.equal(bodyText.includes(channel),state==='paid')
    assert.equal(await page.locator('a[href="/learn/8"]').count(),state==='paid'?1:0)
    assert.equal(text,require('../../content/masa-payment-approved-copy.json').return[state].title)
    const usability=await page.evaluate(inspectUsability);assert.equal(usability.overflow,false);assert.deepEqual(usability.tapTargets,[])

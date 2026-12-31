@@ -1,3 +1,4 @@
+import {bindMasaCancellationPolicy} from '../../../../content/masa-cancellation-copy'
 import directCopy from '../../../../content/masa-direct-approved-copy.json'
 import approvedShortCopy from '../../../../content/masa-short-approved-copy.json'
 import {ResearchLink, Testimonials, meetingTime} from './_components/Testimonials'
@@ -180,7 +181,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <details><summary>{copy.faqLiveQuestion}</summary><p>{copy.faqLiveAnswer}</p></details>
               <details><summary>{copy.faqFollowingDayQuestion}</summary><p>{shortLanding ? approvedShortCopy.faqFollowingDayAnswer : copy.faqFollowingDayAnswer}</p></details>
               <details><summary>{copy.faqStopQuestion}</summary><p>{copy.faqStopAnswer}</p></details>
-              <details><summary>{copy.faqDatesQuestion}</summary><p>{shortLanding ? approvedShortCopy.faqDatesAnswer : registrationSummary}</p></details>
+              <details><summary>{copy.faqDatesQuestion}</summary><p>{shortLanding ? bindMasaCancellationPolicy(approvedShortCopy.faqDatesAnswer) : registrationSummary}</p></details>
             </div>
           </div>
         </section>

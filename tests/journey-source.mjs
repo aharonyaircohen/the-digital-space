@@ -11,7 +11,7 @@ export function journeySource() {
   // Existing content contracts inspect the expanded shared JSX. Runtime tests
   // separately require both exact descriptions and their aria-describedby links.
   const body = template
-    .replaceAll('{shortLanding ? approvedShortCopy.faqDatesAnswer : registrationSummary}', '{registrationSummary}')
+    .replaceAll('{shortLanding ? bindMasaCancellationPolicy(approvedShortCopy.faqDatesAnswer) : registrationSummary}', '{registrationSummary}')
     .replace(/<EmphasisText text=\{copy\.(\w+)\}\s*\/>/g, (_, key) => emphasisHtml(journeySeedCopy[key], '', 'text-emphasis').replaceAll('class=','className='))
     .replaceAll('{registrationSummary}', summary ? '{' + summary + '}' : '{registrationSummary}')
     .replaceAll(/ aria-describedby="(?:hero|details)-registration-note"/g, '')

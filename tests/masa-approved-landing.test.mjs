@@ -1,3 +1,4 @@
+import {bindMasaCancellationPolicy} from '../content/masa-cancellation-copy.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -29,7 +30,7 @@ test('approved short copy renders verbatim; unchanged non-open markup matches ba
   window.document.body.innerHTML=renderToStaticMarkup(createElement(Current,{...props,shortLanding:true}))
   assert.equal(window.document.querySelector('#journey-title').innerHTML,approved.journeyTitleFirst+'<br><span>'+approved.journeyTitleSecond+'</span>')
   const answers=window.document.querySelectorAll('#faq details p')
-  assert.equal(answers[2].textContent,approved.faqFollowingDayAnswer);assert.equal(answers[4].textContent,approved.faqDatesAnswer)
+  assert.equal(answers[2].textContent,approved.faqFollowingDayAnswer);assert.equal(answers[4].textContent,bindMasaCancellationPolicy(approved.faqDatesAnswer))
  }
  }finally{await window.happyDOM.close()}
 })
