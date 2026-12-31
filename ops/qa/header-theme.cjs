@@ -28,9 +28,9 @@ async function inspectHeader(page, {signedIn, width}) {
     const account = header?.querySelector('button[aria-label]:not([aria-label="ערכת צבעים"]):not(#learner-mobile-nav-trigger), a[href^="/login"]')
     const shared = !!theme?.matches('button[aria-haspopup="menu"]')
     return {
-      header: region(header), logo: region(logo), navigation: region(nav), theme: region(theme), themeRequired: width >= 900,
+      header: region(header), logo: region(logo), navigation: region(nav), theme: region(theme), themeRequired: width >= 900 || Boolean(theme),
       logoLoaded: Boolean(logo?.complete && logo.naturalWidth > 0),
-      themeReady: width < 900 ? Boolean(nav && !nav.disabled) : theme?.matches('button[aria-haspopup="menu"]') ? !theme.disabled && theme.getAttribute('aria-expanded') !== null : radios.length === 3 && radios.every(el => !el.disabled) && radios.filter(el => el.getAttribute('aria-checked') === 'true').length === 1,
+      themeReady: width < 900 && !theme ? Boolean(nav && !nav.disabled) : theme?.matches('button[aria-haspopup="menu"]') ? !theme.disabled && theme.getAttribute('aria-expanded') !== null : radios.length === 3 && radios.every(el => !el.disabled) && radios.filter(el => el.getAttribute('aria-checked') === 'true').length === 1,
       avatar: signedIn && width >= 900 ? region(avatar) : null,
       avatarRequired: signedIn && width >= 900 && !shared,
       account: shared ? region(account) : null, accountRequired: shared && width >= 900,
