@@ -1,3 +1,4 @@
+import {readGrowMakeConfig} from '../offering/grow-make-config.ts'
 import {offeringOptions} from '../offering/store.ts'
 import {noSimulationRecipientSql} from '../emails/simulation-exclusion.ts'
 import {simulationOffering,type SimulationContext} from '../simulation/policy.ts'
@@ -69,11 +70,11 @@ export async function execute(pool:Pool,courseId:number,actor:number,input:{comm
       if(!o)fail('offering_required')
       if(input.action==='confirm') {
         if(o.state!=='draft')fail('draft_required')
-        assertUnlimited(o);await courseReadiness(db,courseId)
+        assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
         await db.query("UPDATE registration_offerings SET state=$2::varchar,public_opened_at=CASE WHEN $2::varchar='public_open' THEN clock_timestamp() ELSE NULL END,revision=revision+1,updated_at=now() WHERE id=$1",[o.id,o.priority?'ready':'public_open'])
       } else if(input.action==='public') {
         if(o.state!=='priority_open'||!o.expires_at||+(await dbNow(db))<+new Date(o.expires_at))fail('priority_not_expired')
-        assertUnlimited(o);await courseReadiness(db,courseId)
+        assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
         await db.query("UPDATE registration_offerings SET state='public_open',public_opened_at=clock_timestamp(),revision=revision+1,updated_at=now() WHERE id=$1",[o.id])
         await db.query("UPDATE conversion_dispatches SET status='cancelled',updated_at=now() WHERE offering_id=$1 AND status='approved'",[o.id])
       } else if(input.action==='cancel') {
@@ -156,7 +157,7 @@ export async function approveBatch(pool:Pool,courseId:number,actor:number,input:
   if(!b||b.status!=='prepared'||b.digest!==input.digest||Number(o.revision)!==input.expectedRevision||Number(b.opening_revision)!==Number(o.opening_revision))fail('stale_snapshot')
   if(input.acknowledgment!==manualAcknowledgment||input.commitAtExpiry!==true)fail('manual_opening_commitment_required',422)
   const now=await dbNow(db),snapshot=b.snapshot as BatchSnapshot
-  assertUnlimited(o);await courseReadiness(db,courseId)
+  assertUnlimited(o);await courseReadiness(db,courseId,undefined,readGrowMakeConfig()?.creationEnabled===true)
   if(b.kind==='opening') {
    if(o.state!=='ready'||o.starts_at)fail('opening_already_launched')
    const expiry=new Date(+now+priorityDuration)

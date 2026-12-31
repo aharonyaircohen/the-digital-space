@@ -170,3 +170,50 @@ one waitlist POST, then checks the exact href in all four viewport/theme cells
 without following it. `ops/qa/masa-return.browser.test.cjs` renders all four stored
 payment states with isolated server fixtures. Hosted return verification requires
 the existing journey flag; do not activate it or edit CMS as part of copy QA.
+
+## Direct public paid opening — tasks#145 (manual, after release approval)
+
+Use the existing registration workspace, **not** “Set dates and open invitations”
+(`journey/open.ts` remains the invited 48-hour path). No command below was run on
+hosted data by this change.
+
+1. In Admin **Courses**, locate slug `masa-banishima` and note its actual ID.
+   Review/publish the course and landing; set commerce price to **36000 minor ILS**,
+   verification policy `intentRequired`, approved consent revision and any required
+   screening policy. Keep registration unpaused and reconciliation ready.
+   Set the public schedule to **17 January 2027, 21:00 Asia/Jerusalem**
+   (`2027-01-17T19:00:00Z`), its reviewed end date/time, dates announced, and
+   time zone `Asia/Jerusalem`. Select/create the reviewed live cohort, set its
+   matching start time, and record its actual ID. Do not infer the end date.
+2. With separate environment/release approval, require `REGISTRATION_OPEN=true`
+   so an entirely new Google account can be created (public offering alone does
+   not override the Google account-creation gate). Require
+   `WAITLIST_CONVERSION_ENABLED=true`, `MASA_JOURNEY_ENABLED=true`,
+   `GROW_MAKE_PAYMENTS_ENABLED=true`, `GROW_MAKE_CREATION_ENABLED=true`, valid
+   approved Grow/Make production configuration, and checkout closure unset/false.
+   Keep `EMAIL_SENDING_ENABLED=false`; enable no transport, batch or sending.
+   Retain the restricted runtime role and existing consent/rate/security settings.
+3. Open `/admin/waitlist-conversion?course=<actual-course-id>`. If an existing
+   offering is active, review it and use **Cancel and close access** before editing;
+   never force a priority offering public before expiry. Choose **Back to draft**,
+   the actual live cohort, unlimited capacity, then **Next**. Under **Access** select
+   **Public registration**, then **Save draft**. Click **Confirm opening**.
+   API equivalent: GET `/admin/api/waitlist-conversion/courses/<id>` for `csrf`
+   and revision, then same-origin POST `<path>/command` with `action:"save"`,
+   `priority:false`, `cohortId:<id>`, `capacity:null`, `recommendedMinimum:null`,
+   current `expectedRevision`, fresh UUID `commandId`, and `csrf`. Confirm with
+   another POST: `action:"confirm"`, the returned revision and a fresh UUID/CSRF.
+4. Verify stored state `public_open`, `priority=false`, `expires_at=null` and a
+   non-null `public_opened_at`. Confirm creates no invitations or dispatches.
+   Do not preview/prepare/approve an opening batch or run journey-open/capture.
+   `conversion/store.ts` checks configured Grow/Make personal-link readiness instead
+   of requiring an obsolete static Grow page when creation is enabled.
+5. In a private browser, use a Google account never registered on this site.
+   Visit `/courses/masa-banishima`, check **360 ₪** and the refund line at both
+   buttons and the price FAQ, follow consent and reach Grow/Make payment showing
+   **360 ₪**, never 520. Do not complete a real payment for QA. The old waitlist
+   URL must return 308 to the course page. After a separately approved payment,
+   verify the stored paid screen contains the approved refund sentence.
+
+The approved refund line is a separate immutable copy asset, so existing CMS
+journey JSON keys and editor-authored consent wording remain compatible.

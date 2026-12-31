@@ -11,6 +11,7 @@ import {randomUUID} from 'node:crypto'
 import {readFile,mkdtemp} from 'node:fs/promises'
 import {getPayload, handleEndpoints} from 'payload'
 import payloadConfig from '../payload.config'
+import {execute} from '../conversion/store.ts'
 import {openMasaJourney} from '../journey/open.ts'
 import {invitedMasaIdentity} from '../journey/invitation.ts'
 import {conversionConsent} from '../conversion/public-checkout.ts'
@@ -271,6 +272,32 @@ for(let n=2;n<6;n++){
  await restoreMasaJourney(pool,admin.id,8,{commandId:randomUUID(),expectedRevision:second.revision})
  assert.deepEqual((await db.query('SELECT state,schedule_starts_at,schedule_ends_at,schedule_dates_announced FROM courses WHERE id=8')).rows[0],originalCourse)
  assert.equal((await db.query('SELECT starts_at FROM course_cohorts WHERE id=$1',[cohort.id])).rows[0].starts_at,null)
+
+ // Direct paid opening uses the existing Admin public plan, without journey-open.
+ await db.query("UPDATE courses SET state='published',schedule_starts_at=$1,schedule_ends_at=$2,schedule_dates_announced=true WHERE id=8",[input.startsAt,input.endsAt])
+ await db.query("UPDATE course_cohorts SET starts_at=$1 WHERE id=$2",[input.startsAt,cohort.id])
+ // The prior restore archives the offering; a fresh opening starts from closed.
+ const rev=Number((await db.query('SELECT revision FROM registration_offerings WHERE course_id=8')).rows[0].revision)
+ const closed=await execute(pool,8,admin.id,{action:'cancel',expectedRevision:rev,commandId:randomUUID()})
+ const plan=await execute(pool,8,admin.id,{action:'save',priority:false,cohortId:cohort.id,expectedRevision:closed.revision,commandId:randomUUID()})
+ const counts=async()=>(await db.query('SELECT (SELECT count(*)::int FROM waitlist_invitations) invitations,(SELECT count(*)::int FROM conversion_dispatches) dispatches')).rows[0]
+ const countsBefore=await counts()
+ const publicOpen=await execute(pool,8,admin.id,{action:'confirm',expectedRevision:plan.revision,commandId:randomUUID()})
+ assert.equal(publicOpen.state,'public_open');assert.equal(publicOpen.priority,false)
+ assert.equal(publicOpen.expires_at,null);assert.ok(publicOpen.public_opened_at)
+ assert.deepEqual(await counts(),countsBefore,'direct public confirm creates no invitations or dispatches')
+ process.env.REGISTRATION_OPEN='true'
+ const publicEmail='new-public-google@example.invalid'
+ assert.equal((await db.query('SELECT count(*)::int n FROM users WHERE email=$1',[publicEmail])).rows[0].n,0)
+ const fresh=await identities.signIn({sub:'new-public-google-subject',email:publicEmail,email_verified:true},null,'/courses/masa-banishima/consent')
+ assert.ok('id' in fresh);if(!('id' in fresh))throw Error('fresh public Google account failed')
+ process.env.MASA_JOURNEY_ENABLED='true'
+ const payment=await conversionConsent(pool,{id:fresh.id,role:'learner',disabled:false,_strategy:'google-learner-session'},{...consent,fields:{...consent.fields,email:publicEmail},requestId:randomUUID()},{config,send})
+ assert.equal(payment.url,'https://sandbox.grow.link/synthetic')
+ assert.equal(Number((await db.query('SELECT price_minor FROM checkout_intents WHERE learner_id=$1',[fresh.id])).rows[0].price_minor),36000)
+ assert.equal((await db.query('SELECT count(*)::int n FROM course_waitlist_entries WHERE email_normalized=$1',[publicEmail])).rows[0].n,0)
+ assert.deepEqual(await counts(),countsBefore)
+ console.log('PASS direct public Admin save(priority=false)/confirm: no window/invitations/dispatches; NEW verified Google identity with REGISTRATION_OPEN=true reaches Grow/Make at 360 ILS without waitlist')
  console.log('PASS second open/restore reuses the retained cohort without deleting prior evidence')
  console.log('PASS Staging restoration: original draft/dates/cohort date/waitlist mode; Admin-only/idempotent; readiness revoked; retained journal/payment/enrollment residue')
  console.log('PASS preregistration BEFORE readiness receives date capture; duplicate/revoke gate; confirmation capture; stored paid state; reviewed publication')
