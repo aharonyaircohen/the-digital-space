@@ -4,6 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises')
 const {chromium}=require('/srv/ops/qa/node_modules/playwright')
 const approved=require('../../content/masa-short-approved-copy.json')
 async function main(){
+ const {bindMasaCancellationPolicy}=await import('../../content/masa-cancellation-copy.ts')
  const origin=process.env.MASA_COPY_ORIGIN,job=process.env.MASA_QA_JOB
  if(!origin||!job)throw Error('Explicit origin and job required')
  const gate=require('/srv/ops/qa/staging-gate-auth.cjs'),{parseEnv}=require('node:util')
@@ -17,7 +18,7 @@ async function main(){
   await page.goto(origin+'/courses/masa-banishima');await page.evaluate(t=>{document.documentElement.removeAttribute('data-light');document.documentElement.removeAttribute('data-dark');document.documentElement.setAttribute('data-'+t,'')},theme)
   assert.equal(await page.locator('#journey-title').textContent(),approved.journeyTitleFirst+approved.journeyTitleSecond)
   await page.locator('#journey').scrollIntoViewIfNeeded();await page.screenshot({path:job+`/shots/heading-${width}-${theme}.png`})
-  for(const [index,text] of [[2,approved.faqFollowingDayAnswer],[4,approved.faqDatesAnswer]]){const detail=page.locator('#faq details').nth(index);await detail.locator('summary').click();assert.equal(await detail.locator('p').textContent(),text)}
+  for(const [index,text] of [[2,approved.faqFollowingDayAnswer],[4,approved.faqDatesAnswer]]){const detail=page.locator('#faq details').nth(index);await detail.locator('summary').click();assert.equal(await detail.locator('p').textContent(),bindMasaCancellationPolicy(text))}
   await page.locator('#faq').scrollIntoViewIfNeeded();await page.screenshot({path:job+`/shots/faq-${width}-${theme}.png`})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
   await page.close()
