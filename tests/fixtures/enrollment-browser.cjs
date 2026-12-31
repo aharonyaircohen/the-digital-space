@@ -189,7 +189,7 @@ function fixture(realBrowser, mutation = {}) {
           history.replaceState(null,'','/learn/4?lesson=10');
           window.hydrated=true;
         }).catch(()=>{document.body.textContent='hydration failed'; location.href='/learn/4?lesson=10'});
-      }</script>` : ''}${p === '/learn/4' ? `<div data-lesson-player><button onclick="const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/abcdefghijk';this.parentElement.append(f);this.remove()">לצפייה בשיעור</button></div>` : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
+      }</script>` : ''}${p === '/learn/4' && !(mutation.missingPlayer && url.search) ? `<div data-lesson-player><button onclick="const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/abcdefghijk';this.parentElement.append(f);this.remove()">לצפייה בשיעור</button></div>` : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
         const save = action => fetch('/api/progress-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({courseId:4,lessonId:${id},action})});
         ${p === '/learn/4' && !url.search ? '' : "save('view');"} document.querySelector('#complete').onclick=async()=>{const r=await save('complete'); if(r.ok) document.querySelector('#complete').textContent='ביטול סימון כהושלם'};
         </script>`)})

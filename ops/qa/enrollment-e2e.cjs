@@ -379,7 +379,8 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
     policy.lessons = [...new Set(links.filter(href => /^\/learn\/4\/[1-9]\d*$/.test(href)))]
     demand(policy.lessons.length >= 1, 'later-lesson-missing')
     let selected = [policy.lessons[0], policy.lessons.at(-1)]
-    if (await page.locator('[data-lesson-sidebar]').count()) {
+    const videoCourse = await page.locator('[data-lesson-sidebar]').count() > 0
+    if (videoCourse) {
       const firstID = await waitForFirstVideo(page, policy)
       policy.lessons.unshift('/learn/4/' + firstID)
       // The released course's final unit is written-only; its outline anchor
@@ -401,7 +402,10 @@ async function runEnrollmentE2E({env = process.env, origin, target, browser, out
       view.catch(() => {})
       await namedWait('lesson-navigation-timeout', () => page.goto(ORIGIN + lesson, {waitUntil: 'networkidle'}))
       demand(new URL(page.url()).pathname + new URL(page.url()).search === lesson && (await view).status() === 200, 'lesson-view')
-      if (index === 0 && await page.locator('[data-lesson-player]').count()) await waitForVideoPlayer(page)
+      if (index === 0 && videoCourse) {
+        demand(await page.locator('[data-lesson-player]').count() === 1, 'video-player-missing')
+        await waitForVideoPlayer(page)
+      }
       const saved = namedWait('progress-response-timeout', () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/progress-action' && r.request().postDataJSON()?.action === 'complete'))
       saved.catch(() => {})
       await namedWait('completion-control-timeout', () => page.getByRole('button', {name: COMPLETE, exact: true}).click())

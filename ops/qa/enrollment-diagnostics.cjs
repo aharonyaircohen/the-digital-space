@@ -16,7 +16,7 @@ const reasons = new Set([
   'repeat-redirect', 'repeat-row-changed', 'journey-incomplete', 'enrollment-browser-failed',
   'lesson-view-timeout', 'progress-response-timeout', 'lesson-navigation-timeout',
   'completion-control-timeout', 'completion-persistence-timeout',
-  'video-activation-timeout', 'video-player-timeout', 'video-player-invalid',
+  'video-activation-timeout', 'video-player-timeout', 'video-player-invalid', 'video-player-missing',
   'first-video-selection-timeout', 'initial-view-observation-timeout', 'canonical-url-timeout',
   'browser-timeout', 'enrollment-result-invalid', 'enrollment-lifecycle-exception',
 ])
