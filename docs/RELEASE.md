@@ -660,3 +660,14 @@ activate or release this foundation as a complete automatic sender. December
 legacy templates and pending/failed/unknown/sending records remain untouched.
 
 Masa gate (#126): ship web/outbox with `EMAIL_MASA_ENABLED` unset/off. After separately approved deployment, use the Admin Course email preview gate to create source-supplied drafts, approve copy, inspect counts and approve readiness. First readiness approval is the fixed enrollment cutoff; older members are excluded permanently (no catch-up). Do not preapprove on a hosted database before deployment. Missing/ambiguous current cohort dates block email binding, while existing enrollment behavior is preserved. Verify current hosted CMS and runtime ACLs before activation. No deployment, env mutation or activation is authorized by the implementation PR.
+
+### Completed tasks#76 release on later production deploys
+
+The committed `course_release_backups` row for `tasks76-prod-2026-12-28`
+marks completion of the one-time release. Production seed preflight checks that
+marker before enforcing the release-only environment assertion; completed releases
+skip the assertion and release step, allowing later launch flags. Normal content
+and chronic-dehydration seeds still run. Without the marker, the original release
+assertion remains required before seeding, and is checked again under the release
+transaction lock before any release writes. Marker lookup failures halt deployment
+through the existing sanitized diagnostics.

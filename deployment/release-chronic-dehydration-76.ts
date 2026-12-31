@@ -51,14 +51,18 @@ export function assertChronicDehydration76Environment() {
   }
 }
 
+export async function isChronicDehydration76Complete(db: Pick<Pool, 'query'>) {
+  return (await db.query('SELECT 1 FROM course_release_backups WHERE release_key=$1', [releaseKey])).rows.length > 0
+}
+
 /** A successful backup row is also the completion marker: all writes commit together. */
 export async function releaseChronicDehydration76OnPool(pool: Pool) {
-  assertChronicDehydration76Environment()
   return inTransaction(pool, async db => {
     await db.query("SET LOCAL lock_timeout='10s'; SET LOCAL statement_timeout='30s'")
     // Shared seed lock serializes overlapping seed and release transactions.
     await db.query('SELECT pg_advisory_xact_lock(734843,43)')
-    if ((await db.query('SELECT 1 FROM course_release_backups WHERE release_key=$1', [releaseKey])).rows.length) return 'already-applied'
+    if (await isChronicDehydration76Complete(db)) return 'already-applied'
+    assertChronicDehydration76Environment()
     const {rows: courses} = await db.query('SELECT * FROM courses WHERE slug=ANY($1::varchar[]) FOR UPDATE', [[chronicDehydrationSlug, 'chronic-dehydration-1']])
     if (courses.length !== 1) throw new Error('TASKS76_COURSE_MISSING_OR_DUPLICATE')
     const course = courses[0]
