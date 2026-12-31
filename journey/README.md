@@ -156,3 +156,9 @@ Short landing heading and FAQ overrides live in `content/masa-short-approved-cop
 remain intact. `tests/masa-approved-landing.test.mjs` compares flag-off rendered
 bytes with the develop baseline across offering states. Hosted GET-only acceptance:
 `MASA_COPY_ORIGIN=<staging-origin> MASA_QA_JOB=<job> node ops/qa/masa-approved-copy.cjs`.
+
+After Masa waitlist registration, the thank-you component shows the approved
+WhatsApp link (#143); no message is sent. Its single message constant contains one
+LF before the canonical course URL. `tests/masa-approved-share.test.mjs` verifies
+exact decoded text and Masa-only successful-registration visibility. Hosted QA
+uses one synthetic participant and never follows the external WhatsApp link.
