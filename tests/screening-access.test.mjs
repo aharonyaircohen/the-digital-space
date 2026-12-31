@@ -436,6 +436,7 @@ test('consent create data gains only the screening relationship when linked', as
 
 async function loadRedeem() {
   const redeem = await loadTs('../landing/redeem.ts', [
+    ['./consent-label.ts',new URL('../landing/consent-label.ts',import.meta.url).href],
     ['../database/transaction.ts', moduleUrl(`export async function inTransaction(pool, work) { return work(pool.db) }`)],
     ['../students/enroll.ts', moduleUrl(`
 export class StudentInputError extends Error {}

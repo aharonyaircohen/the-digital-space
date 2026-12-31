@@ -95,3 +95,16 @@ test('creation configuration uses only the default-off operator switch',()=>{
  assert.equal(readGrowMakeConfig({...env,GROW_MAKE_CREATION_ENABLED:'false'}).creationEnabled,false)
  assert.throws(()=>readGrowMakeConfig({...env,GROW_MAKE_CREATION_ENABLED:'yes'}))
 })
+
+test('concrete Masa consent forwards price-confirmation and neutral-error query to the shared route',async()=>{
+ const ts=(await import('typescript')).default
+ const source=readFileSync(new URL('../app/(landing)/courses/masa-banishima/consent/page.tsx',import.meta.url),'utf8')
+ const stub=`
+ const paymentSimulationEnabled=()=>false,growMakeFeatureEnabled=()=>true;
+ const GenericConsent=async input=>({slug:(await input.params).slug,query:await input.searchParams});
+ const metadataForContent=()=>({}),landingTitle='Synthetic';
+ `
+ const code=ts.transpileModule(stub+source.replace(/^import .*$/gm,''),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText.replaceAll('"react/jsx-runtime"',JSON.stringify(import.meta.resolve('react/jsx-runtime')))
+ const page=(await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).default
+ for(const query of [{intent:'00000000-0000-4000-8000-000000000000'},{coupon:'unavailable'}])assert.deepEqual(await page({searchParams:Promise.resolve(query)}),{slug:'masa-banishima',query})
+})

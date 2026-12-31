@@ -1,3 +1,4 @@
+import * as partialPaidCoupons from './20261231_150000_partial_paid_coupons'
 import * as masaJourneyRestore from './20261230_180000_masa_journey_restore'
 import * as emailCohortBindings from './20261230_170000_email_cohort_bindings'
 import * as growMakePayments from './20261230_160000_grow_make_payments'
@@ -244,4 +245,5 @@ export const migrations = [
   {up:growMakePayments.up,down:growMakePayments.down,name:'20261230_160000_grow_make_payments'},
   {up:emailCohortBindings.up,down:emailCohortBindings.down,name:'20261230_170000_email_cohort_bindings'},
   {up:masaJourneyRestore.up,down:masaJourneyRestore.down,name:'20261230_180000_masa_journey_restore'},
+  {up:partialPaidCoupons.up,down:partialPaidCoupons.down,name:'20261231_150000_partial_paid_coupons'},
 ];

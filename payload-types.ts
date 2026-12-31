@@ -853,6 +853,9 @@ export interface OfferingPolicy {
   id: number;
   key: string;
   kind: 'consent' | 'screening';
+  /**
+   * Consent: wording is the full body; optional checkboxLabel supplies a separate required checkbox label. Publish a new approved revision to change either.
+   */
   snapshot:
     | {
         [k: string]: unknown;
@@ -1184,6 +1187,8 @@ export interface Payment {
     | 'refunded_access_kept'
     | 'refunded_access_revoked';
   verificationVersion?: string | null;
+  couponCode?: string | null;
+  discountedPayment?: boolean | null;
   evaluatedPriceMinor?: number | null;
   reviewReason?:
     | (
@@ -1290,7 +1295,7 @@ export interface CourseInterestAttempt {
   createdAt: string;
 }
 /**
- * Full scholarship coupons. Entering the code in the portal grants enrollment without Grow payment.
+ * Leave Final price empty for a full scholarship. A final price reserves a discounted paid checkout; minimum 100 agorot.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "coupons".
@@ -1302,6 +1307,14 @@ export interface Coupon {
    */
   code: string;
   course: number | Course;
+  /**
+   * Optional fixed final ILS price. 100 = 1 ILS. Must be less than the course list price.
+   */
+  finalPriceMinor?: number | null;
+  /**
+   * Optional. Matched against the signed-in account, case-insensitive.
+   */
+  allowedEmail?: string | null;
   maxUses: number;
   /**
    * Updated automatically on redemption.
@@ -2394,6 +2407,8 @@ export interface PaymentsSelect<T extends boolean = true> {
   pageId?: T;
   outcome?: T;
   verificationVersion?: T;
+  couponCode?: T;
+  discountedPayment?: T;
   evaluatedPriceMinor?: T;
   reviewReason?: T;
   approveStatus?: T;
@@ -2476,6 +2491,8 @@ export interface CourseInterestAttemptsSelect<T extends boolean = true> {
 export interface CouponsSelect<T extends boolean = true> {
   code?: T;
   course?: T;
+  finalPriceMinor?: T;
+  allowedEmail?: T;
   maxUses?: T;
   uses?: T;
   active?: T;

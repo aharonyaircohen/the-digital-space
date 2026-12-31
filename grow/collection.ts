@@ -33,7 +33,7 @@ export const growCourseFields: Field[] = [
 
 export const Payments: CollectionConfig = {
   slug:'payments', labels:{singular:'Payment',plural:'Payments'}, access:integrationAccess, defaultSort:'-paidAt',
-  admin:{useAsTitle:'asmachta', components:{beforeListTable:['./app/(payload)/admin/_components/grow-admin#PaymentFilters']}, defaultColumns:['paidAt','course','payerName','payerEmail','sum','asmachta','outcome','consentStatus','reviewReason','approveStatus']},
+  admin:{useAsTitle:'asmachta', components:{beforeListTable:['./app/(payload)/admin/_components/grow-admin#PaymentFilters']}, defaultColumns:['paidAt','course','payerName','payerEmail','sum','discountedPayment','couponCode','asmachta','outcome','consentStatus','reviewReason','approveStatus']},
   indexes:[{fields:['provider','environment','transactionId'],unique:true}],
   fields:[
     {name:'provider',type:'text',label:'Provider',required:true,defaultValue:'grow'},
@@ -56,6 +56,8 @@ export const Payments: CollectionConfig = {
     {name:'pageId',type:'text',label:'Received page ID'},
     {name:'outcome',type:'select',required:true,options:outcomes,label:'Status',index:true},
     {name:'verificationVersion', label: "Verification version",type:'text',admin:{readOnly:true}},
+    {name:'couponCode',label:'Coupon code',type:'text',admin:{readOnly:true}},
+    {name:'discountedPayment',label:'Paid amount differs from list price',type:'checkbox',defaultValue:false,admin:{readOnly:true}},
     {name:'evaluatedPriceMinor', label: "Evaluated price minor",type:'number',admin:{readOnly:true}},
     {name:'reviewReason',type:'select',label:'Review reason',options:[
       ...['missing_reference','course_mismatch','intent_expired','evidence_missing','intent_already_used'].map(value=>({value,label:value.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase())})),
