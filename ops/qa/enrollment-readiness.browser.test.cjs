@@ -132,3 +132,27 @@ test('offline Chromium waits for canonical commit and rejects speculative poison
     })
   } finally {await browser.close()}
 })
+
+test('video readiness needs only the local iframe mount; media stays blocked', {
+  skip: process.env.ENROLLMENT_BROWSER_FIXTURES !== 'true',
+}, async () => {
+  const {waitForVideoPlayer} = require('./enrollment-e2e.cjs')
+  const browser = await require('playwright').chromium.launch({headless: true, args: [
+    '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:9',
+  ]})
+  try {
+    const context = await browser.newContext()
+    let blocked = 0
+    await context.route('**/*', route => {
+      if (route.request().url() !== ORIGIN + '/learn/4') {blocked++; return route.abort()}
+      return route.fulfill({contentType: 'text/html', body: `<meta charset="utf-8"><div data-lesson-player>
+        <button onclick="const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/abcdefghijk';this.parentElement.append(f);this.remove()">לצפייה בשיעור</button></div>`})
+    })
+    const page = await context.newPage()
+    await page.goto(ORIGIN + '/learn/4')
+    await waitForVideoPlayer(page, {timeout: 2000})
+    assert.equal(await page.locator('video').count(), 0)
+    assert.ok(blocked > 0)
+    await context.close()
+  } finally {await browser.close()}
+})
