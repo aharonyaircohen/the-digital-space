@@ -1,3 +1,4 @@
+import approvedShortCopy from '../../../../content/masa-short-approved-copy.json'
 import {ResearchLink, Testimonials, meetingTime} from './_components/Testimonials'
 import {masaCopy} from '../../../../waitlist/masa-copy.ts'
 import type {resolveCourseOffering} from '../../../../offering/domain'
@@ -65,7 +66,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
         <section className="journey" id="journey" aria-labelledby="journey-title">
           <div className="frame">
             <div className="journey-head" data-reveal>
-              <div><p className="label"><span className="pin"></span>{copy.journeyEyebrow}</p><h2 id="journey-title">{copy.journeyTitleFirst}<br /><span>{copy.journeyTitleSecond}</span></h2></div>
+              <div><p className="label"><span className="pin"></span>{copy.journeyEyebrow}</p><h2 id="journey-title">{shortLanding ? approvedShortCopy.journeyTitleFirst : copy.journeyTitleFirst}<br /><span>{shortLanding ? approvedShortCopy.journeyTitleSecond : copy.journeyTitleSecond}</span></h2></div>
               <div className="journey-copy">
                 <p><strong>{copy.journeyMethodName}</strong>{copy.journeyMethodDescription}<strong>{copy.journeyChallengeName}</strong>{copy.journeyChallengeDescription}</p>
                 <p>{copy.journeyPractice}</p>
@@ -176,9 +177,9 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
             <div className="faq-list">
               <details><summary>{copy.faqExperienceQuestion}</summary>{shortLanding ? <p>{copy.faqExperienceAnswer.replace(", ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע", "")}</p> : <p>{copy.faqExperienceAnswer}</p>}</details>
               <details><summary>{copy.faqLiveQuestion}</summary><p>{copy.faqLiveAnswer}</p></details>
-              <details><summary>{copy.faqFollowingDayQuestion}</summary><p>{copy.faqFollowingDayAnswer}</p></details>
+              <details><summary>{copy.faqFollowingDayQuestion}</summary><p>{shortLanding ? approvedShortCopy.faqFollowingDayAnswer : copy.faqFollowingDayAnswer}</p></details>
               <details><summary>{copy.faqStopQuestion}</summary><p>{copy.faqStopAnswer}</p></details>
-              <details><summary>{copy.faqDatesQuestion}</summary><p>{registrationSummary}</p></details>
+              <details><summary>{copy.faqDatesQuestion}</summary><p>{shortLanding ? approvedShortCopy.faqDatesAnswer : registrationSummary}</p></details>
             </div>
           </div>
         </section>

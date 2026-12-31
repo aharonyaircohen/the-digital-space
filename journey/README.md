@@ -147,3 +147,12 @@ invitation rows, consent/screening evidence, checkout intents, payment/enrollmen
 records, opening/readiness/audit journals and the runtime role/grants. Nothing in
 this command refunds, deletes, revokes paid enrollment or erases provider data.
 Unpublishing prevents ordinary access to draft content independently of enrollment.
+
+## Approved copy acceptance (#137)
+
+Short landing heading and FAQ overrides live in `content/masa-short-approved-copy.json`
+(source: digital-reality-source `business/breathing-landing-copy-v3.md`). Only
+`MASA_SHORT_LANDING_ENABLED` output uses them; existing CMS and flag-off markup
+remain intact. `tests/masa-approved-landing.test.mjs` compares flag-off rendered
+bytes with the develop baseline across offering states. Hosted GET-only acceptance:
+`MASA_COPY_ORIGIN=<staging-origin> MASA_QA_JOB=<job> node ops/qa/masa-approved-copy.cjs`.
