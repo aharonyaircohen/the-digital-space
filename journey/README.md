@@ -58,12 +58,13 @@ Outstanding verified receipts still settle with the creation flag off.
 
 ## Scope and copy
 
-Both new messages are Staging-only, reserved `example.com` TEST placeholders.
-There is no production Masa email launch in this change, and no existing worker
-policy or #126 enrollment cutoff is weakened. Final approved opening subject/body
-(firstName, courseTitle, date/timeZone, consentLink, invitation expiry), confirmation
-subject/body (firstName, courseTitle, date/timeZone, courseLink), and pending/review/
-failed return copy are still missing. Pending copy outside Staging is neutral.
+Approved #139 subject/body and return-state copy are stored verbatim in
+`content/masa-payment-approved-copy.json`, from digital-reality-source
+`business/breathing-payment-copy.md`. `journey/payment-copy.ts` binds the existing
+capture-only journey templates, using Hebrew `he-IL` dates in `Asia/Jerusalem`.
+The 48-hour priority deadline remains a template variable; no transport, expiry,
+readiness, status, or environment gate changes. Empty names use the approved greeting.
+No email launch is enabled. Return access still requires stored paid evidence.
 
 The date correction replaces only the existing landing date slot with the course
 schedule in its time zone. Consent inputs/checkbox layout and duplicate course
@@ -95,7 +96,7 @@ Do not execute it until the dispatch fix is deployed through the normal approved
 release process. This task does not authorize a hosted run or hosted changes.
 
 When tasks#139 approved copy lands, email dates must be in **Hebrew** and show
-**21:00** (Asia/Jerusalem). Current English TEST captures are unchanged.
+**21:00** (Asia/Jerusalem). Approved templates replace the previous English TEST placeholders.
 
 ## Hosted free-plan activation and restoration
 
@@ -123,7 +124,7 @@ an approved, unrefunded Grow/Make payment and active enrollment; **pending** mea
 confirmation is still absent; **review** means mismatch, failed link creation or
 refund or other reconciliation evidence; **failed** means expiry or cancellation without a
 paid receipt. Review evidence takes priority over expiry. No course link appears
-except in paid. English TEST messages are Staging-only pending approved #139 copy.
+except in paid. Approved #139 copy is used only within the existing journey gate.
 
 Before opening, the command snapshots course publication/dates, cohort start and
 registration mode in its immutable journal. To restore after the test, while the
@@ -147,3 +148,25 @@ invitation rows, consent/screening evidence, checkout intents, payment/enrollmen
 records, opening/readiness/audit journals and the runtime role/grants. Nothing in
 this command refunds, deletes, revokes paid enrollment or erases provider data.
 Unpublishing prevents ordinary access to draft content independently of enrollment.
+
+## Approved copy acceptance (#137)
+
+Short landing heading and FAQ overrides live in `content/masa-short-approved-copy.json`
+(source: digital-reality-source `business/breathing-landing-copy-v3.md`). Only
+`MASA_SHORT_LANDING_ENABLED` output uses them; existing CMS and flag-off markup
+remain intact. `tests/masa-approved-landing.test.mjs` compares flag-off rendered
+bytes with the develop baseline across offering states. Hosted GET-only acceptance:
+`MASA_COPY_ORIGIN=<staging-origin> MASA_QA_JOB=<job> node ops/qa/masa-approved-copy.cjs`.
+
+After Masa waitlist registration, the thank-you component shows the approved
+WhatsApp link (#143); no message is sent. Its single message constant contains one
+LF before the canonical course URL. `tests/masa-approved-share.test.mjs` verifies
+exact decoded text and Masa-only successful-registration visibility. Hosted QA
+uses one synthetic participant and never follows the external WhatsApp link.
+
+Approved-copy QA also includes `ops/qa/masa-approved-share.cjs`: specify
+`MASA_QA_JOB` and a single `MASA_REGISTER_EMAIL` in `example.invalid`. It allows
+one waitlist POST, then checks the exact href in all four viewport/theme cells
+without following it. `ops/qa/masa-return.browser.test.cjs` renders all four stored
+payment states with isolated server fixtures. Hosted return verification requires
+the existing journey flag; do not activate it or edit CMS as part of copy QA.

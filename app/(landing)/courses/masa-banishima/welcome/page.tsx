@@ -3,7 +3,7 @@ import {getPayload} from 'payload'
 import config from '@payload-config'
 import {masaJourneyEnabled} from '../../../../../journey/policy'
 import {masaPaymentStatus} from '../../../../../journey/status'
-import {appEnvironment} from '../../../../../staging/environment'
+import {masaReturnCopy,masaCourseLinkLabel} from '../../../../../journey/payment-copy'
 import {metadataForContent} from '../../../../../site/seo'
 /* eslint-disable @next/next/no-html-link-for-pages -- Full-page navigation preserves the independent landing layout. */
 /* eslint-disable @next/next/no-img-element */
@@ -23,7 +23,9 @@ export default async function WelcomePage() {
     const status=await masaPaymentStatus(payload.db.pool,user)
     return <><link rel="stylesheet" href={landingAsset('design.css')}/><link rel="stylesheet" href={landingAsset('consent.css')}/>
       <main id="learner-main" className="consent-main" dir="rtl"><section className="consent-card frame">
-      {status.paid?<><h1>ההרשמה הושלמה</h1><a className="button primary" href={'/learn/'+status.courseId}>לקורסים שלי</a></>:<><h1>{appEnvironment()==='staging'?({pending:'TEST — Payment pending verification',review:'TEST — Payment requires review',failed:'TEST — Payment window expired or order cancelled',paid:''}[status.state]):'—'}</h1><a className="button" href="/login?next=%2Fcourses%2Fmasa-banishima%2Fwelcome">לעמוד הכניסה</a></>}
+      <h1>{masaReturnCopy[status.state].title}</h1>
+      <p className="consent-lead">{masaReturnCopy[status.state].body}</p>
+      {status.paid && <a className="button primary" href={'/learn/'+status.courseId}>{masaCourseLinkLabel}</a>}
       </section></main></>
   }
   const google = googleConfig()

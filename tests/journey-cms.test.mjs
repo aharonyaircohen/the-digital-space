@@ -20,7 +20,7 @@ const body = readFileSync(new URL('../app/(landing)/courses/masa-banishima/body.
 export function journeyComponent(source, flags, name) {
   const output = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
   const evaluated = {exports: {}}
-  const load = path => path.includes('landing/site') ? {...landingSite,
+  const load = path => path.endsWith('masa-short-approved-copy.json') ? {default:JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))} : path.includes('landing/site') ? {...landingSite,
     courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
     isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
     : path.includes('waitlist/masa-copy') ? {masaCopy} : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : path.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(path)

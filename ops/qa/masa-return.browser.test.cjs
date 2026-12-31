@@ -34,8 +34,7 @@ test('Masa return states render only verified paid access at 390/1280 in both th
    await page.evaluate(t=>document.documentElement.setAttribute('data-'+t,''),theme)
    const text=await page.locator('h1').innerText()
    assert.equal(await page.locator('a[href="/learn/8"]').count(),state==='paid'?1:0)
-   if(state==='paid')assert.ok(!text.includes('TEST'))
-   else assert.match(text,new RegExp({pending:'pending verification',review:'requires review',failed:'expired or order cancelled'}[state]))
+   assert.equal(text,require('../../content/masa-payment-approved-copy.json').return[state].title)
    const usability=await page.evaluate(inspectUsability);assert.equal(usability.overflow,false);assert.deepEqual(usability.tapTargets,[])
    if(process.env.MASA_SHOTS){fs.mkdirSync(process.env.MASA_SHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.MASA_SHOTS,`return-${state}-${width}-${theme}.png`),fullPage:true})}
   }

@@ -111,7 +111,7 @@ try{
  assert.equal((await captureJourneyEmails(pool,8,'opening')).captured,1)
  assert.equal((await captureJourneyEmails(pool,8,'opening')).captured,0)
  assert.equal((await journeyCaptures()).length,1)
- assert.ok((await journeyCaptures())[0].text.includes('1 February '+testYear));assert.match((await journeyCaptures())[0].text,/21:00/)
+ assert.ok((await journeyCaptures())[0].text.includes('1 בפברואר '+testYear));assert.match((await journeyCaptures())[0].text,/21:00/)
  await masaOperate(pool,cohort.id,admin.id,{action:'revoke'})
  assert.equal((await captureJourneyEmails(pool,8,'opening')).blocked,'readiness')
  await masaOperate(pool,cohort.id,admin.id,{action:'approve'})
