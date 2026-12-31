@@ -34,7 +34,7 @@ function covers(face, character) {
 }
 
 test('hero has one solid primary save-spot and one ghost details CTA', () => {
-  const details = '<a className="button secondary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>'
+  const details = '<a className="button secondary" href={shortLanding ? "#journey" : "#details"}>לפרטי האתגר <span aria-hidden="true">↙</span></a>'
   const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
 
   assert.ok(hero.includes(details), 'Hero details CTA should be the ghost secondary button')

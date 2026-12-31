@@ -45,9 +45,9 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               {interest && <div className="waitlist-actions">
                 {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{masaCopy.cardCta}</a>}
                 <p className="registration-note" id="hero-waitlist-note">{masaCopy.note}</p>
-                <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
+                <a className="button secondary" href={shortLanding ? "#journey" : "#details"}>{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
               </div>}
-              {!interest && <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
+              {!interest && <a className="button secondary" href={shortLanding ? "#journey" : "#details"}>{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
               {registrationOpen ? (screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="hero-registration-note">{copy.heroScreeningSignupLabel}<span aria-hidden="true">{copy.heroScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="hero-registration-note">{copy.heroConsentSignupLabel}<span aria-hidden="true">{copy.heroConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>) : null}
               {registrationOpen && <p className="registration-note" id="hero-registration-note">{registrationSummary}</p>}
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">{copy.heroIntroLabel}<span aria-hidden="true">{copy.heroIntroArrow}</span></a> : null}
@@ -80,7 +80,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               <svg viewBox="0 0 1080 154" preserveAspectRatio="none"><path className="ribbon-muted" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><path className="ribbon-line" pathLength="1" d="M35 99C115 99 112 52 202 52 S291 106 369 106 454 58 536 58 622 89 714 89 801 50 884 50 966 80 1045 80"/><g><circle cx="35" cy="99" r="6"/><circle cx="202" cy="52" r="6"/><circle cx="369" cy="106" r="6"/><circle cx="536" cy="58" r="6"/><circle cx="714" cy="89" r="6"/><circle cx="884" cy="50" r="6"/><circle cx="1045" cy="80" r="6"/></g></svg>
               <ol><li>{copy.ribbonDay1}</li><li>{copy.ribbonDay2}</li><li>{copy.ribbonDay3}</li><li>{copy.ribbonDay4}</li><li>{copy.ribbonDay5}</li><li>{copy.ribbonDay6}</li><li>{copy.ribbonDay7}</li></ol>
             </div>
-            <div className="journey-foot" data-reveal><p>{copy.journeyClosing}</p><a href="#faq">{copy.journeyFaqLabel}<span aria-hidden="true">{copy.journeyFaqArrow}</span></a></div>
+            <div className="journey-foot" data-reveal>{!shortLanding && <p>{copy.journeyClosing}</p>}<a href="#faq">{copy.journeyFaqLabel}<span aria-hidden="true">{copy.journeyFaqArrow}</span></a></div>
           </div>
         </section>
 
@@ -174,7 +174,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
           <div className="frame faq-grid">
             <div data-reveal><p className="label"><span className="pin"></span>{copy.faqEyebrow}</p><h2 id="faq-title">{copy.faqTitleFirst}<br /><span>{copy.faqTitleSecond}</span></h2></div>
             <div className="faq-list">
-              <details><summary>{copy.faqExperienceQuestion}</summary><p>{copy.faqExperienceAnswer}</p></details>
+              <details><summary>{copy.faqExperienceQuestion}</summary>{shortLanding ? <p>{copy.faqExperienceAnswer.replace(", ואפשר להאט, לעבור לנשימה טבעית, לדלג על חלק או לעצור בכל רגע", "")}</p> : <p>{copy.faqExperienceAnswer}</p>}</details>
               <details><summary>{copy.faqLiveQuestion}</summary><p>{copy.faqLiveAnswer}</p></details>
               <details><summary>{copy.faqFollowingDayQuestion}</summary><p>{copy.faqFollowingDayAnswer}</p></details>
               <details><summary>{copy.faqStopQuestion}</summary><p>{copy.faqStopAnswer}</p></details>
