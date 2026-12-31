@@ -172,10 +172,11 @@ function fixture(realBrowser, mutation = {}) {
       log.hydrations = (log.hydrations || 0) + 1
       return route.fulfill({contentType: 'text/x-component', body: 'fixture RSC'})
     }
+    if (p === '/_next/static/chunks/app/(learner)/learn/%5BcourseId%5D/page-fixture.js') return route.fulfill({contentType: 'application/javascript', body: 'window.chunkHydrated=true;document.querySelector("[aria-current]").disabled=false;'})
     if (p === '/learn/4' && !mutation.video) return route.fulfill({contentType: 'text/html', body: html('<h1>Fixture course</h1><ol><li><a href="/learn/4/10">First</a></li><li><a href="/learn/4/12">Later</a></li></ol>')})
     if (/^\/learn\/4\/(10|12)$/.test(p) || (p === '/learn/4' && mutation.video)) {
       const id = p === '/learn/4' ? 10 : Number(p.split('/').at(-1))
-      return route.fulfill({contentType: 'text/html', body: html(`${p === '/learn/4' ? `<aside data-lesson-sidebar><ol><li><button aria-current="step">First video</button></li><li><a href="/learn/4/12">Later written unit</a></li></ol></aside><script>if (!location.search) {
+      return route.fulfill({contentType: 'text/html', body: html(`${p === '/learn/4' ? `<aside data-lesson-sidebar><ol><li><button aria-current="step" disabled>First video</button></li><li><a href="/learn/4/12">Later written unit</a></li></ol></aside><script src="/_next/static/chunks/app/(learner)/learn/%5BcourseId%5D/page-fixture.js"></script><script>if (!window.chunkHydrated) throw Error('route-group chunk blocked'); if (!location.search) {
         // Mounted ready LessonProgress emits independently of router/prefetch work.
         void fetch('/api/progress-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({courseId:4,lessonId:10,action:'view'})}).catch(()=>{});
         const hydrate = async () => {
@@ -188,7 +189,7 @@ function fixture(realBrowser, mutation = {}) {
           history.replaceState(null,'','/learn/4?lesson=10');
           window.hydrated=true;
         }).catch(()=>{document.body.textContent='hydration failed'; location.href='/learn/4?lesson=10'});
-      }</script>` : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
+      }</script>` : ''}${p === '/learn/4' ? `<div data-lesson-player><button onclick="const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/abcdefghijk';this.parentElement.append(f);this.remove()">לצפייה בשיעור</button></div>` : ''}<h1>Fixture lesson ${id}</h1><button id="complete">${completed.has(id) ? 'ביטול סימון כהושלם' : 'סימנתי כהושלם'}</button><script>
         const save = action => fetch('/api/progress-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({courseId:4,lessonId:${id},action})});
         ${p === '/learn/4' && !url.search ? '' : "save('view');"} document.querySelector('#complete').onclick=async()=>{const r=await save('complete'); if(r.ok) document.querySelector('#complete').textContent='ביטול סימון כהושלם'};
         </script>`)})

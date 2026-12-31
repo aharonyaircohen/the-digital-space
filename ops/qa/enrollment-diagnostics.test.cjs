@@ -134,3 +134,36 @@ test('canonical GET before view is deferred finitely, headerless speculation can
   assert.equal(unobserved.canonicalLesson, undefined)
   assert.equal(unobserved.progress, 0)
 })
+
+test('discovery and player waits expose distinct closed failure names', async () => {
+  const timeout = () => {throw Object.assign(Error('untrusted secret'), {name: 'TimeoutError'})}
+  const first = {waitFor: timeout}
+  const page = {locator: () => ({first: () => ({locator: () => first})})}
+  await assert.rejects(waitForFirstVideo(page, {}, {timeout: 10}), /first-video-selection-timeout/)
+  first.waitFor = async () => {}
+  await assert.rejects(waitForFirstVideo(page, {hydrating: true}, {timeout: 10}), /initial-view-observation-timeout/)
+  page.waitForURL = timeout
+  await assert.rejects(waitForFirstVideo(page, {canonicalLesson: '10'}, {timeout: 10}), /canonical-url-timeout/)
+  const {waitForVideoPlayer} = require('./enrollment-e2e.cjs')
+  await assert.rejects(waitForVideoPlayer({getByRole: () => ({click: timeout})}), /video-activation-timeout/)
+  await assert.rejects(waitForVideoPlayer({getByRole: () => ({click: async () => {}}), locator: () => ({waitFor: timeout})}), /video-player-timeout/)
+})
+
+
+test('Next route-group and dynamic-segment chunks hydrate without widening other requests', () => {
+  const policy = {lessons: [], owned: false}
+  for (const asset of [
+    '/_next/static/chunks/app/(learner)/learn/%5BcourseId%5D/page-a1.js',
+    '/_next/static/chunks/app/(learner)/learn/[courseId]/page-a1.js',
+    '/_next/static/chunks/app/(landing)/courses/page-a1.js',
+  ]) {
+    const request = {url: () => ORIGIN + asset, method: () => 'GET', postData: () => ''}
+    assert.equal(allowed(request, policy), true, asset)
+    assert.equal(allowed({...request, method: () => 'POST'}, policy), false)
+    assert.equal(allowed({...request, url: () => ORIGIN + asset + '?extra=1'}, policy), false)
+    assert.equal(allowed({...request, url: () => 'https://outside.example.invalid' + asset}, policy), false)
+  }
+  for (const asset of ['/admin/(learner)/users', '/assets/(learner)/script.js', '/learn/2', '/_next/static/../server/app.js']) {
+    assert.equal(allowed({url: () => ORIGIN + asset, method: () => 'GET'}, policy), false)
+  }
+})
