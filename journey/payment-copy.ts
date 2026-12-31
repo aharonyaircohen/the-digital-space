@@ -16,6 +16,12 @@ export function renderMasaPaymentEmail(kind:'opening'|'confirmation',input:{firs
     if(!(key in values))throw Error('Unknown Masa payment template variable')
     return values[key]
   })
-  const text=bind(values.firstName?template.body:template.body.replace('היי {{firstName}},',copy.greeting)),subject=bind(template.subject)
-  return {subject,text,html:'<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><body>'+text.split('\n\n').map(p=>'<p>'+escape(p).replaceAll('\n','<br>')+'</p>').join('')+'</body></html>'}
+  const body=values.firstName?template.body:template.body.replace('היי {{firstName}},',copy.greeting)
+  const text=bind(body),subject=bind(template.subject)
+  const htmlBody=escape(body).replace(/\{\{(\w+)\}\}/g,(_match,key:string)=>{
+    if(!(key in values))throw Error('Unknown Masa payment template variable')
+    const value=escape(values[key])
+    return key==='paymentLink'||key==='courseLink'?'<a href="'+value+'">'+value+'</a>':value
+  })
+  return {subject,text,html:'<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><body>'+htmlBody.split('\n\n').map(p=>'<p>'+p.replaceAll('\n','<br>')+'</p>').join('')+'</body></html>'}
 }

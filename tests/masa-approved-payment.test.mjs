@@ -16,3 +16,23 @@ test('approved payment templates bind verbatim, Hebrew Jerusalem winter/summer d
  assert.throws(()=>renderMasaPaymentEmail('opening',{courseTitle:'Synthetic',startsAt:new Date(),link:'https://example.invalid'}),/priority expiry/)
  assert.deepEqual(masaReturnCopy,copy.return)
 })
+
+test('both HTML payment templates retain escaped clickable targets and exact plain text',async()=>{
+ const {Window}=await import('happy-dom'),window=new Window()
+ try{
+  for(const [kind,path] of [['opening','consent'],['confirmation','learn']]){
+   const link='https://example.invalid/'+path+'?a=1&b="quoted"&c=<tag>'
+   const result=renderMasaPaymentEmail(kind,{firstName:'Synthetic <name>',courseTitle:'Synthetic & course',startsAt:'2027-02-01T19:00:00Z',priorityExpiresAt:'2027-01-03T19:00:00Z',link})
+   window.document.write(result.html)
+   const anchors=window.document.querySelectorAll('a')
+   assert.equal(anchors.length,1)
+   assert.equal(anchors[0].getAttribute('href'),link)
+   assert.equal(anchors[0].textContent,link)
+   assert.match(result.html,/href="https:\/\/example.invalid\/.*&amp;b=&quot;quoted&quot;&amp;c=&lt;tag&gt;"/)
+   assert.ok(result.text.includes('\n'+link+'\n'))
+   assert.doesNotMatch(result.text,/<a |&amp;|&quot;|&lt;/)
+   assert.equal(window.document.querySelectorAll('tag, name').length,0)
+   window.document.body.innerHTML=''
+  }
+ }finally{await window.happyDOM.close()}
+})
