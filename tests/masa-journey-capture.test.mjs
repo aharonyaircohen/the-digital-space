@@ -26,14 +26,14 @@ test('capture locks before rendering date snapshot; payment identity survives re
   if(sql.includes('SELECT o.*')){assert.equal(locked,true,'date snapshot must follow readiness lock');return {rows:[{id:7,cohort_id:2,opening_revision:revision,title:'TEST',schedule_starts_at:start,schedule_time_zone:'Asia/Jerusalem'}]}}
   if(sql==='SELECT slug FROM courses WHERE id=$1')return {rows:[{slug:'masa-banishima'}]}
   if(sql.includes('AS "courseSlug"'))return {rows:[{courseSlug:'masa-banishima',cohortStartsAt:start,courseStartsAt:start,approvedStartsAt:start,approvedAt:new Date('2026-12-30T00:00:00Z'),approvedByActiveAdmin:true,invalidatedAt:null,checkedAt:new Date()}]}
-  if(sql.includes('SELECT p.id,u.email')){assert.match(sql,/cc.opening_revision=\$4/);return {rows:[{id:42,email:'invited@example.com'}]}}
+  if(sql.includes('SELECT p.id,u.email,u.name AS full_name')){assert.match(sql,/cc.opening_revision=\$4/);return {rows:[{id:42,email:'invited@example.com'}]}}
   return {rows:[]}
  }
  const pool={connect:async()=>({query,release(){}})}
  assert.equal((await captureJourneyEmails(pool,8,'confirmation')).captured,1)
  revision=2;locked=false
  assert.equal((await captureJourneyEmails(pool,8,'confirmation')).captured,0)
- const records=await journeyCaptures();assert.equal(records.length,1);assert.match(records[0].text,/1 March 2027/)
+ const records=await journeyCaptures();assert.equal(records.length,1);assert.match(records[0].text,/1 במרץ 2027/)
  await writeFile(join(dir,'masa-journey','b'.repeat(64)+'.json'),'{incomplete')
  assert.equal((await journeyCaptures()).length,1)
  await mkdir(join(dir,'masa-journey'),{recursive:true})

@@ -1,3 +1,4 @@
+import {renderMasaPaymentEmail} from './payment-copy.ts'
 import {activeSuppressionSql} from '../emails/suppression.ts'
 import {noSimulationEnrollmentSql} from '../emails/simulation-exclusion.ts'
 import {randomUUID,createHash} from 'node:crypto'
@@ -17,7 +18,6 @@ export function journeyCaptureDirectory() {
  return capture?join(capture.directory,'masa-journey'):null
 }
 export const syntheticEmail=(email:string)=>/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@example\.com$/.test(email)
-function escape(value:string){return value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}
 /** Test-only durable capture, never a provider. Exclusive file name makes retries idempotent.
  * Readiness holds the same transaction lock used by revoke/date edits. Pre-registration
  * predates approval by design: the enrollment-only #126 cutoff does not apply here. */
@@ -27,9 +27,9 @@ export async function captureJourneyEmails(pool:Pool,courseId:number,kind:'openi
   await db.query('SELECT pg_advisory_xact_lock(2026123015,$1)',[courseId])
   const {rows:[o]}=await db.query(`SELECT o.*,c.title,c.schedule_starts_at,c.schedule_time_zone FROM registration_offerings o JOIN courses c ON c.id=o.course_id WHERE c.id=$1 AND c.slug='masa-banishima'`,[courseId])
   if(!o || !await conversionCohortReady(db,courseId,o.cohort_id))return {captured:0,blocked:'readiness'}
-  const recipients=kind==='opening'?(await db.query(`SELECT e.id,e.email_normalized email FROM waitlist_invitations i JOIN course_waitlist_entries e ON e.id=i.entry_id
+  const recipients=kind==='opening'?(await db.query(`SELECT e.id,e.full_name,e.email_normalized email FROM waitlist_invitations i JOIN course_waitlist_entries e ON e.id=i.entry_id
    WHERE i.offering_id=$1 AND i.opening_revision=$2 AND i.status='active' AND i.expires_at>clock_timestamp() AND e.converted_at IS NULL AND e.unsubscribed_at IS NULL`,[o.id,o.opening_revision])).rows:
-   (await db.query(`SELECT p.id,u.email FROM payments p JOIN users u ON u.id=p.user_id AND u.role='learner' AND NOT u.disabled
+   (await db.query(`SELECT p.id,u.email,u.name AS full_name FROM payments p JOIN users u ON u.id=p.user_id AND u.role='learner' AND NOT u.disabled
     JOIN enrollments e ON e.user_id=u.id AND e.course_id=p.course_id AND e.revoked_at IS NULL
     WHERE ($1::integer IS NULL OR p.id=$1) AND p.course_id=$2 AND p.provider='grow_make' AND p.paid_at IS NOT NULL AND p.approval_outcome='approved'
     AND EXISTS(SELECT 1 FROM conversion_checkouts cc WHERE cc.id=p.conversion_checkout_id AND cc.offering_id=$3 AND cc.opening_revision=$4 AND cc.status='settled')
@@ -41,10 +41,7 @@ export async function captureJourneyEmails(pool:Pool,courseId:number,kind:'openi
    if(!syntheticEmail(recipient.email))continue
    if(kind==='opening'&&!await currentEligibility(db,recipient.id))continue
    const link=new URL(kind==='opening'?'/courses/masa-banishima/consent':'/learn/'+courseId,process.env.SERVER_URL).href
-   const date=new Intl.DateTimeFormat('en-GB',{timeZone:o.schedule_time_zone||'Asia/Jerusalem',dateStyle:'full',timeStyle:'short'}).format(o.schedule_starts_at)
-   const subject='TEST — '+(kind==='opening'?'Course date and payment invitation':'Payment confirmation')
-   const text=['TEST — unapproved copy',o.title,date,o.schedule_time_zone||'Asia/Jerusalem',link].join('\n')
-   const html='<p>'+escape(text).replaceAll('\n','<br>')+'</p><p><a href="'+escape(link)+'">TEST — Continue</a></p>'
+   const {subject,text,html}=renderMasaPaymentEmail(kind,{courseTitle:o.title,firstName:recipient.full_name?.trim().split(/\s+/)[0],startsAt:o.schedule_starts_at,priorityExpiresAt:o.expires_at,link})
    // Opening identity follows its revision; payment identity never does. Historical
    // payments from other openings are excluded above, rather than relabeled with new dates.
    const identity=kind==='opening'?[kind,o.id,o.opening_revision,recipient.id]:[kind,recipient.id]

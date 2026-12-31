@@ -11,7 +11,7 @@ async function prepare(c){
  C.write('readiness.json',await c.call('/admin/api/masa-email-gate/'+s.cohortId));
  C.write('capture-result.json',await c.call('/admin/api/masa-journey','POST',{action:'capture'}));
  const captures=await c.call('/admin/api/masa-journey'),p=C.read('participant.json');C.write('captures.json',captures);
- const email=captures.captures.find(e=>e.kind==='opening'&&e.to===p.email);assert(email,'date-email-missing');assert(email.text.includes('February 2027'));assert(email.text.includes('21:00'));C.write('date-email.txt',email.text);C.write('date-email.html',email.html);
+ const email=captures.captures.find(e=>e.kind==='opening'&&e.to===p.email);assert(email,'date-email-missing');assert(email.text.includes('בפברואר 2027'));assert(email.text.includes('21:00'));C.write('date-email.txt',email.text);C.write('date-email.html',email.html);
  const course=await C.course(c);assert.equal(course.state,'published');assert.equal(course.commerce.priceMinor,36000);assert.equal(course.landing.consentRevision,s.policyKey);C.write('prepared.json',{at:new Date().toISOString(),course,settings:await C.settings(c),workspace:await c.call('/admin/api/waitlist-conversion/courses/8'),paymentLinkCreated:false});
  console.log('Prepared: published course8, February live cohort, readiness approved and date email exported. No signup ticket, consent or payment link.');
 }

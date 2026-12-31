@@ -238,6 +238,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/masa-copy\.ts\1/g, `from '${new URL('../waitlist/masa-copy.ts', import.meta.url).href}'`)
+    source = source.replace(/^import approvedShortCopy from .*$/m, 'const approvedShortCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))))
     const emphasisJS = ts.transpileModule(read('../site/emphasis.tsx'), {compilerOptions:{module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText
       .replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
       .replace(/(['"])react\1/g, `'${reactUrl}'`)
