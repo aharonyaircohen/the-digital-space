@@ -1,4 +1,4 @@
-import {bindMasaCancellationPolicy} from '../../../../content/masa-cancellation-copy'
+import {bindMasaCancellationPolicy} from '../../../../content/masa-cancellation-copy.ts'
 import directCopy from '../../../../content/masa-direct-approved-copy.json'
 import approvedShortCopy from '../../../../content/masa-short-approved-copy.json'
 import {ResearchLink, Testimonials, meetingTime} from './_components/Testimonials'

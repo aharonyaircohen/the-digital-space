@@ -238,6 +238,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/masa-copy\.ts\1/g, `from '${new URL('../waitlist/masa-copy.ts', import.meta.url).href}'`)
+    source = source.replaceAll("'../../../../content/masa-cancellation-copy.ts'", JSON.stringify(new URL('../content/masa-cancellation-copy.ts', import.meta.url).href))
     source = source.replace(/^import directCopy from .*$/m, 'const directCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8'))))
     source = source.replace(/^import approvedShortCopy from .*$/m, 'const approvedShortCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))))
     const emphasisJS = ts.transpileModule(read('../site/emphasis.tsx'), {compilerOptions:{module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText
