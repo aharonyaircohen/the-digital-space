@@ -217,8 +217,8 @@ try{
  // with no enrollment, conversion, or acknowledgment of an unaccepted payment.
  for(const [n,mode] of ['cancelled','expired'].entries()){
   const b=batchRequests[n];request=b.request
-  if(mode==='cancelled')await db.query("UPDATE waitlist_invitations SET status='cancelled' WHERE entry_id=$1",[b.entryId])
-  else await db.query("UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' WHERE entry_id=$1",[b.entryId])
+  if(mode==='cancelled')await db.query("WITH authorized AS MATERIALIZED (SELECT set_config('conversion.command','authorized',true)) UPDATE waitlist_invitations SET status='cancelled' FROM authorized WHERE entry_id=$1",[b.entryId])
+  else await db.query("WITH authorized AS MATERIALIZED (SELECT set_config('conversion.command','authorized',true)) UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' FROM authorized WHERE entry_id=$1",[b.entryId])
   const tx='synthetic-review-'+mode
   assert.equal((await callback(pool,tx)).result,'review')
   assert.equal((await callback(pool,tx)).status,200)
@@ -230,8 +230,8 @@ try{
 for(let n=2;n<6;n++){
   const b=batchRequests[n];request=b.request
   const mode=n%2?'expired':'cancelled',patch=n<4?{sum:'359'}:{statusCode:'1'}
-  if(mode==='cancelled')await db.query("UPDATE waitlist_invitations SET status='cancelled' WHERE entry_id=$1",[b.entryId])
-  else await db.query("UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' WHERE entry_id=$1",[b.entryId])
+  if(mode==='cancelled')await db.query("WITH authorized AS MATERIALIZED (SELECT set_config('conversion.command','authorized',true)) UPDATE waitlist_invitations SET status='cancelled' FROM authorized WHERE entry_id=$1",[b.entryId])
+  else await db.query("WITH authorized AS MATERIALIZED (SELECT set_config('conversion.command','authorized',true)) UPDATE waitlist_invitations SET expires_at=now()-interval '1 second' FROM authorized WHERE entry_id=$1",[b.entryId])
   const tx='synthetic-mismatch-'+n
   const first=await callback(pool,tx,patch)
   assert.equal(first.result,'review');assert.equal(first.approval,false)
@@ -275,7 +275,7 @@ for(let n=2;n<6;n++){
 
  // Direct paid opening uses the existing Admin public plan, without journey-open.
  await db.query("UPDATE courses SET state='published',schedule_starts_at=$1,schedule_ends_at=$2,schedule_dates_announced=true WHERE id=8",[input.startsAt,input.endsAt])
- await db.query("UPDATE course_cohorts SET starts_at=$1 WHERE id=$2",[input.startsAt,cohort.id])
+ await db.query("WITH authorized AS MATERIALIZED (SELECT set_config('waitlist.command','authorized',true)) UPDATE course_cohorts SET starts_at=$1 FROM authorized WHERE id=$2",[input.startsAt,cohort.id])
  // The prior restore archives the offering; a fresh opening starts from closed.
  const rev=Number((await db.query('SELECT revision FROM registration_offerings WHERE course_id=8')).rows[0].revision)
  const closed=await execute(pool,8,admin.id,{action:'cancel',expectedRevision:rev,commandId:randomUUID()})
@@ -297,6 +297,101 @@ for(let n=2;n<6;n++){
  assert.equal(Number((await db.query('SELECT price_minor FROM checkout_intents WHERE learner_id=$1',[fresh.id])).rows[0].price_minor),36000)
  assert.equal((await db.query('SELECT count(*)::int n FROM course_waitlist_entries WHERE email_normalized=$1',[publicEmail])).rows[0].n,0)
  assert.deepEqual(await counts(),countsBefore)
+ // New immutable consent revision stores a separate label without changing existing policy rows.
+ const splitRevision=revision+'-split'
+ await db.query("INSERT INTO offering_policies(key,kind,snapshot,approved_by,approval_reference,published_at) VALUES($1,'consent',$2,'synthetic','local split-label test',now())",[splitRevision,JSON.stringify({...simulationConsent,checkboxLabel:'Synthetic approved checkbox'})])
+ await db.query('UPDATE courses SET landing_consent_revision=$1 WHERE id=8',[splitRevision])
+ consent.revision=splitRevision
+ // Partial coupons: real paid orchestration against this owned DB, with mocked Make only.
+ const newAccount=async(tag:string)=>{
+  const email=tag+'@example.invalid'
+  const account=await identities.signIn({sub:tag,email,email_verified:true},null,'/courses/masa-banishima/consent')
+  assert.ok('id'in account);if(!('id'in account))throw Error('account')
+  return {id:account.id,email,user:{id:account.id,role:'learner',disabled:false,_strategy:'google-learner-session'}}
+ }
+ const accessCount=async(id:number)=>(await db.query('SELECT count(*)::int n FROM enrollments WHERE user_id=$1 AND course_id=8 AND revoked_at IS NULL',[id])).rows[0].n
+ const sendPartial:typeof fetch=async(_url,options)=>{bCalls++;request=JSON.parse(String(options?.body));return Response.json({status:1,err:'',...request,...binding,paymentUrl:'https://sandbox.grow.link/synthetic'})}
+ const partialConsent=async(account:Awaited<ReturnType<typeof newAccount>>,code:string)=>conversionConsent(pool,account.user,{...consent,fields:{...consent.fields,email:account.email,scholarshipCode:code},requestId:randomUUID()},{config,send:sendPartial})
+ const contender1=await newAccount('coupon-contender-1'),contender2=await newAccount('coupon-contender-2')
+ const {rows:[partial]}=await db.query("INSERT INTO coupons(code,course_id,max_uses,uses,active,final_price_minor) VALUES('TEST-ONE-ILS',8,1,0,true,100) RETURNING id")
+ const claims=await Promise.allSettled([partialConsent(contender1,'TEST-ONE-ILS'),partialConsent(contender2,'TEST-ONE-ILS')])
+ assert.equal(claims.filter(c=>c.status==='fulfilled').length,1,'one last-use checkout reservation under concurrency: '+claims.map(c=>c.status==='rejected'?String(c.reason):'fulfilled').join(','))
+ const winner=claims[0].status==='fulfilled'?contender1:contender2
+ const loser=winner.id===contender1.id?contender2:contender1
+ const {rows:[discountIntent]}=await db.query('SELECT * FROM checkout_intents WHERE coupon_id=$1',[partial.id])
+ assert.equal((await db.query('SELECT wording FROM course_consents WHERE id=$1',[discountIntent.consent_id])).rows[0].wording,simulationConsent.wording+'\n\nSynthetic approved checkbox')
+ assert.equal(Number(discountIntent.price_minor),36000);assert.equal(Number(discountIntent.expected_amount_minor),100)
+ assert.equal(Number(request.expectedAmountMinor),100)
+ await assert.rejects(()=>db.query('UPDATE coupons SET max_uses=0 WHERE id=$1',[partial.id]),/reserved checkouts/)
+ await assert.rejects(()=>db.query('UPDATE coupons SET final_price_minor=200 WHERE id=$1',[partial.id]),/checkouts are reserved/)
+ await db.query('UPDATE coupons SET active=false WHERE id=$1',[partial.id])
+ assert.equal(Number((await db.query('SELECT uses FROM coupons WHERE id=$1',[partial.id])).rows[0].uses),0,'reservation is not consumption')
+ assert.match((claims.find(c=>c.status==='fulfilled') as PromiseFulfilledResult<{url:string}>).value.url,/consent\?intent=/)
+ const discountRequest={...request}
+ const notify=(patch:Record<string,unknown>={},approved=true,secret=discountRequest.notifyUrl.split('/').pop()!)=>processGrowMakeCallback(pool,{secret,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,sum:'1',customFields:{cField1:discountRequest.registrationId},transactionId:'synthetic-partial-coupon',...binding,...patch}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async(_url,options)=>{
+  assert.equal((options?.headers as Record<string,string>)['x-grow-make-secret'],config.headerSecret)
+  assert.equal(await accessCount(winner.id),0,'no access before server approval')
+  return Response.json({status:approved?'1':'0',err:approved?'':'synthetic failure'})
+ }})
+ assert.equal((await notify({},true,'f'.repeat(64))).status,404)
+ assert.equal((await notify({},false)).status,503)
+ assert.equal(await accessCount(winner.id),0)
+ assert.equal(Number((await db.query('SELECT uses FROM coupons WHERE id=$1',[partial.id])).rows[0].uses),0)
+ const notifications=await Promise.all([notify(),notify()])
+ assert.deepEqual(notifications.map(r=>r.status),[200,200])
+ assert.equal(await accessCount(winner.id),1)
+ assert.equal((await notify()).result,'duplicate')
+ assert.equal(Number((await db.query('SELECT uses FROM coupons WHERE id=$1',[partial.id])).rows[0].uses),1)
+ assert.equal((await db.query('SELECT count(*)::int n FROM coupon_redemptions WHERE coupon_id=$1',[partial.id])).rows[0].n,1)
+ const {rows:[discountPayment]}=await db.query("SELECT p.*,n.id enrollment_id FROM payments p JOIN enrollments n ON n.conversion_checkout_id=p.conversion_checkout_id WHERE p.transaction_id='synthetic-partial-coupon'")
+ assert.equal(Number(discountPayment.sum),1);assert.equal(discountPayment.coupon_code,'TEST-ONE-ILS');assert.equal(discountPayment.discounted_payment,true);assert.equal(discountPayment.approval_outcome,'approved');assert.ok(discountPayment.enrollment_id)
+ // Optional account restriction is matched to the authenticated account, including mixed case.
+ const restricted=await newAccount('coupon-restricted')
+ await db.query("INSERT INTO coupons(code,course_id,max_uses,active,final_price_minor,allowed_email) VALUES('TEST-RESTRICTED',8,1,true,100,$1)",[restricted.email.toUpperCase()])
+ await assert.rejects(()=>partialConsent(loser,'TEST-RESTRICTED'),/coupon_unavailable/)
+ assert.match((await partialConsent(restricted,'TEST-RESTRICTED')).url,/consent\?intent=/)
+ for(const [code,extra] of [['TEST-INACTIVE','false,NULL'],['TEST-EXPIRED',"true,now()-interval '1 second'"]]){
+  await db.query(`INSERT INTO coupons(code,course_id,max_uses,active,expires_at,final_price_minor) VALUES($1,8,1,${extra},100)`,[code])
+  await assert.rejects(()=>partialConsent(loser,code),/coupon_unavailable/)
+ }
+ const full=await newAccount('coupon-full-scholarship')
+ await db.query("INSERT INTO coupons(code,course_id,max_uses,active) VALUES('TEST-FULL-SCHOLARSHIP',8,1,true)")
+ const bBefore=bCalls
+ assert.match((await partialConsent(full,'TEST-FULL-SCHOLARSHIP')).url,/welcome$/)
+ assert.equal(bCalls,bBefore,'100% scholarship still skips Grow')
+ assert.equal(await accessCount(full.id),1)
+ assert.equal(Number((await db.query("SELECT uses FROM coupons WHERE code='TEST-FULL-SCHOLARSHIP'")).rows[0].uses),1)
+ // Wrong amount/process/reference/currency all fail closed against actual DB settlement.
+ for(const [tag,patch] of [['amount',{sum:'0.99'}],['process',{paymentLinkProcessId:'other-course-link'}],['reference',{customFields:{cField1:'f'.repeat(32)}}],['currency',{currency:'USD'}]] as const){
+  const account=await newAccount('coupon-reject-'+tag),code='TEST-REJECT-'+tag.toUpperCase()
+  await db.query('INSERT INTO coupons(code,course_id,max_uses,active,final_price_minor) VALUES($1,8,1,true,100)',[code])
+  await partialConsent(account,code)
+  const r={...request}
+  const rejected=await processGrowMakeCallback(pool,{secret:r.notifyUrl.split('/').pop()!,body:Buffer.from(JSON.stringify({...fixture.body,data:{...fixture.body.data,sum:'1',customFields:{cField1:r.registrationId},transactionId:'synthetic-reject-'+tag,...binding,...(patch as Record<string,unknown>)}})),contentType:'application/json',oversized:false},{transport:{aUrl:config.aUrl,headerSecret:config.headerSecret},send:async()=>{throw Error('rejected evidence must never approve')}})
+  assert.equal(rejected.status,tag==='currency'?400:200);assert.equal(rejected.approval,tag==='currency'?undefined:false)
+  assert.equal(await accessCount(account.id),0)
+  assert.equal(Number((await db.query('SELECT uses FROM coupons WHERE code=$1',[code])).rows[0].uses),0)
+ }
+ // Reversible additive migration: use a new schema containing only owned synthetic legacy rows.
+ const migration=await import('../migrations/20261231_150000_partial_paid_coupons.ts')
+ const {PgDialect}=await import('drizzle-orm/pg-core'),dialect=new PgDialect(),migrationDb=await db.connect()
+ try{
+  await migrationDb.query('BEGIN')
+  await migrationDb.query('CREATE SCHEMA synthetic_t146_migration; SET LOCAL search_path=synthetic_t146_migration; CREATE TABLE coupons(id serial PRIMARY KEY,course_id integer,max_uses integer DEFAULT 1,uses integer DEFAULT 0); CREATE TABLE checkout_intents(id uuid PRIMARY KEY,price_minor bigint,status text); CREATE TABLE payments(id serial PRIMARY KEY); INSERT INTO coupons DEFAULT VALUES; INSERT INTO payments DEFAULT VALUES;')
+  const args={db:{execute:async(value:Parameters<typeof dialect.sqlToQuery>[0])=>migrationDb.query(dialect.sqlToQuery(value).sql)}} as never
+  await migration.up(args);await migration.up(args)
+  await migrationDb.query('INSERT INTO checkout_intents(id,price_minor,expected_amount_minor) VALUES($1,36000,100)',[randomUUID()])
+  await migrationDb.query('SAVEPOINT invalid_amount')
+  await assert.rejects(()=>migrationDb.query('INSERT INTO coupons(final_price_minor) VALUES(99)'),/coupons_final_price_valid/)
+  await migrationDb.query('ROLLBACK TO SAVEPOINT invalid_amount')
+  await migration.down(args)
+  assert.equal((await migrationDb.query('SELECT count(*)::int n FROM coupons')).rows[0].n,1)
+  assert.equal((await migrationDb.query('SELECT count(*)::int n FROM payments')).rows[0].n,1)
+  assert.equal((await migrationDb.query("SELECT count(*)::int n FROM information_schema.columns WHERE table_schema='synthetic_t146_migration' AND column_name='expected_amount_minor'")).rows[0].n,0)
+  await migration.up(args)
+  console.log('PASS additive migration up/up/down/up and minimum constraint preserve synthetic legacy rows')
+ }finally{await migrationDb.query('ROLLBACK');migrationDb.release()}
+ console.log('PASS partial coupon: concurrent last reservation; 100-agorot intent/request; approval failure grants no access/use; token binding; concurrent/replayed approved notifications enroll and consume once; actual amount/coupon/Admin flag; normalized account restriction; inactive/expiry; full scholarship unchanged')
  console.log('PASS direct public Admin save(priority=false)/confirm: no window/invitations/dispatches; NEW verified Google identity with REGISTRATION_OPEN=true reaches Grow/Make at 360 ILS without waitlist')
  console.log('PASS second open/restore reuses the retained cohort without deleting prior evidence')
  console.log('PASS Staging restoration: original draft/dates/cohort date/waitlist mode; Admin-only/idempotent; readiness revoked; retained journal/payment/enrollment residue')

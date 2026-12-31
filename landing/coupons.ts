@@ -8,11 +8,11 @@ const adminOnly: Access = admin
 
 export const Coupons: CollectionConfig = {
   slug: 'coupons',
-  labels: {singular: 'Scholarship coupon', plural: 'Scholarship coupons'},
+  labels: {singular: 'Coupon', plural: 'Coupons'},
   admin: {
     useAsTitle: 'code',
     defaultColumns: ['code', 'course', 'uses', 'maxUses', 'active', 'expiresAt'],
-    description: 'Full scholarship coupons. Entering the code in the portal grants enrollment without Grow payment.',
+    description: 'Leave Final price empty for a full scholarship. A final price reserves a discounted paid checkout; minimum 100 agorot.',
   },
   access: {read: adminOnly, create: adminOnly, update: adminOnly, delete: adminOnly},
   hooks: {
@@ -26,6 +26,8 @@ export const Coupons: CollectionConfig = {
           }
           data.code = code
         }
+        if(data.maxUses!==undefined && (!Number.isSafeInteger(data.maxUses)||data.maxUses<1))throw new APIError('Maximum uses must be a positive whole number.',400,null,true)
+        if(data.allowedEmail!==undefined)data.allowedEmail=typeof data.allowedEmail==='string'?data.allowedEmail.trim().toLowerCase():data.allowedEmail
         return data
       },
     ],
@@ -34,6 +36,8 @@ export const Coupons: CollectionConfig = {
     {name: 'code', type: 'text', label: 'Code', required: true, maxLength: 40,
       admin: {description: 'Normalized to uppercase. Unique within each course.'}},
     {name: 'course', type: 'relationship', relationTo: 'courses', label: 'Course', required: true, index: true},
+    {name:'finalPriceMinor',type:'number',label:'Final price (agorot)',min:100,admin:{description:'Optional fixed final ILS price. 100 = 1 ILS. Must be less than the course list price.'},validate:(value:unknown)=>value==null||Number.isSafeInteger(value)||'Use whole agorot.'},
+    {name:'allowedEmail',type:'email',label:'Allowed account email',admin:{description:'Optional. Matched against the signed-in account, case-insensitive.'}},
     {name: 'maxUses', type: 'number', label: 'Maximum uses', required: true, min: 1, defaultValue: 1},
     {name: 'uses', type: 'number', label: 'Uses', min: 0, defaultValue: 0,
       access: {create: () => false, update: () => false},

@@ -1,3 +1,4 @@
+import {fullConsentWording} from './consent-label.ts'
 import {readOffering, approvedPolicy, offeringOptions, type ConsentSnapshot} from '../offering/store.ts'
 import {resolveCourseOffering, paymentScheduleClosed} from '../offering/domain.ts'
 import {freshScreeningPass} from '../offering/screening.ts'
@@ -24,6 +25,8 @@ type CouponRow = {
   uses: number
   active: boolean
   expires_at: Date | null
+  final_price_minor: number | null
+  allowed_email: string | null
 }
 
 function fail(code: keyof typeof COUPON_ERRORS): RedeemResult {
@@ -42,7 +45,7 @@ async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: nu
          marketing_opt_in, marketing_wording_version, marketing_wording)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
-        slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot?.wording ?? safetyWording,
+        slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot ? fullConsentWording(snapshot) : safetyWording,
         fields.marketingOptIn, snapshot?.marketingWordingVersion ?? marketingOptInVersion, snapshot?.marketingWording ?? marketingOptInWording],
     )
     return
@@ -53,7 +56,7 @@ async function insertConsent(db: PoolClient, fields: ConsentFields, courseId: nu
        marketing_opt_in, marketing_wording_version, marketing_wording, screening_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [fields.firstName, fields.lastName, fields.email, fields.phone, courseId,
-      slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot?.wording ?? safetyWording,
+      slug, snapshot?.wordingVersion ?? safetyWordingVersion, snapshot ? fullConsentWording(snapshot) : safetyWording,
       fields.marketingOptIn, snapshot?.marketingWordingVersion ?? marketingOptInVersion, snapshot?.marketingWording ?? marketingOptInWording, screeningId],
   )
 }
@@ -115,12 +118,12 @@ export async function redeemFullDiscountCoupon(
       }
 
       const found = await db.query<CouponRow>(
-        `SELECT id, course_id, code, max_uses, uses, active, expires_at
+        `SELECT id, course_id, code, max_uses, uses, active, expires_at, final_price_minor, allowed_email
          FROM coupons WHERE course_id=$1 AND code=$2 FOR UPDATE`,
         [courseId, code],
       )
       const coupon = found.rows[0]
-      if (!coupon) {
+      if (!coupon || coupon.final_price_minor!=null || coupon.allowed_email && coupon.allowed_email.trim().toLowerCase()!==fields.email.trim().toLowerCase()) {
         await recordCouponGuess(db, ip, fields.email, at)
         return fail('invalid')
       }
@@ -216,7 +219,7 @@ export async function redeemFullDiscountCoupon(
        await db.query("UPDATE payments SET conversion_checkout_id=$2,verification_version='intent-v1' WHERE id=$1",[payment.rows[0].id,c.checkoutId])
        const {rows:[enrollment]}=await db.query('UPDATE enrollments SET conversion_offering_id=$3,conversion_checkout_id=$4 WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL RETURNING id',[c.learnerId,courseId,c.offeringId,c.checkoutId])
        const {settleCheckout}=await import('../conversion/checkout.ts')
-       await settleCheckout(db,c.checkoutId,{paymentId:payment.rows[0].id,enrollmentId:enrollment.id,providerReference:'coupon:'+coupon.id+':'+payment.rows[0].id})
+       await settleCheckout(db,c.checkoutId,{paymentId:payment.rows[0].id,enrollmentId:enrollment.id,providerReference:'coupon:'+coupon.id+':'+payment.rows[0].id},undefined,process.env.MASA_JOURNEY_ENABLED==='true'&&offeringInput.slug==='masa-banishima')
       }
       return {ok: true as const, welcomeUrl: targetWelcome}
     }

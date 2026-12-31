@@ -1,3 +1,4 @@
+import {isPaidCoupon} from '../landing/paid-coupon.ts'
 import {masaJourneyEnabled} from '../journey/policy.ts'
 import {createGrowMakeIntent,type MakeCallOptions} from '../offering/grow-make.ts'
 import {digest} from '../offering/store.ts'
@@ -18,7 +19,7 @@ export async function publicConversionAccess(db:Connection,courseId:number,user:
  return learner
 }
 export async function conversionConsent(pool:Pool,user:unknown,input:{slug:string;fields:ConsentFields;revision:string;screeningPass?:string;requestId:string;headers:Headers},options:MakeCallOptions={}) {
- if(masaJourneyEnabled() && input.slug==='masa-banishima' && !input.fields.scholarshipCode){
+ if(masaJourneyEnabled() && input.slug==='masa-banishima' && (!input.fields.scholarshipCode || await isPaidCoupon(pool,input.slug,input.fields.scholarshipCode))){
   const learner=await transaction(pool,db=>verifiedLearner(db,user))
   if(learner.email!==input.fields.email)return fail('identity_mismatch',403)
   const result=await createGrowMakeIntent(pool,{...input,ip:'conversion-learner:'+learner.id,learnerId:learner.id,idempotencyKey:digest(input.slug+':'+learner.id+':'+input.requestId),conversion:{user,requestId:input.requestId}},options)
@@ -38,7 +39,7 @@ export async function conversionConsent(pool:Pool,user:unknown,input:{slug:strin
   }
   const learner=await publicConversionAccess(db,course.id,user)
   if(input.fields.email!==learner.email)fail('identity_mismatch',403)
-  const checkout=await claimCheckoutOnConnection(db,course.id,user,{requestId:input.requestId,payload:{fields:input.fields,revision:input.revision}})
+  const checkout=await claimCheckoutOnConnection(db,course.id,user,{requestId:input.requestId,payload:{fields:input.fields,revision:input.revision}},undefined,masaJourneyEnabled()&&input.slug==='masa-banishima')
   if(input.fields.scholarshipCode){
    const result=await redeemFullDiscountCoupon({...input.fields,scholarshipCode:input.fields.scholarshipCode},input.headers,pool,undefined,undefined,{slug:input.slug,revision:input.revision,screeningPass:input.screeningPass,connection:db,conversion:{checkoutId:checkout.id,learnerId:learner.id,offeringId:checkout.offering_id}})
    if(!result.ok||result.already)return fail('coupon_unavailable')

@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto'
 import {writeFile} from 'node:fs/promises'
 import pg from 'pg'
 import {createGrowMakeIntent,processGrowMakeCallback} from '../offering/grow-make.ts'
-import {readGrowMakeSchema} from '../offering/sql-source.mjs'
+import {readGrowMakeSchema,readPartialCouponsSQL} from '../offering/sql-source.mjs'
 import {simulationConsent} from '../simulation/prerequisites.ts'
 import {growMakeHash} from '../offering/provider.ts'
 import type {Pool} from '../database/transaction.ts'
@@ -21,6 +21,7 @@ const hashes=async()=>Promise.all(tables.map(async table=>({table,max:bounds.get
 let bCalls=0,aCalls=0,courseId:number,seq=0
 try{
  await db.query(await readGrowMakeSchema())
+ await db.query(await readPartialCouponsSQL())
  for(const table of tables)bounds.set(table,Number((await db.query(`SELECT coalesce(max(id),0) n FROM ${table}`)).rows[0].n))
  const before=await hashes();await writeFile(process.env.T130_HASH_REPORT!,JSON.stringify({before},null,2))
  courseId=Math.max(17532,bounds.get('courses')!)+100000
@@ -49,12 +50,15 @@ try{
  const body=(created:{intentId:string;reference:string},patch:Record<string,unknown>={})=>({...fixture.body,data:{...fixture.body.data,customFields:{cField1:created.reference},transactionId:'t130-'+run+'-'+created.intentId,...binding,...patch}})
  const sendA:typeof fetch=async (_url,options)=>{
   aCalls++;const request=JSON.parse(String(options?.body));assert.deepEqual(Object.keys(request).sort(),['asmachta','fullName','payerPhone','transactionId','transactionToken'])
-  assert.equal(Number((await db.query("SELECT count(*) n FROM payments WHERE provider='grow_make' AND transaction_id=$1",[request.transactionId])).rows[0].n),1,'A after commit')
   return Response.json({status:'1',err:''})
  }
  const callback=async(created:{intentId:string;reference:string},patch:Record<string,unknown>={},send:typeof fetch=sendA,dbPool=pool,now?:string)=>{
   const request=bRequests.get(created.intentId)!;const secret=String(request.notifyUrl).split('/').pop()!
-  return processGrowMakeCallback(dbPool,{secret,body:Buffer.from(JSON.stringify(body(created,patch))),contentType:'application/json',oversized:false},{transport,send,now})
+  const checkedSend:typeof fetch=async(url,options)=>{
+   assert.equal(Number((await db.query('SELECT count(*) n FROM payments WHERE checkout_intent_id=$1',[created.intentId])).rows[0].n),0,'A before this intent payment commits, including reused transaction IDs across environments')
+   return send(url,options)
+  }
+  return processGrowMakeCallback(dbPool,{secret,body:Buffer.from(JSON.stringify(body(created,patch))),contentType:'application/json',oversized:false},{transport,send:checkedSend,now})
  }
  const access=async(id:number)=>Number((await db.query('SELECT count(*) n FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',[id,courseId])).rows[0].n)
  // Auth / creation switch deny before B, with no draft intent.
@@ -87,17 +91,17 @@ try{
   await callback(c);assert.equal(await access(c.userId),0);assert.equal(aCalls,priorA)
   await callback(c);assert.equal(aCalls,priorA)
  }
- // Lost A response: committed access remains and duplicate retries only A.
+ // Lost A response never commits access; redelivery retries the same approval before settlement.
  const lost=await create(await setup());let lostCalls=0
  const lose:typeof fetch=async(u,o)=>{await sendA(u,o);lostCalls++;throw Error('lost response')}
- assert.equal((await callback(lost,{},lose)).status,503);assert.equal(await access(lost.userId),1)
+ assert.equal((await callback(lost,{},lose)).status,503);assert.equal(await access(lost.userId),0)
  assert.equal((await callback(lost)).status,200);assert.equal(lostCalls,1);assert.equal(await access(lost.userId),1)
  const failed=await create(await setup());assert.equal((await callback(failed,{},async()=>Response.json({status:'0',err:'rejected'}))).status,503);assert.equal((await callback(failed)).status,200)
  const malformed=await create(await setup());assert.equal((await callback(malformed,{},async()=>Response.json({}))).status,503);assert.equal((await callback(malformed)).status,200)
- // Rollback includes enrollment, payment, inbox, intent consumption; never A before commit.
+ // DB rollback preserves no access/use even if external A already succeeded; redelivery can finish.
  const rollback=await create(await setup()),beforeA=aCalls
  const failing={query:db.query.bind(db),connect:async()=>{const c=await db.connect();return {query:(sql:string,args:unknown[])=>{if(sql.startsWith('INSERT INTO payments'))throw Error('injected db failure');return c.query(sql,args)},release:()=>c.release()}}} as unknown as Pool
- await assert.rejects(()=>callback(rollback,{},sendA,failing),/injected db failure/);assert.equal(await access(rollback.userId),0);assert.equal(aCalls,beforeA)
+ await assert.rejects(()=>callback(rollback,{},sendA,failing),/injected db failure/);assert.equal(await access(rollback.userId),0);assert.equal(aCalls,beforeA+1)
  assert.equal((await callback(rollback)).status,200);assert.equal(await access(rollback.userId),1)
  // Form-encoded real fixture shape uses the identical atomic callback path.
  const formCase=await create(await setup()),form=new URLSearchParams()

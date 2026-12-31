@@ -46,11 +46,12 @@ export type GrowMakeCreationRequest = Readonly<{
   fullName: string
   phone: string
   email: string
-  expectedAmountMinor: typeof GROW_MAKE_AMOUNT_MINOR
+  expectedAmountMinor: number
   currency: typeof GROW_MAKE_CURRENCY
   notifyUrl: string
 }>
 export type GrowMakeCreationInput = {
+  expectedAmountMinor?: number
   intentId: string
   reference: string
   environment: 'sandbox' | 'production'
@@ -63,6 +64,8 @@ export type GrowMakeCreationInput = {
 }
 /** Rejects browser-controlled amount, destination or connection; email is required by Grow sandbox. */
 export function growMakeCreationRequest(input: GrowMakeCreationInput): {ok:true; value:GrowMakeCreationRequest} | {ok:false; reason:string} {
+  const expectedAmountMinor=input.expectedAmountMinor??GROW_MAKE_AMOUNT_MINOR
+  if(!Number.isSafeInteger(expectedAmountMinor)||expectedAmountMinor<100||expectedAmountMinor>GROW_MAKE_AMOUNT_MINOR)return {ok:false,reason:'invalid_amount'}
   if (!/^[a-f0-9-]{36}$/i.test(input.intentId) || !hex(input.reference, 32)) return {ok:false, reason:'invalid_intent'}
   const first = input.firstName?.trim() ?? '', last = input.lastName?.trim() ?? ''
   if (first.length < 2 || last.length < 2 || first.length + last.length > 160) return {ok:false, reason:'invalid_name'}
@@ -80,7 +83,7 @@ export function growMakeCreationRequest(input: GrowMakeCreationInput): {ok:true;
   return {ok:true, value:Object.freeze({
     contractVersion:GROW_MAKE_CONTRACT_VERSION, environment:input.environment, intentId:input.intentId,
     registrationId:input.reference, fullName:first + ' ' + last, phone:normalized??'', email,
-    expectedAmountMinor:GROW_MAKE_AMOUNT_MINOR, currency:GROW_MAKE_CURRENCY, notifyUrl:input.notifyUrl,
+    expectedAmountMinor, currency:GROW_MAKE_CURRENCY, notifyUrl:input.notifyUrl,
   })}
 }
 
@@ -180,6 +183,9 @@ export type GrowMakeDecisionIntent = {
   environment: string | null
   provider: string | null
   price_minor: string | number
+  expected_amount_minor?: string | number | null
+  coupon_id?: number | null
+  coupon_code?: string | null
   currency: string
   status: string
   payment_id: number | null
@@ -237,8 +243,10 @@ export function evaluateGrowMakeDecision(input: {
   if (!intent.consent_snapshot || intent.screening_policy && !intent.screening_id) return review('evidence_missing')
   // A bound amount/status/eligibility exception can be acknowledged, never auto-enrolled.
   const approvalEligible = !!callback.approval
-  if (Number(intent.price_minor) !== GROW_MAKE_AMOUNT_MINOR || intent.currency !== GROW_MAKE_CURRENCY) return review('amount_mismatch', approvalEligible)
+  if(!approvalEligible)return review('evidence_missing')
+  const expected=Number(intent.expected_amount_minor??intent.price_minor)
+  if (!Number.isSafeInteger(expected) || expected<100 || expected>GROW_MAKE_AMOUNT_MINOR || intent.currency !== GROW_MAKE_CURRENCY) return review('amount_mismatch', approvalEligible)
   if (!paidFieldsExact(callback)) return review('status_mismatch', approvalEligible)
-  if (callback.amountMinor !== GROW_MAKE_AMOUNT_MINOR) return review('amount_mismatch', approvalEligible)
+  if (callback.amountMinor !== expected) return review('amount_mismatch', approvalEligible)
   return {kind:'accept', digest, reason:null, approvalEligible}
 }

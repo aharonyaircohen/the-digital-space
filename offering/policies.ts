@@ -8,7 +8,7 @@ export const OfferingPolicies:CollectionConfig={
  fields:[
   {name:'key', label: "Key",type:'text',required:true,maxLength:128},
   {name:'kind', label: "Kind",type:'select',required:true,options:[{value:'consent',label:"Consent"},{value:'screening',label:"Screening"}]},
-  {name:'snapshot', label: "Snapshot",type:'json',required:true},
+  {name:'snapshot', label: "Snapshot",type:'json',required:true,admin:{description:'Consent: wording is the full body; optional checkboxLabel supplies a separate required checkbox label. Publish a new approved revision to change either.'}},
   {name:'approvalReference', label: "Approval reference",type:'text',required:true,maxLength:254},
   {name:'approvedBy', label: "Approved by",type:'text',admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
   {name:'publishedAt', label: "Published at",type:'date',admin:{readOnly:true},access:{create:()=>false,update:()=>false}},
@@ -18,6 +18,7 @@ export const OfferingPolicies:CollectionConfig={
   const snapshot=typeof data.snapshot==='string'?JSON.parse(data.snapshot):data.snapshot
   if(!data.approvalReference?.trim()||!snapshot||typeof snapshot!=='object')throw new APIError('Explicit approval evidence required',400)
   if(data.kind==='consent'&&['wording','wordingVersion','marketingWording','marketingWordingVersion'].some(k=>typeof snapshot[k]!=='string'||!snapshot[k].trim()))throw new APIError('Complete approved wording required',400)
+  if(data.kind==='consent' && snapshot.checkboxLabel!==undefined && typeof snapshot.checkboxLabel!=='string')throw new APIError('Checkbox label must be text',400)
   if(data.kind==='screening'){
    const parsed=parseScreeningConfig(JSON.stringify(snapshot))
    if(!parsed.ok||parsed.value.draft||parsed.value.version!==data.key)throw new APIError('Published matching screening revision required',400)

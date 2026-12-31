@@ -2711,6 +2711,26 @@
     ],
     [
       "name",
+      "couponCode"
+    ],
+    [
+      "type",
+      "text"
+    ],
+    [
+      "name",
+      "discountedPayment"
+    ],
+    [
+      "type",
+      "checkbox"
+    ],
+    [
+      "defaultValue",
+      "false"
+    ],
+    [
+      "name",
       "evaluatedPriceMinor"
     ],
     [
@@ -3144,6 +3164,22 @@
     [
       "relationTo",
       "courses"
+    ],
+    [
+      "name",
+      "finalPriceMinor"
+    ],
+    [
+      "type",
+      "number"
+    ],
+    [
+      "name",
+      "allowedEmail"
+    ],
+    [
+      "type",
+      "email"
     ],
     [
       "name",
