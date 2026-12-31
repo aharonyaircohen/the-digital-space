@@ -78,6 +78,8 @@ try {
     (SELECT jsonb_agg(to_jsonb(w) ORDER BY id) FROM course_waitlist_configurations w) configurations,
     (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM course_registration_policies p) policies`)).rows[0]
   const completed = await snapshot()
+  // Completed releases remain read-only after the launch flags are enabled.
+  Object.assign(process.env, {EMAIL_SENDING_ENABLED: 'true', WAITLIST_CONVERSION_ENABLED: 'true'})
   await seedChronicDehydration(payload,{release76:true})
   assert.equal(await releaseChronicDehydration76OnPool(pool),'already-applied')
   assert.deepEqual(await snapshot(),completed)
