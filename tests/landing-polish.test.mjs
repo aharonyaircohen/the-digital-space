@@ -34,9 +34,11 @@ function covers(face, character) {
 }
 
 test('hero has one solid primary save-spot and one ghost details CTA', () => {
-  const details = '<a className="button secondary" href={shortLanding ? "#journey" : "#details"}>לפרטי האתגר <span aria-hidden="true">↙</span></a>'
+  const details = '<a className="button secondary" href="#details">לפרטי האתגר <span aria-hidden="true">↙</span></a>'
+  const shortDetails = details.replace('href="#details"', 'href="#journey"')
   const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
 
+  assert.ok(hero.includes(shortDetails), 'Short hero details CTA targets the process section')
   assert.ok(hero.includes(details), 'Hero details CTA should be the ghost secondary button')
   assert.ok(
     hero.includes(`<span className="save-spot-with-price">${saveSpot}<span className="cta-price">{landingPriceLabel}</span></span>`),
@@ -45,7 +47,7 @@ test('hero has one solid primary save-spot and one ghost details CTA', () => {
   // The two screening branches render one primary CTA each; rendered counts
   // remain covered by the registration and screening flow tests.
   assert.equal((hero.match(/className="button primary\b/g) ?? []).length, 3, 'Open screening/consent and interest each retain their primary action')
-  assert.equal((hero.match(/className="button secondary\b/g) ?? []).length, 2, 'Interest and non-interest branches each retain the details action')
+  assert.equal((hero.match(/className="button secondary\b/g) ?? []).length, 4, 'Interest and non-interest branches retain one details action per flag state')
   assert.ok(hero.includes('לפרטי האתגר'), 'Details CTA label should stay unchanged')
   assert.ok(hero.includes('שמרו לי מקום'), 'Save-spot CTA label should stay unchanged')
 })

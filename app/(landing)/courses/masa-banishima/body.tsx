@@ -45,9 +45,9 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               {interest && <div className="waitlist-actions">
                 {interestCta && <a className="button primary" href={interestCta} aria-describedby="hero-waitlist-note">{masaCopy.cardCta}</a>}
                 <p className="registration-note" id="hero-waitlist-note">{masaCopy.note}</p>
-                <a className="button secondary" href={shortLanding ? "#journey" : "#details"}>{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>
+                {shortLanding ? <a className="button secondary" href="#journey">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a> : <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
               </div>}
-              {!interest && <a className="button secondary" href={shortLanding ? "#journey" : "#details"}>{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>}
+              {!interest && (shortLanding ? <a className="button secondary" href="#journey">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a> : <a className="button secondary" href="#details">{copy.heroDetailsLabel}<span aria-hidden="true">{copy.heroDetailsArrow}</span></a>)}
               {registrationOpen ? (screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="hero-registration-note">{copy.heroScreeningSignupLabel}<span aria-hidden="true">{copy.heroScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="hero-registration-note">{copy.heroConsentSignupLabel}<span aria-hidden="true">{copy.heroConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>) : null}
               {registrationOpen && <p className="registration-note" id="hero-registration-note">{registrationSummary}</p>}
               {showIntroEvening ? <a className="hero-intro-link" href="#intro-evening">{copy.heroIntroLabel}<span aria-hidden="true">{copy.heroIntroArrow}</span></a> : null}
