@@ -109,7 +109,18 @@ const components: NonNullable<ThemeOptions['components']> = {
   MuiLink: { styleOverrides: { root: { display: 'inline-flex', alignItems: 'center', minWidth: 'var(--target-min)', minHeight: 'var(--target-min)' } } },
   MuiButtonBase: { styleOverrides: { root: focusVisibleRing } },
   MuiPaper: { styleOverrides: { root: {...paperSurfaceStyles, borderRadius: 'var(--r-md)', '&:not(.MuiPaper-outlined)': {boxShadow: 'var(--sh-card)'}} } },
-  MuiTooltip: { styleOverrides: { tooltip: {fontSize: 'var(--fs-caption)', borderRadius: 'var(--r-sm)'} } },
+  MuiTooltip: {
+    styleOverrides: {
+      tooltip: {
+        fontSize: 'var(--fs-caption)', borderRadius: 'var(--r-sm)',
+        '[data-dark] &': {
+          backgroundColor: 'var(--night-2)', color: 'var(--on-night)',
+          // Grow sets an inline fade: intermediate opacity fails text contrast.
+          transition: 'none !important',
+        },
+      },
+    },
+  },
   MuiCard: { styleOverrides: { root: paperSurfaceStyles } },
   MuiDrawer: { styleOverrides: { paper: paperSurfaceStyles } },
   MuiMenu: { styleOverrides: { paper: paperSurfaceStyles } },
