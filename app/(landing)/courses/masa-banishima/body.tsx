@@ -1,3 +1,4 @@
+import directCopy from '../../../../content/masa-direct-approved-copy.json'
 import approvedShortCopy from '../../../../content/masa-short-approved-copy.json'
 import {ResearchLink, Testimonials, meetingTime} from './_components/Testimonials'
 import {masaCopy} from '../../../../waitlist/masa-copy.ts'
@@ -23,7 +24,7 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
   const interestCta = interest && typeof offering.cta === 'string' && offering.cta.startsWith('/courses/') && !/[\\\s?#]/.test(offering.cta) ? offering.cta : null
   const screeningEnabled = offering ? offering.screeningRequired : isScreeningEnabled()
   // One published CMS explanation serves the FAQ and both signup decisions.
-  const registrationSummary = interest ? <>{masaCopy.badge}<br />{masaCopy.note}</> : registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}</> : <>{copy.faqClosedAnswer}</>
+  const registrationSummary = interest ? <>{masaCopy.badge}<br />{masaCopy.note}</> : registrationOpen ? <>{courseDatesAnnounced ? <>{copy.faqAnnouncedPricePrefix}{copy.priceLabel}{copy.faqAnnouncedDate}{screeningEnabled ? <>{copy.faqAnnouncedScreening}</> : <>{copy.faqAnnouncedConsent}</>}</> : <>{copy.faqUnannouncedPricePrefix}{copy.priceLabel}{copy.faqUnannouncedDate}{screeningEnabled ? <>{copy.faqUnannouncedScreening}</> : <>{copy.faqUnannouncedConsent}</>}</>}{' '}{directCopy.refundLine}</> : <>{copy.faqClosedAnswer}</>
   return <>
     <link rel="stylesheet" href={landingAsset('design.css')} />
     <LandingExperience />
@@ -199,8 +200,8 @@ export function JourneyBody({copy, overview, priceStages, checkoutActive = true,
               ) : registrationOpen ? (
                 <>
                   <span className="badge"><span className="pin"></span>{copy.detailsOpenBadge}</span>
-                  <p className="registration-note" id="details-registration-note">{registrationSummary}</p>
                   {screeningEnabled ? <span className="save-spot-with-price screening-signup"><a className="button primary save-spot" href={screeningPath} aria-describedby="details-registration-note">{copy.detailsScreeningSignupLabel}<span aria-hidden="true">{copy.detailsScreeningSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span> : <span className="save-spot-with-price"><a className="button primary save-spot" href="/courses/masa-banishima/consent" aria-describedby="details-registration-note">{copy.detailsConsentSignupLabel}<span aria-hidden="true">{copy.detailsConsentSignupArrow}</span></a><span className="cta-price">{copy.priceLabel}</span></span>}
+                  <p className="registration-note" id="details-registration-note">{registrationSummary}</p>
                 </>
               ) : (
                 <>

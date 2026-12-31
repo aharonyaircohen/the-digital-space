@@ -20,7 +20,7 @@ const body = readFileSync(new URL('../app/(landing)/courses/masa-banishima/body.
 export function journeyComponent(source, flags, name) {
   const output = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText
   const evaluated = {exports: {}}
-  const load = path => path.endsWith('masa-short-approved-copy.json') ? {default:JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))} : path.includes('landing/site') ? {...landingSite,
+  const load = path => path.endsWith('masa-direct-approved-copy.json') ? {default:JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8'))} : path.endsWith('masa-short-approved-copy.json') ? {default:JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))} : path.includes('landing/site') ? {...landingSite,
     courseDatesAnnounced: flags.dates, isIntroEveningVisible: () => flags.intro,
     isRegistrationOpen: () => flags.open, isScreeningEnabled: () => flags.screening}
     : path.includes('waitlist/masa-copy') ? {masaCopy} : path.includes('waitlist/copy') ? {waitlistCopy} : path.includes('_components') ? {LandingExperience: () => null, LandingNav: () => null} : path.includes('site/emphasis') ? require('../site/emphasis.tsx') : require(path)
@@ -32,7 +32,7 @@ test('approved journey CMS body retains exact legacy content in all branches aft
   assert.equal(createHash('sha256').update(legacy).digest('hex'), '5c463e531c067e878ea22156625678c2e7510525d08655ac4e4bb3db340ad53a')
   for (const dates of [false,true]) for (const intro of [false,true]) for (const open of [false,true]) for (const screening of [false,true]) {
     const flags={dates,intro,open,screening}
-    const expected=renderToStaticMarkup(createElement(journeyComponent(legacy,flags,'default')))
+    let expected=renderToStaticMarkup(createElement(journeyComponent(legacy,flags,'default')))
       .replace('href="#main"', 'href="#learner-main"')
       .replace('id="main"', 'id="learner-main"')
       .replace('<footer class="footer">', '<div class="footer">')
@@ -44,15 +44,20 @@ test('approved journey CMS body retains exact legacy content in all branches aft
     const summary = !open ? journeySeedCopy.faqClosedAnswer : dates
       ? journeySeedCopy.faqAnnouncedPricePrefix + journeySeedCopy.priceLabel + journeySeedCopy.faqAnnouncedDate + (screening ? journeySeedCopy.faqAnnouncedScreening : journeySeedCopy.faqAnnouncedConsent)
       : journeySeedCopy.faqUnannouncedPricePrefix + journeySeedCopy.priceLabel + journeySeedCopy.faqUnannouncedDate + (screening ? journeySeedCopy.faqUnannouncedScreening : journeySeedCopy.faqUnannouncedConsent)
-    const note = id => `<p class="registration-note" id="${id}">${summary}</p>`
+    const refund = JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8')).refundLine
+    const paidSummary = summary + (open ? ' '+refund : '')
+    const note = id => `<p class="registration-note" id="${id}">${paidSummary}</p>`
     for (const id of ['hero-registration-note', 'details-registration-note']) {
       assert.equal(actual.includes(note(id)), open, JSON.stringify({flags, id}))
       assert.equal(actual.includes(`aria-describedby="${id}"`), open)
     }
     // Remove only the two exact, asserted additions; retain the full legacy comparison.
-    const withoutNotes = actual.replace(note('hero-registration-note'), '')
-      .replace(note('details-registration-note'), `<p>${screening ? journeySeedCopy.detailsScreening : journeySeedCopy.detailsConsent}</p>`)
+    const legacyDetails = `<p>${screening ? journeySeedCopy.detailsScreening : journeySeedCopy.detailsConsent}</p>`
+    const withoutNotes = actual.replace(' '+refund,'').replace(' '+refund,'').replace(' '+refund,'')
+      .replace(`<p class="registration-note" id="hero-registration-note">${summary}</p>`, '')
+      .replace(`<p class="registration-note" id="details-registration-note">${summary}</p>`, '')
       .replaceAll(/ aria-describedby="(?:hero|details)-registration-note"/g, '')
+    if(open) expected=expected.replace(legacyDetails,'')
     assert.equal(withoutNotes,expected,JSON.stringify(flags))
   }
 })

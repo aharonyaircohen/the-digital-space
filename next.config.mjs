@@ -36,6 +36,7 @@ export default withPayload({
   ...security,
   async redirects() {
     return [
+      {source: '/courses/masa-banishima/waitlist', destination: '/courses/masa-banishima', statusCode: 308},
       {source: '/courses/chronic-dehydration-1', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
       {source: '/courses/chronic-dehydration-1/enroll', destination: '/courses/chronic-dehydration/enroll', statusCode: 308},
       {source: '/courses/chronic-dehydration-1/enroll/submit', destination: '/courses/chronic-dehydration/enroll/submit', statusCode: 308},

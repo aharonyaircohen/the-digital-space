@@ -73,12 +73,12 @@ test('landing keeps the experience and nav mounted in both registration states',
 test('every public checkout CTA and price stays inside an open-only branch', () => {
   const saveSpot = '<a className="button primary save-spot" href="/courses/masa-banishima/consent">שמרו לי מקום <span aria-hidden="true">↗</span></a>'
   const unit = `<span className="save-spot-with-price">${saveSpot}<span className="cta-price">{landingPriceLabel}</span></span>`
-  assert.equal(landingPriceLabel, '520 ₪')
+  assert.equal(landingPriceLabel, '360 ₪')
   assert.equal(page.split(unit).length - 1, 2, 'both OPEN CTAs keep the original markup')
   assert.equal(page.split('/courses/masa-banishima/consent').length - 1, 2)
   assert.equal((page.match(/registrationOpen \? \(\s*<>\s*<span className="badge">/g) ?? []).length, 1)
   assert.match(page, /registrationOpen \? \(\s*<>\s*<span className="badge"><span className="pin"><\/span> ההרשמה פתוחה<\/span>/)
-  assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\}\s*<\/>\s*\) : \(/)
+  assert.match(page, /<span className="save-spot-with-price"><a className="button primary save-spot"[\s\S]*?<\/span>\}\s*<p className="registration-note" id="details-registration-note">[\s\S]*?<\/p>\s*<\/>\s*\) : \(/)
 })
 
 test('closed landing copy replaces open badge, line and FAQ sentence', () => {
@@ -238,6 +238,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/masa-copy\.ts\1/g, `from '${new URL('../waitlist/masa-copy.ts', import.meta.url).href}'`)
+    source = source.replace(/^import directCopy from .*$/m, 'const directCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8'))))
     source = source.replace(/^import approvedShortCopy from .*$/m, 'const approvedShortCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))))
     const emphasisJS = ts.transpileModule(read('../site/emphasis.tsx'), {compilerOptions:{module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText
       .replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
@@ -301,7 +302,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
 
   process.env.REGISTRATION_OPEN = ' false '
   const closedLanding = pages.landing()
-  assert.doesNotMatch(closedLanding, /save-spot-with-price|שמרו לי מקום|520|ההרשמה פתוחה/)
+  assert.doesNotMatch(closedLanding, /save-spot-with-price|שמרו לי מקום|360|ההרשמה פתוחה/)
   assert.ok(closedLanding.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closedLanding.includes('המועד החדש יפורסם בקרוב'))
   assert.ok(closedLanding.includes('data-stub="LandingExperience"'))
@@ -310,7 +311,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
   process.env.REGISTRATION_OPEN = 'true'
   const openConsent = await pages.consent()
   assert.ok(openConsent.includes('consent-form'))
-  assert.ok(openConsent.includes('520'))
+  assert.ok(openConsent.includes('360'))
   assert.ok(openConsent.includes('scholarshipCode'))
 
   process.env.REGISTRATION_OPEN = 'false'
@@ -318,7 +319,7 @@ test('rendered landing and consent pages switch copy and controls with the env v
   assert.ok(closedConsent.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
   assert.ok(closedConsent.includes('חזרה לדף הקורס'))
   assert.ok(!closedConsent.includes('data-stub="LearnerThemeControl"'), 'body does not duplicate shell theme control')
-  assert.doesNotMatch(closedConsent, /consent-form|520|scholarshipCode|המשך לתשלום/)
+  assert.doesNotMatch(closedConsent, /consent-form|360|scholarshipCode|המשך לתשלום/)
 })
 
 test('ops docs and env example describe the runtime switch without secrets', () => {

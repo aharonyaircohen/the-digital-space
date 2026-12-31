@@ -43,6 +43,7 @@ async function loadTs(path, replacements) {
   source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/masa-copy\.ts\1/g, `from '${new URL('../waitlist/masa-copy.ts', import.meta.url).href}'`)
+    source = source.replace(/^import directCopy from .*$/m, 'const directCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8'))))
     source = source.replace(/^import approvedShortCopy from .*$/m, 'const approvedShortCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))))
     for (const [specifier, url] of replacements) source = replaceSpecifier(source, specifier, url)
   const js = ts.transpileModule(source, {
@@ -278,6 +279,7 @@ export const ${name} = () => React.createElement('div', {'data-stub': '${name}'}
     source = source.replace(/from (['"])(?:\.\.\/)+site\/seo\1/g, `from '${new URL('../site/seo.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/copy\1/g, `from '${new URL('../waitlist/copy.ts', import.meta.url).href}'`)
     source = source.replace(/from (['"])(?:\.\.\/)+waitlist\/masa-copy\.ts\1/g, `from '${new URL('../waitlist/masa-copy.ts', import.meta.url).href}'`)
+    source = source.replace(/^import directCopy from .*$/m, 'const directCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-direct-approved-copy.json',import.meta.url),'utf8'))))
     source = source.replace(/^import approvedShortCopy from .*$/m, 'const approvedShortCopy = '+JSON.stringify(JSON.parse(readFileSync(new URL('../content/masa-short-approved-copy.json',import.meta.url),'utf8'))))
     const emphasisJS = ts.transpileModule(read('../site/emphasis.tsx'), {compilerOptions:{module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText
       .replace(/(['"])react\/jsx-runtime\1/g, `'${jsxRuntimeUrl}'`)
@@ -409,7 +411,7 @@ test('landing CTAs follow both flags and keep the old off copy', async () => {
     assert.equal(markup.includes(`href="${screeningPath}"`), false)
     assert.ok(markup.includes('ההרשמה פתוחה'))
     assert.ok(markup.includes('לחיצה על ״שמרו לי מקום״ מובילה לאישור קצר ומשם לתשלום.'))
-    assert.ok(markup.includes('520'))
+    assert.ok(markup.includes('360'))
   })
   await withEnv({...baseEnv, SCREENING_ENABLED: 'true', SCREENING_CONFIG_JSON: JSON.stringify(config)}, async () => {
     const markup = pages.renderToStaticMarkup(pages.landing.JourneyBody({copy:journeySeedCopy}))
@@ -422,7 +424,7 @@ test('landing CTAs follow both flags and keep the old off copy', async () => {
     await withEnv({...baseEnv, REGISTRATION_OPEN: 'false', SCREENING_ENABLED: screeningSwitch}, async () => {
       const markup = pages.renderToStaticMarkup(pages.landing.JourneyBody({copy:journeySeedCopy}))
       assert.equal(markup.includes('save-spot'), false)
-      assert.equal(markup.includes('520'), false)
+      assert.equal(markup.includes('360'), false)
       assert.ok(markup.includes('ההרשמה למחזור הבא תיפתח בקרוב'))
       assert.ok(markup.includes('המועד החדש יפורסם בקרוב'))
     })
