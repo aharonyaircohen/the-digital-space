@@ -21,19 +21,19 @@ async function inspectHeader(page, {signedIn, width}) {
       return {x:r.x, y:r.y, width:r.width, height:r.height, color:s.color, background:s.backgroundColor, radius:s.borderTopLeftRadius}
     }
     const logo = header?.querySelector('#learner-brand img')
-    const nav = header?.querySelector(signedIn ? (width < 900 ? '#learner-mobile-nav-trigger' : '#learner-desktop-courses') : 'a[href^="/login"]')
+    const nav = header?.querySelector(width < 900 ? '#learner-mobile-nav-trigger' : signedIn ? '#learner-desktop-courses' : 'a[href^="/login"]')
     const theme = [...(header?.querySelectorAll('button[aria-label="ערכת צבעים"][aria-haspopup="menu"], [role="radiogroup"]') || [])].find(visible)
     const radios = [...(theme?.querySelectorAll('[role="radio"]') || [])]
     const avatar = header?.querySelector('.MuiAvatar-root')
     const account = header?.querySelector('button[aria-label]:not([aria-label="ערכת צבעים"]):not(#learner-mobile-nav-trigger), a[href^="/login"]')
     const shared = !!theme?.matches('button[aria-haspopup="menu"]')
     return {
-      header: region(header), logo: region(logo), navigation: region(nav), theme: region(theme),
+      header: region(header), logo: region(logo), navigation: region(nav), theme: region(theme), themeRequired: width >= 900,
       logoLoaded: Boolean(logo?.complete && logo.naturalWidth > 0),
-      themeReady: theme?.matches('button[aria-haspopup="menu"]') ? !theme.disabled && theme.getAttribute('aria-expanded') !== null : radios.length === 3 && radios.every(el => !el.disabled) && radios.filter(el => el.getAttribute('aria-checked') === 'true').length === 1,
+      themeReady: width < 900 ? Boolean(nav && !nav.disabled) : theme?.matches('button[aria-haspopup="menu"]') ? !theme.disabled && theme.getAttribute('aria-expanded') !== null : radios.length === 3 && radios.every(el => !el.disabled) && radios.filter(el => el.getAttribute('aria-checked') === 'true').length === 1,
       avatar: signedIn && width >= 900 ? region(avatar) : null,
       avatarRequired: signedIn && width >= 900 && !shared,
-      account: shared ? region(account) : null, accountRequired: shared,
+      account: shared ? region(account) : null, accountRequired: shared && width >= 900,
     }
   }, {signedIn, width})
   const failures = headerFailures(state)
@@ -41,7 +41,7 @@ async function inspectHeader(page, {signedIn, width}) {
 }
 function headerFailures(state) {
   const failures = []
-  for (const role of ['header', 'logo', 'navigation', 'theme']) if (!state?.[role]) failures.push(`header-${role}-missing`)
+  for (const role of ['header', 'logo', 'navigation', ...(state?.themeRequired === false ? [] : ['theme'])]) if (!state?.[role]) failures.push(`header-${role}-missing`)
   if (!state?.logoLoaded) failures.push('header-logo-unloaded')
   if (!state?.themeReady) failures.push('header-theme-unready')
   if (state?.accountRequired && !state.account) failures.push('header-account-missing')
@@ -61,7 +61,7 @@ function headerPixelFailures(bytes, state) {
   const png = decodePngRgba(bytes)
   if (!png.ok) return ['header-png-invalid']
   const failures = []
-  for (const role of ['logo', 'navigation', 'theme', ...(state.avatarRequired ? ['avatar'] : []), ...(state.accountRequired ? ['account'] : [])]) {
+  for (const role of ['logo', 'navigation', ...(state.themeRequired === false ? [] : ['theme']), ...(state.avatarRequired ? ['avatar'] : []), ...(state.accountRequired ? ['account'] : [])]) {
     const r = state[role]
     if (!r) { failures.push(`header-${role}-pixels-missing`); continue }
     const colors = new Set()

@@ -14,6 +14,7 @@ test('shared mobile drawer: right edge, modal focus, dismissal and scroll restor
  try{for(const signedIn of[false,true])for(const mode of['light','dark']){
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   await page.goto(`http://127.0.0.1:${server.address().port}/${signedIn?'?user':''}`)
+  await require('./content-theme.cjs').waitForContentThemeReady(page, 390)
   const menu=page.locator('#learner-mobile-nav-trigger');await menu.click();await page.locator('#learner-mobile-nav').waitFor();await page.locator(`[data-testid="drawer-theme-mode-${mode}"]`).click();await page.keyboard.press('Escape');await page.locator('#learner-mobile-nav').waitFor({state:'detached'})
   const trigger=page.locator('#learner-mobile-nav-trigger'),panel=page.locator('#learner-mobile-nav')
   await page.locator('#behind').click()

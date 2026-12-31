@@ -19,3 +19,13 @@ test('black square privacy regression and blank logo/nav/theme all fail rendered
   assert.deepEqual(headerPixelFailures(png,state), ['header-logo-pixels-blank','header-navigation-pixels-blank','header-theme-pixels-blank','header-avatar-pixels-blank'])
   assert.deepEqual(headerPixelFailures(Buffer.from('invalid'),state), ['header-png-invalid'])
 })
+
+
+test('mobile header validates navigation while theme and account are in the closed drawer', () => {
+  const mobile = {...state, themeRequired: false, theme: null, accountRequired: false, avatarRequired: false, avatar: null}
+  assert.deepEqual(headerFailures(mobile), [])
+  assert.ok(headerFailures({...mobile, navigation: null}).includes('header-navigation-missing'))
+  assert.ok(headerFailures({...mobile, themeReady: false}).includes('header-theme-unready'))
+  const png = encodePngForTest({width:36,height:36,colorType:6,colorAt:(x)=> x % 2 ? [0,0,0,255] : [255,255,255,255]})
+  assert.deepEqual(headerPixelFailures(png, mobile), [])
+})
