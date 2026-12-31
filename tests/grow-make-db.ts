@@ -50,12 +50,15 @@ try{
  const body=(created:{intentId:string;reference:string},patch:Record<string,unknown>={})=>({...fixture.body,data:{...fixture.body.data,customFields:{cField1:created.reference},transactionId:'t130-'+run+'-'+created.intentId,...binding,...patch}})
  const sendA:typeof fetch=async (_url,options)=>{
   aCalls++;const request=JSON.parse(String(options?.body));assert.deepEqual(Object.keys(request).sort(),['asmachta','fullName','payerPhone','transactionId','transactionToken'])
-  assert.equal(Number((await db.query("SELECT count(*) n FROM payments WHERE provider='grow_make' AND transaction_id=$1",[request.transactionId])).rows[0].n),0,'A before access/payment commit')
   return Response.json({status:'1',err:''})
  }
  const callback=async(created:{intentId:string;reference:string},patch:Record<string,unknown>={},send:typeof fetch=sendA,dbPool=pool,now?:string)=>{
   const request=bRequests.get(created.intentId)!;const secret=String(request.notifyUrl).split('/').pop()!
-  return processGrowMakeCallback(dbPool,{secret,body:Buffer.from(JSON.stringify(body(created,patch))),contentType:'application/json',oversized:false},{transport,send,now})
+  const checkedSend:typeof fetch=async(url,options)=>{
+   assert.equal(Number((await db.query('SELECT count(*) n FROM payments WHERE checkout_intent_id=$1',[created.intentId])).rows[0].n),0,'A before this intent payment commits, including reused transaction IDs across environments')
+   return send(url,options)
+  }
+  return processGrowMakeCallback(dbPool,{secret,body:Buffer.from(JSON.stringify(body(created,patch))),contentType:'application/json',oversized:false},{transport,send:checkedSend,now})
  }
  const access=async(id:number)=>Number((await db.query('SELECT count(*) n FROM enrollments WHERE user_id=$1 AND course_id=$2 AND revoked_at IS NULL',[id,courseId])).rows[0].n)
  // Auth / creation switch deny before B, with no draft intent.
