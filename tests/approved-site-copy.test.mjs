@@ -216,13 +216,13 @@ function injectedJourneyCopy() {
   }))
 }
 
-test('journey display projection normalizes every fixed text key without changing validation or CMS values', () => {
+test('journey display projection binds the approved recordings answer and normalizes other CMS text without mutation', () => {
   const stored = injectedJourneyCopy(), before = structuredClone(stored)
   assert.match(JSON.stringify(stored), /[\u2013\u2014]/u)
   assert.equal(validJourneyCopy(stored), true)
   for (const input of [stored, JSON.stringify(stored)]) {
     const result = journeyCopy(input)
-    assert.deepEqual(result, Object.fromEntries(Object.entries(stored).map(([key, text]) => [key, text.replace(/[\u2013\u2014]/gu, '-') ])))
+    assert.deepEqual(result, Object.fromEntries(Object.entries(stored).map(([key, text]) => [key, key === 'faqLiveAnswer' ? journeySeedCopy.faqLiveAnswer : text.replace(/[\u2013\u2014]/gu, '-') ])))
     assert.deepEqual(journeyCopy(result), result)
   }
   assert.deepEqual(stored, before)
