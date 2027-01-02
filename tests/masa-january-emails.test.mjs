@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
-import {masaCycle2Emails} from '../emails/masa-cycle2.ts'
+import {masaCycle2Emails, masaWelcomeRecordingSentence} from '../emails/masa-cycle2.ts'
 import {approvedTemplates, renderConversion} from '../conversion/templates.ts'
 import {renderMasaPaymentEmail} from '../journey/payment-copy.ts'
 import {isOpen, windowEnd} from '../emails/schedule.ts'
@@ -49,7 +49,7 @@ test('affected source and rendered templates contain no Zoom or priority promise
   assert.doesNotMatch(byKey.welcome.body, /ערב מבוא|6\.12/)
 })
 
-test('Business packet includes every complete new email, CTA and intro-evening alternatives', () => {
+test('Business packet includes every complete new email, CTA and no intro-evening alternative', () => {
   const doc = readFileSync(new URL('../docs/copy/masa-2027-01-emails-before-after.md', import.meta.url), 'utf8')
   const plain = doc.replaceAll('**', '')
   for (const copy of [...masaCycle2Emails, ...approvedTemplates]) {
@@ -58,7 +58,40 @@ test('Business packet includes every complete new email, CTA and intro-evening a
     if (copy.ctaLabel) assert.ok(plain.includes(copy.ctaLabel + ': ' + copy.ctaUrl))
   }
   assert.match(doc, /ללא ערב מבוא/)
-  assert.match(doc, /\[תאריך לאישור\]/)
+  assert.doesNotMatch(doc, /\[תאריך לאישור\]/)
   assert.doesNotMatch(doc, /לאישור Business: איך נשלח קישור המיט/)
   assert.doesNotMatch(doc, /[\u2013\u2014]/)
+})
+
+
+test('January recording sources are paused, and the welcome promise is removable in one line', () => {
+  assert.match(byKey.welcome.body, /שמחים שהצטרפת לקורס \{\{courseTitle\}\}\./)
+  assert.equal(masaWelcomeRecordingSentence, ', ובכל בוקר הקלטת המפגש של הערב הקודם')
+  assert.ok(byKey.welcome.body.includes(masaWelcomeRecordingSentence))
+  assert.ok(byKey.welcome.body.replace(masaWelcomeRecordingSentence, '').includes('שם יחכו לך פרטי המפגשים.'))
+  for (let n = 1; n <= 7; n++) assert.equal(byKey[`day-${n}`].status, 'paused')
+  for (const template of masaCycle2Emails.filter(t => !/^day-/.test(t.key))) assert.notEqual(template.status, 'approved')
+})
+
+test('draft seeding persists paused holds without overwriting approved or paused CMS records', async () => {
+  const {seedDraftEmail} = await import('../emails/seed-draft.ts')
+  for (const [email, status] of [[byKey['day-1'], 'paused'], [byKey.welcome, 'draft']]) {
+    const calls = []
+    const db = {query: async (sql, values) => {calls.push({sql, values}); return {rowCount: 0}}}
+    assert.equal(await seedDraftEmail(db, 1, email), 'skipped')
+    assert.equal(calls.length, 2)
+    for (const call of calls) assert.equal(call.values[10], status)
+    assert.match(calls[0].sql, /\$11/)
+    assert.match(calls[1].sql, /status=\$11/)
+    assert.match(calls[1].sql, /AND status='draft'/)
+  }
+})
+
+test('payment-open and conversion types remain denied even with Masa delivery enabled', async () => {
+  const {isAllowedEmailType, isEmailDeliveryAllowed, readEmailPolicy} = await import('../emails/policy.ts')
+  const config = {...readEmailPolicy({EMAIL_ALLOWED_TYPES: 'enrollment-confirmation'}), masaEnabled: true}
+  for (const type of ['payment-open', 'waitlist-conversion', 'conversion']) {
+    assert.equal(isAllowedEmailType(config, type), false)
+    assert.equal(isEmailDeliveryAllowed(config, {type, courseSlug: 'masa-banishima', templateKey: type, cohortId: 1}), false)
+  }
 })

@@ -13,7 +13,9 @@ export const masaSender = defaultSender
 export const masaMeetLine = 'קישור Google Meet יישלח בקבוצת הוואטסאפ לפני כל ערב.'
 // The closing survey opens for every enrolled learner at the closing-email time.
 export const masaSurveyAfterOpensAt = israelWinter('2027-01-24', '12:00')
-export type SeedEmail = {key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date
+// Remove this suffix (set to '') in one line if Aharon decides against recordings.
+export const masaWelcomeRecordingSentence = ', ובכל בוקר הקלטת המפגש של הערב הקודם'
+export type SeedEmail = {status?: 'draft' | 'paused'; key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date
   subject: string; body: string; ctaLabel?: string; ctaUrl?: string}
 
 const sessionDays = ['2027-01-17', '2027-01-18', '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23']
@@ -25,9 +27,9 @@ export const masaCycle2Emails: SeedEmail[] = [
     subject: 'ברוכים הבאים למסע בנשימה',
     body: `היי {{firstName}},
 
-שמחים שהצטרפת ל{{courseTitle}}. המפגשים החיים הם שבעה ערבים רצופים, מיום ראשון 17.1.2027 עד 23.1.2027, בשעה 21:00, אונליין בגוגל מיט.
+שמחים שהצטרפת לקורס {{courseTitle}}. המפגשים החיים הם שבעה ערבים רצופים, מיום ראשון 17.1.2027 עד 23.1.2027, בשעה 21:00, אונליין בגוגל מיט.
 
-הכניסה לקורס היא עם חשבון Google של כתובת המייל שאיתה נרשמת. שם יחכו לך פרטי המפגשים, ובכל בוקר הקלטת המפגש של הערב הקודם.
+הכניסה לקורס היא עם חשבון Google של כתובת המייל שאיתה נרשמת. שם יחכו לך פרטי המפגשים${masaWelcomeRecordingSentence}.
 
 כל העדכונים השוטפים עוברים בקבוצת הוואטסאפ: ${introWhatsAppUrl}
 
@@ -42,6 +44,7 @@ export const masaCycle2Emails: SeedEmail[] = [
 לפני שמתחילים, נשמח שתמלא/י שאלון פתיחה קצר. הוא מופיע מיד בכניסה לקורס ולוקח כמה דקות.`,
     ctaLabel: 'לשאלון הפתיחה', ctaUrl: '{{courseUrl}}/survey'},
   ...recordingDays.map((day, index): SeedEmail => ({
+    status: 'paused', // HOLD: January recordings require Aharon's decision (tasks#149).
     key: `day-${index + 1}`, title: `יום ${index + 1}: הקלטה (${day.slice(8, 10)}.1 08:00)`, trigger: 'scheduled',
     sendAt: israelWinter(day, '08:00'),
     subject: index < 6 ? `הקלטת מפגש ${index + 1} מחכה לכם` : 'הקלטת המפגש האחרון מחכה לכם',

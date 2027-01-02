@@ -37,3 +37,15 @@ test('both HTML payment templates retain escaped clickable targets and exact pla
   }
  }finally{await window.happyDOM.close()}
 })
+
+
+test('confirmation stores the exact public cancellation address unmasked immediately after the policy', () => {
+  const address = ['the','digital','reality','space'].join('.') + '@' + 'gmail.com'
+  const line = 'לביטול כתבו ל-' + address + '.'
+  assert.equal(copy.confirmation.body.split('\n').find(value => value.startsWith('לביטול כתבו ל-')), line)
+  assert.ok(copy.confirmation.body.includes('{{cancellationPolicy}}\n' + line))
+  const rendered = renderMasaPaymentEmail('confirmation', {courseTitle:'Synthetic', startsAt:'2027-01-17T19:00:00Z', link:'https://example.invalid'})
+  assert.ok(rendered.text.includes(line))
+  assert.ok(rendered.html.includes(line))
+  assert.ok(!line.includes('*'))
+})

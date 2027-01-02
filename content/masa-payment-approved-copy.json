@@ -5,7 +5,7 @@
   },
   "confirmation": {
     "subject": "אישור תשלום - {{courseTitle}}",
-    "body": "היי {{firstName}},\n\nשמח לעדכן שהתשלום התקבל וההרשמה לקורס הושלמה.\n\n{{cancellationPolicy}}\n\nתחילת הקורס: {{startsAt}}\nכל ערב בשעה 21:00, אונליין בגוגל מיט\n\nלכניסה לקורס:\n{{courseLink}}\n\nבהצלחה במסע,\nאהרון כהן\nמשחק היצירה"
+    "body": "היי {{firstName}},\n\nשמח לעדכן שהתשלום התקבל וההרשמה לקורס הושלמה.\n\n{{cancellationPolicy}}\nלביטול כתבו ל-the.digital.reality.space@gmail.com.\n\nתחילת הקורס: {{startsAt}}\nכל ערב בשעה 21:00, אונליין בגוגל מיט\n\nלכניסה לקורס:\n{{courseLink}}\n\nבהצלחה במסע,\nאהרון כהן\nמשחק היצירה"
   },
   "greeting": "היי,",
   "return": {

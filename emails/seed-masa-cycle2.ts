@@ -1,5 +1,5 @@
 // Usage: npx payload run emails/seed-masa-cycle2.ts
-// Creates missing cycle-2 course emails as drafts. Updates copy and timing on existing drafts only.
+// Creates missing source emails as drafts or paused holds. Updates existing drafts only.
 // Never changes approved emails, never approves anything, and never enables the survey itself.
 import { getPayload } from 'payload'
 import config from '../payload.config'
