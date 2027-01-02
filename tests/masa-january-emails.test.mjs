@@ -64,22 +64,24 @@ test('Business packet includes every complete new email, CTA and no intro-evenin
   assert.match(doc, /ללא ערב מבוא/)
   assert.doesNotMatch(doc, /\[תאריך לאישור\]/)
   assert.doesNotMatch(doc, /לאישור Business: איך נשלח קישור המיט/)
+  assert.match(doc, /2027-01-02 10:29/)
+  assert.doesNotMatch(doc, /HOLD|ברכה ללא הקלטות|עד החלטת אהרון|להישאר paused/)
   assert.doesNotMatch(doc, /[\u2013\u2014]/)
 })
 
 
-test('January recording sources are paused, and the welcome promise is removable in one line', () => {
+test('January recordings use the same draft source status and retain the isolated welcome promise', () => {
   assert.match(byKey.welcome.body, /שמחים שהצטרפת לקורס \{\{courseTitle\}\}\./)
   assert.equal(masaWelcomeRecordingSentence, ', ובכל בוקר הקלטת המפגש של הערב הקודם')
   assert.ok(byKey.welcome.body.includes(masaWelcomeRecordingSentence))
   assert.ok(byKey.welcome.body.replace(masaWelcomeRecordingSentence, '').includes('שם יחכו לך פרטי המפגשים.'))
-  for (let n = 1; n <= 7; n++) assert.equal(byKey[`day-${n}`].status, 'paused')
+  for (let n = 1; n <= 7; n++) assert.equal(byKey[`day-${n}`].status ?? 'draft', byKey.welcome.status ?? 'draft')
   for (const template of masaCycle2Emails.filter(t => !/^day-/.test(t.key))) assert.notEqual(template.status, 'approved')
 })
 
-test('draft seeding persists paused holds without overwriting approved or paused CMS records', async () => {
+test('draft seeding keeps January recordings draft without overwriting approved or paused CMS records', async () => {
   const {seedDraftEmail} = await import('../emails/seed-draft.ts')
-  for (const [email, status] of [[byKey['day-1'], 'paused'], [byKey.welcome, 'draft']]) {
+  for (const [email, status] of [[byKey['day-1'], 'draft'], [byKey.welcome, 'draft']]) {
     const calls = []
     const db = {query: async (sql, values) => {calls.push({sql, values}); return {rowCount: 0}}}
     assert.equal(await seedDraftEmail(db, 1, email), 'skipped')
