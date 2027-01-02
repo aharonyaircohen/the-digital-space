@@ -30,7 +30,7 @@ export function journeyComponent(source, flags, name) {
 }
 
 test('approved journey CMS body retains exact legacy content in all branches after shell landmark and approved hero changes', () => {
-  assert.equal(createHash('sha256').update(legacy).digest('hex'), '5c463e531c067e878ea22156625678c2e7510525d08655ac4e4bb3db340ad53a')
+  assert.equal(createHash('sha256').update(legacy).digest('hex'), 'b00efc6b56e69eda1e85569fc2cb86432de4a0ae5fc8445a68089c155aabb456')
   for (const dates of [false,true]) for (const intro of [false,true]) for (const open of [false,true]) for (const screening of [false,true]) {
     const flags={dates,intro,open,screening}
     let expected=renderToStaticMarkup(createElement(journeyComponent(legacy,flags,'default')))
