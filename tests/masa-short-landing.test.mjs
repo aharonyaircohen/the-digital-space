@@ -3,6 +3,7 @@ import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
+import {journeyCopy, journeySeedCopy} from '../site/journey.ts'
 import {shortLandingEnabled} from '../app/(landing)/courses/masa-banishima/_components/short-landing-gate.ts'
 const require = createRequire(import.meta.url)
 const root = new URL('../', import.meta.url)
@@ -115,6 +116,16 @@ test('short journey keeps only its own copy and never reads practiceBody', async
     assert.equal(window.document.querySelector('.hero-copy a.button.secondary').getAttribute('href'),'#details')
     assert.equal(window.document.querySelector('#faq details p').textContent,copy.faqExperienceAnswer)
     assert.equal(window.document.querySelector('#details .label').textContent,copy.detailsEyebrow)
+
+    // Existing published CMS data must show the approved sessions answer in both layouts.
+    const staleAnswer = 'המפגשים מתקיימים בשידור חי אונליין.' + ' עדיין לא נקבע אם יהיו הקלטות.'
+    const stored = {...journeySeedCopy, ...copy, faqLiveAnswer: staleAnswer}
+    for (const shortLanding of [false, true]) {
+      window.document.body.innerHTML = render(journeyCopy(stored), shortLanding)
+      assert.equal(window.document.querySelectorAll('#faq details')[1].querySelector('p').textContent, copy.faqLiveAnswer)
+      assert.ok(!window.document.body.textContent.includes(staleAnswer))
+    }
+    assert.equal(stored.faqLiveAnswer, staleAnswer)
 
   } finally {await window.happyDOM.close()}
 })

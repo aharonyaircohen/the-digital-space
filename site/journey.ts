@@ -32,8 +32,10 @@ export function validJourneyCopy(value: unknown): true | string {
 export function journeyCopy(value: unknown): JourneyCopy {
   const valid = validJourneyCopy(value)
   if (valid !== true) throw new Error(valid)
-  return Object.fromEntries(Object.entries(decodeJourneyCopy(value) as JourneyCopy)
+  const copy = Object.fromEntries(Object.entries(decodeJourneyCopy(value) as JourneyCopy)
     .map(([key, text]) => [key, normalizePublicString(text)])) as JourneyCopy
+  // tasks150: faqLiveAnswer has an explicitly approved recording decision; bind live copy without writing CMS.
+  return { ...copy, faqLiveAnswer: approvedCopy.faqLiveAnswer }
 }
 
 // Called only by the staging/owned-loopback guarded single site seed.
