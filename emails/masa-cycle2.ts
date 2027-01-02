@@ -9,8 +9,8 @@ import { israelWinter } from './schedule.ts'
 export const masaCourseSlug = 'masa-banishima'
 // Approved sender for this course's emails (the config default; env can override).
 export const masaSender = defaultSender
-// Reuse the factual Meet wording from the #139 payment confirmation; delivery channel awaits Business.
-export const masaMeetLine = 'אונליין בגוגל מיט'
+// Aharon decision via Chief ask-3nqcia: session links go to WhatsApp before each evening.
+export const masaMeetLine = 'קישור Google Meet יישלח בקבוצת הוואטסאפ לפני כל ערב.'
 // The closing survey opens for every enrolled learner at the closing-email time.
 export const masaSurveyAfterOpensAt = israelWinter('2027-01-24', '12:00')
 export type SeedEmail = {key: string; title: string; trigger: 'enrollment' | 'scheduled'; sendAt?: Date; sendUntil?: Date

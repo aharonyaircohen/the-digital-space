@@ -23,8 +23,8 @@ test('all seven January evenings, reminders and next-day recordings keep Jerusal
     assert.equal(recording.sendUntil, undefined, 'preserve the existing 12-hour default window')
     assert.equal(isOpen(reminder, reminder.sendAt), true)
     assert.equal(isOpen(reminder, reminder.sendUntil), false)
-    assert.match(reminder.body, /אונליין בגוגל מיט/)
-    assert.doesNotMatch(reminder.body, /קישור|וואטסאפ/, 'delivery channel remains unresolved')
+    assert.match(reminder.body, /קישור Google Meet יישלח בקבוצת הוואטסאפ לפני כל ערב\./)
+    assert.doesNotMatch(reminder.body, /https?:|\{\{[^}]*link|\{\{[^}]*zoom/i, 'session links are delivered only in WhatsApp')
   }
   assert.equal(wall(byKey['opening-survey'].sendAt), '2027-01-17 12:00')
   assert.equal(wall(byKey['opening-survey'].sendUntil), '2027-01-23 21:00')
@@ -49,7 +49,7 @@ test('affected source and rendered templates contain no Zoom or priority promise
   assert.doesNotMatch(byKey.welcome.body, /ערב מבוא|6\.12/)
 })
 
-test('Business packet includes every complete new email, CTA and unresolved channel', () => {
+test('Business packet includes every complete new email, CTA and intro-evening alternatives', () => {
   const doc = readFileSync(new URL('../docs/copy/masa-2027-01-emails-before-after.md', import.meta.url), 'utf8')
   const plain = doc.replaceAll('**', '')
   for (const copy of [...masaCycle2Emails, ...approvedTemplates]) {
@@ -57,6 +57,8 @@ test('Business packet includes every complete new email, CTA and unresolved chan
     assert.ok(plain.includes(copy.body), copy.key)
     if (copy.ctaLabel) assert.ok(plain.includes(copy.ctaLabel + ': ' + copy.ctaUrl))
   }
-  assert.match(doc, /\[לאישור Business: איך נשלח קישור המיט\]/)
+  assert.match(doc, /ללא ערב מבוא/)
+  assert.match(doc, /\[תאריך לאישור\]/)
+  assert.doesNotMatch(doc, /לאישור Business: איך נשלח קישור המיט/)
   assert.doesNotMatch(doc, /[\u2013\u2014]/)
 })
