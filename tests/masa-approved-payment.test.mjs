@@ -13,8 +13,8 @@ test('approved payment templates bind verbatim, Hebrew Jerusalem winter/summer d
   assert.match(result.text,/21:00/);assert.match(masaEmailDate(startsAt),/[א-ת]/);assert.doesNotMatch(result.text,/TEST|\{\{/);assert.doesNotMatch(result.html,/<name>/)
   assert.match(result.html,/lang="he" dir="rtl"/)
  }
- assert.match(copy.opening.body,/\{\{priorityExpiresAt\}\}/)
- assert.throws(()=>renderMasaPaymentEmail('opening',{courseTitle:'Synthetic',startsAt:new Date(),link:'https://example.invalid'}),/priority expiry/)
+ assert.doesNotMatch(copy.opening.body,/קדימות|priorityExpiresAt/)
+ assert.doesNotThrow(()=>renderMasaPaymentEmail('opening',{courseTitle:'Synthetic',startsAt:'2027-01-17T19:00:00Z',link:'https://example.invalid'}))
  assert.deepEqual(masaReturnCopy,{...copy.return,paid:{...copy.return.paid,body:bindMasaCancellationPolicy(copy.return.paid.body)}})
 })
 
@@ -36,4 +36,16 @@ test('both HTML payment templates retain escaped clickable targets and exact pla
    window.document.body.innerHTML=''
   }
  }finally{await window.happyDOM.close()}
+})
+
+
+test('confirmation stores the exact public cancellation address unmasked immediately after the policy', () => {
+  const address = ['the','digital','reality','space'].join('.') + '@' + 'gmail.com'
+  const line = 'לביטול כתבו ל-' + address + '.'
+  assert.equal(copy.confirmation.body.split('\n').find(value => value.startsWith('לביטול כתבו ל-')), line)
+  assert.ok(copy.confirmation.body.includes('{{cancellationPolicy}}\n' + line))
+  const rendered = renderMasaPaymentEmail('confirmation', {courseTitle:'Synthetic', startsAt:'2027-01-17T19:00:00Z', link:'https://example.invalid'})
+  assert.ok(rendered.text.includes(line))
+  assert.ok(rendered.html.includes(line))
+  assert.ok(!line.includes('*'))
 })
