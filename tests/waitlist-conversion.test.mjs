@@ -33,8 +33,8 @@ test('no reduced opening clock shortcut; launch owns original expiry',()=>{
  assert.match(source,/opening_already_launched/)
  assert.doesNotMatch(source,/42\s*\*/)
 })
-test('approved source, subjects, bodies, greeting and placeholders remain verbatim',()=>{
- const source=readFileSync(new URL('../conversion/templates/approved-2026-12-22.md',import.meta.url),'utf8')
+test('versioned draft source, subjects, bodies, greeting and placeholders remain verbatim',()=>{
+ const source=readFileSync(new URL('../conversion/templates/draft-2027-01-02.md',import.meta.url),'utf8')
  assert.equal(createHash('sha256').update(source).digest('hex'),sourceDigest)
  const parsed=[...source.matchAll(/## \d\. (.*?)\nSubject:\n`(.*?)`\n\nBody:\n```\n(.*?)\n```/gs)]
  const fallback=source.match(/Fallback when `firstName` is empty: `([^`]+)`/)[1]

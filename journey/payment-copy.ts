@@ -9,10 +9,6 @@ export function masaEmailDate(value:string|Date) {
 export function renderMasaPaymentEmail(kind:'opening'|'confirmation',input:{firstName?:string|null;courseTitle:string;startsAt:string|Date;priorityExpiresAt?:string|Date;link:string}) {
   const template=copy[kind]
   const values:Record<string,string>={firstName:input.firstName?.trim()||'',courseTitle:input.courseTitle,startsAt:masaEmailDate(input.startsAt),paymentLink:input.link,courseLink:input.link}
-  if(kind==='opening') {
-    if(!input.priorityExpiresAt)throw Error('Masa opening requires priority expiry')
-    values.priorityExpiresAt=masaEmailDate(input.priorityExpiresAt)
-  }
   const bind=(text:string)=>text.replace(/\{\{(\w+)\}\}/g,(_match,key:string)=>{
     if(!(key in values))throw Error('Unknown Masa payment template variable')
     return values[key]

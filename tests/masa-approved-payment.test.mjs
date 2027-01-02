@@ -13,8 +13,8 @@ test('approved payment templates bind verbatim, Hebrew Jerusalem winter/summer d
   assert.match(result.text,/21:00/);assert.match(masaEmailDate(startsAt),/[א-ת]/);assert.doesNotMatch(result.text,/TEST|\{\{/);assert.doesNotMatch(result.html,/<name>/)
   assert.match(result.html,/lang="he" dir="rtl"/)
  }
- assert.match(copy.opening.body,/\{\{priorityExpiresAt\}\}/)
- assert.throws(()=>renderMasaPaymentEmail('opening',{courseTitle:'Synthetic',startsAt:new Date(),link:'https://example.invalid'}),/priority expiry/)
+ assert.doesNotMatch(copy.opening.body,/קדימות|priorityExpiresAt/)
+ assert.doesNotThrow(()=>renderMasaPaymentEmail('opening',{courseTitle:'Synthetic',startsAt:'2027-01-17T19:00:00Z',link:'https://example.invalid'}))
  assert.deepEqual(masaReturnCopy,{...copy.return,paid:{...copy.return.paid,body:bindMasaCancellationPolicy(copy.return.paid.body)}})
 })
 
