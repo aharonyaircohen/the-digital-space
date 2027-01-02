@@ -57,6 +57,10 @@ test('Business packet includes every complete new email, CTA and no intro-evenin
     assert.ok(plain.includes(copy.body), copy.key)
     if (copy.ctaLabel) assert.ok(plain.includes(copy.ctaLabel + ': ' + copy.ctaUrl))
   }
+  const confirmation = JSON.parse(readFileSync(new URL('../content/masa-payment-approved-copy.json', import.meta.url), 'utf8')).confirmation
+  assert.ok(plain.includes(confirmation.subject))
+  assert.ok(plain.includes(confirmation.body), 'complete payment confirmation including contact and signature')
+  assert.match(doc.split('### אחרי')[0], /שמחים שהצטרפת ל\{\{courseTitle\}\}\./, 'historical welcome matches cited develop source')
   assert.match(doc, /ללא ערב מבוא/)
   assert.doesNotMatch(doc, /\[תאריך לאישור\]/)
   assert.doesNotMatch(doc, /לאישור Business: איך נשלח קישור המיט/)
